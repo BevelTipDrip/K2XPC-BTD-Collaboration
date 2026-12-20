@@ -33,7 +33,7 @@ Microsoft's `longjmp` unwinds to and without "returns twice" (tried: the game st
 1. The EBOOT: a still encrypted one (`SCE` at the start) is refused with a message; K2XPC never decrypts. The SHA-256 of its entry and
    loaded segments must be `kGameRequired` (`game_build.h`): BCES00081 with update 1.29, the update's EBOOT (`<update>/USRDIR/EBOOT.elf`,
    segments `7aace058…`). The launcher finds the disc folder (holding PS3_GAME) and the updates of its TITLE_ID in
-   `UPDATE AND GAME DATA HERE` (below). PLAY
+   `UPDATE AND GAME DATA HERE` (below), or in a folder of their own (CHOOSE FOLDER). PLAY
    sets `KZ_DISC` to the disc, and the shaders are collected from the disc's data_ps3.psarc with the update's .pspatch applied
    (`prepare.py --patches`, `tools/versions/pspatch.py`). The
    segments rather than the whole file, because decryption tools may write the same code and data with different headers.
@@ -93,7 +93,7 @@ the install. That build is the same program as development's `kz2.exe`, except:
   are kept as `k2xpc.1.log` to `k2xpc.4.log` (main.cpp, keep_logs; a run that logged nothing takes no place). Given somewhere (a redirected file, or the pipe the builder
   gives its own `--prepare-shaders`), it keeps it; `--build-game` started from a terminal attaches to it and prints there.
 - Development stays a console program, so that every script and log works as before.
-Both carry `runtime/res/k2xpc.rc`: K2XPC's icon, also on the launcher's and the game's windows, and version details (K2XPC 1.0.0).
+Both carry `runtime/res/k2xpc.rc`: K2XPC's icon, also on the launcher's and the game's windows, and version details (K2XPC 1.0.2).
 The icon is drawn for K2XPC (`tools/package/make_icon.py` makes it): a dark tile with a sweep of warm light like the launcher's, and
 "K2" over "XPC" in the angular stencil letters of the GitHub page's title, "K2" alone at 16 and 24 pixels (20 December 2026; the
 earlier "K2X" in Bahnschrift is in build/snapshots/icon-before-1.0). `runtime/res/k2xpc_1024.png` is the large version.
@@ -158,6 +158,10 @@ warm light, a clock, and the player's own game art (`ICON0.PNG`, `PIC1.PNG` from
   AGAIN looks again, and so does coming back to the window. Folders chosen with earlier launchers (`game_folder`, `update_folder`, `data_folder`
   in k2xpc.cfg) are still used when the data folder holds no game, so an existing install keeps working. Status: no game there, EBOOT missing, still
   encrypted (an `EBOOT.BIN` only, or a SELF), not this copy, needs building, building, failed (with the log's end), ready.
+- **CHOOSE FOLDER** (20 December 2026): another folder to look in instead of `UPDATE AND GAME DATA HERE` (a Windows folder picker;
+  `scan_folder` in k2xpc.cfg; DATA FOLDER then says "(chosen)"). Choosing K2XPC's own data folder goes back to it. Nothing is written into
+  a chosen folder (the READ ME goes only into K2XPC's own). Any folder may be chosen, a whole drive too: what cannot be read is passed over
+  (`subdirs`, `there` in launcher.cpp; before, a step of a directory iterator that failed ended the program). With many buttons they get narrower.
 - **The first build**: BUILD GAME CODE runs `game_build_run` on a thread with a progress bar (stage, files, seconds); CANCEL stops it.
   The check after starting (`game_build_current`) hashes about 180 MB, in the background.
 - **Play** returns the EBOOT and `<install>/userdata` to `main`, which runs the game in the same process. SAVES opens that folder;
@@ -171,3 +175,9 @@ warm light, a clock, and the player's own game art (`ICON0.PNG`, `PIC1.PNG` from
 - Settings in the launcher (resolution, frame rate, input delay; they are in PC SETTINGS in the game).
 - DualShock controllers in the launcher (the game reads them, the launcher only XInput).
 - A longer pipeline list: play every level once with a development build and make `pipelines.k2x` again.
+
+## K2XPC Skip Launcher.exe (20 December 2026)
+
+A small program next to K2XPC.exe (`runtime/skip/skip_launcher.cpp`, target `k2xpc_skip`) that starts `K2XPC.exe --play` and waits for it. With
+`--play` K2XPC makes the launcher's checks without a window (`launcher_run(true)`); when the copy is ready the game starts at once, otherwise
+the launcher opens and shows what is missing or what is still to do (a build, the shaders). For a shortcut on the desktop or in another launcher.

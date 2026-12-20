@@ -248,7 +248,7 @@ VkRenderPass render_pass(const TargetKey& k) {
     VkAttachmentDescription a[5]{}; VkAttachmentReference c[4], z; u32 n = 0, nc = 0;
     auto att = [&](u16 f, VkImageLayout l) { a[n].format = (VkFormat)f; a[n].samples = (VkSampleCountFlagBits)k.samples; a[n].loadOp = a[n].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_LOAD; a[n].storeOp = a[n].stencilStoreOp = VK_ATTACHMENT_STORE_OP_STORE; a[n].initialLayout = a[n].finalLayout = l; return VkAttachmentReference{ n++, l }; };
     for (u32 i = 0; i < 4; i++) if (k.color[i]) { c[i] = att(k.color[i], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL); nc = i + 1; } else c[i] = { VK_ATTACHMENT_UNUSED, VK_IMAGE_LAYOUT_UNDEFINED };
-    if (k.depth) z = att(k.depth & ~DEPTH_READ_ONLY, k.depth & DEPTH_READ_ONLY ? VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+    if (k.depth) z = att(k.depth & ~(DEPTH_READ_ONLY | DEPTH_GENERAL), k.depth & DEPTH_GENERAL ? VK_IMAGE_LAYOUT_GENERAL : k.depth & DEPTH_READ_ONLY ? VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
     VkSubpassDescription s{}; s.colorAttachmentCount = nc; s.pColorAttachments = c; s.pDepthStencilAttachment = k.depth ? &z : nullptr;
     const VkPipelineStageFlags st = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
     const VkAccessFlags wr = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, rd = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;

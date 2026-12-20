@@ -163,7 +163,7 @@ static void pass_begin(const Targets& t) {
     for (int i = 0; i < 4; i++) if (Surface* s = t.color[i]) { image_use(s->native, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, true); v[n++] = image_view(s->native, VK_IMAGE_VIEW_TYPE_2D, t.fmt[i], VK_IMAGE_ASPECT_COLOR_BIT, SW_ID, 0, 1); pass_key.color[i] = (u16)t.fmt[i]; }
     if (Surface* s = t.depth) { // once shaders have read the depth, it stays readable until a draw changes it
         pass.read_only = !t.writes_depth && s->native->layout == VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL;
-        image_use(s->native, pass.read_only ? VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, true); v[n++] = image_view(s->native, VK_IMAGE_VIEW_TYPE_2D, s->native->fmt, s->native->aspect, SW_ID, 0, 1); pass_key.depth = (u16)(s->native->fmt | (pass.read_only ? DEPTH_READ_ONLY : 0)); }
+        image_use(s->native, pass.read_only ? VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, true); v[n++] = image_view(s->native, VK_IMAGE_VIEW_TYPE_2D, s->native->fmt, s->native->aspect, SW_ID, 0, 1); pass_key.depth = (u16)(s->native->fmt | (pass.read_only ? DEPTH_READ_ONLY : 0) | (s->native->general ? DEPTH_GENERAL : 0)); }
     VkRenderPass rp = render_pass(pass_key); cur->cmds.push_back({ Cmd::PASS, (u32)cur->passes.size() }); cur->passes.push_back({ rp, framebuffer(rp, v, n, w, h), w, h, t.color[0] ? t.color[0]->ea : 0, t.depth ? t.depth->ea : 0, n - (t.depth ? 1u : 0u) }); in_pass = true; frame_stats.passes++;
     if (predicate >= 0) cmd_fn([at = (VkDeviceSize)predicate](VkCommandBuffer cb) { VkConditionalRenderingBeginInfoEXT b{ VK_STRUCTURE_TYPE_CONDITIONAL_RENDERING_BEGIN_INFO_EXT }; b.buffer = predicates.b; b.offset = at; vk.BeginConditional(cb, &b); });
 }
@@ -276,12 +276,13 @@ static void bind_texture(u32 n, const Targets& t, Surface* const* bound, u32 nb,
     i->last_batch = cur->id; VkFormat vf = i->fmt; if (!f->depth && !caps) vf = f->vk;
     if (from && d.order) kz_fatal(nullptr, "gpu: texture unit %u: surface %08X read with gamma and remap %08X", n, from->ea, remap);
     if (gamma) { if (gamma != 7 || f->srgb == VK_FORMAT_UNDEFINED) kz_fatal(nullptr, "gpu: texture unit %u: gamma %X on format %02X", n, gamma, fmt); vf = caps ? VK_FORMAT_B8G8R8A8_SRGB : f->srgb; }
+    if (i->listed && vf != i->fmt && vf != i->twin) { if (!from) kz_fatal(nullptr, "gpu: texture unit %u: format %02X read from an image of format %d", n, fmt, (int)i->fmt); i = surface_alias(from, i, vf); } // AMD: image_create in vk.cpp
     u32 sel[4], from_ch[4] = { f->a, f->r, f->g, f->b }; for (int c = 0; c < 4; c++) { u32 how = remap >> (8 + 2 * c) & 3; sel[c] = how == 0 ? SW_0 : how == 1 ? SW_1 : from_ch[d.order ? c : remap >> (2 * c) & 3]; } // order A, R, G, B
     if (direct) u.kind |= from->zfmt ? TK_MSD : TK_MS;
     u.image = i; VkImageViewType vt = d.cube ? VK_IMAGE_VIEW_TYPE_CUBE : d.dim == 3 ? VK_IMAGE_VIEW_TYPE_3D : VK_IMAGE_VIEW_TYPE_2D;
     if (d.dim == 3 && i->d == 1) kz_fatal(nullptr, "gpu: texture unit %u: volume texture of depth 1", n);
-    if (direct && from->zfmt) u.bind = { image_view(i, vt, i->fmt, VK_IMAGE_ASPECT_DEPTH_BIT, SW_ID, 0, 1), sampler_get(sk), VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL, i->uid };
-    else u.bind = { image_view(i, vt, vf, f->depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT, f->depth ? SW_ID : sw(sel[1], sel[2], sel[3], sel[0])), sampler_get(sk), f->depth ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, i->uid };
+    if (direct && from->zfmt) u.bind = { image_view(i, vt, i->fmt, VK_IMAGE_ASPECT_DEPTH_BIT, SW_ID, 0, 1), sampler_get(sk), image_layout(i, VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL), i->uid };
+    else u.bind = { image_view(i, vt, vf, f->depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT, f->depth ? SW_ID : sw(sel[1], sel[2], sel[3], sel[0])), sampler_get(sk), f->depth ? image_layout(i, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL) : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, i->uid };
     u.epoch = watch_epoch.load(std::memory_order_acquire); u.surf = surface_epoch; if (u.epoch != ep) u.plain = false; if (u.plain) { u.images = texture_epoch; u.gen = i->gen; u.tick = guest_tick; seen = u; }
 }
 

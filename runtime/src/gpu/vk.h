@@ -20,6 +20,8 @@ struct Buffer { VkBuffer b = VK_NULL_HANDLE; Mem mem; VkDeviceSize size = 0; };
 struct Image {
     VkImage i = VK_NULL_HANDLE; Mem mem; VkFormat fmt{}; VkImageAspectFlags aspect = 0;
     u32 w = 0, h = 0, d = 1, levels = 1, layers = 1, samples = 1; bool cube = false, mutable_fmt = false;
+    bool general = false;                                                     // vk.depth_general: this depth image is drawn to and read in VK_IMAGE_LAYOUT_GENERAL (image_layout)
+    bool listed = false; VkFormat twin{};                                     // vk.view_lists: the driver was told that only fmt and twin (its sRGB or plain counterpart, if any) are viewed
     VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED; bool written = false;   // front end's view: state after all commands so far
     u64 last_batch = 0; u32 uid = 0, gen = 0;                                 // gen: goes up when the image is taken from the texture it belonged to
     std::map<u64, VkImageView> views;
@@ -31,12 +33,21 @@ struct Device {
     VkPhysicalDeviceProperties props; VkPhysicalDeviceFeatures feat; VkPhysicalDeviceMemoryProperties mem;
     VkFormat depth24;                                                  // D24S8, or D32F+S8 where the former does not exist
     bool eds = false, conditional = false;
+    bool depth_general = false;                                        // AMD cards (KZ_DEPTH_GENERAL=0 or 1 decides otherwise): the depth and stencil surfaces stay in VK_IMAGE_LAYOUT_GENERAL. See image_layout
+    bool view_lists = false;                                           // images that are viewed with a second format name it (VK_KHR_image_format_list). AMD cards; KZ_VIEW_LISTS=0 or 1 decides otherwise. See image_create
     PFN_vkCmdSetCullModeEXT SetCullMode; PFN_vkCmdSetFrontFaceEXT SetFrontFace; PFN_vkCmdSetPrimitiveTopologyEXT SetPrimitiveTopology;
     PFN_vkCmdSetDepthTestEnableEXT SetDepthTestEnable; PFN_vkCmdSetDepthWriteEnableEXT SetDepthWriteEnable; PFN_vkCmdSetDepthCompareOpEXT SetDepthCompareOp;
     PFN_vkCmdSetDepthBoundsTestEnableEXT SetDepthBoundsTestEnable; PFN_vkCmdSetStencilTestEnableEXT SetStencilTestEnable; PFN_vkCmdSetStencilOpEXT SetStencilOp;
     PFN_vkCmdBeginConditionalRenderingEXT BeginConditional; PFN_vkCmdEndConditionalRenderingEXT EndConditional;
 };
 extern Device vk;
+// The engine draws to the depth surface and reads it as a texture in turn, several times a frame. With the layouts made for each use, AMD's driver packs the depth while it is
+// drawn to and unpacks it each time it becomes readable. On an RX 6600 (driver 26.11.2) the second unpacking of a frame left rows 4 to 7 of every packed block of 8x8 pixels
+// at one constant value (docs/RENDERER.md, 20 December 2026). In VK_IMAGE_LAYOUT_GENERAL an image has to be readable at any time, so it is never packed and nothing is unpacked.
+// The renderer goes on thinking in the three layouts; this is what Vulkan is told.
+inline VkImageLayout image_layout(const Image* i, VkImageLayout l) {
+    return i->general && (l == VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL || l == VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL || l == VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL) ? VK_IMAGE_LAYOUT_GENERAL : l;
+}
 extern std::atomic<u32> vk_errors;                                     // validation errors seen so far
 #define VKC(x) do { VkResult r_ = (x); if (r_ < 0) kz_fatal(nullptr, "vulkan: %s = %d (%s:%d)", #x, (int)r_, __FILE__, __LINE__); } while (0)
 

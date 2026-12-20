@@ -68,17 +68,28 @@ static VkImageAspectFlags aspect_of(VkFormat f) {
     switch (f) { case VK_FORMAT_D16_UNORM: case VK_FORMAT_D32_SFLOAT: return VK_IMAGE_ASPECT_DEPTH_BIT;
     case VK_FORMAT_D24_UNORM_S8_UINT: case VK_FORMAT_D32_SFLOAT_S8_UINT: return VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT; default: return VK_IMAGE_ASPECT_COLOR_BIT; }
 }
+// A view in another format is wanted for one thing only: the same texels read or written as sRGB. An image made with VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT and nothing more may be viewed
+// in every format of its size, and AMD's driver then cannot let the texture units read its compressed render targets (DCC): it has to unpack them at every change from target to
+// texture. On an RX 6600 with driver 26.11.2 that step left blocks of 8x4 pixels with the contents from before the last draw (docs/RENDERER.md, 20 December 2026). Told which two
+// formats there are, the driver treats the image as it does the render targets of every other program. The one other view the engine asks for, a colour surface read as two half
+// floats, gets a copy in that format instead (surface_alias).
+VkFormat format_twin(VkFormat f) {
+    switch (f) { case VK_FORMAT_B8G8R8A8_UNORM: return VK_FORMAT_B8G8R8A8_SRGB; case VK_FORMAT_B8G8R8A8_SRGB: return VK_FORMAT_B8G8R8A8_UNORM; case VK_FORMAT_BC1_RGBA_UNORM_BLOCK: return VK_FORMAT_BC1_RGBA_SRGB_BLOCK; case VK_FORMAT_BC1_RGBA_SRGB_BLOCK: return VK_FORMAT_BC1_RGBA_UNORM_BLOCK;
+    case VK_FORMAT_BC2_UNORM_BLOCK: return VK_FORMAT_BC2_SRGB_BLOCK; case VK_FORMAT_BC2_SRGB_BLOCK: return VK_FORMAT_BC2_UNORM_BLOCK; case VK_FORMAT_BC3_UNORM_BLOCK: return VK_FORMAT_BC3_SRGB_BLOCK; case VK_FORMAT_BC3_SRGB_BLOCK: return VK_FORMAT_BC3_UNORM_BLOCK; default: return VK_FORMAT_UNDEFINED; }
+}
 Image* image_create(const ImageDesc& d) {
     static std::atomic<u32> uid{ 1 }; auto* i = new Image; i->fmt = d.fmt; i->w = d.w; i->h = d.h; i->d = d.d; i->levels = d.levels; i->layers = d.layers; i->samples = d.samples; i->cube = d.cube; i->mutable_fmt = d.mutable_fmt; i->aspect = aspect_of(d.fmt); i->uid = uid++;
     VkImageCreateInfo ci{ VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO }; ci.imageType = d.d > 1 ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D; ci.format = d.fmt; ci.extent = { d.w, d.h, d.d }; ci.mipLevels = d.levels; ci.arrayLayers = d.layers;
     ci.samples = (VkSampleCountFlagBits)d.samples; ci.usage = d.usage; ci.flags = (d.cube ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0) | (d.mutable_fmt ? VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT : 0);
+    VkImageFormatListCreateInfo fl{ VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO }; VkFormat both[2] = { d.fmt, format_twin(d.fmt) };
+    if (d.mutable_fmt && vk.view_lists && d.samples == 1) { i->listed = true; i->twin = both[1]; fl.viewFormatCount = both[1] ? 2 : 1; fl.pViewFormats = both; ci.pNext = &fl; if (!both[1]) ci.flags &= ~(VkImageCreateFlags)VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT; }
     VKC(vkCreateImage(vk.dev, &ci, nullptr, &i->i)); VkMemoryRequirements r; vkGetImageMemoryRequirements(vk.dev, i->i, &r);
     i->mem = mem_take(r, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0, true); VKC(vkBindImageMemory(vk.dev, i->i, i->mem.m, i->mem.off)); return i;
 }
 void image_destroy_now(Image* i) { for (auto& [k, v] : i->views) vkDestroyImageView(vk.dev, v, nullptr); vkDestroyImage(vk.dev, i->i, nullptr); mem_give(i->mem); delete i; }
 VkImageView image_view(Image* i, VkImageViewType type, VkFormat fmt, VkImageAspectFlags aspect, u32 swizzle, u32 first, u32 levels) {
     if (!levels) levels = i->levels - first;
-    u64 key = (u64)fmt << 32 | (u64)type << 28 | (u64)aspect << 24 | (u64)swizzle << 10 | first << 5 | levels; if (fmt != i->fmt && !i->mutable_fmt) kz_fatal(nullptr, "view format %d of an image with format %d", fmt, i->fmt);
+    u64 key = (u64)fmt << 32 | (u64)type << 28 | (u64)aspect << 24 | (u64)swizzle << 10 | first << 5 | levels; if (fmt != i->fmt && (!i->mutable_fmt || (i->listed && fmt != i->twin))) kz_fatal(nullptr, "view format %d of an image with format %d", fmt, i->fmt);
     VkImageView& v = i->views[key]; if (v) return v;
     static const VkComponentSwizzle s[] = { VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_G, VK_COMPONENT_SWIZZLE_B, VK_COMPONENT_SWIZZLE_A, VK_COMPONENT_SWIZZLE_ZERO, VK_COMPONENT_SWIZZLE_ONE };
     VkImageViewCreateInfo ci{ VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO }; ci.image = i->i; ci.viewType = type; ci.format = fmt; ci.subresourceRange = { aspect, first, levels, 0, i->layers };
@@ -195,15 +206,15 @@ static Use use_of(VkImageLayout l) {
     default: kz_fatal(nullptr, "image layout %d", l);
     }
 }
-static void barrier(VkCommandBuffer cb, VkImage i, VkImageAspectFlags a, VkImageLayout from, VkImageLayout to) {
-    Use f = use_of(from), t = use_of(to); VkImageMemoryBarrier b{ VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER }; b.srcAccessMask = f.write; b.dstAccessMask = t.read | t.write; b.oldLayout = from; b.newLayout = to;
+static void barrier(VkCommandBuffer cb, VkImage i, VkImageAspectFlags a, VkImageLayout from, VkImageLayout to, VkImageLayout real_from, VkImageLayout real_to) { // real: what Vulkan is told (image_layout)
+    Use f = use_of(from), t = use_of(to); VkImageMemoryBarrier b{ VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER }; b.srcAccessMask = f.write; b.dstAccessMask = t.read | t.write; b.oldLayout = real_from; b.newLayout = real_to;
     b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED; b.image = i; b.subresourceRange = { a, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS };
     vkCmdPipelineBarrier(cb, f.stage, t.stage, 0, 0, nullptr, 0, nullptr, 1, &b);
 }
 void image_use(Image* i, VkImageLayout to, bool will_write) {
     i->last_batch = cur->id; bool attachment = to == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL || to == VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL || to == VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL;
     if (i->layout == to && (attachment || !(i->written || will_write))) { i->written |= will_write; return; } // attachments: the render pass has its own dependencies
-    VkImage h = i->i; VkImageAspectFlags a = i->aspect; VkImageLayout from = i->layout; cmd_fn([=](VkCommandBuffer cb) { barrier(cb, h, a, from, to); }); i->layout = to; i->written = will_write;
+    VkImage h = i->i; VkImageAspectFlags a = i->aspect; VkImageLayout from = i->layout; const VkImageLayout rf = image_layout(i, from), rt = image_layout(i, to); cmd_fn([=](VkCommandBuffer cb) { barrier(cb, h, a, from, to, rf, rt); }); i->layout = to; i->written = will_write;
 }
 void pre_upload(Image* i, std::vector<VkBufferImageCopy> regions) {
     VkImage h = i->i; VkImageAspectFlags a = i->aspect; VkImageLayout to = a & VK_IMAGE_ASPECT_DEPTH_BIT ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -461,6 +472,8 @@ void vk_init(const InitOptions& o) {
     if (has(VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME) && !(no && *no == '1')) { f2.pNext = &ed; vkGetPhysicalDeviceFeatures2(vk.phys, &f2); vk.eds = ed.extendedDynamicState; } if (vk.eds) ext.push_back(VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME);
     VkPhysicalDeviceConditionalRenderingFeaturesEXT cr{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CONDITIONAL_RENDERING_FEATURES_EXT }; const char* nc = getenv("KZ_NO_CONDITIONAL");
     if (has(VK_EXT_CONDITIONAL_RENDERING_EXTENSION_NAME) && !(nc && *nc == '1')) { f2.pNext = &cr; vkGetPhysicalDeviceFeatures2(vk.phys, &f2); vk.conditional = cr.conditionalRendering; cr.inheritedConditionalRendering = VK_FALSE; cr.pNext = nullptr; } if (vk.conditional) ext.push_back(VK_EXT_CONDITIONAL_RENDERING_EXTENSION_NAME);
+    const char* vl = getenv("KZ_VIEW_LISTS"); if ((vl ? *vl == '1' : vk.props.vendorID == 0x1002) && has(VK_KHR_IMAGE_FORMAT_LIST_EXTENSION_NAME)) { vk.view_lists = true; ext.push_back(VK_KHR_IMAGE_FORMAT_LIST_EXTENSION_NAME); } // AMD: see image_create
+    const char* dg = getenv("KZ_DEPTH_GENERAL"); vk.depth_general = dg ? *dg == '1' : vk.props.vendorID == 0x1002; // AMD: see image_layout in vk.h
     VkFormatProperties fp; vkGetPhysicalDeviceFormatProperties(vk.phys, VK_FORMAT_D24_UNORM_S8_UINT, &fp); const char* d32 = getenv("KZ_D32"); bool d24 = fp.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT && fp.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT && !(d32 && *d32 == '1'); vk.depth24 = d24 ? VK_FORMAT_D24_UNORM_S8_UINT : VK_FORMAT_D32_SFLOAT_S8_UINT;
 
     float prio = 1; VkDeviceQueueCreateInfo qi{ VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO }; qi.queueFamilyIndex = vk.family; qi.queueCount = 1; qi.pQueuePriorities = &prio;
@@ -474,7 +487,7 @@ void vk_init(const InitOptions& o) {
     // The number is packed in the maker's own way; the driver's text, where there is one, says what its installer calls it ("26.1.1 (AMD proprietary)")
     char number[48]; const u32 dv = vk.props.driverVersion; if (vk.props.vendorID == 0x10DE) snprintf(number, sizeof number, "%u.%u", dv >> 22, dv >> 14 & 255); else snprintf(number, sizeof number, "%u.%u.%u", dv >> 22, dv >> 12 & 1023, dv & 4095);
     VkPhysicalDeviceDriverProperties dp2{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES }; if (vk.props.apiVersion >= VK_API_VERSION_1_2) { VkPhysicalDeviceProperties2 p2{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2 }; p2.pNext = &dp2; vkGetPhysicalDeviceProperties2(vk.phys, &p2); }
-    kz_log("vulkan: %s, driver %s%s%s%s, API %u.%u, %s%s, %s", vk.props.deviceName, number, *dp2.driverInfo ? " (" : "", dp2.driverInfo, *dp2.driverInfo ? ")" : "", VK_API_VERSION_MAJOR(vk.props.apiVersion), VK_API_VERSION_MINOR(vk.props.apiVersion), vk.eds ? "dynamic state" : "no dynamic state", vk.conditional ? ", conditional rendering" : "", d24 ? "D24S8" : "D32S8");
+    kz_log("vulkan: %s, driver %s%s%s%s, API %u.%u, %s%s, %s%s%s", vk.props.deviceName, number, *dp2.driverInfo ? " (" : "", dp2.driverInfo, *dp2.driverInfo ? ")" : "", VK_API_VERSION_MAJOR(vk.props.apiVersion), VK_API_VERSION_MINOR(vk.props.apiVersion), vk.eds ? "dynamic state" : "no dynamic state", vk.conditional ? ", conditional rendering" : "", d24 ? "D24S8" : "D32S8", vk.view_lists ? ", view formats named" : "", vk.depth_general ? ", depth kept readable" : "");
 
     for (auto& b : batches) {
         VkCommandPoolCreateInfo pi{ VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO }; pi.queueFamilyIndex = vk.family; pi.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT; VKC(vkCreateCommandPool(vk.dev, &pi, nullptr, &b.pool));

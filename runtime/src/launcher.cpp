@@ -39,6 +39,14 @@ template <class T> struct Com { T* p = nullptr; Com() = default; Com(const Com&)
 std::wstring wide(const std::string& s) { if (s.empty()) return {}; int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0); std::wstring w(n, 0); MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), w.data(), n); return w; }
 
 // ---- the game folder
+// A chosen folder may be any folder on the PC (CHOOSE FOLDER): what cannot be read is passed over, never thrown. The range-for of a
+// directory_iterator throws when a step fails, even with an error_code given to the constructor, so the steps are taken here.
+bool there(const fs::path& p) { std::error_code ec; return fs::exists(p, ec); }
+std::vector<fs::path> subdirs(const fs::path& d) {
+    std::vector<fs::path> out; std::error_code ec; fs::directory_iterator it(d, fs::directory_options::skip_permission_denied, ec);
+    for (int n = 0; !ec && it != fs::directory_iterator() && n < 100000; it.increment(ec), n++) { std::error_code e2; if (it->is_directory(e2)) out.push_back(it->path()); }
+    std::sort(out.begin(), out.end()); return out;
+}
 struct Sfo { std::string title, title_id, app_ver, version; };
 bool read_sfo(const fs::path& p, Sfo& o) {
     std::ifstream f(p, std::ios::binary); std::string d((std::istreambuf_iterator<char>(f)), {}); if (d.size() < 20 || d.compare(0, 4, "\0PSF", 4)) return false;
@@ -55,23 +63,23 @@ bool read_sfo(const fs::path& p, Sfo& o) {
 }
 // The disc's PS3_GAME folder for whatever the player picked: the game's folder, PS3_GAME itself or its USRDIR
 fs::path find_ps3_game(const fs::path& picked) {
-    for (const fs::path& c : { picked / "PS3_GAME", picked, picked.parent_path() }) if (c.filename() == "PS3_GAME" && fs::exists(c / "PARAM.SFO") && fs::exists(c / "USRDIR")) return c;
+    for (const fs::path& c : { picked / "PS3_GAME", picked, picked.parent_path() }) if (c.filename() == "PS3_GAME" && there(c / "PARAM.SFO") && there(c / "USRDIR")) return c;
     return {};
 }
 // An update as the console installs it (/dev_hdd0/game/BCES00081): a folder with PARAM.SFO and USRDIR, not a disc's PS3_GAME
-bool is_update(const fs::path& f, const std::string& title_id) { Sfo s; return !f.empty() && f.filename() != "PS3_GAME" && fs::exists(f / "USRDIR") && read_sfo(f / "PARAM.SFO", s) && (title_id.empty() || s.title_id == title_id); }
+bool is_update(const fs::path& f, const std::string& title_id) { Sfo s; return !f.empty() && f.filename() != "PS3_GAME" && there(f / "USRDIR") && read_sfo(f / "PARAM.SFO", s) && (title_id.empty() || s.title_id == title_id); }
 std::string app_ver_of(const fs::path& f) { Sfo s; read_sfo(f / "PARAM.SFO", s); return s.app_ver; }
 // An update folder in what the player picked: the folder itself, or one or two levels in (as extraction tools write them: <name>/BCES00081/USRDIR, ..)
 fs::path update_in(const fs::path& picked, const std::string& title_id, const char* app_ver = nullptr) {
     auto fits = [&](const fs::path& f) { return is_update(f, title_id) && (!app_ver || app_ver_of(f) == app_ver); };
-    if (picked.empty()) return {}; if (fits(picked)) return picked; std::error_code ec;
-    for (auto& a : fs::directory_iterator(picked, ec)) if (a.is_directory(ec)) { if (fits(a.path())) return a.path(); for (auto& b : fs::directory_iterator(a.path(), ec)) if (b.is_directory(ec) && fits(b.path())) return b.path(); }
+    if (picked.empty()) return {}; if (fits(picked)) return picked;
+    for (const fs::path& a : subdirs(picked)) { if (fits(a)) return a; for (const fs::path& b : subdirs(a)) if (fits(b)) return b; }
     return {};
 }
 // The update of the disc in `disc` (the folder holding PS3_GAME): the one the player chose, else a folder next to the disc with the same TITLE_ID, 1.29 before others
 fs::path find_update(const fs::path& disc, const std::string& title_id, const fs::path& chosen) {
     if (fs::path u = update_in(chosen, title_id); !u.empty()) return u;
-    fs::path any; std::error_code ec; for (auto& d : fs::directory_iterator(disc.parent_path(), ec)) if (d.is_directory(ec) && d.path() != disc && is_update(d.path(), title_id)) { if (app_ver_of(d.path()) == kGameRequired.app_ver) return d.path(); if (any.empty()) any = d.path(); }
+    fs::path any; for (const fs::path& d : subdirs(disc.parent_path())) if (d != disc && is_update(d, title_id)) { if (app_ver_of(d) == kGameRequired.app_ver) return d; if (any.empty()) any = d; }
     return any;
 }
 // Update 1.28's data (update_has_data), when the 1.29 folder lacks it: the folder the player chose, else one next to the disc or the update with the same TITLE_ID
@@ -82,7 +90,7 @@ void next_threads() { unsigned& v = build_threads; const unsigned n = game_build
 fs::path find_data(const fs::path& disc, const fs::path& update, const std::string& title_id) {
     auto has = [&](const fs::path& f) { return !f.empty() && f != update && update_has_data(f); };
     for (const fs::path& c : { update_in(chosen_data, title_id, "01.28"), update_in(chosen_data, title_id) }) if (has(c)) return c;
-    std::error_code ec; for (const fs::path& beside : { disc.parent_path(), update.parent_path() }) for (auto& d : fs::directory_iterator(beside, ec)) if (d.is_directory(ec) && d.path() != disc && is_update(d.path(), title_id) && has(d.path())) return d.path();
+    for (const fs::path& beside : { disc.parent_path(), update.parent_path() }) for (const fs::path& d : subdirs(beside)) if (d != disc && is_update(d, title_id) && has(d)) return d;
     return {};
 }
 // 1.29 and 1.28 put together where the game can use them, without changing the player's folders: <install>/userdata/update/<TITLE_ID> holds 1.29's PARAM.SFO and the
@@ -107,10 +115,9 @@ bool combine(const fs::path& upd, const fs::path& data, const fs::path& out, std
 const wchar_t* const kDataFolderName = L"UPDATE AND GAME DATA HERE";
 struct Scan { std::vector<fs::path> discs, updates; };
 void scan(const fs::path& d, int depth, Scan& out) {
-    std::error_code ec; std::vector<fs::path> dirs; for (auto& e : fs::directory_iterator(d, fs::directory_options::skip_permission_denied, ec)) if (e.is_directory(ec)) dirs.push_back(e.path()); std::sort(dirs.begin(), dirs.end());
-    for (const fs::path& x : dirs) {
+    for (const fs::path& x : subdirs(d)) {
         const std::wstring n = x.filename().wstring();
-        if (n == L"PS3_GAME") { if (fs::exists(x / "PARAM.SFO") && fs::exists(x / "USRDIR")) out.discs.push_back(d); continue; }
+        if (n == L"PS3_GAME") { if (there(x / "PARAM.SFO") && there(x / "USRDIR")) out.discs.push_back(d); continue; }
         if (n == L"USRDIR") continue;
         if (is_update(x, "")) { out.updates.push_back(x); continue; }
         if (depth < 4) scan(x, depth + 1, out);
@@ -123,7 +130,7 @@ Found find_in(const fs::path& folder) {
     if (f.disc.empty()) return f;
     std::vector<fs::path> ups; for (const fs::path& u : sc.updates) { Sfo s; if (read_sfo(u / "PARAM.SFO", s) && s.title_id == f.sfo.title_id) ups.push_back(u); }
     for (int pass = 0; pass < 3 && f.update.empty(); pass++) for (const fs::path& u : ups) { // 1.29 with its EBOOT.elf, 1.29 with any EBOOT, any update
-        const bool v = app_ver_of(u) == kGameRequired.app_ver; if ((pass == 0 && v && fs::exists(u / "USRDIR/EBOOT.elf")) || (pass == 1 && v) || pass == 2) { f.update = u; break; } }
+        const bool v = app_ver_of(u) == kGameRequired.app_ver; if ((pass == 0 && v && there(u / "USRDIR/EBOOT.elf")) || (pass == 1 && v) || pass == 2) { f.update = u; break; } }
     if (!f.update.empty() && !update_has_data(f.update)) {
         for (const fs::path& u : ups) if (u != f.update && update_has_data(u) && app_ver_of(u) == "01.28") { f.data = u; break; }
         if (f.data.empty()) for (const fs::path& u : ups) if (u != f.update && update_has_data(u)) { f.data = u; break; } }
@@ -157,21 +164,25 @@ struct Info {
 };
 std::mutex info_lock; Info info; std::atomic<int> check_serial{ 0 };
 std::unique_ptr<GameBuild> build; std::thread build_thread; ULONGLONG build_started = 0;
-fs::path root, config_file, data_folder; // data_folder: root / kDataFolderName
+fs::path root, config_file, data_folder; // data_folder: where the launcher looks, root / kDataFolderName unless the player chose another (k2xpc.cfg: scan_folder)
+fs::path chosen_scan; // k2xpc.cfg: scan_folder; empty: the default one
+fs::path default_data_folder() { return root / kDataFolderName; }
+// The note goes only into K2XPC's own folder: a folder the player chose is theirs, and K2XPC only reads it.
+void ensure_data_folder() { if (data_folder == default_data_folder()) make_data_folder(data_folder); }
 
 // Folders chosen with launchers before the data folder (k2xpc.cfg): used when the data folder holds no game, so that an existing install keeps working.
 fs::path chosen_update; // update_folder: the update, when it is not next to the game
 fs::path chosen_game;   // game_folder
-fs::path load_folder() { std::ifstream f(config_file); std::string k, v; fs::path game; while (f >> k && std::getline(f >> std::ws, v)) { if (k == "game_folder") chosen_game = game = fs::u8path(v); else if (k == "update_folder") chosen_update = fs::u8path(v); else if (k == "data_folder") chosen_data = fs::u8path(v); else if (k == "build_threads") build_threads = std::min((unsigned)atoi(v.c_str()), game_build_threads()); } return game; }
+fs::path load_folder() { std::ifstream f(config_file); std::string k, v; fs::path game; while (f >> k && std::getline(f >> std::ws, v)) { if (k == "game_folder") chosen_game = game = fs::u8path(v); else if (k == "update_folder") chosen_update = fs::u8path(v); else if (k == "data_folder") chosen_data = fs::u8path(v); else if (k == "scan_folder") chosen_scan = fs::u8path(v); else if (k == "build_threads") build_threads = std::min((unsigned)atoi(v.c_str()), game_build_threads()); } data_folder = chosen_scan.empty() ? default_data_folder() : chosen_scan; return game; }
 void save_folder(const fs::path& p = chosen_game) {
     std::ofstream f(config_file, std::ios::trunc); auto put = [&](const char* k, const fs::path& v) { const auto u = v.u8string(); if (!u.empty()) f << k << " " << std::string(reinterpret_cast<const char*>(u.data()), u.size()) << "\n"; };
-    put("game_folder", p); put("update_folder", chosen_update); put("data_folder", chosen_data); if (build_threads) f << "build_threads " << build_threads << "\n";
+    put("game_folder", p); put("update_folder", chosen_update); put("data_folder", chosen_data); put("scan_folder", chosen_scan); if (build_threads) f << "build_threads " << build_threads << "\n";
 }
 
 void check() {
     const int serial = ++check_serial; { std::lock_guard g(info_lock); info = {}; info.status = Status::checking; }
-    std::thread([serial] {
-        Info r; make_data_folder(data_folder); const Found f = find_in(data_folder);
+    std::thread([serial] { try {
+        Info r; ensure_data_folder(); const Found f = find_in(data_folder);
         if (!f.disc.empty()) { r.folder = f.disc; r.ps3_game = f.disc / "PS3_GAME"; r.sfo = f.sfo; r.update = f.update; r.from_data_folder = true; }
         else if (!chosen_game.empty() && !find_ps3_game(chosen_game).empty()) { r.ps3_game = find_ps3_game(chosen_game); r.folder = r.ps3_game.parent_path(); read_sfo(r.ps3_game / "PARAM.SFO", r.sfo); r.update = find_update(r.folder, r.sfo.title_id, chosen_update); }
         if (r.ps3_game.empty() || r.sfo.title_id.empty()) r.status = Status::no_game;
@@ -179,7 +190,7 @@ void check() {
         else if (r.update_sfo.app_ver != kGameRequired.app_ver) r.status = Status::no_update;
         else {
             r.eboot = r.update / "USRDIR/EBOOT.elf"; // the update's EBOOT is the game; the disc keeps the data the update patches
-            if (!fs::exists(r.eboot)) r.status = fs::exists(r.update / "USRDIR/EBOOT.BIN") ? Status::encrypted : Status::no_eboot;
+            if (!there(r.eboot)) r.status = there(r.update / "USRDIR/EBOOT.BIN") ? Status::encrypted : Status::no_eboot;
             else switch (eboot_check(r.eboot)) {
             case EbootState::encrypted: r.status = Status::encrypted; break;
             case EbootState::ok:
@@ -194,7 +205,18 @@ void check() {
             }
         }
         std::lock_guard g(info_lock); if (serial == check_serial) info = r;
-    }).detach();
+    } catch (const std::exception& e) { kz_log("launcher: looking through %ls failed: %s", data_folder.c_str(), e.what()); Info r; r.status = Status::no_game; std::lock_guard g(info_lock); if (serial == check_serial) info = r; } }).detach();
+}
+
+// CHOOSE FOLDER: another folder to look in for the game and the updates, kept in k2xpc.cfg. Choosing K2XPC's own folder goes back to it.
+bool pick_data_folder(HWND owner) {
+    IFileOpenDialog* d = nullptr; if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&d)))) return false;
+    DWORD o = 0; d->GetOptions(&o); d->SetOptions(o | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST); d->SetTitle(L"Choose the folder with the game, update 1.29 and update 1.28's data");
+    IShellItem* start = nullptr; std::error_code ec; if (fs::is_directory(data_folder, ec) && SUCCEEDED(SHCreateItemFromParsingName(data_folder.c_str(), nullptr, IID_PPV_ARGS(&start)))) { d->SetFolder(start); start->Release(); }
+    bool ok = false; IShellItem* r = nullptr; wchar_t* p = nullptr;
+    if (SUCCEEDED(d->Show(owner)) && SUCCEEDED(d->GetResult(&r)) && SUCCEEDED(r->GetDisplayName(SIGDN_FILESYSPATH, &p))) {
+        const fs::path f = fs::path(p).lexically_normal(); chosen_scan = fs::equivalent(f, default_data_folder(), ec) ? fs::path() : f; data_folder = chosen_scan.empty() ? default_data_folder() : chosen_scan; save_folder(); ok = true; }
+    if (p) CoTaskMemFree(p); if (r) r->Release(); d->Release(); return ok;
 }
 
 // ---- the page
@@ -272,13 +294,13 @@ struct Ui {
         const std::wstring keep = focus >= 0 && focus < (int)buttons.size() ? buttons[focus].label : L""; buttons.clear();
         auto add = [&](const std::wstring& l, std::function<void()> f) { buttons.push_back({ l, std::move(f) }); };
         auto threads = [&] { const size_t at = buttons.size(); add(threads_label(), [this, at] { next_threads(); save_folder(); if (at < buttons.size()) buttons[at].label = threads_label(); }); };
-        auto bye = [this] { quit = true; }; auto open_data = [] { make_data_folder(data_folder); ShellExecuteW(nullptr, L"open", data_folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL); };
-        auto rescan = [] { check(); }; auto data_buttons = [&] { add(L"OPEN DATA FOLDER", open_data); add(L"SCAN AGAIN", rescan); };
+        auto bye = [this] { quit = true; }; auto open_data = [] { ensure_data_folder(); ShellExecuteW(nullptr, L"open", data_folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL); };
+        auto rescan = [] { check(); }; auto choose = [&] { add(L"CHOOSE FOLDER", [this] { if (pick_data_folder(hwnd)) check(); }); }; auto data_buttons = [&] { add(L"OPEN DATA FOLDER", open_data); choose(); add(L"SCAN AGAIN", rescan); };
         switch (s) {
-        case Status::ready: add(L"PLAY", [this] { std::lock_guard g(info_lock); choice = { true, info.eboot, root / "userdata", info.folder }; quit = true; }); add(L"OPEN DATA FOLDER", open_data); add(L"SAVES", [this] { fs::create_directories(root / "userdata"); ShellExecuteW(nullptr, L"open", (root / "userdata").c_str(), nullptr, nullptr, SW_SHOWNORMAL); }); add(L"REBUILD", [this] { start_build(); }); add(L"CLEAR SHADER CACHE", [this] { game_shaders_clear(root / "game", root / "userdata/gpu"); std::lock_guard g(info_lock); info.status = Status::needs_shaders; }); add(L"QUIT", bye); break;
-        case Status::needs_build: add(L"BUILD GAME CODE", [this] { start_build(); }); threads(); add(L"OPEN DATA FOLDER", open_data); add(L"QUIT", bye); break;
-        case Status::needs_shaders: add(L"PREPARE SHADERS", [this] { start_build(true); }); threads(); add(L"OPEN DATA FOLDER", open_data); add(L"QUIT", bye); break;
-        case Status::build_failed: add(L"TRY AGAIN", [this] { start_build(); }); threads(); add(L"OPEN DATA FOLDER", open_data); add(L"QUIT", bye); break;
+        case Status::ready: add(L"PLAY", [this] { std::lock_guard g(info_lock); choice = { true, info.eboot, root / "userdata", info.folder }; quit = true; }); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"SAVES", [this] { fs::create_directories(root / "userdata"); ShellExecuteW(nullptr, L"open", (root / "userdata").c_str(), nullptr, nullptr, SW_SHOWNORMAL); }); add(L"REBUILD", [this] { start_build(); }); add(L"CLEAR SHADER CACHE", [this] { game_shaders_clear(root / "game", root / "userdata/gpu"); std::lock_guard g(info_lock); info.status = Status::needs_shaders; }); add(L"QUIT", bye); break;
+        case Status::needs_build: add(L"BUILD GAME CODE", [this] { start_build(); }); threads(); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"QUIT", bye); break;
+        case Status::needs_shaders: add(L"PREPARE SHADERS", [this] { start_build(true); }); threads(); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"QUIT", bye); break;
+        case Status::build_failed: add(L"TRY AGAIN", [this] { start_build(); }); threads(); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"QUIT", bye); break;
         case Status::building: add(L"CANCEL", [] { if (build) build->cancel = true; }); break;
         case Status::checking: case Status::combining: add(L"QUIT", bye); break;
         default: data_buttons(); add(L"QUIT", bye); break;
@@ -323,7 +345,7 @@ struct Ui {
         auto row = [&](const wchar_t* label, const std::wstring& v, uint32_t c = 0xE8E2DA) { text(label, f_label, { lx, y + 3, vx - 12, y + 22 }, 0xB9A99C); text(v, f_value, { vx, y, rx, y + 44 }, c); y += 46; };
         auto where = [&](const fs::path& p) { if (p.empty()) return std::wstring(L"\x2717  not found"); const fs::path r = p.lexically_relative(data_folder); fs::path s = !r.empty() && *r.begin() != L".." ? r : p; return L"\x2713  " + s.make_preferred().wstring(); };
         const bool have_data = !i.data.empty() || (!i.update.empty() && update_has_data(i.update));
-        row(L"DATA FOLDER", fs::path(data_folder).make_preferred().wstring(), 0xB9A99C);
+        row(L"DATA FOLDER", fs::path(data_folder).make_preferred().wstring() + (chosen_scan.empty() ? L"" : L"   (chosen)"), 0xB9A99C);
         if (i.status != Status::checking) { row(L"GAME", where(i.ps3_game.empty() ? fs::path() : i.folder), i.ps3_game.empty() ? 0xF2C14E : 0xE8E2DA);
             row(L"UPDATE 1.29", where(i.update_sfo.app_ver == kGameRequired.app_ver ? i.update : fs::path()), i.update_sfo.app_ver == kGameRequired.app_ver ? 0xE8E2DA : 0xF2C14E);
             row(L"1.28 DATA", have_data ? where(!i.data.empty() ? i.data : i.update) : where({}), have_data ? 0xE8E2DA : 0xF2C14E); }
@@ -348,9 +370,10 @@ struct Ui {
             text(L"THREADS: how many of this PC's threads build it; more is faster. Each compiler can use up to 1.5 GB of memory: AUTO uses as many as the free memory allows.", f_small, { lx, y + 44, rx, y + 84 }, 0x8E8A86);
         }
         // the actions
-        float bx = 64; const float by = 560, bh = 52;
+        float bx = 64; const float by = 560, bh = 52; float least = 150, gap = 14; // narrower buttons when there are many
+        for (int pass = 0; pass < 3; pass++) { float sum = 0; for (auto& b : buttons) sum += std::max(least, 30.f + 11.5f * (float)b.label.size()) + gap; if (64 + sum - gap <= W - 64) break; least = pass ? 0 : 110; gap = 10; }
         for (size_t k = 0; k < buttons.size(); k++) {
-            Button& b = buttons[k]; const float bw = std::max(150.f, 30.f + 11.5f * (float)b.label.size()); b.r = { bx, by, bx + bw, by + bh }; bx += bw + 14;
+            Button& b = buttons[k]; const float bw = std::max(least, 30.f + 11.5f * (float)b.label.size()); b.r = { bx, by, bx + bw, by + bh }; bx += bw + gap;
             const bool on = (int)k == focus; const float pulse = on ? 0.5f + 0.5f * sinf((float)t * 3.2f) : 0;
             fill(b.r, on ? 0xFF6A2B : 0xFFFFFF, on ? 0.20f + 0.08f * pulse : 0.06f, 5);
             if (on) { line({ b.r.left + 10, b.r.bottom - 2 }, { b.r.right - 10, b.r.bottom - 2 }, 0xFF8A45, 0.9f, 2.5f); }
@@ -412,7 +435,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
 }
 }
 
-static LaunchChoice run_page() {
+static LaunchChoice run_page(bool checked = false) {
     Ui u; ui = &u; u.t0 = GetTickCount64() / 1000.0;
     D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, u.d2d.put());
     DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(u.dw.put()));
@@ -438,7 +461,7 @@ static LaunchChoice run_page() {
     }
     if (shots.empty()) ShowWindow(u.hwnd, SW_SHOWNORMAL);
     double next_shot = 1.0; int shot_n = 0;
-    load_folder(); make_data_folder(data_folder); check();
+    ensure_data_folder(); if (!checked) check(); // checked: the skip-launcher start already looked, and found something to show
     while (!u.quit) {
         MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
         if (u.quit || !u.rt) break; u.pad(); u.draw(); // EndDraw waits for the display's refresh
@@ -454,10 +477,15 @@ static LaunchChoice run_page() {
     return u.choice;                                                // u and its COM objects go here, before CoUninitialize
 }
 
-LaunchChoice launcher_run() {
-    root = game_install_root(); config_file = root / "k2xpc.cfg"; data_folder = root / kDataFolderName;
+LaunchChoice launcher_run(bool direct) {
+    root = game_install_root(); config_file = root / "k2xpc.cfg"; load_folder();
+    if (direct) { // the skip-launcher exe: the same checks without a window; when all is ready the game starts at once, else the launcher shows what is missing
+        ensure_data_folder(); check();
+        for (;;) { { std::lock_guard g(info_lock); if (info.status != Status::checking && info.status != Status::combining) { if (info.status == Status::ready) return { true, info.eboot, root / "userdata", info.folder }; break; } } Sleep(10); }
+        kz_log("launcher: skip-launcher start, but not ready: the launcher shows why");
+    }
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-    LaunchChoice out = run_page();
+    LaunchChoice out = run_page(direct);
     CoUninitialize(); return out;
 }

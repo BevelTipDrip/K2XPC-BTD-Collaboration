@@ -5,4 +5,4 @@
 #include <filesystem>
 
 struct LaunchChoice { bool play = false; std::filesystem::path eboot, user, disc; }; // eboot: update 1.29's; disc: the folder holding PS3_GAME
-LaunchChoice launcher_run();
+LaunchChoice launcher_run(bool direct = false); // direct: K2XPC.exe --play (the skip-launcher exe): no window when everything is ready

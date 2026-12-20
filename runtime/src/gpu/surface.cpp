@@ -31,10 +31,10 @@ static Mark mark_of(const char* kind, const Image* d, u32 area) {
 static void convert(Util u, Image* dst, Image* src, UtilPush push, bool depth_write, u32 stencil_bit, const VkRect2D* only = nullptr) { // only: the part of dst to do
     pass_end(); bool dz = dst->aspect & VK_IMAGE_ASPECT_DEPTH_BIT, sz = src->aspect & VK_IMAGE_ASPECT_DEPTH_BIT; VkImageLayout sl = sz ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     image_use(src, sl, false); image_use(dst, dz ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, true);
-    TargetKey t; t.samples = (u16)dst->samples; if (dz) t.depth = (u16)dst->fmt; else t.color[0] = (u16)dst->fmt;
+    TargetKey t; t.samples = (u16)dst->samples; if (dz) t.depth = (u16)(dst->fmt | (dst->general ? DEPTH_GENERAL : 0)); else t.color[0] = (u16)dst->fmt;
     if (sz && src->fmt == VK_FORMAT_D32_SFLOAT_S8_UINT) push.flags |= 1;
     VkRenderPass rp = render_pass(t); VkImageView v = image_view(dst, VK_IMAGE_VIEW_TYPE_2D, dst->fmt, dst->aspect, SW_ID, 0, 1); VkFramebuffer fb = framebuffer(rp, &v, 1, dst->w, dst->h); VkPipeline p = util_pipeline(u, t, 15, depth_write, stencil_bit);
-    TexBind b[2]; u32 mask = 1; b[0] = { image_view(src, VK_IMAGE_VIEW_TYPE_2D, src->fmt, sz ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT, SW_ID, 0, 1), nearest(), sl, src->uid };
+    TexBind b[2]; u32 mask = 1; b[0] = { image_view(src, VK_IMAGE_VIEW_TYPE_2D, src->fmt, sz ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT, SW_ID, 0, 1), nearest(), image_layout(src, sl), src->uid };
     if (sz && src->aspect & VK_IMAGE_ASPECT_STENCIL_BIT) { b[1] = b[0]; b[1].view = image_view(src, VK_IMAGE_VIEW_TYPE_2D, src->fmt, VK_IMAGE_ASPECT_STENCIL_BIT, SW_ID, 0, 1); mask = 3; }
     VkDescriptorSet set = texture_set(b, mask); const VkRect2D area{ { 0, 0 }, { dst->w, dst->h } }, part = only ? *only : area;
     static const char* const kinds[] = { "util 0", "util 1", "util 2", "util 3", "util 4", "util 5", "util 6", "util 7", "util 8", "util 9", "util 10", "util 11", "util 12", "util 13" }; if (trace) kz_log("trace: convert util %d for %08X into %ux%u part %u,%u %ux%u", (int)u, mark_ea, dst->w, dst->h, part.offset.x, part.offset.y, part.extent.width, part.extent.height); const Mark mk = mark_of(only ? "util partly" : kinds[std::min((u32)u, 13u)], dst, 0);
@@ -101,7 +101,7 @@ Surface* surface_get(const SurfaceDesc& d) {
     for (auto& s : all) if (s->ea == d.ea && s->pitch == d.pitch && s->bpp == d.bpp && s->zfmt == d.zfmt && s->ax == d.ax && s->ay == d.ay && s->swizzled == d.swizzled) { if (s->w >= d.w && s->h >= d.h && (!s->swizzled || (s->w == d.w && s->h == d.h))) { s->used = cur->id; return s.get(); } if (!s->swizzled) old = s.get(); }
     auto s = std::make_unique<Surface>(); s->ea = d.ea; s->pitch = d.pitch; s->ax = d.ax; s->ay = d.ay; s->bpp = d.bpp; s->zfmt = d.zfmt; s->swizzled = d.swizzled; s->w = std::max(d.w, old ? old->w : 0); s->h = std::max(d.h, old ? old->h : 0); s->used = cur->id;
     surface_mark(s->ea, s->size()); if (!d.zfmt && s->samples() == 1 && post_input(s->ea, s->w, s->h, s->bpp)) s->own = post_scale; ImageDesc i{ d.fmt, s->up(s->w), s->up(s->h), 1, 1, 1, ms_of(s->samples()), false, !d.zfmt, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | (VkImageUsageFlags)(d.zfmt ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) };
-    s->native = image_create(i); s->native->mutable_fmt = !d.zfmt;
+    s->native = image_create(i); s->native->mutable_fmt = !d.zfmt; s->native->general = vk.depth_general && d.fmt == VK_FORMAT_D32_SFLOAT_S8_UINT; // image_layout in vk.h
     if (old) { // grown: go through guest memory, which is exact and happens once
         surfaces_flush(old->ea, old->size());
         for (auto& o : all) if (o.get() == old) { for (auto& c : old->crops) image_release(c.i); framebuffers_drop(old->native); if (old->texel) { framebuffers_drop(old->texel); image_release(old->texel); } image_release(old->native); o = std::move(s); surface_epoch++; return o.get(); }
@@ -302,6 +302,15 @@ bool surface_textures(const TexDesc& d, Surface* const* bound, u32 nb, Image*& i
         if (c.version != s->version) { blit(t, at, c.i, whole(c.i), VK_FILTER_NEAREST); c.version = s->version; }
         if (c.i->layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) { pass_end(); image_use(c.i, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, false); } c.i->last_batch = cur->id; image = c.i; return true; }
     s->crops.push_back({ x, y, d.w, d.h, 0, color_image(t->fmt, at.extent.width, at.extent.height) }); if (direct) *direct = may; return surface_textures(d, bound, nb, image, from, stencil, channels, direct);
+}
+// Kept with the crops, which go when the surface goes: x ~0 marks it, y is the image it copies, w the format.
+Image* surface_alias(Surface* s, Image* i, VkFormat f) {
+    Surface::Crop* c = nullptr; for (auto& q : s->crops) if (q.x == ~0u && q.y == i->uid && q.w == (u32)f) c = &q;
+    if (c && (c->i->w != i->w || c->i->h != i->h)) { image_release(c->i); c->i = nullptr; }
+    if (!c) { s->crops.push_back({ ~0u, i->uid, (u32)f, 0, 0, nullptr }); c = &s->crops.back(); }
+    if (!c->i) { c->i = image_create({ f, i->w, i->h, 1, 1, 1, 1, false, false, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT }); c->version = 0; }
+    if (c->version != s->version) { mark_ea = s->ea; blit(i, whole(i), c->i, whole(c->i), VK_FILTER_NEAREST); c->version = s->version; }
+    if (c->i->layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) { pass_end(); image_use(c->i, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, false); } c->i->last_batch = cur->id; return c->i;
 }
 bool surface_copy(Surface* s, u32 sx, u32 sy, u32 sw, u32 sh, Surface* d, u32 dx, u32 dy, u32 dw, u32 dh, bool linear) {
     if (s == d || s->bpp != d->bpp || d->samples() != 1 || d->zfmt || sx + sw > s->w * s->ax || sy + sh > s->h * s->ay || dx + dw > d->w || dy + dh > d->h) return false;

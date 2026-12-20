@@ -62,6 +62,7 @@ struct SurfaceDesc { u32 ea, pitch, w, h; u8 ax, ay, bpp, zfmt; bool swizzled; V
 Surface* surface_get(const SurfaceDesc& d);                            // finds or creates; contents are not prepared
 void surface_prepare(Surface* s, bool overwrite);                      // before drawing to it: load what the guest has, unless everything is about to be overwritten
 void surface_written(Surface* s, const VkRect2D* area = nullptr, bool stencil_only = false, u32 channels = 15); // after a command that draws to it; area: the pixels it can have changed, all if none is given
+Image* surface_alias(Surface* s, Image* i, VkFormat f);                // i, an image of s made for two view formats (vk.view_lists), in a third: a copy bit for bit, kept until s changes; ready to sample
 bool surface_textures(const TexDesc& d, Surface* const* bound, u32 nbound, Image*& image, Surface*& from, bool stencil = true, u32 channels = 15, u8* direct = nullptr); // direct: see surface.cpp // stencil: of a depth surface read as colours, the byte with the stencil is wanted too. A surface holds this texture's memory; image is ready to sample
 extern bool trace;                                                     // KZ_GPU_TRACE=1: log every transfer between surfaces and the guest
 // Ownership is tracked by pages, surfaces by bytes: data next to a surface is only reachable once the surface has left its page.

@@ -6,10 +6,10 @@
 # (the version of Visual Studio's, so that the game code compiles as in development) and Python's 3.12.10 embeddable package.
 cd "$(dirname "$0")/../.."; B=${1:-build/pkg}; O=${2:-build/package/K2XPC}
 . ./env.sh; [ -f "$B/build.ninja" ] || cmake -S . -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang-cl -DK2XPC_PACKAGE=ON -DKZ_PGO_RT=use > /dev/null || exit 1
-ninja -C "$B" kz2 | grep -E "error|FAILED" && exit 1
+ninja -C "$B" kz2 k2xpc_skip | grep -E "error|FAILED" && exit 1
 TC=build/toolchain; [ -x "$TC/llvm/bin/clang-cl.exe" ] && [ -x "$TC/python/python.exe" ] || { echo "build/toolchain is missing: run tools/package/get_toolchain.sh"; exit 1; }
 rm -rf "$O"; mkdir -p "$O/sdk/include/kz" "$O/sdk/game" "$O/sdk/lib" "$O/sdk/shaders" "$O/tools/spurecomp" "$O/tools/shaders" "$O/tools/psarc" "$O/tools/versions" "$O/toolchain/llvm/bin" "$O/toolchain/llvm/lib/clang" "$O/game"
-cp "$B/K2XPC.exe" "$O/"
+cp "$B/K2XPC.exe" "$B/K2XPC Skip Launcher.exe" "$O/"
 D="$O/UPDATE AND GAME DATA HERE"; mkdir -p "$D"   # where the player puts the game; the launcher writes the same note when it is missing (kDataFolderNote in launcher.cpp)
 sed 's/$/\r/' > "$D/READ ME - WHAT GOES HERE.txt" <<'EOT'
 Put your own copy of Killzone 2 in this folder, in folders of any name:
@@ -62,13 +62,16 @@ K2XPC contains nothing of the game. It needs your own Killzone 2, put in the fol
 You need: Windows 10 or 11 (64-bit), a graphics card with Vulkan, a processor with AVX2 (2013 or newer), about 300 MB free.
 Put this folder somewhere you can write to (not Program Files).
 
-1. Put the game and both updates in UPDATE AND GAME DATA HERE.
+1. Put the game and both updates in UPDATE AND GAME DATA HERE, or keep them where they are and pick their folder with CHOOSE FOLDER.
 2. Start K2XPC.exe. It looks through that folder and shows what it found and what is missing (OPEN DATA FOLDER opens it,
-   SCAN AGAIN looks again).
+   CHOOSE FOLDER picks another one, SCAN AGAIN looks again).
 3. The first start builds the game code and prepares the shaders on your PC. THREADS sets how many of your processor's threads
    it uses: AUTO suits most PCs, fewer leaves room for other programs. About a minute with 16 threads, two with 4; longer on
    older processors. Each thread can need 1.5 GB of memory, so choose fewer if the PC runs short.
 4. PLAY.
+
+K2XPC Skip Launcher.exe starts the game straight away, without the launcher, once everything above is done. If something is
+missing it opens the launcher instead. Keep it in this folder; a shortcut to it can go anywhere.
 
 LANGUAGE is in the main menu under PC SETTINGS: 16 languages; French, Italian, German, Spanish, Polish and Russian also have voices.
 Settings are in the game: PC SETTINGS in the main menu, and GRAPHICS, POST PROCESSING, MOUSE AND KEYBOARD and CONTROLLER under

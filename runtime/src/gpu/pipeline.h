@@ -30,6 +30,7 @@ void pipeline_save();
 u32 pipeline_pending();
 extern u64 stat_pipelines, stat_pipeline_stall_us; extern std::atomic<u64> stat_pipeline_stalls;
 
+constexpr u16 DEPTH_GENERAL = 0x4000; // with TargetKey::depth: the image is in VK_IMAGE_LAYOUT_GENERAL (Image::general)
 constexpr u16 DEPTH_READ_ONLY = 0x8000; // with TargetKey::depth: shaders read the depth during the pass, only the stencil is written
 struct TargetKey { u16 color[4]{}; u16 depth = 0; u16 samples = 1; bool operator<(const TargetKey& o) const { return memcmp(this, &o, sizeof *this) < 0; } };
 VkRenderPass render_pass(const TargetKey& k);
