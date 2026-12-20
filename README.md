@@ -106,8 +106,8 @@ K2XPC was optimised from the ground up. Corinth Sands, the heaviest stretch of t
 
 ## What you need
 
-- Windows 10 or 11 (64-bit), a graphics card with Vulkan, a processor with AVX2 (2013 or newer), about 300 MB of free space
-  plus your game files.
+- Windows 10 or 11 (64-bit), a graphics card with Vulkan, a processor with AVX2 (Intel Core 4th generation or newer, AMD Ryzen or
+  newer), about 300 MB of free space plus your game files. K2XPC is built for AVX2 and does not start without it.
 - Your own Killzone 2: the European disc **BCES00081** or the USA disc **BCUS98116**, copied to your PC (the folder with PS3_GAME).
   The USA version has been tested less than the European one.
 - **Update 1.29**, with its EBOOT decrypted and saved as `USRDIR\EBOOT.elf`.
