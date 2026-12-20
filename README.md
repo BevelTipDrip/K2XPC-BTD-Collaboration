@@ -12,7 +12,7 @@ The whole campaign has been played through on K2XPC, from the first mission to t
 > K2XPC contains nothing of the game: no code, no data, no pictures, no sound. You need your own copy of Killzone 2 and its
 > updates. K2XPC never decrypts anything.
 
-**[Download K2XPC 1.0](../../releases/latest)** · **[How to set it up (video)](TUTORIAL_LINK)** · **[Showcase](SHOWCASE_LINK)**
+**[Download K2XPC 1.0](../../releases/latest)** · **[How to set it up (video)](https://youtu.be/cZdSGMUft-o)** · **[Showcase (video)](https://www.youtube.com/watch?v=HRAVSuuN7tU)**
 
 ---
 
@@ -129,7 +129,7 @@ K2XPC does not decrypt or install anything. These third-party tools can, from yo
 3. Start **K2XPC.exe**. It checks the folder, then **BUILD GAME CODE** builds the game for your PC, once.
 4. **PLAY**.
 
-The [setup video](TUTORIAL_LINK) walks through every step.
+The [setup video](https://youtu.be/cZdSGMUft-o) walks through every step.
 
 ## Source code
 
