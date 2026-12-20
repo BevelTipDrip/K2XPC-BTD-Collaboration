@@ -1,0 +1,173 @@
+# K2XPC: the launcher, and the game built on the player's PC
+
+K2XPC ships without anything of the game: no data, no translated code. The player points it at their own copy, with a decrypted
+EBOOT, and on first launch it translates and compiles the game code on their PC. The result runs exactly as a development build:
+the same compiler, the same flags, the same code (Corinth Sands at 1440p without a limit: 126.0 and 126.2 fps, against 122.5 to
+126.1 for the development build).
+
+## Two modules
+- **The exe**: runtime, renderer and launcher, no game code. `K2XPC.exe` in the package, `kz2.exe` in development (see "The package build"). It exports the runtime's
+  functions the game code calls: those marked `KZ_RT` in `runtime/include/kz/*.h`, plus `runtime/game/exe_exports.txt` (the runtime's
+  versions of hooked functions, and `_setjmp`, `exp2f`, `log2f`, `memcpy`, `memset` from its C library).
+- **The game module** (`k2xpc_game.dll`): everything the recompilers write, plus `runtime/game/game_module.cpp`. No C library and no
+  entry point (`/NODEFAULTLIB /NOENTRY`); it imports only from the exe. Its exports are `runtime/game/k2xpc_game.def`: `kz_game_link`,
+  the original of every hooked function and the game functions the runtime calls directly.
+- The exe loads the module delay-loaded: it starts without one (the launcher), and links it with `kz_game_attach` (`game_link.cpp`)
+  when the game starts. Its import library for the module comes from the `.def` file alone (`llvm-lib /def`), so building the exe
+  needs no game code.
+- `game_link.h`: `kz_game_link` hands the module the runtime's lock table (`reservation.h`: one table for both, or locks between game
+  threads and the runtime would silently break) and receives the recompilers' tables. The module keeps its own copy of the pointer to
+  `kz_func_table`, so that its indirect calls cost no more than before. `kGameLinkVersion` changes with any change of this contract;
+  the runtime refuses a module with another number, and the launcher rebuilds it.
+
+## Game code without a C library
+The player has no Visual Studio, so the game code is compiled with clang's own headers only: `/X` (no INCLUDE), `-Zl` (no default
+library) and `-D__MM_MALLOC_H` (the one clang header that wants the C library). The headers use compiler built-ins instead of
+`<cmath>`, `<bit>` and `<atomic>`, and the recompilers write built-ins (`__builtin_sqrt`, `__builtin_rotateleft64`, `__builtin_clzg`,
+`__atomic_thread_fence`, `__builtin_memcpy`): the same instructions as before. `-fno-math-errno` lets the square root stay an
+instruction. The build stays hosted, not `-ffreestanding`: that would make `_setjmp` an ordinary function, without the frame
+Microsoft's `longjmp` unwinds to and without "returns twice" (tried: the game stopped after loading the checkpoint).
+
+## Building on the player's PC (`game_build.cpp`)
+`K2XPC.exe --build-game EBOOT.elf [folder]` (`kz2.exe` in development) does it on the console; the launcher will run the same function with a progress bar.
+1. The EBOOT: a still encrypted one (`SCE` at the start) is refused with a message; K2XPC never decrypts. The SHA-256 of its entry and
+   loaded segments must be `kGameRequired` (`game_build.h`): BCES00081 with update 1.29, the update's EBOOT (`<update>/USRDIR/EBOOT.elf`,
+   segments `7aace058…`). The launcher finds the disc folder (holding PS3_GAME) and the updates of its TITLE_ID in
+   `UPDATE AND GAME DATA HERE` (below). PLAY
+   sets `KZ_DISC` to the disc, and the shaders are collected from the disc's data_ps3.psarc with the update's .pspatch applied
+   (`prepare.py --patches`, `tools/versions/pspatch.py`). The
+   segments rather than the whole file, because decryption tools may write the same code and data with different headers.
+2. `tools/ppurecomp.exe` (3.4 s; 11.5 s on one thread) and `tools/spurecomp/spurecomp.py` (3.3 s; 13.4 s on one, Python with `-E -s`)
+   write the code into `game/build`. Both take `--jobs N`; what they write does not depend on it.
+3. `ppu_funcs.h` (50,000 declarations, the first line of every PPU file) is read once into a precompiled header, which saves each
+   PPU file a quarter of its time. Then the bundled clang compiles the 555 files with the flags of `CMakeLists.txt` (Release), the largest first, as many at once as the
+   processors and the free memory allow (about 1.5 GB each), or as many as the player chose (THREADS, below).
+4. `lld-link` against `sdk/lib/kz2.lib` only. `game/k2xpc_game.stamp` records what it was built from (the EBOOT's segments, the game
+   link version, every file of `sdk/`, `tools/` and the compiler): `game_build_current` says whether a rebuild is needed.
+   The 300 MB of sources and objects are deleted afterwards (`KZ_KEEP_BUILD=1` keeps them).
+
+### THREADS
+The launcher counts the PC's threads and shows a THREADS button where the build is started: AUTO, all, then two fewer at a time down
+to 2 and 1 (`build_threads` in k2xpc.cfg, 0 = AUTO; `--build-game EBOOT folder --threads N` on the console). AUTO gives every thread to
+the stages that need little memory and as many compilers as the free memory carries. A number chosen by hand is used as it is, in
+every stage. i7-13700KF, EU copy, 16 December 2026, code and shaders, in fresh copies of the package:
+
+| THREADS | before | now |
+|---|---|---|
+| 16 | 87.4 s (files not in memory yet) | 50.6 s |
+| AUTO (15 compilers) | 78.5 s | 51.5 s |
+| 8 | 97.3 s | 67.4 s |
+| 4 | | 121.7 s |
+
+The module is the same with every number, and the same as before these changes, but for the time stamp in its header.
+
+## Shaders on first launch
+The renderer compiles a pipeline the first time a draw needs it, and the draw waits for it: on an empty cache that is stutter
+(Corinth Sands at 1440p: 211 waits, 1.57 s in all, frames up to 73.7 ms). So the first launch prepares them all, after the game code:
+1. **SHADERS** (`tools/shaders/prepare.py`, Python, 6 s): every RSX program of the player's `data_ps3.psarc` and EBOOT, as
+   `extract.py` collects them, written as the renderer's program pack (`game/shaders/programs.bin`, as `pack.py` writes it).
+2. It fills in `sdk/shaders/pipelines.k2x` with that code and adds the pipelines to `<user>/gpu/pipelines.bin`.
+3. **PIPELINES** (`kz2 --prepare-shaders GPU_DIR PROGRAMS [THREADS]`, 3 s on an RTX 3080 whose driver knows them already): Vulkan without a window compiles every one of
+   them into the driver's cache (`driver_cache.bin`), with progress.
+The game then finds them all in the cache: 0 waits on the same run.
+`<user>/gpu/translator.txt` holds the shader translator's version (`kShaderTranslator`, game_build.h). When K2XPC is updated to one that writes other shader code, the launcher shows
+"The shaders are to be prepared again" and PREPARE SHADERS, which empties the driver's cache and fills it anew. `K2XPC.exe --build-game EBOOT.elf --shaders-only` does the same on the console.
+
+`pipelines.k2x` is what K2XPC ships of the shaders: for each pipeline the render state (the renderer's `PipeKey`) and the first
+16 bytes of the SHA-256 of its two programs, no code. `tools/shaders/pipeline_list.py PIPELINES.bin PROGRAMS.bin OUT.k2x` makes it
+from a played game's cache (4,534 pipelines, 866 KB: every mission section played once, 17 December 2026). The depth is written as
+D24S8 in the list and translated to the format of the card when it is read (AMD: D32S8). With the first list of 2,414, rebuilt on this PC
+from the game's files alone, the program pack and all its pipeline records were identical, byte for byte, to the ones the game
+recorded. Pipelines not in the list (levels not yet played for it) are compiled while playing, as before, and kept for the next
+start. When the renderer's key changes, the list is made again (its key version must match the renderer's).
+When K2XPC starts the game, `KZ_PROGRAMS` and `KZ_GPU_CACHE` point at `game/shaders/programs.bin` and `<user>/gpu`.
+
+## The package build
+`tools/package/make_package.sh` configures `build/pkg` with `-DK2XPC_PACKAGE=ON` when it is missing, builds the exe there and lays out
+the install. That build is the same program as development's `kz2.exe`, except:
+- It is named **K2XPC.exe**, and its import library is `K2XPC.lib` (`sdk/lib`). The game module records the exe's name when it is
+  linked, so the builder links it against the import library named like the running exe: `kz2.lib` in development, `K2XPC.lib` in the
+  package. A module built for one does not load in the other.
+- It is a **windowed program** (`/SUBSYSTEM:WINDOWS`, still entered through `main`): no console window. With nowhere to print, as when
+  started from Explorer, its log goes to `<install>/userdata/k2xpc.log`. The four runs before
+  are kept as `k2xpc.1.log` to `k2xpc.4.log` (main.cpp, keep_logs; a run that logged nothing takes no place). Given somewhere (a redirected file, or the pipe the builder
+  gives its own `--prepare-shaders`), it keeps it; `--build-game` started from a terminal attaches to it and prints there.
+- Development stays a console program, so that every script and log works as before.
+Both carry `runtime/res/k2xpc.rc`: K2XPC's icon, also on the launcher's and the game's windows, and version details (K2XPC 1.0.0).
+The icon is drawn for K2XPC (`tools/package/make_icon.py` makes it): a dark tile with a sweep of warm light like the launcher's, and
+"K2" over "XPC" in the angular stencil letters of the GitHub page's title, "K2" alone at 16 and 24 pixels (20 December 2026; the
+earlier "K2X" in Bahnschrift is in build/snapshots/icon-before-1.0). `runtime/res/k2xpc_1024.png` is the large version.
+
+Tested as a player starts it: K2XPC.exe from PowerShell's Start-Process (no console, no handles), a fresh install, nothing installed:
+the log went to `userdata/k2xpc.log`, the first launch built the game code and shaders, and PLAY ran the game.
+
+## The install folder
+`tools/package/make_package.sh` lays it out from a build (183 MB, nearly all of it clang and lld):
+
+    K2XPC.exe                     sdk/include/kz/*.h    sdk/game/game_module.cpp, fltused.cpp, k2xpc_game.def    sdk/lib/K2XPC.lib
+    tools/ppurecomp.exe, hooks.txt                      tools/spurecomp/spurecomp.py, spu_isa.py, programs.py, analyze.py
+    toolchain/llvm/bin/clang-cl.exe, lld-link.exe       toolchain/llvm/lib/clang/19/include    toolchain/llvm/LICENSE.TXT
+    sdk/shaders/pipelines.k2x     tools/shaders/prepare.py, extract.py, sho.py    tools/psarc/psarc.py
+    toolchain/python/             Python's embeddable package, whole (python.exe, python312.zip, its modules, LICENSE.txt)
+    THIRD_PARTY.txt               what of others is included, and where its licence is
+    game/                         written on first launch
+
+173 MB as shipped, about 300 MB after the first launch (the game module, the program pack and the driver's cache). The install folder
+must be writable (not Program Files).
+
+**The toolchain** (`tools/package/get_toolchain.sh`, into `build/toolchain`; `make_package.sh` takes it from there):
+- LLVM 19.1.5 for Windows from the LLVM project's GitHub release (`clang+llvm-19.1.5-x86_64-pc-windows-msvc.tar.xz`, 845 MB), checked
+  against its GPG signature with the LLVM release keys (signed by the release manager's key B6C8 F982 82B9 44E3 B0D5 C253 0FC3 042E
+  345A D05D). Only clang-cl, lld-link, clang's headers and the licence are kept: 148 MB. The same version as Visual Studio's clang,
+  and the same code: six generated files (PPU and SPU) compiled with both give identical objects, byte for byte.
+- Python 3.12.10's embeddable package for x64 from python.org (11 MB, 22 MB unpacked), checked against python.org's MD5 (python.org
+  lists no SHA-256 for it; its Sigstore bundle would need the Sigstore tool). Its `python312._pth` leaves the script's folder off the
+  module path, so `spurecomp.py` and `prepare.py` add their own.
+- A first launch with nothing else (no Visual Studio, no installed Python, PATH only System32): game code and shaders in 69.6 s; the
+  game then ran Corinth Sands at 1440p at its 120 fps limit, with 0 waits for pipelines.
+
+## Versions: Europe and USA (16 December 2026)
+The USA disc (BCUS98116) and its update 1.29 are the European ones byte for byte except for the title ID in PARAM.SFO: the update's EBOOT.elf,
+the disc's data_ps3.psarc, EBOOT, icon and movies are identical. One game module serves both. `kGameVersions` (game_build.h) lists them;
+the update's place on the console's drive follows the copy's title ID (`fs_title_id`, /dev_hdd0/game/<id>), and the launcher shows a NOTE
+for the USA version: the same game, tested less. Tested on the USA copy (16 December 2026): a fresh start through the language screen, gamma,
+the title screen, the main menu with PC SETTINGS, a new campaign into Corinth River's first scene and the pause menu, with no errors; the launcher
+shows it as found and matching, with the NOTE. Not played further than that.
+**Update 1.28's data**: the 1.29 package holds only the new EBOOT. Its code needs what update 1.28 installed into the same folder
+(`USRDIR/added_data_ps3.psarc`, `USRDIR/patch_data_ps3/*.pspatch`); without it the game stopped before its first screen (tried with the
+European copy's data hidden). `update_has_data` checks for both: the launcher says so (status "Your 1.29 folder needs update 1.28's data"),
+and a direct start stops with the same message instead of crashing.
+**Separate 1.28 and 1.29 folders** (as the two update packages come out when extracted): when the 1.29 folder lacks the data, the launcher looks for an
+update folder of the same title ID that has it (in the data folder, APP_VER 01.28 first), shows it as 1.28 DATA and puts both together in `userdata/update/<TITLE_ID>`
+(`combine`): 1.29's top level and USRDIR (its files win), 1.28's added_data_ps3.psarc and patch_data_ps3. Hard links where the drive allows, else
+copies; `combined.txt` records the sources, and it is made again when they change. The player's folders are not changed. The game and the build use
+the combined folder's EBOOT. Folders next to the disc with the same title ID: 1.29 is taken as the update before others.
+Tested 16 December 2026 with the European update split into a 1.29 folder (PARAM.SFO, decrypted EBOOT) and a 1.28 folder (the data): none, next to
+the disc, and chosen one level deep; a fresh start from the combined folder into Corinth River's first scene.
+
+## The launcher (`launcher.cpp`)
+The exe started without arguments opens it (a console it was started with alone is hidden); with arguments it runs the game
+directly, as before. Direct2D, DirectWrite and WIC, all part of Windows. A design of K2XPC's own: a dark field, drifting ribbons of
+warm light, a clock, and the player's own game art (`ICON0.PNG`, `PIC1.PNG` from their PS3_GAME, read at run time).
+- **The copy** (since 19 December 2026; before, CHOOSE GAME FOLDER, CHOOSE UPDATE 1.29 and CHOOSE 1.28 FOLDER): the player puts everything in
+  `<install>/UPDATE AND GAME DATA HERE`, which the package ships with `READ ME - WHAT GOES HERE.txt` (the launcher makes both again when they are
+  missing). `find_in` in launcher.cpp looks four folders deep, whatever they are called, without going into a PS3_GAME, an update folder or any
+  USRDIR; links to folders elsewhere count. A disc K2XPC knows wins over another; the update of its TITLE_ID with APP_VER 01.29 and an
+  EBOOT.elf; 1.28's data from that update or from another of the same TITLE_ID. The page shows DATA FOLDER and a row each for GAME, UPDATE 1.29
+  and 1.28 DATA (found where, or not found), REQUIRED, and a status that names what is missing. OPEN DATA FOLDER opens it in Explorer, SCAN
+  AGAIN looks again, and so does coming back to the window. Folders chosen with earlier launchers (`game_folder`, `update_folder`, `data_folder`
+  in k2xpc.cfg) are still used when the data folder holds no game, so an existing install keeps working. Status: no game there, EBOOT missing, still
+  encrypted (an `EBOOT.BIN` only, or a SELF), not this copy, needs building, building, failed (with the log's end), ready.
+- **The first build**: BUILD GAME CODE runs `game_build_run` on a thread with a progress bar (stage, files, seconds); CANCEL stops it.
+  The check after starting (`game_build_current`) hashes about 180 MB, in the background.
+- **Play** returns the EBOOT and `<install>/userdata` to `main`, which runs the game in the same process. SAVES opens that folder;
+  REBUILD builds again.
+- Keyboard (arrows, Tab, Enter, Esc), mouse, and XInput controllers (D-pad or stick, A, B). Laid out on 1280x720 and scaled; per
+  monitor DPI.
+- Tests: `KZ_LAUNCHER_SHOTS=folder` draws off screen, without a window, and saves the page every 2 s; `KZ_LAUNCHER_KEYS="4:enter,90:esc"`
+  presses keys. A first launch tested so: the build from the launcher (13 compilers at once), then PLAY into the game.
+
+## Still to do
+- Settings in the launcher (resolution, frame rate, input delay; they are in PC SETTINGS in the game).
+- DualShock controllers in the launcher (the game reads them, the launcher only XInput).
+- A longer pipeline list: play every level once with a development build and make `pipelines.k2x` again.

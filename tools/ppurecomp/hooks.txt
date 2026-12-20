@@ -1,0 +1,27 @@
+819E8 joystick: one update per game tick
+82248 joystick: is the button of an action down
+82290 joystick: was it pressed in this tick
+822F0 joystick: was it released in this tick
+82350 joystick: how far is it pressed
+82418 joystick: ignore it until it is released
+81D00 joystick: movement
+81F10 joystick: looking [r31]
+173E80 soldier: looking and aiming
+174DD8 soldier: movement and sprinting
+176040 soldier: zooming
+101CC0 mounted gun: aiming
+125BF0 valve: turning
+119C90 charge: angle of the hands
+293950 icons: where a button is on the sheet
+2939D0 icons: the button of an action
+293A48 icons: where a stick is on the sheet
+2DC278 menu text: a button picture
+C49B0 hints: the words, before they are laid out
+685D70 everything that moves: its matrix for a frame
+39E068 animation: size of the pose areas of all SPUs
+39E1E8 animation: sets up the pose areas
+6977E0 camera: per drawn frame (also called directly at the matching direct call, which a table entry does not catch)
+62F18 engine: an assertion that stops the game (writes 0x0DEADCA7 to address 0)
+4FAA0 visibility: the pixel count of a query
+54CE18 post effects: hands the frame's list of effect jobs to the SPUs
+7A84E0 job commands: an input filled by a transfer list (the skeleton of an animation job is not kept for the next job: game_fixes.cpp)

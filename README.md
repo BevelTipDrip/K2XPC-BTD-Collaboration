@@ -133,8 +133,8 @@ The [setup video](https://youtu.be/cZdSGMUft-o) walks through every step.
 
 ## Source code
 
-The source of K2XPC comes with each release (*K2XPC source 1.0*). It is built locally with CMake, Ninja and
-clang-cl; see `docs/BUILD.md`. The game itself is never part of it.
+The source of K2XPC is in this repository, and comes with each release (*K2XPC source 1.0*). It is built locally with
+CMake, Ninja and clang-cl; see [docs/BUILD.md](docs/BUILD.md). The game itself is never part of it.
 
 ---
 

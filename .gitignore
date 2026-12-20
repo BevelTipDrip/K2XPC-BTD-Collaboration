@@ -1,0 +1,9 @@
+build/
+generated/
+gamedata/
+reference/
+__pycache__/
+userdata/
+last_run.log
+ls_dump.bin
+bug_reports

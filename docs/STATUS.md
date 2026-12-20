@@ -1,0 +1,314 @@
+# Status (2026-12-14)
+
+## Keyboard: SWITCH GRENADE on Z (19 December 2026)
+
+- The d-pad down switches between the frag and the Teslite grenade in the last fight; keyboard and mouse had no key for it. Now SWITCH GRENADE, Z by default, in all 16 languages (INPUT.md).
+- Tested: Z presses the same engine action (53) as a scripted d-pad down, in play. Not played to the last fight here.
+
+## Launcher: one folder for the game and both updates; MONITOR by default (19 December 2026)
+
+- The game, update 1.29 and update 1.28's data go in `UPDATE AND GAME DATA HERE` next to K2XPC.exe, in folders of any name; the launcher finds them
+  there and names what is missing (K2XPC.md, the launcher). No more choosing folders one by one. Folders chosen with earlier launchers still work.
+- Tested off screen (`KZ_SDK_ROOT`, `KZ_LAUNCHER_SHOTS`) with links to the player's folders: an empty folder, the game alone, the game and one
+  update holding both, 1.29 and 1.28 apart (put together, then BUILD GAME CODE), and the old k2xpc.cfg on the installed copy.
+- First launch (no port_settings.txt): FRAME RATE MONITOR and CUTSCENE FRAME RATE UNLOCKED, instead of 60 and ORIGINAL. Players with settings
+  keep theirs.
+
+## Fixed: The Cruiser, Landing Bay cut scenes crashed above 30 fps (19 December 2026)
+
+- **What it was**: the game stopped in the Landing Bay cut scenes of The Cruiser ("guest read of unmapped address", each time elsewhere; three of the player's logs). Reproduced from the player's checkpoint
+  (`build/runs/cut.py`, `crashrate.sh`): about half of the runs at 2160p UNCAPPED with cut scenes at that rate, 1 of 6 at 60 fps, none of 4 at 30 fps.
+- **Cause**: an animation job worked with the skeleton of the figure before it. The engine sends a figure's animation to an SPU as a command list (EDGE animation, job wws24). With the list it has the WWS job
+  manager load the skeleton into a buffer of the job, and asks for that input to be kept for the next job (`sub_007A84E0` with r8 = 2, called by `sub_006C9C70`). The job manager keeps by address: it loads
+  nothing when the job before on that SPU asked for the same address and size. But the address is that of a two-entry transfer list inside the command list (list+0x80), not of the skeleton it names, and the
+  engine builds the list of a single figure in one fixed buffer per thread (`sub_00640118`). So the figures a thread works through one after the other all ask with the same address, whatever their skeleton
+  (in the cut scene: 37 of 100 lists named another skeleton than the list before at that address). Whenever one SPU ran two of them in a row, the second was worked out with the skeleton of the first.
+  One figure of the Landing Bay has 102 joints, the others 91. A figure after it got 102 joints and matrices written into a pose with room for 91: 704 bytes of matrices and 528 of joints over whatever the
+  heap had put behind (objects of the animation network, the heap's own lists). The game stopped later and somewhere else, which is why every log named another place.
+- **How it was found**: `tools/debug/free_trace.cpp` (KZ_FREE_TRACE=1, not built). Guard bytes behind every heap block showed that exactly the pose buffers were overrun; poses put at the end of pages with
+  a page that cannot be written behind them (KZ_POSE_GUARD=1) stopped the game at the writer, wws24, sending 6,528 bytes (102 matrices) to a buffer of 5,824; its local store held the skeleton 35A91490
+  (0x1B00 bytes, 102 joints) while its list named 300CF080 (0x1890, 91); the record of that SPU's transfers showed the job before loading 35A91490 and the job that stopped loading no skeleton at all.
+- **Fix**: `runtime/src/game_fixes.cpp` hooks `sub_007A84E0` and has that one input not kept (r8 = 0, which the engine itself uses for the same kind of input in `sub_00528E58`), so every animation job loads
+  the skeleton its list names: 6 KB more per job. `KZ_ANIM_SKELETON=0`: as the engine has it. The same fault with two skeletons of equal size gave a figure the wrong skeleton for a frame; that is gone too.
+- **Proof**: the same runs (2160p UNCAPPED, cut scenes UNLOCKED, 100 s from the checkpoint). With the page behind the poses: 12 of 24 runs stopped at the writer before, 0 of 6 with the fix. Without
+  any test code: 0 of 6 with the fix; with `KZ_ANIM_SKELETON=0` in the same build 1 of 4 stopped, in the character update as in the player's logs. 291 renderer checks and 230 text cases unchanged.
+- **Not the cause** (all tried on the way): the field of view, our mouse and camera code, the number of SPUs, a listener freed while its list is gone through, a blend of poses of two skeletons (the "99" in
+  the job's commands is the number of further values of a pose, not joints), and the engine's wait for a list's job (`sub_006CA020` waits only until a job is taken, but in 50,000 waits no job still ran).
+- **Why above 30 fps**: the fault does not depend on the frame rate as such. Each frame has the same small chance (one SPU must run the jobs of two such figures back to back, the 102 joints before the
+  91, and what is overwritten must matter), and a cut scene at 250 frames a second has eight times the frames of one at 30. The rates fit: about 1 of 2 runs UNCAPPED, 1 of 6 at 60, 0 of 4 at 30,
+  where about 1 of 16 would be expected. So ORIGINAL only made it rare. Whether the console ever showed it is not known; which SPU takes a job is decided differently there.
+- **Seen once, not explained**: in one of those test runs (tracing on, before the fix) the movie player's stream thread stopped instead ("movie sound: frame 4986: not an AC-3 frame", then a read of 40FE2F68). Not seen in the 16 runs since.
+- **Not examined**: `sub_00549300` asks the job manager to keep an input of the same kind (a transfer list, buffer set 7) for another job. Whether that list can change under one address was not looked at.
+- **CUTSCENE FRAME RATE stays**: ORIGINAL (the default) runs cut scenes, and 2 s after one ends, at the console's 30 frames a second whatever FRAME RATE says (`game_fps` in gcm.cpp; the game says it plays
+  one by asking for its skip button and not for fire, `kbm_cut_scene`); UNLOCKED runs them at FRAME RATE and asks first, with the game's own popup, in 16 languages. The warning stays because only this
+  cut scene was run at high rates; others were not tried.
+
+## AMD RX 6700 XT: green backdrops, cause found and fixed here (18 December 2026)
+
+- **What it was**: flat green shapes in the distance of Corinth Sands on an RX 6700 XT with driver 26.12.1 (8 recordings, at 1080p and 2160p), not on a ROG Ally or an RTX 3080. The textures on the card were right (texture check: 0 differ).
+- **Cause**: the shape is a board drawn with a constant colour, (0.366, 0.345, 0.304). In the card's buffers it is (0, 88, 0): green right, red and blue 0. The translator rounded constants to half precision with `packHalf2x16` and `unpackHalf2x16`, two values at a time, and that driver's compiler works out the pack of two constants with the first one lost. The same recording replayed on NVIDIA, also with the AMD depth path, is right.
+- **Fix**: the translator rounds constants itself and hands no driver a pack of constants (RENDERER.md). 74 of the game's 2,176 fragment programs had such a pair with a first value other than 0, so more than this backdrop was green ("green textures" of 17 December). Here: all 44 recorded pictures unchanged at 720p and 1080p, 291 renderer checks, 0 validation errors, the rounding equal to numpy's for 3.7 million values, a run of the game with 0 stalls after PREPARE SHADERS.
+- **Not yet seen on that card**: the fix follows from its recordings; no AMD card of that kind is here. After the update the launcher asks for PREPARE SHADERS once, on every PC.
+
+## Fixed: striped buildings in the sky, Cableway Rooftops (17 December 2026)
+
+- **What it was**: pale vertical stripes of buildings in the smoky sky (F9 recordings 032859 to 032919; the PS3 at 48:06 of the reference video shows plain smoke). Not the post effects: they matched the SPU code to one step, and the stripes were already in the picture the post effects start from.
+- **Cause**: the game never clears its G-buffer colour. Its sky draw writes targets 1 to 3 and leaves target 0, the albedo, to the hardware, which writes 0 there. The renderer left that target alone, so sky pixels kept old albedo, and the stencil pass that keeps the sky out of the lights (albedo alpha <= 0.004) let them through: the lights lit an old picture of the skyline.
+- **Fix**: every enabled colour target gets the program's output register, 0 when the program never writes it (`KZ_FP_EVERY_OUTPUT=0`: as before). A replay with the live albedo put back (`rsxreplay --seed`) shows the stripes before the fix and none after; all 44 recorded pictures are unchanged, and 0 validation errors. Only the sky program is concerned in 52 recordings; the shipped pipeline list is adjusted when it is read (0 stalls in a test at that place).
+- Not yet seen by the player in the game.
+
+## Flicker on a floor: the game's own boards (17 December 2026)
+Eight F9 recordings (2160p, MSAA ORIGINAL; now `bug_reports/bug_20261217_015325` and `_015328`): two boards on the floor of the same mesh (132 vertices, the same programs, draws 3011 and 3013 of a frame) cross
+at exactly the same height. Where they overlap their depth is equal to the last of its 24 bits, and the game draws with LESS_OR_EQUAL, so the rounding of each board's plane decides each sample, and the sway of the view
+changes it from frame to frame. No polygon offset is involved (5 draws of the frame use one, all later). The replay shows the same, every time. At 720p it is there as faint stripes, at 2160p as patches: more samples fall
+in the strip where it is undecided. Not changed: any rule that let the later board win would change every surface that the game draws twice on purpose. The user played the spot on a real PS3 (17 December 2026): the same flicker. As on the console, so it stays.
+The pulsing white of a dropped weapon in the same pictures is the game's sign that it can be picked up.
+- Replays of two of the eight (015323, 015326) show the floor green; the old renderer (`build/ref`) replays them the same, and the pictures the game wrote are right. A limit of those recordings, not seen in play.
+
+## AMD cards: stutter fixed, green textures open (17 December 2026)
+A player's PC (RX 6700 XT, 5800X3D, build of 16 December) stuttered and showed green textures; a ROG Ally (Z1 Extreme) did not. From its log and caches:
+- **Stutter, fixed**: the shipped pipeline list was made on an NVIDIA card, with D24S8 depth. AMD has no such format and draws with D32S8, so nearly every pipeline prepared at the first launch was for the wrong format: 747 were compiled
+  again while the game was played, 412 of them with a draw waiting (7.6 s in seven minutes, 45 to 100 ms each time). 733 of the 747 were in the list but for the format, 13 more but for how the lights read the depth. `for_card`
+  in pipeline.cpp now translates the list. Measured here with KZ_D32=1 KZ_SLOW_PIPELINES=30: mission 1 181 -> 0 stalls, mission 2 153 -> 25.
+- **The list is complete now**: every mission section was played once (59 runs): 4,534 pipelines instead of 2,414. This helps every card: sections had up to 59 stalls on a first visit. From a fresh package: 0, 0 and 1 stalls in three places.
+- **Green textures, cause not known**. Ruled out with the AMD depth path here: pictures of 20 recordings equal (a few pixels by a little); 0 validation errors, also with the checks of shader reads (VK_LAYER_SYNCVAL_SHADER_ACCESSES_HEURISTIC=1);
+  25 million put-off copies, none of a game texture wrong. Suspected, not shown: the card reads multisampled surfaces through compression data that RDNA3 and NVIDIA do not have; the driver (2.0.320 to 2.0.383); the card itself.
+  The 2,171 pipelines made for a format the card does not support are gone, which may or may not have to do with it. F9 now works in the shipped version and will tell (RENDERER.md, KZ_BUGS): **waiting for a recording from that PC**.
+  With it: compare `bug_*.bmp` and the surfaces with `KZ_D32=1 rsxreplay FILE --shot X --surfaces`, and look for "texture check" in k2xpc.log. KZ_MS_READ=0 makes the lights read converted surfaces.
+- **Crash at the start of a mission, fixed** (found on the way, 2 of 2 in mission 4): "post effects: 219D5E00 is gone", since POST PROCESSING resolutions exist. post_run waited for the card to make its buffer larger, and a copy to the guest that
+  ended meanwhile took the picture away. 12 of 12 starts are fine now.
+- Frames of films are copied at once (one of 4,468 copies had been overwritten before it was read).
+
+## Languages (16 December 2026)
+- LANGUAGE in PC SETTINGS: 16 languages, changed at once and kept. Our menus, values, key names, hints and the film's menu are in all of them. LANGUAGES.md.
+- A hint that is up while the player changes from keyboard to an Xbox controller keeps its pictures (it was blank before).
+- Not checked: native speakers have not read the translations. The launcher is English only.
+
+## A faster first launch, and THREADS in the launcher (16 December 2026)
+- The player chooses how many threads build the game (AUTO or a number); every stage follows it. 78.5 s -> 51.5 s with AUTO here, 97 s -> 67 s with 8 threads. K2XPC.md, "THREADS".
+- The PPU recompiler runs on all threads (19.5 s -> 3.4 s), the SPU one too (13.4 s -> 3.3 s), the PPU files share a precompiled header, and the pipelines use every thread instead of 7.
+- Checked: both recompilers write the same files as before at 1, 4, 8 and 16 threads; the module is the same but for its time stamp; PPU suite 303,800 cases. Not checked: real 4- or 8-thread PCs (measured by limiting the threads here).
+
+## More frame rates and an FPS counter (15 December 2026, night)
+- FRAME RATE: 30, **45**, 60, **75**, **90**, 120, MONITOR, HALF MONITOR, **UNCAPPED** (docs/PC_SETTINGS.md). UNCAPPED shows frames at once (may tear): 1440p Corinth Sands 203 to 205 fps in a window, 221 windowless.
+- **FPS COUNTER** in GRAPHICS: OFF, FPS, DETAILED (1 % low, longest frame, a bar per frame), top right, drawn in the style of the menus over the picture, not into it.
+- Checked: each rate measured, the counter in a real window by screen captures, both menus, all suites, 28 recorded frames unchanged. Not checked: monitors other than this 144 Hz one (75 and 90 on a 75/90 Hz monitor follow it, by the same code as 60 and 120).
+
+## MSAA, post-processing resolution and effect switches (16 December 2026)
+GRAPHICS has MSAA (ORIGINAL, OFF, 2X, 4X, 8X), and a new page POST PROCESSING has the resolution of the post effects (ORIGINAL 640x360 up to the picture's own) and a switch for each of seven effects. RENDERER.md, POST.md, PC_SETTINGS.md.
+RTX 3080, Corinth Sands, no limit:
+
+| | fps at 2160p | fps at 1440p |
+|---|---|---|
+| everything ORIGINAL | 205 | 241 |
+| MSAA 2X | 207 | |
+| MSAA 4X | 152 | 227 |
+| MSAA 8X | 95 | 181 |
+| post effects 1280x720 / 1920x1080 | 194 / 169 | |
+| post effects 2560x1440 / 3840x2160 | 150 / 103 | |
+
+With everything on ORIGINAL the pictures of 20 recordings at 720p and 1440p are the same as before, and the effects agree with the console's jobs (`KZ_POST_CHECK`, 19,500 frames). Only tested on one NVIDIA card; on a card without
+D24 depth (AMD) the lights take the two main samples at 4X and 8X, not each pair. Backup of the program before: `build/snapshots/K2XPC.before-gfx-options.exe`.
+- **Open: one stop, not explained.** "guest read of unmapped address 00000040" in the main thread, once, in the first run of mission 4 section 0 with MSAA 4X and effects at 1440 (1 of 17 runs; the version before 0 of 14). The
+  engine's 6B1360 (in 6B0FA8) calls an object from a list (+536, +532 entries) whose memory is already cleared. It came in a run that compiled many pipelines; six runs each with an empty cache did not repeat it.
+
+## Post effects on the GPU, and less GPU overhead (15 December 2026, evening)
+`tools/bench/sands.py` (Corinth Sands, no limit), installed program before and after, RTX 3080 and i7-13700KF:
+
+| | before | now | GPU time per frame |
+|---|---|---|---|
+| 1080p | 164.6 fps, 1 % low 114 | 206 to 208, 128 to 135 | 3.3 -> 2.3 ms |
+| 1440p | 160.1, 102 | 204 to 209, 131 to 136 | 4.7 -> 3.0 ms |
+| 2160p | 129.8, 83 | 197, 122 to 127 | 8.1 -> 4.5 to 4.8 ms |
+
+- **Motion blur, depth of field, bloom, lens reflections, vignette and grain weight are compute shaders** (docs/POST.md): 414 SPU jobs and 14 ms of processor time per frame less, 0.12 ms of GPU time more. Compared with the
+  SPU programs stage by stage (100 recorded frames) and frame by frame in the running game (nine missions, some 130,000 frames, with turning, aiming, firing, grenades, dying): 0.04 to 0.3 % of the values differ by
+  1 of 255. More than that only where the engine changed its eye adaptation while the SPUs were working (cut scenes, 2 to 4 of 255), and in a handful of frames some 100 of 921,600 values by up to 34, whose cause is not
+  known; recorded stages of the same mission are exact.
+- **The lights read the multisampled G-buffer and depth themselves**, a surface is not converted again for channels nobody changed, and shared memory moves straight from image to image (RENDERER.md): 4K 133 -> 192 fps. 28 recorded frames
+  (seven from F9, seven missions) are identical to the old renderer's, pixel by pixel, at 2160p and 1080p; 0 validation errors.
+- All three resolutions now run at about the same speed: the processor is the limit on this machine again. Not measured: other graphics cards. Not checked: the rest of the campaign, Warzone.
+- Backup of the program before: `build/snapshots/install-before-gpu-post`.
+
+- **Controller aiming in REDUCED fixed** (15 December): it turned 2.5 times too fast while aiming and at full speed at once. The sights' factor was not found on 1.29; now it slows the controller,
+  and its speed rises as in the game (docs/INPUT.md). Mouse unchanged. Measured against ORIGINAL in Corinth Sands; not felt with a real controller here.
+
+## 15 December 2026, afternoon
+- **PORT OPTIONS is now PC SETTINGS.** New: DISPLAY MODE (WINDOWED, BORDERLESS, FULLSCREEN) at the top of GRAPHICS, and a CONTROLLER page with VIBRATION (ON/OFF) and INPUT DELAY (moved there from GRAPHICS),
+  in the main menu and in the pause menu's OPTIONS. docs/PC_SETTINGS.md. Checked windowless (both menus, saving) and in a real window (all three modes switched live, 120 fps). Not checked: a controller's
+  motors with VIBRATION OFF (no controller here), and whether the driver really gives the monitor to the game in FULLSCREEN (it says it can).
+- The start scripts no longer force fullscreen; DISPLAY MODE decides (borderless until changed).
+- Cleared out 216 GB of old test output (`build/runs`), and leftover experiment builds and old source backups (`build`): the folder went from 222 GB to 6 GB. Kept: saves, benchmark saves, scripts,
+  the current builds, the last backups.
+
+## Fixed: draws lost after some playing time (15 December, night)
+After about nine loads (checkpoints, restarts, new sections) the ground under a window turned white with stripes, and the log filled with "draw left out ... unmapped IO offset 7FFxxxxx". The game frees its
+mapping of main memory for the GPU (cellGcmUnmapEaIoAddress) before it maps the same 54 MB again at every load; ours freed only the first megabyte. The 512 MB of IO space filled up, the next
+mapping failed, and the game's own address conversion (it reads the table from cellGcmGetOffsetTable, also on the SPUs) gave FFFxxxxx for everything there. Mappings are now undone as a whole
+(gcm.cpp, `map_runs`). Old since the beginning; "seen once, seconds after RESTART SECTION" in RENDERER.md was the same. `KZ_IOWATCH=1` logs every change of the table.
+The deferred copies of the evening (`KZ_CHORES`) were switched off first on suspicion; they were not the cause. They bring nothing measurable (720p 235 fps on against 234 off, 4+4 cores 164 both) and are on again for the player to test; `KZ_CHORES=0` turns them off.
+
+## Processor, 15 December 2026 (evening): the CPU side after the post effects went to the GPU
+Corinth Sands (`tools/bench/sands.py`, FPS=-1), installed program. The benchmark varies by about 2 % from run to run.
+
+| | before | now |
+|---|---|---|
+| 720p | 221 to 224 fps, 1 % low 127 | 245, 1 % low 155 |
+| 1440p | 223, 1 % low 124 | 234, 1 % low 146 |
+| 2160p | 197, 1 % low 122 to 127 (with the 240 limit) | 208, 1 % low 146 (no limit) |
+| 4 fast + 4 slow cores (KZ_AFFINITY=F0F), 720p | 148 to 151, 1 % low 73 | 164, 1 % low 85 |
+| 4 fast cores (KZ_AFFINITY=F), 720p | 94, 1 % low 43 | 104 to 108, 1 % low 56 to 62 |
+
+A real processor with 4 cores and 8 threads was not available; the two last rows frame it. The quiet part of the scene runs at 334, the heaviest at 205.
+- **Registers of the main game code in host variables** (`tools/ppurecomp/regs.cpp`): main thread 2.78 -> 2.46 ms per frame. Every PPU register used to live in memory. Now functions exchange only arguments, results and the stack
+  pointer. That all 49,451 functions restore what the calling convention says is proven at generation, none is left out. `KZ_PPU_POISON=1 ppurecomp` fills what nobody should read with nonsense: plays the benchmark and
+  missions 2, 3 and 7. `KZ_PPU_ODD=1` lists what cannot be proven, `KZ_PPU_PLAIN=1` gives the old code.
+- **Float checks of SPU code** (`tools/spurecomp/floatrun.py`): a run looks at the few numbers from which the size of all others follows, with one instruction instead of two per result. Skinning and ray casts 11 to 13 % faster.
+  The self-checking build (`--verify`) found no difference in the benchmark. Jump tables instead of searches, no gather instruction (slow on Intel's 6th to 11th generation).
+- **Drawing thread**: textures are remembered by their own pages and images (a recycled light probe made it forget all of them once per frame), light probes reordered in one pass, vertex and texture copies done by the recorder
+  shader programs compared only after new commands. Handing vertex and texture copies to the recorder (`chores` in vk.cpp) is **off** since the same evening (`KZ_CHORES=1` turns it on): the engine may reuse memory once the queue has read past a draw, without a label, and a late copy probably made the water at a window disappear for a while (your F9 recording `bug_20261215_215348`). The gain was not measurable.
+- **Threads**: drawing thread and engine tasks run at high priority; 4 SPUs on up to 5 logical processors, 5 on 6 and 7, 6 from 8 on. Decisions use the processors the game may use (`cpus.h`); `KZ_AFFINITY=mask` and `KZ_CPUS=n` simulate others.
+- What limits now: one chain per frame, main thread 1.9 ms -> elf13 0.7 -> elf08 1.3 -> elf09/elf06 0.4. More workers do not shorten it.
+- Tried without gain, taken out: idle workers helping with the other group's jobs; a cache of index lists; SPU numbers in integer registers over the whole program; storing SPU numbers without the 16 bytes around them.
+- Tools: `lines.py`, `hotasm.py`, `mix.py` (hot lines, hot machine code, kinds of instructions), `KZ_TIMELINE=path` with sands.py records the measured part.
+
+## Speed, 15 December 2026 (benchmark: `tools/bench/sands.py`, Corinth Sands, no limit)
+| | before | now |
+|---|---|---|
+| 1080p | 135.5 fps, 1 % low 79 | 167.3, 113 |
+| 1440p | 133.6, 85 | 160 to 163, 102 to 106 |
+| 2160p | 111.8, 76 | 132.1, 81 |
+
+The processor is an i7-13700KF with hyper-threading off: 16 logical processors, 8 fast and 8 slow cores (not 24 threads, as noted before). Three loops overlap and were each about as long as the frame:
+the engine's (main thread, then the tasks that write the drawing commands, then the main thread again), the drawing thread with the GPU behind it, and the post effects (jobs, picture, jobs). Tools: `KZ_TIMELINE`
+with `tools/bench/{chart,tl,seq,chain,cyc}.py`; `KZ_MAIN_STACKS` + `mainstacks.py`; `KZ_SPU_STACKS` + `spustacks.py`; `KZ_GPU_PASSES`.
+- **SPU registers across calls** (`tools/spurecomp/regflow.py`, docs/SPU.md): 139 -> 155 fps. Up to a third of the time of the branchy programs went into storing and reloading all registers at each call.
+- **Main thread waits** exactly (`game_sleep`): +3.5 %. Windows' timers ended its waits for jobs and GPU 0.3 to 1.5 ms late.
+- **Depth is not converted again when only the stencil changed**: 155 -> 162 fps, GPU 5.0 -> 4.1 ms per frame. **Uploads no longer stop the GPU** at the start of every batch: 3.9 ms.
+- **Frame label released early** (state.cpp, "Labels that only say ..."): +2 %. Plain DMA inside the game module, runtime built with counts (`KZ_PGO_RT`): +1 % each.
+- **Flashing screen edges fixed** (seen since 14 December): for single frames the darkening at the sides and corners was missing. The end of a frame that is set aside ran with the next frame's
+  conditional rendering still on, so the GPU left out its last draws whenever an object of the next frame was hidden. That switch is now exchanged with the rest of the state. Found with your F9 recordings
+  and a detector (`KZ_DBG_FLASH` was temporary): 9 flashes in a benchmark run before, none in three runs after.
+- **Hitch of 50 to 100 ms in quick turns** gone: light probes ran out of recycled images (`reclaim`, texture.cpp).
+- **Stop fixed**: "guest read of unmapped address 3F000000" when a grenade is in the hand, with keyboard and mouse (`sights`, kbm.cpp). It is the stop of 14 December below, whose cause was not known then.
+- Checked: all suites; 30 recorded 1440p frames of three missions, old renderer against new, every pixel the same; a build that poisons dead registers played Corinth Sands, a skirmish map and missions 3, 5, 7 and 9
+  (counted from 1) without a report. Not checked: the rest of the campaign, other processors and graphics cards.
+- Tried without gain, not kept: counts for the game code; more or separate workers; workers on standby; threads tied to the fast cores; drawing the next picture before the post effects are done (the GPU works in order,
+  so the end of the old frame then came later).
+- Next was: the post effects as compute shaders. Done, see above.
+
+
+## Keyboard and mouse (14 December 2026)
+- **Stop fixed (14 December)**: "guest read of unmapped address 3F000000" in the main thread, minutes into a mission. The hook on the soldier's look (sub_16E620, kbm.cpp) asked the weapon in
+  hand for its sights before the engine's own code ran, in every state; the engine asks only on the way that reads the look input. In another state the object held was no weapon and its
+  table entry held 0.5. Now the hook asks after the engine did in the same tick, and every pointer and table entry is checked before a call. Not reproduced; the state that caused it is not known.
+- Main menu: the graphics list's numbers collided with the key list once it had more rows; it is numbered after everything else now.
+- **Pause menu > OPTIONS > MOUSE AND KEYBOARD**: the same page as in the main menu (sensitivity, invert, aim, sprint, crouch, every binding); checked in Corinth Sands, CROUCH set there was saved.
+- **Movies pause** (START / Esc, menu with SKIP; X no longer skips) and **INPUT DELAY: REDUCED** (controller view 19 ms instead of 70 ms): INPUT.md. The benchmark scripts skip the intro with START, X.
+- Native keyboard and mouse: movement, all on-foot actions, raw mouse aiming that moves the view in every drawn frame, sniper zoom on the wheel, valves and charges by holding both mouse buttons and circling the mouse or moving it left and right, menu cursor, key caps in prompts, and PC SETTINGS > MOUSE AND KEYBOARD. See INPUT.md.
+- Checked in the game: aiming (exact at 30 and 120 fps), weapons 1/2/3, grenade, knife, melee, crouch, sprint, objectives, direction, pause, scope 2X/5X, main and pause menu by mouse, rebinding and saving. Corinth Sands 119.2 fps at 1080p/120.
+- Not tried in the game: arming a charge with the mouse, mounted guns, tank, anti-air gun.
+- All 52 campaign sections were loaded once and played for about 25 s (`KZ_TEST_UNLOCK=1`): 49 were fine. Maelstra Barrens, sections 2 and 3 (exoskeleton), stopped while loading until 14 Dec 2026; both were then played for about half a minute with mouse and keyboard: walking, gun, rocket, taking damage, one objective reached. The cause is in SPURS.md, "The sixth SPU". The Cruiser, section 1 stopped once with a read of 3F260295 at 0069A014 and not again in a second run; the cause is not known.
+- The list of prepared pipelines (`userdata/gpu/pipelines.bin`) was damaged when several games ran at once, which then stopped every start. Entries now carry a checksum, one game writes, damaged ones are left out.
+- Going to WARZONE loads the main menu from unpacked pages in the archive; these now get the additions too.
+
+## Verified by running
+- All reachable PPU code in v1.00 recompiles: 2,909,992 instructions, 49,507 functions, 237 of 237 jump tables.
+  The single untranslated word (0x7205C) is a trap behind the engine's own context switch, which does not continue there.
+- The engine's cooperative threads run on host stacks of their own (fiber.cpp). Saves, audio, movies, trophies: `tests/services/run.sh`, 23,000 checks, 0 failures.
+- Instruction semantics: `tests/ppu/run.sh` compares all 270 instruction forms the game uses with an independent model.
+  304,036 cases with a new seed, 0 failures. It found and fixed seven floating-point bugs.
+- `setjmp`/`longjmp` work across native stacks: `tests/longjmp/run.sh`, 100,000 round trips through the game's own routines.
+- SPU code: 58 programs recompile and link. `tools/spurecomp/tests/run_tests.ps1`: 55,107 checks, 0 failures.
+- SPU threads and SPURS scheduling: `tests/spurs/run.sh`, 4,105 checks, 0 failures, including 600,000 jobs through the game's own job manager
+  and 1,440 zlib streams through its decompression task. See SPURS.md.
+- Boot with the null renderer (`KZ_GPU=null`, which answers GPU pixel counts with a fixed number): language menu, saving the profile, intro movie with
+  sound to its end, main menu with music at 30 fps and 274 draw calls, offline answer to the online mode, loading a checkpoint, and then the first level with
+  600 to 2,300 draw calls per frame, built by the SPU rendering tasks; particle, animation, skinning, light probe, AI, Havok and sound jobs run. 6 of 6
+  loads succeeded, the longest stay was about a minute, without input. Repeated separately from a fresh profile: level reached, checkpoint written. Quitting shuts the engine down in order. SERVICES.md.
+- PS4 controller (DualShock 4, USB): found, calibrated and read; lying flat it gives x 514, y 400, z 486 against the PS3's ideal 512, 399, 512.
+  `tests/pad/run.sh`: 34 checks, 0 failures; `tests/pad/run.sh live` shows the connected pad.
+- The engine's own sensor history (0xF5E068 + 4 + 0x2BC, four rings of 128) holds exactly the values the PS4 pad sends. The engine averages the
+  last 5 and scales them by 1/511.5 - 1 (0xAFC370).
+
+- Renderer (RENDERER.md): 32 frames of the opening cutscene matched to KILLZONE2_PS3.mp4 have mean RGB within 7 % of the recording, most within 4 %; the red
+  tint on characters is gone. Gameplay frames from the beach and the lift match views in the recording closely (compared by eye).
+- Speed, RTX 3080 and i7-13700KF at 1280x720: 30.0 fps, the engine's own cap, through the ship, the beach and the floodgate building. The whole game uses about
+  1.5 cores. It ran at 19 to 28 fps before `sleep_us` (runtime.cpp) and `lines_written` (spu.cpp): the physics code polls with sleeps of 1 us, which Windows
+  stretched to 1 to 2 ms, and SPUs sleeping on a line were not woken by DMA. Measure with `KZ_PROFILE` (profile.cpp).
+- Played by hand with a DualShock 4 from the beach landing past the floodgate valve, about 12 minutes in two runs, no crash. The valve was turned with the sensors; the user confirmed that it turns the same way as the controller.
+- The allocator crashes at level start (writes to 00000008, 3F800008) all date from before the 16-byte conditional store. 18 of 18 stress runs passed since.
+- Sound plug-ins: the mixer (wws27) loads effect and decoder modules next to itself; the scheduler finds them by their C0DEC0DE header (`find_plugin`).
+
+- Fixed 2026-12-14 after the user's reports: the pause screen (an older surface overwrote newer texels in shared memory, `surface_prepare`) and dark speckles on lit
+  floors (0 / sqrt(0) must be 0; the shipped programs write square roots as x / sqrt(x) 4,946 times). Both seen correct: the pause screen in the running game,
+  the floor in a replayed frame. No regression test for the first one yet.
+- Fixed 2026-12-14, second round:
+  - Glows through walls: a pixel count went on growing after the game had read it. Tested (`primitives`) and seen in a replayed capture; not yet looked at in play.
+  - Washed-out movies: a 32-bit shader output without blending must not be encoded to sRGB (inferred, RENDERER.md). 77 frames of the intro differ from the PS3
+    recording by 1.6 of 255 on average. The same mistake turned the held black picture grey while the next section loads after a skipped scene: its pixel values
+    are exactly those of black encoded once more. That moment has not been replayed with the fix.
+  - Crash "the renderer touched 2199C120": data in the same memory page as a surface. Two silent cases of stale reads had the same cause. Three tests (`shared memory`).
+    Six games wandering for four minutes each ran without it; before the fix one of them met the condition.
+- Subtitles stay for five seconds whatever happens, on the PS3 too; after a skipped scene they run on into the next section. Taken to be original behaviour.
+
+- **PC SETTINGS > GRAPHICS in the main menu**: 1080p, 1440p, 2160p and 30, 60, 120 fps or the monitor's refresh (or half of it; frames follow a fixed refresh, keep to an even timer on a variable one), QUIT TO DESKTOP in the main and pause menus, switched while the game runs and kept in `userdata/port_settings.txt` (PC_SETTINGS.md).
+  Walked through with a simulated pad, also in a window with validation on.
+  - Game speed: the first cutscene takes the same time as on the PS3 at every setting (1.005, 0.998 and 0.999 at 30, 60 and 120 fps). The same pad input moves and turns the player alike.
+  - Resolution: recorded frames at 1080p, 1440p and 2160p, reduced to 720p, differ from the 720p picture by 1 to 5 of 255 on average, with no shift in brightness (at most 0.4).
+  - **Corinth Sands as benchmark** (`build/runs/bench.sh`, the first beach with fixed input, 42 s; i7-13700KF with 16 threads, RTX 3080), longest frame in brackets: 1080p/120: 119.2 fps (11 ms),
+    in a fullscreen window 118.7 (13 ms); 1440p/120: 118.5 (11 ms); 2160p/120: 95.7 (15 ms); 1080p and 2160p/60: 59.9 (19 ms). Without a limit 125 fps at 1080p. It began at 88 with 3% of the frames over 16.7 ms.
+    Walking through other places at 1080p/120 stayed at 119.9. What was done: SPURS.md, SPU.md (float runs), RENDERER.md (speed).
+  - **1440p, 14 December 2026** (`tools/bench/ov.sh` without a limit, `bench.sh` with it): the end of each frame is now set aside so that the queue and the GPU begin the next one while the post
+    effects finish (RENDERER.md, "Speed"), indices are read with AVX2, and the slow float path is cheaper (SPU.md). Without a limit 120.4 -> 126 to 128 fps (median 8.25 -> 7.8 ms, 99% 10.0 ms);
+    2160p 95.6 -> 108.7. With the 120 limit 119.0 fps as before, 1% of frames over 10 ms, the longest 12 to 35 ms: the frames start on the 120 Hz tick and the flips follow 1 ms earlier or later.
+    That is not yet a steady 120 with room to spare. Checked: test suites (rsx, spurs, services, pad, SPU with `--steps`), pictures with and without, missions 3, 8 (exoskeleton) loaded and played at 2160p.
+  - Three games of random play for 200 s each, at 2160p/60, 1440p/120 and 1080p/120, ran without an error.
+
+## Not working
+- 2160p at 120 fps: 96 fps on the first beach (RTX 3080); the GPU is the limit there.
+- Behaviour above 30 fps was only compared for speed (below), not for physics, AI and scripts in detail.
+- Everything after the floodgate of the first mission is untried. An unsupported GPU command or import stops the program with its name.
+- One frame-long black cut in the launch bay scene (flip 3900 of run b5) has not been compared with the recording.
+- 20 imports without a caller are missing. Online services answer "offline" (SERVICES.md).
+
+## Known gaps
+- VSCR[NJ] (flush denormals in vector code) is assumed 0; the console's default is not verified.
+- Estimate instructions, PPU and SPU, differ from the Cell's own lookup tables in the last bits.
+- Atomicity between PPU and SPU has four small documented races, all from plain stores not being tracked (SPURS.md).
+- The console's system fonts are not on the disc. Windows fonts stand in (runtime/src/font.cpp); the engine appears to use them only for characters
+  its own fonts lack, and each such character is logged.
+- Thread priorities are recorded, not applied.
+- System settings (language, region) are fixed values in runtime/src/system.cpp.
+- Keyboard and mouse are not supported. DualSense (PS5) pads are not read natively.
+- Motion over Bluetooth is written, but only USB was tested.
+- Xbox-style pads have no sensors: holding both shoulder buttons makes the left stick tilt the controller.
+
+## Speed on 1.29 toward 200 fps at 1440p (2026-12-15)
+- Benchmark: `H=1440 FPS=240 tools/bench/bench.sh NAME` (intro paused and skipped at 27 s; the play window is the last 44 s). Baseline
+  126 fps, median 7.9 ms, 99% 10.3 ms. The GPU takes 4.5 ms per frame there: the CPU side is the limit.
+- Timeline (KZ_TIMELINE=15711 KZ_TIMELINE_FRAMES=60, tools/bench/stages.py): the main thread runs 2.9 ms before it starts the frame's
+  SPU jobs, the jobs then take 4.2 ms, 0.7 ms to the flip. Jobs: 31.7 ms of work per frame on 12 workers (wws04 6.1, wws20 4.5,
+  wws01 4.5, wws05 4.2, wws02 3.3, wws19 3.2 ms); the workers run about half the time and wait the rest (job chains).
+- Sampling profiler: KZ_SAMPLE=FROM,SECONDS[,FILE] (runtime/src/sampler.cpp), tools/bench/prof.py FILE [TOP [THREAD]]. Code without
+  a source line is shown as "(no line) near X": the nearest symbol is often wrong (it named texture and timing loops after a sort).
+  KZ_ICF=-OPT:NOICF (CMake) keeps functions apart for profiles.
+- The gpu queue thread looks 93% busy but spins on purpose while it waits for jobs (gcm.cpp queue_pause, up to 6 ms, reading the
+  clock each turn). Texture and surface conversions cost only 0.35 ms per frame (KZ_CONV_LOG=1 lists them every 600 frames).
+- Tried and dropped: workers spinning longer before they sleep (KZ_SPINS 2000: 124, 20000: 116 fps); fewer task workers (0: 109,
+  2: 66, 4: 113); 8 task workers (the game stalls in loading: its tasks expect SPU numbers below 6).
+- Inside the SPU code (KZ_SPU_LINES=ON in CMake gives the generated SPU code line tables; tools/bench/lines.py SAMPLES FUNCTION maps
+  samples to generated lines): the hot functions spend their time on real work. wws19 f_05a00: reciprocals (fi) 18%, float/int
+  conversions 8.5%, loads; the helpers are short vector code. The float runs' exact second pass is needed in 0.02% of checks. Jump
+  tables (bi through a table) compile to compare chains; a dense table of case numbers made no measurable difference (125.5 fps) and
+  was taken out. Entry stubs and exits (registers reloaded and written back) are 10 to 15% of some functions, calls little.
+- (The conclusion that stood here, that the frame is one chain of main thread and jobs, was wrong: see "Speed, 15 December 2026" at the top.)
+
+- More job workers: 8 task workers stall the game in loading (its tasks expect SPU numbers below 6); 8 SPU workers (KZ_SPUS=8) crash the
+  game's job manager on SPU 7 (policy0: DMA read of unmapped memory: its per-SPU data exists for 6). Both stay at 6. Inside the job
+  phase the SPU workers are busy 76 to 78% and the task workers 54 to 58%: dependencies between jobs leave the rest idle anyway.
+- The main thread (KZ_PPU_LINES=ON in CMake gives the generated PPU code line tables): 37% of its time is game code, the rest
+  waiting. Of the game code: loads from game memory 40% (pointer chasing through the game's own data: cache misses), arithmetic 37%,
+  compares into the condition register 12%, stores 5%, indirect calls 4%; flat over many functions (the largest 3.4%). Fusing a
+  compare with the branch that reads it would save part of the 12%: about 0.1 to 0.2 ms per frame.
+- (Summary withdrawn: see "Speed, 15 December 2026".)

@@ -1,0 +1,23 @@
+80578 joystick: one update per game tick
+80D38 joystick: is the button of an action down
+80D80 joystick: was it pressed in this tick
+80DE0 joystick: was it released in this tick
+80E40 joystick: how far is it pressed
+80F08 joystick: ignore it until it is released
+80888 joystick: movement
+80A78 joystick: looking
+16E620 soldier: looking and aiming
+16F538 soldier: movement and sprinting
+1707C8 soldier: zooming
+FC750 mounted gun: aiming
+120670 valve: turning
+114718 charge: angle of the hands
+289390 icons: where a button is on the sheet
+289410 icons: the button of an action
+289488 icons: where a stick is on the sheet
+2D1888 menu text: a button picture
+BF958 hints: the words, before they are laid out
+678680 everything that moves: its matrix for a frame
+391F68 animation: size of the pose areas of all SPUs
+3920E8 animation: sets up the pose areas
+68A048 camera: per drawn frame (also called directly at D24E4, which a table entry does not catch)

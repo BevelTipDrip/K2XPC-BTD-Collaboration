@@ -1,0 +1,97 @@
+# Addresses of the disc's EBOOT (1.01) and of update 1.29 (docs/V129.md: how each was found). old new what
+# functions
+00080578 000819E8 joystick: one update per game tick (rewritten in 1.29; through its 2 callers)
+00080D38 00082248 joystick: is the button of an action down
+00080D80 00082290 joystick: was it pressed in this tick
+00080DE0 000822F0 joystick: was it released in this tick
+00080E40 00082350 joystick: how far is it pressed
+00080F08 00082418 joystick: ignore it until it is released
+00080888 00081D00 joystick: movement (rewritten; 7 callers)
+00080A78 00081F10 joystick: looking (rewritten; 7 callers)
+0016E620 00173E80 soldier: looking and aiming
+0016F538 00174DD8 soldier: movement and sprinting
+001707C8 00176040 soldier: zooming
+000FC750 00101CC0 mounted gun: aiming
+00120670 00125BF0 valve: turning
+00114718 00119C90 charge: angle of the hands
+00289390 00293950 icons: where a button is on the sheet
+00289410 002939D0 icons: the button of an action
+00289488 00293A48 icons: where a stick is on the sheet
+002D1888 002DC278 menu text: a button picture
+000BF958 000C49B0 hints: the words, before they are laid out
+00678680 00685D70 everything that moves: its matrix for a frame
+00391F68 0039E068 animation: size of the pose areas of all SPUs
+003920E8 0039E1E8 animation: sets up the pose areas
+0068A048 006977E0 camera: per drawn frame
+00121DE8 00127368 valve
+0012FDF0 00135448 the weapon in a character's hands
+0013DF48 00143630 giving an item (tests)
+00191DB0 001976A0 a weapon's sights
+0046B1A0 004776E8 menu widgets
+0046C690 00478BD8 menu widgets
+0046F500 0047BA48 menu widgets
+00471E10 0047E358 menu sliders
+004933D8 0049FD48 menu widgets
+0050A2E8 00517398 menu
+0050AC20 00517D18 menu
+00063C08 00064768 menu
+00AFC370 00B12268 menu widgets
+003E2630 003EEA80 ceTrace: the native stub
+003F0980 003FCDD0 Lua: lua_tolstring
+003F0DD0 003FD220 Lua
+003F1200 003FD650 Lua
+00048660 00048F40 the vertical blank handler
+# data
+00E68C00 00E78C70 the vertical blank handler's descriptor
+00EC1134 00ED18CC its counter (absolute references, 10 of 10; the TOC vote had said ED1814)
+0117E740 011B0540 MODES
+00EEC1EC 00EFCF3C GAME
+00F2A1D4 00F3B454 DT (absolute references, 543 of 565; the TOC vote had said F3B3B8)
+00F0B8BC 00F1CA90 the GUI (absolute references, 87 of 96; the TOC vote had said F1CAA0)
+00F61A90 00F72DF0 a camera representation's class
+00F61B84 00F72EE4 the camera's class word
+00F98B00 00FAA790 the first of the menu widgets' classes
+00F9CB00 00FAE7C0 the end of them
+00F98BC4 00FAA854 menu widget class
+00F98D54 00FAA9E4 menu widget class
+00F98E98 00FAAB28 menu widget class
+00F993C4 00FAB054 menu widget class
+00F99B38 00FAB7C8 menu widget class
+00F9C684 00FAE344 menu widget class
+00BF1A8C 00C09094 the string "ceTrace"
+00BF1B2C 00C09134 its entry in the table of native functions
+00BE6A8C 00BFDD58 a string of the menus
+00EB2958 00EC3038 the TOC
+00BE6B64 00BFDE30 a string of the menus (the other list of button names)
+002E9120 002F4360 test: engine function
+002E9C38 002F4E78 test: engine function
+002E9FD0 002F5210 test: engine function
+002EA1D0 002F5410 test: engine function
+003BCD40 003C8E40 test: engine function
+003BCE50 003C8F50 test: engine function
+003BCEB0 003C8FB0 test: engine function
+003BD660 003C9760 test: engine function
+003BDA00 003C9B00 test: engine function
+003BDC28 003C9D28 test: engine function
+003BF718 003CB818 test: engine function
+003BFEA8 003CBFA8 test: engine function
+003C02B0 003CC3B0 test: engine function
+003C0480 003CC580 test: engine function
+003C06D0 003CC7D0 test: engine function
+003C09E8 003CCAE8 test: engine function
+00072060 00072BD8 test: engine function
+00072438 00072FB0 test: engine function
+00072600 00073178 test: engine function
+00072760 000732D8 test: engine function
+0079AB80 007A8400 test: engine function
+0079ABC0 007A8440 test: engine function
+0079ABE8 007A8468 test: engine function
+0079AD90 007A8610 test: engine function
+0079ADC0 007A8640 test: engine function
+0079AE18 007A8698 test: engine function
+0079AE60 007A86E0 test: engine function
+0079AEB0 007A8730 test: engine function
+00D69C80 00D81900 test: read-only data
+00BC2B80 00BD9478 test: read-only data
+00FAFA20 00FE1820 test: the EDGE zlib library's mutex (its TOC slots in the same pattern)
+00FAFA38 00FE1838 test: its flag "set up"
