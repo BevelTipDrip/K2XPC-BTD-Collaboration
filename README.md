@@ -1,0 +1,119 @@
+# K2XPC: Killzone 2 on PC
+
+**K2XPC runs Killzone 2 natively on Windows, built from your own copy of the game.** It is not an emulator: the game's original
+PS3 code (the main processor and all of its SPU programs) is translated into native x86-64 code on your PC, and its graphics run
+on a Vulkan renderer of our own. You get the original game, at the original engine's pace, at the frame rates and resolutions
+of a modern PC.
+
+![Campaign progress: 100%](assets/campaign_progress.svg)
+
+The whole campaign has been played through on K2XPC, from the first mission to the final fight.
+
+> K2XPC contains nothing of the game: no code, no data, no pictures, no sound. You need your own copy of Killzone 2 and its
+> updates. K2XPC never decrypts anything.
+
+**[Download K2XPC 1.0](../../releases/latest)** · **[How to set it up (video)](TUTORIAL_LINK)** · **[Showcase](SHOWCASE_LINK)**
+
+---
+
+## Screenshots
+
+![K2XPC on an RTX 3080 and i7-13700KF at 1440p, 104 fps](assets/screenshot1.png)
+*RTX 3080 and i7-13700KF at 1440p: 104 fps with the FPS counter on.*
+
+![K2XPC on an RTX 3080 and i7-13700KF at 4K with 4K post-processing](assets/screenshot2.png)
+*RTX 3080 and i7-13700KF at 4K with post-processing at 4K too, frame rate set to 60. The prompt shows the mouse button, as it does when you play with mouse and keyboard.*
+
+---
+
+## Built for speed
+
+K2XPC was optimised from the ground up. Corinth Sands, the heaviest stretch of the first mission, with no frame limit
+(RTX 3080 and i7-13700KF):
+
+| Resolution | Average fps | 1 % low |
+|---|---|---|
+| 1280x720 | 245 | 155 |
+| 2560x1440 | 234 | 146 |
+| 3840x2160 | 208 | 146 |
+
+- **Native code, no interpreter**: both the main game code and all of its SPU programs are translated ahead of time, once, on your PC.
+- **Multithreaded from top to bottom**: the PS3's SPU work runs on up to six worker threads, plus helpers for the engine's tasks,
+  sized to your processor. Four-core, eight-thread processors are taken into account too.
+- **Post-processing on the GPU**: motion blur, depth of field, bloom, lens flares, vignette and film grain run as compute shaders,
+  checked against the console's own SPU code frame by frame.
+- **No shader stutter**: the first launch prepares every shader and pipeline the campaign uses, so nothing compiles while you play.
+- **Fast first launch**: building the game code takes about a minute on a fast PC, using as many threads as you choose.
+
+## Graphics options
+
+- Resolution from 1280x720 up to 3840x2160, in windowed, borderless or fullscreen mode.
+- Frame rate: 30, 45, 60, 75, 90, 120, your monitor's refresh rate, half of it, or uncapped.
+- Cutscene frame rate: original (30 fps, as on the console) or unlocked to your frame rate.
+- MSAA: original, off, 2x, 4x or 8x.
+- Post-processing resolution from the original 640x360 up to full resolution, and a switch for each effect.
+- Field of view, weapon field of view and aiming field of view.
+- An FPS counter, simple or detailed (1 % low, longest frame, frame graph), drawn in the style of the game's menus.
+
+## Controls
+
+- **Mouse and keyboard, built in**: raw mouse input that moves the view every frame, every action rebindable, mouse and
+  vehicle sensitivity, invert, hold or toggle for aim, sprint and crouch, sniper zoom on the wheel, grenade switching,
+  and the game's valve and charge sections played with the mouse. Prompts show your keys.
+- **Controllers**: Xbox controllers with Xbox button prompts, the DualShock 4 with its motion sensors (as on the PS3), and the
+  DualSense. Vibration on or off.
+- **Reduced input delay**: an option that cuts controller latency from about 70 ms to about 19 ms.
+
+## Also included
+
+- **16 languages**, including the game's own voices in French, Italian, German, Spanish, Polish and Russian. All of K2XPC's own
+  menus and prompts are translated too.
+- **A launcher** that finds your game files, builds the game once, and starts it. Put the game and both updates in one folder and
+  it tells you what is there and what is missing.
+- **Bugs fixed that the console never showed**, such as a crash in The Cruiser's landing bay at high frame rates.
+- **F9 bug reports**: press F9 to save a picture and a recording of the frame for anyone helping you.
+
+## Tested on
+
+| PC | Graphics | Processor |
+|---|---|---|
+| Desktop | NVIDIA GeForce RTX 3080 (10 GB) | Intel Core i7-13700KF |
+| Desktop | AMD Radeon RX 6700 XT | AMD Ryzen 7 5800X3D |
+| Handheld | ASUS ROG Ally (Z1 Extreme) | AMD Ryzen Z1 Extreme |
+
+## What you need
+
+- Windows 10 or 11 (64-bit), a graphics card with Vulkan, a processor with AVX2 (2013 or newer), about 300 MB of free space
+  plus your game files.
+- Your own Killzone 2: the European disc **BCES00081** or the USA disc **BCUS98116**, copied to your PC (the folder with PS3_GAME).
+  The USA version has been tested less than the European one.
+- **Update 1.29**, with its EBOOT decrypted and saved as `USRDIR\EBOOT.elf`.
+- **Update 1.28's data** (`added_data_ps3.psarc` and `patch_data_ps3`). Update 1.29 holds only the new EBOOT.
+
+### Tools for the updates
+
+K2XPC does not decrypt or install anything. These third-party tools can, from your own update files:
+
+- **[PyKG](https://github.com/AphelionWasTaken/PyKG)**: extracts the update packages (.pkg).
+- **[PS3 Binary Decrypter](https://www.mediafire.com/file/bhr6wwhpa6l7kwb/PS3_Binary_Decrypter.rar/file)**: decrypts the update's EBOOT.BIN to EBOOT.elf.
+- **Or [RPCS3](https://rpcs3.net)**: install the updates in RPCS3, then use its *Utilities > Decrypt PS3 Binaries* on the EBOOT.BIN.
+
+## Setup
+
+1. Download **K2XPC 1.0** from [Releases](../../releases/latest) and unzip it somewhere you can write to (not Program Files).
+2. Put the game, update 1.29 and update 1.28's data in the folder **UPDATE AND GAME DATA HERE**, in folders of any name.
+   The text file in that folder shows an example.
+3. Start **K2XPC.exe**. It checks the folder, then **BUILD GAME CODE** builds the game for your PC, once.
+4. **PLAY**.
+
+The [setup video](TUTORIAL_LINK) walks through every step.
+
+## Source code
+
+The source of K2XPC comes with each release (*K2XPC source 1.0*). It is built locally with CMake, Ninja and
+clang-cl; see `docs/BUILD.md`. The game itself is never part of it.
+
+---
+
+*Killzone is a trademark of Sony Interactive Entertainment. K2XPC is a fan project, not made or endorsed by Sony Interactive
+Entertainment or Guerrilla Games. It contains no part of the game.*
