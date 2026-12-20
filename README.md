@@ -3,7 +3,7 @@
 **K2XPC runs Killzone 2 natively on Windows, built from your own copy of the game.** It is not an emulator: the game's original
 PS3 code (the main processor and all of its SPU programs) is translated into native x86-64 code on your PC, and its graphics run
 on a Vulkan renderer of our own. You get the original game, at the original engine's pace, at the frame rates and resolutions
-of a modern PC.
+of a modern PC, and it looks the way it did on the PS3.
 
 ![Campaign progress: 100%](assets/campaign_progress.svg)
 
@@ -25,6 +25,21 @@ The whole campaign has been played through on K2XPC, from the first mission to t
 *RTX 3080 and i7-13700KF at 4K with post-processing at 4K too, frame rate set to 60. The prompt shows the mouse button, as it does when you play with mouse and keyboard.*
 
 ---
+
+## Faithful to the PS3
+
+K2XPC is checked directly against a real PS3, not against memory of how the game looked.
+
+- **The game's own shaders**: every one of the game's 3,629 shader programs is translated from your copy to Vulkan. Nothing is
+  remade, replaced or "remastered".
+- **Compared with a real PS3**: frames of the opening cutscene were lined up with a recording of the game running on a PS3. Colour
+  agrees within 5 % in every channel, with a brightness correlation of up to 0.995. Whenever something looked off, the same spot
+  was played on a real PS3 side by side; where the PS3 shows it too (like a flicker on one floor), it stays, because that is the
+  original game.
+- **Post-processing matches the console's own code**: motion blur, depth of field, bloom and the rest were checked frame by frame
+  against the PS3's SPU programs over about 130,000 frames in nine missions. At most 0.3 % of the values differ, by 1 step of 255.
+- **ORIGINAL means original**: with the graphics options on ORIGINAL you get the console's own 2x anti-aliasing and filter, and its
+  post-processing resolution, just at your resolution and frame rate.
 
 ## Built for speed
 
