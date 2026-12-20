@@ -1,9 +1,9 @@
-# K2XPC: Killzone 2 on PC
+<p align="center"><img src="assets/title.svg" alt="K2XPC: Killzone 2 on PC" width="760"></p>
 
 **K2XPC runs Killzone 2 natively on Windows, built from your own copy of the game.** It is not an emulator: the game's original
 PS3 code (the main processor and all of its SPU programs) is translated into native x86-64 code on your PC, and its graphics run
 on a Vulkan renderer of our own. You get the original game, at the original engine's pace, at the frame rates and resolutions
-of a modern PC, and it looks the way it did on the PS3.
+of a modern PC, and it looks the way it did on the PS3. **Both the European and the US version are supported.**
 
 ![Campaign progress: 100%](assets/campaign_progress.svg)
 
@@ -26,6 +26,13 @@ The whole campaign has been played through on K2XPC, from the first mission to t
 
 ---
 
+## Supported versions
+
+| Region | Disc | Update | Status |
+|---|---|---|---|
+| Europe | BCES00081 | 1.29, with 1.28's data | Supported: the campaign played from start to finish |
+| USA | BCUS98116 | 1.29, with 1.28's data | Supported: the same game, tested less than the European version |
+
 ## Faithful to the PS3
 
 K2XPC is checked directly against a real PS3, not against memory of how the game looked.
@@ -44,7 +51,8 @@ K2XPC is checked directly against a real PS3, not against memory of how the game
 ## Built for speed
 
 K2XPC was optimised from the ground up. Corinth Sands, the heaviest stretch of the first mission, with no frame limit
-(RTX 3080 and i7-13700KF):
+(RTX 3080 and i7-13700KF, graphics options on ORIGINAL). The performance of each tested PC while playing is under
+[Tested on](#tested-on).
 
 | Resolution | Average fps | 1 % low |
 |---|---|---|
@@ -90,11 +98,11 @@ K2XPC was optimised from the ground up. Corinth Sands, the heaviest stretch of t
 
 ## Tested on
 
-| PC | Graphics | Processor |
-|---|---|---|
-| Desktop | NVIDIA GeForce RTX 3080 (10 GB) | Intel Core i7-13700KF |
-| Desktop | AMD Radeon RX 6700 XT | AMD Ryzen 7 5800X3D |
-| Handheld | ASUS ROG Ally (Z1 Extreme) | AMD Ryzen Z1 Extreme |
+| PC | Graphics | Processor | Performance |
+|---|---|---|---|
+| Desktop | NVIDIA GeForce RTX 3080 (10 GB) | Intel Core i7-13700KF | 120 fps locked at 1440p, 80 to 90 fps constant at 4K |
+| Desktop | AMD Radeon RX 6700 XT | AMD Ryzen 7 5800X3D | 90 fps nearly locked at 1440p, 60 fps locked at 4K |
+| Handheld | ASUS ROG Ally | AMD Ryzen Z1 Extreme | 60 fps nearly locked at 900p (25 W), 30 fps locked at 15 W |
 
 ## What you need
 
