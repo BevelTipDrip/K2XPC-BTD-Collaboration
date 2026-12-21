@@ -74,17 +74,22 @@ static std::string gfx_list(const std::string& script, int g, int inner) {
         + rows("listPortPost", GFX_POST, GFX_PAD, post) + " " + tag("l", post) + rows("listPortPad", GFX_PAD, GFX_ROWS, pad) + " " + tag("l", pad);
 }
 // MOUSE AND KEYBOARD, in the main and in the pause menu: a slider and rows with what kbm.cpp says. The list is longer than its window and scrolls.
-// Tags: the list gets g, the sliders' rows g + 1 (mouse) and g + 2 (vehicles), the rows g + 3 .. (KEY_NUMBERS in all)
-static constexpr int KEY_NUMBERS = ROW_COUNT + 3;
+// Tags: the list gets g, the sliders' rows g + 1 .., the other rows after them (KEY_NUMBERS in all)
+static constexpr int KEY_NUMBERS = ROW_COUNT + SLIDE_COUNT + 1;
 static std::string keys_list(const std::string& script, int g) {
-    std::string list = " <_l name=\"listPortKeys\" c=\"TransparentListScroll\" p=\"16,-12,620,401\" a=\"true\" bn=\"DOWN_BUTTON\" bp=\"UP_BUTTON\" g=\"" + std::to_string(g) + "\" m=\"true\" sa=\"300\" sh=\"false\" /> <_i name=\"ks\" c=\"_Medium\" p=\",,600,29\" g=\"" + std::to_string(g + 1) + "\" t=\"" + T("MOUSE SENSITIVITY") + "\" /> <_r name=\"sliderPort\" c=\"_SliderMedium\" p=\"330,,220,\" a=\"true\" d=\"LEFT_BUTTON\" i=\"RIGHT_BUTTON\" m=\"0\" s=\"0.025\" u=\"1\" x=\"1\" /> " + tag("i", g + 1) + " <_i name=\"kv\" c=\"_Medium\" p=\",29,600,29\" g=\"" + std::to_string(g + 2) + "\" t=\"" + T("VEHICLE SENSITIVITY") + "\" /> <_r name=\"sliderVehicle\" c=\"_SliderMedium\" p=\"330,,220,\" a=\"true\" d=\"LEFT_BUTTON\" i=\"RIGHT_BUTTON\" m=\"0\" s=\"0.025\" u=\"1\" x=\"1\" /> " + tag("i", g + 2);
-    for (int i = 0; i < ROW_COUNT; i++) { std::string n = std::to_string(i); list += " <_i name=\"k" + n + "\" c=\"_Medium\" p=\"," + std::to_string(58 + i * 29) + ",600,29\" g=\"" + std::to_string(g + 3 + i) + "\" h=\"static://script." + script + ".K(" + n + ")\" /> <_t name=\"a" + n + "\" c=\"_Medium\" >" + T(kbm_row_label(i)) + "</_t> <_t name=\"b" + n + "\" c=\"_Medium\" p=\"330,,,\" a=\"true\" > </_t> " + tag("i", g + 3 + i); }
+    std::string list = " <_l name=\"listPortKeys\" c=\"TransparentListScroll\" p=\"16,-12,620,401\" a=\"true\" bn=\"DOWN_BUTTON\" bp=\"UP_BUTTON\" g=\"" + std::to_string(g) + "\" m=\"true\" sa=\"300\" sh=\"false\" />";
+    for (int s = 0; s < SLIDE_COUNT; s++) { const std::string n = std::to_string(s), at = std::to_string(g + 1 + s); char step[24]; snprintf(step, 24, "%.7f", kbm_slider_step(s)); // the value stands beside the slider as a number
+        list += " <_i name=\"ks" + n + "\" c=\"_Medium\" p=\"," + (s ? std::to_string(s * 29) : "") + ",600,29\" g=\"" + at + "\" t=\"" + T(kbm_slider_label(s)) + "\" /> <_r name=\"sliderPort" + n + "\" c=\"_SliderMedium\" p=\"330,," + std::to_string((int)kbm_slider_width(s)) + ",\" a=\"true\" d=\"LEFT_BUTTON\" i=\"RIGHT_BUTTON\" m=\"0\" s=\"" + step + "\" u=\"1\" x=\"1\" /> <_t name=\"kn" + n + "\" c=\"_Medium\" p=\"535,,,\" a=\"true\" > </_t> " + tag("i", g + 1 + s); }
+    for (int i = 0; i < ROW_COUNT; i++) { std::string n = std::to_string(i); const int at = g + 1 + SLIDE_COUNT + i; list += " <_i name=\"k" + n + "\" c=\"_Medium\" p=\"," + std::to_string((SLIDE_COUNT + i) * 29) + ",600,29\" g=\"" + std::to_string(at) + "\" h=\"static://script." + script + ".K(" + n + ")\" /> <_t name=\"a" + n + "\" c=\"_Medium\" >" + T(kbm_row_label(i)) + "</_t> <_t name=\"b" + n + "\" c=\"_Medium\" p=\"330,,,\" a=\"true\" > </_t> " + tag("i", at); }
     return list + " " + tag("l", g);
 }
 static std::string keys_functions() {
-    return "function K(n)" + nl + "ceTrace(\"PORTK\" .. n)" + nl + "end" + nl + "function KS()" + nl + "ceTrace(\"PORTS\" .. gBrowser:GetTagByName(\"sliderPort\"):GetCurrentValue())" + nl + "end" + nl +
-        "function KW()" + nl + "ceTrace(\"PORTW\" .. gBrowser:GetTagByName(\"sliderVehicle\"):GetCurrentValue())" + nl + "end" + nl + "function KV()" + nl + "gBrowser:GetTagByName(\"sliderPort\"):SetCurrentValue(tonumber(ceTrace(\"PORTs\")))" + nl + "gBrowser:GetTagByName(\"sliderVehicle\"):SetCurrentValue(tonumber(ceTrace(\"PORTw\")))" + nl + "for i = 0, " + std::to_string(ROW_COUNT - 1) + nl + "do" + nl + "gBrowser:GetTagByName(\"b\" .. i):SetValue(ceTrace(\"PORTV\" .. i))" + nl + "end" + nl + "end" + nl;
+    std::string f = "function K(n)" + nl + "ceTrace(\"PORTK\" .. n)" + nl + "end" + nl, all;
+    for (int s = 0; s < SLIDE_COUNT; s++) { const std::string n = std::to_string(s), say = "gBrowser:GetTagByName(\"kn" + n + "\"):SetValue(ceTrace(\"PORTv" + n + "\"))" + nl;
+        f += "function KS" + n + "()" + nl + "ceTrace(\"PORTS" + n + "\" .. gBrowser:GetTagByName(\"sliderPort" + n + "\"):GetCurrentValue())" + nl + say + "end" + nl; all += "gBrowser:GetTagByName(\"sliderPort" + n + "\"):SetCurrentValue(tonumber(ceTrace(\"PORTs" + n + "\")))" + nl + say; }
+    return f + "function KV()" + nl + all + "for i = 0, " + std::to_string(ROW_COUNT - 1) + nl + "do" + nl + "gBrowser:GetTagByName(\"b\" .. i):SetValue(ceTrace(\"PORTV\" .. i))" + nl + "end" + nl + "end" + nl;
 }
+static std::string keys_listen(const std::string& script) { std::string f; for (int s = 0; s < SLIDE_COUNT; s++) f += "gBrowser:GetTagByName(\"sliderPort" + std::to_string(s) + "\"):SetOnChange(\"" + script + ".KS" + std::to_string(s) + "\")" + nl; return f; }
 // QUIT TO DESKTOP, in the main and in the pause menu: the game's own question, then the same request to quit as closing the window (PORTQ)
 static std::string quit_item(const std::string& script, int y, int g) { return " <_i name=\"itemQuitDesktop\" c=\"_Medium\" p=\"," + std::to_string(y) + ",,29\" g=\"" + std::to_string(g) + "\" h=\"static://script." + script + ".QD()\" t=\"" + T("QUIT TO DESKTOP") + "\" />" + tag("i", g); }
 static std::string quit_functions(const std::string& script) {
@@ -131,7 +136,7 @@ static bool edit_page(std::string& s) { // the main menu
     return replace_once(s, "name=\"itemCredits\" c=\"_Medium\" p=\",145,", "name=\"itemCredits\" c=\"_Medium\" p=\",174,") && replace_once(s, tag("i", 7), tag("i", 7) + quit_item("mainmenuscript", 203, quit_g))
         && replace_once(s, "function OnPopupClose(id, value)" + nl, "function OnPopupClose(id, value)" + nl + quit_answer) && replace_once(s, "name=\"itemWebaccess\" c=\"_Medium\" p=\",116,", "name=\"itemWebaccess\" c=\"_Medium\" p=\",145,") && replace_once(s, tag("i", 5), entry) && replace_once(s, tag("l", 29), list)
         && replace_once(s, "function OnEnterPage()" + nl + "gModule:CheckCampaignTrophyUnlocks()",
-            "function OnEnterPage()" + nl + says_lang() + "if getn(gMenu) == 6 then" + nl + "gMenu[8] = " + quit_menu() + nl + "gMenu[7] = gMenu[6]" + nl + "gMenu[6] = gMenu[5]" + nl + "gMenu[5] = { " + entry_text("PC SETTINGS", "Settings of the PC version") + ", links = {" + nl + port_entries("mainmenuscript", 1, true) + "} }" + nl + "end" + nl + "gBrowser:GetTagByName(\"sliderPort\"):SetOnChange(\"mainmenuscript.KS\")" + nl + "gBrowser:GetTagByName(\"sliderVehicle\"):SetOnChange(\"mainmenuscript.KW\")" + nl + hide + "gModule:CheckCampaignTrophyUnlocks()")
+            "function OnEnterPage()" + nl + says_lang() + "if getn(gMenu) == 6 then" + nl + "gMenu[8] = " + quit_menu() + nl + "gMenu[7] = gMenu[6]" + nl + "gMenu[6] = gMenu[5]" + nl + "gMenu[5] = { " + entry_text("PC SETTINGS", "Settings of the PC version") + ", links = {" + nl + port_entries("mainmenuscript", 1, true) + "} }" + nl + "end" + nl + keys_listen("mainmenuscript") + hide + "gModule:CheckCampaignTrophyUnlocks()")
         && replace_once(s, "function HideAllSettingOptions()" + nl, "function HideAllSettingOptions()" + nl + hide)
         && replace_once(s, "function ShowOptionsSubMenu(subMenuIdx)" + nl, "function ShowOptionsSubMenu(subMenuIdx)" + nl + "gOptionsTable = gMenu[4]" + nl + "if gList:GetSelectedIndex() == 4 then" + nl + "gOptionsTable = gMenu[5]" + nl + "GV()" + nl + "KV()" + nl + "end" + nl)
         && replace_once(s, "function TestMenu()" + nl, gfx_functions() + keys_functions() + quit_functions("mainmenuscript") + cut_functions("mainmenuscript") + "function TestMenu()" + nl)
@@ -147,7 +152,7 @@ static bool edit_pause(std::string& s) { // the pause menu: GRAPHICS, POST PROCE
         && replace_once(s, tag("i", 5), tag("i", 5) + quit_item("ingameoptionsscript", 116, quit_g)) && replace_once(s, "global gPanel = nil", "gMenu[5] = " + quit_menu() + nl + "global gPanel = nil")
         && replace_once(s, "function OnPopupClose(id, value)" + nl, "function OnPopupClose(id, value)" + nl + quit_answer)
         && replace_once(s, "function HideAllSettingOptions()" + nl, "function HideAllSettingOptions()" + nl + hide)
-        && replace_once(s, go, go + "GV()" + nl + "KV()" + nl + "gBrowser:GetTagByName(\"sliderPort\"):SetOnChange(\"ingameoptionsscript.KS\")" + nl + "gBrowser:GetTagByName(\"sliderVehicle\"):SetOnChange(\"ingameoptionsscript.KW\")" + nl)
+        && replace_once(s, go, go + "GV()" + nl + "KV()" + nl + keys_listen("ingameoptionsscript"))
         && replace_once(s, "function DebugMenu()" + nl, gfx_functions() + keys_functions() + quit_functions("ingameoptionsscript") + cut_functions("ingameoptionsscript") + "function DebugMenu()" + nl)
         && replace_once(s, "function OnUpdatePage()" + nl + "if (gMenuSelectChange", "function OnUpdatePage()" + nl + "if ceTrace(\"PORTC\") then" + nl + "KV()" + nl + "end" + nl + gfx_poll + "if (gMenuSelectChange");
 }
@@ -296,18 +301,18 @@ const ArchiveOverlay* port_menu_overlay(const std::filesystem::path& file) {
 // ---- the script function. ceTrace does nothing in the retail game; here "PORTD" tells whether left or right was pressed, "PORTX" whether the cut scene warning is due, "PORTU" undoes UNLOCKED, "PORTG2" moves row 2 of the graphics page that way, "PORTT2" is its text and "PORTR" puts the angles back.
 void movie_can_skip(); // movie_pause.cpp
 bool pad_xbox_prompts(); // input.cpp
-static void trace_call(PPUContext& ctx, u8* base) { // "PORTK5": row 5 of the controls is pressed, "PORTV5": its value as text, "PORTC": did one change, "PORTS0.2" and "PORTs": mouse sensitivity
+static void trace_call(PPUContext& ctx, u8* base) { // "PORTK5": row 5 of the controls is pressed, "PORTV5": its value as text, "PORTC": did one change, "PORTS10.2" and "PORTs1": slider 1 of the controls is at 0.2, where is it; "PORTv1": its value as text
     auto call = [&](u32 f) { kz_func_table[(f - kz_text_begin) / 4](ctx, base); }; const u64 state = ctx.r[3]; ctx.r[4] = 1; ctx.r[5] = 0; call(0x3FCDD0); // lua_tolstring(L, 1, nullptr)
     u32 s = (u32)ctx.r[3]; const char* t = s ? (const char*)P(s) : ""; if (strncmp(t, "PORT", 4)) { ctx.r[3] = 0; return; } std::string text;
     switch (t[4]) {
     case 'Q': sysutil_request_exit(); ctx.r[3] = 0; return; // QUIT TO DESKTOP, as closing the window does
     case 'L': text_lang_set(atoi(t + 5)); ctx.r[3] = 0; return; // the page's language (says_lang)
     case 'F': movie_can_skip(); ctx.r[3] = 0; return;      // the intro's timer ran out: X skips it now (edit_intro)
-    case 'K': kbm_row_press(atoi(t + 5)); ctx.r[3] = 0; return; case 'S': kbm_sensitivity((float)atof(t + 5)); ctx.r[3] = 0; return; case 'W': kbm_vehicle_sensitivity((float)atof(t + 5)); ctx.r[3] = 0; return; case 'G': gfx_step(atoi(t + 5), kbm_menu_side(true)); ctx.r[3] = 0; return; case 'R': gfx_default(); ctx.r[3] = 0; return; case 'T': text = gfx_value(atoi(t + 5)); break;
+    case 'K': kbm_row_press(atoi(t + 5)); ctx.r[3] = 0; return; case 'S': if (t[5] >= '0' && t[5] < '0' + SLIDE_COUNT) kbm_slider(t[5] - '0', (float)atof(t + 6)); ctx.r[3] = 0; return; case 'G': gfx_step(atoi(t + 5), kbm_menu_side(true)); ctx.r[3] = 0; return; case 'R': gfx_default(); ctx.r[3] = 0; return; case 'T': text = gfx_value(atoi(t + 5)); break;
     case 'P': text = kbm_active() ? "1" : pad_xbox_prompts() ? "2" : "0"; break; // used last: keyboard or mouse, an Xbox controller, any other
     case 'C': case 'D': case 'X': ctx.r[3] = state; ctx.r[4] = t[4] == 'C' ? kbm_rows_changed() : t[4] == 'X' ? gfx_cut_warning() : kbm_menu_side(false) != 0; call(0x3FD650); ctx.r[3] = 1; return; // X: CUTSCENE FRAME RATE became UNLOCKED
     case 'U': gfx_cut_original(); ctx.r[3] = 0; return; // the warning was declined
-    case 'V': { int r = atoi(t + 5); text = r >= 0 && r < ROW_COUNT ? kbm_row_value(r) : " "; break; } case 's': { char b[16]; snprintf(b, 16, "%.3f", kbm_sensitivity()); text = b; break; } case 'w': { char b[16]; snprintf(b, 16, "%.3f", kbm_vehicle_sensitivity()); text = b; break; }
+    case 'V': { int r = atoi(t + 5); text = r >= 0 && r < ROW_COUNT ? kbm_row_value(r) : " "; break; } case 's': case 'v': { const int r = t[5] - '0'; if (r < 0 || r >= SLIDE_COUNT) break; if (t[4] == 'v') { text = kbm_slider_value(r); break; } char b[16]; snprintf(b, 16, "%.6f", kbm_slider(r)); text = b; break; }
     default: ctx.r[3] = 0; return; }
     if (!text.empty()) { static const u32 at = svc_alloc(256, 16); snprintf((char*)P(at), 256, "%s", text.c_str()); ctx.r[3] = state; ctx.r[4] = at; call(0x3FD220); ctx.r[3] = 1; return; } // lua_pushstring
     ctx.r[3] = 0;

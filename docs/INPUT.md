@@ -68,7 +68,7 @@ out per frame; only one whose states follow the mouse is changed. When a new sta
 `KZ_CAM_LOG=1` logs each vehicle camera per frame. ORIGINAL leaves vehicles as the engine has them.
 Side to side only the tank is turned early (its controller, table F71D14, in the 81F10 hook): on exoskeletons and mounted guns the player found the early horizontal turn worse, so there the view keeps
 the engine's own horizontal turning (the blend) and only up and down are shown early. Not measured: the player tests exos and guns.
-**VEHICLE SENSITIVITY** (MOUSE AND KEYBOARD, second row; `vehicle_sensitivity` in controls.txt, 1..41, default 10): the turning speed for tanks, exoskeletons and mounted guns in place of MOUSE SENSITIVITY.
+**VEHICLE SENSITIVITY** (MOUSE AND KEYBOARD, second row; `vehicle_sensitivity` in controls.txt, 1..41, default 10): the turning speed for tanks, exoskeletons and mounted guns in place of MOUSE SENSITIVITY. Since 21 December 2026 it and `sensitivity` are 0.1..41 in tenths, and AIM SENSITIVITY (`aim_sensitivity`, 10..200 per cent, default 100) counts while the weapon's sights in use are not the first of its list (none).
 controls.txt, the CROUCH row under SPRINT) turns a press into a held button until the next press; sprinting or jumping lets it go, a pause keeps it, another life or level starts standing.
 Tested live: tap, tap, hold kept the player down, up, down.
 

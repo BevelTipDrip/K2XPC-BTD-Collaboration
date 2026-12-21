@@ -1,5 +1,49 @@
 # Status (2026-12-14)
 
+## New: ASPECT RATIO, and exact values for the sensitivities (21 December 2026)
+
+- **ASPECT RATIO** (GRAPHICS): AUTO (the shape of the screen, the default), 16:9, 16:10, 21:9, 32:9. RESOLUTION offers the sizes of that shape and switches at once. Until the player chooses one it is the screen's own, whatever that is (first start; before: 1920x1080). With AUTO the screen's own size is among the choices even if it is none of the usual ones. How it works: PC_SETTINGS.md, "Aspect ratio".
+- **What is seen**: wide pictures show more at the sides, 16:10 more above and below; nothing is stretched. HUD, menus and loading screens stand on a 16:9 page in the middle, films too, with black beside them; fades, post effects and the menus' backdrop fill the picture. Marks on things in the world (the arrow over a comrade) sit where the thing is.
+- **Checked**: 16:9 draws the same pictures as before, bit for bit (20 pictures of 7 recordings, 720 and 1440 lines); rsx_tests 291, services_tests 22,997, text tests 230, 0 failures; no Vulkan validation errors at 21:9. Looked at in 21:9: Corinth River (three sections), Visari Square, mission 5 with the sniper's scope in 16:9, 21:9 and 16:10, Maelstra Barrens (exoskeleton), objectives, pause menu, main menu, loading, the first films; in 32:9 at 5120x1440 and in 16:10 at 1280x800 Corinth River. A window takes the shape as well.
+- **Glow and blur keep their shape** (`ROUND` in post.comp, POST.md): the bloom of a round light measured 0.99 to 1.01 times as wide as high at 21:9, 32:9 and 16:10 (1.21, 1.63 and 0.92 before). Compared with memory of the console at 16:9: unchanged.
+- **Known**: Cut scenes drawn by the engine use the whole width; only the first of them was looked at. Not tried: a real ultrawide screen, the tank, multiplayer.
+- **AIM SENSITIVITY** (MOUSE AND KEYBOARD): the mouse while looking through a weapon's sights, 10 to 200 per cent of MOUSE SENSITIVITY. All three sliders show their value; MOUSE and VEHICLE SENSITIVITY go from 0.1 to 41.0 in steps of 0.1 (before: 1 to 41 in whole steps; the old values mean the same). Measured at 12.5: 0.0625 degrees a count from the hip; aiming 0.0312, 0.0625 and 0.1250 at 50, 100 and 200 per cent. The controller is not changed.
+- In the installed copy (before: `build/snapshots/install-before-aspect` and `install-before-glow`). In K2XPC 1.0.3.
+
+## Fixed: surround sound played only from the two front speakers (21 December 2026; GitHub issue 13)
+
+- **Reported**: with surround sound, only front left and front right are heard, and only while the source is at their angle; turn towards somebody who talks and they fall silent. Reproduced on this PC, which has stereo, with `KZ_AUDIO_CHANNELS=6` or `8` (what the game is told): in the game the six other channels were digital silence. Movies were right.
+- **Cause**: the synth keeps its channel mask in a block of 256 bytes (01092D80). Its SPU job reads the block at the start and writes all of it back at the end. The library starts in stereo with the first job, and at once the game sets 5.1 or 7.1. Here that first job is still running at that moment, and its old copy comes back over the new mask, for good. So voices were panned around the listener, but only two channels were mixed.
+- **Fix**: `game_fixes.cpp` hooks `sub_009BC6C0`, which starts a job when none is running: if the mask is not that of the channel number the library remembers, it is set again with the library's own `sub_009BA668`. `KZ_SURROUND_FIX=0` turns it off. The log then has a line "surround: the mix had channel mask 42 ...".
+- **Second mistake, 7.1 only**: the console has the side speakers at channels 4 and 5 and the back ones at 6 and 7, Windows the other way round; they were passed on as they are. `mix_down` now swaps them.
+- **Tested** (Corinth River, the channels recorded before the sound card): 7.1 fills all eight, 5.1 its six; without the fix two. Turning on the spot to the right, the sounds pass centre, left, side left, back left, back right, side right, right, and the other way round to the left. That channel 4 is a side: it shares its sound with front left (correlation 0.64; channel 6: 0.10). Stereo does not go through the fix. services_tests 22,997 checks, 0 failures.
+- **Not tested**: listening on real surround speakers; that needs the player who reported it.
+- In the installed copy (before: `build/snapshots/install-before-surround`). In K2XPC 1.0.3.
+
+## Fixed: the crash at the mounted gun of Corinth River, "opcode 35" (21 December 2026; GitHub issue 6)
+
+- **Reported** for an Asian and a USA copy as a missing fragment program opcode, BEMLUM. **It is neither a missing opcode nor a matter of the region**: the 3,629 programs of the USA and the European disc are the same and none has it; the files of that section and their update patches are the same too. Reproduced with the European copy (Verdran Overlook West, the building that falls apart in front of the gun), each time with other words in the message.
+- **Cause**: the engine builds a frame in blocks of 256 KB, commands from the front, its patched copies of fragment programs from the back. When a job goes on to a new block it does not copy a program again whose copy is in the old one, and the label at the start of the new block (E0010480) gives the old one back. On the console the chip has read ahead by the time a label is written. Here the queue can stand at that place waiting for the job; another job (a later pass of the same frame) fills the old block meanwhile, and the first draw of the new block finds something else in place of its program. Seen in about a third of the uncapped runs, less often at 120 fps.
+- **Second effect**: the damaged program was written to pipelines.bin, so that the game stopped at every start until the shader cache was cleared.
+- **Fix** (`fprog_get` in pipeline.cpp): what each address held at its last use is kept (which program, and its patched constants), and a draw that finds no program there uses that. Memory that holds none of the game's programs is no longer translated or remembered, unless it comes back unchanged in four frames; such entries of old lists are dropped when they are read.
+- **Tested**: 9 uncapped runs at the gun: 3 draws got their kept copy, none was left out, no stop. Seven recordings with every repeated program taken from the kept copies (`KZ_TEST_KEPT=1`): all pictures the same. rsx_tests 291 checks, 0 failures. 6.37 us per draw before and after. A list with a damaged entry: left out at the first start, clean at the second.
+- **Not tested**: a run with the USA copy itself, and whether other data of an old block (a light probe texture) can be lost in the same way; it would show on one object for one frame.
+- In the installed copy (before: `build/snapshots/install-before-program-fix`). In K2XPC 1.0.3.
+
+## Fixed: muzzle flashes were seen for one frame, not for 1/30 s (21 December 2026)
+
+- **What it was**: above 30 fps the flash of a shot was drawn in one frame only (8.3 ms at 120), and the rest of the shot was the even glow of the fire light; aiming with the ISA rifle, that glow over the whole sight looked like a flash that sits too high. At 30 fps the picture is the PS3's (flash.mp4, 571 to 772 s).
+- **Cause**: a shot restarts the weapon's particle effect (FireParticles, FirstPersonFireParticles, FirstPersonZoomedFireParticles; sub_001F8710 -> sub_001F6E98 -> sub_004DCD38). The layers that are the flash live 0.01 to 0.03 s. Each particle is drawn once at the age 0; on the console the next step is 1/30 s later, so it was seen for 1/30 s whatever its life. (Earlier guesses here, the MuzzleFlash mesh and a byte at +B3 of the drawables, were wrong: the first is never drawn for these weapons, the second is the visibility.)
+- **Fix**: `game_fixes.cpp` hooks `sub_004DCD38`: a layer that lives less than 1/30 s gets 0.0285 s, with the size and colour of its age 0. It works on the effect, not on a weapon, so it holds for every weapon whose flash is made this way, enemies' too. `KZ_FLASH_HOLD=0` turns it off, `KZ_FLASH_LOG=1` lists the layers. The layout of a particle resource is in the comment there.
+- **Checked** at 720p. ISA rifle aimed, Corinth River: the arms are seen for one frame at 30 fps, two at 60, four at 120. Added brightness in 8 bands, top to bottom: PS3 31 39 51 70 87 100 105 86; 120 fps 47 53 63 85 103 114 118 95; arms centred at 0.64 of the height (PS3 0.64 to 0.69). Light machine gun (mission 7, section 2) from the hip at 120 fps: four frames a shot, with `KZ_FLASH_HOLD=0` one.
+- **Not the same as the PS3**: within the 1/30 s the arms fly outwards a little; there they stand still. Their speed cannot be taken away: they are drawn out along it (tried: they became blobs).
+- **Not tried**: the other weapons one by one, the tank and the exoskeleton, frame rates above 120.
+- In the installed copy (before: `build/snapshots/install-before-muzzle-flash`), which played Corinth River at 120 fps with it; the whole build from the EBOOT ran through (61 s). In K2XPC 1.0.3.
+
+## Game build: says at once when data_ps3.psarc cannot be used (21 December 2026)
+
+- A player's build stopped at "collecting the shaders" with `not a PSARC file` (folder `Compile error`): their data_ps3.psarc does not start with PSAR. `game_build.cpp` now looks at the file before anything else and says what is wrong: missing, empty, still encrypted, only zeros, or something else. In K2XPC 1.0.3.
+
 ## AMD RX 6600, second report: it is the depth, not the colour; AMD depth surfaces changed (20 December 2026)
 
 - **The player ran 1.0.1** on the same driver (26.11.2; the log's `vulkan:` line has `view formats named`) and cleared the shader cache: the stripes and flashes are as before (folder `issues on rx 6600 2`, two more F9 recordings). So naming the view formats (below) was not it. It stays: it is what other programs do, and pictures are the same with it.

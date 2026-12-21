@@ -27,9 +27,11 @@ The profile, the checkpoint (501,008 bytes), the section save and the icons are 
   below 0.01 %), so nothing is resampled and nothing drifts. Reserve: 1.5 engine periods of Windows + 6.7 ms = 22 ms with the usual 10 ms period.
   It grows by 2 ms if the device ever runs dry. A changed or unplugged device is reopened; without one the clock keeps running.
 - The engine is told how many channels the Windows device has (2, 6 or 8) and mixes for that. Dolby Digital and DTS are not offered.
+- 7.1: the console has the sides at channels 4 and 5 and the back at 6 and 7, Windows the back first; `mix_down` swaps them.
 - Two-channel output folds centre and surrounds in at -3 dB. The movie player needs this: it spreads stereo movies over four channels.
 - A limiter keeps sums above full scale from clipping. Below full scale samples pass unchanged.
 - `KZ_MUTE=1` plays silence, `KZ_AUDIO_DUMP=file` records the 8-channel mix. The log shows the level of every channel, underruns and clock every 10 s.
+  `KZ_AUDIO_CHANNELS=2`, `6` or `8`: what the game is told, whatever the device has.
 
 ## Movies
 H.264 1280x720 (720x480 for the dummy) at 29.97 or 30 fps, AC-3 5.1 at 448 kbit/s (stereo for the dummy).
@@ -75,7 +77,7 @@ the memory that registers point to when the program stops.
 | trophies, system, fibers | progress across restarts; events, offline answers, heaps; 1,200 cooperative functions through the engine's own routines |
 
 ## Open
-- Order of channels 4 to 7 (side or back) of 7.1 sound is not verified. 5.1 and 7.1 output have not been listened to.
+- 5.1 and 7.1 output are measured, but have not been listened to on real speakers.
 - The menu music differs from the PS3 recording in mix and polarity. It comes from the engine's own synthesizer on the SPU, not from this code; not analysed.
 - Parental, network and PSN error numbers as said above; sizes and version fields of the decoder queries, which the player does not read.
 - The save indicator icon and the trophy notice need the renderer.

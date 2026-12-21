@@ -24,7 +24,11 @@ const char* kbm_row_label(int row);
 std::string kbm_row_value(int row);
 void kbm_row_press(int row);                                           // changes the setting, or waits for the key that the action is to get
 bool kbm_rows_changed();                                               // true once after a change
-float kbm_sensitivity(); void kbm_sensitivity(float v);                // 0..1
-float kbm_vehicle_sensitivity(); void kbm_vehicle_sensitivity(float v); // 0..1: tanks, exoskeletons, mounted guns
+// The sliders above those rows, each with its value as a number beside it: the mouse, the mouse while aiming, and tanks, exoskeletons and mounted guns
+enum : int { SLIDE_MOUSE, SLIDE_AIM, SLIDE_VEHICLE, SLIDE_COUNT };
+const char* kbm_slider_label(int s); float kbm_slider_step(int s);     // one step as a part of the slider's length: 0.1, or one per cent
+float kbm_slider(int s); void kbm_slider(int s, float v);              // 0..1
+float kbm_slider_width(int s);                                         // in the page
+std::string kbm_slider_value(int s);                                   // "10.0", "100%"
 struct PadState; void kbm_menu_pad(PadState& p);                       // menus take keys as the buttons they know
 int kbm_menu_side(bool take);                                          // left (-1) or right (1) was pressed in a menu, by any device; held, it comes again and again. `take` ends it

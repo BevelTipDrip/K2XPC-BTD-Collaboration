@@ -4,11 +4,16 @@
 // drawn to, its image is the truth and guest memory is only brought up to date when something really reads it.
 #pragma once
 #include "pipeline.h"
+#include <algorithm>
+#include <cmath>
 
 namespace rsx {
-// Internal resolution: every surface is res_num / res_den times as large in both directions as the engine asked for; 1/1 is the console's 1280x720.
-extern u32 res_num, res_den; inline bool res_scaled() { return res_num != res_den; } inline float res_factor() { return (float)res_num / res_den; }
-inline u32 res_up(u32 v) { return (v * res_num + res_den - 1) / res_den; }
+// Internal resolution: every surface is as many times as wide and as high as the engine asked for as the picture is wider and higher than the console's 1280x720. At 16:9 the two are
+// the same; with another ASPECT RATIO they differ, the engine still draws 1280x720 and only its camera knows better (aspect.cpp).
+struct Ratio { u32 num = 1, den = 1; u32 up(u32 v) const { return (v * num + den - 1) / den; } float f() const { return (float)num / den; } }; extern Ratio res_x, res_y;
+// The picture's shape as a part of 16:9; a screen of 1366x768 counts as 16:9
+inline float res_shape() { const float s = res_x.f() / res_y.f(); return std::fabs(s - 1) < .001f ? 1 : s; }
+inline bool res_scaled() { return res_x.num != res_x.den || res_y.num != res_y.den; } inline float res_factor() { return std::min(res_x.f(), res_y.f()); } // the factor of lines and points
 // POST RESOLUTION: the pictures the RSX draws for the post effects (640x360 and 320x180, in main memory) are post_scale times as large as the engine asked for, and so is everything the
 // effects make of them (post.cpp). 1: the console's sizes, with those pictures at the internal resolution and scaled down.
 extern u32 post_scale; inline bool post_input(u32 ea, u32 w, u32 h, u32 bpp) { return post_scale > 1 && ea < 0xC0000000 && bpp == 4 && ((w == 640 && h == 360) || (w == 320 && h == 180)); }
@@ -53,7 +58,7 @@ struct Surface {
     struct Crop { u32 x, y, w, h; u64 version; Image* i; }; std::vector<Crop> crops;
     bool pick = false;                                                 // with more than two samples: texel holds single samples instead of means
     u32 own = 0;                                                       // not 0: this many times as large as asked for, whatever the internal resolution is (post_input)
-    u32 up(u32 v) const { return own ? v * own : res_up(v); } bool scaled() const { return own ? own != 1 : res_scaled(); }
+    u32 up_x(u32 v) const { return own ? v * own : res_x.up(v); } u32 up_y(u32 v) const { return own ? v * own : res_y.up(v); } bool scaled() const { return own ? own != 1 : res_scaled(); }
     u32 samples() const { return ax * ay; }
     u32 size() const { return swizzled ? w * ax * h * ay * bpp : pitch * (h * ay - 1) + w * ax * bpp; }
     bool overlaps(u32 a, u32 n) const { return a < (u64)ea + size() && ea < (u64)a + n; }

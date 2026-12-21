@@ -232,9 +232,16 @@ std::atomic<u32> present_height{ 0 }; static VkRenderPass over_rp; static std::v
 // may take the monitor for itself: VK_EXT_full_screen_exclusive, ALLOWED; borderless is DISALLOWED). F11 and Alt+Enter switch between a window and the chosen kind for this run.
 static std::atomic<int> window_mode{ 0 }; static std::atomic<bool> swap_again{ false }; static bool present_free; static bool exclusive_ok; static int exclusive_told = -1;
 static PFN_vkGetPhysicalDeviceSurfaceCapabilities2KHR surface_caps2;
-static constexpr UINT WM_DISPLAY_MODE = WM_APP + 7;
+static constexpr UINT WM_DISPLAY_MODE = WM_APP + 7, WM_PICTURE_SHAPE = WM_APP + 8;
 static void set_fullscreen(HWND h, bool on);
 static void apply_mode(HWND h, int m) { window_mode = m; set_fullscreen(h, m != 0); swap_again = true; kz_log("display: %s", m == 0 ? "a window" : m == 1 ? "borderless" : "fullscreen"); }
+// A window takes the shape of the picture: its height stays, unless it would be wider than the screen.
+static void window_shape(HWND h, int lines) {
+    if (fullscreen || IsZoomed(h) || IsIconic(h)) return; MONITORINFO mi{ sizeof mi }; GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mi); RECT c, r; GetClientRect(h, &c); GetWindowRect(h, &r); static int want, w0, h0; if (!lines) lines = want && c.right == w0 && c.bottom == h0 ? want : c.bottom; want = lines; // the height it had before a wide shape made it lower
+    const float shape = picture_shape(); const int ex = (r.right - r.left) - c.right, ey = (r.bottom - r.top) - c.bottom, room = mi.rcWork.right - mi.rcWork.left - ex; int w = (int)(lines * shape + .5f); if (w > room) { w = room; lines = (int)(w / shape + .5f); }
+    const int x = std::max((int)mi.rcWork.left, std::min((int)r.left, (int)mi.rcWork.right - w - ex)), y = std::max((int)mi.rcWork.top, std::min((int)r.top, (int)mi.rcWork.bottom - lines - ey)); SetWindowPos(h, nullptr, x, y, w + ex, lines + ey, SWP_NOZORDER | SWP_NOACTIVATE); GetClientRect(h, &c); w0 = c.right; h0 = c.bottom;
+}
+void picture_shape_post() { if (window) PostMessageW(window, WM_PICTURE_SHAPE, 0, 0); }
 void display_mode_post() { if (window) PostMessageW(window, WM_DISPLAY_MODE, 0, 0); }
 static void set_fullscreen(HWND h, bool on) { // a borderless window over the whole monitor
     static WINDOWPLACEMENT before{ sizeof before }; if (on == fullscreen) return; fullscreen = on;
@@ -249,6 +256,7 @@ bool (*kz_window_message)(void* window, unsigned message, u64 w, s64 l, s64* res
 static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if ((m == WM_KEYDOWN && w == VK_F11) || (m == WM_SYSKEYDOWN && w == VK_RETURN)) { if (!(l & 1 << 30)) { const int chosen = port_settings().display; apply_mode(h, fullscreen ? 0 : chosen ? chosen : 1); } return 0; }
     if (m == WM_DISPLAY_MODE) { apply_mode(h, port_settings().display); return 0; }
+    if (m == WM_PICTURE_SHAPE) { window_shape(h, 0); return 0; }
     if (m == WM_KEYDOWN && w == VK_F9) { if (!(l & 1 << 30)) kz_bug_key = true; return 0; }
     if (m == WM_SYSCHAR && w == VK_RETURN) return 0;             // no beep for Alt+Enter
     if (s64 r = 0; kz_window_message && kz_window_message(h, m, w, l, &r)) return r;
@@ -265,7 +273,7 @@ static void window_main(std::atomic<bool>* up) {
     WNDCLASSW c{}; c.lpfnWndProc = wnd_proc; c.hInstance = GetModuleHandleW(nullptr); c.lpszClassName = L"kz2"; c.hCursor = LoadCursorW(nullptr, (LPCWSTR)IDC_ARROW); c.hIcon = LoadIconW(c.hInstance, MAKEINTRESOURCEW(1)); /* K2XPC's icon */
     if (!RegisterClassW(&c)) kz_log("window: RegisterClassW failed (%lu)", GetLastError());
     RECT r{ 0, 0, 1280, 720 }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
-    window = CreateWindowExW(0, L"kz2", L"Killzone 2", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, nullptr, nullptr, c.hInstance, nullptr); if (!window) kz_fatal(nullptr, "window: the game window cannot be made (CreateWindowExW, %lu)", GetLastError()); display_window(window);
+    window = CreateWindowExW(0, L"kz2", L"Killzone 2", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, nullptr, nullptr, c.hInstance, nullptr); if (!window) kz_fatal(nullptr, "window: the game window cannot be made (CreateWindowExW, %lu)", GetLastError()); display_window(window); window_shape(window, 720);
     const char* e = getenv("KZ_FOCUS"); ShowWindow(window, e && *e == '1' ? SW_SHOW : SW_SHOWNOACTIVATE); apply_mode(window, port_settings().display); SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED); *up = true; up->notify_all();
     MSG m; while (GetMessageW(&m, nullptr, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); }
 }
@@ -404,7 +412,7 @@ static void record(Batch& b) {
         VkImage t = swap_images[image]; VkImageMemoryBarrier m{ VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER }; m.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; m.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; m.srcQueueFamilyIndex = m.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED; m.image = t; m.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &m);
         VkClearColorValue black{}; vkCmdClearColorImage(cb, t, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &m.subresourceRange); m.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; m.oldLayout = m.newLayout; vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &m);
-        auto& r = b.present.rect; float k = std::min((float)swap_w / r.extent.width, (float)swap_h / r.extent.height); s32 w = (s32)(r.extent.width * k + .5f), h = (s32)(r.extent.height * k + .5f), x = ((s32)swap_w - w) / 2, y = ((s32)swap_h - h) / 2; // keep the picture's shape
+        auto& r = b.present.rect; float k = std::min((float)swap_w / r.extent.width, (float)swap_h / r.extent.height); s32 w = (s32)(r.extent.width * k + .5f), h = (s32)(r.extent.height * k + .5f); if (r.extent.width * 9 != r.extent.height * 16 && w * 50 >= (s32)swap_w * 49 && h * 50 >= (s32)swap_h * 49) w = (s32)swap_w, h = (s32)swap_h; /* 21:9 is 2.37, 2.39 or 2.4: a bar of a few pixels helps nobody */ const s32 x = ((s32)swap_w - w) / 2, y = ((s32)swap_h - h) / 2; // keep the picture's shape
         VkImageBlit bl{}; bl.srcSubresource = bl.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }; bl.srcOffsets[0] = { r.offset.x, r.offset.y, 0 }; bl.srcOffsets[1] = { (s32)(r.offset.x + r.extent.width), (s32)(r.offset.y + r.extent.height), 1 }; bl.dstOffsets[0] = { x, y, 0 }; bl.dstOffsets[1] = { std::min(x + w, (s32)swap_w), std::min(y + h, (s32)swap_h), 1 };
         vkCmdBlitImage(cb, b.present.src->i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, t, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bl, VK_FILTER_LINEAR); present_height = (u32)h;
         if (const Image* o = b.present.overlay; o && image < swap_fbs.size() && o->w + 8 < (u32)w && o->h + 8 < (u32)h) { // the FPS counter, top right of the picture, one to one
@@ -512,4 +520,4 @@ void vk_shutdown() {
     batch_wait(cur->id); { std::lock_guard g(work_mutex); quit = true; } work_cv.notify_all(); recorder.join(); vkDeviceWaitIdle(vk.dev);
 }
 }
-void display_mode_changed() { rsx::display_mode_post(); }
+void display_mode_changed() { rsx::display_mode_post(); } void picture_shape_changed() { rsx::picture_shape_post(); }

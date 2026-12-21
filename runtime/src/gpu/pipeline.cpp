@@ -21,12 +21,13 @@
 
 namespace rsx {
 extern u32 guest_tick; // memory.h
-u64 stat_pipelines, stat_pipeline_stall_us; std::atomic<u64> stat_pipeline_stalls;
+u64 stat_flips, stat_pipelines, stat_pipeline_stall_us; std::atomic<u64> stat_pipeline_stalls;
 
 // ---- programs
 static std::deque<VProg> vprogs; static std::deque<FProg> fprogs;      // only ever grow, so addresses stay valid
 static std::unordered_map<u64, VProg*> vmap; static std::unordered_multimap<u64, FProg*> fmap; // fmap: by structure hash
 static std::mutex prog_mutex;
+static bool all_known;                                                   // the pack of the whole game is loaded (2,724 fragment programs)
 static VProg* vprog_by_id(u32 id) { std::lock_guard g(prog_mutex); return &vprogs[id]; }
 static FProg* fprog_by_id(u32 id) { std::lock_guard g(prog_mutex); return &fprogs[id]; }
 
@@ -65,10 +66,11 @@ void programs_load(const char* path) {
         FpInfo info = fp_scan(code, h[2], h[1]); bool wide = h[1] & 0x40; u64 s = structure_hash(code, info, wide, z);
         fprog_add(code, std::move(info), std::move(q), wide, true, s); kept++;
     }
+    all_known = kept >= 2500;
     kz_log("gpu: %u known fragment programs, %zu after removing patched constants", kept, fprogs.size());
 }
 const char* where_now();
-FProg* fprog_get(u32 ea, u32 control) {
+static FProg* program_at(u32 ea, u32 control) {
     // Between two looks at the same address the microcode is the same as long as the engine has sent no new commands (guest_tick) and the queue itself has written nothing there.
     struct Last { FProg* p = nullptr; u32 tick = 0, gen = 0; }; static std::unordered_map<u64, Last> seen; bool wide = control & 0x40; Last& l = seen[(u64)wide << 32 | ea]; const u8* code = g_mem + ea; const bool now = l.p && l.tick == guest_tick && !rsx_capturing();
     const u32 gen = watch_gen(ea) + (l.p ? watch_gen(ea + l.p->info.size - 1) : 0); if (now && l.gen == gen) return l.p; l.tick = guest_tick; struct Keep { Last& l; u32 ea; ~Keep() { l.gen = watch_gen(ea) + (l.p ? watch_gen(ea + l.p->info.size - 1) : 0); } } keep{ l, ea };
@@ -76,12 +78,36 @@ FProg* fprog_get(u32 ea, u32 control) {
     // The engine writes patched copies of its programs to new addresses all the time. Candidates are found by the first instruction, which holds no constant.
     static std::unordered_map<u64, std::vector<FProg*>> starts; u64 first; memcpy(&first, code, 8); u64 second; memcpy(&second, code + 8, 8); auto& cand = starts[(first ^ second * 0x9E3779B97F4A7C15ull) + wide];
     for (size_t i = 0; i < cand.size(); i++) if (same_program(*cand[i], code)) { s = cand[i]; if (i) std::swap(cand[i], cand[i - 1]); if (rsx_capturing()) rsx_capture_memory(ea, s->info.size); return s; }
-    FpInfo info = fp_scan(code, 1024 * 16, control); if (rsx_capturing()) rsx_capture_memory(ea, info.size);
+    FpInfo info; try { info = fp_scan(code, 1024 * 16, control); } catch (Unhandled&) { if (all_known) return nullptr; throw; } if (rsx_capturing()) rsx_capture_memory(ea, info.size);
     static std::vector<u8> z; u64 h = structure_hash(code, info, wide, z); FProg* spare = nullptr;
     for (auto [a, b] = fmap.equal_range(h); a != b; ++a) { FProg* p = a->second; if (!p->known) spare = p; else if (same_program(*p, code)) { cand.push_back(p); return s = p; } }
     if (spare) return s = spare;                                         // an unknown program keeps all constants in the buffer, so equal structure is enough
+    if (all_known) { // every program of the game is in the pack: what is not is memory that holds something else (docs/STATUS.md 21 December 2026). One that comes back unchanged is taken all the same
+        struct Strange { u32 seen = 0, flip = ~0u; }; static std::unordered_map<u64, Strange> strange; static u32 total; Strange& t = strange[h]; if (t.flip != stat_flips) { t.flip = (u32)stat_flips; t.seen++; }
+        total++; if (total <= 8 || !(total & total - 1)) kz_log("gpu: fragment program at %08X (%u bytes) is not one of the game's (%u so far, %s)", ea, info.size, total, where_now());
+        if (t.seen < 4) return nullptr;
+        try { FpOptions o{}; o.control = control; o.outputs = 1; fp_translate(code, info, info.consts, o); } catch (Unhandled&) { return nullptr; }
+    }
     kz_log("gpu: fragment program at %08X (%u bytes, %zu constants) is not among the known ones (%s)", ea, info.size, info.consts.size(), where_now());
     std::vector<u16> all = info.consts; return s = fprog_add(code, std::move(info), std::move(all), wide, false, h);
+}
+// The engine builds a frame in blocks of 256 KB: commands from the front, its patched copies of programs from the back. A job goes on to a new block without copying a program again whose
+// copy it still has in the old one, and the new block begins with a label (LABELS+480) that gives the old one back. The console's chip has read ahead by then: labels are written when the
+// draws before them are finished. Here the queue can stand at that place waiting for the job, while another job already fills the old block; the first draw of the new one then found
+// something else in place of its program (Corinth River, the building in front of the mounted gun; docs/STATUS.md 21 December 2026). So a copy is kept of what each address held when it was
+// last used, and a draw that finds no program there gets it.
+u32 program_blocks; u64 stat_programs_kept, stat_programs_lost;          // counts those labels; how often a kept copy was needed, and how often there was none
+FProg* fprog_get(u32 ea, u32 control, const u8** code) {
+    struct Kept { FProg* p = nullptr; u32 block = 0, tick = ~0u; std::vector<u8> consts; }; static std::unordered_map<u64, Kept> kept; static std::vector<u8> image;
+    FProg* p = program_at(ea, control); if (code) *code = g_mem + ea; Kept& k = kept[(u64)(control & 0x40 ? 1 : 0) << 32 | ea];
+    static const bool test = getenv("KZ_TEST_KEPT") != nullptr; if (test && p && k.p == p && k.tick == guest_tick) p = nullptr; // tests: as if the memory were lost after the first draw
+    if (p) {
+        if (k.p != p || k.tick != guest_tick) { k.p = p; k.tick = guest_tick; k.consts.resize(p->buffered.size() * 16); u8* o = k.consts.data(); for (u16 q : p->buffered) { memcpy(o, g_mem + ea + q * 16, 16); o += 16; } }
+        k.block = program_blocks; return p;
+    }
+    if (!k.p || program_blocks - k.block > 2) { if (const u64 n = ++stat_programs_lost; !(n & n - 1)) kz_log("gpu: a draw without a program is left out (%llu so far)", n); return nullptr; }
+    if (const u64 n = ++stat_programs_kept; !(n & n - 1)) kz_log("gpu: a program's memory was given to something else before its last draw: the copy kept of it is used (%llu times so far)", n);
+    image = k.p->code; const u8* i = k.consts.data(); for (u16 q : k.p->buffered) { memcpy(&image[q * 16], i, 16); i += 16; } if (code) *code = image.data(); return k.p;
 }
 void fprog_constants(const FProg& p, const u8* code, u8* out) {
     const __m128i order = _mm_setr_epi8(1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14); // big-endian halves, low half first
@@ -226,7 +252,7 @@ void pipeline_init(const std::string& d, u32 threads) {
         u32 h[5]; memcpy(h, &data[at], 20); const bool o = h[0] == RECORD_OLD; const size_t head = o ? 16 : 20; u32 nb = h[3] & 0xFFFF; const u64 size = head + sizeof(PipeKey) + h[1] + (u64)h[2] + nb * 2ull;
         if ((h[0] != RECORD && !o) || h[1] > 65536 || h[2] > 1 << 20 || at + size > data.size() || (!o && (checksum(&data[at + 20], (size_t)size - 20) ^ h[1] ^ h[2] << 8 ^ h[3]) != h[4])) { bad += h[0] == RECORD || o; at++; continue; }
         PipeKey k; memcpy(&k, &data[at + head], sizeof k); const u8* vc = &data[at + head + sizeof k], * fc = vc + h[1]; std::vector<u16> q(nb); memcpy(q.data(), fc + h[2], nb * 2); bool wide = h[3] >> 30 & 1;
-        try { k.vprog = vprog_get(vc, h[1] / 16)->id; FpInfo info = fp_scan(fc, h[2], wide ? 0x40 : 0); u64 s = structure_hash(fc, info, wide, z); k.fprog = fprog_add(fc, std::move(info), std::move(q), wide, h[3] >> 31, s)->id; if (o) { old++; translate(k); } } catch (Unhandled&) { bad++; at++; continue; }
+        try { k.vprog = vprog_get(vc, h[1] / 16)->id; FpInfo info = fp_scan(fc, h[2], wide ? 0x40 : 0); u64 s = structure_hash(fc, info, wide, z); FProg* fp = fprog_add(fc, std::move(info), std::move(q), wide, h[3] >> 31, s); if (all_known && !fp->known) { bad++; at += (size_t)size; continue; } /* damaged programs that earlier versions remembered */ k.fprog = fp->id; if (o) { old++; translate(k); } } catch (Unhandled&) { bad++; at++; continue; }
         { // lists from before every enabled target got the program's output (the sky writes targets 1 to 3 and leaves 0 at zero): the target in the gap
             const u32 om = fprogs[k.fprog].info.out_mask; int top = -1; for (int i = 0; i < 4; i++) if (k.color[i]) top = i;
             for (int i = 0; i < top; i++) if (!k.color[i] && !(om >> i & 1)) { k.color[i] = k.color[top]; k.blend[i] = blend_bits(false, 0, 0, 0, 0, 0, 0, k.blend[top] >> 27); } }

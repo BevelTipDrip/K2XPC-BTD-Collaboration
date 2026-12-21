@@ -114,7 +114,7 @@ static void test_savedata() { // the engine's protocol: offsets as in 0x2F4360, 
 static void test_mix() {
     const float k = 0.70710678f; float in[8] = { 0.1f, 0.2f, 0.3f, 0.4f, 0.05f, 0.06f, 0.07f, 0.08f }, o[8]; auto eq = [](float a, float b) { return std::fabs(a - b) < 1e-6f; };
     mix_down(in, 2, Downmix::none, 2, o, 1); CHECK(eq(o[0], 0.1f + k * (0.3f + 0.05f + 0.07f)) && eq(o[1], 0.2f + k * (0.3f + 0.06f + 0.08f)), "stereo"); // LFE is left out
-    mix_down(in, 8, Downmix::none, 8, o, 1); CHECK(!memcmp(in, o, 32), "7.1 to 7.1 is untouched");
+    mix_down(in, 8, Downmix::none, 8, o, 1); CHECK(!memcmp(in, o, 16) && o[4] == in[6] && o[5] == in[7] && o[6] == in[4] && o[7] == in[5], "7.1: Windows has the back speakers before the sides");
     mix_down(in, 6, Downmix::none, 6, o, 1); CHECK(!memcmp(in, o, 24));
     mix_down(in, 6, Downmix::none, 8, o, 1); CHECK(o[4] == 0 && o[6] == in[4] && o[7] == in[5], "5.1 surrounds go to the sides of 7.1");
     mix_down(in, 8, Downmix::none, 6, o, 1); CHECK(eq(o[4], 0.05f + k * 0.07f) && eq(o[5], 0.06f + k * 0.08f));

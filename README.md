@@ -12,7 +12,7 @@ The whole campaign has been played through on K2XPC, from the first mission to t
 > K2XPC contains nothing of the game: no code, no data, no pictures, no sound. You need your own copy of Killzone 2 and its
 > updates. K2XPC never decrypts anything.
 
-**[Download K2XPC 1.0](../../releases/latest)** · **[How to set it up (video)](https://youtu.be/cZdSGMUft-o)** · **[Showcase (video)](https://www.youtube.com/watch?v=HRAVSuuN7tU)**
+**[Download K2XPC 1.0.3](../../releases/latest)** · **[How to set it up (video)](https://youtu.be/cZdSGMUft-o)** · **[Showcase (video)](https://www.youtube.com/watch?v=HRAVSuuN7tU)**
 
 ---
 
@@ -70,7 +70,10 @@ K2XPC was optimised from the ground up. Corinth Sands, the heaviest stretch of t
 
 ## Graphics options
 
-- Resolution from 1280x720 up to 3840x2160, in windowed, borderless or fullscreen mode.
+- Aspect ratio: automatic (your screen's), 16:9, 16:10, 21:9 or 32:9. Wider screens see more at the sides; the HUD, menus and films keep
+  their shape.
+- Resolution from 1280x720 up to 3840x2160, or 5120x1440 on the widest screens, in windowed, borderless or fullscreen mode. The first
+  start uses your screen's own.
 - Frame rate: 30, 45, 60, 75, 90, 120, your monitor's refresh rate, half of it, or uncapped.
 - Cutscene frame rate: original (30 fps, as on the console) or unlocked to your frame rate.
 - MSAA: original, off, 2x, 4x or 8x.
@@ -80,15 +83,16 @@ K2XPC was optimised from the ground up. Corinth Sands, the heaviest stretch of t
 
 ## Controls
 
-- **Mouse and keyboard, built in**: raw mouse input that moves the view every frame, every action rebindable, mouse and
-  vehicle sensitivity, invert, hold or toggle for aim, sprint and crouch, sniper zoom on the wheel, grenade switching,
-  and the game's valve and charge sections played with the mouse. Prompts show your keys.
+- **Mouse and keyboard, built in**: raw mouse input that moves the view every frame, every action rebindable, mouse,
+  aiming and vehicle sensitivity with exact values, invert, hold or toggle for aim, sprint and crouch, sniper zoom on the wheel,
+  grenade switching, and the game's valve and charge sections played with the mouse. Prompts show your keys.
 - **Controllers**: Xbox controllers with Xbox button prompts, the DualShock 4 with its motion sensors (as on the PS3), and the
   DualSense. Vibration on or off.
 - **Reduced input delay**: an option that cuts controller latency from about 70 ms to about 19 ms.
 
 ## Also included
 
+- **Surround sound**: 5.1 and 7.1, chosen from your Windows speaker setup.
 - **16 languages**, including the game's own voices in French, Italian, German, Spanish, Polish and Russian. All of K2XPC's own
   menus and prompts are translated too.
 - **A launcher** that finds your game files, builds the game once, and starts it. Put the game and both updates in one folder and
@@ -123,7 +127,7 @@ K2XPC does not decrypt or install anything. These third-party tools can, from yo
 
 ## Setup
 
-1. Download **K2XPC 1.0** from [Releases](../../releases/latest) and unzip it somewhere you can write to (not Program Files).
+1. Download **K2XPC 1.0.3** from [Releases](../../releases/latest) and unzip it somewhere you can write to (not Program Files).
 2. Put the game, update 1.29 and update 1.28's data in the folder **UPDATE AND GAME DATA HERE**, in folders of any name.
    The text file in that folder shows an example.
 3. Start **K2XPC.exe**. It checks the folder, then **BUILD GAME CODE** builds the game for your PC, once.
@@ -133,7 +137,7 @@ The [setup video](https://youtu.be/cZdSGMUft-o) walks through every step.
 
 ## Source code
 
-The source of K2XPC is in this repository, and comes with each release (*K2XPC source 1.0*). It is built locally with
+The source of K2XPC is in this repository, and comes with each release (*K2XPC-source-1.0.3.zip*). It is built locally with
 CMake, Ninja and clang-cl; see [docs/BUILD.md](docs/BUILD.md). The game itself is never part of it.
 
 ---

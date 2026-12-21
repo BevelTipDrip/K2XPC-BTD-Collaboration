@@ -21,5 +21,5 @@ extern std::atomic<bool> post_on_gpu;                                  // the la
 // Effects the player switched off (POST PROCESSING), bits of post_off
 enum : u32 { FX_MOTION = 1, FX_DOF = 2, FX_BLOOM = 4, FX_LENS = 8, FX_GRAIN = 16, FX_COLOR = 32, FX_VIGNETTE = 64 }; extern std::atomic<u32> post_off; // FX_COLOR, FX_VIGNETTE: draws of the RSX, state.cpp
 void post_switch(PostPlan& p, u32 off);                                // the same plan without them
-void post_run(const PostPlan& p, bool from_guest); std::vector<u8> post_read(u32 ea, u32 size);
+void post_run(const PostPlan& p, bool from_guest, float test_shape = 0, u32 test_scale = 1); std::vector<u8> post_read(u32 ea, u32 size), post_read_scaled(u32 ea, u32 size, u32 scale);
 }

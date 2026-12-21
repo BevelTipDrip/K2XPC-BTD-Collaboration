@@ -29,6 +29,11 @@ POST PROCESSING > RESOLUTION: ORIGINAL (everything above, bit for bit) or 1280x7
 - GPU time in Corinth Sands at 2160p: ORIGINAL 0.12 ms, 1280x720 0.32, 1920x1080 0.85, 2560x1440 1.24, 3840x2160 3.15, and up to 1 ms more for drawing and copying the pictures.
 - A frame whose inputs are not there in that size (the first one after a change) is made at the console's size.
 
+**ASPECT RATIO** (21 December 2026): the pictures keep 640x360 pixels and their half sizes, so at 21:9 a pixel is a third wider than high. What reaches as far in every direction (the blurs of bloom, blur amount and
+velocity, the disc of depth of field) reaches over fewer of them in that direction (`SHAPE`, `ROUND`, `constant_id 2`; at 16:9 none of it is compiled). The blur also makes up for the little that halving and doubling the
+pictures spreads by itself. Motion blur, the reflections and the vignette are parts of the picture and right as they are. At ORIGINAL the console's pictures are too coarse for it (1.2 at 21:9, 1.4 at 32:9), so
+with another shape than 16:9 ORIGINAL works at 1280x720. `post_tests --round FILE..` measures it: a round light, how far its glow reaches across and down.
+
 Switches (`post_switch`, bits in post.h): MOTION BLUR off: that node only clears its picture. DEPTH OF FIELD off: the node is left out, motion blur's result stays. BLOOM and LENS REFLECTIONS meet where the
 reflections are added to the integrated bloom: there one, the other or both are left out. FILM GRAIN off: the grain's weight is 0. COLOR GRADING and VIGNETTE are draws of the RSX (state.cpp): the first replaces the lit picture by
 itself, graded by distance with a table of 64x64 (program FED13F696298E5AD); the second lays a picture of 256x256 over the frame after the effects, with the HUD's program, and is known by its contents.

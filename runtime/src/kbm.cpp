@@ -64,7 +64,7 @@ std::string kbm_key_name(int k) {
 
 // ---- events, written by the window thread (or a test script), read by the game at its own pace. Counters never go back, so nothing is lost or seen twice.
 static std::atomic<bool> held[KEY_COUNT]; static std::atomic<u32> presses[KEY_COUNT]; u32 kbm_presses(int key) { return key > 0 && key < KEY_COUNT ? presses[key].load() : 0; } static std::atomic<s64> moved_x, moved_y; static std::atomic<u64> kbm_time, pad_time;
-static std::atomic<int> mouse_speed{ 10 }, vehicle_speed{ 10 }; /* VEHICLE SENSITIVITY: tanks, exoskeletons, mounted guns */ static std::atomic<bool> invert_y, toggle_aim, toggle_sprint, toggle_crouch, crouch_latched;
+static std::atomic<float> mouse_speed{ 10 }, aim_speed{ 100 }, vehicle_speed{ 10 }; /* VEHICLE SENSITIVITY: tanks, exoskeletons, mounted guns. AIM SENSITIVITY: per cent of the mouse's while looking through a weapon's sights */ static std::atomic<float> aim_now{ 1 }; static std::atomic<bool> invert_y, toggle_aim, toggle_sprint, toggle_crouch, crouch_latched;
 static std::atomic<s64> shot_x, shot_y;                                // where the mouse was when the fire key went down
 static u64 now_ms() { return GetTickCount64(); }
 static std::atomic<int> waiting{ -1 }, swallow{ 0 }; static void key_chosen(int k); // an options row waits for a key; the one it gets does nothing else
@@ -167,7 +167,7 @@ HOOK(00081F10) { // (joystick, float* right, float* up, curve)
     if (soldier_look) { u32 pr = ld32(P(MODES + 0x240)); vx *= profile_factor(ldf(pr + 0x160)); vy *= profile_factor(ldf(pr + 0x164)); }
     // Degrees per count. While aiming the engine slows looking down by the sights' zoom (weapon_zoom) in its smoothing (+30C), which the mouse and the direct controller
     // leave out: so the counts carry it themselves, as the late turn shows them. Measured: without it an aimed turn came out 2.2 times too large and jumped at each tick.
-    const float deg = soldier_look ? .005f * mouse_speed * weapon_zoom : .005f * vehicle_speed; stf(px, ldf(px) + j->dx * deg / (vx * dt)); stf(py, ldf(py) + (invert_y ? 1 : -1) * j->dy * deg / (vy * dt));
+    const float deg = soldier_look ? .005f * mouse_speed * aim_now * weapon_zoom : .005f * vehicle_speed; stf(px, ldf(px) + j->dx * deg / (vx * dt)); stf(py, ldf(py) + (invert_y ? 1 : -1) * j->dy * deg / (vy * dt));
 }
 PPU_FUNC(sub_00135448); // the weapon in a character's hands
 template <class... A> static u32 guest(PPUContext& ctx, u8* base, PPUFunc* f, A... a) { PPUContext c = ctx; c.r[1] -= 0x200; int i = 3; ((c.r[i++] = a), ...); f(c, base); return (u32)c.r[3]; } // a call out of the engine's own flow: its registers stay as they are
@@ -211,9 +211,10 @@ HOOK(00173E80) { // the soldier. +30C smooths the stick and bends it towards tar
     if (late.took && mem_ok(who)) { u32 w = guest(ctx, base, sub_00135448, who); if (!mem_ok(w)) w = 0; const u32 z = w ? guest_virtual(ctx, base, w, 0x304) : 0; camera_angles(ctx, base, w); // the sights in use (1.29: +304 of the weapon's table; 1.01 had +2F8)
         // The mouse keeps the turning it had (sights not counted: +2F8 found nothing on 1.29 and the mouse was set up that way); the controller gets the sights' factor (stick_main).
         weapon_zoom = ldf(self + 0x310); const float f = mem_ok(z) ? ldf(z + 0x34) : 1.f; stick_zoom = f > .01f && f <= 1.f ? f : 1.f;
+        { u32 items = 0; const bool aims = w && mem_ok(z) && sights(ctx, base, w, items) && z != ld32(P(items)); aim_now = aims ? aim_speed / 100 : 1.f; } // the first of a weapon's sights is none
         if (static const bool dbg = getenv("KZ_DBG_ZOOM"); dbg) { static float was = -1; if (stick_zoom != was) { was = stick_zoom; kz_log("controller: sights factor %.3f", (float)stick_zoom); } } }
     if (Joy* j = player_joy()) {
-        const double deg = .005 * mouse_speed * weapon_zoom, lo = ldf(who + 0x1A4) * 57.29578, hi = ldf(who + 0x1A8) * 57.29578; std::lock_guard g(late_lock); auto& l = late; l.on = l.took && direct; /* INPUT DELAY: ORIGINAL keeps the console's 15 Hz view for the mouse too */ l.time = now_ms(); l.kx = deg; l.ky = invert_y ? deg : -deg; l.lo = lo; l.hi = hi; l.at = ldf(self + 0x78) * 57.29578; l.mx = j->mx; l.my = j->my;
+        const double deg = .005 * mouse_speed * aim_now * weapon_zoom, lo = ldf(who + 0x1A4) * 57.29578, hi = ldf(who + 0x1A8) * 57.29578; std::lock_guard g(late_lock); auto& l = late; l.on = l.took && direct; /* INPUT DELAY: ORIGINAL keeps the console's 15 Hz view for the mouse too */ l.time = now_ms(); l.kx = deg; l.ky = invert_y ? deg : -deg; l.lo = lo; l.hi = hi; l.at = ldf(self + 0x78) * 57.29578; l.mx = j->mx; l.my = j->my;
         l.yaw[0] = l.yaw[1]; l.pitch[0] = l.pitch[1]; if (l.took) { l.yaw[1] += j->dx * l.kx; double to = before + j->dy * l.ky; if (lo < hi) to = std::min(std::max(to, lo), hi); l.pitch[1] += to - before; }
     }
     if (static const bool log = getenv("KZ_CAM_LOG") != nullptr; log) kz_log("%llu tick mouse %lld %lld pitch %.4f zoom %.3f on %d limits %.1f %.1f", now_ms(), late.mx, late.my, late.at, weapon_zoom, late.on, late.lo, late.hi);
@@ -377,10 +378,12 @@ static void entry_drawn(PPUContext& ctx, u8* base) {
         float x = ldf(p + 0x98), y = ldf(p + 0x9C), w = ldf(p + 0xA0), h = ldf(p + 0xA4); if (w > 1 && h > 1 && ld32(P(p)) != 0xFAA854) { e.cx0 = std::max(e.cx0, x); e.cy0 = std::max(e.cy0, y); e.cx1 = std::min(e.cx1, x + w); e.cy1 = std::min(e.cy1, y + h); } if (!e.row && ld32(P(p)) == 0xFAA9E4) e.row = p; } // +64: the frame a widget was last drawn in. A hidden panel still goes through its entries
     if (drawing.size() < 400) drawing.push_back(e);
 }
-struct Slider { u32 row; float x, w, at; }; static std::vector<Slider> sliders; PPU_FUNC(sub_0047E358);
+float kbm_slider_width(int s) { return 190.f + s; } // in the page (port_menu.cpp): each of ours has its own, by which it is known again
+static std::atomic<bool> rows_changed;
+struct Slider { u32 row; float x, w, at; int own; }; static std::vector<Slider> sliders; PPU_FUNC(sub_0047E358);
 static void slider_drawn(PPUContext& ctx, u8* base) { // +D0 least, +D4 most, +D8 now
     const u32 a = (u32)ctx.r[3]; sub_0047E358(ctx, base); if (ld32(P(a)) != 0xFAB7C8) return; if (entry_depth) seen_parts.push_back({ ldf(a + 0x98), ldf(a + 0x9C) + 6, ldf(a + 0x98) + ldf(a + 0xA0), ldf(a + 0x9C) + ldf(a + 0xA4) - 6 }); static u32 frame; if (frame != drawing_frame) { frame = drawing_frame; sliders.clear(); } u32 row = 0; int deep = 0; for (u32 p = ld32(P(a + 0x78)); widget(p) && !row && deep < 8; p = ld32(P(p + 0x78)), deep++) if (ld32(P(p)) == 0xFAA9E4) row = p;
-    const float lo = ldf(a + 0xD0), hi = ldf(a + 0xD4); if (row && hi > lo && sliders.size() < 50) sliders.push_back({ row, ldf(a + 0x98), ldf(a + 0xA0), (ldf(a + 0xD8) - lo) / (hi - lo) });
+    const float lo = ldf(a + 0xD0), hi = ldf(a + 0xD4); if (row && hi > lo && sliders.size() < 50) { int own = -1; for (int s = 0; s < SLIDE_COUNT; s++) if (std::fabs(ldf(a + 0xA0) - kbm_slider_width(s)) < .3f) own = s; sliders.push_back({ row, ldf(a + 0x98), ldf(a + 0xA0), (ldf(a + 0xD8) - lo) / (hi - lo), own }); }
 }
 struct LegendKey { int button; float x, y, w, h; }; static std::vector<LegendKey> legend;
 static void legend_drawn(PPUContext& ctx, u8* base) { // "[ENTER] SELECT": +B0, 21 times 28h {text, .., +C the widget that shows it}. The picture's name is in the text: ok, cancel ..
@@ -408,6 +411,7 @@ static void menu_cursor(PPUContext& ctx, u8* base) { // (provider, {float sticks
     static u32 chosen; static u64 chosen_at; for (auto& e : entries) if (!e.row && e.focus && e.selected && e.at != chosen) { chosen = e.at; chosen_at = t; }
     if (drag) { // a slider follows the cursor while the button is down, in the steps it has
         const Slider* sl = nullptr; for (auto& e : sliders) if (e.row == target) sl = &e; if (!held[KEY_MOUSE1] || !sl) { drag = false; drag_way = 0; return; }
+        if (sl->own >= 0) { static float was = -1; if (cursor_x != was) { was = cursor_x; const std::string before = kbm_slider_value(sl->own); kbm_slider(sl->own, (cursor_x - sl->x) / sl->w); if (kbm_slider_value(sl->own) != before) rows_changed = true; } return; } // one of ours goes straight to where the cursor is
         static float from; float d = (cursor_x - sl->x) / sl->w - sl->at; if (cursor_x != from) { from = cursor_x; drag_way = 0; } int way = d > .015f ? 1 : d < -.015f ? -1 : 0; if (!way || (sl->at <= 0 && way < 0) || (sl->at >= 1 && way > 0) || way == -drag_way) return; drag_way = way; press(way > 0 ? B_RIGHT : B_LEFT); return; }
     if (steps) { steps--; press(button); if (!steps) wait = t + 80; return; } if (!follow || t < wait) return;
     const Entry* to = nullptr, * at = nullptr, * any = nullptr; const float x = cursor_x, y = cursor_y; // a tall one in a list that does not listen is the description of a mission
@@ -442,16 +446,18 @@ static void menu_buttons(PPUContext& ctx, u8* base) {
 static bool menu_visible() { return now_ms() - menu_seen < 300; }
 
 // ---- the options page (port_menu.cpp) and the file
-static std::atomic<u32> bindings_version{ 1 }; static std::atomic<bool> rows_changed; static std::mutex controls_lock;
+static std::atomic<u32> bindings_version{ 1 }; static std::mutex controls_lock;
 static std::filesystem::path controls_file() { return fs_user_root() / "controls.txt"; }
 static void controls_save() {
-    std::lock_guard g(controls_lock); auto f = controls_file(), t = f; t += ".tmp"; { std::ofstream o(t, std::ios::trunc); o << "sensitivity " << mouse_speed << "\nvehicle_sensitivity " << vehicle_speed << "\ninvert " << invert_y << "\naim_toggle " << toggle_aim << "\nsprint_toggle " << toggle_sprint << "\ncrouch_toggle " << toggle_crouch << "\n"; for (int a = 0; a < A_COUNT; a++) o << kbm_actions[a].id << " " << key_id(bound[a]) << "\n"; if (!o.flush()) { kz_log("controls: cannot write %s", t.string().c_str()); return; } }
+    std::lock_guard g(controls_lock); auto f = controls_file(), t = f; t += ".tmp"; { std::ofstream o(t, std::ios::trunc); o << "sensitivity " << mouse_speed << "\naim_sensitivity " << aim_speed << "\nvehicle_sensitivity " << vehicle_speed << "\ninvert " << invert_y << "\naim_toggle " << toggle_aim << "\nsprint_toggle " << toggle_sprint << "\ncrouch_toggle " << toggle_crouch << "\n"; for (int a = 0; a < A_COUNT; a++) o << kbm_actions[a].id << " " << key_id(bound[a]) << "\n"; if (!o.flush()) { kz_log("controls: cannot write %s", t.string().c_str()); return; } }
     std::error_code ec; std::filesystem::rename(t, f, ec); if (ec) kz_log("controls: cannot replace %s", f.string().c_str());
 }
-static void controls_default() { mouse_speed = 10; vehicle_speed = 10; invert_y = toggle_aim = toggle_sprint = toggle_crouch = false; for (int a = 0; a < A_COUNT; a++) bound[a] = kbm_actions[a].key; bindings_version++; }
+static const struct Slide { const char* label; std::atomic<float>& value; float least, most, step; } slides[SLIDE_COUNT] = { { "MOUSE SENSITIVITY", mouse_speed, .1f, 41, .1f }, { "AIM SENSITIVITY", aim_speed, 10, 200, 1 }, { "VEHICLE SENSITIVITY", vehicle_speed, .1f, 41, .1f } };
+static bool slide_set(int s, float v) { auto& d = slides[s]; if (!(v > 0)) return false; v = std::min(std::max(std::round(v / d.step) * d.step, d.least), d.most); if (std::fabs(v - d.value) < d.step / 2) return false; d.value = v; return true; }
+static void controls_default() { mouse_speed = 10; aim_speed = 100; vehicle_speed = 10; invert_y = toggle_aim = toggle_sprint = toggle_crouch = false; for (int a = 0; a < A_COUNT; a++) bound[a] = kbm_actions[a].key; bindings_version++; }
 static void controls_load() {
     controls_default(); std::ifstream f(controls_file()); std::string k, v; while (f >> k >> v) {
-        if (k == "sensitivity") { int n = atoi(v.c_str()); if (n >= 1 && n <= 41) mouse_speed = n; } else if (k == "vehicle_sensitivity") { int n = atoi(v.c_str()); if (n >= 1 && n <= 41) vehicle_speed = n; } else if (k == "invert") invert_y = v == "1"; else if (k == "aim_toggle") toggle_aim = v == "1"; else if (k == "sprint_toggle") toggle_sprint = v == "1"; else if (k == "crouch_toggle") toggle_crouch = v == "1";
+        if (k == "sensitivity") slide_set(SLIDE_MOUSE, (float)atof(v.c_str())); else if (k == "aim_sensitivity") slide_set(SLIDE_AIM, (float)atof(v.c_str())); else if (k == "vehicle_sensitivity") slide_set(SLIDE_VEHICLE, (float)atof(v.c_str())); else if (k == "invert") invert_y = v == "1"; else if (k == "aim_toggle") toggle_aim = v == "1"; else if (k == "sprint_toggle") toggle_sprint = v == "1"; else if (k == "crouch_toggle") toggle_crouch = v == "1";
         else { int a = 0; while (a < A_COUNT && k != kbm_actions[a].id) a++; int key = key_from(v); if (a < A_COUNT && key >= 0) bound[a] = key; else kz_log("controls: \"%s %s\" is ignored", k.c_str(), v.c_str()); } }
     if (!bound[A_PAUSE]) bound[A_PAUSE] = kbm_actions[A_PAUSE].key;
     { std::ifstream g(controls_file()); std::string line, all; while (std::getline(g, line)) all += line + "\n"; // a file from before SWITCH GRENADE: Z only when no other action on foot has it
@@ -468,10 +474,10 @@ static void key_chosen(int k) { // Esc keeps what it was, Delete leaves the acti
     if (k) for (int b = 0; b < A_COUNT; b++) if (b != a && bound[b] == k && kbm_actions[b].vehicle == kbm_actions[a].vehicle) bound[b] = b == A_PAUSE ? 0x01 : 0; bound[a] = k; bindings_version++; kz_log("controls: %s is now %s", kbm_actions[a].id, key_id(k).c_str()); controls_save();
 }
 bool kbm_rows_changed() { return rows_changed.exchange(false); }
-float kbm_sensitivity() { return (mouse_speed - 1) / 40.f; }
-void kbm_sensitivity(float v) { int n = 1 + (int)std::lround(std::min(std::max(v, 0.f), 1.f) * 40); if (n != mouse_speed) { mouse_speed = n; controls_save(); } }
-float kbm_vehicle_sensitivity() { return (vehicle_speed - 1) / 40.f; }
-void kbm_vehicle_sensitivity(float v) { int n = 1 + (int)std::lround(std::min(std::max(v, 0.f), 1.f) * 40); if (n != vehicle_speed) { vehicle_speed = n; controls_save(); } }
+const char* kbm_slider_label(int s) { return slides[s].label; } float kbm_slider_step(int s) { auto& d = slides[s]; return d.step / (d.most - d.least); }
+float kbm_slider(int s) { auto& d = slides[s]; return (d.value - d.least) / (d.most - d.least); }
+void kbm_slider(int s, float v) { auto& d = slides[s]; if (slide_set(s, d.least + std::min(std::max(v, 0.f), 1.f) * (d.most - d.least))) controls_save(); }
+std::string kbm_slider_value(int s) { char b[16]; snprintf(b, 16, slides[s].step < 1 ? "%.1f" : "%.0f%%", (float)slides[s].value); return b; }
 
 // ---- prompts. In the game: "Press (icon) for close combat". The engine looks the icon up by action, button or stick on a sheet of HUD pictures; ours come from gpu/icons.h, with a place of their own
 // on that sheet. Entry for the engine: four corners {u, v} and {width, height}.
@@ -595,7 +601,7 @@ static bool on_message(void* window, unsigned m, u64 w, s64 l, s64* result) {
     case WM_KILLFOCUS: release_all(); capture(h, false); return false;
     case WM_TIMER: if (w == 1) { prompts_poll(); capture(h, GetForegroundWindow() == h && in_game()); *result = 0; return true; } return false;
     case WM_MOUSEMOVE: { // where in the picture, which keeps its shape inside the window
-        RECT r; GetClientRect(h, &r); float ww = (float)r.right, wh = (float)r.bottom, k = std::min(ww / 1280, wh / 720); if (k <= 0) return false; float x = ((short)LOWORD(l) - (ww - 1280 * k) / 2) / k, y = ((short)HIWORD(l) - (wh - 720 * k) / 2) / k; if (x != cursor_x || y != cursor_y) { cursor_x = x; cursor_y = y; cursor_moves++; } return false; }
+        RECT r; GetClientRect(h, &r); const float ww = (float)r.right, wh = (float)r.bottom, shape = picture_shape(), pw = std::min(ww, wh * shape), k = std::min(pw / 1280, pw / shape / 720); /* the menus stand on a 16:9 page in the middle of the picture (ASPECT RATIO) */ if (k <= 0) return false; float x = ((short)LOWORD(l) - (ww - 1280 * k) / 2) / k, y = ((short)HIWORD(l) - (wh - 720 * k) / 2) / k; if (x != cursor_x || y != cursor_y) { cursor_x = x; cursor_y = y; cursor_moves++; } return false; }
     case WM_SETCURSOR: if (LOWORD(l) == HTCLIENT) { const bool show = menu_visible() && !in_game(); SetCursor(show ? own_cursor : nullptr); if (static const bool log = getenv("KZ_RAW_TEST") != nullptr; log) kz_log("cursor: %s", show ? own_cursor ? "own" : "missing" : "hidden"); *result = TRUE; return true; } return false;
     }
     return false;
@@ -628,7 +634,7 @@ static void stick_main() {
     for (;;) {
         Sleep(2); QueryPerformanceCounter(&t); const double dt = std::min((t.QuadPart - last) / (double)f.QuadPart, .05); last = t.QuadPart;
         if (!port_settings().direct_input || now_ms() - soldier_tick > 250 || movie_paused()) { ax = ay = 0; continue; }
-        PadState p; pad_host_state(p); const float sx = (p.rx - 128) / 127.f, up = (128 - p.ry) / 127.f; stick_up = up; const float deg = .005f * mouse_speed;
+        PadState p; pad_host_state(p); const float sx = (p.rx - 128) / 127.f, up = (128 - p.ry) / 127.f; stick_up = up; const float deg = .005f * mouse_speed * aim_now;
         // While the mouse and the keyboard were used last, a controller lying by does not steer: a stick resting off its middle by more than
         // the dead zone (22 %) but less than what counts as using the controller (37 %, input.cpp) turned the view by itself and pulled against
         // the mouse. A button, or a stick pushed further, makes the controller the one in use again (kbm_pad_used).

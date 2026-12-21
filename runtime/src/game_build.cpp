@@ -9,6 +9,8 @@
 #include <bcrypt.h>
 #include <algorithm>
 #include <climits>
+#include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <thread>
 #include <vector>
@@ -106,6 +108,20 @@ bool game_build_current(const fs::path& root, const fs::path& eboot, const fs::p
     std::ifstream f(out / "k2xpc_game.stamp"); std::string s; f >> s; return s == stamp_of(root, seg);
 }
 
+// What is wrong with the game's data_ps3.psarc, in words for the player; empty when it starts as a PSARC archive does
+static std::string archive_problem(const fs::path& a) {
+    std::error_code ec; const auto size = fs::file_size(a, ec);
+    if (ec) return "data_ps3.psarc is missing: " + a.string();
+    if (size == 0) return "data_ps3.psarc is empty (0 bytes): " + a.string() + "\nCopy it again from your game.";
+    std::ifstream f(a, std::ios::binary); unsigned char h[4096]{}; f.read((char*)h, sizeof h); const size_t n = (size_t)f.gcount();
+    if (n >= 4 && !memcmp(h, "PSAR", 4)) return {};
+    char first[64]; snprintf(first, sizeof first, "%02X %02X %02X %02X", h[0], h[1], h[2], h[3]);
+    const std::string where = a.string() + " (" + std::to_string(size) + " bytes, it starts with " + first + ")";
+    if (n >= 4 && (!memcmp(h, "NPD", 4) || !memcmp(h, "SCE", 4))) return "data_ps3.psarc is still encrypted: " + where + "\nK2XPC never decrypts game files. Decrypt it with your own tools first, as with the EBOOT.";
+    if (std::all_of(h, h + n, [](unsigned char c) { return c == 0; })) return "data_ps3.psarc starts with zeros, so the copy is incomplete or damaged: " + where + "\nCopy it again from your game.";
+    return "data_ps3.psarc is not a PSARC archive, so it is damaged or not this game's: " + where + "\nCopy it again from your game.";
+}
+
 bool game_build_run(GameBuild& b) {
     auto fail = [&](std::string why) { { std::lock_guard g(b.lock); b.error = std::move(why); } b.stage = b.cancel ? BuildStage::cancelled : BuildStage::failed; kz_log("game build: %s", b.message().c_str()); return false; };
     const fs::path& R = b.root; const fs::path work = b.out / "build", llvm = R / "toolchain/llvm/bin";
@@ -124,6 +140,13 @@ bool game_build_run(GameBuild& b) {
     fs::path python = R / "toolchain/python/python.exe"; if (const wchar_t* e = _wgetenv(L"KZ_PYTHON")) python = e;
     std::error_code ec; fs::remove_all(work, ec); fs::create_directories(work / "ppu"); fs::create_directories(work / "spu"); fs::create_directories(work / "obj");
     const fs::path ppu = work / "ppu", spu = work / "spu", obj = work / "obj";
+    // The game's archive, checked before the long build: the shaders are collected from it at the end
+    if (b.disc.empty() && b.eboot.parent_path().parent_path().filename() != "PS3_GAME") { // the update's EBOOT: its disc is KZ_DISC, or the folder next to the update that holds PS3_GAME, as the game finds it (fs.cpp)
+        if (const wchar_t* e = _wgetenv(L"KZ_DISC")) b.disc = e;
+        else for (auto& d : fs::directory_iterator(fs::absolute(b.eboot).parent_path().parent_path().parent_path(), ec)) if (fs::exists(d.path() / "PS3_GAME/USRDIR/data_ps3.psarc")) { b.disc = d.path(); break; }
+    }
+    const fs::path archive = b.disc.empty() ? b.eboot.parent_path() / "data_ps3.psarc" : b.disc / "PS3_GAME/USRDIR/data_ps3.psarc";
+    if (std::string why = archive_problem(archive); !why.empty()) return fail(why);
 
     const unsigned workers = b.jobs ? b.jobs : game_build_threads(); // for what needs little memory per worker: all but the compilers
     if (!b.shaders_only) { // the game code; a shaders-only run (after CLEAR SHADER CACHE) goes straight to the shaders
@@ -181,12 +204,7 @@ bool game_build_run(GameBuild& b) {
 
     // The shaders: the programs of the player's copy, and the pipelines K2XPC lists filled in with them and compiled for this PC
     b.stage = BuildStage::shaders; b.done = 0; b.total = 0;
-    if (b.disc.empty() && b.eboot.parent_path().parent_path().filename() != "PS3_GAME") { // the update's EBOOT: its disc is KZ_DISC, or the folder next to the update that holds PS3_GAME, as the game finds it (fs.cpp)
-        if (const wchar_t* e = _wgetenv(L"KZ_DISC")) b.disc = e;
-        else for (auto& d : fs::directory_iterator(fs::absolute(b.eboot).parent_path().parent_path().parent_path(), ec)) if (fs::exists(d.path() / "PS3_GAME/USRDIR/data_ps3.psarc")) { b.disc = d.path(); break; }
-    }
-    const fs::path archive = b.disc.empty() ? b.eboot.parent_path() / "data_ps3.psarc" : b.disc / "PS3_GAME/USRDIR/data_ps3.psarc", patches = b.eboot.parent_path() / "patch_data_ps3", programs = b.out / "shaders/programs.bin", gpu = b.gpu.empty() ? R / "userdata/gpu" : b.gpu;
-    if (!fs::exists(archive)) return fail("data_ps3.psarc is missing: " + archive.string());
+    const fs::path patches = b.eboot.parent_path() / "patch_data_ps3", programs = b.out / "shaders/programs.bin", gpu = b.gpu.empty() ? R / "userdata/gpu" : b.gpu;
     fs::create_directories(programs.parent_path(), ec); fs::create_directories(gpu, ec);
     if (int r = run(q(python) + L" -E -s " + q(R / "tools/shaders/prepare.py") + L" " + q(archive) + L" " + q(b.eboot) + L" " + q(R / "sdk/shaders/pipelines.k2x") + L" " + q(programs) + L" " + q(gpu) + L" --jobs " + std::to_wstring(b.jobs ? b.jobs : std::max(1u, game_build_threads() - 1)) + (fs::is_directory(patches) ? L" --patches " + q(patches) : L""), work / "shaders.log"); r)
         return fail(r < 0 ? "Python cannot be started: " + python.string() : "collecting the shaders failed (" + std::to_string(r) + "):\n" + tail(work / "shaders.log"));

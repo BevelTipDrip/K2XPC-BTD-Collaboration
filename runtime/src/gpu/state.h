@@ -26,7 +26,7 @@ bool transfer_method(u32 m, u32 v, bool run = true);                            
 struct FrameStats { u32 draws, clears, passes, batches; u64 decode_ns; };
 extern FrameStats frame_stats;
 
-struct VulkanOptions { bool window = true, validate = false, load_programs = true; std::string cache_dir; u32 height = 720; };                              // height: lines of the internal resolution
+struct VulkanOptions { bool window = true, validate = false, load_programs = true; std::string cache_dir; u32 height = 720, width = 0; };                              // height: lines of the internal resolution
 void backend_start(const VulkanOptions& o);                            // what rsx_init does, with explicit options; for tools and tests
 void backend_method(u32 m, u32 v);
 void backend_sync();

@@ -55,6 +55,15 @@ bool usable() {
 }
 
 void display_window(void* w) { game_window = (HWND)w; }
+void display_size(int& w, int& h) {
+    static std::atomic<u64> size{ 0 }; static std::atomic<ULONGLONG> next{ 0 }; const ULONGLONG now = GetTickCount64(); ULONGLONG due = next.load(std::memory_order_relaxed);
+    if (now >= due && next.compare_exchange_strong(due, now + 1000)) {
+        const HWND win = game_window; MONITORINFOEXW mi{}; mi.cbSize = sizeof mi; DEVMODEW d{}; d.dmSize = sizeof d;
+        if (GetMonitorInfoW(win ? MonitorFromWindow(win, MONITOR_DEFAULTTONEAREST) : MonitorFromPoint({ 0, 0 }, MONITOR_DEFAULTTOPRIMARY), &mi) && EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &d) && d.dmPelsWidth >= 320 && d.dmPelsHeight >= 200) size = (u64)d.dmPelsWidth << 32 | d.dmPelsHeight;
+    }
+    static const u64 told = [] { int a = 0, b = 0; const char* e = getenv("KZ_SCREEN"); return e && sscanf(e, "%dx%d", &a, &b) == 2 ? (u64)a << 32 | (u32)b : 0; }(); // tests: as if the screen were WxH
+    const u64 s = told ? told : size.load(); w = (int)(s >> 32); h = (int)(u32)s;
+}
 double display_hz() { // before the vertical blank thread looked (or when it does not): the mode of the window's monitor
     if (const double r = refresh) return r; HWND w = game_window; HMONITOR m = w ? MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST) : MonitorFromPoint({ 0, 0 }, MONITOR_DEFAULTTOPRIMARY);
     MONITORINFOEXW mi{}; mi.cbSize = sizeof mi; return GetMonitorInfoW(m, &mi) ? mode_hz(mi.szDevice) : 0;

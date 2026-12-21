@@ -15,7 +15,7 @@
 
 namespace rsx {
 static void settle(u32 ea, u32 size); static Image* texel_storage(Surface* s); static Image* texel_image(Surface* s, bool stencil = true, u32 channels = 15); static void from_texel(Surface* s);
-u32 res_num = 1, res_den = 1, post_scale = 1, ms_n = 2, ms_resolve = 0, surface_epoch = 1; u64 stat_flushes, stat_flush_bytes, stat_surface_loads;
+Ratio res_x, res_y; u32 post_scale = 1, ms_n = 2, ms_resolve = 0, surface_epoch = 1; u64 stat_flushes, stat_flush_bytes, stat_surface_loads;
 static std::vector<std::unique_ptr<Surface>> all;
 static VkSampler nearest() { static VkSampler s = [] { SamplerKey k; k.min = k.mag = 0; return sampler_get(k); }(); return s; }
 static u32 swap_of(const Surface& s) { return s.bpp == 8 ? 2 : s.bpp == 16 ? 4 : s.bpp == 1 ? 0 : s.bpp; }
@@ -51,8 +51,8 @@ static void blit(Image* s, VkRect2D a, Image* d, VkRect2D b, VkFilter f) {
         vkCmdBlitImage(cb, si, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, di, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c, f); }, mk.name, mk.id);
 }
 // Texels of the guest -> texels of the image. Samples of a pixel stay neighbours, so it is pixels that are scaled.
-static u32 up(const Surface* s, u32 v, u32 a) { return s->up(v / a) * a + v % a; }
-static VkRect2D fine(const Surface* s, u32 x, u32 y, u32 w, u32 h) { u32 x0 = up(s, x, s->ax), y0 = up(s, y, s->ay); return { { (s32)x0, (s32)y0 }, { up(s, x + w, s->ax) - x0, up(s, y + h, s->ay) - y0 } }; }
+static u32 up_x(const Surface* s, u32 v) { return s->up_x(v / s->ax) * s->ax + v % s->ax; } static u32 up_y(const Surface* s, u32 v) { return s->up_y(v / s->ay) * s->ay + v % s->ay; }
+static VkRect2D fine(const Surface* s, u32 x, u32 y, u32 w, u32 h) { u32 x0 = up_x(s, x), y0 = up_y(s, y); return { { (s32)x0, (s32)y0 }, { up_x(s, x + w) - x0, up_y(s, y + h) - y0 } }; }
 static void resize(const Surface* s, Image* from, Image* to) { UtilPush p; p.ax = s->ax; p.ay = s->ay; p.color[0] = (float)(from->w / s->ax) / (float)(to->w / s->ax); p.color[1] = (float)(from->h / s->ay) / (float)(to->h / s->ay); convert(U_TEXEL_RESIZE, to, from, p, false, 0); }
 static VkRect2D whole(const Image* i) { return { { 0, 0 }, { i->w, i->h } }; }
 static Image* color_image(VkFormat f, u32 w, u32 h) { return image_create({ f, w, h, 1, 1, 1, 1, false, true, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT }); }
@@ -63,7 +63,7 @@ static Image* temp_image(VkFormat f, u32 w, u32 h) { for (size_t k = 0; k < spar
 static void temp_done(Image* i) { release_later([i] { if (spare.size() < 32) spare.push_back(i); else { framebuffers_drop(i); image_destroy_now(i); } }); }
 static Image* texel_storage(Surface* s) {
     if (s->samples() == 1 && !s->zfmt) return s->native;
-    if (!s->texel) s->texel = color_image(texel_format(*s), s->up(s->w) * s->ax, s->up(s->h) * s->ay);
+    if (!s->texel) s->texel = color_image(texel_format(*s), s->up_x(s->w) * s->ax, s->up_y(s->h) * s->ay);
     return s->texel;
 }
 static void texel_current(Surface* s) { s->channels = 0; s->texel_version = s->version; s->texel_depth = s->depth_version; s->dx0 = s->dy0 = ~0u; s->dx1 = s->dy1 = 0; } // nothing has changed since
@@ -100,7 +100,7 @@ Surface* surface_get(const SurfaceDesc& d) {
     Surface* old = nullptr;
     for (auto& s : all) if (s->ea == d.ea && s->pitch == d.pitch && s->bpp == d.bpp && s->zfmt == d.zfmt && s->ax == d.ax && s->ay == d.ay && s->swizzled == d.swizzled) { if (s->w >= d.w && s->h >= d.h && (!s->swizzled || (s->w == d.w && s->h == d.h))) { s->used = cur->id; return s.get(); } if (!s->swizzled) old = s.get(); }
     auto s = std::make_unique<Surface>(); s->ea = d.ea; s->pitch = d.pitch; s->ax = d.ax; s->ay = d.ay; s->bpp = d.bpp; s->zfmt = d.zfmt; s->swizzled = d.swizzled; s->w = std::max(d.w, old ? old->w : 0); s->h = std::max(d.h, old ? old->h : 0); s->used = cur->id;
-    surface_mark(s->ea, s->size()); if (!d.zfmt && s->samples() == 1 && post_input(s->ea, s->w, s->h, s->bpp)) s->own = post_scale; ImageDesc i{ d.fmt, s->up(s->w), s->up(s->h), 1, 1, 1, ms_of(s->samples()), false, !d.zfmt, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | (VkImageUsageFlags)(d.zfmt ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) };
+    surface_mark(s->ea, s->size()); if (!d.zfmt && s->samples() == 1 && post_input(s->ea, s->w, s->h, s->bpp)) s->own = post_scale; ImageDesc i{ d.fmt, s->up_x(s->w), s->up_y(s->h), 1, 1, 1, ms_of(s->samples()), false, !d.zfmt, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | (VkImageUsageFlags)(d.zfmt ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) };
     s->native = image_create(i); s->native->mutable_fmt = !d.zfmt; s->native->general = vk.depth_general && d.fmt == VK_FORMAT_D32_SFLOAT_S8_UINT; // image_layout in vk.h
     if (old) { // grown: go through guest memory, which is exact and happens once
         surfaces_flush(old->ea, old->size());

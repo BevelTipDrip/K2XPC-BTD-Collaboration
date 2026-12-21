@@ -7,6 +7,10 @@ layout(constant_id = 0) const int OP = 0;
 // 1: the console's sizes, and its results bit for bit. Larger (POST RESOLUTION): every picture is S times as wide and high. What reaches a distance in pixels reaches S times as far, with more
 // samples on the way, so the effects keep their size on the screen.
 layout(constant_id = 1) const int S = 1;
+// The shape of the picture as a part of 16:9 (ASPECT RATIO). The pictures here keep the console's numbers of pixels, so with another shape a pixel is wider (above 1) or higher (below 1) than
+// it was, and what reaches as far in every direction reaches over fewer of them. 1: nothing of it is compiled.
+layout(constant_id = 2) const float SHAPE = 1.0;
+#define ROUND vec2(min(1.0, 1.0 / SHAPE), min(1.0, SHAPE))
 layout(set = 0, binding = 0) buffer M { uint m[]; };
 layout(push_constant) uniform P {
   int src, ss, sw, sh;   // input: address and row length in words, size in pixels
@@ -39,6 +43,11 @@ void main() {
     float z = uintBitsToFloat(m[src + p.y * ss + p.x]), t = clamp(f(0) * z + f(1), 0.0, 1.0); r = uvec4(cut(t * (f(2) * 255.0 * 0.00390625) * 256.0) & 255u, 0, 0, 0);
   } else if (OP == HBLUR || OP == VBLUR) { // 1 6 15 20 15 6 1; kind 2 gains 2, kind 1 counts the outer ones of alpha twice
     ivec2 d = OP == HBLUR ? ivec2(1, 0) : ivec2(0, 1);
+    float part = OP == HBLUR ? ROUND.x : ROUND.y;
+    if (part < 1.0) { // the same curve over fewer pixels. Making a picture half as large and twice as large again blurs a little too (a half at the console's size, less at a larger one, against the curve's 1.5, in squared pixels of the console), which this has to make up for
+      const float W[5] = { 20.0, 15.0, 6.0, 1.0, 0.0 }; const float own = S > 1 ? 0.25 / float(S * S) : 0.5, R = float(S) * sqrt(max((1.5 + own) * part * part - own, 0.02) / 1.5); const int STEP = R > 3.0 ? 2 : 1, E = int(ceil(4.0 * R)) / STEP * STEP; vec4 sum = vec4(0); float all = 0.0;
+      for (int k = -E; k <= E; k += STEP) { float a = min(float(abs(k)) / R, 3.9999); int i = int(a); float g = float(abs(k)) < 4.0 * R ? mix(W[i], W[i + 1], a - float(i)) : 0.0; all += g; sum += vec4(at(p.x + d.x * k, p.y + d.y * k)) * vec4(kind == 1 ? g * clamp(a, 1.0, 2.0) : g, vec3(g)); }
+      r = uvec4(sum * ((kind == 2 ? 2.0 : 1.0) / all) + 0.001); if (wide == 0) r = min(r, uvec4(255)); m_store(o, r); return; }
     if (S > 1) { // the same curve, drawn through its seven points
       const float W[5] = { 20.0, 15.0, 6.0, 1.0, 0.0 }; const int STEP = S > 3 ? 2 : 1, E = (4 * S - 1) / STEP * STEP; vec4 sum = vec4(0); for (int k = -E; k <= E; k += STEP) { float a = float(abs(k)) / float(S); int i = int(a); float g = mix(W[i], W[i + 1], a - float(i)); sum += vec4(at(p.x + d.x * k, p.y + d.y * k)) * vec4(kind == 1 ? g * clamp(a, 1.0, 2.0) : g, vec3(g)); }
       r = uvec4(sum * ((kind == 2 ? 2.0 : 1.0) * float(STEP) / (64.0 * float(S))) + 0.001); if (wide == 0) r = min(r, uvec4(255)); m_store(o, r); return; }
@@ -69,11 +78,11 @@ void main() {
         if (sum.x > 0.01) { r = uvec4(min(vec4(was) * (1.0 - t) + vec4(255.0, sum.yzw / sum.x) * t + 0.001, vec4(255))); m_store(o, r); return; } }
       int n = S > 2 ? (reach > 2.0 ? 2 : 1) : clamp(int(ceil(reach * 0.5)), 1, 3), e = 3 * n + n / 2; float lim = 3.3 * float(n); // n: grid lines for each of the console's
       for (int y = -e; y <= e; y++) for (int x = -e; x <= e; x++) { if (float(x * x + y * y) > lim * lim) continue;
-        ivec2 q = clamp(ivec2(floor(vec2(p) + vec2(x, y) * reach / float(n) + 0.5)), ivec2(0), ivec2(sw - 1, sh - 1)); float g = float(m[param + q.y * ss + q.x] >> 24) / 255.0; uvec4 c = bytes(m[src + q.y * ss + q.x]);
+        ivec2 q = clamp(ivec2(floor(vec2(p) + vec2(x, y) * ROUND * reach / float(n) + 0.5)), ivec2(0), ivec2(sw - 1, sh - 1)); float g = float(m[param + q.y * ss + q.x] >> 24) / 255.0; uvec4 c = bytes(m[src + q.y * ss + q.x]);
         sum += vec4(255.0 + float(c.x) * 15.9375, vec3(c.yzw) * (1.0 + float(c.x) / 16.0)) * g; }
       vec3 c = min(sum.yzw / max(sum.x, 1.0) * 255.0, vec3(255)); r = uvec4(min(vec4(was) * (1.0 - t) + vec4(255.0, c) * t + 0.001, vec4(255))); m_store(o, r); return; }
     for (int y = -3; y <= 3; y++) for (int x = -WIDE[abs(y)]; x <= WIDE[abs(y)]; x++) {
-      ivec2 q = clamp(p + (ivec2(x, y) * 512 * fz >> 16), ivec2(0), ivec2(sw - 1, sh - 1)); float g = float(m[param + q.y * ss + q.x] >> 24) * (1.00392163 / 256.0); uvec4 c = bytes(m[src + q.y * ss + q.x]); // alpha says how much brighter than white a pixel is
+      ivec2 q = clamp(p + (SHAPE == 1.0 ? ivec2(x, y) * 512 * fz >> 16 : ivec2(floor(vec2(x, y) * ROUND * float(fz) / 128.0 + 0.5))), ivec2(0), ivec2(sw - 1, sh - 1)); float g = float(m[param + q.y * ss + q.x] >> 24) * (1.00392163 / 256.0); uvec4 c = bytes(m[src + q.y * ss + q.x]); // alpha says how much brighter than white a pixel is
       sum += vec4(uvec4(255u + (c.x * 255u >> 4), c.yzw + (c.x * c.yzw >> 4))) * (1.00392163 / 256.0) * g; }
     float t = min(float(fz) * (1.00392163 / 256.0) * 16.0, 1.0); uvec4 c = min(cut(vec4(1.0, sum.yzw / sum.x) * t * 0.99609375 * 256.0), uvec4(255));
     r = min((was * (256u - c.x) >> 8) + c, uvec4(255));
@@ -84,7 +93,7 @@ void main() {
     ivec2 a = min(p * F + F / 2, ivec2(ss2 - 1, kind - 1)); int fz = int(m[param + a.y * ss2 + a.x] >> 24); float reach = float(S * fz) / (128.0 * float(F)); if (reach * float(F) < float(F) * 0.75) { m[o] = 0u; return; }
     int n = clamp(int(ceil(reach * 0.6)), 1, 3), e = 3 * n + n / 2; float lim = 3.3 * float(n); vec4 sum = vec4(0);
     for (int y = -e; y <= e; y++) for (int x = -e; x <= e; x++) { if (float(x * x + y * y) > lim * lim) continue;
-      ivec2 q = clamp(ivec2(floor(vec2(p) + vec2(x, y) * reach / float(n) + 0.5)), ivec2(0), ivec2(sw - 1, sh - 1)); int k = src + q.y * ss + q.x * 2; uint c = m[k]; float g = uintBitsToFloat(m[k + 1]); sum += vec4(1.0, vec3(c >> 20, c >> 10 & 1023u, c & 1023u)) * g; }
+      ivec2 q = clamp(ivec2(floor(vec2(p) + vec2(x, y) * ROUND * reach / float(n) + 0.5)), ivec2(0), ivec2(sw - 1, sh - 1)); int k = src + q.y * ss + q.x * 2; uint c = m[k]; float g = uintBitsToFloat(m[k + 1]); sum += vec4(1.0, vec3(c >> 20, c >> 10 & 1023u, c & 1023u)) * g; }
     r = uvec4(255, min(uvec3(sum.yzw / max(sum.x, 1e-3) * (255.0 / 1023.0) + 0.5), uvec3(255)));
   } else if (OP == DOWNSAMPLE) {
     if (wide == 0) { uvec4 a = at4(p.x * 2, p.y * 2) + at4(p.x * 2, p.y * 2 + 1) + 1u >> 1, b = at4(p.x * 2 + 1, p.y * 2) + at4(p.x * 2 + 1, p.y * 2 + 1) + 1u >> 1; r = a + b + 1u >> 1; }

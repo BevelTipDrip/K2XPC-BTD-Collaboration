@@ -39,7 +39,7 @@ void mix_down(const float* b, int cc, Downmix dm, int dc, float* o, int n) {
         if (cc == 2) continue;
         if (dc < 6) { o[0] += M3 * c[2]; o[1] += M3 * c[2]; float l = M3 * (c[4] + c[6]), r = M3 * (c[5] + c[7]); if (dc >= 4) { o[2] = l; o[3] = r; } else { o[0] += l; o[1] += r; } continue; }
         o[2] = c[2]; o[3] = c[3]; o[4] = c[4]; o[5] = c[5];
-        if (dc >= 8) { if (cc == 8) { o[6] = c[6]; o[7] = c[7]; } else { o[4] = o[5] = 0; o[6] = c[4]; o[7] = c[5]; } } // 5.1 surrounds belong to the side speakers of a 7.1 set
+        if (dc >= 8) { o[6] = c[4]; o[7] = c[5]; o[4] = c[6]; o[5] = c[7]; } // the console has the sides at 4 and 5 and the back at 6 and 7, Windows the other way round. 5.1 surrounds belong to the sides too
         else if (cc == 8) { o[4] += M3 * c[6]; o[5] += M3 * c[7]; }
     }
 }
@@ -91,6 +91,7 @@ struct Device {
 };
 
 int audio_device_channels() {
+    if (static const char* e = getenv("KZ_AUDIO_CHANNELS"); e) return atoi(e) >= 8 ? 8 : atoi(e) >= 6 ? 6 : 2; // tests: what the game is told, whatever the device has
     CoInitializeEx(nullptr, COINIT_MULTITHREADED); int ch = 2; // the matching CoUninitialize is left out on purpose: the calling thread keeps COM
     Com<IMMDeviceEnumerator> en; Com<IMMDevice> dev; Com<IAudioClient> c; WAVEFORMATEX* f = nullptr;
     if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), (void**)en.put())) && SUCCEEDED(en->GetDefaultAudioEndpoint(eRender, eConsole, dev.put())) &&

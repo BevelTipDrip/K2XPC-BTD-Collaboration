@@ -19,7 +19,7 @@ static std::atomic<int> wanted{ 0 }; static std::atomic<bool> keys{ false }; sta
 static Image* screen = nullptr; static u64 last_ns = 0;
 
 static std::vector<u8> compose(u32& w, u32& h, int state = 1, float done = 0) { // BGRA, top row first; state 2: LOADING, its bar at done
-    const VkRect2D r = shown_rect; const u32 sw = r.extent.width, sh = r.extent.height; w = std::min(sw ? sw : 1280u, 1920u); h = sw ? (u32)((u64)sh * w / sw) : 720;
+    const VkRect2D r = shown_rect; const u32 sw = r.extent.width, sh = r.extent.height; h = std::min(sh ? sh : 720u, 1080u); w = sh ? (u32)((u64)sw * h / sh) : 1280;
     std::vector<u8> out((size_t)w * h * 4, 0);
     HDC dc = CreateCompatibleDC(nullptr); BITMAPINFO bi{}; bi.bmiHeader = { sizeof(BITMAPINFOHEADER), (LONG)w, -(LONG)h, 1, 32, BI_RGB }; void* bits = nullptr;
     HBITMAP bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0); HGDIOBJ old = SelectObject(dc, bm);

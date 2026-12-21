@@ -7,7 +7,8 @@ struct VProg { u32 id; u64 hash; std::vector<u8> code; VpInfo info; };
 struct FProg { u32 id; u64 hash; std::vector<u8> code; FpInfo info; std::vector<u16> buffered; bool wide, known; }; // code has the buffered quads zeroed
 void programs_load(const char* path);                                  // the shipped programs: which constants of each one are patched
 VProg* vprog_get(const u8* code, u32 max_instructions);                // big-endian microcode
-FProg* fprog_get(u32 ea, u32 control);                                 // microcode in guest memory; a program already seen at ea is only compared
+FProg* fprog_get(u32 ea, u32 control, const u8** code = nullptr);       // microcode in guest memory; a program already seen at ea is only compared. null: no program there. code: where its constants are
+extern u32 program_blocks;                                             // advances at the label with which the engine gives a block of its frame memory back
 void fprog_constants(const FProg& p, const u8* code, u8* out);         // the buffered quads as host floats
 
 constexpr u32 blend_bits(bool on, u32 sc, u32 dc, u32 oc, u32 sa, u32 da, u32 oa, u32 mask) { return on | sc << 1 | dc << 6 | oc << 11 | sa << 14 | da << 19 | oa << 24 | mask << 27; } // VkBlendFactor, VkBlendOp, VkColorComponentFlags

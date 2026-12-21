@@ -124,6 +124,7 @@ between both cost 50 passes and up to 9 ms of GPU time per frame at 2160p. Shadi
 - **Depth and stencil apart**: a depth surface read as colours is converted to texels first. The lights change only its stencil, dozens of times a frame; the conversion is repeated for that only if the program uses the
   stencil byte (`FpInfo::tex_used`, found backwards from the outputs). `KZ_STENCIL_LAZY=0`: always. Otherwise only the changed rectangle is converted.
 - **Uploads do not wait**: a texture that a batch in flight may read gets another image, so a batch begins without a barrier against earlier pixels.
+- **Kept programs** (`fprog_get`): a draw whose program copy the engine has already given to something else uses what that address held at its last use (STATUS.md, 21 December 2026). `KZ_TEST_KEPT=1` takes every repeated program from there.
 - **The frame label comes early** (`early_label`): it only says that memory may be used again, and all of it has been copied by then. Pixel counts wait for themselves (`report_wait`, hook 4FAA0). At most one frame ahead of the GPU.
 - Indices are read in one AVX2 pass (byte order, restart index, range) and written to the ring in another: 0.65 -> 0.29 ms per frame. `draw()` per frame at 1440p is printed every 600 flips.
 

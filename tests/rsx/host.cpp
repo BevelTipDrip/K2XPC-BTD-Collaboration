@@ -25,6 +25,7 @@ void rsx_capture_memory(u32, u32) {}
 void mem_commit(u32 a, u32 n) { if (!VirtualAlloc(g_mem + a, n, MEM_COMMIT, PAGE_READWRITE)) kz_fatal(nullptr, "no memory at %08X", a); }
 #include "../../runtime/src/port_settings.h"
 PortSettings port_settings() { return {}; }
+float picture_shape() { return 16 / 9.f; }
 void timeline(const char*, u32, u32) {}
 void thread_critical() {}
 bool pad_xbox_prompts() { return false; }
