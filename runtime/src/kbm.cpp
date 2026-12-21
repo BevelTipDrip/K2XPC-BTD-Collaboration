@@ -15,6 +15,7 @@
 #include <fstream>
 #include <map>
 #include <set>
+#include <sstream>
 #include <mutex>
 #include <thread>
 #define WIN32_LEAN_AND_MEAN
@@ -64,7 +65,7 @@ std::string kbm_key_name(int k) {
 
 // ---- events, written by the window thread (or a test script), read by the game at its own pace. Counters never go back, so nothing is lost or seen twice.
 static std::atomic<bool> held[KEY_COUNT]; static std::atomic<u32> presses[KEY_COUNT]; u32 kbm_presses(int key) { return key > 0 && key < KEY_COUNT ? presses[key].load() : 0; } static std::atomic<s64> moved_x, moved_y; static std::atomic<u64> kbm_time, pad_time;
-static std::atomic<float> mouse_speed{ 10 }, aim_speed{ 100 }, vehicle_speed{ 10 }; /* VEHICLE SENSITIVITY: tanks, exoskeletons, mounted guns. AIM SENSITIVITY: per cent of the mouse's while looking through a weapon's sights */ static std::atomic<float> aim_now{ 1 }; static std::atomic<bool> invert_y, toggle_aim, toggle_sprint, toggle_crouch, crouch_latched;
+static std::atomic<float> mouse_speed{ 10 }, aim_speed{ 100 }, vehicle_speed{ 10 }; /* VEHICLE SENSITIVITY: tanks, exoskeletons, mounted guns. AIM SENSITIVITY: per cent of the mouse's while looking through a weapon's sights */ static std::atomic<float> aim_now{ 1 }; static u32 aim_sight, aim_weapon; /* the sights looked through (0: none) and the kind of weapon */ static std::atomic<bool> invert_y, toggle_aim, toggle_sprint, toggle_crouch, crouch_latched;
 static std::atomic<s64> shot_x, shot_y;                                // where the mouse was when the fire key went down
 static u64 now_ms() { return GetTickCount64(); }
 static std::atomic<int> waiting{ -1 }, swallow{ 0 }; static void key_chosen(int k); // an options row waits for a key; the one it gets does nothing else
@@ -211,7 +212,7 @@ HOOK(00173E80) { // the soldier. +30C smooths the stick and bends it towards tar
     if (late.took && mem_ok(who)) { u32 w = guest(ctx, base, sub_00135448, who); if (!mem_ok(w)) w = 0; const u32 z = w ? guest_virtual(ctx, base, w, 0x304) : 0; camera_angles(ctx, base, w); // the sights in use (1.29: +304 of the weapon's table; 1.01 had +2F8)
         // The mouse keeps the turning it had (sights not counted: +2F8 found nothing on 1.29 and the mouse was set up that way); the controller gets the sights' factor (stick_main).
         weapon_zoom = ldf(self + 0x310); const float f = mem_ok(z) ? ldf(z + 0x34) : 1.f; stick_zoom = f > .01f && f <= 1.f ? f : 1.f;
-        { u32 items = 0; const bool aims = w && mem_ok(z) && sights(ctx, base, w, items) && z != ld32(P(items)); aim_now = aims ? aim_speed / 100 : 1.f; } // the first of a weapon's sights is none
+        { u32 items = 0; const bool aims = w && mem_ok(z) && sights(ctx, base, w, items) && z != ld32(P(items)); aim_now = aims ? aim_speed / 100 : 1.f; aim_sight = aims ? z : 0; aim_weapon = w ? ld32(P(w + 0xC4)) : 0; } // the first of a weapon's sights is none
         if (static const bool dbg = getenv("KZ_DBG_ZOOM"); dbg) { static float was = -1; if (stick_zoom != was) { was = stick_zoom; kz_log("controller: sights factor %.3f", (float)stick_zoom); } } }
     if (Joy* j = player_joy()) {
         const double deg = .005 * mouse_speed * aim_now * weapon_zoom, lo = ldf(who + 0x1A4) * 57.29578, hi = ldf(who + 0x1A8) * 57.29578; std::lock_guard g(late_lock); auto& l = late; l.on = l.took && direct; /* INPUT DELAY: ORIGINAL keeps the console's 15 Hz view for the mouse too */ l.time = now_ms(); l.kx = deg; l.ky = invert_y ? deg : -deg; l.lo = lo; l.hi = hi; l.at = ldf(self + 0x78) * 57.29578; l.mx = j->mx; l.my = j->my;
@@ -239,8 +240,9 @@ static bool late_turn(int who, float blend, double& yaw, double& pitch) {
     t.used[who] = true; yaw = t.yaw; pitch = t.pitch; return t.on;
 }
 static Basis body; static bool body_turned; static float eye_in_body[6]; static u64 eye_time; // the soldier's matrix in this frame and whether it has the mouse in it; where the eye is and which way its right points, seen from there. Under late_lock
+void input_soon(); // gcm.h
 PPU_FUNC(orig_006977E0); // per drawn frame: a camera object. +B0 its matrix, +68 how far the blend between the last two states is
-static u32 view_rep, view_lr; static void view_logged(const Basis& b, int how) { if (static const bool lat = getenv("KZ_LATENCY") != nullptr; lat) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("lat view %lld %.4f %d %08X %08X", q.QuadPart, atan2f(b.m[3], b.m[4]) * 57.29578f, how, view_rep, view_lr); } } // KZ_LATENCY: the camera each frame; how: 0 not turned, 1 turned here, 2 left as the body has it
+static u32 view_rep, view_lr, own_view; static int cam_order; /* 1: the camera of this frame is there, 0: only the soldier */ static void view_logged(const Basis& b, int how) { if (static const bool lat = getenv("KZ_LATENCY") != nullptr; lat) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("lat view %lld %.4f %d %08X %08X", q.QuadPart, atan2f(b.m[3], b.m[4]) * 57.29578f, how, view_rep, view_lr); } } // KZ_LATENCY: the camera each frame; how: 0 not turned, 1 turned here, 2 left as the body has it
 static bool vehicle_view(PPUContext& ctx, u8* base, u32 rep) {
     if (ld32(P(rep)) != 0xF72DF0) return false; double kx, ky, asked_x, asked_y; s64 mx, my; bool tank;
     { std::lock_guard g(late_lock); const u64 t = now_ms(); if (!vlate.on || t - vlate.time > 200 || t - late.time <= 200 || !game_listens()) return false; kx = vlate.kx; ky = vlate.ky; mx = vlate.mx; my = vlate.my; asked_x = vlate.yaw; asked_y = vlate.pitch; tank = vlate.tank; }
@@ -275,7 +277,7 @@ static bool vehicle_view(PPUContext& ctx, u8* base, u32 rep) {
     return true;
 }
 PPU_FUNC(sub_006977E0) { // the player's camera hangs on the soldier like the weapon, so it has been turned along with them
-    const u32 rep = (u32)ctx.r[3]; view_rep = rep; view_lr = (u32)ctx.lr; if (vehicle_view(ctx, base, rep)) return; orig_006977E0(ctx, base); if (ld32(P(rep)) != 0xF72DF0) return; if (const u32 who = ld32(P(rep + 0x84)); mem_ok(who)) { own_camera = ld32(P(who + 0xC4)); camera_entity = who; } // the first person camera
+    const u32 rep = (u32)ctx.r[3]; view_rep = rep; view_lr = (u32)ctx.lr; input_soon(); if (vehicle_view(ctx, base, rep)) return; orig_006977E0(ctx, base); if (ld32(P(rep)) != 0xF72DF0) return; if (const u32 who = ld32(P(rep + 0x84)); mem_ok(who)) { own_camera = ld32(P(who + 0xC4)); camera_entity = who; own_view = rep; cam_order = 1; } // the first person camera
     Basis b = basis(rep + 0xB0); double yaw, pitch;
     {
         std::lock_guard g(late_lock); for (int i = 0; i < 3; i++) { const float* r = body.m + i * 3; eye_in_body[i] = (b.m[9] - body.m[9]) * r[0] + (b.m[10] - body.m[10]) * r[1] + (b.m[11] - body.m[11]) * r[2]; eye_in_body[3 + i] = b.m[0] * r[0] + b.m[1] * r[1] + b.m[2] * r[2]; } eye_time = now_ms();
@@ -284,11 +286,12 @@ PPU_FUNC(sub_006977E0) { // the player's camera hangs on the soldier like the we
     const Basis was = b; turn_about(b, was.m + 9, was.m, pitch, yaw); for (int i = 0; i < 9; i++) stf(rep + 0xB0 + i / 3 * 16 + i % 3 * 4, b.m[i]); view_logged(b, 1);
     if (static const bool log = getenv("KZ_CAM_LOG") != nullptr; log) kz_log("%llu frame alpha %.4f yaw %.4f pitch %.4f mouse %lld %lld, eye %.4f %.4f %.4f turned %.3f %.3f", now_ms(), ldf(rep + 0x68), atan2f(b.m[3], b.m[4]) * 57.29578f, asinf(b.m[5]) * 57.29578f, turn_now.mx, turn_now.my, b.m[9], b.m[10], b.m[11], yaw, pitch);
 }
-static void shown_yaw(const Basis& b) { if (static const bool lat = getenv("KZ_LATENCY") != nullptr; lat) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("lat cam %lld %.4f", q.QuadPart, atan2f(b.m[3], b.m[4]) * 57.29578f); } } // KZ_LATENCY: the view each frame shows
+void timeline(const char* what, u32 a = 0, u32 b = 0);
+static void shown_yaw(const Basis& b) { timeline("camera"); if (static const bool lat = getenv("KZ_LATENCY") != nullptr; lat) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("lat cam %lld %.4f", q.QuadPart, atan2f(b.m[3], b.m[4]) * 57.29578f); } } // KZ_LATENCY: the view each frame shows
 HOOK(00685D70) { // anything that moves gets its matrix for this frame: +B0, from the last two states of its entity +84. The models, and what hangs on their bones, are placed after it
-    const u32 rep = (u32)ctx.r[3], who = ld32(P(rep + 0x84)); if (!who || who != player_body) { orig_00685D70(ctx, base); return; }
+    const u32 rep = (u32)ctx.r[3], who = ld32(P(rep + 0x84)); if (!who || who != player_body) { orig_00685D70(ctx, base); return; } input_soon();
     static Basis blended, ours; static u32 last; if (last == rep) { Basis b = basis(rep + 0xB0); if (!memcmp(&b, &ours, sizeof b)) for (int i = 0; i < 12; i++) stf(rep + 0xB0 + i / 3 * 16 + i % 3 * 4, blended.m[i]); } // it does not write what has not changed
-    orig_00685D70(ctx, base); last = rep; Basis b = blended = basis(rep + 0xB0); double yaw, pitch; float eye[3], right[3];
+    cam_order = 0; orig_00685D70(ctx, base); last = rep; Basis b = blended = basis(rep + 0xB0); double yaw, pitch; float eye[3], right[3];
     {
         std::lock_guard g(late_lock); body = b; body_turned = false; const bool on = late_turn(1, ldf(rep + 0x68), yaw, pitch) && now_ms() - eye_time < 200; ours = b; if (!on) { shown_yaw(b); return; }
         for (int k = 0; k < 3; k++) { eye[k] = b.m[9 + k]; right[k] = 0; for (int i = 0; i < 3; i++) { eye[k] += eye_in_body[i] * b.m[i * 3 + k]; right[k] += eye_in_body[3 + i] * b.m[i * 3 + k]; } }
@@ -296,6 +299,57 @@ HOOK(00685D70) { // anything that moves gets its matrix for this frame: +B0, fro
     turn_about(b, eye, right, pitch, yaw); for (int i = 0; i < 12; i++) stf(rep + 0xB0 + i / 3 * 16 + i % 3 * 4, b.m[i]); ours = basis(rep + 0xB0); shown_yaw(b); { std::lock_guard g(late_lock); body = b; body_turned = true; }
     if (static const bool log = getenv("KZ_CAM_LOG") != nullptr; log) kz_log("%llu body %08X alpha %.4f at %.4f %.4f %.4f yaw %.4f, eye %.4f %.4f %.4f turned %.3f %.3f", now_ms(), rep, ldf(rep + 0x68), blended.m[9], blended.m[10], blended.m[11], atan2f(blended.m[3], blended.m[4]) * 57.29578f, eye[0], eye[1], eye[2], yaw, pitch);
 }
+// WEAPON SWAY: REDUCED. The weapon in hand trails behind its owner's turning: per frame 190CB0 (called by 1911B0, which updates how a held weapon is shown, and by that function's versions for the
+// kinds of weapons) pushes two springs, sideways (+158) and up and down (+15C), with the turning speed times a factor of the weapon's AimLagSettings (+120 of its resource: +14 and +1C for turning, +18 and +20
+// for walking). Reduced takes both pushes from the weapon of the player's soldier while keyboard and mouse are in use, so it stands still in the view however the mouse moves; walking's own animation, breathing, recoil, vehicles, mounted guns, everybody else
+// and the controller keep the game's own. 1.29's own AimLagSettings of the soldier (22A588) are for the bodies one sees of others.
+static std::atomic<bool> less_sway; static const float SWAY_TURN = [] { const char* e = getenv("KZ_SWAY"); return e ? (float)atof(e) : 0.f; }(), SWAY_WALK = [] { const char* e = getenv("KZ_SWAY_WALK"); return e ? (float)atof(e) : 0.f; }(); // what is left of the two pushes (the variables: tests)
+ static constexpr u32 held_at[] = { 0x1911B0, 0x192650, 0x19EA10, 0x1A0090, 0x1A5E28, 0x1A8E28 }; static PPUFunc* held_update[std::size(held_at)];
+template <int N> static void weapon_held(PPUContext& ctx, u8* base) { // one version may go on to another: the factors are changed once
+    static thread_local int deep; const u32 self = (u32)ctx.r[3], weapon = ld32(P(self + 0x84)), owner = mem_ok(weapon) ? ld32(P(weapon + 0xCC)) : 0, res = mem_ok(weapon) ? ld32(P(weapon + 0xC4)) : 0, lag = mem_ok(res) ? ld32(P(res + 0x120)) : 0;
+    const bool mine = !deep && owner && owner == player_body && mem_ok(lag); deep++;
+    if (!mine || !less_sway || !kbm_active()) held_update[N](ctx, base);
+    else { float was[4]; for (u32 i = 0; i < 4; i++) { was[i] = ldf(lag + 0x14 + i * 4); stf(lag + 0x14 + i * 4, was[i] * (i & 1 ? SWAY_WALK : SWAY_TURN)); } held_update[N](ctx, base); for (u32 i = 0; i < 4; i++) stf(lag + 0x14 + i * 4, was[i]); }
+    deep--;
+    if (static const bool log = getenv("KZ_SWAY_LOG") != nullptr; log && mine) { const u32 a = ld32(P(self + 0x158)), b = ld32(P(self + 0x15C)); auto f = [](u32 p, u32 o) { return mem_ok(p) ? ldf(p + o) : 0.f; };
+        kz_log("sway %06X: factors %.3f %.3f %.3f %.3f  side push %.4f at %.4f  up push %.4f at %.4f", held_at[N], ldf(lag + 0x14), ldf(lag + 0x18), ldf(lag + 0x1C), ldf(lag + 0x20), f(a, 12), f(a, 16), f(b, 12), f(b, 16)); }
+}
+// WEAPON SWAY: REDUCED, aiming. The arms and the weapon one sees are a model of their own: bones (skeleton at +160 of the soldier's rep) x an extra matrix (+170, nearly the identity: it takes the breathing of the body out) x the place in front of the eye,
+// a quarter of the size (160450). 1606F8 draws it. Raising some weapons ends in a small swing that belongs to the animation (the revolver: 3.5 pixels of 720 past its place, back after a quarter of a second), and walking
+// swings the sights to and fro. Here the weapon (bone 64: the arms' bones come first, then the weapon's from its root on; found by fitting every bone to a film of the screen) is held where it rests in the view for this weapon and these sights: seen once while nothing moves
+// (and remembered in userdata/aim_rests.txt, under what the weapon's and the sights' data say, as they have no names), then kept from the moment the weapon gets there. The extra
+// matrix takes what is missing on top of its own for the length of the call, so arms and weapon move as one. Shots, and anything that takes the weapon far from its place (reloading, a blow), are let through.
+struct Mat { double m[16]; }; static Mat mat_at(u32 a) { Mat r; for (u32 i = 0; i < 16; i++) r.m[i] = ldf(a + i * 4); return r; }
+static Mat operator*(const Mat& a, const Mat& b) { Mat r; for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) { r.m[i * 4 + j] = 0; for (int k = 0; k < 4; k++) r.m[i * 4 + j] += a.m[i * 4 + k] * b.m[k * 4 + j]; } return r; }
+static Mat inverse(const Mat& a) { // of a turn, a size and a place (rows; the place is the last)
+    const double* m = a.m; const double s2 = m[0] * m[0] + m[1] * m[1] + m[2] * m[2]; Mat r{}; for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) r.m[i * 4 + j] = m[j * 4 + i] / s2; for (int j = 0; j < 3; j++) r.m[12 + j] = -(m[12] * r.m[j] + m[13] * r.m[4 + j] + m[14] * r.m[8 + j]); r.m[15] = 1; return r; }
+static double apart(const Mat& a, const Mat& b) { // how far two places of the weapon are from each other: centimetres, with a degree counting as half of one (the sights are some 30 cm from the wrist)
+    double p = 0, t = 0; for (int i = 0; i < 3; i++) { const double d = (a.m[12 + i] - b.m[12 + i]) * 400; p += d * d; } const double n2 = a.m[0] * a.m[0] + a.m[1] * a.m[1] + a.m[2] * a.m[2]; for (int i = 0; i < 12; i++) if (i % 4 != 3) { const double d = a.m[i] - b.m[i]; t += d * d; } /* twice the square of the angle, for small ones */
+    return std::sqrt(p) + std::sqrt(t / n2 / 2) * 28.6; }
+static u64 sight_key(u32 weapon, u32 sight) { // a fingerprint of the numbers in both, the addresses left out: the same in every level and session
+    static u32 w, z; static u64 k; if (weapon == w && sight == z) return k; w = weapon; z = sight; k = 1469598103934665603ull; for (const auto [at, size] : { std::pair{ weapon, 0x260u }, std::pair{ sight, 0x50u } }) for (u32 i = 0x20; i < size; i += 4) { const u32 v = mem_ok(at) ? ld32(P(at + i)) : 0; if (v < 0x10000 || v >= 0x3A000000) k = (k ^ v ^ (u64)i << 32) * 1099511628211ull; } return k; }
+static std::filesystem::path rests_file() { return fs_user_root() / "aim_rests.txt"; }
+static std::map<u64, Mat> rests_load() { std::map<u64, Mat> r; std::ifstream f(rests_file()); std::string l; while (std::getline(f, l)) { std::istringstream i(l); u64 k; Mat m{}; if (!(i >> std::hex >> k)) continue; i >> std::dec; bool ok = true; for (double& v : m.m) ok &= (bool)(i >> v) && std::fabs(v) < 10; if (ok) r[k] = m; } return r; }
+static void rests_save(const std::map<u64, Mat>& r) { std::ofstream f(rests_file(), std::ios::trunc); f.precision(9); for (auto& [k, m] : r) { f << std::hex << k << std::dec; for (double v : m.m) f << " " << v; f << "\n"; } }
+static PPUFunc* arms_put;
+static void arms_placed(PPUContext& ctx, u8* base) {
+    const u32 rep = (u32)ctx.r[3], par = (u32)ctx.r[4], who = ld32(P(rep + 0x84)), skel = ld32(P(rep + 0x160)), view = own_view; const u32 sight = aim_sight; const u64 t = now_ms();
+    static u32 last; static u64 began, still_since, shot_at; static bool there; static double keep; static Mat rest_was; static LARGE_INTEGER was; static std::map<u64, Mat> rests = rests_load(); if (!who || who != player_body || !mem_ok(skel) || !mem_ok(view)) { arms_put(ctx, base); return; }
+    if (!less_sway || !kbm_active() || !sight || t - soldier_tick > 250) { last = 0; arms_put(ctx, base); return; }
+    static const u32 out = svc_alloc(64, 16); { PPUContext c = ctx; c.r[1] -= 0x400; c.r[3] = out; c.r[4] = rep; c.r[5] = par; kz_func_table[(0x160450 - kz_text_begin) / 4](c, base); } const u32 bones = guest(ctx, base, kz_func_table[(0x2EDBF8 - kz_text_begin) / 4], skel, 64u); if (!mapped(bones) || !mapped(bones + 60)) { arms_put(ctx, base); return; }
+    const Mat hand = mat_at(bones); if (const double size = hand.m[0] * hand.m[0] + hand.m[1] * hand.m[1] + hand.m[2] * hand.m[2]; !(size > .98 && size < 1.02)) { arms_put(ctx, base); return; } // no such bone here
+    const Mat place = mat_at(out), eye = mat_at(view + 0xB0), now = hand * place * inverse(eye); LARGE_INTEGER q, hz; QueryPerformanceCounter(&q); QueryPerformanceFrequency(&hz); const double dt = std::min((q.QuadPart - was.QuadPart) / (double)hz.QuadPart, .05); was = q;
+    if (sight != last) { last = sight; began = still_since = t; there = false; keep = 0; rest_was = now; } const u64 key = sight_key(aim_weapon, sight); auto rest = rests.find(key);
+    if (held[bound[A_FIRE]] || held[bound[A_ALTFIRE]]) { shot_at = t; there = false; }
+    const double step = apart(now, rest_was); if (step > (rest == rests.end() && t - began > 900 ? .3 : .04)) { rest_was = now; still_since = t; } else if (t - still_since > 150 && t - began > 250 && t - shot_at > 400) { if (rest == rests.end()) { rest = rests.emplace(key, now).first; rests_save(rests); } else { const bool other = apart(now, rest->second) > .3; for (int i = 0; i < 16; i++) rest->second.m[i] += (now.m[i] - rest->second.m[i]) * std::min(dt * 8, 1.); if (other && apart(now, rest->second) <= .3) rests_save(rests); /* it was learnt in another posture */ } } // it rests here
+    const double off = rest == rests.end() ? 99 : apart(now, rest->second); if (off > 9) there = false; else if (t - shot_at > 120 && (off < 1.6 || t - std::max(began, shot_at) > 700)) there = true; // it has come to its place, or it only swings about it
+    keep = std::min(std::max(keep + (there ? dt / .05 : -dt / .04), 0.), 1.);
+    if (static const bool log = getenv("KZ_SWAY_LOG") != nullptr; log) kz_log("aimed: %016llX step %.4f off %.3f keep %.2f there %d camera %d weapon %08X sight %08X", key, step, off, keep, (int)there, cam_order, aim_weapon, sight);
+    if (keep <= 0 || rest == rests.end()) { arms_put(ctx, base); return; }
+    Mat want; for (int i = 0; i < 16; i++) want.m[i] = now.m[i] + (rest->second.m[i] - now.m[i]) * keep; const Mat extra = inverse(hand) * want * eye * inverse(place) * mat_at(rep + 0x170); u32 had[16]; for (u32 i = 0; i < 16; i++) { had[i] = ld32(P(rep + 0x170 + i * 4)); if (i % 4 != 3) stf(rep + 0x170 + i * 4, (float)extra.m[i]); }
+    arms_put(ctx, base); for (u32 i = 0; i < 16; i++) st32(P(rep + 0x170 + i * 4), had[i]);
+}
+template <int... N> static void hook_held(std::integer_sequence<int, N...>) { ((held_update[N] = kz_func_table[(held_at[N] - kz_text_begin) / 4], held_update[N] ? (void)(kz_func_table[(held_at[N] - kz_text_begin) / 4] = weapon_held<N>) : (void)0), ...); }
 HOOK(00101CC0) { // a mounted gun: the same help at +104
     const u32 self = (u32)ctx.r[3]; const bool mouse = kbm_active(); const u32 help = ld32(P(self + 0x104)); if (mouse) st32(P(self + 0x104), 0); orig_00101CC0(ctx, base); if (mouse && !ld32(P(self + 0x104))) st32(P(self + 0x104), help);
 }
@@ -355,10 +409,10 @@ void kbm_menu_pad(PadState& p) {
 }
 
 // ---- the cursor in menus. The menu system ("widgets") asks for the buttons once per frame and draws every entry of a list; both are hooked. An entry under the cursor gets selected the way
-// the menu expects it, with steps of up, down, accept and back, one per two frames; its scripts cannot tell the difference. Widget: +5C selected, +78 parent, +98 x y w h in a picture of 1280x720, +A8 opacity
+// the menu expects it, with steps of up, down, accept and back, one per two frames, or chosen at once with the engine's own function (choose_entry); its scripts cannot tell the difference. Widget: +5C selected, +78 parent, +98 x y w h in a picture of 1280x720, +A8 opacity
 static std::atomic<float> cursor_x{ -1 }, cursor_y{ -1 }; static std::atomic<u32> cursor_moves; static std::atomic<u64> menu_seen;
 struct Box { float x0, y0, x1, y1; bool has(float x, float y) const { return x >= x0 && x < x1 && y >= y0 && y < y1; } };
-struct Entry { u32 at, list, row; float x, y, w, h, cx0, cy0, cx1, cy1; bool selected, focus; std::vector<Box> parts; bool hit(float px, float py) const { if (px < std::max(x, cx0) || px >= std::min(x + w, cx1) || py < std::max(y, cy0) || py >= std::min(y + h, cy1)) return false; for (auto& b : parts) if (b.has(px, py)) return true; return false; } }; static std::vector<Entry> drawing, entries; static u32 drawing_frame; // of the frame being drawn, of the one before
+struct Entry { u32 at, list, row; float x, y, w, h, cx0, cy0, cx1, cy1; bool selected, focus; std::vector<Box> parts; bool hit(float px, float py) const { if (px < std::max(x, cx0) || px >= std::min(x + w, cx1) || py < std::max(y, cy0) || py >= std::min(y + h, cy1)) return false; if (h < 60 && !parts.empty()) return true; /* a row answers wherever its bar would light up: no dead strips between the rows */ for (auto& b : parts) if (b.has(px, py)) return true; return false; } }; static std::vector<Entry> drawing, entries; static u32 drawing_frame; // of the frame being drawn, of the one before
 PPU_FUNC(sub_004776E8); PPU_FUNC(sub_0049FD48); PPU_FUNC(sub_00B12268); PPU_FUNC(sub_00478BD8); PPU_FUNC(sub_0047BA48);
 static bool widget(u32 a) { return a >= 0x20000000 && a < 0x30000000 && !(a & 3) && ld32(P(a)) >= 0xFAA790 && ld32(P(a)) < 0xFAE7C0; }
 // What can be seen of an entry: its words, boxes and sliders. Only they answer to the cursor, not the empty rest of the row. Drawn inside the entry's own drawing.
@@ -393,21 +447,32 @@ static void legend_drawn(PPUContext& ctx, u8* base) { // "[ENTER] SELECT": +B0, 
         static const std::map<std::string, int> b = { { "ok", 2 }, { "cancel", 1 }, { "square", 3 }, { "triangle", 0 }, { "start", 8 }, { "select", 9 }, { "L1", 6 }, { "R1", 7 } }; if (auto f = b.find(s); f != b.end()) { Box q{ ldf(w + 0x98), ldf(w + 0x9C), ldf(w + 0x98) + ldf(w + 0xA0), ldf(w + 0x9C) + ldf(w + 0xA4) }; if (ld32(P(w)) == 0xFAAB28 && ldf(w + 0xC8) > 1) q = text_box(w); legend.push_back({ f->second, q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0 }); }
     }
 }
+// 484570(id): the tag of a page (what its scripts work with); +16 of a widget is the id of the tag it shows
+static u32 tag_call(PPUContext& ctx, u8* base, u32 tag, u32 slot, u32 a = 0) { const u32 vt = ld32(P(tag)), d = mem_ok(vt) ? ld32(P(vt + slot)) : 0, f = mem_ok(d) ? ld32(P(d)) : 0; if (f < kz_text_begin || !kz_func_table[(f - kz_text_begin) / 4]) return 0; ctx.r[3] = tag; ctx.r[4] = a; kz_func_table[(f - kz_text_begin) / 4](ctx, base); return (u32)ctx.r[3]; }
+static u32 tag_of(PPUContext& ctx, u8* base, u32 w) { const u32 id = ld32(P(w + 16)); if (!id) return 0; ctx.r[3] = id; kz_func_table[(0x484570 - kz_text_begin) / 4](ctx, base); return (u32)ctx.r[3]; }
+// The engine's own way to choose an entry of a list (490510, "SetSelectedIndex" of its scripts), which its up and down buttons end in as well: an entry any number of rows away
+// is chosen in the same frame. List tag: +18C how many entries, +190 their tags. False: not such a list, then steps of up and down do it.
+static bool choose_entry(PPUContext& ctx, u8* base, const Entry& to) {
+    const u64 r3 = ctx.r[3], r4 = ctx.r[4]; bool done = false; const u32 list = tag_of(ctx, base, to.list), item = tag_of(ctx, base, to.at), vt = mem_ok(list) ? ld32(P(list)) : 0;
+    if (mem_ok(item) && mem_ok(vt) && mem_ok(ld32(P(vt + 0xB8))) && ld32(P(ld32(P(vt + 0xB8)))) == 0x490510) { const u32 n = ld32(P(list + 0x18C)), at = ld32(P(list + 0x190)); if (n < 1000 && mem_ok(at)) for (u32 i = 0; i < n && !done; i++) if (ld32(P(at + i * 4)) == item) { if (tag_call(ctx, base, list, 0xB4) != i) { tag_call(ctx, base, list, 0xB8, i); P(0x11F2520)[0] = 1; /* the menus' sound for it, as after a button (490FC8) */ } done = true; } }
+    ctx.r[3] = r3; ctx.r[4] = r4; return done;
+}
 enum { B_BACK = 1, B_ACCEPT = 2, B_UP = 12, B_RIGHT, B_DOWN, B_LEFT };       // the engine's order of buttons
 static void menu_cursor(PPUContext& ctx, u8* base) { // (provider, {float sticks[4], .., +14 u8 buttons[16]}*)
     const u32 out = (u32)ctx.r[4]; sub_00B12268(ctx, base);
     if (!(ctx.r[3] & 0xFF)) return;
-    static u32 seen_move, seen_click, seen_back, seen_up, seen_down, target; static bool follow, click, pressed, drag; static int drag_way; static int steps, button, tries; static u64 wait; const u64 t = now_ms();
+    static u32 seen_move, seen_click, seen_back, seen_up, seen_down, target; static bool follow, click, pressed, drag; static int drag_way; static int steps, button, tries; static u64 wait, cross; const u64 t = now_ms();
     const u32 mv = cursor_moves, cl = presses[KEY_MOUSE1], bk = presses[KEY_MOUSE2], up = presses[KEY_WHEEL_UP], dn = presses[KEY_WHEEL_DOWN];
     if (in_game() || t - last_tick < 400 || waiting >= 0) { seen_move = mv; seen_click = cl; seen_back = bk; seen_up = up; seen_down = dn; follow = click = false; steps = 0; return; }
-    static const bool log = getenv("KZ_KBM_LOG") != nullptr; if (log && (mv != seen_move || cl != seen_click || bk != seen_back)) { kz_log("menu: cursor %.0f %.0f click %u back %u, %zu entries", cursor_x.load(), cursor_y.load(), cl, bk, entries.size()); for (auto& e : entries) kz_log("menu:   %08X of %08X at %.0f %.0f %.0f %.0f%s%s", e.at, e.list, e.x, e.y, e.w, e.h, e.selected ? " selected" : "", e.focus ? " focus" : ""); for (auto& e : entries) for (auto& b : e.parts) kz_log("menu:   part %.0f %.0f %.0f %.0f", b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); }
+    static const bool log = getenv("KZ_KBM_LOG") != nullptr; if (log && (mv != seen_move || cl != seen_click || bk != seen_back)) { kz_log("menu: cursor %.0f %.0f click %u back %u, %zu entries", cursor_x.load(), cursor_y.load(), cl, bk, entries.size()); for (auto& e : entries) kz_log("menu:   %08X of %08X at %.0f %.0f %.0f %.0f clip %.0f %.0f %.0f %.0f%s%s", e.at, e.list, e.x, e.y, e.w, e.h, e.cx0, e.cy0, e.cx1, e.cy1, e.selected ? " selected" : "", e.focus ? " focus" : ""); for (auto& e : entries) for (auto& b : e.parts) kz_log("menu:   part %.0f %.0f %.0f %.0f", b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); }
     static u32 frame; static int holding = -1; const u32 gui = ld32(P(0xF1CA90)), f = mem_ok(gui) ? ld32(P(gui + 8)) : 0; if (f == frame) { if (holding >= 0) P(out + 0x14)[holding] = 255; return; } frame = f; holding = -1; // buttons are asked for more often than the menu looks at them: one decision per frame
     auto press = [&](int b) { if (log) kz_log("menu: press %d", b); P(out + 0x14)[b] = 255; holding = b; pressed = true; }; if (pressed) { pressed = false; return; } // a frame without it makes the next one a new press
-    if (mv != seen_move) { seen_move = mv; follow = true; }
+    static u64 moved_at; static int asked; if (log) asked++; if (mv != seen_move) { if (!follow) { moved_at = t; asked = 0; } seen_move = mv; follow = true; }
     if (bk != seen_back) { seen_back = bk; follow = click = false; steps = 0; wait = t + 200; press(B_BACK); return; }
     if (up != seen_up) { seen_up++; follow = false; steps = 0; press(B_UP); return; } if (dn != seen_down) { seen_down++; follow = false; steps = 0; press(B_DOWN); return; }
     if (cl != seen_click) { seen_click = cl; follow = click = true; tries = 0; }
-    static struct { u64 t; float x; } path[16]; static int pi; if (t - path[pi].t >= 15) { pi = (pi + 1) & 15; path[pi] = { t, cursor_x }; } // where the cursor was lately
+    static struct { u64 t; float x, y; } path[16]; static int pi; if (t - path[pi].t >= 15) { pi = (pi + 1) & 15; path[pi] = { t, cursor_x, cursor_y }; } // where the cursor was lately
+    static std::map<u32, std::pair<u64, u64>> lists; for (auto& e : entries) { auto& l = lists[e.list]; if (t - l.second > 150) l.first = t; l.second = t; } if (lists.size() > 200) lists.clear(); // since when each list has been there
     static u32 chosen; static u64 chosen_at; for (auto& e : entries) if (!e.row && e.focus && e.selected && e.at != chosen) { chosen = e.at; chosen_at = t; }
     if (drag) { // a slider follows the cursor while the button is down, in the steps it has
         const Slider* sl = nullptr; for (auto& e : sliders) if (e.row == target) sl = &e; if (!held[KEY_MOUSE1] || !sl) { drag = false; drag_way = 0; return; }
@@ -423,19 +488,20 @@ static void menu_cursor(PPUContext& ctx, u8* base) { // (provider, {float sticks
     if (click && !to) for (auto& l : legend) if (x >= l.x && x < l.x + l.w && y >= l.y && y < l.y + l.h) { follow = click = false; press(l.button); wait = t + 200; return; } // the legend at the bottom can be clicked
     if (!to) { follow = click = false; return; } if (to->at != target) { target = to->at; tries = 0; } if (++tries > 6) { follow = click = false; return; }
     for (auto& e : entries) { if (e.row) continue; if (e.selected && e.list == to->list) at = &e; if (e.focus && (e.selected || !any)) any = &e; }
-    if (to->selected && to->focus) { follow = false; if (!click) return; click = false;
+    if (to->selected && to->focus) { if (log && follow && !click && asked) kz_log("menu: chosen %llu ms and %d frames after the cursor moved", t - moved_at, asked); follow = false; if (!click) return; click = false;
         for (auto& e : entries) if (e.row == to->at && widget(e.list)) { // a row of values: its arrows stand at the right end of the value's box
             float x0 = ldf(e.list + 0x98), w = ldf(e.list + 0xA0), mid = x0 + w + 29; bool ends = false; for (auto& b : to->parts) ends |= b.x1 - b.x0 < 24 && b.x0 < x0 + 12 && b.x1 > x0 - 12; // or at both ends of it
             if (x < x0 - 12 || (!ends && x < x0 - 4)) return; if (ends) press(x < x0 + 14 ? B_LEFT : B_RIGHT); else press(x >= x0 + w - 4 && x < mid ? B_LEFT : B_RIGHT); wait = t + 60; return; }
         for (auto& e : sliders) if (e.row == to->at) { if (x >= e.x - 3 && x <= e.x + e.w + 3) { drag = true; drag_way = 0; } return; }
         press(B_ACCEPT); wait = t + 200; return; }
-    if (!click) { bool panel = false; // on the way to the panel at the right the cursor crosses other entries of this list: they wait until it stops
-        for (auto& e : entries) panel |= !e.row && !e.parts.empty() && e.list != to->list && e.x > to->x + 100; float was = x; for (auto& q : path) if (t - q.t < 220) was = std::min(was, q.x); if (panel && x - was > 6) { tries--; return; } }
+    if (!click) { bool panel = false; // on the way to the panel at the right the cursor crosses other entries of this list: they wait while it goes that way
+        for (auto& e : entries) panel |= !e.row && !e.parts.empty() && e.list != to->list && e.x > to->x + 100; float wx = x, wy = y; u64 old = t; for (auto& q : path) if (t - q.t < 110 && q.t < old) { old = q.t; wx = q.x; wy = q.y; } if (panel && x - wx > 8 && x - wx > 2 * std::fabs(y - wy)) { tries--; return; } }
     if (to->focus) { // in the list that listens: so many entries up or down
+        if (choose_entry(ctx, base, *to)) return;
         if (!at) { button = B_DOWN; steps = 1; return; } const bool side = fabsf(to->y - at->y) < to->h * .5f; button = side ? (to->x > at->x ? B_RIGHT : B_LEFT) : to->y > at->y ? B_DOWN : B_UP; steps = 0;
         for (auto& e : entries) if (!e.row && e.list == to->list && &e != at) { float a = side ? at->x : at->y, b = side ? to->x : to->y, c = side ? e.x : e.y; if (side != (fabsf(e.y - at->y) < to->h * .5f)) continue; steps += b > a ? c > a && c <= b : c < a && c >= b; } if (!steps) steps = 1; return;
     }
-    if (any) { if (to->x > any->x && t - chosen_at < 700) { tries--; return; } press(to->x > any->x ? B_ACCEPT : B_BACK); wait = t + 400; if (tries > 3) follow = click = false; return; } // not at once: after a change the panel of the entry before stands there a little longer // a list to the right belongs to the selected entry, one to the left is where this one came from
+    if (any) { if (t < cross || (to->x > any->x && t - chosen_at < 700 && lists[to->list].first <= chosen_at)) { tries--; return; } press(to->x > any->x ? B_ACCEPT : B_BACK); cross = t + 400; if (tries > 3) follow = click = false; return; } // not at once when it was there before the entry was chosen: the panel of the entry before stands there a little longer // a list to the right belongs to the selected entry, one to the left is where this one came from
     if (click) { press(B_ACCEPT); wait = t + 200; } follow = click = false;
 }
 static int side; static u64 side_at; int kbm_menu_side(bool take) { int s = now_ms() - side_at < 200 ? side : 0; if (take) side = 0; return s; }
@@ -449,24 +515,24 @@ static bool menu_visible() { return now_ms() - menu_seen < 300; }
 static std::atomic<u32> bindings_version{ 1 }; static std::mutex controls_lock;
 static std::filesystem::path controls_file() { return fs_user_root() / "controls.txt"; }
 static void controls_save() {
-    std::lock_guard g(controls_lock); auto f = controls_file(), t = f; t += ".tmp"; { std::ofstream o(t, std::ios::trunc); o << "sensitivity " << mouse_speed << "\naim_sensitivity " << aim_speed << "\nvehicle_sensitivity " << vehicle_speed << "\ninvert " << invert_y << "\naim_toggle " << toggle_aim << "\nsprint_toggle " << toggle_sprint << "\ncrouch_toggle " << toggle_crouch << "\n"; for (int a = 0; a < A_COUNT; a++) o << kbm_actions[a].id << " " << key_id(bound[a]) << "\n"; if (!o.flush()) { kz_log("controls: cannot write %s", t.string().c_str()); return; } }
+    std::lock_guard g(controls_lock); auto f = controls_file(), t = f; t += ".tmp"; { std::ofstream o(t, std::ios::trunc); o << "sensitivity " << mouse_speed << "\naim_sensitivity " << aim_speed << "\nvehicle_sensitivity " << vehicle_speed << "\ninvert " << invert_y << "\naim_toggle " << toggle_aim << "\nsprint_toggle " << toggle_sprint << "\ncrouch_toggle " << toggle_crouch << "\nweapon_sway_reduced " << less_sway << "\n"; for (int a = 0; a < A_COUNT; a++) o << kbm_actions[a].id << " " << key_id(bound[a]) << "\n"; if (!o.flush()) { kz_log("controls: cannot write %s", t.string().c_str()); return; } }
     std::error_code ec; std::filesystem::rename(t, f, ec); if (ec) kz_log("controls: cannot replace %s", f.string().c_str());
 }
 static const struct Slide { const char* label; std::atomic<float>& value; float least, most, step; } slides[SLIDE_COUNT] = { { "MOUSE SENSITIVITY", mouse_speed, .1f, 41, .1f }, { "AIM SENSITIVITY", aim_speed, 10, 200, 1 }, { "VEHICLE SENSITIVITY", vehicle_speed, .1f, 41, .1f } };
 static bool slide_set(int s, float v) { auto& d = slides[s]; if (!(v > 0)) return false; v = std::min(std::max(std::round(v / d.step) * d.step, d.least), d.most); if (std::fabs(v - d.value) < d.step / 2) return false; d.value = v; return true; }
-static void controls_default() { mouse_speed = 10; aim_speed = 100; vehicle_speed = 10; invert_y = toggle_aim = toggle_sprint = toggle_crouch = false; for (int a = 0; a < A_COUNT; a++) bound[a] = kbm_actions[a].key; bindings_version++; }
+static void controls_default() { mouse_speed = 10; aim_speed = 100; vehicle_speed = 10; invert_y = toggle_aim = toggle_sprint = toggle_crouch = false; less_sway = true; /* WEAPON SWAY: REDUCED from the first start (21 December 2026); a controls.txt from before it has no line for it */ for (int a = 0; a < A_COUNT; a++) bound[a] = kbm_actions[a].key; bindings_version++; }
 static void controls_load() {
     controls_default(); std::ifstream f(controls_file()); std::string k, v; while (f >> k >> v) {
-        if (k == "sensitivity") slide_set(SLIDE_MOUSE, (float)atof(v.c_str())); else if (k == "aim_sensitivity") slide_set(SLIDE_AIM, (float)atof(v.c_str())); else if (k == "vehicle_sensitivity") slide_set(SLIDE_VEHICLE, (float)atof(v.c_str())); else if (k == "invert") invert_y = v == "1"; else if (k == "aim_toggle") toggle_aim = v == "1"; else if (k == "sprint_toggle") toggle_sprint = v == "1"; else if (k == "crouch_toggle") toggle_crouch = v == "1";
+        if (k == "sensitivity") slide_set(SLIDE_MOUSE, (float)atof(v.c_str())); else if (k == "aim_sensitivity") slide_set(SLIDE_AIM, (float)atof(v.c_str())); else if (k == "vehicle_sensitivity") slide_set(SLIDE_VEHICLE, (float)atof(v.c_str())); else if (k == "invert") invert_y = v == "1"; else if (k == "aim_toggle") toggle_aim = v == "1"; else if (k == "sprint_toggle") toggle_sprint = v == "1"; else if (k == "crouch_toggle") toggle_crouch = v == "1"; else if (k == "weapon_sway_reduced") less_sway = v == "1";
         else { int a = 0; while (a < A_COUNT && k != kbm_actions[a].id) a++; int key = key_from(v); if (a < A_COUNT && key >= 0) bound[a] = key; else kz_log("controls: \"%s %s\" is ignored", k.c_str(), v.c_str()); } }
     if (!bound[A_PAUSE]) bound[A_PAUSE] = kbm_actions[A_PAUSE].key;
     { std::ifstream g(controls_file()); std::string line, all; while (std::getline(g, line)) all += line + "\n"; // a file from before SWITCH GRENADE: Z only when no other action on foot has it
       if (!all.empty() && all.find(std::string(kbm_actions[A_GRENADESWITCH].id) + " ") == std::string::npos) for (int b = 0; b < A_COUNT; b++) if (b != A_GRENADESWITCH && !kbm_actions[b].vehicle && bound[b] == bound[A_GRENADESWITCH]) { bound[A_GRENADESWITCH] = 0; break; } }
 }
-const char* kbm_row_label(int r) { return r == ROW_INVERT ? "INVERT MOUSE" : r == ROW_AIM ? "AIM" : r == ROW_SPRINT ? "SPRINT" : r == ROW_CROUCH ? "CROUCH" : r == ROW_RESET ? "SET TO DEFAULT" : kbm_actions[r - ROW_ACTIONS].label; }
-std::string kbm_row_value(int r) { if (r == ROW_INVERT) return tr(invert_y ? "ON" : "OFF"); if (r == ROW_AIM) return tr(toggle_aim ? "TOGGLE" : "HOLD"); if (r == ROW_SPRINT) return tr(toggle_sprint ? "TOGGLE" : "HOLD"); if (r == ROW_CROUCH) return tr(toggle_crouch ? "TOGGLE" : "HOLD"); if (r == ROW_RESET) return " "; return waiting == r ? std::string(tr("PRESS A KEY")) : kbm_key_name(bound[r - ROW_ACTIONS]); }
+const char* kbm_row_label(int r) { return r == ROW_INVERT ? "INVERT MOUSE" : r == ROW_AIM ? "AIM" : r == ROW_SPRINT ? "SPRINT" : r == ROW_CROUCH ? "CROUCH" : r == ROW_SWAY ? "WEAPON SWAY" : r == ROW_RESET ? "SET TO DEFAULT" : kbm_actions[r - ROW_ACTIONS].label; }
+std::string kbm_row_value(int r) { if (r == ROW_INVERT) return tr(invert_y ? "ON" : "OFF"); if (r == ROW_AIM) return tr(toggle_aim ? "TOGGLE" : "HOLD"); if (r == ROW_SPRINT) return tr(toggle_sprint ? "TOGGLE" : "HOLD"); if (r == ROW_CROUCH) return tr(toggle_crouch ? "TOGGLE" : "HOLD"); if (r == ROW_SWAY) return tr(less_sway ? "REDUCED" : "ORIGINAL"); if (r == ROW_RESET) return " "; return waiting == r ? std::string(tr("PRESS A KEY")) : kbm_key_name(bound[r - ROW_ACTIONS]); }
 void kbm_row_press(int r) {
-    if (r < 0 || r >= ROW_COUNT) return; if (r == ROW_INVERT) invert_y = !invert_y; else if (r == ROW_AIM) toggle_aim = !toggle_aim; else if (r == ROW_SPRINT) toggle_sprint = !toggle_sprint; else if (r == ROW_CROUCH) toggle_crouch = !toggle_crouch; else if (r == ROW_RESET) controls_default(); else { waiting = r; rows_changed = true; return; } rows_changed = true; controls_save();
+    if (r < 0 || r >= ROW_COUNT) return; if (r == ROW_INVERT) invert_y = !invert_y; else if (r == ROW_AIM) toggle_aim = !toggle_aim; else if (r == ROW_SPRINT) toggle_sprint = !toggle_sprint; else if (r == ROW_CROUCH) toggle_crouch = !toggle_crouch; else if (r == ROW_SWAY) less_sway = !less_sway; else if (r == ROW_RESET) controls_default(); else { waiting = r; rows_changed = true; return; } rows_changed = true; controls_save();
 }
 static void key_chosen(int k) { // Esc keeps what it was, Delete leaves the action without a key. A key does one thing on foot and one in vehicles, so another action loses it.
     const int a = waiting.exchange(-1) - ROW_ACTIONS; rows_changed = true; if (a < 0 || (k == 0x01 && a != A_PAUSE) || k == 0x43 || k == 0x57 || k == 0x15B || k == 0x15C) return; // F9, F11 and the Windows keys are taken
@@ -654,7 +720,7 @@ static void stick_main() {
 void kbm_init() {
     std::thread(stick_main).detach();
     auto hook = [](u32 a, PPUFunc* f) { kz_func_table[(a - kz_text_begin) / 4] = f; }; // functions the engine only calls through pointers
-    hook(0x4776E8, entry_drawn); hook(0x49FD48, legend_drawn); hook(0x47E358, slider_drawn); hook(0x478BD8, label_drawn); hook(0x47BA48, image_drawn); hook(0x127368, valve_controller); hook(0xB12268, menu_buttons);
+    hook(0x4776E8, entry_drawn); hook(0x49FD48, legend_drawn); hook(0x47E358, slider_drawn); hook(0x478BD8, label_drawn); hook(0x47BA48, image_drawn); hook(0x127368, valve_controller); hook(0xB12268, menu_buttons); arms_put = kz_func_table[(0x1606F8 - kz_text_begin) / 4]; hook(0x1606F8, arms_placed); hook_held(std::make_integer_sequence<int, (int)std::size(held_at)>());
     controls_load(); rsx::kz_window_message = on_message;
     if (getenv("KZ_CURSOR_OUT")) make_cursor(128);
     if (getenv("KZ_KBM") || getenv("KZ_KBM_LIVE")) std::thread(script_main).detach();

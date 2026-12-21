@@ -21,6 +21,7 @@ static Setting settings[GFX_ROWS] = { { "display", "DISPLAY MODE", 1, 0, 0, { 0,
 // is one of the sizes even if it is none of the usual ones (a laptop's 3840x2400); with a shape that is not the screen's the largest that fits is taken.
 struct Size { int w, h; }; static const std::vector<Size> shapes[5] = { {}, { { 1280, 720 }, { 1600, 900 }, { 1920, 1080 }, { 2560, 1440 }, { 3840, 2160 } }, { { 1280, 800 }, { 1440, 900 }, { 1680, 1050 }, { 1920, 1200 }, { 2560, 1600 } }, { { 2560, 1080 }, { 2880, 1200 }, { 3440, 1440 }, { 3840, 1600 } }, { { 3840, 1080 }, { 5120, 1440 } } };
 static int shape_auto(Size s) { static const double of[5] = { 0, 16 / 9., 16 / 10., 43 / 18., 32 / 9. }; int best = 1; if (s.h > 0) for (int i = 1; i < 5; i++) if (std::fabs(std::log((double)s.w / s.h / of[i])) < std::fabs(std::log((double)s.w / s.h / of[best])) - 1e-9) best = i; return best; }
+static std::atomic<bool> weak{ false }; // graphics built into the processor, and the player has not chosen a resolution: at most 1080 lines (port_settings_load)
 static Size screen() { Size s{ 0, 0 }; display_size(s.w, s.h); return s; }
 static int shape_now() { const int a = settings[GFX_ASPECT].now; return a ? a : shape_auto(screen()); }
 static std::vector<Size> sizes(int shape) {
@@ -29,7 +30,7 @@ static std::vector<Size> sizes(int shape) {
 }
 static size_t size_index(const std::vector<Size>& l) { // which of the shape's resolutions
     const int h = settings[GFX_RESOLUTION].now; size_t best = 0;
-    if (!h) { const Size s = screen(); if (!s.h) return std::min<size_t>(l.size() - 1, 2); for (size_t i = 0; i < l.size(); i++) if (l[i].h <= s.h && l[i].w <= s.w) best = i; return best; }
+    if (!h) { const Size s = screen(); if (!s.h) return std::min<size_t>(l.size() - 1, 2); const int top = weak ? std::min(s.h, 1080) : s.h; for (size_t i = 0; i < l.size(); i++) if (l[i].h <= top && l[i].w <= s.w) best = i; return best; }
     for (size_t i = 0; i < l.size(); i++) if (std::abs(l[i].h - h) < std::abs(l[best].h - h)) best = i; return best;
 }
 static Size picture() { const auto l = sizes(shape_now()); return l[size_index(l)]; }
@@ -38,8 +39,11 @@ static std::atomic<bool> cut_warn{ false }; // CUTSCENE FRAME RATE was set to UN
 static std::mutex file_lock; static std::filesystem::path file() { return fs_user_root() / "port_settings.txt"; }
 PortSettings port_settings() { static const bool ready = [] { for (auto& s : settings) if (!s.now) s.now = s.first; return true; }(); (void)ready; unsigned off = 0; for (int r = GFX_MOTION; r <= GFX_VIGNETTE; r++) if (!settings[r].now) off |= 1u << (r - GFX_MOTION); const Size size = picture(); return { size.w, size.h, settings[GFX_FPS].now, settings[GFX_FOV].now, settings[GFX_WEAPON_FOV].now, settings[GFX_AIM_FOV].now, settings[GFX_INPUT].now == 0, settings[GFX_DISPLAY].now, settings[GFX_VIBRATION].now != 0, settings[GFX_COUNTER].now, settings[GFX_MSAA].now, settings[GFX_POST_RES].now, off, settings[GFX_CUT_FPS].now }; }
 void port_settings_load() {
-    port_settings(); { std::ifstream f(file()); std::string k; int v; while (f >> k >> v) { bool known = false; for (auto& s : settings) if (k == s.id && s.valid(v)) { s.now = v; known = true; } if (!known) kz_log("port settings: \"%s %d\" is ignored", k.c_str(), v); } }
+    port_settings(); bool effects = false; { std::ifstream f(file()); std::string k; int v; while (f >> k >> v) { bool known = false; for (auto& s : settings) if (k == s.id && s.valid(v)) { s.now = v; known = true; effects |= &s == &settings[GFX_POST_RES]; } if (!known) kz_log("port settings: \"%s %d\" is ignored", k.c_str(), v); } }
     if (const char* e = getenv("KZ_HEIGHT")) { int v = atoi(e); if (!v || !settings[GFX_RESOLUTION].valid(v)) kz_fatal(nullptr, "KZ_HEIGHT=%s: expected the lines of the picture, 720 to 4320", e); settings[GFX_RESOLUTION].now = v; settings[GFX_RESOLUTION].fixed = true; settings[GFX_ASPECT].now = 1; }
+    // What was never chosen starts lighter on graphics built into the processor: post effects as large as the console's instead of 1080 lines, and at most 1080 lines for the picture
+    // (a laptop's own 2880x1800 is far too much for them). All of it can be chosen in the menu as before, and what is saved stays.
+    if ((!effects || !settings[GFX_RESOLUTION].now) && gpu_integrated()) { weak = true; if (!effects) settings[GFX_POST_RES].now = 0; kz_log("port settings: integrated graphics, so what was not chosen yet starts lighter"); }
     if (const char* e = getenv("KZ_ASPECT")) { int v = atoi(e); if (!settings[GFX_ASPECT].valid(v)) kz_fatal(nullptr, "KZ_ASPECT=%s: expected 0 (the screen's), 1 (16:9), 2 (16:10), 3 (21:9) or 4 (32:9)", e); settings[GFX_ASPECT].now = v; settings[GFX_ASPECT].fixed = true; }
     if (const char* e = getenv("KZ_FPS")) { int v = atoi(e); if (!settings[GFX_FPS].valid(v) && v != 240) kz_fatal(nullptr, "KZ_FPS=%s: expected 30, 45, 60, 75, 90, 120, 0 for the monitor's refresh, -2 for half of it, -1 for no limit (240 for measurements)", e); settings[GFX_FPS].now = v; settings[GFX_FPS].fixed = true; }
     if (const char* e = getenv("KZ_FULLSCREEN"); e && *e == '1' && settings[GFX_DISPLAY].now == 0) settings[GFX_DISPLAY].now = 1; // older start scripts: never a window

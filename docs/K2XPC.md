@@ -93,7 +93,7 @@ the install. That build is the same program as development's `kz2.exe`, except:
   are kept as `k2xpc.1.log` to `k2xpc.4.log` (main.cpp, keep_logs; a run that logged nothing takes no place). Given somewhere (a redirected file, or the pipe the builder
   gives its own `--prepare-shaders`), it keeps it; `--build-game` started from a terminal attaches to it and prints there.
 - Development stays a console program, so that every script and log works as before.
-Both carry `runtime/res/k2xpc.rc`: K2XPC's icon, also on the launcher's and the game's windows, and version details (K2XPC 1.0.3).
+Both carry `runtime/res/k2xpc.rc`: K2XPC's icon, also on the launcher's and the game's windows, and version details (K2XPC 1.0.4).
 The icon is drawn for K2XPC (`tools/package/make_icon.py` makes it): a dark tile with a sweep of warm light like the launcher's, and
 "K2" over "XPC" in the angular stencil letters of the GitHub page's title, "K2" alone at 16 and 24 pixels (20 December 2026; the
 earlier "K2X" in Bahnschrift is in build/snapshots/icon-before-1.0). `runtime/res/k2xpc_1024.png` is the large version.
@@ -170,6 +170,26 @@ warm light, a clock, and the player's own game art (`ICON0.PNG`, `PIC1.PNG` from
   monitor DPI.
 - Tests: `KZ_LAUNCHER_SHOTS=folder` draws off screen, without a window, and saves the page every 2 s; `KZ_LAUNCHER_KEYS="4:enter,90:esc"`
   presses keys. A first launch tested so: the build from the launcher (13 compilers at once), then PLAY into the game.
+
+## Which folder is update 1.29 (21 December 2026, issues 28 and 31)
+Until then the version and title ID in a folder's PARAM.SFO decided. Players extract one package over the other, or take the other region's update, and the launcher said "not found" beside a folder that held the right EBOOT. Now the contents decide (`look_at`, `pick` in launcher.cpp):
+a folder with a USRDIR that has an EBOOT or the updates' data is looked at, and 1.29 is the one whose EBOOT.elf (or EBOOT.BIN, decrypted but not renamed) has update 1.29's segments, which are the same for Europe and the USA. 1.28's data may come from either region: the archives of both discs are
+the same, and so are the 737 patches, except for the Norwegian pause page. When the PARAM.SFO is missing or says something else, `combine` puts the update together in `userdata/update/<TITLE_ID>` with a PARAM.SFO of its own, and a NOTE says what is odd. Otherwise the status says what each folder
+claims to be and what is wrong. A disc of another region (BCAS20066, Asia) is named as not supported, instead of asking for updates. The log lists every update folder looked at. Tests: `tools/bench/updatefolders.sh`, eleven kinds of folders.
+
+## Legibility (21 December 2026, issue 25)
+The player's picture showed the ribbons as solid orange over the texts: on that PC the transparency of Direct2D's gradients does nothing (here it works; the cause there is not known). Now: the ribbons' colours are mixed with the dark field beforehand and drawn in
+soft layers, so they look nearly the same without transparency (`KZ_LAUNCHER_SOLID=1` draws them that way); texts stand on dark panels as high as they need, with a shadow, larger, bold and brighter; long paths are one line with their middle left out; REQUIRED is shown only while
+something is missing; the window takes 72 % of the screen's height (at least 1280x720) and the page grows with it.
+
+## Updating (`updater.cpp`, 21 December 2026)
+When the launcher opens it asks GitHub's public API for the project's releases (nothing about the player or the PC is sent; `update_check 0` in k2xpc.cfg turns it off; no answer, no message). The version, from the program's own version details, stands beside the
+name. CHECK FOR UPDATES beside the clock asks again (with `update_check 0` too) and says so when GitHub cannot be reached. When a release is newer, the button becomes UPDATE TO <version>, and only pressing that changes anything:
+1. The release's `K2XPC-<version>.zip` is downloaded over https, only from the project's own release address, and has to have the size and the SHA-256 GitHub lists. **So a release needs a tag like v1.0.4 and a zip of exactly that name.**
+2. It is unpacked into `update.tmp/new`. Entries outside `K2XPC/` or with a path that leaves it stop the update. Files that are the same as the installed ones are left alone. `userdata`, `game`, `k2xpc.cfg` and `UPDATE AND GAME DATA HERE` are never written.
+3. The rest is swapped in, K2XPC.exe last; what was there goes to `update.tmp/old`. If a file cannot be replaced, all go back. After a power cut the next start puts back what is missing.
+4. `what changed.txt` gets the release notes of every version since the one before, as plain text, and opens; the new K2XPC starts and removes `update.tmp`. If the update changed what the game code is built from, it asks for the build as always.
+The skip-launcher start does not ask GitHub. Tests: `tools/bench/updatetest.sh`; `KZ_UPDATE_AS=1.0.2` (as if it were that version), `KZ_UPDATE_FAIL_AT=N`, `KZ_UPDATE_LIST=https://..`, `KZ_NO_UPDATE=1`.
 
 ## Still to do
 - Settings in the launcher (resolution, frame rate, input delay; they are in PC SETTINGS in the game).

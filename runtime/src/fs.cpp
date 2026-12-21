@@ -136,6 +136,7 @@ static void xfer(PPUContext& ctx, bool wr) { // (fd, buffer, bytes, done*)
         }
         done += n; left -= n; if (n < want) break;
     }
+    if (static const double slow = [] { const char* v = getenv("KZ_FS_SLOW"); return v ? atof(v) : 0; }(); slow > 0 && !wr) Sleep((DWORD)(12 + done / (slow * 1000))); // tests: a hard disk that gives so many MB a second, 12 ms to find each piece
     if (A32(3)) st64(P(A(3)), done); RET(e);
 }
 HLE(cellFsRead) { xfer(ctx, false); }

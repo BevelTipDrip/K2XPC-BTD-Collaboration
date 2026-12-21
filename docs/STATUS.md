@@ -1,5 +1,37 @@
 # Status (2026-12-14)
 
+## New: INPUT DELAY REDUCED reads the input just in time (21 December 2026)
+With REDUCED (mouse and controller), the game's main thread now waits right before the camera reads the input, until just before the blank that lets the frame go, as NVIDIA's Reflex does.
+Camera to the frame leaving (1440p, Corinth Sands): 60 fps 13.7 -> 5.0 ms, 120 fps 6.5 -> 4.7 ms. Frame rate unchanged; ORIGINAL and UNCAPPED as before; KZ_JIT=0 switches it off.
+Installed in build/package/K2XPC (backup: build/snapshots/install-before-jit); in K2XPC 1.0.4. Details, and what could still be gained with V-sync: docs/INPUT.md.
+
+## New: quicker menus, WEAPON SWAY, updates from the launcher (21 December 2026)
+- **The cursor in the menus**: an entry under it is now chosen with the engine's own function (490510, "SetSelectedIndex" of its scripts; `choose_entry` in kbm.cpp) in the same frame, however many rows away, with the menus' click sound. Before, presses of up and
+  down went there one by one, with 80 ms of rest after each move and up to 220 ms while the cursor went to the right. The whole lit row answers now, so there are no dead strips between rows. Measured at 120 fps (`tools/bench/menucursor.py`): one row 94 ms before, 16 ms now;
+  six or seven rows 172 to 204 ms before, 15 to 31 ms now; a half-second sweep over eight entries lit one before, all eight now. Pause menu 16 to 31 ms at 120 fps (`pausemenu.py`), 46 to 78 ms at 60 fps with two games at once on the PC.
+- **To the main menu**: update 1.29 lets its film be skipped only after a fixed timer of 18 s, and shows its notice about saving for 5 s; nothing is read from the disk behind the film. Now 0.5 s and 2 s (port_menu.cpp, edit_intro, edit_notice; `KZ_SLOW_START=1`: the game's own). SKIP possible after
+  4.1 s instead of 24.7 s, the menu half a second later (`tools/bench/menuload.py`). With a simulated hard disk of 60 MB/s (`KZ_FS_SLOW=60`) 37.2 s instead of 57.8 s, title, menu and CONTINUE as always.
+- **WEAPON SWAY** (MOUSE AND KEYBOARD, main and pause menu, 16 languages): ORIGINAL or REDUCED (the default from the first start since the evening of 21 December): the weapon no longer trails behind the mouse, on foot only (`weapon_held` in kbm.cpp, INPUT.md). Revolver from the hip, a flick of 45 degrees in 0.3 s, place on the screen of 1280x720 (`sway.py`, `guntrack.py`): ORIGINAL 16 px off
+  after the view stops, back after 0.7 s; REDUCED 0 px (1 px up and down). Strafing: 38 px and 1.7 s against 21 px and 0.4 s, which is the walking animation. Backup before this last change: `build/snapshots/install-before-sway-zero`.
+  Aiming (same day, from the player's report about the revolver): it swung 3.5 px past its place when raised and up to 14 px while walking; now 0 to 1 px sideways and 1 px up and down through raising, walking, strafing, stopping and flicks, the rifle within 2 px
+  (`gunfilm.py`, `gunplot.py`). Recoil, reloading, melee, crouching and changing weapons looked at. Not tried: every other weapon, sniper scopes. A weapon's very first raise ever still shows its own swing, as its place is learnt then. Backup before: `install-before-aim-steady`. Controllers and vehicles keep the game's own.
+- **The round map of a match on wide screens** (issue 39, in 1.0.3): with ASPECT RATIO other than 16:9 the map itself was pulled wide while its icons stood in the right places; the map of the spawn screen was off as well. Their vertex programs keep the page's matrix in c[256..259], not c[0..3], so
+  `flat_draw` (gpu/state.cpp) did not know them as HUD. Looked at in bot matches at 16:10, 21:9 and 32:9 (`tools/bench/skirmish.py`; recording `build/runs/caps/mp_match.kzc`). `KZ_FLAT_LOG=1` now names any draw that uses the page's matrix and is not moved: none in all recordings and three matches. Backup before:
+  `install-before-minimap`.
+- **The launcher finds update 1.29 by its EBOOT**, not by what its PARAM.SFO says, and says what is wrong when something does not fit (issues 28 and 31; K2XPC.md, "Which folder is update 1.29"). Eleven kinds of folders tried; the game was started from two that failed before (1.28 extracted
+  over 1.29, and the European 1.29 with a USA disc). Whether issue 28's player had one of these is not known: their PARAM.SFO was not seen. Backup before: `install-before-update-detect`.
+- **The launcher is easier to read** (issue 25; K2XPC.md, "Legibility"), and has CHECK FOR UPDATES. Looked at in all its states, and in real windows of 884x521, 1284x961 and 1781x1002.
+- **UPDATE in the launcher** (updater.cpp, K2XPC.md): tested for real with a copy that said it was 1.0.2: found 1.0.3 on GitHub, downloaded 72 MB, checked, installed and started it; saves, settings, data folder and built game untouched; a failure halfway put everything back.
+- In the installed copy (before: `build/snapshots/install-before-qol`). In K2XPC 1.0.4. The first release with the update button still has to be installed by hand; from then on it updates itself.
+- Not checked: the notes opening in Notepad (the tests run without a window), and the feel of all this with a real mouse.
+
+## New: lighter first settings on integrated graphics (21 December 2026; from GitHub issue 16)
+
+- **Reported**: 40 to 60 fps and stutter on an Intel Arc built into the processor, at 1080p with the post effects at 1080 lines (K2XPC 1.0.2). Their log: 17 to 20 ms of GPU time per frame; 3 of 4,537 pipelines were made during play (0.3 s in 23 minutes), so it is **not shaders being compiled**; bursts of frames of 50 to 180 ms in fights while the GPU's time hardly changes, with controller reports late as well, so on the processor's side; their processor needs about 3.5 times as long as the i7-13700KF per draw for our own code (index lists). Not reproduced: the 8 slow cores alone (`KZ_AFFINITY=FF00`) hold 75 fps here. The sound stutter is not explained (0 underruns).
+- **Change**: without a graphics card of its own (`gpu_integrated`, vk.cpp) what the player has not chosen starts lighter: at most 1080 lines, post effects ORIGINAL. Saved values stay; a card of its own starts as before. It does not make such graphics faster. The log's `vulkan:` line names them "(integrated)".
+- **Tested**: 19 cases of screen, graphics and saved settings with `KZ_INTEGRATED=1` or `0`; services_tests 22,997, rsx_tests 291, text 230, 0 failures. Costs 0.1 s at the start, only until both are chosen. **Not seen on integrated graphics**: there are none in this PC.
+- In the installed copy (before: `build/snapshots/install-before-integrated`). In K2XPC 1.0.4.
+
 ## New: ASPECT RATIO, and exact values for the sensitivities (21 December 2026)
 
 - **ASPECT RATIO** (GRAPHICS): AUTO (the shape of the screen, the default), 16:9, 16:10, 21:9, 32:9. RESOLUTION offers the sizes of that shape and switches at once. Until the player chooses one it is the screen's own, whatever that is (first start; before: 1920x1080). With AUTO the screen's own size is among the choices even if it is none of the usual ones. How it works: PC_SETTINGS.md, "Aspect ratio".
@@ -39,6 +71,14 @@
 - **Not the same as the PS3**: within the 1/30 s the arms fly outwards a little; there they stand still. Their speed cannot be taken away: they are drawn out along it (tried: they became blobs).
 - **Not tried**: the other weapons one by one, the tank and the exoskeleton, frame rates above 120.
 - In the installed copy (before: `build/snapshots/install-before-muzzle-flash`), which played Corinth River at 120 fps with it; the whole build from the EBOOT ran through (61 s). In K2XPC 1.0.3.
+
+## Checked: are sounds missing? Not in stereo; with 5.1 and 7.1 before 1.0.3, yes (21 December 2026; GitHub issue 23)
+
+- **Reported**: many sounds missing, most of all voices and reloading, voices muted or far away. The report does not say which speakers.
+- **Stereo against the PS3 recording** (KILLZONE2_PS3.mp4, 246 to 299 s, the first scene, unskipped, at 30 fps and uncapped): lined up by correlation, up to 0.95. No moment where the PS3 has a sound the port lacks (24 bands, 50 ms); the port is 2.5 dB louder (median).
+- **Reload of the ISA rifle** (its clicks found by correlation, against one shot): 7 dB below the shot in KILLZONE2_PS3.mp4, 8 dB in flash.mp4, 7 dB in the port in stereo. The same.
+- **Surround**: voices ahead and the reload are in the centre channel only (front left 19 to 33 dB, front right 39 to 48 dB below it). With the mistake of issue 13 (`KZ_SURROUND_FIX=0`) that channel is silent: shots stay, the reload cannot be found any more. It depends on timing: two of three starts had it. This is what the report describes; fixed in 1.0.3.
+- **Not known**: whether that player has 5.1 or 7.1 set. Only Corinth River was compared.
 
 ## Game build: says at once when data_ps3.psarc cannot be used (21 December 2026)
 

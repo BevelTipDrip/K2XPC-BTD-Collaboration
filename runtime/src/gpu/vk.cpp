@@ -495,7 +495,7 @@ void vk_init(const InitOptions& o) {
     // The number is packed in the maker's own way; the driver's text, where there is one, says what its installer calls it ("26.1.1 (AMD proprietary)")
     char number[48]; const u32 dv = vk.props.driverVersion; if (vk.props.vendorID == 0x10DE) snprintf(number, sizeof number, "%u.%u", dv >> 22, dv >> 14 & 255); else snprintf(number, sizeof number, "%u.%u.%u", dv >> 22, dv >> 12 & 1023, dv & 4095);
     VkPhysicalDeviceDriverProperties dp2{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES }; if (vk.props.apiVersion >= VK_API_VERSION_1_2) { VkPhysicalDeviceProperties2 p2{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2 }; p2.pNext = &dp2; vkGetPhysicalDeviceProperties2(vk.phys, &p2); }
-    kz_log("vulkan: %s, driver %s%s%s%s, API %u.%u, %s%s, %s%s%s", vk.props.deviceName, number, *dp2.driverInfo ? " (" : "", dp2.driverInfo, *dp2.driverInfo ? ")" : "", VK_API_VERSION_MAJOR(vk.props.apiVersion), VK_API_VERSION_MINOR(vk.props.apiVersion), vk.eds ? "dynamic state" : "no dynamic state", vk.conditional ? ", conditional rendering" : "", d24 ? "D24S8" : "D32S8", vk.view_lists ? ", view formats named" : "", vk.depth_general ? ", depth kept readable" : "");
+    kz_log("vulkan: %s%s, driver %s%s%s%s, API %u.%u, %s%s, %s%s%s", vk.props.deviceName, vk.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? " (integrated)" : "", number, *dp2.driverInfo ? " (" : "", dp2.driverInfo, *dp2.driverInfo ? ")" : "", VK_API_VERSION_MAJOR(vk.props.apiVersion), VK_API_VERSION_MINOR(vk.props.apiVersion), vk.eds ? "dynamic state" : "no dynamic state", vk.conditional ? ", conditional rendering" : "", d24 ? "D24S8" : "D32S8", vk.view_lists ? ", view formats named" : "", vk.depth_general ? ", depth kept readable" : "");
 
     for (auto& b : batches) {
         VkCommandPoolCreateInfo pi{ VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO }; pi.queueFamilyIndex = vk.family; pi.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT; VKC(vkCreateCommandPool(vk.dev, &pi, nullptr, &b.pool));
@@ -521,3 +521,14 @@ void vk_shutdown() {
 }
 }
 void display_mode_changed() { rsx::display_mode_post(); } void picture_shape_changed() { rsx::picture_shape_post(); }
+
+// Before the settings are read, long before vk_init: will the game run on graphics built into the processor? The same choice as there (a card of its own goes first), with an
+// instance of its own that is gone again afterwards. KZ_INTEGRATED=1 or 0: tests.
+bool gpu_integrated() {
+    if (const char* e = getenv("KZ_INTEGRATED")) return *e == '1';
+    VkApplicationInfo ai{ VK_STRUCTURE_TYPE_APPLICATION_INFO }; ai.apiVersion = VK_API_VERSION_1_1; VkInstanceCreateInfo ii{ VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO }; ii.pApplicationInfo = &ai;
+    VkInstance inst; if (vkCreateInstance(&ii, nullptr, &inst) != VK_SUCCESS) return false; // vk_init says what is wrong
+    uint32_t n = 0; vkEnumeratePhysicalDevices(inst, &n, nullptr); std::vector<VkPhysicalDevice> pd(n); vkEnumeratePhysicalDevices(inst, &n, pd.data()); pd.resize(n); bool own = false, built_in = false;
+    for (auto p : pd) { VkPhysicalDeviceProperties q; vkGetPhysicalDeviceProperties(p, &q); if (q.apiVersion < VK_API_VERSION_1_1) continue; own |= q.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU; built_in |= q.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU; }
+    vkDestroyInstance(inst, nullptr); return built_in && !own;
+}

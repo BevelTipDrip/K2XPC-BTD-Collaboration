@@ -6,6 +6,7 @@
 #pragma comment(lib, "bcrypt.lib")
 #include "sysutil.h"
 #include "hle.h"
+#include "inflate.h"
 #include "kbm.h"
 #include "port_settings.h"
 #include "port_text.h"
@@ -19,37 +20,7 @@
 #include <mutex>
 #include <string>
 
-// ---- inflate (RFC 1950, 1951)
 namespace {
-struct Inflate {
-    const u8* p, * e; u32 bits = 0, n = 0; bool bad = false; std::vector<u8>& o;
-    u32 get(u32 k) { while (n < k) { if (p == e) { bad = true; return 0; } bits |= (u32)*p++ << n; n += 8; } u32 v = bits & ((1u << k) - 1); bits >>= k; n -= k; return v; }
-    struct Huff { u16 count[16]{}, sym[288]; };
-    static void build(Huff& h, const u8* len, u32 k) { memset(h.count, 0, sizeof h.count); for (u32 i = 0; i < k; i++) h.count[len[i]]++; h.count[0] = 0; u16 at[16]{}; for (int i = 1; i < 15; i++) at[i + 1] = at[i] + h.count[i]; for (u32 i = 0; i < k; i++) if (len[i]) h.sym[at[len[i]]++] = (u16)i; }
-    u32 decode(const Huff& h) { int code = 0, first = 0, index = 0; for (int l = 1; l < 16; l++) { code |= get(1); if (bad) return 0; int c = h.count[l]; if (code - c < first) return h.sym[index + code - first]; index += c; first = (first + c) << 1; code <<= 1; } bad = true; return 0; }
-    void codes(const Huff& lit, const Huff& dist) {
-        static const u16 lb[] = { 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258 }, db[] = { 1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577 };
-        static const u8 le[] = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0 }, de[] = { 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13 };
-        while (!bad) {
-            u32 s = decode(lit); if (s < 256) { o.push_back((u8)s); continue; } if (s == 256) return; s -= 257; if (s >= 29) { bad = true; return; }
-            u32 len = lb[s] + get(le[s]), d = decode(dist); if (d >= 30) { bad = true; return; } size_t back = db[d] + get(de[d]); if (back > o.size()) { bad = true; return; } while (len--) o.push_back(o[o.size() - back]);
-        }
-    }
-    bool run() {
-        if (e - p < 6 || (p[0] & 15) != 8 || (p[0] << 8 | p[1]) % 31 || p[1] & 32) return false; p += 2;
-        for (bool last = false; !last && !bad;) {
-            last = get(1); u32 type = get(2);
-            if (type == 0) { bits = n = 0; if (e - p < 4) return false; u32 len = p[0] | p[1] << 8; p += 4; if ((size_t)(e - p) < len) return false; o.insert(o.end(), p, p + len); p += len; }
-            else if (type == 1) { u8 l[320]; for (int i = 0; i < 288; i++) l[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8; memset(l + 288, 5, 30); Huff a, b; build(a, l, 288); build(b, l + 288, 30); codes(a, b); }
-            else if (type == 2) {
-                u32 hl = get(5) + 257, hd = get(5) + 1, hc = get(4) + 4; static const u8 ord[] = { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 }; u8 l[320]{}; for (u32 i = 0; i < hc; i++) l[ord[i]] = (u8)get(3); Huff c, a, b; build(c, l, 19); memset(l, 0, sizeof l); if (hl > 286 || hd > 30) return false;
-                for (u32 i = 0; i < hl + hd && !bad;) { u32 s = decode(c), r; u8 v = 0; if (s < 16) { l[i++] = (u8)s; continue; } if (s == 16) { if (!i) return false; v = l[i - 1]; r = 3 + get(2); } else r = s == 17 ? 3 + get(3) : 11 + get(7); if (i + r > hl + hd) return false; while (r--) l[i++] = v; }
-                build(a, l, hl); build(b, l + hl, hd); codes(a, b);
-            } else return false;
-        }
-        return !bad;
-    }
-};
 }
 static u64 be(const u8* p, int n) { u64 v = 0; while (n--) v = v << 8 | *p++; return v; }
 static void put(u8* p, int n, u64 v) { while (n--) { p[n] = (u8)v; v >>= 8; } }
@@ -169,14 +140,19 @@ static bool edit_title(std::string& s) {
     return replace_once(s, first, "global gPortKeys = \"0\"" + nl + "function OnUpdatePage()" + nl + "local k = ceTrace(\"PORTP\")" + nl + "if k ~= gPortKeys then" + nl + "gPortKeys = k" + nl +
         "if k == \"1\" then" + nl + set + keys + "\")" + nl + "elseif k == \"2\" then" + nl + set + xbox + "\")" + nl + "else" + nl + set + text + "\")" + nl + "end" + nl + "end" + nl + "end" + nl + "function OnEnterPage()" + nl + says_lang() + "gBrowser:GetTagByName(\"itemPressStart\")");
 }
-// The intro of update 1.29 lets X skip it only once a timer of 18 s has run (SetCanAdvanceFlag; 1.01 took X at once). The film's pause menu
-// (movie_pause.cpp) offers SKIP from that moment: the timer tells it with ceTrace("PORTF"). A page without the timer stays as it is.
+// The intro of update 1.29 lets X skip it only once a timer of 18 s has run (SetCanAdvanceFlag; 1.01 took X at once), however long the loading behind it takes: the
+// main menu was there half a second after a skip at 0.5 s as at 18 s. Here it runs half a second. The film's pause menu (movie_pause.cpp) offers SKIP from that moment:
+// the timer tells it with ceTrace("PORTF"). A page without the timer stays as it is. KZ_SLOW_START=1: the game's own times, here and for the notice before it.
+static bool slow_start() { static const bool on = [] { const char* e = getenv("KZ_SLOW_START"); return e && *e == '1'; }(); return on; }
+void movie_intro_wait(double seconds); // movie_pause.cpp
 static bool edit_intro(std::string& s) {
     const std::string enter = "function OnEnterPage()" + nl + "gMovie = "; if (s.find(enter) != s.npos && !replace_once(s, enter, "function OnEnterPage()" + nl + says_lang() + "gMovie = ")) return false; // the film's pause menu speaks it too
     const std::string at = "function SetCanAdvanceFlag()" + nl + "gForward = false" + nl; if (s.find(at) == s.npos) return true;
-    if (getenv("KZ_FAST_START") && !replace_once(s, "\"SetCanAdvanceFlag\", 18000)", "\"SetCanAdvanceFlag\", 500)")) return false; // tests only: the timer runs half a second
+    if (!slow_start()) { if (!replace_once(s, "\"SetCanAdvanceFlag\", 18000)", "\"SetCanAdvanceFlag\", 500)")) return false; movie_intro_wait(.5); }
     return replace_once(s, at, at + "ceTrace(\"PORTF\")" + nl);
 }
+// "This game saves data automatically ..": five seconds on the console, two here (X still ends it sooner). What is loaded behind it goes on behind the next page.
+static bool edit_notice(std::string& s) { return slow_start() || replace_once(s, "\"NextPage()\", 5000)", "\"NextPage()\", 2000)"); }
 // The page on which the game asks for the language at its first start. PC SETTINGS > LANGUAGE opens it as well: then its title says LANGUAGE (in the
 // language under the cursor) instead of the welcome, and it can be left without choosing. The European game leaves out Japanese, Chinese and
 // Korean, although their texts are on the disc: they are added in the places the Asian versions have them, and the rows move together for 16 of them.
@@ -199,7 +175,7 @@ static bool edit_language(std::string& s) {
         && replace_once(s, "function ClosePage()" + nl, "function ClosePage()" + nl + "if gModule:GetLanguage() == LANGUAGE_UNKNOWN then" + nl + "return" + nl + "end" + nl)
         && replace_once(s, " <_g name=\"ButtonLegend\"", " <_q a=\"static://script.selectlanguagescript.ClosePage()\" b=\"CIRCLE_BUTTON\" name=\"quicklink.back\" /> <_g name=\"ButtonLegend\"");
 }
-static const struct Page { const char* package, * file, * id; bool (*edit)(std::string&); } pages[] = { { "(no package)", "/kin/menu/startscreen.jsp", "", edit_title }, { "(no package)", "/kin/menu/intro/introfmvmov.jsp", "", edit_intro }, { "(no package)", "/kin/menu/options/languageselect.jsp", "", edit_language }, { "CachedJspMainMenu.core", "/kin/menu/mainmenu.jsp", "kin-preparsed_menu_mainmenu", edit_page }, { "CachedJspIngameSP.core", "/kin/menu/campaign/options.jsp", "kin-preparsed_menu_campaign_options", edit_pause } };
+static const struct Page { const char* package, * file, * id; bool (*edit)(std::string&); } pages[] = { { "(no package)", "/kin/menu/startscreen.jsp", "", edit_title }, { "(no package)", "/kin/menu/intro/introfmvmov.jsp", "", edit_intro }, { "(no package)", "/kin/menu/intro/introsavewarning.jsp", "", edit_notice }, { "(no package)", "/kin/menu/options/languageselect.jsp", "", edit_language }, { "CachedJspMainMenu.core", "/kin/menu/mainmenu.jsp", "kin-preparsed_menu_mainmenu", edit_page }, { "CachedJspIngameSP.core", "/kin/menu/campaign/options.jsp", "kin-preparsed_menu_campaign_options", edit_pause } };
 // The package is a dump of objects: a table with the size of each, then the objects. A page is {size of what follows, text}, the text {FE, 16-bit length, bytes}.
 static bool edit_package(std::vector<u8>& d, const Page& what, size_t blanks) {
     const std::string first = std::string("<SVML> <PAGEID name=\"") + what.id + "\""; std::string all((char*)d.data(), d.size()); size_t i = all.find(first); if (i == all.npos || i < 12 || all.find(first, i + 1) != all.npos) { kz_log("port menu: the page %s is not there exactly once", what.id); return false; }

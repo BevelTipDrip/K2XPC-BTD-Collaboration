@@ -1,0 +1,7 @@
+# updatetest.sh NAME [ENV=VALUE ..]: UPDATE in the launcher, for real: a copy of the 1.0.3 package in a folder with a difficult name, with this build's program in it that says it is 1.0.2. It asks GitHub, downloads and
+# installs, windowless; the player's own files have to stay. FAIL=N: the Nth file cannot be put in place, and everything has to be as before. The folder stays: build/runs/NAME
+cd "$(dirname "$0")/../.."; N=$1; shift; R="build/runs/$N"; I="$R/Köln игра K2XPC"; rm -rf "$R/shots"; [ -e "$R" ] && { echo "$R is there already"; exit 1; }; mkdir -p "$R/x"; unzip -q build/release/K2XPC-1.0.3.zip -d "$R/x"; mv "$R/x/K2XPC" "$I"; cp build/pkg/K2XPC.exe "$I/"
+echo old > "$I/tools/hooks.txt"; rm "$I/THIRD_PARTY.txt"; mkdir -p "$I/userdata/dev_hdd0"; echo save > "$I/userdata/dev_hdd0/save"; echo built > "$I/game/k2xpc_game.dll"; echo "build_threads 6" > "$I/k2xpc.cfg"; echo mine > "$I/UPDATE AND GAME DATA HERE/mine.txt"; echo note > "$I/UPDATE AND GAME DATA HERE/READ ME - WHAT GOES HERE.txt"
+(cd "$I" && find . -type f -exec md5sum {} + | sort -k2) > "$R/before.txt"
+env KZ_UPDATE_AS=${AS:-1.0.2} KZ_UPDATE_FAIL_AT=$FAIL KZ_LAUNCHER_SHOTS="$(cygpath -w "$PWD/$R/shots")" KZ_LAUNCHER_KEYS="${KEYS:-5:left,5.5:enter}" "$@" timeout ${T:-60} "$I/K2XPC.exe" > "$R/out.txt" 2>&1; echo "exit $?"
+(cd "$I" && find . -type f -exec md5sum {} + | sort -k2) > "$R/after.txt"; diff "$R/before.txt" "$R/after.txt" | cut -c1-120 | head -${LINES_MAX:-14}; tail -5 "$R/out.txt"

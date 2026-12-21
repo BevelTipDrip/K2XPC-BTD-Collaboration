@@ -25,16 +25,17 @@ u32 kbm_presses(int key);                                              // kbm.cp
 static std::mutex lock; static std::string movie_name; static std::atomic<u64> last_picture{ 0 }, skip_until{ 0 }; static std::atomic<bool> paused{ false }, video_open{ false };
 static u64 now_ms() { return GetTickCount64(); }
 // Only the films: the menu's background and the dummy are movies too, and attract movies end with any button anyway.
-// SKIP waits for the game: 1.29's intro takes X only once a timer of 18 s (game time) has run, which its page reports (port_menu.cpp,
-// edit_intro, ceTrace("PORTF")). The credits have no timer. Should the report not come, 21 s of game time stand in for it.
-static std::atomic<bool> can_skip{ true }; static std::atomic<u64> film_open_us{ 0 }; constexpr double INTRO_WAIT_S = 18;
+// SKIP waits for the game: 1.29's intro takes X only once a timer (18 s of game time; half a second with the port's edit of the page) has run, which its page reports (port_menu.cpp,
+// edit_intro, ceTrace("PORTF")). The credits have no timer. Should the report not come, 3 s more stand in for it.
+static std::atomic<bool> can_skip{ true }; static std::atomic<u64> film_open_us{ 0 }; static std::atomic<double> intro_wait_s{ 18 };
+void movie_intro_wait(double seconds) { intro_wait_s = seconds; }
 void movie_opened(const char* path) {
     std::string n = path; size_t s = n.find_last_of("/\\"); if (s != n.npos) n = n.substr(s + 1); std::lock_guard g(lock); movie_name = n;
     if (!_strnicmp(n.c_str(), "GameIntro", 9)) { can_skip = false; film_open_us = kz_guest_us(); } else if (!_strnicmp(n.c_str(), "Credits", 7)) can_skip = true;
 }
 void movie_can_skip() { if (!can_skip.exchange(true)) kz_log("movie: the game lets the film be skipped now"); }
 static double since_open_s() { return (kz_guest_us() - film_open_us) / 1e6; }
-static bool ready() { return can_skip || since_open_s() > INTRO_WAIT_S + 3; }
+static bool ready() { return can_skip || since_open_s() > intro_wait_s + 3; }
 void movie_video(bool open) { video_open = open; if (!open) last_picture = 0; }
 void movie_picture() { last_picture = now_ms(); }
 static bool film() {
@@ -70,14 +71,14 @@ void movie_pause_start() {
                 auto leave = [&] { loading = false; audio_hush = false; rsx_pause_screen(0, keyboard); };
                 if (!film()) { leave(); continue; }
                 if (ready()) { leave(); set_paused(true, keyboard); continue; } // now a pause like any other, with SKIP
-                rsx_pause_progress((float)std::min(1.0, since_open_s() / INTRO_WAIT_S));
+                rsx_pause_progress((float)std::min(1.0, since_open_s() / intro_wait_s));
                 if (s_hit || back || o_hit) { leave(); kz_log("movie: back to the film"); }
                 continue;
             }
             if (!paused) {
                 if ((s_hit || back) && film()) {
                     if (ready()) set_paused(true, back);
-                    else { loading = true; keyboard = back; audio_hush = true; rsx_pause_progress((float)std::min(1.0, since_open_s() / INTRO_WAIT_S)); rsx_pause_screen(2, back); kz_log("movie: LOADING, SKIP in %.1f s of the film", std::max(0.0, INTRO_WAIT_S - since_open_s())); }
+                    else { loading = true; keyboard = back; audio_hush = true; rsx_pause_progress((float)std::min(1.0, since_open_s() / intro_wait_s)); rsx_pause_screen(2, back); kz_log("movie: LOADING, SKIP in %.1f s of the film", std::max(0.0, intro_wait_s - since_open_s())); }
                 }
                 continue;
             }

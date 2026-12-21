@@ -25,3 +25,5 @@ bool rsx_release(u32 ea, u32 value);   // false: nothing is outstanding, the cal
 bool rsx_aside_begin(const u32* pairs, u32 count); void rsx_aside_play(bool begin); // see gcm.cpp, "the end of a frame, set aside"
 void rsx_report();                     // diagnosis at exit
 void rsx_discard(u32 ea, u32 size);    // guest memory was released; any thread
+
+void input_soon(); // INPUT DELAY REDUCED: the main thread waits here, once per frame, until the input can be read as late as the frame allows (gcm.cpp)

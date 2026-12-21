@@ -23,7 +23,7 @@ its joystick: function 12 but not FIRE (in play it asks for both; kbm.cpp, cut_s
 function: pressing or holding function 12 did nothing. In play Enter stays unbound, since X would jump. The log says "kbm: a cut scene"
 and "kbm: play". Checked: Enter at 55 s ended the landing scene and play began, as X does.
 
-**SKIP on 1.29.** 1.29's intro page takes X only once a timer of 18 s (game time) has run; 1.01 took it at once. The port's edit of
+**SKIP on 1.29.** 1.29's intro page takes X only once a timer of 18 s (game time) has run; 1.01 took it at once. (Since 21 December 2026 the port's edit makes it half a second: LOADING is hardly ever seen.) The port's edit of
 that page (port_menu.cpp, edit_intro, all 19 languages) reports the moment with ceTrace("PORTF"). Paused before it, the film's menu
 shows LOADING with a bar filling in real time, drawn over the film's frames (pause_screen.cpp, flip_hidden) while the game runs on
 unheard (audio_hush), since a frozen game would stop the timer too; Enter and X do nothing, Esc or START go back to the film. When the
@@ -60,6 +60,17 @@ INPUT DELAY applies to the mouse as well: ORIGINAL leaves out the late turn, so 
 its counts and the absence of the stick's smoothing stay. Measured from the first mouse movement to the first change of the camera: 4.5 ms reduced, 34 ms (5 to 68) original.
 Before, the setting changed only the controller, so a mouse player saw no difference. `KZ_LATENCY=1` also logs the camera of each frame ("lat view").
 
+**Input read just in time, REDUCED (21 December 2026).** The engine starts a frame when the GPU is done with the last one, reads the input for its camera, and its commands are complete
+1 to 2 ms later. The queue thread starts on them only at the blank on which the engine's vertical blank handler (48F40) lets the frame go, so they waited: at 60 fps about 9 ms, at 120 fps 1.5 to 3.5.
+Now the main thread waits right before the camera reads the input (`input_soon` in gcm.cpp, called from the camera hooks in kbm.cpp) until that blank, less the time from the camera to the game's
+flip that 95% of the last 30 frames kept to, less a margin (0.4 to 3 ms, more when over 5% of frames come after their blank). The frame leaves at the same blank, with newer input. As NVIDIA's Reflex does.
+Mouse and controller alike; ORIGINAL, UNCAPPED and `KZ_JIT=0` do not wait; `KZ_JIT_LOG` logs each frame. Measured with `tools/bench/latency.py` and `latgaps.py` (camera to the queue showing that frame),
+1440p, Corinth Sands, flicks: 60 fps 13.7 -> 5.0 ms (input read 8.9 ms later), 120 fps 6.5 -> 4.7 ms (4.1 ms later). Frame rate unchanged (sands.py: 240 limit 215.8 -> 215.0 fps, noise; 120 limit 119.9 both);
+at 120 fps frames come a little less evenly (99% 8.8 -> 9.2 ms), all well inside one refresh. No frames shown late during the flicks. Tried before and taken back: handing the engine's blank on later
+(the flip moved, not the camera) and calling the flip handler later (the engine does not wait for it).
+Not done: frames are flipped about 2 ms after the blank and the blank follows the monitor's, so with V-sync the picture still waits for the next refresh. Moving the engine's blank to just before the
+monitor's could take up to most of a frame more; it needs measuring in a real window. `KZ_TIMELINE` shows "camera", "game flip", "lets a frame go" and "input wait".
+
 **Vehicles, REDUCED (16 December 2026).** Tanks, exoskeletons and mounted guns turn by the mouse through the same 81F10 hook, but their camera (also vtable F72DF0, `vehicle_view` in kbm.cpp) hangs
 on the vehicle, not on the soldier, so the soldier's late turn never reached it. Now, with REDUCED, the vehicle's view shows the engine's newest state instead of the blend of the last two, plus the
 mouse movement since that state, times how far the vehicle turned per degree asked (learnt per camera from its own ticks; the tank's turret: about 0.23). Several cameras of this kind are worked
@@ -81,6 +92,15 @@ Tested live: tap, tap, hold kept the player down, up, down.
 - A shot uses the aim of the moment the button went down; the rest of the movement counts for the next tick.
 - Movement and shots still happen on the 15 Hz ticks, as on the console.
 
+**WEAPON SWAY** (`weapon_sway_reduced` in controls.txt). REDUCED from the first start (21 December 2026): without that line, as in a controls.txt from 1.0.3, it is REDUCED; SET TO DEFAULT gives REDUCED too. The weapon in hand trails behind its owner's turning: 190CB0 (called by 1911B0 and its versions for the kinds of weapons, all through tables) pushes two springs of the weapon's
+model, sideways (+158) and up and down (+15C), with the turning speed times a factor of the weapon's AimLagSettings (its resource +120: +14 and +1C turning, +18 and +20 walking; docs/V129.md had the type, not the place). REDUCED sets all
+four factors to 0 for the weapon of the player's soldier for the length of that call, while keyboard and mouse are in use: the weapon keeps its place in the view, one to one with the mouse (at first, on 21 December 2026, a fifth of the turning was left;
+the player saw it linger). The walking animation, breathing and recoil stay. `KZ_SWAY`, `KZ_SWAY_WALK`: how much of each push is left, for tests. `tools/bench/sway.py` + `guntrack.py` follow the weapon on the screen.
+**Aiming, REDUCED** (`arms_placed` in kbm.cpp): what one sees is a model of its own: bones (skeleton at +160 of the soldier's rep, the weapon's from bone 64 on) x the matrix at +170 x the place in front of the eye (160450, a quarter of the size), drawn by 1606F8.
+Some weapons swing past their place when raised (part of the animation; the revolver 3.5 px of 720 for a quarter of a second), and walking swings the sights. While the sights are in use the weapon is held where it rests in the view, by adding what is missing to +170
+for that call. The place is learnt per weapon and sights when nothing moves, and kept in `userdata/aim_rests.txt`. Shots, reloading, blows and weapon changes let go of it (more than about 9 cm away, or the fire key). The world's copy of the weapon (18CD20, hand bone x soldier) is not
+what is drawn. `tools/bench/gunfilm.py` films any steps, `gunplot.py` draws the weapon's way over the screen. 22A588 does the same for the bodies one sees of others (their resource +2B0) and is left alone. `KZ_SWAY_LOG=1` logs the springs.
+
 ## Valves and charges
 The console player holds L1 and R1 and turns the controller. Here both mouse buttons are held (the engine's actions GrabLeftHand and GrabRightHand, so they follow the player's own keys for fire and aim) and the mouse goes round in circles of any size, or left (anticlockwise) and right (clockwise) in straight strokes, or A and D are held. One circle is a third of a turn of a valve, half a turn of a charge.
 - The wheel turns the way the mouse turns, clockwise or anticlockwise. In strokes the buttons have to be let go on the way back, as on the console.
@@ -97,8 +117,8 @@ The console player holds L1 and R1 and turns the controller. Here both mouse but
 
 ## Menus
 Keys work as the buttons the menus know: arrows or WASD, Enter or Space accept, Esc or Backspace back, Q and E for L1 and R1, X square, Z triangle, Tab select. What was down when a menu opened does nothing in it, and what is down when it closes does nothing in the game.
-The cursor: every list entry (0x46B1A0), slider (0x471E10) and the button legend (0x4933D8) reports its place while it is drawn; the function that gives the menu its buttons (0xAFC370) steps the selection to the entry under the cursor, one press per two frames. Left button accepts, works the arrows of value rows, drags sliders, and works on the legend; right button goes back; the wheel moves the selection. The pointer is a real Windows cursor, shown only while a menu is drawn.
-- Only the tip of the cursor counts, and only on what can be seen of an entry: the words (label +C8 width, +100 place, alignment in its text at +E8), boxes, pictures and sliders, collected while the entry is drawn (`seen_parts`). The empty rest of a row, the gap between two rows, and entries that were not drawn in this frame (+64) do not answer: the lists of pages one has left stay in memory and used to. `tools/bench/mb.py` draws these boxes over pictures of the menus.
+The cursor: every list entry (0x46B1A0), slider (0x471E10) and the button legend (0x4933D8) reports its place while it is drawn; the function that gives the menu its buttons (0xAFC370) chooses the entry under the cursor in the same frame with the engine's own function (`choose_entry`: a widget's +10 is the id of its tag, 484570 finds the tag, 490510 chooses by number and P(11F2520) asks for the click sound); a list to the side is entered with a press. Left button accepts, works the arrows of value rows, drags sliders, and works on the legend; right button goes back; the wheel moves the selection. The pointer is a real Windows cursor, shown only while a menu is drawn.
+- Only the tip of the cursor counts. A row answers as far as its bar would light up (since 21 December 2026; before, only its words did, and the strips between two rows were dead). In taller entries only what can be seen counts: the words (label +C8 width, +100 place, alignment in its text at +E8), boxes, pictures and sliders, collected while the entry is drawn (`seen_parts`). Entries that were not drawn in this frame (+64) do not answer: the lists of pages one has left stay in memory and used to. `tools/bench/mb.py` draws these boxes over pictures of the menus.
 - A tall entry in a list that does not listen is the description of a mission; it is no button.
 
 ## DualSense (PS5 controllers), 16 December 2026

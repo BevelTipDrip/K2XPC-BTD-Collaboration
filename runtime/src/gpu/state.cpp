@@ -1,6 +1,7 @@
 // The front end: RSX registers, draws, clears, reports and flips. Runs on the command-queue thread and never waits for the GPU except
 // where the engine asks for a result.
 #include "state.h"
+#include <set>
 #include <immintrin.h>
 #include "icons.h"
 #include "post.h"
@@ -363,13 +364,13 @@ static bool is_vignette() {
 }
 // ---- ASPECT RATIO: what is drawn flat onto the finished picture
 // With a picture that is not 16:9 everything the camera sees is drawn right (aspect.cpp), but the engine lays out the HUD, the menus and the films on a page of 1280x720, which would be
-// pulled wide with the picture. They all go through a matrix in c[0..3] that no camera of the world has. Such a draw is put on a 16:9 page in the middle of the picture, unless
+// pulled wide with the picture. They all go through a matrix in c[0..3] (the maps of a match: c[256..259]) that no camera of the world has. Such a draw is put on a 16:9 page in the middle of the picture, unless
 // it lies over the whole page and belongs to the picture itself: the post effects, a fade to black, the dark corners.
 struct Flat { bool flat = false; float x0 = 9, y0 = 9, x1 = -9, y1 = -9; }; // where its vertices are on the page, -1..1
 extern u64 stat_flips;
 static Flat flat_draw(const Targets& t, const VpInfo& vi, const IndexOut& ix, const u8* v0, u32 stride) { // v0: the positions, three or more floats, from vertex 0 on
-    Flat r; u32 have = 0; for (u16 c : vi.consts) if (c < 4) have |= 1u << c; if (have != 15 || t.w != 1280 || t.h != 720 || t.samples != 1) return r;
-    const auto& m = consts; auto near_to = [](float a, float b) { return std::fabs(a - b) < b * 2e-4f; }; auto len = [&](int k) { return std::sqrt(m[0][k] * m[0][k] + m[1][k] * m[1][k] + m[2][k] * m[2][k]); };
+    Flat r; u32 have = 0, high = 0; for (u16 c : vi.consts) if (c < 4) have |= 1u << c; else if (c >= 256 && c < 260) high |= 1u << (c - 256); const bool map = !have && high == 15; /* the round map of a match and the one on its spawn screen keep the matrix in c[256..259] (issue 39) */ if ((have != 15 && !map) || t.w != 1280 || t.h != 720 || t.samples != 1) return r;
+    const auto* m = consts + (map ? 256 : 0); auto near_to = [](float a, float b) { return std::fabs(a - b) < b * 2e-4f; }; auto len = [&](int k) { return std::sqrt(m[0][k] * m[0][k] + m[1][k] * m[1][k] + m[2][k] * m[2][k]); };
     if (!m[0][3] && !m[1][3] && !m[2][3] && m[3][3] == 1) { if (t.depth || len(0) > .5f) return r; } // pixels to the page: the HUD, films, whole layers
     else if (!near_to(len(0), 1.545457f) || !near_to(len(1), 2.747477f) || !near_to(len(3), 1)) return r; // the pages of the menus stand in space, 989 units in front of a camera with 40 degrees from top to bottom, so that they can sway
     r.flat = true; if (!v0) return r;
@@ -451,6 +452,7 @@ static void draw_now() {
     float page_x = 1, page_y = 1; static const bool flat_log = getenv("KZ_FLAT_LOG") != nullptr;
     if (const float shape = res_shape(); (shape != 1 || flat_log) && !t.own && t.w == 1280 && t.h == 720) {
         const u32 f0 = R(VTXFMT); const bool known = !imm && !use_inline && (f0 & 15) == VT_F && (f0 >> 4 & 15) >= 3; const Flat f = flat_draw(t, vi, ix, known ? guest(start[0]) : nullptr, f0 >> 8 & 255);
+        if (flat_log && !f.flat) for (u16 c : vi.consts) if (c < 508 && std::fabs(consts[c][0] - .0015625f) < 1e-6f && std::fabs(consts[c + 1][1] + .00277778f) < 1e-6f) { static std::set<u64> had; if (had.insert(vprog->hash ^ c).second) kz_log("flat: NOT MOVED though its matrix (c[%u]) is the page's: draw %llu, vp %016llX fp %016llX, depth %d", c, (unsigned long long)frame_stats.draws, vprog->hash, fprog->hash, t.depth != nullptr); }
         if (f.flat) {
             const bool wide = f.x0 <= -.93f && f.x1 >= .93f, high = f.y0 <= -.93f && f.y1 >= .93f, larger = f.x1 - f.x0 > 2.1f && f.y1 - f.y0 > 2.1f; /* the pages sway by a few hundredths */ bool drawn = false; for (u32 m = fi.tex_mask; m; m &= m - 1) drawn |= units[__builtin_ctz(m)].drawn;
             // What stays: whole layers, the post effects; fades and bars without a picture; what is larger than the page, the drifting backdrop of the menus and the grain over it. A picture as large as the page is a film: black beside it.
