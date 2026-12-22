@@ -1,0 +1,7 @@
+{
+  "userIgnoreFilters": ["docs/data/", "tools/", "templates/"],
+  "useMarkdownLinks": false,
+  "newLinkFormat": "shortest",
+  "alwaysUpdateLinks": true,
+  "showFrontmatter": false
+}

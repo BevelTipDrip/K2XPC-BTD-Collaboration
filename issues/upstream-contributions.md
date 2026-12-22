@@ -1,0 +1,46 @@
+---
+id: upstream-contributions
+kind: issue
+title: "How changes go to upstream K2XPC: licence, rules, form, whose words"
+state: open
+opened: 2026-12-22
+updated: 2026-12-22
+cards: []
+docs: []
+---
+## Now (2026-12-22)
+
+**Licence** (the user, 2026-12-22): "I imagine we just need to use the same license as upstream, when we get to the point
+of submitting PRs, we can figure that out." So our changes take upstream's licence; what that licence is waits for
+the first pull request (upstream has none yet).
+
+The fork's purpose is to contribute (its GitHub description, the user's words: "Planning to make contribution to the
+project."). Upstream has published nothing on how. Until these are answered, the skill `send-upstream` asks the user at
+each step.
+
+Questions for the user (they may have agreed some of this with the upstream author):
+1. **Licence.** Upstream has no licence file and GitHub shows none, so its code is all rights reserved by default.
+   Under which terms do our changes go in, and may code from elsewhere (MediEvil's port, other open projects) go in at
+   all?
+2. **Form.** Pull requests against `main`, patches, or something else? One change per pull request? With an entry in
+   upstream's `docs\STATUS.md` in its style?
+3. **Whose words.** May an agent draft pull request and issue texts, or are they the user's own? Is AI-assisted work
+   to be marked?
+4. **Our tools.** The fork's description promises "a set of tools that will aid further optimization": which of ours
+   (kb `tools/capture`, `tools/etw`, `tools/renderdoc`) are meant for upstream, and where would they live there
+   (`tools\bench`)?
+
+## Ruled out
+
+None yet.
+
+## Evidence
+
+- `gh api repos/dodoflump/K2XPC`: `license: null`, created 2026-12-19, 4 forks; `.github` holds only `FUNDING.yml`
+  (2026-12-22).
+- Upstream's commits are whole releases, `v1.0` to `v1.0.6` from 2026-12-20 to 12-22, by one author.
+
+## Timeline
+
+- 2026-12-22: opened while setting up the knowledge base.
+- 2026-12-22: the user: our changes take upstream's licence; settled when the first pull request is near.

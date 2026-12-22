@@ -1,0 +1,10 @@
+{
+  "types": {
+    "id": "text", "title": "text", "digest": "text", "area": "text", "status": "text", "default": "text",
+    "origin": "text", "upstream": "text", "superseded_by": "text", "checked": "text", "kind": "text",
+    "state": "text", "priority": "text", "files": "multitext", "symbols": "multitext", "settings": "multitext",
+    "tests": "multitext", "docs": "multitext", "depends_on": "multitext", "conflicts_with": "multitext",
+    "supersedes": "multitext", "related": "multitext", "cards": "multitext", "issues": "multitext",
+    "aliases": "aliases", "opened": "date", "updated": "date", "order": "number"
+  }
+}

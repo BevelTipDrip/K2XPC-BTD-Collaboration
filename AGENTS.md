@@ -1,0 +1,32 @@
+# K2XPC fork: instructions for every agent session
+
+- **First read `kb/docs/HOW-DOCS-WORK.md`, then `kb/docs/START-HERE.md`**: where each kind of knowledge lives, the
+  current state, where the code is, the work queue.
+- **`<workspace>`** is the folder that holds this kb, the code checkout and `Game Files` (`%USERPROFILE%\Killzone II PC`
+  on this PC). Run `kb/tools/*.py` from there.
+- **Code:** `<workspace>\K2XPC-BTD-Collaboration` (the user's fork of dodoflump's K2XPC; branch `main`).
+  **Docs:** this folder, `kb\` (branch `kb` of the same repo). Code is committed on code branches, docs only here:
+  [commits-and-branches](docs/commits-and-branches.md). Upstream's own docs (`docs\*.md` in the code) describe
+  upstream's code; read them, and leave them to upstream unless a change meant for upstream needs them.
+- **Ask the user for an explicit go before:** any push, tag, release or publication; a pull request, issue or comment on
+  GitHub, upstream's or the fork's; creating a repo or changing who can see one; deleting or overwriting work. A go
+  covers that one action, not the next.
+- **The fork is public** (github.com/BevelTipDrip/K2XPC-BTD-Collaboration), and branch `kb` goes there too (the user,
+  2026-12-22: "as long as there's no private information"). Nothing private in git or these docs: no names, e-mail
+  addresses or user paths (write `<workspace>`, `%USERPROFILE%`); commits use GitHub's no-reply address (this repo's
+  `user.email`). Check what goes up before each push: [fork-hosting](issues/fork-hosting.md).
+- **Nothing of the game goes into git, these docs or an upload** (upstream's rule, `docs\ARCHITECTURE.md`): no code,
+  data, shaders, pictures, sound or decrypted files of the game, nothing from `generated\`, `gamedata\`, `reference\`
+  or `<workspace>\Game Files`. Measurements and our own logs are fine.
+- **Every game launch needs the user's explicit go**, asked for that launch, windowless ones too (`tools\bench\*.py`
+  start the game) [carried over from MediEvil; open: [build-setup](issues/build-setup.md)]. One change per launch;
+  no builds or other heavy work while the user plays or measures.
+- Two plausible readings of a request: ask, naming them. Propose a change before coding it.
+- Report what was measured and what is inferred separately. Status words: found / confirmed / built / run /
+  **verified** (the user confirmed it, quoted). Never "fixed" alone.
+- After a context compaction: a short status and what is missing, before searching to rebuild it.
+- Never state this project's history from memory: look it up (`kb.py show <id>`, `find <text>`, `why <file>:<line>`).
+- **Read only** (the user, 2026-12-22: "Don't modify those projects, they should be treated as read only."):
+  `%USERPROFILE%\MediEvil`, and the private project the workspace's `CLAUDE.md` names (that file stays on this PC;
+  never name or describe that project here or in anything pushed). Do not run their scripts in place (Python leaves
+  `__pycache__` there): copy what is needed into this kb ([study-medievil-tools](docs/study-medievil-tools.md)).

@@ -1,0 +1,39 @@
+{
+  "_help": "Settings for the knowledge-base tools (tools/*.py). Keys starting with _ are notes.",
+
+  "project": "K2XPC fork",
+
+  "_code_root": "The main checkout of the fork, relative to this folder (or absolute; ~ and %VARS% expand). KB_CODE_ROOT overrides it.",
+  "code_root": "../K2XPC-BTD-Collaboration",
+
+  "_root_marker": "A file that marks the top of a checkout, so extra worktrees are recognised too.",
+  "root_marker": "tools/ppurecomp/hooks.txt",
+
+  "_upstream_remote": "Commits reachable from this remote's branches are upstream's (dodoflump/K2XPC), not ours, and need no card.",
+  "upstream_remote": "upstream",
+
+  "kb_branch": "kb",
+
+  "_state_dir": "Folder under %LOCALAPPDATA% for the hook's session state, caches and log; also names our git hooks.",
+  "state_dir": "k2xpc-kb",
+
+  "_code_ext": "File types the Claude hook watches.",
+  "code_ext": [".cpp", ".cc", ".c", ".h", ".hpp", ".inc", ".py", ".cmake", ".txt", ".json", ".sh", ".cmd", ".ps1",
+               ".glsl", ".vert", ".frag", ".comp", ".def", ".rc", ".patch"],
+
+  "_areas": "The card folders under changes/, one line each: what belongs there.",
+  "areas": {
+    "recompiler": "the PPU and SPU recompilers (tools/ppurecomp, tools/spurecomp), their hooks lists and the code they generate",
+    "runtime": "memory, guest threads, lv2 and the cell* libraries, file system, audio, saves, trophies",
+    "spurs": "SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads",
+    "renderer": "the RSX command stream to Vulkan: shaders, surfaces, textures, pipelines, MSAA, vendor workarounds",
+    "post": "post-processing on the GPU: motion blur, depth of field, bloom, flares, vignette, grain",
+    "present": "presenting a frame: frame pacing, display sync, frame limit, V-sync, input-to-picture latency",
+    "upscaling": "DLSS, FSR and other upscalers, frame generation",
+    "mods": "hooks for graphics mods and other ways to change what the game draws",
+    "input": "mouse, keyboard, controllers, prompts",
+    "launcher": "the launcher, PC settings and their menus, the package, updates",
+    "build": "build system, toolchain, packaging, profile-guided builds, versions",
+    "tooling": "diagnostics, test and capture tools and scripts that do not change the product"
+  }
+}

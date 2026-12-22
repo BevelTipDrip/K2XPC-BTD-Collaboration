@@ -1,0 +1,14 @@
+$$ WinDbg setup for K2XPC (windbg.ps1 runs it: $$>a< this file <module>, the module being K2XPC or kz2).
+$$ From MediEvil's windbg-medievil.txt (copied and adapted 2026-12-22); not run on K2XPC yet.
+$$ Symbols: Microsoft's server and the exe's folder (windbg.ps1's -y), and the PDB path the exe records.
+.reload
+$$ First-chance access violations are normal: the renderer write-protects guest pages it watches and resolves the
+$$ faults in its vectored handler (runtime/src/gpu/watch.cpp), often many per second.
+sxd av
+$$ C++ exceptions thrown and caught inside drivers or libraries.
+sxi eh
+$$ A real failure goes through kz_fatal (runtime/src/runtime.cpp: an unmapped guest address, a host access
+$$ violation, an unimplemented import or instruction, ...): it prints "FATAL on thread ..." and the guest registers to
+$$ last_run.log, then ends the process. Stop at its entry: rcx = the PPU context (may be 0), rdx = the message's format.
+bp ${$arg1}!kz_fatal ".echo ==== K2XPC kz_fatal ====; .printf \"%ma\\n\", @rdx; r; kv 40"
+.echo K2XPC WinDbg setup loaded: first-chance av ignored, break on kz_fatal.
