@@ -142,7 +142,7 @@ Picked pick(const std::vector<fs::path>& folders, const std::string& disc_id) {
 const char* const kDataFolderNote =
     "Put your own copy of Killzone 2 in this folder, in folders of any name:\r\n"
     "\r\n"
-    "  1. The game: the disc copied to your PC, the folder that holds PS3_GAME (BCES00081 from Europe, or BCUS98116 from the USA).\r\n"
+    "  1. The game: the disc copied to your PC, the folder that holds PS3_GAME (BCES00081 from Europe, BCUS98116 from the USA or BCAS20066 from Asia).\r\n"
     "  2. Update 1.29, extracted (a folder with PARAM.SFO and USRDIR), with its EBOOT decrypted and saved as USRDIR\\EBOOT.elf.\r\n"
     "     K2XPC does not decrypt anything.\r\n"
     "  3. Update 1.28's data, extracted (a folder with PARAM.SFO and USRDIR holding added_data_ps3.psarc and patch_data_ps3).\r\n"
@@ -188,12 +188,14 @@ void check() {
         Info r; ensure_data_folder(); const Found f = find_in(data_folder); std::vector<fs::path> folders;
         if (!f.disc.empty()) { r.folder = f.disc; r.ps3_game = f.disc / "PS3_GAME"; r.sfo = f.sfo; folders = f.updates; r.from_data_folder = true; }
         else if (!chosen_game.empty() && !find_ps3_game(chosen_game).empty()) { r.ps3_game = find_ps3_game(chosen_game); r.folder = r.ps3_game.parent_path(); read_sfo(r.ps3_game / "PARAM.SFO", r.sfo); folders = updates_near(r.folder); }
-        const bool known = game_version(r.sfo.title_id) != nullptr; Picked p; if (known) p = pick(folders, r.sfo.title_id); const Update& u = p.update;
+        const GameVersion* gv = game_version(r.sfo.title_id); std::vector<fs::path> fit = folders; // a disc whose data was not compared with the European one's: only updates of its own, or without papers
+        if (!gv || !gv->alike) std::erase_if(fit, [&](const fs::path& x) { Sfo s; read_sfo(x / "PARAM.SFO", s); return !s.title_id.empty() && s.title_id != r.sfo.title_id; });
+        const Picked p = pick(fit, r.sfo.title_id); const Update& u = p.update;
         r.update = u.folder; r.update_sfo = u.sfo; r.have_update = p.found && (u.eboot == EbootState::ok || u.sfo.app_ver == kGameRequired.app_ver); if (p.found && p.data.folder != u.folder) r.data = p.data.folder;
         for (const fs::path& x : folders) { Sfo s; read_sfo(x / "PARAM.SFO", s); kz_log("launcher: update folder %s: %s %s%s", utf8(x).c_str(), s.title_id.empty() ? "no PARAM.SFO" : s.title_id.c_str(), s.app_ver.c_str(), x == u.folder ? u.eboot == EbootState::ok ? ", its EBOOT is 1.29's" : u.eboot == EbootState::encrypted ? ", its EBOOT is encrypted" : u.eboot == EbootState::missing ? ", no EBOOT" : ", its EBOOT is another one" : ""); }
         const bool papers = u.sfo.title_id == r.sfo.title_id && u.sfo.app_ver == kGameRequired.app_ver; const std::string called = u.sfo.title_id.empty() ? "has no PARAM.SFO" : "says it is version " + (u.sfo.app_ver.empty() ? std::string("?") : u.sfo.app_ver) + (u.sfo.title_id != r.sfo.title_id ? " of " + u.sfo.title_id : ""), name = "\"" + utf8(u.folder.filename()) + "\"";
         if (r.ps3_game.empty() || r.sfo.title_id.empty()) r.status = Status::no_game;
-        else if (!known) r.status = Status::other_disc;
+        else if (!gv && u.eboot != EbootState::ok) { r.status = Status::other_disc; r.detail = u.eboot == EbootState::other_copy ? "other" : ""; } // a disc K2XPC does not know: its update's EBOOT tells whether it is the same game
         else if (!p.found) r.status = Status::no_update;
         else if (u.eboot != EbootState::ok && !r.have_update) { r.status = Status::no_update; r.detail = name + " " + called + ", and " + (u.eboot == EbootState::missing ? "it has no EBOOT" : u.eboot == EbootState::encrypted ? "its EBOOT is still encrypted" : "its EBOOT is not update 1.29's"); }
         else if (u.eboot == EbootState::missing) r.status = Status::no_eboot;
@@ -238,7 +240,13 @@ struct Ui {
     Com<IDWriteTextFormat> f_brand, f_sub, f_title, f_label, f_value, f_button, f_small, f_clock;
     Com<ID2D1Bitmap> icon, pic; fs::path art_from;
     std::vector<Button> buttons; int focus = 0; float scale = 1, ox = 0, oy = 0; double t0 = 0; bool quit = false, updated = false, asked = false; LaunchChoice choice;
-    WORD pad_last = 0; float stick_last = 0; std::wstring own_version = wide(updater_own_version());
+    // What costs is drawn once and kept: the field, and the page with its texts, on layers of the window's size. A frame is then the field, the ribbons (one small picture), the chosen button's light and
+    // the page. The page is drawn again when what it says changes (page_key), and once a second. Before (1.0.4) everything was drawn at every refresh of the monitor: 24 shapes and each text four times (GitHub issues 51 and 53).
+    Com<ID2D1BitmapRenderTarget> field, page_layer; Com<ID2D1Bitmap> ribbon_picture; std::wstring drawn_key; double drawn_at = -9, painted = -9; bool active = true, shown = true;
+    float ends = 536; double cost = 0, cost_ribbons = 0, cost_wait = 0; int cost_n = 0, page_n = 0; // KZ_LAUNCHER_COST
+    static double now() { static const double f = [] { LARGE_INTEGER q; QueryPerformanceFrequency(&q); return (double)q.QuadPart; }(); LARGE_INTEGER c; QueryPerformanceCounter(&c); return c.QuadPart / f; }
+    void drop_layers() { field = {}; page_layer = {}; ribbon_picture = {}; drawn_key.clear(); }
+    WORD pad_last = 0; float stick_last = 0; double pad_look[4]{}; std::wstring own_version = wide(updater_own_version());
 
     void font(Com<IDWriteTextFormat>& f, const wchar_t* family, float size, DWRITE_FONT_WEIGHT w, DWRITE_TEXT_ALIGNMENT a = DWRITE_TEXT_ALIGNMENT_LEADING) {
         dw->CreateTextFormat(family, nullptr, w, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"en-us", f.put()); f->SetTextAlignment(a); f->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
@@ -271,24 +279,24 @@ struct Ui {
     void fill(D2D1_RECT_F r, uint32_t c, float a, float radius = 0) { Com<ID2D1SolidColorBrush> b; rt->CreateSolidColorBrush(rgb(c, a), b.put()); if (radius > 0) rt->FillRoundedRectangle(D2D1::RoundedRect(r, radius, radius), b); else rt->FillRectangle(r, b); }
     void line(D2D1_POINT_2F a, D2D1_POINT_2F b, uint32_t c, float al, float w = 1) { Com<ID2D1SolidColorBrush> br; rt->CreateSolidColorBrush(rgb(c, al), br.put()); rt->DrawLine(a, b, br, w); }
 
-    // Ribbons of light: bands between two moving curves, filled with a warm gradient that fades at both ends. Each is drawn as a few layers from the outside in, which blurs its edges. The colours are mixed
-    // with the dark field beforehand: on a player's PC (issue 25) the transparency of gradients does nothing, and the ribbons were solid orange over the texts. So they look the same there, but for the fading at the ends.
+    // Ribbons of light: bands between two moving curves with soft edges, in a warm colour that fades at both ends. They are worked out here, column by column, into a picture of a quarter of the page's
+    // resolution, which the graphics card stretches (that softens them further): a fraction of a millisecond, whatever the graphics card or its driver. The transparency is in the picture, not in a gradient brush:
+    // on a player's PC (issue 25) that of gradients did nothing, and the ribbons were solid orange over the texts.
     void ribbons(double t) {
         struct R { float y, amp, k, speed, phase, thick; uint32_t c; float a; };
         static const R rs[] = { { 462, 58, 0.0035f, 0.06f, 3.1f, 64, 0xC2361E, 0.20f }, { 488, 46, 0.0046f, 0.11f, 0.0f, 38, 0xFF6A2B, 0.26f }, { 520, 34, 0.0061f, -0.08f, 1.7f, 22, 0xFF9A4A, 0.24f }, { 545, 22, 0.0080f, 0.14f, 4.4f, 10, 0xFFD2A0, 0.24f } };
-        static const bool solid = getenv("KZ_LAUNCHER_SOLID") != nullptr; /* tests: as on a PC without transparent gradients */ static constexpr int LAYERS = 6; auto mixed = [&](uint32_t c, float a) { const D2D1_COLOR_F f = rgb(0x120D10), q = rgb(c); return D2D1::ColorF(f.r + (q.r - f.r) * a, f.g + (q.g - f.g) * a, f.b + (q.b - f.b) * a); };
-        for (const R& r : rs) for (int layer = 0; layer < LAYERS; layer++) { const float wide_by = (LAYERS - 1 - layer) * 4.f; const D2D1_COLOR_F c = mixed(r.c, r.a * (layer + 1) / LAYERS);
-            Com<ID2D1PathGeometry> g; d2d->CreatePathGeometry(g.put()); Com<ID2D1GeometrySink> s; g->Open(s.put());
-            auto top = [&](float x) { return r.y + r.amp * sinf(r.k * x + (float)(t * r.speed * 6.283) + r.phase) + 10 * sinf(0.013f * x - (float)t * 0.3f + r.phase) - wide_by; };
-            auto bot = [&](float x) { return top(x) + 2 * wide_by + r.thick * (0.55f + 0.45f * sinf(0.004f * x + (float)t * 0.21f + r.phase * 2)); };
-            s->BeginFigure({ -20, top(-20) }, D2D1_FIGURE_BEGIN_FILLED);
-            for (float x = 0; x <= W + 20; x += 20) s->AddLine({ x, top(x) });
-            for (float x = W + 20; x >= -20; x -= 20) s->AddLine({ x, bot(x) });
-            s->EndFigure(D2D1_FIGURE_END_CLOSED); s->Close();
-            D2D1_GRADIENT_STOP st[3] = { { 0, D2D1::ColorF(c.r, c.g, c.b, solid ? 1.f : 0) }, { 0.5f, D2D1::ColorF(c.r, c.g, c.b, solid ? 1.f : 0.8f) }, { 1, D2D1::ColorF(c.r, c.g, c.b, solid ? 1.f : 0) } };
-            Com<ID2D1GradientStopCollection> sc; rt->CreateGradientStopCollection(st, 3, sc.put()); Com<ID2D1LinearGradientBrush> b;
-            rt->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({ 0, 0 }, { W, 0 }), sc, b.put()); rt->FillGeometry(g, b);
-        }
+        constexpr int PW = 320, PH = 88; constexpr float TOP = 352, STEP = 4, SOFT = 24; static float px[PH][PW][4]; static uint32_t out[PH][PW]; memset(px, 0, sizeof px); // rows 352 to 704 of the page, premultiplied
+        const D2D1_COLOR_F f = rgb(0x120D10); constexpr int FINE = 64; static float cover[PW][FINE + 1]; // how much a ribbon covers, by the column and by how far inside its edge: the same in every frame
+        static const bool ready = [] { for (int x = 0; x < PW; x++) for (int k = 0; k <= FINE; k++) cover[x][k] = 1 - powf(1 - 0.8f * (1 - std::abs((x + .5f) * STEP / W * 2 - 1)), 6.f * k / FINE); return true; }(); (void)ready;
+        for (const R& r : rs) { const D2D1_COLOR_F q = rgb(r.c); for (int x = 0; x < PW; x++) {
+            const float X = (x + .5f) * STEP, top = r.y + r.amp * sinf(r.k * X + (float)(t * r.speed * 6.283) + r.phase) + 10 * sinf(0.013f * X - (float)t * 0.3f + r.phase), bot = top + r.thick * (0.55f + 0.45f * sinf(0.004f * X + (float)t * 0.21f + r.phase * 2));
+            const int y0 = std::max(0, (int)((top - SOFT - TOP) / STEP)), y1 = std::min(PH - 1, (int)((bot + SOFT - TOP) / STEP) + 1);
+            for (int y = y0; y <= y1; y++) { const float Y = TOP + (y + .5f) * STEP, in = std::min(Y - top, bot - Y), e = std::clamp(1 + in / SOFT, 0.f, 1.f); if (e <= 0) continue; // 1 inside the band, down to 0 at 24 lines outside it
+                const float m = r.a * e, a = cover[x][(int)(e * FINE + .5f)], b = 1 - a; float* d = px[y][x];
+                d[0] = (f.b + (q.b - f.b) * m) * a + d[0] * b; d[1] = (f.g + (q.g - f.g) * m) * a + d[1] * b; d[2] = (f.r + (q.r - f.r) * m) * a + d[2] * b; d[3] = a + d[3] * b; } } }
+        for (int y = 0; y < PH; y++) for (int x = 0; x < PW; x++) { const float* d = px[y][x]; out[y][x] = (uint32_t)(int)(d[0] * 255 + .5f) | (uint32_t)(int)(d[1] * 255 + .5f) << 8 | (uint32_t)(int)(d[2] * 255 + .5f) << 16 | (uint32_t)(int)(d[3] * 255 + .5f) << 24; }
+        if (!ribbon_picture || FAILED(ribbon_picture->CopyFromMemory(nullptr, out, PW * 4))) { ribbon_picture = {}; rt->CreateBitmap(D2D1::SizeU(PW, PH), out, PW * 4, D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)), ribbon_picture.put()); }
+        if (ribbon_picture) rt->DrawBitmap(ribbon_picture, { 0, TOP, W, TOP + PH * STEP }, 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
     }
 
     std::wstring status_line(const Info& i, uint32_t& color) {
@@ -297,13 +305,14 @@ struct Ui {
         case Status::checking: return L"Checking\x2026";
         case Status::combining: return L"Putting update 1.29 and 1.28's data together\x2026";
         case Status::no_folder: case Status::no_game: return L"Put the game, update 1.29 (with its decrypted EBOOT.elf) and update 1.28's data in the DATA FOLDER above, then SCAN AGAIN.";
-        case Status::other_disc: color = 0xFF9484; return L"This disc is " + wide(i.sfo.title_id) + L", a version K2XPC does not support. It needs the European disc (BCES00081) or the USA disc (BCUS98116); updates for this disc do not help.";
+        case Status::other_disc: color = 0xFF9484; return L"This disc is " + wide(i.sfo.title_id) + (i.detail == "other" ? L", and its update holds other game code than K2XPC is made for. Use the European (BCES00081), USA (BCUS98116) or Asian disc (BCAS20066)."
+            : L", which K2XPC does not know. It works if the disc's own update 1.29 is the same game code: put that update with its decrypted EBOOT.elf, and update 1.28's data, in the DATA FOLDER, then SCAN AGAIN.");
         case Status::no_update: return !i.detail.empty() ? L"The game is there, but not update 1.29: " + wide(i.detail) + L". Extract update 1.29 again into an empty folder of its own, with its decrypted EBOOT.elf in USRDIR, then SCAN AGAIN." : L"The game is there. Update 1.29 is missing: put it (a folder with USRDIR and its decrypted EBOOT.elf) in the DATA FOLDER, then SCAN AGAIN.";
         case Status::no_eboot: return L"Update 1.29 is there, but its USRDIR\\EBOOT.elf is missing: decrypt its EBOOT.BIN with your own tools and save it as USRDIR\\EBOOT.elf.";
-        case Status::no_update_data: color = 0xFF9484; return !i.detail.empty() ? L"Putting 1.29 and 1.28 together failed: " + wide(i.detail) : L"The game and update 1.29 are there. Update 1.28's data is missing: put the extracted 1.28 update in the DATA FOLDER, then SCAN AGAIN.";
+        case Status::no_update_data: color = 0xFF9484; return !i.detail.empty() ? L"Putting 1.29 and 1.28 together failed: " + wide(i.detail) : L"The game and update 1.29 are there. Update 1.28's data is missing: put the extracted 1.28 update" + ([&] { const GameVersion* v = game_version(i.sfo.title_id); return v && v->alike; }() ? L"" : L" of " + wide(i.sfo.title_id)) + L" in the DATA FOLDER, then SCAN AGAIN.";
         case Status::encrypted: color = 0xFF9484; return L"The update's EBOOT is still encrypted. Decrypt it with your own tools and save it as USRDIR\\EBOOT.elf.";
         case Status::not_elf: color = 0xFF9484; return L"EBOOT.elf is not a PS3 executable.";
-        case Status::other_copy: color = 0xFF9484; return L"This EBOOT is not the one K2XPC is made for: it needs the decrypted EBOOT of update 1.29 (Europe or USA).";
+        case Status::other_copy: color = 0xFF9484; return L"This EBOOT is not the one K2XPC is made for: it needs the decrypted EBOOT of update 1.29 (Europe, USA or Asia).";
         case Status::needs_build: return L"Decrypted and matching \x2713   The game code is built from it on this PC, once.";
         case Status::building: return L"Decrypted and matching \x2713";
         case Status::build_failed: color = 0xFF9484; return L"Decrypted and matching \x2713   Building the game code failed.";
@@ -345,20 +354,43 @@ struct Ui {
             if (ok) info.status = Status::ready; else { info.status = b->stage == BuildStage::cancelled ? (b->shaders_only ? Status::needs_shaders : Status::needs_build) : Status::build_failed; info.detail = b->stage == BuildStage::cancelled ? "" : b->message(); }
         });
     }
-    void draw() {
-        const double t = GetTickCount64() / 1000.0 - t0; Info i; Status bs; { std::lock_guard g(info_lock); i = info; } bs = i.status;
+    // Every tick, drawn or not (the window may be minimised): new states and their buttons, and the end of an update
+    void follow() {
+        Status bs; { std::lock_guard g(info_lock); bs = info.status; }
         static Status last = (Status)-1; static UpdateState ulast = UpdateState::idle; const UpdateState us = updater.state; if (bs != last || us != ulast) { const int at = focus; const bool same = bs == last && !updater.busy() && ulast < UpdateState::downloading; rebuild_buttons(bs); if (same && at < (int)buttons.size()) focus = at; last = bs; ulast = us; }
         if (us == UpdateState::done) { updated = true; quit = true; }
-        if (i.ps3_game != art_from) { art_from = i.ps3_game; icon = {}; pic = {}; if (!i.ps3_game.empty()) { icon = image(i.ps3_game / "ICON0.PNG"); pic = image(i.ps3_game / "PIC1.PNG"); } }
+    }
+    // Everything the page shows that can change: another key, another page
+    std::wstring page_key() {
+        std::wstring k; auto add = [&](auto v) { k += std::to_wstring((long long)v); k += L' '; }; RECT cr; GetClientRect(hwnd, &cr); SYSTEMTIME st; GetLocalTime(&st);
+        add(cr.right); add(cr.bottom); add(st.wMinute); add(focus); add((int)updater.state.load()); add(asked); if (updater.busy()) add((uint64_t)updater.got / 500000); if (build) { add((int)build->stage.load()); add(build->done.load()); add(build->total.load()); }
+        for (auto& b : buttons) k += b.label + L'|'; std::lock_guard g(info_lock); add((int)info.status); if (info.status == Status::building) add((GetTickCount64() - build_started) / 1000); k += info.folder.wstring() + L'|' + info.update.wstring() + L'|' + info.data.wstring() + L'|' + data_folder.wstring() + L'|' + wide(info.detail) + wide(info.note); return k;
+    }
+    bool changed() { return page_key() != drawn_key; }
+    Com<ID2D1BitmapRenderTarget> layer() { Com<ID2D1BitmapRenderTarget> l; rt->CreateCompatibleRenderTarget(l.put()); if (l) l->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE); return l; }
+    // Draws with everything this struct has into a layer instead of the window
+    template <class F> void into(Com<ID2D1BitmapRenderTarget>& l, F&& f) { Com<ID2D1RenderTarget> window = std::move(rt); rt = {}; l->QueryInterface(rt.put()); rt->BeginDraw(); rt->SetTransform(D2D1::Matrix3x2F::Identity()); f(); rt->SetTransform(D2D1::Matrix3x2F::Identity()); rt->EndDraw(); rt = std::move(window); }
+    void stamp(Com<ID2D1BitmapRenderTarget>& l) { Com<ID2D1Bitmap> b; l->GetBitmap(b.put()); if (!b) return; const D2D1_SIZE_F z = b->GetSize(); rt->DrawBitmap(b, { 0, 0, z.width, z.height }, 1, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR); }
+    void draw() {
+        const double from = now(), t = GetTickCount64() / 1000.0 - t0; Info i; { std::lock_guard g(info_lock); i = info; }
+        if (i.ps3_game != art_from) { drop_layers(); art_from = i.ps3_game; icon = {}; pic = {}; if (!i.ps3_game.empty()) { icon = image(i.ps3_game / "ICON0.PNG"); pic = image(i.ps3_game / "PIC1.PNG"); } }
         RECT cr; GetClientRect(hwnd, &cr); const D2D1_SIZE_F sz = rt->GetSize(); scale = std::min(sz.width / W, sz.height / H); ox = (sz.width - W * scale) / 2; oy = (sz.height - H * scale) / 2;
-        rt->BeginDraw(); rt->SetTransform(D2D1::Matrix3x2F::Identity()); rt->Clear(rgb(0x07080B));
-        rt->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale) * D2D1::Matrix3x2F::Translation(ox, oy));
-        { // the field: the player's background art, very dim, over a dark gradient
-            D2D1_GRADIENT_STOP st[2] = { { 0, rgb(0x0A0C11) }, { 1, rgb(0x1A0E0F) } }; Com<ID2D1GradientStopCollection> sc; rt->CreateGradientStopCollection(st, 2, sc.put()); Com<ID2D1LinearGradientBrush> b;
+        const D2D1_MATRIX_3X2_F at = D2D1::Matrix3x2F::Scale(scale, scale) * D2D1::Matrix3x2F::Translation(ox, oy);
+        if (!field) { field = layer(); if (field) into(field, [&] { // the player's background art, very dim, over a dark gradient
+            rt->Clear(rgb(0x07080B)); rt->SetTransform(at); D2D1_GRADIENT_STOP st[2] = { { 0, rgb(0x0A0C11) }, { 1, rgb(0x1A0E0F) } }; Com<ID2D1GradientStopCollection> sc; rt->CreateGradientStopCollection(st, 2, sc.put()); Com<ID2D1LinearGradientBrush> b;
             rt->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({ 0, 0 }, { 0, H }), sc, b.put()); rt->FillRectangle({ 0, 0, W, H }, b);
-            if (pic) rt->DrawBitmap(pic, { 0, 0, W, H }, 0.12f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
-            ribbons(t);
-        }
+            if (pic) rt->DrawBitmap(pic, { 0, 0, W, H }, 0.12f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR); }); }
+        if (std::wstring key = page_key(); key != drawn_key || !page_layer || now() - drawn_at > 1) { if (!page_layer) page_layer = layer(); for (int again = 0; page_layer && again < 2; again++) { const float before = ends; into(page_layer, [&] { rt->Clear(D2D1::ColorF(0, 0.f)); rt->SetTransform(at); page_texts(i); }); if (ends == before) break; } drawn_key = std::move(key); drawn_at = now(); page_n++; }
+        rt->BeginDraw(); rt->SetTransform(D2D1::Matrix3x2F::Identity()); rt->Clear(rgb(0x07080B)); if (field) stamp(field);
+        rt->SetTransform(at); { const double r = now(); ribbons(t); cost_ribbons += now() - r; }
+        if (focus >= 0 && focus < (int)buttons.size()) { const D2D1_RECT_F& r = buttons[focus].r; fill(r, 0x12151C, 0.94f, 7); fill(r, 0xFF6A2B, 0.42f + 0.10f * (0.5f + 0.5f * sinf((float)t * 3.2f)), 7); } // the chosen button's light moves; its frame and label are on the page
+        rt->SetTransform(D2D1::Matrix3x2F::Identity()); if (page_layer) stamp(page_layer);
+        const double e = now(); const HRESULT ended = rt->EndDraw(); cost_wait += now() - e;
+        if (ended == D2DERR_RECREATE_TARGET) { drop_layers(); icon = {}; pic = {}; art_from.clear(); if (!make_target()) quit = true; }
+        painted = now(); cost += painted - from; cost_n++;
+    }
+    void page_texts(const Info& i) {
+        const UpdateState us = updater.state;
         // the brand and the clock
         text(L"K2XPC", f_brand, { 64, 28, 400, 76 }, 0xFFFFFF); text(L"RUNS YOUR OWN COPY ON THIS PC", f_sub, { 66, 76, 600, 98 }, 0xD9D0C7);
         if (!own_version.empty()) { uint32_t vc = 0xD9D0C7; std::wstring v = L"version " + own_version; if (us == UpdateState::newest) { v += L"  \x2713 up to date"; vc = 0x8FE6A4; } else if (us == UpdateState::unknown && asked) { v += L"  \x00B7  GitHub could not be reached"; vc = 0xFFD56A; } text(v, f_sub, { 186, 45, 640, 68 }, vc); }
@@ -371,7 +403,7 @@ struct Ui {
         const std::wstring title = i.sfo.title.empty() ? L"No game found" : wide(i.sfo.title); text(title, f_title, { art.left + 20, 392, art.right - 10, 440 }, 0xFFFFFF);
         if (!i.sfo.title_id.empty()) text(wide(i.sfo.title_id) + L"   \x00B7   version " + wide(i.have_update ? std::string(kGameRequired.app_ver) : !i.update_sfo.app_ver.empty() ? i.update_sfo.app_ver : i.sfo.app_ver.empty() ? i.sfo.version : i.sfo.app_ver), f_sub, { art.left + 21, 442, art.right - 10, 466 }, 0xE3DAD1);
         // what was found and what is still required, on a panel of its own
-        static float ends = 536; const D2D1_RECT_F box{ 520, 133, W - 64, 536 }; panel({ box.left, box.top, box.right, std::min(ends, box.bottom) }); // as high as its texts need (found while drawing the frame before)
+        const D2D1_RECT_F box{ 520, 133, W - 64, 536 }; panel({ box.left, box.top, box.right, std::min(ends, box.bottom) }); // as high as its texts need (found by drawing them: when it was another height, draw() has the page drawn once more)
         float y = box.top + 18; const float lx = box.left + 24, vx = lx + 134, rx = box.right - 22;
         auto row = [&](const wchar_t* label, const std::wstring& v, uint32_t c = 0xF4F0EB, bool one_line = false) { const std::wstring t = one_line ? fit(v, f_value, rx - vx) : v; const float h = std::max(measure(t, f_value, rx - vx).height, 22.f); text(label, f_label, { lx, y + 3, vx - 8, y + 24 }, 0xFFB98A); text(t, f_value, { vx, y, rx, y + h + 2 }, c); y += h + 11; };
         auto where = [&](const fs::path& p) { if (p.empty()) return std::wstring(L"\x2717  not found"); const fs::path r = p.lexically_relative(data_folder); fs::path s = !r.empty() && *r.begin() != L".." ? r : p; if (s == L".") return std::wstring(L"\x2713  right in the DATA FOLDER"); return L"\x2713  " + s.make_preferred().wstring(); };
@@ -379,8 +411,9 @@ struct Ui {
         row(L"DATA FOLDER", fs::path(data_folder).make_preferred().wstring() + (chosen_scan.empty() ? L"" : L"   (chosen)"), WHITE, true);
         const GameVersion* gv = game_version(i.sfo.title_id);
         if (i.status != Status::checking) { row(L"GAME", where(i.ps3_game.empty() ? fs::path() : i.folder), i.ps3_game.empty() ? WARN : WHITE, true); if (i.status != Status::other_disc) { row(L"UPDATE 1.29", where(have_update ? i.update : fs::path()), have_update ? WHITE : WARN, true); row(L"1.28 DATA", have_data ? where(!i.data.empty() ? i.data : i.update) : where({}), have_data ? WHITE : WARN, true); }
-            if (i.status != Status::other_disc && (!gv || !have_update || !have_data)) row(L"REQUIRED", L"BCES00081 or BCUS98116 disc, update " + wide(kGameRequired.app_ver) + L" with a decrypted EBOOT, update 1.28's data", WARN); } // once all of it is there, STATUS says so
+            if (i.status != Status::other_disc && (!have_update || !have_data)) row(L"REQUIRED", L"BCES00081, BCUS98116 or BCAS20066 disc, update " + wide(kGameRequired.app_ver) + L" with a decrypted EBOOT, update 1.28's data", WARN); } // once all of it is there, STATUS says so
         if (!i.note.empty()) row(L"NOTE", wide(i.note), WHITE);
+        if (!gv && !i.eboot.empty()) row(L"NOTE", L"K2XPC was not tested with " + wide(i.sfo.title_id) + L", but its update 1.29 is the same game code. Please report anything that looks wrong.", WARN);
         if (gv && !gv->tested) row(L"NOTE", std::wstring(L"The ") + gv->region + L" version is the same game, but less tested than the European one. Please report anything that looks wrong.", WARN); // the European copy is what K2XPC was played through on
         uint32_t sc; const std::wstring sl = status_line(i, sc); row(L"STATUS", sl, sc);
         auto say = [&](const std::wstring& t, uint32_t c = 0xDDD5CD) { const float h = measure(t, f_small, rx - lx).height; text(t, f_small, { lx, y, rx, y + h + 2 }, c); y += h + 7; };
@@ -413,18 +446,16 @@ struct Ui {
         for (int pass = 0; pass < 3; pass++) { float sum = 0; for (auto& b : buttons) if (!b.top) sum += wide_as(b) + gap; if (64 + sum - gap <= W - 64) break; least = pass ? 0 : 90; pad = pass ? 12.f : 18.f; gap = 10; }
         for (size_t k = 0; k < buttons.size(); k++) {
             Button& b = buttons[k]; if (b.top) { const float bw = measure(b.label, f_button, 2000).width + 44; b.r = { W - 164 - bw, 38, W - 164, 38 + 48 }; } else { const float bw = wide_as(b); b.r = { bx, by, bx + bw, by + bh }; bx += bw + gap; }
-            const bool on = (int)k == focus, news = b.top && (us == UpdateState::available || us == UpdateState::failed); const float pulse = on ? 0.5f + 0.5f * sinf((float)t * 3.2f) : 0;
-            fill(b.r, 0x12151C, 0.94f, 7); fill(b.r, on || news ? 0xFF6A2B : 0xFFFFFF, on ? 0.42f + 0.10f * pulse : news ? 0.30f : 0.07f, 7);
+            const bool on = (int)k == focus, news = b.top && (us == UpdateState::available || us == UpdateState::failed);
+            if (!on) { fill(b.r, 0x12151C, 0.94f, 7); fill(b.r, news ? 0xFF6A2B : 0xFFFFFF, news ? 0.30f : 0.07f, 7); } // the chosen one's is drawn every frame
             { Com<ID2D1SolidColorBrush> e; rt->CreateSolidColorBrush(on ? rgb(0xFFA36B, 0.95f) : news ? rgb(0xFF8A45, 0.8f) : rgb(0xFFFFFF, 0.26f), e.put()); rt->DrawRoundedRectangle(D2D1::RoundedRect(b.r, 7, 7), e, on ? 2.f : 1.f); }
             text(b.label, f_button, { b.r.left, (b.r.top + b.r.bottom) / 2 - 12, b.r.right, b.r.bottom }, 0xFFFFFF);
         }
         text(L"\x2190 \x2192  choose     ENTER / \x24B6  select     ESC / \x24B7  quit", f_small, { 64, H - 58, 640, H - 34 }, 0xD9D0C7);
         { const std::wstring own = L"K2XPC needs your own copy of the game. It ships nothing of it."; text(own, f_small, { W - 64 - measure(own, f_small, 2000).width - 2, H - 58, W - 60, H - 34 }, 0xC4BBB2); }
-        rt->SetTransform(D2D1::Matrix3x2F::Identity());
-        if (rt->EndDraw() == D2DERR_RECREATE_TARGET) { icon = {}; pic = {}; art_from.clear(); if (!make_target()) quit = true; }
     }
     bool make_target() {
-        rt = {}; hrt = {};
+        drop_layers(); rt = {}; hrt = {};
         if (offscreen) { d2d->CreateWicBitmapRenderTarget(offscreen, D2D1::RenderTargetProperties(), rt.put()); return rt != nullptr; }
         RECT r; GetClientRect(hwnd, &r); const D2D1_SIZE_U px = D2D1::SizeU(std::max<LONG>(1, r.right), std::max<LONG>(1, r.bottom));
         HRESULT h = d2d->CreateHwndRenderTarget(D2D1::RenderTargetProperties(), D2D1::HwndRenderTargetProperties(hwnd, px), hrt.put());
@@ -445,9 +476,9 @@ struct Ui {
     D2D1_POINT_2F page(LPARAM lp) { const float dpi = (float)GetDpiForWindow(hwnd) / 96.f; return { (GET_X_LPARAM(lp) / dpi - ox) / scale, (GET_Y_LPARAM(lp) / dpi - oy) / scale }; }
     int hit(D2D1_POINT_2F p) { for (size_t k = 0; k < buttons.size(); k++) { auto& r = buttons[k].r; if (p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom) return (int)k; } return -1; }
     void pad() {
-        XINPUT_STATE s; WORD now = 0; float sx = 0;
-        for (DWORD u = 0; u < 4; u++) if (XInputGetState(u, &s) == ERROR_SUCCESS) { now |= s.Gamepad.wButtons; if (std::abs(s.Gamepad.sThumbLX) > std::abs(sx)) sx = s.Gamepad.sThumbLX; }
-        const WORD down = now & ~pad_last; pad_last = now;
+        XINPUT_STATE s; WORD held = 0; float sx = 0; const double now_s = now();
+        for (DWORD u = 0; u < 4; u++) if (now_s < pad_look[u]) continue; else if (XInputGetState(u, &s) != ERROR_SUCCESS) pad_look[u] = now_s + 1.5; else { held |= s.Gamepad.wButtons; if (std::abs(s.Gamepad.sThumbLX) > std::abs(sx)) sx = s.Gamepad.sThumbLX; } // asking for a controller that is not there is slow: every 1.5 s
+        const WORD down = held & ~pad_last; pad_last = held;
         if (down & (XINPUT_GAMEPAD_DPAD_LEFT | XINPUT_GAMEPAD_DPAD_UP)) move(-1); if (down & (XINPUT_GAMEPAD_DPAD_RIGHT | XINPUT_GAMEPAD_DPAD_DOWN)) move(1);
         const float st = sx > 16000 ? 1.f : sx < -16000 ? -1.f : 0.f; if (st != stick_last && st) move((int)st); stick_last = st;
         if (down & XINPUT_GAMEPAD_A) activate(); if (down & XINPUT_GAMEPAD_B) quit = true;
@@ -457,8 +488,9 @@ Ui* ui;
 
 LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
-    case WM_SIZE: if (ui && ui->hrt) ui->hrt->Resize(D2D1::SizeU(LOWORD(l), HIWORD(l))); return 0;
-    case WM_DPICHANGED: { const RECT* r = (const RECT*)l; SetWindowPos(h, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE); if (ui && ui->hrt) ui->hrt->SetDpi((float)HIWORD(w), (float)HIWORD(w)); return 0; }
+    case WM_SIZE: if (ui) { ui->shown = w != SIZE_MINIMIZED; if (ui->hrt && ui->shown) { ui->hrt->Resize(D2D1::SizeU(LOWORD(l), HIWORD(l))); ui->drop_layers(); } } return 0;
+    case WM_PAINT: ValidateRect(h, nullptr); if (ui) ui->drawn_key.clear(); return 0;
+    case WM_DPICHANGED: { const RECT* r = (const RECT*)l; SetWindowPos(h, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE); if (ui && ui->hrt) { ui->hrt->SetDpi((float)HIWORD(w), (float)HIWORD(w)); ui->drop_layers(); } return 0; }
     case WM_MOUSEMOVE: if (ui) { const int k = ui->hit(ui->page(l)); if (k >= 0) ui->focus = k; } return 0;
     case WM_LBUTTONUP: if (ui) { const int k = ui->hit(ui->page(l)); if (k >= 0) { ui->focus = k; ui->activate(); } } return 0;
     case WM_KEYDOWN:
@@ -467,7 +499,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         else if (w == VK_RETURN || w == VK_SPACE) ui->activate(); else if (w == VK_ESCAPE) ui->quit = true;
         return 0;
     case WM_CLOSE: if (ui) ui->quit = true; return 0;
-    case WM_ACTIVATE: if (ui && LOWORD(w) != WA_INACTIVE) { Status st; { std::lock_guard g(info_lock); st = info.status; } // back from Explorer: look at the data folder again
+    case WM_ACTIVATE: if (ui) ui->active = LOWORD(w) != WA_INACTIVE; if (ui && LOWORD(w) != WA_INACTIVE) { Status st; { std::lock_guard g(info_lock); st = info.status; } // back from Explorer: look at the data folder again
         if (st == Status::no_folder || st == Status::no_game || st == Status::other_disc || st == Status::no_update || st == Status::no_update_data || st == Status::no_eboot || st == Status::encrypted || st == Status::other_copy || st == Status::not_elf) check(); } break;
     }
     return DefWindowProcW(h, m, w, l);
@@ -512,7 +544,10 @@ static LaunchChoice run_page(bool checked = false) {
     Updater::tidy(root); look_for_update(); ensure_data_folder(); if (!checked) check(); // checked: the skip-launcher start already looked, and found something to show
     while (!u.quit) {
         MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
-        if (u.quit || !u.rt) break; u.pad(); u.draw(); // EndDraw waits for the display's refresh
+        if (u.quit || !u.rt) break;
+        // In front: 30 frames a second, and at once when something changes. Behind another window: the ribbons stand still, and it is drawn only when it says something new. Minimised: nothing is drawn.
+        const bool front = u.active || !shots.empty(); if (front) u.pad(); u.follow(); if (u.shown && (front ? Ui::now() - u.painted > 0.031 || u.changed() : u.changed())) u.draw(); if (u.quit) break;
+        if (shots.empty()) MsgWaitForMultipleObjectsEx(0, nullptr, front && u.shown ? 10 : 200, QS_ALLINPUT, MWMO_INPUTAVAILABLE); // sleeps until then or until the mouse, a key or Windows has something
         { const double t = GetTickCount64() / 1000.0 - u.t0; for (auto& k : keys) if (k.vk && t >= k.at) { proc(u.hwnd, WM_KEYDOWN, k.vk, 0); k.vk = 0; } }
         if (!shots.empty()) {
             const double t = GetTickCount64() / 1000.0 - u.t0; Sleep(16);
@@ -520,6 +555,7 @@ static LaunchChoice run_page(bool checked = false) {
             if (shot_n > 120) u.quit = true;
         }
     }
+    if (getenv("KZ_LAUNCHER_COST")) kz_log("launcher: cost %.3f ms a frame, of it the ribbons %.3f, handing it over and waiting for the monitor %.3f; %d frames, the page %d times", 1000 * u.cost / std::max(u.cost_n, 1), 1000 * u.cost_ribbons / std::max(u.cost_n, 1), 1000 * u.cost_wait / std::max(u.cost_n, 1), u.cost_n, u.page_n);
     if (build) build->cancel = true; if (build_thread.joinable()) build_thread.join(); updater.cancel = true; if (update_thread.joinable()) update_thread.join();
     if (u.updated) { u.choice = {}; restart_updated(); }
     DestroyWindow(u.hwnd); UnregisterClassW(c.lpszClassName, c.hInstance); ui = nullptr;

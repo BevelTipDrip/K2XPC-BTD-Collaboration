@@ -175,7 +175,14 @@ warm light, a clock, and the player's own game art (`ICON0.PNG`, `PIC1.PNG` from
 Until then the version and title ID in a folder's PARAM.SFO decided. Players extract one package over the other, or take the other region's update, and the launcher said "not found" beside a folder that held the right EBOOT. Now the contents decide (`look_at`, `pick` in launcher.cpp):
 a folder with a USRDIR that has an EBOOT or the updates' data is looked at, and 1.29 is the one whose EBOOT.elf (or EBOOT.BIN, decrypted but not renamed) has update 1.29's segments, which are the same for Europe and the USA. 1.28's data may come from either region: the archives of both discs are
 the same, and so are the 737 patches, except for the Norwegian pause page. When the PARAM.SFO is missing or says something else, `combine` puts the update together in `userdata/update/<TITLE_ID>` with a PARAM.SFO of its own, and a NOTE says what is odd. Otherwise the status says what each folder
-claims to be and what is wrong. A disc of another region (BCAS20066, Asia) is named as not supported, instead of asking for updates. The log lists every update folder looked at. Tests: `tools/bench/updatefolders.sh`, eleven kinds of folders.
+claims to be and what is wrong. The log lists every update folder looked at. Tests: `tools/bench/updatefolders.sh`, sixteen kinds of folders.
+
+**The Asian disc, BCAS20066 (issues 6 and 52).** Its update 1.29 has the same EBOOT, and players ran it with 1.0.3. 1.0.4 turned every disc but the European and USA ones away by its title ID, before looking at its update: wrong. It is a listed version now (`kGameVersions`),
+less tested, like the USA one. Its data was never compared with ours, as we have no Asian copy, so its 1.28 data has to be its own (`alike`). A disc that is not listed runs too when its own update holds this EBOOT, with a NOTE; else the status says what it would need.
+
+## What the launcher's window costs (21 December 2026, issues 51 and 53)
+`draw` puts four things together: the field (background art, a layer), the ribbons, the chosen button's light, and the page (texts, panels and buttons, a second layer). The page's layer is drawn again when `page_key` differs, and once a second: what the page shows and can change has to be in the key.
+The ribbons are a picture of 320x88 made on the processor (0.5 ms) and stretched. `follow` runs every tick, drawn or not. Empty controller sockets are asked every 1.5 s only, as asking is slow. `KZ_LAUNCHER_COST=1` logs the cost of a frame.
 
 ## Legibility (21 December 2026, issue 25)
 The player's picture showed the ribbons as solid orange over the texts: on that PC the transparency of Direct2D's gradients does nothing (here it works; the cause there is not known). Now: the ribbons' colours are mixed with the dark field beforehand and drawn in

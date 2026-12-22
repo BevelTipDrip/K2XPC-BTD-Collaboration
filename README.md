@@ -3,7 +3,7 @@
 **K2XPC runs Killzone 2 natively on Windows, built from your own copy of the game.** It is not an emulator: the game's original
 PS3 code (the main processor and all of its SPU programs) is translated into native x86-64 code on your PC, and its graphics run
 on a Vulkan renderer of our own. You get the original game, at the original engine's pace, at the frame rates and resolutions
-of a modern PC, and it looks the way it did on the PS3. **Both the European and the US version are supported.**
+of a modern PC, and it looks the way it did on the PS3. **The European, US and Asian versions are supported.**
 
 ![Campaign progress: 100%](assets/campaign_progress.svg)
 
@@ -32,6 +32,7 @@ The whole campaign has been played through on K2XPC, from the first mission to t
 |---|---|---|---|
 | Europe | BCES00081 | 1.29, with 1.28's data | Supported: the campaign played from start to finish |
 | USA | BCUS98116 | 1.29, with 1.28's data | Supported: the same game, tested less than the European version |
+| Asia | BCAS20066 | its own 1.29, with its own 1.28's data | Supported: the same game code, tested less than the European version |
 
 ## Faithful to the PS3
 
@@ -112,8 +113,8 @@ K2XPC was optimised from the ground up. Corinth Sands, the heaviest stretch of t
 
 - Windows 10 or 11 (64-bit), a graphics card with Vulkan, a processor with AVX2 (Intel Core 4th generation or newer, AMD Ryzen or
   newer), about 300 MB of free space plus your game files. K2XPC is built for AVX2 and does not start without it.
-- Your own Killzone 2: the European disc **BCES00081** or the USA disc **BCUS98116**, copied to your PC (the folder with PS3_GAME).
-  The USA version has been tested less than the European one.
+- Your own Killzone 2: the European disc **BCES00081**, the USA disc **BCUS98116** or the Asian disc **BCAS20066**, copied to your PC (the
+  folder with PS3_GAME). The USA and Asian versions have been tested less than the European one.
 - **Update 1.29**, with its EBOOT decrypted and saved as `USRDIR\EBOOT.elf`.
 - **Update 1.28's data** (`added_data_ps3.psarc` and `patch_data_ps3`). Update 1.29 holds only the new EBOOT.
 

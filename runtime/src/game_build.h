@@ -19,8 +19,10 @@ constexpr GameRequired kGameRequired{ "BCES00081", "01.29", "7aace058102049e51af
 // The copies that are this game. The USA disc and its update 1.29 are the European ones byte for byte except for the title ID in PARAM.SFO
 // (checked 16 December 2026: the update's EBOOT.elf, the disc's data_ps3.psarc, EBOOT and movies), so one build serves both. tested: played through
 // on the European copy; the USA one was only started and checked as far as the menus and a mission.
-struct GameVersion { const char* title_id; const wchar_t* region; bool tested; };
-constexpr GameVersion kGameVersions[] = { { "BCES00081", L"Europe", true }, { "BCUS98116", L"USA", false } };
+// The Asian disc's update 1.29 has the same EBOOT too, and players have played it (GitHub issues 6 and 52), but its data was never compared with ours: alike false, its updates
+// are not mixed with the others'. A disc that is not listed runs as well when its own update holds this EBOOT: the EBOOT decides, not the title ID (1.0.4 got that wrong).
+struct GameVersion { const char* title_id; const wchar_t* region; bool tested, alike; };
+constexpr GameVersion kGameVersions[] = { { "BCES00081", L"European", true, true }, { "BCUS98116", L"USA", false, true }, { "BCAS20066", L"Asian", false, false } };
 // Update 1.29's package holds the new EBOOT only. Its code needs the data that update 1.28 installed into the same folder (USRDIR/added_data_ps3.psarc
 // and USRDIR/patch_data_ps3/*.pspatch): without it the game stops before its first screen (checked 16 December 2026). A console installs every update
 // into one folder; a copy of the 1.29 package alone lacks it.

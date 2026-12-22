@@ -1,5 +1,5 @@
 # updatefolders.sh: the launcher against folders as players make them (GitHub issues 28 and 31): one package extracted over the other, the other region's update, no PARAM.SFO, a decrypted EBOOT.BIN, an encrypted EBOOT,
-# an unsupported disc .. Windowless; the files are hard links to the player's own, whose sums are compared before and after. Pictures: build/runs/folders/shots/NAME
+# an Asian disc, discs K2XPC does not know .. Windowless; the files are hard links to the player's own, whose sums are compared before and after. Pictures: build/runs/folders/shots/NAME
 cd "$(dirname "$0")/../.."; R="$PWD/build/runs/folders"; [ -e "$R" ] && { echo "$R is there already"; exit 1; }; mkdir -p "$R/shots"; EU="$PWD/../BCES00081"; US="$PWD/../BCUS98116"; UD="$PWD/../Killzone 2 BCUS98116/PS3_GAME"; ED="$PWD/../Killzone 2  BCES00081/PS3_GAME"
 sums() { md5sum "$EU/PARAM.SFO" "$US/PARAM.SFO" "$EU/USRDIR/"EBOOT.* "$US/USRDIR/"EBOOT.* "$UD/PARAM.SFO" "$ED/PARAM.SFO"; }; sums > "$R/before.md5"
 sfo() { python - "$1" "$2" "$3" "$4" <<'P'
@@ -24,8 +24,15 @@ case_ h_asia;         disc "$UD" BCAS20066 "Killzone 2 (Asia)"; eb "$US" "Update
 case_ i_no_data;      disc "$ED" BCES00081 Game; eb "$EU" "Update 1.29" EBOOT.elf EBOOT.elf; pap "Update 1.29" BCES00081 01.29
 case_ j_no_update;    disc "$ED" BCES00081 Game
 case_ k_other_game;   disc "$ED" BCES00081 Game; eb "$US" "Some game" EBOOT.BIN EBOOT.BIN; pap "Some game" BLES01234 01.29
-for d in "$R"/[a-k]_*; do n=$(basename "$d"); (KZ_NO_UPDATE=1 KZ_LAUNCHER_SHOTS="$(cygpath -w "$R/shots/$n")" KZ_LAUNCHER_KEYS="13:esc" timeout 40 "$d/K2XPC.exe" > "$d/out.txt" 2>&1) & done; wait
-for d in "$R"/[a-k]_*; do echo "== $(basename "$d")"; grep -a "launcher:" "$d/out.txt" | sed 's/.*UPDATE AND GAME DATA HERE//' | cut -c1-160; grep -a -o 'combined in .*' "$d/out.txt"; f=$(ls -d "$d/userdata/update/"*/ 2>/dev/null); [ -n "$f" ] && python - "$f" <<'P'
+case_ l_asia_mixed;   disc "$UD" BCAS20066 Game; eb "$US" "Update 1.29" EBOOT.elf EBOOT.elf; pap "Update 1.29" BCAS20066 01.29; dat "$US" "Update 1.28"; pap "Update 1.28" BCUS98116 01.28 # the USA's data is not taken
+case_ m_asia_one;     disc "$UD" BCAS20066 Game; eb "$US" BCAS20066.1.29 EBOOT.elf EBOOT.elf; dat "$US" BCAS20066.1.29; pap BCAS20066.1.29 BCAS20066 01.29 # as in issue 52
+case_ n_unknown;      disc "$UD" BCXX00001 Game; eb "$US" Update EBOOT.elf EBOOT.elf; dat "$US" Update; pap Update BCXX00001 01.29
+case_ o_unknown_none; disc "$UD" BCXX00001 Game; eb "$EU" "Update 1.29" EBOOT.elf EBOOT.elf; pap "Update 1.29" BCES00081 01.29
+case_ p_unknown_code; disc "$UD" BCXX00001 Game; dat "$US" Update; pap Update BCXX00001 01.29; python - "$US/USRDIR/EBOOT.elf" "$D/Update/USRDIR/EBOOT.elf" <<'P'
+import sys; d=bytearray(open(sys.argv[1],'rb').read()); d[0x100000]^=1; open(sys.argv[2],'wb').write(d) # a copy with other code
+P
+for d in "$R"/[a-p]_*; do n=$(basename "$d"); (KZ_NO_UPDATE=1 KZ_LAUNCHER_SHOTS="$(cygpath -w "$R/shots/$n")" KZ_LAUNCHER_KEYS="13:esc" timeout 40 "$d/K2XPC.exe" > "$d/out.txt" 2>&1) & done; wait
+for d in "$R"/[a-p]_*; do echo "== $(basename "$d")"; grep -a "launcher:" "$d/out.txt" | sed 's/.*UPDATE AND GAME DATA HERE//' | cut -c1-160; grep -a -o 'combined in .*' "$d/out.txt"; f=$(ls -d "$d/userdata/update/"*/ 2>/dev/null); [ -n "$f" ] && python - "$f" <<'P'
 import sys,struct,os; p=sys.argv[1]; d=open(p+'PARAM.SFO','rb').read(); k,v,n=struct.unpack('<3I',d[8:20]); print('   put together:',{d[k+a:d.index(b'\0',k+a)].decode():d[v+o:v+o+l].split(b'\0')[0].decode() for a,f,l,m,o in (struct.unpack('<HHIII',d[20+i*16:36+i*16]) for i in range(n)) if d[k+a:d.index(b'\0',k+a)] in (b'TITLE_ID',b'APP_VER')},os.path.basename(p[:-1]),'EBOOT.elf',os.path.getsize(p+'USRDIR/EBOOT.elf'),'patches',len(os.listdir(p+'USRDIR/patch_data_ps3')))
 P
 done; sums | diff - "$R/before.md5" && echo "the player's own files are unchanged"

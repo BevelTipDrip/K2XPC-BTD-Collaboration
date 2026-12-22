@@ -1,5 +1,17 @@
 # Status (2026-12-14)
 
+## K2XPC 1.0.4 hotfix (21 December 2026)
+The files of release 1.0.4 were replaced with ones that hold the two launcher fixes below and LLVM's full licence text. The version number stayed 1.0.4, so a launcher of the first 1.0.4 does not offer it: those players download it by hand. The first files: build/release/original-1.0.4.
+
+## Fixed: what the launcher uses while it is open (21 December 2026, issues 51 and 53)
+It drew the whole page at every refresh of the monitor, and 1.0.4 had made a page dear: 24 ribbon shapes, each text four times. Minimised, nothing made it wait, and it took a whole core (1.0.3 too). Now the page is drawn when it changes, the ribbons are one small picture
+worked out on the processor, there are 30 frames a second in front, none behind another window unless something changes, and none minimised. `tools/bench/launchercost.py`, RTX 3080, 1440p at 143 Hz, share of one core / of the graphics card: 1.0.3 26 / 14 % in front, 98 % minimised;
+1.0.4 84 to 92 / 30 to 35 %, 98 % minimised; now 4 to 5 / 3 to 4 % in front, under 1 / 0 % behind and minimised. Not checked on a Steam Deck. Installed (backup: build/snapshots/install-before-light-launcher); in the K2XPC 1.0.4 hotfix. Details: K2XPC.md.
+
+## Fixed: the Asian disc in the launcher (21 December 2026, issue 52)
+1.0.4 refused BCAS20066, which 1.0.3 had run: the launcher judged the disc by its title ID. The update's EBOOT decides again, and the Asian disc is a supported version (K2XPC.md). Tested with the USA copy posing as BCAS20066: the build from the launcher, PLAY, the game starts. A real
+Asian copy was not available here. Installed in build/package/K2XPC (backup: build/snapshots/install-before-asia); in the K2XPC 1.0.4 hotfix.
+
 ## New: INPUT DELAY REDUCED reads the input just in time (21 December 2026)
 With REDUCED (mouse and controller), the game's main thread now waits right before the camera reads the input, until just before the blank that lets the frame go, as NVIDIA's Reflex does.
 Camera to the frame leaving (1440p, Corinth Sands): 60 fps 13.7 -> 5.0 ms, 120 fps 6.5 -> 4.7 ms. Frame rate unchanged; ORIGINAL and UNCAPPED as before; KZ_JIT=0 switches it off.
