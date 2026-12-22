@@ -29,14 +29,14 @@ static Mark mark_of(const char* kind, const Image* d, u32 area) {
     auto [i, fresh] = ids.emplace(b, 10000 + (u32)ids.size()); (void)area; return { i->first.c_str(), i->second };
 }
 // One full-screen triangle into a target, outside any render pass of the engine.
-void convert(Util u, Image* dst, Image* src, UtilPush push, bool depth_write, u32 stencil_bit, const VkRect2D* only) { // only: the part of dst to do
+void convert(Util u, Image* dst, Image* src, UtilPush push, bool depth_write, u32 stencil_bit, const VkRect2D* only, u32 order) { // only: the part of dst to do
     pass_end(); bool dz = dst->aspect & VK_IMAGE_ASPECT_DEPTH_BIT, sz = src->aspect & VK_IMAGE_ASPECT_DEPTH_BIT; VkImageLayout sl = sz ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     image_use(src, sl, false); image_use(dst, dz ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, true);
     TargetKey t; t.samples = (u16)dst->samples; if (dz) t.depth = (u16)(dst->fmt | (dst->general ? DEPTH_GENERAL : 0)); else t.color[0] = (u16)dst->fmt;
     if (sz && src->fmt == VK_FORMAT_D32_SFLOAT_S8_UINT) push.flags |= 1;
     static const char fault = [] { const char* e = getenv("KZ_DEPTH_FAULT"); return e ? *e : '0'; }(); if (fault == '1' && u == U_MS_DEPTH_TO_TEXEL) push.flags |= 32; if (fault == '2' && u == U_DEPTH16_TO_TEXEL && src->fmt == VK_FORMAT_D16_UNORM) push.flags |= 64;
     VkRenderPass rp = render_pass(t); VkImageView v = image_view(dst, VK_IMAGE_VIEW_TYPE_2D, dst->fmt, dst->aspect, SW_ID, 0, 1); VkFramebuffer fb = framebuffer(rp, &v, 1, dst->w, dst->h); VkPipeline p = util_pipeline(u, t, 15, depth_write, stencil_bit);
-    TexBind b[2]; u32 mask = 1; b[0] = { image_view(src, VK_IMAGE_VIEW_TYPE_2D, src->fmt, sz ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT, SW_ID, 0, 1), nearest(), image_layout(src, sl), src->uid };
+    TexBind b[2]; u32 mask = 1; b[0] = { image_view(src, VK_IMAGE_VIEW_TYPE_2D, src->fmt, sz ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT, order, 0, 1), nearest(), image_layout(src, sl), src->uid };
     if (sz && src->aspect & VK_IMAGE_ASPECT_STENCIL_BIT) { b[1] = b[0]; b[1].view = image_view(src, VK_IMAGE_VIEW_TYPE_2D, src->fmt, VK_IMAGE_ASPECT_STENCIL_BIT, SW_ID, 0, 1); mask = 3; }
     VkDescriptorSet set = texture_set(b, mask); const VkRect2D area{ { 0, 0 }, { dst->w, dst->h } }, part = only ? *only : area;
     static const char* const kinds[] = { "util 0", "util 1", "util 2", "util 3", "util 4", "util 5", "util 6", "util 7", "util 8", "util 9", "util 10", "util 11", "util 12", "util 13" }; if (trace) kz_log("trace: convert util %d for %08X into %ux%u part %u,%u %ux%u", (int)u, mark_ea, dst->w, dst->h, part.offset.x, part.offset.y, part.extent.width, part.extent.height); const Mark mk = mark_of(only ? "util partly" : kinds[std::min((u32)u, 13u)], dst, 0);
@@ -57,7 +57,7 @@ static u32 up_x(const Surface* s, u32 v) { return s->up_x(v / s->ax) * s->ax + v
 static VkRect2D fine(const Surface* s, u32 x, u32 y, u32 w, u32 h) { u32 x0 = up_x(s, x), y0 = up_y(s, y); return { { (s32)x0, (s32)y0 }, { up_x(s, x + w) - x0, up_y(s, y + h) - y0 } }; }
 static void resize(const Surface* s, Image* from, Image* to) { UtilPush p; p.ax = s->ax; p.ay = s->ay; p.color[0] = (float)(from->w / s->ax) / (float)(to->w / s->ax); p.color[1] = (float)(from->h / s->ay) / (float)(to->h / s->ay); convert(U_TEXEL_RESIZE, to, from, p, false, 0); }
 static VkRect2D whole(const Image* i) { return { { 0, 0 }, { i->w, i->h } }; }
-static Image* color_image(VkFormat f, u32 w, u32 h) { return image_create({ f, w, h, 1, 1, 1, 1, false, true, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT }); }
+Image* color_image(VkFormat f, u32 w, u32 h) { return image_create({ f, w, h, 1, 1, 1, 1, false, true, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT }); }
 
 // Images for one conversion at a raised resolution: a few per frame, always of the same sizes.
 static std::vector<Image*> spare;
@@ -308,6 +308,15 @@ bool surface_textures(const TexDesc& d, Surface* const* bound, u32 nb, Image*& i
         if (c.i->layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) { pass_end(); image_use(c.i, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, false); } c.i->last_batch = cur->id; image = c.i; return true; }
     s->crops.push_back({ x, y, d.w, d.h, 0, color_image(t->fmt, at.extent.width, at.extent.height) }); if (direct) *direct = may; return surface_textures(d, bound, nb, image, from, stencil, channels, direct);
 }
+// i, the copy of the depth s, with its bytes in the order the engine's programs read them (remap AA93), so that the view need not change the order: an RX 580 reads such a view wrongly (depth_test.cpp).
+// stencil = false: the last byte may be an old one, as in texel_image; the lights change the stencil a hundred times a frame.
+Image* surface_ordered(Surface* s, Image* i, bool stencil) {
+    static const u32 fault = [] { const char* e = getenv("KZ_DEPTH_FAULT"); return e && *e == '3' ? 512u : 0u; }(); if (!vk.depth_ordered && !fault) return i;
+    Surface::Crop* c = nullptr; for (auto& q : s->crops) if (q.x == ~0u && q.y == i->uid && q.w == ~0u && q.h == (u32)stencil) c = &q;
+    if (!c) { s->crops.push_back({ ~0u, i->uid, ~0u, (u32)stencil, 0, color_image(i->fmt, i->w, i->h) }); c = &s->crops.back(); }
+    if (const auto now = stencil ? s->version : s->depth_version; c->version != now) { mark_ea = s->ea; UtilPush p; p.flags |= vk.depth_ordered ? 256 : fault; convert(U_ONE_TO_TEXEL, c->i, i, p, false, 0); c->version = now; }
+    if (c->i->layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) { pass_end(); image_use(c->i, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, false); } c->i->last_batch = cur->id; return c->i;
+}
 // Kept with the crops, which go when the surface goes: x ~0 marks it, y is the image it copies, w the format.
 Image* surface_alias(Surface* s, Image* i, VkFormat f) {
     Surface::Crop* c = nullptr; for (auto& q : s->crops) if (q.x == ~0u && q.y == i->uid && q.w == (u32)f) c = &q;
@@ -323,6 +332,9 @@ bool surface_copy(Surface* s, u32 sx, u32 sy, u32 sw, u32 sh, Surface* d, u32 dx
     blit(t, fine(s, sx, sy, sw, sh), d->native, fine(d, dx, dy, dw, dh), linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST); surface_written(d); return true;
 }
 
+Image* surface_own_image(u32 ea, u32 w, u32 h, u32 scale) {
+    if (!surface_to_buffer(ea, w * 4, h, VK_NULL_HANDLE, 0, scale, true)) return nullptr; Surface* s = surface_find(ea, w * 4 * h); if (s->w != w || s->h != h || scale < 2) return nullptr; s->used = cur->id; return s->native;
+}
 bool surface_to_buffer(u32 ea, u32 pitch, u32 h, VkBuffer b, VkDeviceSize at, u32 scale, bool ask) {
     Surface* s = surface_find(ea, pitch * h); if (!s || (!s->owned && !post_check) || !s->lost.empty() || s->bpp != 4 || s->zfmt || s->swizzled || s->pitch != pitch || s->w * s->ax * 4 != pitch || s->h * s->ay < h) return false;
     if (scale > 1) { // drawn at that size already
@@ -340,7 +352,7 @@ std::vector<u8> image_read(Image* i, u32 bpp) {
     batch_wait(cur->id); std::vector<u8> r(b.mem.map, b.mem.map + (size_t)i->w * i->h * bpp); buffer_destroy(b); return r;
 }
 void surfaces_to_files(const std::string& prefix) {
-    for (auto& s : all) if (s->valid && s->bpp == 4 && !s->zfmt && !s->swizzled && s->w * s->ax >= 320) { char n[64]; snprintf(n, sizeof n, "_%08X_%ux%u_x%u.bmp", s->ea, s->w, s->h, s->samples()); image_to_bmp(texel_image(s.get()), (prefix + n).c_str()); }
+    static const bool depth = getenv("KZ_SHOT_DEPTH") != nullptr; /* the copy of the depth as well */ for (auto& s : all) if (s->valid && s->bpp == 4 && (!s->zfmt || depth) && !s->swizzled && s->w * s->ax >= 320) { char n[64]; snprintf(n, sizeof n, "_%08X_%ux%u_x%u.bmp", s->ea, s->w, s->h, s->samples()); if (s->zfmt) { const std::vector<u8> d = image_read(texel_image(s.get()), 4); if (FILE* f = fopen((prefix + n + ".bin").c_str(), "wb")) { fwrite(d.data(), 1, d.size(), f); fclose(f); } continue; } image_to_bmp(texel_image(s.get()), (prefix + n).c_str()); }
 }
 void image_to_bmp(Image* i, const char* path) {
     std::vector<u8> d = image_read(i, 4); FILE* f = fopen(path, "wb"); if (!f) { kz_log("gpu: cannot write %s", path); return; } u32 n = (u32)d.size(), h[13] = { 54 + n, 0, 54, 40, i->w, (u32)-(s32)i->h, 1 | 32 << 16, 0, n, 2835, 2835, 0, 0 };

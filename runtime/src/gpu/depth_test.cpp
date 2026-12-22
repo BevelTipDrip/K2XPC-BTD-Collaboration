@@ -9,10 +9,14 @@
 // KZ_DEPTH_TEST=0 leaves test and list out (the fault shows again), KZ_DEPTH_TEST=2 takes the card for one of those chips.
 // KZ_DEPTH_FAULT=1 imitates the fault on a card without it.
 //
-// The RX 580 (Polaris) has another fault, in the engine's 16-bit depth of one sample: the half-size copy of the depth that fog, light beams and particles hide behind, and the shadow maps. Where such a depth
-// changes by less than about 16 steps of 2^-24 from pixel to pixel, as on a wall that faces the camera, what is read back runs away from what was drawn (GitHub issue 30, driver 26.11.2, docs/RENDERER.md).
-// Those cards get D32F for it (vk.depth16). Chips of that family get it without asking; every other AMD card is tried with nearly flat planes. KZ_D16=0 keeps D16, KZ_D16=1 takes D32F;
-// KZ_DEPTH_FAULT=2 imitates the fault.
+// The RX 580 has another fault (GitHub issue 30, driver 26.11.2, docs/RENDERER.md). The depth is copied into a colour image, B8G8R8A8, whose alpha is its high byte, and the engine's programs read the
+// bytes in another order: high, middle, low. As a view with that order the card reads high + middle - low for the high byte wherever the depth is nearly flat and the image therefore stays packed: it unpacks the
+// colours as if alpha were where the view puts it. Fog, light beams and the haze then hide behind a depth that is not there. In its own order the same image is read rightly, so on such a card the
+// copy is written in the order the programs want (vk.depth_ordered, surface_ordered). Chips of that generation get it without asking; every other AMD card is tried when the game starts.
+// KZ_DEPTH_ORDER=1 or 0 decides by hand; KZ_DEPTH_FAULT=3 imitates the fault.
+//
+// Until 1.0.6 the engine's 16-bit depth was blamed for this and kept as D32F on an RX 580 (vk.depth16). It changed nothing on the card. The test of nearly flat 16-bit depth stays, for any AMD card where it goes wrong;
+// none is known. KZ_D16=0 keeps D16, KZ_D16=1 takes D32F, KZ_DEPTH_FAULT=2 imitates it.
 #include "memory.h"
 #include "../port_settings.h"
 #include "../gcm.h"
@@ -74,18 +78,38 @@ double flat(VkFormat f, bool own) {
         const u8* g = &q[((size_t)y * w + x) * 2]; bad += std::fabs((g[0] | g[1] << 8) - e * 65535) > 4; }
     for (Image* i : { z, t }) { framebuffers_drop(i); image_release(i); } return (double)bad / (w * h);
 }
+// The copy of a nearly flat depth, read as the programs read it: through a view that changes the order, against the same image put in that order by the program. The share of texels that differ.
+double reordered() {
+    Image* z = depth_image({ "", 1, vk.depth_general, false }), * t = color_image(VK_FORMAT_B8G8R8A8_UNORM, W * 2, H), * a = color_image(t->fmt, t->w, t->h), * b = color_image(t->fmt, t->w, t->h);
+    for (u32 k = 0; k < 8; k++) draw(z, !k, 2 + k, true, 0, { { 0, (s32)(H / 8 * k) }, { W, H / 8 } });
+    UtilPush p; p.ax = 2; convert(U_DEPTH_TO_TEXEL, t, z, p, false, 0);
+    const char* e = getenv("KZ_DEPTH_FAULT"); UtilPush q, o; o.flags |= 256; if (e && *e == '3') q.flags |= 256 | 512;
+    convert(U_ONE_TO_TEXEL, a, t, q, false, 0, nullptr, q.flags ? SW_ID : SW_A | SW_R << 3 | SW_G << 6 | SW_B << 9); convert(U_ONE_TO_TEXEL, b, t, o, false, 0);
+    const std::vector<u8> x = image_read(a, 4), y = image_read(b, 4); u64 bad = 0; for (size_t k = 0; k < x.size(); k += 4) bad += memcmp(&x[k], &y[k], 4) != 0;
+    for (Image* i : { z, t, a, b }) { framebuffers_drop(i); image_release(i); } return (double)bad / (x.size() / 4);
+}
+}
+void depth_order_choose() {
+    static const bool once = [] {
+        const char* e = getenv("KZ_DEPTH_ORDER"), * m = getenv("KZ_DEPTH_TEST"); const int want = e ? atoi(e) : -1, mode = m ? atoi(m) : -1; const bool amd = vk.props.vendorID == 0x1002 && vk.maker_driver; const u32 id = vk.props.deviceID;
+        const bool known = amd && ((id >= 0x67C0 && id < 0x6800) || (id >= 0x6980 && id < 0x69A0) || id == 0x6FDF || (id >= 0x694C && id < 0x6950) || (id >= 0x6920 && id < 0x6940) || (id >= 0x7300 && id < 0x7310) || (id >= 0x9870 && id < 0x9880) || id == 0x98E4); // third generation of GCN: RX 460 to RX 590, Vega M, R9 285 and 380, Fury, Carrizo, Stoney
+        vk.depth_ordered = want == 1 || (want != 0 && mode != 0 && known);
+        if (want != 0 && mode != 0 && (amd || mode >= 1)) {
+            const u64 t0 = gcm_time_ns(); const double w = reordered(); batch_wait(cur->id); if (w >= 1e-4) vk.depth_ordered = true; // a known chip gets it also where the test shows nothing
+            kz_log("depth test: copy of the depth read in another order: %s (%.1f %% of the texels); device %04X%s, %.0f ms", w < 1e-4 ? "right" : "WRONG", w * 100, id, known ? ", a chip that is known to misread it" : "", (gcm_time_ns() - t0) / 1e6);
+        }
+        if (vk.depth_ordered) kz_log("gpu: the copy of the depth is kept in the order the programs read it"); return true; }();
+    (void)once;
 }
 void depth16_choose() {
     static const bool once = [] {
         const char* e = getenv("KZ_D16"), * m = getenv("KZ_DEPTH_TEST"); const int want = e ? atoi(e) : -1, mode = m ? atoi(m) : -1; const bool amd = vk.props.vendorID == 0x1002 && vk.maker_driver; const u32 id = vk.props.deviceID;
-        const bool known = amd && ((id >= 0x67C0 && id < 0x6800) || (id >= 0x6980 && id < 0x69A0) || id == 0x6FDF); // Polaris 10, 11 and 12: RX 460 to RX 590, and the RX 580 2048SP
         VkFormatProperties fp; vkGetPhysicalDeviceFormatProperties(vk.phys, VK_FORMAT_D32_SFLOAT, &fp); const VkFormatFeatureFlags need = VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
-        const bool can = (fp.optimalTilingFeatures & need) == need; bool use = want == 1 || (want != 0 && mode != 0 && known);
+        const bool can = (fp.optimalTilingFeatures & need) == need; bool use = want == 1;
         if (want != 0 && mode != 0 && (amd || mode >= 1)) {
             const u64 t0 = gcm_time_ns(); const double a = flat(VK_FORMAT_D16_UNORM, false), b = flat(VK_FORMAT_D16_UNORM, true), c = can ? flat(VK_FORMAT_D32_SFLOAT, false) : 1, d = can ? flat(VK_FORMAT_D32_SFLOAT, true) : 1; const bool wrong = std::max(a, b) >= 1e-3;
-            // a known chip gets D32F also where the test shows nothing: the test is a guess at what the game does
             batch_wait(cur->id); use |= wrong && std::max(c, d) < std::max(a, b);
-            kz_log("depth test: 16-bit depth, nearly flat: %s (%.1f %% and %.1f %% of the texels wrong); as 32-bit: %s (%.1f %% and %.1f %%); device %04X%s, %.0f ms", wrong ? "WRONG" : "right", a * 100, b * 100, std::max(c, d) < 1e-3 ? "right" : "WRONG", c * 100, d * 100, id, known ? ", a chip that is known to misread it" : "", (gcm_time_ns() - t0) / 1e6);
+            kz_log("depth test: 16-bit depth, nearly flat: %s (%.1f %% and %.1f %% of the texels wrong); as 32-bit: %s (%.1f %% and %.1f %%); device %04X, %.0f ms", wrong ? "WRONG" : "right", a * 100, b * 100, std::max(c, d) < 1e-3 ? "right" : "WRONG", c * 100, d * 100, id, (gcm_time_ns() - t0) / 1e6);
         }
         if (use && can) { vk.depth16 = VK_FORMAT_D32_SFLOAT; kz_log("gpu: 16-bit depth is kept as 32-bit on this card"); } return true; }();
     (void)once;

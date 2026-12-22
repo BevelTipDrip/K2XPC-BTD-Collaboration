@@ -19,7 +19,7 @@ inline bool res_scaled() { return res_x.num != res_x.den || res_y.num != res_y.d
 extern u32 post_scale; inline bool post_input(u32 ea, u32 w, u32 h, u32 bpp) { return post_scale > 1 && ea < 0xC0000000 && bpp == 4 && ((w == 640 && h == 360) || (w == 320 && h == 180)); }
 // MSAA: how many samples the engine's two-sample surfaces really have (1, 2, 4 or 8; 1 stands for both), and how they become one picture: 0 the console's filter, 1 their mean, 2 the first one alone (no antialiasing).
 extern u32 ms_n, ms_resolve; inline u32 ms_of(u32 samples) { return samples == 2 ? ms_n : samples; }
-void convert(Util u, Image* dst, Image* src, UtilPush push, bool depth_write, u32 stencil_bit, const VkRect2D* only = nullptr); // surface.cpp: one full-screen triangle; only: the part of dst to do
+void convert(Util u, Image* dst, Image* src, UtilPush push, bool depth_write, u32 stencil_bit, const VkRect2D* only = nullptr, u32 order = SW_ID); // surface.cpp: one full-screen triangle; only: the part of dst to do
 void surfaces_reset();                                                 // gives everything back to the guest and forgets all surfaces, before the factor changes
 extern u32 guest_tick;                                                 // advances whenever the guest may legitimately have changed memory the RSX will read
 
@@ -68,6 +68,8 @@ struct SurfaceDesc { u32 ea, pitch, w, h; u8 ax, ay, bpp, zfmt; bool swizzled; V
 Surface* surface_get(const SurfaceDesc& d);                            // finds or creates; contents are not prepared
 void surface_prepare(Surface* s, bool overwrite);                      // before drawing to it: load what the guest has, unless everything is about to be overwritten
 void surface_written(Surface* s, const VkRect2D* area = nullptr, bool stencil_only = false, u32 channels = 15); // after a command that draws to it; area: the pixels it can have changed, all if none is given
+Image* surface_ordered(Surface* s, Image* i, bool stencil);            // the copy i of the depth s, its bytes in the order of remap AA93; i itself unless vk.depth_ordered. Ready to sample
+Image* color_image(VkFormat f, u32 w, u32 h);                          // as surfaces and their copies are made
 Image* surface_alias(Surface* s, Image* i, VkFormat f);                // i, an image of s made for two view formats (vk.view_lists), in a third: a copy bit for bit, kept until s changes; ready to sample
 bool surface_textures(const TexDesc& d, Surface* const* bound, u32 nbound, Image*& image, Surface*& from, bool stencil = true, u32 channels = 15, u8* direct = nullptr); // direct: see surface.cpp // stencil: of a depth surface read as colours, the byte with the stencil is wanted too. A surface holds this texture's memory; image is ready to sample
 extern bool trace;                                                     // KZ_GPU_TRACE=1: log every transfer between surfaces and the guest
@@ -80,6 +82,7 @@ bool surface_holds(u32 ea);                                            // a texe
 void surface_flush_page(u32 ea);                                       // for watch_service
 Surface* surface_find(u32 ea, u32 size);                               // the owned surface that starts at ea, if any
 bool surface_copy(Surface* s, u32 sx, u32 sy, u32 sw, u32 sh, Surface* d, u32 dx, u32 dy, u32 dw, u32 dh, bool linear); // scaled copy between surfaces, false if the formats do not allow it
+Image* surface_own_image(u32 ea, u32 w, u32 h, u32 scale);             // the picture drawn there at scale times its size, for a shader of the post effects to read; nullptr: not there, or not of that size
 bool surface_to_buffer(u32 ea, u32 pitch, u32 h, VkBuffer b, VkDeviceSize at, u32 scale = 1, bool ask = false); // the picture drawn there, at the size the engine asked for times scale, as words in host order; false: guest memory has the newest, or it is not of that size. ask: only say whether it could
 // Is this address in a page that a surface, or a picture of the post effects, has ever covered? If not, a texture there can only be an ordinary one.
 void surface_mark(u32 ea, u32 size); bool surface_near(u32 ea);

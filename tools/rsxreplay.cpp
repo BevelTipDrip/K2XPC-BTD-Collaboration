@@ -29,6 +29,6 @@ int main(int argc, char** argv) {
         }
     }
     busy = gcm_time_ns() - t0; printf("replay: %u flips, %u draws, %llu methods in %.1f ms, of which %.1f ms waiting for the GPU: %.2f us per draw\n", flips, draws, words, busy / 1e6, stat_wait_us / 1e3, (busy / 1e3 - stat_wait_us) / (draws ? draws : 1));
-    if (sf[1]) shot(sf[0], sf[1], sf[2], sf[3], prefix + "surface.bmp");
+    if (kz_shot_more && until != ~0u) surfaces_to_files(prefix + "end"); if (sf[1]) shot(sf[0], sf[1], sf[2], sf[3], prefix + "surface.bmp");
     backend_wait(); backend_report(); vk_shutdown(); fprintf(stderr, "%u flips, %u draws, %u validation errors\n", flips, draws, vk_errors.load()); return vk_errors ? 1 : 0;
 }

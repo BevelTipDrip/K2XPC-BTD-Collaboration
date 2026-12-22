@@ -19,7 +19,7 @@ bool kbm_active();                                                     // the ke
 bool kbm_cut_scene();                                                  // the game plays a cut scene now (it asks whether its skip button is down, not fire), whatever device is in use; not while the player lies wounded
 void kbm_pad_used();                                                   // a controller was used just now
 // The rows of the options page: first the settings, then one per action, last "reset". Kept as text in userdata/controls.txt.
-enum : int { ROW_INVERT, ROW_AIM, ROW_SPRINT, ROW_CROUCH, ROW_ACTIONS, ROW_RESET = ROW_ACTIONS + A_COUNT, ROW_COUNT };
+enum : int { ROW_INVERT, ROW_ASSIST, ROW_AIM, ROW_SPRINT, ROW_CROUCH, ROW_ACTIONS, ROW_RESET = ROW_ACTIONS + A_COUNT, ROW_COUNT };
 const char* kbm_row_label(int row);
 std::string kbm_row_value(int row);
 void kbm_row_press(int row);                                           // changes the setting, or waits for the key that the action is to get

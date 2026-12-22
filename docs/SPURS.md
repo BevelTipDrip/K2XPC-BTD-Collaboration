@@ -90,6 +90,9 @@ Scheduling, under a lock per instance:
 - Idle workers spin about 10 us, then sleep. A ready count going up wakes all sleepers, anything else wakes one, which wakes the next if there is more work.
 - **Contention is raised before a module starts and lowered after it left**, because the engine takes "ready count 0, then contention 0" as "all jobs are done".
 
+- **A list that others feed is only done when they are** (issue 70): `cellSpursGetWorkloadInfo` reports contention 1 while a job list or task that has added jobs to this list still runs, because the engine empties the list after that answer.
+  Seen: jm_particles adds to jm_gfx and jm_havok, the taskset's elf07 and elf08 add to jm_gfx. `KZ_FEED_WAIT=0` switches it off. STATUS.md, "Freeze when pausing fixed".
+
 ### Threads (measured on Corinth Sands, docs/STATUS.md)
 The frame waits for one chain: draw commands, GPU, post effect jobs, flip. Beside it runs the engine's work for the next frame, which has to be ready when the queue gets there. On the console both share the SPUs.
 - **Six SPUs instead of five** with 8 or more logical processors (5 with 6 or 7, 4 below). The engine's priority tables have entries for 6. Seven make the game hang while loading.

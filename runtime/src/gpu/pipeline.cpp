@@ -250,7 +250,7 @@ void pipeline_init(const std::string& d, u32 threads) {
     auto read = [&](const char* n) { data.clear(); if (dir.empty()) return; if (FILE* f = fopen((dir + n).c_str(), "rb")) { fseek(f, 0, SEEK_END); data.resize(ftell(f)); rewind(f); data.resize(fread(data.data(), 1, data.size(), f)); fclose(f); } };
     read("/driver_cache.bin"); VkPipelineCacheCreateInfo ci{ VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO }; ci.initialDataSize = data.size(); ci.pInitialData = data.data(); VKC(vkCreatePipelineCache(vk.dev, &ci, nullptr, &cache)); // the driver ignores data of another driver
     u32 n = threads ? threads : std::max(1u, cpu_count() / 2 - 1); for (u32 i = 0; i < n; i++) std::thread(worker).detach();
-    depth16_choose(); if (dir.empty()) return; one_sample = depth_safe(2) == 1;
+    depth16_choose(); depth_order_choose(); if (dir.empty()) return; one_sample = depth_safe(2) == 1;
     // One running game writes the list; further ones only read it.
     const std::string path = dir + "/pipelines.bin"; read("/pipelines.bin"); if (FILE* f = fopen(path.c_str(), "ab")) fclose(f); key_file = _fsopen(path.c_str(), "r+b", _SH_DENYWR);
     u32 v = 0, count = 0, bad = 0, old = 0; if (data.size() >= 4) memcpy(&v, data.data(), 4); std::vector<PipeKey> keys; std::vector<u8> z; bool known = v == KEY_VERSION;

@@ -34,6 +34,26 @@ velocity, the disc of depth of field) reaches over fewer of them in that directi
 pictures spreads by itself. Motion blur, the reflections and the vignette are parts of the picture and right as they are. At ORIGINAL the console's pictures are too coarse for it (1.2 at 21:9, 1.4 at 32:9), so
 with another shape than 16:9 ORIGINAL works at 1280x720. `post_tests --round FILE..` measures it: a round light, how far its glow reaches across and down.
 
+### On images (22 December 2026)
+Above ORIGINAL the effects run in `gpu/post_hd.cpp` and `glsl/post_hd.comp` instead. At 4K the way above moved a buffer of 144 MB about for some 50 steps, and with the copies around it that took 5 ms of a frame's 9.4. Now:
+- **The graph is read as what it means** (`hd_read`: picture, depth, velocity, blur amount, glow of five sizes, reflections, grain) instead of step by step. Only the graph the engine is known to build is taken. Anything else
+  goes the way above, as does a frame whose result is read at another address or with gamma (`post_texture`), and everything at ORIGINAL, which stays as compared with the SPUs.
+- **Nothing is copied.** The shaders sample the pictures the RSX drew, and write images that the engine's last draw samples.
+- **What is blurred anyway is worked out smaller**: blur amount, velocity, glow and reflections at 960x540 for a picture of 3840x2160 (`hd_inner`: scale 6 -> 3, 4 -> 2, 3 and 2 as they are). The curves that are read from
+  them are smooth over several pixels of that size.
+- **One last step** (`FINAL`) does motion blur, depth of field and bloom of a pixel together, at full size.
+- `fixed4()` rounds down to 1/16 where the console does. Without it the picture was 0.4 to 0.7 of 255 too bright.
+- **The engine draws the depth as a 32-bit float (R32_SFLOAT), the recordings hold it as four bytes.** The first version took every depth picture for bytes: the recordings were right and the game was out of focus everywhere.
+  `depth_of` reads both, `post_tests --hd` compares both, and a picture in any other format sends the frame the way above. So: check this in the game, not only on recordings.
+- Corinth Sands at 2160p: GPU 9.2 -> 5.2 ms per frame, 102 -> 179 fps; 1440p 196 -> 234; 720p 241 -> 244 (the processor's limit).
+- **It is not bit for bit the picture of before.** Ten recordings at scales 2, 3, 4 and 6 (`post_tests --hd`): 0.2 to 0.6 of 255 apart on average, between 0.2 darker and 0.5 brighter overall, at most 1.4 % of the
+  pixels 5 to 16 apart and 0.07 % more than that, all at the edges of depth of field. Side by side no difference could be seen. An effect that is switched off is exactly the same.
+- **ASPECT RATIO** (`post_tests --hd --shape 2`: 32:9). The blur of the velocity counts the outer ones of alpha up to twice, so its strength depends on how finely the curve is drawn; with few points across, motion blur came out
+  2 to 3 % off. `kernel()` now holds it to the strength of 16:9, whatever the shape. (The way above is up to 3 % off there itself, at scales 2 and 3.)
+- `KZ_POST_HD=check`: in the game, every 60th frame both ways, and the log says how far apart ("post check: on images"). One section of each of the ten missions (`tools/bench/quick.py`) and two bot matches (16:9, 21:9), at
+  scales 2, 3, 4 and 6, 205 frames: at most 0.71 of 255 on average, 0.013 % more than 16 apart, no frame sent the way above.
+- `KZ_POST_HD=0`: the way above. The log says "post effects: on images, the picture at .., what is blurred at ..". `KZ_GPU_PASSES` names each step ("post FINAL").
+
 Switches (`post_switch`, bits in post.h): MOTION BLUR off: that node only clears its picture. DEPTH OF FIELD off: the node is left out, motion blur's result stays. BLOOM and LENS REFLECTIONS meet where the
 reflections are added to the integrated bloom: there one, the other or both are left out. FILM GRAIN off: the grain's weight is 0. COLOR GRADING and VIGNETTE are draws of the RSX (state.cpp): the first replaces the lit picture by
 itself, graded by distance with a table of 64x64 (program FED13F696298E5AD); the second lays a picture of 256x256 over the frame after the effects, with the HUD's program, and is known by its contents.

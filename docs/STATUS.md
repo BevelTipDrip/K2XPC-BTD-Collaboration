@@ -1,6 +1,95 @@
 # Status (2026-12-14)
 
-## The pause menu ran at half the frame rate (22 December 2026, not released)
+## K2XPC 1.0.7 is out (22 December 2026)
+
+Tag v1.0.7. In it: everything below down to 1.0.6. Players on 1.0.5 and 1.0.6 do not rebuild the game code. Unconfirmed on the players' cards: issue 30 (RX 580), the faster effects on AMD and Intel.
+
+## 1.0.6 as released against the 1.0.7 candidate (22 December 2026)
+
+`sands.py` without a limit, both programs in turn, 2160p with the effects at 2160 once each, 720p three times each, the rest twice each. CPU: all threads together, waiting in a loop included.
+
+| | fps | GPU per frame | CPU per frame |
+|---|---|---|---|
+| 2160p, effects 2160 | 100.2 -> 181.3 | 9.4 -> 5.0 ms | 59.6 -> 43.6 ms |
+| 2160p | 153.7 -> 192.2 | 5.9 -> 4.7 | 49.3 -> 44.2 |
+| 1440p | 208.4 -> 225.5 | 4.0 -> 3.1 | 43.0 -> 40.6 |
+| 720p | 242.9 -> 240.1 (noise) | 2.2 -> 1.9 | 38.3 -> 38.6 (same) |
+
+The 235 fps at 1440p measured earlier that day was not reached again. No gain where the processor is the limit.
+
+## AIM ASSIST switch for keyboard and mouse (22 December 2026, released in 1.0.7)
+
+Asked by the user: PC SETTINGS > MOUSE AND KEYBOARD > AIM ASSIST, OFF at first (INPUT.md, "Aiming"). ON is what 1.0.6 did with the mouse. K2XPC.exe only.
+- Measured in Skirmish from 12 m before the bots, switched in the pause menu while playing: OFF 0 of 287 shots bent, ON 61 of 250 and in every one the same as the console's way (up to 2.4 degrees), OFF again 0 of 131.
+- Saved, loaded at the next start, SET TO DEFAULT turns it off. The row was looked at in all 16 languages (translations not checked by native speakers). All suites pass. Test bot: build/snapshots/aimswitch/kbm.with-tests.cpp.
+- Not played: tank, buggy, exoskeleton and mounted guns with it on.
+
+## Freeze when pausing fixed (issue 70, 22 December 2026, released in 1.0.7)
+
+**What one saw**: ESC in a busy fight, mostly in Skirmish, and sometimes the picture stopped for good. 1.0.5 and 1.0.6 do it too. Log line: "gpu: waiting 10 s at IO xxxx60DC for commands that a job should have written".
+
+**Cause**: a job was wiped out before it ran. The particle jobs (wws02, wws03 in jm_particles) add jobs of their own to another list, jm_gfx. The main thread empties jm_gfx every frame (`622C0` from `50580`) once the library says that it is idle.
+While paused it does so with particle jobs still running. A job added between "idle" and the clearing never ran. wws03 waited for ever for the lock that this job (wws05) returns, and the main thread for wws03.
+A recording of a frozen game shows it: list idle, lock taken 12 us later, job added 0.5 us after that, and the next job added landed at the start of the emptied list.
+
+**Fix** (`runtime/src/spurs.cpp`, `list_open`): `cellSpursGetWorkloadInfo` reports a list as busy as long as a list or task that adds jobs to it still runs. Who adds to whom is learnt from the ready counts the programs raise (`fed_by`, `feeders`).
+Of a taskset only the tasks that add jobs count, otherwise the wait was for the shadow map tasks (elf06) too. After 2 s it gives up and says so in the log. `KZ_FEED_WAIT=0`: as before. K2XPC.exe only, players do not rebuild the game code.
+
+**Checked**:
+- The recording build, same keys: 3 of 3 copies froze within 26 presses without the fix, 0 of 3 with it. Then the keys with which 4 of 5 had frozen before: 0 of 5, 372 presses.
+- Final build: 0 of 5 in Skirmish (362 presses), 0 of 3 in campaign missions 2, 4 and 6 (196 presses).
+- **The final build without the fix did not freeze either** in 3 copies (258 presses): the build with the recorder hits the gap far more often. So the proof is the pair above, not the final build alone.
+- Speed the same: `sands.py` 720p 235.2, 233.2 fps without, 242.3, 242.5 with; a section of mission 1 472 and 471 on average.
+- All suites pass; new test `fed` in tests/spurs.
+- Not covered: a list that is emptied before the first job was ever added to it from elsewhere in that session (nothing learnt yet).
+
+## What shadows and distant detail cost (22 December 2026, measured only; nothing built or installed)
+
+Asked by the user before deciding on LOD and shadow options. `sands.py` without a limit, RTX 3080 and i7-13700KF, the fast effects build; one switch at a time, set in the game's memory by a test file that is gone again. Two numbers are two runs.
+
+| | 720p fps | against now | 2160p fps | against now | what one sees |
+|---|---|---|---|---|---|
+| now | 238.1, 239.7 | | 189.5, 188.5 | | |
+| no shadows (sun and lamps) | 256.8, 258.0 | +8 % | 213.8, 213.8 | +13 % | no shadows |
+| shadow maps 512 instead of 1024 | 238.2 | 0 | 191.8 | +1 % (noise) | coarser shadows |
+| lowest version of every object | 248.0, 251.5 | +5 % | 193.9 | +3 % | coarse models up close |
+| objects that end at a distance end at half of it | 257.6 | +8 % | 198.5 | +5 % | walls and fences in the background missing |
+| nothing with versions beyond 40 m | 279.1 | +17 % | 200.8 | +6 % | holes in the background |
+| no shadows + lowest version + 40 m | 302.4 | +27 % | 224.5 | +19 % | all of it |
+| all distances times 4 | 207.4 | -13 % | 173.6 | -8 % | more detail far away than on the PS3 |
+
+- Processor time of all threads per frame at 720p: 39.2 ms now, 36.7 without shadows, 31.4 with everything lowered. Draws per frame about 1,650, 1,050, 820; 2,150 with the distances times 4.
+- Drawing the shadow maps takes 0.13 ms of the GPU; at 2160p the rest of the 0.6 ms is reading them for every pixel of the screen. So their size saves nothing. The engine refuses maps above 1024 (it draws them at 1024): sharper shadows need the renderer to enlarge the map.
+- Not measured: other missions, a weak PC, two of the sun's three steps (CascadeCount 2 works and draws 1,346 instead of 1,650).
+- For whoever builds it. Sun (`SunLight`, vtable FB211C): +104 CascadeCount (0: no shadows; 1 draws as little as 0), +158 + 12k map size of step k. Lamps (FB2090, FB21A8): byte +CA CastShadows. Versions: `LodMeshResource` (FAA4B4) +50 farthest distance, +54 count, +58 parts {mesh, start}, but this is read only when an object is placed. Each placed object has its own record, about 4,960 in Corinth Sands: mesh, count<<16 | 3<<8 | flags, corners at +20 and +30, count + 1 distances from +44 (first 0, last 7F7FFFEE = never ends). elf13 reads those. The same two words also occur in front of other data (about 115 times): check that the distances rise and are at least 0.5, or a pointer gets changed (that crashed the test when quitting).
+
+## Post effects on images: 4K 75 % faster; the processor side has no such gain (22 December 2026, released in 1.0.7)
+
+The user asked for 50 % more on both sides, GPU measured at 4K and CPU at 720p. `sands.py` without a limit, 1.0.6 against now:
+
+| | 1.0.6 | now | GPU per frame |
+|---|---|---|---|
+| 2160p | 102.3 | 179.3, 179.7 | 9.2 -> 5.2 ms |
+| 1440p | 196.0 | 234.2 | 4.8 -> 3.1 ms |
+| 720p | 240.9, 241.9 | 243.8 | 2.3 -> 2.0 ms |
+
+That table is with POST PROCESSING at the size of the picture (3840x2160 at 4K). With the default, 1920x1080 (`KZ_POST_HD=0` against now, measured later the same day): 2160p 157.5 -> 191.5, 1440p 211.5 -> 235.6. (`KZ_POST_HD=0` with the effects at 2160 gives 102.5, the same as 1.0.6.)
+
+- **GPU**: the post effects above ORIGINAL work on images instead of a buffer (POST.md, "On images"; `gpu/post_hd.cpp`). ORIGINAL and everything the new way does not know go the old way, bit for bit.
+- A fault found before installing: the depth was read in the wrong form, so the whole game was out of focus while all recordings were right. Seen in mission 5; now compared in the game in all ten missions and two bot matches.
+- **CPU: not reached.** 720p stays at about 240 fps. A frame is the main thread's own code (0.9 ms), then about 455 particle jobs it waits for (0.87 ms), then engine tasks one after another (elf13 0.65, elf08 1.33 ms ..).
+  Tried without gain: elf13 beside the particle jobs (not allowed: it reads some 29 KB per frame they have just written), jobs for the task group (229 fps), particle workers on the fast cores (wait 0.87 -> 0.65 ms, but the main
+  thread is slower: 223 to 244 fps), main thread at the highest priority (241), a seventh worker (hangs, the job manager knows six), renewed PGO counts (no change). The profile is flat; what is left is to give the engine less to do
+  (LOD and shadow options, postponed by the user on 21 December).
+- PGO counts of the runtime renewed (a 2160p and a 720p run); the ones before: build/snapshots/src-before-fast-post.
+- Tested: services 23,026, renderer 292 (0 validation errors), text 230, pad 25,928, none wrong; effects on 13 recordings, also 21:9 and 32:9. Not tried: AMD and Intel cards, a real window. Only K2XPC.exe changed (players would not
+  have to rebuild). Before: build/snapshots/install-before-fast-effects.
+
+## K2XPC 1.0.6 is out (22 December 2026)
+
+A hotfix with one change, the pause menu's frame rate (next section). Tag v1.0.6, commit f6c7467. Tested: 1.0.6 unzipped over a built 1.0.5 (no rebuild, the game starts at 60 fps), and a 1.0.5 that updated itself from GitHub (2 files new, save and files kept).
+
+## The pause menu ran at half the frame rate (22 December 2026, released in 1.0.6)
 
 The user saw "a regression in fps by a lot" after 1.0.5. Their run (last_run.log, 1440p) had 70 to 98 fps under the limit of 120 with thousands of waits for the GPU: that is the pause menu. Its blurred backdrop is a row of small pictures (320x180 to 20x11) that overlap in the console's video memory; whenever one covered another in part, `surface_prepare` brought them all back to memory and loaded them again, 11 copies and 12 waits a frame.
 Fix: `load(s, around)` (surface.cpp) reads from memory only what no surface holds (`watch_peek`, watch.cpp) and the rest is put over it on the GPU. `KZ_LOAD_AROUND=0`: as before. User's checkpoint at 1440p without a limit, pause menu: 100 to 103 fps before, 222 now, 0 copies.
@@ -62,10 +151,19 @@ Checked in bot matches with pictures: lobby, spawn screen (all five tabs), respa
 Choosing between several spawn points was tried by letting the player change sides for the test; not seen in a match where one side holds several. Not tried: a squad with members (the save's rank is too low to make one), the screens after a match, a controller in hand.
 Only K2XPC.exe changed. Installed; the one before is in build/snapshots/install-before-skirmish, the sources in build/snapshots/src-before-skirmish-mouse.
 
-## Fog and light beams cut out on an RX 580 (22 December 2026, not released, NOT confirmed on such a card)
+## No aim assist with keyboard and mouse (22 December 2026, installed, not released)
 
-GitHub issue 30. The card keeps the engine's 16-bit depth wrongly where a surface faces the camera, so fog, beams and particles vanish there. Not the fault of issue 1, and MSAA OFF does not help. RX 460 to RX 590 now get a 32-bit
-depth in its place, and so does any other AMD card that fails a start-up test with nearly flat planes. Details: docs/RENDERER.md. Checked here with an imitation of the fault only.
+The game bent shots towards enemies near the crosshair (up to about 2 degrees) and led moving ones, with the mouse as well. Off now for keyboard and mouse only, on foot and in vehicles; a controller keeps it. Only K2XPC.exe changed. The one before: build/snapshots/aimassist.
+Suites: services 23,026, text 230, pad 25,928, renderer 292, none wrong. Not played: tank, buggy, mounted guns. Details: INPUT.md, "Aiming".
+
+## Fog and light beams cut out on an RX 580 (second fix 22 December 2026, installed, not released, NOT confirmed on such a card)
+
+GitHub issue 30. The fix in 1.0.5 (16-bit depth kept as 32-bit) did nothing: the player's new recordings show the same holes. That explanation was wrong and the rule is taken out again.
+
+- **Cause**: the card misreads the colour copy of the depth, because the game reads its bytes in another order than they are stored in. Where a wall is nearly flat the high byte comes out as high + middle - low.
+- **Fix**: on these cards the copy is written in the order the game reads. Other AMD cards are tested when the game starts.
+- **Evidence**: imitating exactly this on the RTX 3080 gives the player's picture, down to the contour lines in the sky and the blotches on a face; with the fix it is gone. Nobody has run it on an RX 580 yet.
+- Details and switches: RENDERER.md, "RX 580".
 
 ## Visari Palace: the courtyard was empty with keyboard and mouse (22 December 2026, not released)
 

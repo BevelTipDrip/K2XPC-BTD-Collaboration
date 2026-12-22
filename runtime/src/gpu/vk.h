@@ -35,6 +35,7 @@ struct Device {
     VkFormat depth16 = VK_FORMAT_D16_UNORM;                            // the engine's 16-bit depth; D32F on cards that read a D16 back wrongly (depth16_choose in depth_test.cpp)
     bool eds = false, conditional = false;
     bool depth_general = false;                                        // AMD cards (KZ_DEPTH_GENERAL=0 or 1 decides otherwise): the depth and stencil surfaces stay in VK_IMAGE_LAYOUT_GENERAL. See image_layout
+    bool depth_ordered = false;                                        // the copy of the depth is kept in the order the programs read it (surface_ordered); cards that read it wrongly through a view (depth_test.cpp)
     bool view_lists = false;                                           // images that are viewed with a second format name it (VK_KHR_image_format_list). AMD cards; KZ_VIEW_LISTS=0 or 1 decides otherwise. See image_create
     PFN_vkCmdSetCullModeEXT SetCullMode; PFN_vkCmdSetFrontFaceEXT SetFrontFace; PFN_vkCmdSetPrimitiveTopologyEXT SetPrimitiveTopology;
     PFN_vkCmdSetDepthTestEnableEXT SetDepthTestEnable; PFN_vkCmdSetDepthWriteEnableEXT SetDepthWriteEnable; PFN_vkCmdSetDepthCompareOpEXT SetDepthCompareOp;

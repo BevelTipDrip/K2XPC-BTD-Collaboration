@@ -271,21 +271,22 @@ static void bind_texture(u32 n, const Targets& t, Surface* const* bound, u32 nb,
     const bool finer = res_scaled() || t.ss > 1 || ms_n > 2; if (conv && ms_resolve) u.kind |= ms_resolve == 1 ? TK_BOX : TK_BOX | TK_SAMPLES;
     u8 direct = ms_read && finer && ms_n > 1 && (u.kind & 7) == TK_2D && mn == 1 && mg == 1 && d.w >= t.w && !(d.w % t.w) && !(d.h % t.h) && !gamma ? 1 : 0; // a read of single samples (TK_SAMPLES below)
     if (direct && d.fmt == 0x85 && (remap & 0xFFFF) == 0xAA93 && !(t.depth && t.writes_depth && t.depth->ea == d.ea)) direct = 3; // the bytes of the depth, and the draw leaves the depth alone
-    if (Image* q = post_texture(d)) i = q, direct = 0, u.ea = 0; else if (!surface_textures(d, bound, nb, i, from, stencil, channels, &direct)) { i = texture_get(d); u.ea = d.ea; u.size = tex_size(d); u.sum = watch_sum(d.ea, u.size, false, u.hot); u.plain = !rsx_capturing(); }
+    Image* made = post_texture(d, gamma != 0); if (made) i = made, direct = 0, u.ea = 0; else if (!surface_textures(d, bound, nb, i, from, stencil, channels, &direct)) { i = texture_get(d); u.ea = d.ea; u.size = tex_size(d); u.sum = watch_sum(d.ea, u.size, false, u.hot); u.plain = !rsx_capturing(); }
     if (from && finer && (u.kind & 7) == TK_2D && mn == 1 && mg == 1 && (d.w > t.w || direct)) { // samples read as texels
         if (from->samples() > 1 ? !(d.w % t.w) && !(d.h % t.h) : (d.w == 2 * t.w && d.h == t.h) || (t.ss > 1 && d.w == 2 * t.w && d.h == 2 * t.h)) u.kind |= TK_SAMPLES; else if (from->samples() > 1) { static u32 k; if (++k <= 5) kz_log("gpu: samples of surface %08X are read by a pass of %ux%u, which is not exact at a raised resolution", from->ea, t.w, t.h); } }
     u.drawn = from || !(u.plain || u.ea == d.ea);
     Image* caps = from ? nullptr : icon_sheet_image(d); if (caps) i = caps; // key caps for keyboard and mouse (icons.h)
-    i->last_batch = cur->id; VkFormat vf = i->fmt; if (!f->depth && !caps) vf = f->vk;
+    i->last_batch = cur->id; VkFormat vf = i->fmt; if (!f->depth && !caps && !(made && !made->mutable_fmt)) vf = f->vk; /* post_hd.cpp has its results in the order red, green, blue, alpha */
     if (from && d.order) kz_fatal(nullptr, "gpu: texture unit %u: surface %08X read with gamma and remap %08X", n, from->ea, remap);
     if (gamma) { if (gamma != 7 || f->srgb == VK_FORMAT_UNDEFINED) kz_fatal(nullptr, "gpu: texture unit %u: gamma %X on format %02X", n, gamma, fmt); vf = caps ? VK_FORMAT_B8G8R8A8_SRGB : f->srgb; }
     if (i->listed && vf != i->fmt && vf != i->twin) { if (!from) kz_fatal(nullptr, "gpu: texture unit %u: format %02X read from an image of format %d", n, fmt, (int)i->fmt); i = surface_alias(from, i, vf); } // AMD: image_create in vk.cpp
+    const bool bytes = from && from->zfmt == 2 && !direct && !f->depth && (remap & 0xFFFF) == 0xAA93; if (bytes) i = surface_ordered(from, i, stencil); // RX 580
     u32 sel[4], from_ch[4] = { f->a, f->r, f->g, f->b }; for (int c = 0; c < 4; c++) { u32 how = remap >> (8 + 2 * c) & 3; sel[c] = how == 0 ? SW_0 : how == 1 ? SW_1 : from_ch[d.order ? c : remap >> (2 * c) & 3]; } // order A, R, G, B
     if (direct) u.kind |= from->zfmt ? TK_MSD : TK_MS;
     u.image = i; VkImageViewType vt = d.cube ? VK_IMAGE_VIEW_TYPE_CUBE : d.dim == 3 ? VK_IMAGE_VIEW_TYPE_3D : VK_IMAGE_VIEW_TYPE_2D;
     if (d.dim == 3 && i->d == 1) kz_fatal(nullptr, "gpu: texture unit %u: volume texture of depth 1", n);
     if (direct && from->zfmt) u.bind = { image_view(i, vt, i->fmt, VK_IMAGE_ASPECT_DEPTH_BIT, SW_ID, 0, 1), sampler_get(sk), image_layout(i, VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL), i->uid };
-    else u.bind = { image_view(i, vt, vf, f->depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT, f->depth ? SW_ID : sw(sel[1], sel[2], sel[3], sel[0])), sampler_get(sk), f->depth ? image_layout(i, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL) : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, i->uid };
+    else u.bind = { image_view(i, vt, vf, f->depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT, f->depth || (bytes && vk.depth_ordered) ? SW_ID : sw(sel[1], sel[2], sel[3], sel[0])), sampler_get(sk), f->depth ? image_layout(i, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL) : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, i->uid };
     u.epoch = watch_epoch.load(std::memory_order_acquire); u.surf = surface_epoch; if (u.epoch != ep) u.plain = false; if (u.plain) { u.images = texture_epoch; u.gen = i->gen; u.tick = guest_tick; seen = u; }
 }
 

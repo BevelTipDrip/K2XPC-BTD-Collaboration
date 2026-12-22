@@ -226,6 +226,26 @@ static void run_jobs(u32 s, u32 ROUNDS, bool shared) {
     for (u32 i = 0; i < LISTS; i++) guest(0x3C9B00, lists[i]);                           // shutdown, wait, remove
 }
 static void test_jobs() { u32 s = spurs_new(5); run_jobs(s, 40, false); CHECK(lib("cellSpursFinalize", s) == 0); }
+// A list is only reported as done when the lists whose jobs add jobs to it are done as well: the engine empties it after that answer (issue 70, docs/STATUS.md).
+static void test_fed() {
+    u32 s = spurs_new(2), prio = galloc(16), info = galloc(64), id[3], lists[3]; memset(P(prio), 8, 6);
+    for (u32 i = 0; i < 3; i++) { u32 o = lists[i] = galloc(64); guest(0x3CC580, o, galloc(0x2180), 0x2180, 0xBD9478); guest(0x3C9D28, o, s, prio, 5, 0x10, 0); id[i] = ld32(P(o + 8)); }
+    Inst* in = find_inst(s); const u32 A = id[0], B = id[1], C = id[2];
+    auto cont = [&](u32 w) { CHECK(lib("cellSpursGetWorkloadInfo", s, w, info) == 0); return (u32)ld8(P(info + 0x20)); };
+    auto idle = [&] { for (int i = 0; i < 2000; i++) { bool busy = false; { std::lock_guard l(in->m); for (u32 w : id) busy |= in->w[w].cont || ld8(P(s + w)); } if (!busy) return true; Sleep(1); } return false; };
+    auto busy = [&](u32 w, int n) { std::lock_guard l(in->m); in->w[w].cont += n; };        // as if an SPU ran it
+    CHECK(lib("cellSpursReadyCountStore", s, C, 1) == 0); CHECK(idle()); SpuThread* ran = nullptr; for (auto& w : in->workers) if (w->spu->line_stored) ran = w->spu; CHECK(ran); if (!ran) return;
+    busy(B, 1); CHECK(cont(A) == 0, "nobody has added anything to A yet"); busy(B, -1);
+    Worker me; me.in = in; me.wid = (int)B; SpuThread* t = spu_new("test"); t->owner = &me; t->watch_line = s; t->line_stored = ran->line_stored;
+    mfc(*t, 0xD0, 0x80, s, 128, 0); CHECK(spu_rdch(t->c, 27) == 4); t->ls[0x80 + A] = 1; mfc(*t, 0xB4, 0x80, s, 128, 0); CHECK(spu_rdch(t->c, 27) == 0); // a job of B adds one to A
+    CHECK(idle()); CHECK(cont(A) == 0); CHECK(cont(B) == 0);
+    busy(B, 1); CHECK(cont(A) == 1, "B still runs"); CHECK(cont(C) == 0, "nothing adds to C"); busy(B, -1); CHECK(cont(A) == 0, "B is done");
+    busy(A, 1); CHECK(cont(B) == 0, "it does not go the other way"); busy(A, -1);
+    double a = seconds(); busy(B, 1); while (cont(A) && seconds() - a < 5) {} a = seconds() - a; CHECK(a > 1.9 && a < 3, "gives up after %.1f s", a); busy(B, -1); CHECK(cont(A) == 0);
+    busy(B, 1); CHECK(cont(A) == 1, "and waits again the next time"); busy(B, -1);
+    guest(0x3C9B00, lists[1]); CHECK(!in->fed_by[A], "a removed list feeds nobody"); guest(0x3C9B00, lists[0]); guest(0x3C9B00, lists[2]); spu_delete(t);
+    CHECK(lib("cellSpursFinalize", s) == 0);
+}
 // Jobs and waiting tasks compete for the same SPUs, so the job manager has to give SPUs up at its polls and take them back.
 static void test_mixed() {
     u32 s = spurs_new(3); 
@@ -241,7 +261,7 @@ int main(int argc, char** argv) {
     for (u32 i = 0, n = ld16(&elf[56]); i < n; i++) { u8* p = &elf[ph + i * 56]; u32 va = (u32)ld64(p + 16), msz = (u32)ld64(p + 40); if (ld32(p) == 1 && msz) { mem_commit(va, msz); memcpy(g_mem + va, &elf[ld64(p + 8)], (u32)ld64(p + 32)); } }
     if (const char* e = kz_game_attach(nullptr)) { printf("%s\n", e); return 2; } // the game code is linked in
     kz_func_table[(HOOK - kz_text_begin) / 4] = hook; heap_at = mem_alloc(64 << 20, 0x10000); heap_end = heap_at + (64 << 20);
-    struct { const char* name; void (*fn)(); bool guest; } tests[] = { { "rules", test_rules }, { "atomics", test_atomics }, { "handover", test_handover }, { "dma", test_dma }, { "lockline", test_lockline }, { "inflate", test_inflate, true }, { "jobs", test_jobs, true }, { "mixed", test_mixed, true } };
+    struct { const char* name; void (*fn)(); bool guest; } tests[] = { { "rules", test_rules }, { "atomics", test_atomics }, { "handover", test_handover }, { "dma", test_dma }, { "lockline", test_lockline }, { "inflate", test_inflate, true }, { "jobs", test_jobs, true }, { "fed", test_fed, true }, { "mixed", test_mixed, true } };
     for (auto& t : tests) { if (argc > 3 && strcmp(argv[3], t.name)) continue; int before = failures; double a = seconds(); printf("%s\n", t.name); if (t.guest) on_guest_threads({ t.fn }); else t.fn(); printf("  %s, %.1f s\n", failures == before ? "ok" : "FAILED", seconds() - a); }
     printf("%d checks, %d failed\n", checks.load(), failures); fflush(stdout); TerminateProcess(GetCurrentProcess(), failures ? 1 : 0);
 }
