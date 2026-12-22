@@ -5,6 +5,7 @@
 #include "../runtime.h"
 #include <algorithm>
 #include <condition_variable>
+#include <functional>
 #include <mutex>
 
 namespace rsx {
@@ -79,6 +80,11 @@ void watch_gpu_owned(u32 ea, u32 size) { chores_before_write(ea, size); u32 a, e
 void watch_guest_owned(u32 ea, u32 size, bool ro) { u32 a, e; span(ea, size, a, e); { Guard g; runs(a, e, [&](u32 p) { return state[p] != (ro ? ARMED : FREE); }, [&](u32 p, u32 n) { protect(p, n, ro ? PAGE_READONLY : PAGE_READWRITE); memset(state + p, ro ? ARMED : FREE, n); }); } WakeAllConditionVariable(&served); }
 bool watch_is_gpu_owned(u32 ea, u32 size) { u32 a, e; span(ea, size, a, e); for (u32 p = a; p < e; p++) if (state[p] == GPU) return true; return false; }
 void watch_write_begin(u32 ea, u32 size) { chores_before_write(ea, size); u32 a, e; span(ea, size, a, e); Guard g; runs(a, e, [](u32 p) { return state[p] != FREE; }, [](u32 p, u32 n) { protect(p, n, PAGE_READWRITE); memset(state + p, FREE, n); }); for (u32 p = a; p < e; p++) bump(p); }
+// Reads what the guest's memory holds although the GPU owns some of the pages: they are open for the length of f only, and still the GPU's. For texels that no surface holds.
+void watch_peek(u32 ea, u32 size, const std::function<void()>& f) {
+    u32 a, e; span(ea, size, a, e); Guard g; auto gpu = [](u32 p) { return state[p] == GPU; };
+    runs(a, e, gpu, [](u32 p, u32 n) { protect(p, n, PAGE_READONLY); }); f(); runs(a, e, gpu, [](u32 p, u32 n) { protect(p, n, PAGE_NOACCESS); });
+}
 void watch_discard(u32 ea, u32 size) { u32 a, e; span(ea, size, a, e); Guard g; for (u32 p = a; p < e; p++) { state[p] = FREE; heat[p] = 0; bump(p); } } // the pages come back unprotected and zeroed
 void watch_service() {
     queue_thread = GetCurrentThreadId(); watch_reclose(); if (!watch_waiting.load(std::memory_order_acquire)) return;

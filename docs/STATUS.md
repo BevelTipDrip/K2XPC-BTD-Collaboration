@@ -1,5 +1,17 @@
 # Status (2026-12-14)
 
+## The pause menu ran at half the frame rate (22 December 2026, not released)
+
+The user saw "a regression in fps by a lot" after 1.0.5. Their run (last_run.log, 1440p) had 70 to 98 fps under the limit of 120 with thousands of waits for the GPU: that is the pause menu. Its blurred backdrop is a row of small pictures (320x180 to 20x11) that overlap in the console's video memory; whenever one covered another in part, `surface_prepare` brought them all back to memory and loaded them again, 11 copies and 12 waits a frame.
+Fix: `load(s, around)` (surface.cpp) reads from memory only what no surface holds (`watch_peek`, watch.cpp) and the rest is put over it on the GPU. `KZ_LOAD_AROUND=0`: as before. User's checkpoint at 1440p without a limit, pause menu: 100 to 103 fps before, 222 now, 0 copies.
+Pictures: `build/runs/caps/pause.kzc` bit for bit the same at 720p; at 1440p at most 3 of 255 apart (the way through memory was at PS3 size); the nine other recordings the same. Suites: renderer 292, services 23,026, text 230, pad 25,928, none wrong.
+Not a regression of 1.0.5: released 1.0.4 has 103 fps there too. Playing (`sands.py`, 1440p, no limit): 1.0.4 183, evening build 186 and 185, now 185 and 181; the first run after a new shader cache is slower (178). Only K2XPC.exe changed. Installed; before: build/snapshots/install-before-pause-fps. Not tried: AMD and Intel cards, a real window.
+
+## K2XPC 1.0.5 is out (22 December 2026)
+
+Everything below marked "not released" and dated 22 December 2026 or earlier is in it. Tested: 1.0.5 unzipped over a built 1.0.4 (one rebuild, the map packs found, the game starts), and a 1.0.4 that updated itself from GitHub. Unconfirmed on the players' cards: issues 1, 30 (both closed, to be reopened if still there) and 44 (open).
+The services suite's `ring` (audio) fails 5 checks when every core is overloaded: it allows 0.5 s for the first audio event. Alone or under normal load it passes.
+
 ## GitHub issue 44: walls and objects vanish for half a second on Intel Iris Xe (22 December 2026, fix installed, not released, not confirmed)
 
 Not textures. When the engine swaps an object's level of detail it draws the old and the new one together for 15 frames with complementary polygon stipple patterns (30 patterns, all repeating every 4 x 4 pixels). In the player's video (i5-1135G7, 720p, 30 fps; mission 7, section 0) both lose their pixels for that time: each gap lasts 13 to 14 video frames, and frame 903 still shows the 4 x 4 dots.
