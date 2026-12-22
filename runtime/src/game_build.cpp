@@ -5,6 +5,7 @@
 #include "kz/game_link.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+#include <sstream>
 #include <windows.h>
 #include <bcrypt.h>
 #include <algorithm>
@@ -96,11 +97,16 @@ EbootState eboot_check(const fs::path& eboot, std::string* segments) {
 
 // gpu/translator.txt: the translator the driver's cache was filled with (kShaderTranslator)
 static bool translator_current(const fs::path& gpu) { std::ifstream f(gpu / "translator.txt"); int v = 0; return f >> v && v == kShaderTranslator; }
-bool game_shaders_ready(const fs::path& out, const fs::path& gpu) {
-    return fs::exists(out / "shaders/programs.bin") && fs::exists(gpu / "pipelines.bin") && fs::exists(gpu / "driver_cache.bin") && translator_current(gpu);
+std::string packs_id(const fs::path* files) { std::string s; std::error_code ec; for (int n = 1; n <= 9; n++) if (!files[n].empty()) if (const auto z = fs::file_size(files[n], ec); !ec) s += (s.empty() ? "" : " ") + std::to_string(n) + ":" + std::to_string(z); return s; }
+bool packs_prepared(const fs::path& programs, const std::string& id, bool tried) {
+    if (id.empty()) return true; std::vector<std::string> have; { std::ifstream f(programs.parent_path() / "packs.txt"); for (std::string s; f >> s;) have.push_back(s); }
+    std::istringstream want(id); for (std::string s; want >> s;) if (std::find(have.begin(), have.end(), s) == have.end() && !(tried && std::find(have.begin(), have.end(), s + "!") != have.end())) return false; return true;
+}
+bool game_shaders_ready(const fs::path& out, const fs::path& gpu, const std::string& packs) {
+    return packs_prepared(out / "shaders/programs.bin", packs, true) && fs::exists(out / "shaders/programs.bin") && fs::exists(gpu / "pipelines.bin") && fs::exists(gpu / "driver_cache.bin") && translator_current(gpu);
 }
 void game_shaders_clear(const fs::path& out, const fs::path& gpu) {
-    std::error_code ec; for (const fs::path& p : { out / "shaders/programs.bin", gpu / "pipelines.bin", gpu / "driver_cache.bin" }) fs::remove(p, ec);
+    std::error_code ec; for (const fs::path& p : { out / "shaders/programs.bin", out / "shaders/packs.txt", gpu / "pipelines.bin", gpu / "driver_cache.bin" }) fs::remove(p, ec);
     kz_log("game build: shader cache cleared");
 }
 bool game_build_current(const fs::path& root, const fs::path& eboot, const fs::path& out) {
@@ -108,6 +114,17 @@ bool game_build_current(const fs::path& root, const fs::path& eboot, const fs::p
     std::ifstream f(out / "k2xpc_game.stamp"); std::string s; f >> s; return s == stamp_of(root, seg);
 }
 
+PackState pack_check(const fs::path& file) {
+    std::error_code ec; const uint64_t size = fs::file_size(file, ec); if (ec || size < 32) return PackState::damaged; std::ifstream f(file, std::ios::binary); std::vector<uint8_t> h(32); if (!f.read((char*)h.data(), 32)) return PackState::damaged;
+    if (!memcmp(h.data(), "NPD", 4) || !memcmp(h.data(), "SCE", 4)) return PackState::encrypted; if (memcmp(h.data(), "PSAR", 4)) return PackState::damaged;
+    auto be = [&](size_t at, int n) { uint64_t v = 0; while (n--) v = v << 8 | h[at++]; return v; }; const uint64_t toc = be(12, 4), each = be(16, 4), count = be(20, 4), block = be(24, 4);
+    if (each != 30 || !count || !block || toc > size || toc > (64u << 20) || 32 + count * each > toc) return PackState::damaged;
+    h.resize((size_t)toc); if (!f.read((char*)h.data() + 32, (std::streamsize)toc - 32)) return PackState::damaged;
+    const int w = block <= 0x10000 ? 2 : block <= 0x1000000 ? 3 : 4; const size_t sizes = 32 + (size_t)(count * each), blocks = (h.size() - sizes) / w; // after the entries: the packed size of every block, 0 for a full one
+    for (uint64_t i = 0; i < count; i++) { const size_t e = 32 + (size_t)(i * each); uint64_t b = be(e + 16, 4), left = be(e + 20, 5), at = be(e + 25, 5);
+        for (; left; b++) { if (b >= blocks) return PackState::damaged; const uint64_t n = be(sizes + (size_t)b * w, w), want = std::min(left, block); at += n ? n : block; if (at > size) return PackState::damaged; left -= want; } }
+    return PackState::whole;
+}
 // What is wrong with the game's data_ps3.psarc, in words for the player; empty when it starts as a PSARC archive does
 static std::string archive_problem(const fs::path& a) {
     std::error_code ec; const auto size = fs::file_size(a, ec);
@@ -206,7 +223,8 @@ bool game_build_run(GameBuild& b) {
     b.stage = BuildStage::shaders; b.done = 0; b.total = 0;
     const fs::path patches = b.eboot.parent_path() / "patch_data_ps3", programs = b.out / "shaders/programs.bin", gpu = b.gpu.empty() ? R / "userdata/gpu" : b.gpu;
     fs::create_directories(programs.parent_path(), ec); fs::create_directories(gpu, ec);
-    if (int r = run(q(python) + L" -E -s " + q(R / "tools/shaders/prepare.py") + L" " + q(archive) + L" " + q(b.eboot) + L" " + q(R / "sdk/shaders/pipelines.k2x") + L" " + q(programs) + L" " + q(gpu) + L" --jobs " + std::to_wstring(b.jobs ? b.jobs : std::max(1u, game_build_threads() - 1)) + (fs::is_directory(patches) ? L" --patches " + q(patches) : L""), work / "shaders.log"); r)
+    std::wstring packs; for (int n = 1; n <= 9; n++) if (!b.dlc[n].empty()) packs += L" --pack " + std::to_wstring(n) + L" " + q(b.dlc[n]);
+    if (int r = run(q(python) + L" -E -s " + q(R / "tools/shaders/prepare.py") + L" " + q(archive) + L" " + q(b.eboot) + L" " + q(R / "sdk/shaders/pipelines.k2x") + L" " + q(programs) + L" " + q(gpu) + L" --jobs " + std::to_wstring(b.jobs ? b.jobs : std::max(1u, game_build_threads() - 1)) + (fs::is_directory(patches) ? L" --patches " + q(patches) : L"") + packs, work / "shaders.log"); r)
         return fail(r < 0 ? "Python cannot be started: " + python.string() : "collecting the shaders failed (" + std::to_string(r) + "):\n" + tail(work / "shaders.log"));
     if (b.cancel) return fail("cancelled");
     b.stage = BuildStage::pipelines;

@@ -16,10 +16,10 @@ void kbm_init();                                                       // before
 int kbm_binding(int act);
 std::string kbm_key_name(int key);                                     // as printed on the user's keyboard: "W", "L SHIFT", "MOUSE 1"
 bool kbm_active();                                                     // the keyboard or the mouse was used last, not a controller
-bool kbm_cut_scene();                                                  // the game plays a cut scene now (it asks whether its skip button is down, not fire), whatever device is in use
+bool kbm_cut_scene();                                                  // the game plays a cut scene now (it asks whether its skip button is down, not fire), whatever device is in use; not while the player lies wounded
 void kbm_pad_used();                                                   // a controller was used just now
 // The rows of the options page: first the settings, then one per action, last "reset". Kept as text in userdata/controls.txt.
-enum : int { ROW_INVERT, ROW_AIM, ROW_SPRINT, ROW_CROUCH, ROW_SWAY, ROW_ACTIONS, ROW_RESET = ROW_ACTIONS + A_COUNT, ROW_COUNT };
+enum : int { ROW_INVERT, ROW_AIM, ROW_SPRINT, ROW_CROUCH, ROW_ACTIONS, ROW_RESET = ROW_ACTIONS + A_COUNT, ROW_COUNT };
 const char* kbm_row_label(int row);
 std::string kbm_row_value(int row);
 void kbm_row_press(int row);                                           // changes the setting, or waits for the key that the action is to get

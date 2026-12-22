@@ -1,7 +1,8 @@
 // test_pad          decoding checks (synthetic reports)
-// test_pad live [s] shows the connected PS4 or PS5 controller for s seconds, read-only apart from the light bar
+// test_pad live [s] shows the connected PS3, PS4 or PS5 controller for s seconds, read-only apart from the light bar
 #include "../../runtime/src/pad.h"
 #include "../../runtime/src/hands.h"
+#include "../../runtime/src/ps3pad.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -41,7 +42,7 @@ int main(int argc, char** argv) {
     if (argc > 1 && !strcmp(argv[1], "live")) {
         ds4_start(); int sec = argc > 2 ? atoi(argv[2]) : 10; PadState s; int seen = 0;
         for (int i = 0; i < sec * 5; i++) { Sleep(200); if (ds4_get(0, s)) { seen++; if (seen % 5 == 1) printf("%s pads %d  buttons %02X %02X  sticks %3d %3d %3d %3d  L2 %3d R2 %3d  motion x %4d y %4d z %4d yaw %4d\n", ds4_kind(0), ds4_count(), s.d1, s.d2, s.lx, s.ly, s.rx, s.ry, s.l2, s.r2, s.sx, s.sy, s.sz, s.sg); fflush(stdout); } }
-        if (!seen) puts("no PS4 or PS5 controller found"); return !seen;
+        if (!seen) puts("no PS3, PS4 or PS5 controller found"); return !seen;
     }
     test_hands();
     uint8_t r[78] = { 1, 128, 128, 128, 128, 8 }; Ds4Calib c; PadState s;
@@ -58,6 +59,18 @@ int main(int argc, char** argv) {
     uint8_t f[41] = { 2 }; CHECK(!ds4_parse_calib(f, 37, false, c));
     put(f + 3, 5); put(f + 11, 8800); put(f + 13, -8800); put(f + 19, 540); put(f + 21, 540); for (int i = 0; i < 3; i++) { put(f + 23 + i * 4, 8200 + i); put(f + 25 + i * 4, -8100 + i); }
     CHECK(ds4_parse_calib(f, 37, false, c) && c.gyro_bias == 5 && c.acc_per_g[0] == 8150 && c.acc_bias[1] == 51 && c.gyro_per_dps > 16.2f && c.gyro_per_dps < 16.4f);
+    CHECK(pad_pressure(255, 77) == 77 && pad_pressure(255, 0) == 255 && pad_pressure(0, 77) == 0 && pad_pressure(0, 0) == 0); // the sensor's force; a key or SKIP's X, which no sensor feels; one taken away
+    { // DualShock 3: its bits are cellPad's own; pressures in cellPad's order; the sensors big-endian
+        uint8_t q[49] = { 1 }; auto be = [&](int i, int v) { q[i] = (uint8_t)(v >> 8); q[i + 1] = (uint8_t)v; }; PadState v; q[6] = q[7] = q[8] = q[9] = 128; be(41, 511); be(43, 512); be(45, 399); be(47, 490);
+        CHECK(ds3_decode(q, 49, 490, v)); CHECK(v.d1 == 0 && v.d2 == 0 && v.sx == 512 && v.sy == 399 && v.sz == 512 && v.sg == 512 && v.lx == 128 && v.motion && v.pressure);
+        for (int i = 0; i < 16; i++) { q[2 + i / 8] = (uint8_t)(1 << i % 8); ds3_decode(q, 49, 490, v); CHECK(v.d1 == q[2] && v.d2 == q[3]); q[2 + i / 8] = 0; }
+        const struct { int bit, at, to; } k[12] = { {4, 14, 2}, {5, 15, 0}, {6, 16, 3}, {7, 17, 1}, {8, 18, 10}, {9, 19, 11}, {10, 20, 8}, {11, 21, 9}, {12, 22, 4}, {13, 23, 5}, {14, 24, 6}, {15, 25, 7} };
+        for (auto& x : k) { q[2 + x.bit / 8] = (uint8_t)(1 << x.bit % 8); q[x.at] = 77; ds3_decode(q, 49, 490, v); int sum = 0; for (int i = 0; i < 12; i++) sum += v.press[i]; CHECK(v.press[x.to] == 77 && sum == 77); q[x.at] = 0; ds3_decode(q, 49, 490, v); CHECK(v.press[x.to] == 255); q[2 + x.bit / 8] = 0; }
+        q[3] = 1; q[18] = 90; ds3_decode(q, 49, 490, v); CHECK(v.l2 == 90 && v.r2 == 0); q[3] = 0; ds3_decode(q, 49, 490, v); CHECK(v.l2 == 0); // a touch below the button's threshold counts for nothing
+        CHECK(!ds3_decode(q, 48, 490, v)); q[0] = 0; CHECK(!ds3_decode(q, 49, 490, v));
+        YawZero z; for (int i = 0; i < 49; i++) z.add(490 + i % 3); CHECK(!z.known); z.add(490); CHECK(z.known && z.zero > 490 && z.zero < 492); for (int i = 0; i < 50; i++) z.add(490 + i * 4); CHECK(z.zero < 492); // turning does not move the zero
+        uint8_t o[48]; ds3_output(o, 1, 200); CHECK(o[2] == 1 && o[4] == 200 && o[1] == 0xFE && o[9] == 2); ds3_output(o, 0, 0); CHECK(!o[2] && !o[4]);
+    }
     { // DualSense: the same meaning at its own places
         uint8_t q[78] = { 1, 128, 128, 128, 128, 0, 0, 0, 8 }; Ds4Calib k; PadState v;
         put(q + 24, 8192); CHECK(ds5_decode(q, 64, k, v)); CHECK(v.d1 == 0 && v.d2 == 0 && v.sx == 512 && v.sy == 399 && v.sz == 512 && v.sg == 512 && v.lx == 128); // flat on a table

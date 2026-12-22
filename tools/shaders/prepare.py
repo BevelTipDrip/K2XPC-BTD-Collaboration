@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """K2XPC's first launch: the shaders of the player's own copy, ready for the renderer.
 
-  prepare.py ARCHIVE EBOOT.elf LIST.k2x PROGRAMS_OUT GPU_DIR [--jobs N]
+  prepare.py ARCHIVE EBOOT.elf LIST.k2x PROGRAMS_OUT GPU_DIR [--jobs N] [--patches DIR] [--pack N FILE ...]
 
-1. Collects every RSX program from the player's data_ps3.psarc and EBOOT.elf (as extract.py does).
+1. Collects every RSX program from the player's data_ps3.psarc and EBOOT.elf (as extract.py does), and from the map packs
+   (--pack, decrypted). packs.txt beside PROGRAMS_OUT says which packs are in it: "N:size" each, with a ! when one could not be read.
 2. Writes them as the renderer's program pack (as pack.py does) to PROGRAMS_OUT.
 3. Fills in LIST.k2x (pipeline_list.py: render states, programs named by hash) with that code and adds the pipelines to
    GPU_DIR/pipelines.bin, which the renderer prepares (kz2 --prepare-shaders, and in the background at every start).
 Everything is read from the player's files and written on their PC.
 """
-import hashlib, multiprocessing, os, struct, sys
+import hashlib, multiprocessing, os, struct, sys, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import extract
 from sho import Sho
@@ -28,7 +29,8 @@ def fnv(b):
     return h
 
 
-def collect(archive, eboot, jobs, patches=None):
+def cores(archive, jobs, patches=None):
+    """{sha1: SHO blob} of every core file in an archive."""
     arc = extract.psarc.Psarc(archive)
     seen, idx = set(), []
     for e in arc.entries[1:]:
@@ -42,6 +44,11 @@ def collect(archive, eboot, jobs, patches=None):
                 blobs[h] = b
             if k % 64 == 0:
                 print('reading %d of %d' % (k, len(idx)), flush=True)
+    return blobs
+
+
+def collect(archive, eboot, jobs, patches=None):
+    blobs = cores(archive, jobs, patches)
     exe = open(eboot, 'rb').read()
     p = exe.find(extract.MAGIC + b'\x08')
     while p >= 0:
@@ -59,6 +66,16 @@ def main():
     jobs = int(sys.argv[sys.argv.index('--jobs') + 1]) if '--jobs' in sys.argv else max(1, (os.cpu_count() or 2) - 1)
     patches = sys.argv[sys.argv.index('--patches') + 1] if '--patches' in sys.argv else None  # update 1.29: its patch_data_ps3 folder
     blobs = collect(archive, eboot, jobs, patches)
+    packs = []
+    for k, a in enumerate(sys.argv):
+        if a != '--pack':
+            continue
+        n, f = sys.argv[k + 1:k + 3]; have = len(blobs); mark = ''
+        try:
+            blobs.update(cores(f, jobs, patches))
+        except (OSError, ValueError, IndexError, struct.error, zlib.error, extract.psarc.PsarcError) as e:  # optional: the game is prepared all the same
+            mark = '!'; print('map pack %s cannot be read: %s' % (n, e), flush=True)
+        packs.append('%s:%d%s' % (n, os.path.getsize(f), mark)); print('map pack %s: %d more programs' % (n, len(blobs) - have), flush=True)
 
     # the program pack, as pack.py writes it
     out, vp, fp = [b'KZP1', struct.pack('<I', len(blobs))], {}, {}
@@ -76,6 +93,7 @@ def main():
             vp[h16(s.code)] = s.code
     os.makedirs(os.path.dirname(os.path.abspath(programs_out)), exist_ok=True)
     tmp = programs_out + '.tmp'; open(tmp, 'wb').write(b''.join(out)); os.replace(tmp, programs_out)
+    open(os.path.join(os.path.dirname(os.path.abspath(programs_out)), 'packs.txt'), 'w').write(' '.join(packs) + '\n')
     print('programs %d (vertex %d, fragment %d)' % (len(blobs), len(vp), len(fp)), flush=True)
 
     # the pipelines, with the code of this copy

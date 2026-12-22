@@ -26,12 +26,13 @@ struct Image {
     u64 last_batch = 0; u32 uid = 0, gen = 0;                                 // gen: goes up when the image is taken from the texture it belonged to
     std::map<u64, VkImageView> views;
 };
-struct ImageDesc { VkFormat fmt; u32 w, h, d = 1, levels = 1, layers = 1, samples = 1; bool cube = false, mutable_fmt = false; VkImageUsageFlags usage = 0; };
+struct ImageDesc { VkFormat fmt; u32 w, h, d = 1, levels = 1, layers = 1, samples = 1; bool cube = false, mutable_fmt = false; VkImageUsageFlags usage = 0; bool shared = false; }; // shared: with another queue family (depth_test.cpp)
 
 struct Device {
-    VkInstance inst; VkPhysicalDevice phys; VkDevice dev; VkQueue queue; u32 family;
+    VkInstance inst; VkPhysicalDevice phys; VkDevice dev; VkQueue queue; u32 family, families = 1; bool maker_driver = false; // maker_driver: AMD's own for Windows
     VkPhysicalDeviceProperties props; VkPhysicalDeviceFeatures feat; VkPhysicalDeviceMemoryProperties mem;
     VkFormat depth24;                                                  // D24S8, or D32F+S8 where the former does not exist
+    VkFormat depth16 = VK_FORMAT_D16_UNORM;                            // the engine's 16-bit depth; D32F on cards that read a D16 back wrongly (depth16_choose in depth_test.cpp)
     bool eds = false, conditional = false;
     bool depth_general = false;                                        // AMD cards (KZ_DEPTH_GENERAL=0 or 1 decides otherwise): the depth and stencil surfaces stay in VK_IMAGE_LAYOUT_GENERAL. See image_layout
     bool view_lists = false;                                           // images that are viewed with a second format name it (VK_KHR_image_format_list). AMD cards; KZ_VIEW_LISTS=0 or 1 decides otherwise. See image_create
@@ -43,7 +44,8 @@ struct Device {
 extern Device vk;
 // The engine draws to the depth surface and reads it as a texture in turn, several times a frame. With the layouts made for each use, AMD's driver packs the depth while it is
 // drawn to and unpacks it each time it becomes readable. On an RX 6600 (driver 26.11.2) the second unpacking of a frame left rows 4 to 7 of every packed block of 8x8 pixels
-// at one constant value (docs/RENDERER.md, 20 December 2026). In VK_IMAGE_LAYOUT_GENERAL an image has to be readable at any time, so it is never packed and nothing is unpacked.
+// at one constant value (docs/RENDERER.md, 20 December 2026). VK_IMAGE_LAYOUT_GENERAL was meant to keep it
+// from being packed. It did not: players with an RX 6600 and an RX 6800 XT saw the same lines with it (driver 26.12.1). What helps is one sample instead of two (depth_test.cpp). It is kept because it does no harm.
 // The renderer goes on thinking in the three layouts; this is what Vulkan is told.
 inline VkImageLayout image_layout(const Image* i, VkImageLayout l) {
     return i->general && (l == VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL || l == VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL || l == VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL) ? VK_IMAGE_LAYOUT_GENERAL : l;
@@ -80,7 +82,10 @@ struct DrawCmd {
     DrawState s;
 };
 struct PassBegin { VkRenderPass rp; VkFramebuffer fb; u32 w, h; u32 target, depth, formats; }; // the last three: addresses and number of colour targets, for KZ_GPU_PASSES
-struct Present { Image* src = nullptr; VkRect2D rect{}; bool filter = true; Image* overlay = nullptr; VkDescriptorSet overlay_set = VK_NULL_HANDLE; VkPipeline overlay_pipe = VK_NULL_HANDLE; }; // overlay: the FPS counter (counter.cpp), top right
+// Something laid over the frame when it is presented (trophies.cpp). page: x, y and the clip are in the menus' picture of 1280x720, which stands in the middle; otherwise it hangs top right, below the
+// FPS counter, x pixels further to the right. w, h: pixels, one to one from sx, sy of the image; fade 0 .. 1 (gone)
+struct Over { VkDescriptorSet set; bool page; float x, y, w, h, cx0, cy0, cx1, cy1; s32 sx, sy; float fade; };
+struct Present { std::vector<Over> over; Image* src = nullptr; VkRect2D rect{}; bool filter = true; Image* overlay = nullptr; VkDescriptorSet overlay_set = VK_NULL_HANDLE; VkPipeline overlay_pipe = VK_NULL_HANDLE; }; // overlay: the FPS counter (counter.cpp), top right
 
 // A copy out of the game's memory into upload memory that has been put off: the recorder does it before it records the batch, so that the queue thread, which everything waits for, does
 // not have to. The game may use that memory again once a label behind the draw says so, so chores_settle() comes before every label.

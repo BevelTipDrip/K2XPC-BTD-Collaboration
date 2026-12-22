@@ -28,11 +28,12 @@ static Mark mark_of(const char* kind, const Image* d, u32 area) {
     auto [i, fresh] = ids.emplace(b, 10000 + (u32)ids.size()); (void)area; return { i->first.c_str(), i->second };
 }
 // One full-screen triangle into a target, outside any render pass of the engine.
-static void convert(Util u, Image* dst, Image* src, UtilPush push, bool depth_write, u32 stencil_bit, const VkRect2D* only = nullptr) { // only: the part of dst to do
+void convert(Util u, Image* dst, Image* src, UtilPush push, bool depth_write, u32 stencil_bit, const VkRect2D* only) { // only: the part of dst to do
     pass_end(); bool dz = dst->aspect & VK_IMAGE_ASPECT_DEPTH_BIT, sz = src->aspect & VK_IMAGE_ASPECT_DEPTH_BIT; VkImageLayout sl = sz ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     image_use(src, sl, false); image_use(dst, dz ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, true);
     TargetKey t; t.samples = (u16)dst->samples; if (dz) t.depth = (u16)(dst->fmt | (dst->general ? DEPTH_GENERAL : 0)); else t.color[0] = (u16)dst->fmt;
     if (sz && src->fmt == VK_FORMAT_D32_SFLOAT_S8_UINT) push.flags |= 1;
+    static const char fault = [] { const char* e = getenv("KZ_DEPTH_FAULT"); return e ? *e : '0'; }(); if (fault == '1' && u == U_MS_DEPTH_TO_TEXEL) push.flags |= 32; if (fault == '2' && u == U_DEPTH16_TO_TEXEL && src->fmt == VK_FORMAT_D16_UNORM) push.flags |= 64;
     VkRenderPass rp = render_pass(t); VkImageView v = image_view(dst, VK_IMAGE_VIEW_TYPE_2D, dst->fmt, dst->aspect, SW_ID, 0, 1); VkFramebuffer fb = framebuffer(rp, &v, 1, dst->w, dst->h); VkPipeline p = util_pipeline(u, t, 15, depth_write, stencil_bit);
     TexBind b[2]; u32 mask = 1; b[0] = { image_view(src, VK_IMAGE_VIEW_TYPE_2D, src->fmt, sz ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT, SW_ID, 0, 1), nearest(), image_layout(src, sl), src->uid };
     if (sz && src->aspect & VK_IMAGE_ASPECT_STENCIL_BIT) { b[1] = b[0]; b[1].view = image_view(src, VK_IMAGE_VIEW_TYPE_2D, src->fmt, VK_IMAGE_ASPECT_STENCIL_BIT, SW_ID, 0, 1); mask = 3; }
@@ -75,7 +76,7 @@ static Image* texel_image(Surface* s, bool stencil, u32 channels) { // current c
     if (const u32 kx = t->w / s->native->w, ky = t->h / s->native->h; partly && had && s->dx1 <= s->native->w && s->dy1 <= s->native->h && kx * s->native->w == t->w && ky * s->native->h == t->h) {
         if (s->dx0 >= s->dx1 || s->dy0 >= s->dy1) { s->texel_version = s->version; return t; }
         part = { { (s32)(s->dx0 * kx), (s32)(s->dy0 * ky) }, { (s->dx1 - s->dx0) * kx, (s->dy1 - s->dy0) * ky } }; only = &part; }
-    bool ms = s->samples() > 1; convert(!s->zfmt ? U_MS_TO_TEXEL : s->zfmt == 1 ? (ms ? U_MS_DEPTH16_TO_TEXEL : U_DEPTH16_TO_TEXEL) : ms ? U_MS_DEPTH_TO_TEXEL : U_DEPTH_TO_TEXEL, t, s->native, p, false, 0, only); texel_current(s); return t;
+    bool ms = s->native->samples > 1; convert(!s->zfmt ? (ms ? U_MS_TO_TEXEL : U_ONE_TO_TEXEL) : s->zfmt == 1 ? (ms ? U_MS_DEPTH16_TO_TEXEL : U_DEPTH16_TO_TEXEL) : ms ? U_MS_DEPTH_TO_TEXEL : U_DEPTH_TO_TEXEL, t, s->native, p, false, 0, only); texel_current(s); return t;
 }
 static void from_texel(Surface* s) { // texel image -> native image
     Image* t = texel_storage(s); if (t == s->native) return; mark_ea = s->ea;
@@ -170,7 +171,7 @@ void surface_prepare(Surface* s, bool overwrite) {
             for (auto& x : others) if (x.here.w && x.here.h) {
                 UtilPush p; p.ax = 2; p.ay = 1; const bool to_ms = s->samples() == 2; p.flags |= to_ms ? (s32)s->native->samples << 8 : 8; VkRect2D a = fine(x.o, x.there.x, x.there.y, x.there.w, x.there.h), b = fine(s, x.here.x, x.here.y, x.here.w, x.here.h); mark_ea = s->ea; stat_takeovers++; // in texels of the images
                 if (to_ms) { b.offset.x /= 2; b.extent.width /= 2; } p.color[0] = (float)(a.offset.x - b.offset.x * (to_ms ? 2 : 1)); p.color[1] = (float)(a.offset.y - b.offset.y);
-                convert(to_ms ? U_TEXEL_TO_MS : U_MS_TO_TEXEL, s->native, x.o->native, p, false, 0, &b); any = true; }
+                convert(to_ms ? U_TEXEL_TO_MS : x.o->native->samples > 1 ? U_MS_TO_TEXEL : U_ONE_TO_TEXEL, s->native, x.o->native, p, false, 0, &b); any = true; }
             if (any) { s->version++; s->depth_version++; if (s->samples() == 1) texel_current(s); else { s->channels = 15; s->dx0 = s->dy0 = 0; s->dx1 = s->dy1 = ~0u; } } any = false; }
         else for (auto& x : others) if (x.here.w && x.here.h) {
             if (trace) kz_log("trace: %08X %ux%u x%u takes %ux%u texels at %u,%u from %08X %ux%u x%u", s->ea, s->w, s->h, s->samples(), x.here.w, x.here.h, x.there.x, x.there.y, x.o->ea, x.o->w, x.o->h, x.o->samples());

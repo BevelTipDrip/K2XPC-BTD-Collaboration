@@ -54,6 +54,7 @@ static bool same_program(const FProg& p, const u8* code) { // equal outside the 
     u32 at = 0; for (u16 q : p.buffered) { u32 e = q * 16; if (e > at && memcmp(code + at, &p.code[at], e - at)) return false; at = e + 16; }
     return at >= p.info.size || !memcmp(code + at, &p.code[at], p.info.size - at);
 }
+bool programs_incomplete;
 void programs_load(const char* path) {
     FILE* f = fopen(path, "rb"); if (!f) { kz_log("gpu: %s is missing: all inline shader constants go through buffers (tools/shaders/pack.py writes it)", path); return; }
     std::vector<u8> d; fseek(f, 0, SEEK_END); d.resize(ftell(f)); rewind(f); size_t got = fread(d.data(), 1, d.size(), f); fclose(f);
@@ -66,7 +67,7 @@ void programs_load(const char* path) {
         FpInfo info = fp_scan(code, h[2], h[1]); bool wide = h[1] & 0x40; u64 s = structure_hash(code, info, wide, z);
         fprog_add(code, std::move(info), std::move(q), wide, true, s); kept++;
     }
-    all_known = kept >= 2500;
+    all_known = kept >= 2500 && !programs_incomplete;
     kz_log("gpu: %u known fragment programs, %zu after removing patched constants", kept, fprogs.size());
 }
 const char* where_now();
@@ -206,12 +207,13 @@ static PipeKey plain(PipeKey k) {
     if (k.samples & SAMPLES_RAISED) { k.sample_mask = (u16)((k.sample_mask & raised_mask(1, k.samples & SAMPLES_COUNT) ? 1 : 0) | (k.sample_mask & raised_mask(2, k.samples & SAMPLES_COUNT) ? 2 : 0)); k.samples = 2; } k.samples &= SAMPLES_COUNT;
     for (u8& t : k.tex) if ((t & 7) == TK_QUINCUNX) t &= ~(TK_BOX | TK_SAMPLES); return k; }
 static PipeKey raised(PipeKey k, u32 n, u32 resolve) { // the same draw with other MSAA
-    if (n > 2 && k.samples == 2) { k.samples = (u8)(n | SAMPLES_RAISED); k.sample_mask = raised_mask(k.sample_mask, n); }
-    for (u8& t : k.tex) { if (n > 2 && t & (TK_MS | TK_MSD)) k.samples |= SAMPLES_MORE; if ((t & 7) == TK_QUINCUNX && resolve) t |= resolve == 1 ? TK_BOX : TK_BOX | TK_SAMPLES; } return k; }
+    if (n != 2 && k.samples == 2) { k.samples = (u8)(n | SAMPLES_RAISED); k.sample_mask = raised_mask(k.sample_mask, n); }
+    for (u8& t : k.tex) { if (n == 1) t &= ~(TK_MS | TK_MSD); /* such images are read as texels */ if (n > 2 && t & (TK_MS | TK_MSD)) k.samples |= SAMPLES_MORE; if ((t & 7) == TK_QUINCUNX && resolve) t |= resolve == 1 ? TK_BOX : TK_BOX | TK_SAMPLES; } return k; }
 // The list is the same for every card: the engine's depth is written as D24S8. Cards without that format (AMD) draw with D32S8, and a pipeline made for the other one is of no use to them:
 // the shipped list, made on an NVIDIA card, had them compile nearly all pipelines again while the game was played (RX 6700 XT: 747 in seven minutes, 20 to 40 ms each).
-static PipeKey for_list(PipeKey k) { k = plain(k); if (k.depth == VK_FORMAT_D32_SFLOAT_S8_UINT) k.depth = VK_FORMAT_D24_UNORM_S8_UINT; return k; }
+static PipeKey for_list(PipeKey k) { k = plain(k); if (k.depth == VK_FORMAT_D32_SFLOAT_S8_UINT) k.depth = VK_FORMAT_D24_UNORM_S8_UINT; if (k.depth == VK_FORMAT_D32_SFLOAT) k.depth = VK_FORMAT_D16_UNORM; return k; }
 static PipeKey for_card(PipeKey k) {
+    if (k.depth == VK_FORMAT_D16_UNORM || k.depth == VK_FORMAT_D32_SFLOAT) k.depth = (u16)vk.depth16;
     if (k.depth != VK_FORMAT_D24_UNORM_S8_UINT && k.depth != VK_FORMAT_D32_SFLOAT_S8_UINT) return k; k.depth = (u16)vk.depth24;
     if (vk.depth24 != VK_FORMAT_D24_UNORM_S8_UINT) for (u8& t : k.tex) if (t & TK_MSD) t &= ~TK_MSD;   // only a D24 depth is read from the multisampled image itself (surface_textures)
     return k; }
@@ -222,6 +224,9 @@ static void key_write(const PipeKey& k) { // {RECORD, vertex bytes, fragment byt
     std::vector<u8> b; auto put = [&](const void* p, size_t n) { b.insert(b.end(), (const u8*)p, (const u8*)p + n); }; put(h, 20); put(&k, sizeof k); put(v.code.data(), v.code.size()); put(f.code.data(), f.code.size()); put(f.buffered.data(), f.buffered.size() * 2);
     h[4] = checksum(b.data() + 20, b.size() - 20) ^ h[1] ^ h[2] << 8 ^ h[3]; memcpy(&b[16], &h[4], 4); fwrite(b.data(), 1, b.size(), key_file); fflush(key_file);
 }
+// A card that never draws the engine's surfaces with two samples (depth_test.cpp) need not compile the list in that form: it only stands here for pipelines_for.
+static bool one_sample; static std::unordered_map<PipeKey, bool, KeyHash, KeyEq> parked;
+static bool prepare(const PipeKey& k) { if (pipes.count(k)) return false; if (one_sample && k.samples == 2) { parked[k] = true; return false; } enqueue(k, false); return true; }
 Pipeline* pipeline_get(const PipeKey& k) {
     static PipeKey last; static Pipeline* lp; if (lp && !memcmp(&last, &k, sizeof k)) return lp;
     auto it = pipes.find(k); last = k; if (it != pipes.end()) return lp = it->second;
@@ -233,8 +238,9 @@ VkPipeline pipeline_wait(Pipeline* p) { // called by the recorder: the draw cann
     QueryPerformanceCounter(&e); stat_pipeline_stalls++; stat_pipeline_stall_us += (e.QuadPart - s.QuadPart) * 1000000 / f.QuadPart; return p->p;
 }
 void pipelines_for(u32 n, u32 resolve) {
-    if (n == 2 && !resolve) return; std::vector<PipeKey> l; u32 c = 0; for (auto& [k, p] : pipes) if (const PipeKey q = plain(k); !memcmp(&q, &k, sizeof k)) if (const PipeKey r = raised(k, n, resolve); memcmp(&r, &k, sizeof k) && !pipes.count(r)) l.push_back(r);
-    for (auto& k : l) { enqueue(k, false); c++; } if (c) kz_log("gpu: preparing %u pipelines for the new antialiasing", c);
+    if (n == 2 && !resolve) return; std::vector<PipeKey> l; u32 c = 0; auto add = [&](const PipeKey& k) { if (const PipeKey q = plain(k); !memcmp(&q, &k, sizeof k)) if (const PipeKey r = raised(k, n, resolve); memcmp(&r, &k, sizeof k) && !pipes.count(r)) l.push_back(r); };
+    for (auto& [k, p] : pipes) add(k); for (auto& [k, p] : parked) add(k);
+    for (auto& k : l) if (!pipes.count(k)) { enqueue(k, false); c++; } if (c) kz_log("gpu: preparing %u pipelines for the new antialiasing", c);
 }
 u32 pipeline_pending() { return pending; }
 void pipeline_save() { std::lock_guard g(save_mutex); if (cache) save_cache(); }
@@ -244,7 +250,7 @@ void pipeline_init(const std::string& d, u32 threads) {
     auto read = [&](const char* n) { data.clear(); if (dir.empty()) return; if (FILE* f = fopen((dir + n).c_str(), "rb")) { fseek(f, 0, SEEK_END); data.resize(ftell(f)); rewind(f); data.resize(fread(data.data(), 1, data.size(), f)); fclose(f); } };
     read("/driver_cache.bin"); VkPipelineCacheCreateInfo ci{ VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO }; ci.initialDataSize = data.size(); ci.pInitialData = data.data(); VKC(vkCreatePipelineCache(vk.dev, &ci, nullptr, &cache)); // the driver ignores data of another driver
     u32 n = threads ? threads : std::max(1u, cpu_count() / 2 - 1); for (u32 i = 0; i < n; i++) std::thread(worker).detach();
-    if (dir.empty()) return;
+    depth16_choose(); if (dir.empty()) return; one_sample = depth_safe(2) == 1;
     // One running game writes the list; further ones only read it.
     const std::string path = dir + "/pipelines.bin"; read("/pipelines.bin"); if (FILE* f = fopen(path.c_str(), "ab")) fclose(f); key_file = _fsopen(path.c_str(), "r+b", _SH_DENYWR);
     u32 v = 0, count = 0, bad = 0, old = 0; if (data.size() >= 4) memcpy(&v, data.data(), 4); std::vector<PipeKey> keys; std::vector<u8> z; bool known = v == KEY_VERSION;
@@ -257,11 +263,11 @@ void pipeline_init(const std::string& d, u32 threads) {
             const u32 om = fprogs[k.fprog].info.out_mask; int top = -1; for (int i = 0; i < 4; i++) if (k.color[i]) top = i;
             for (int i = 0; i < top; i++) if (!k.color[i] && !(om >> i & 1)) { k.color[i] = k.color[top]; k.blend[i] = blend_bits(false, 0, 0, 0, 0, 0, 0, k.blend[top] >> 27); } }
         const PipeKey l = for_list(k); if (!on_disk.count(l)) { on_disk[l] = true; keys.push_back(l); } // a list from before has both formats
-        if (const PipeKey c = for_card(k); !pipes.count(c)) { enqueue(c, false); count++; } at += (size_t)size;
+        if (const PipeKey c = for_card(k); prepare(c)) count++; at += (size_t)size;
     }
     // Lists made before the lights read the multisampled surfaces themselves (TK_MS): the same programs in that form. The engine keeps the depth on unit 9 and the rest of the
     // G-buffer on 10 to 12; passes over the whole picture have the depth on 0 or 1.
-    std::vector<PipeKey> more; for (const PipeKey& k : keys) { PipeKey m = k; for (int n = 0; n < 16; n++) if (m.tex[n] & TK_SAMPLES && !(m.tex[n] & (TK_MS | TK_MSD))) m.tex[n] |= n == 9 || n < 2 ? TK_MSD : n >= 10 && n <= 12 ? TK_MS : 0; if (memcmp(&m, &k, sizeof m)) { if (const PipeKey c = for_card(m); !pipes.count(c)) { enqueue(c, false); count++; } if (!on_disk.count(m)) { on_disk[m] = true; more.push_back(m); } } }
+    std::vector<PipeKey> more; for (const PipeKey& k : keys) { PipeKey m = k; for (int n = 0; n < 16; n++) if (m.tex[n] & TK_SAMPLES && !(m.tex[n] & (TK_MS | TK_MSD))) m.tex[n] |= n == 9 || n < 2 ? TK_MSD : n >= 10 && n <= 12 ? TK_MS : 0; if (memcmp(&m, &k, sizeof m)) { if (const PipeKey c = for_card(m); prepare(c)) count++; if (!on_disk.count(m)) { on_disk[m] = true; more.push_back(m); } } }
     if (count) kz_log("gpu: preparing %u pipelines from earlier runs%s", count, vk.depth24 == VK_FORMAT_D24_UNORM_S8_UINT ? "" : ", with 32-bit depth"); if (bad) kz_log("gpu: %u damaged entries in %s are left out", bad, path.c_str());
     if (!key_file) { kz_log("gpu: %s is in use by another game, this one only reads it", path.c_str()); return; }
     if (!known || bad || old) { _chsize_s(_fileno(key_file), 0); rewind(key_file); v = KEY_VERSION; fwrite(&v, 4, 1, key_file); for (auto& k : keys) key_write(k); fflush(key_file); } else fseek(key_file, 0, SEEK_END);
@@ -336,15 +342,15 @@ VkDescriptorSet texture_set(const TexBind* t, u32 mask) {
 VkPipeline util_pipeline(Util u, const TargetKey& t, u32 masks, bool depth_write, u32 stencil_write) {
     struct K { TargetKey t; u32 u, masks, z, s; bool operator<(const K& o) const { return memcmp(this, &o, sizeof *this) < 0; } }; static std::map<K, VkPipeline> all;
     K k; memset(&k, 0, sizeof k); k.t = t; k.u = u; k.masks = masks; k.z = depth_write; k.s = stencil_write; VkPipeline& p = all[k]; if (p) return p;
-    static const std::pair<const u32*, size_t> src[U_COUNT] = { { ms_to_texel_frag, std::size(ms_to_texel_frag) }, { depth_to_texel_frag, std::size(depth_to_texel_frag) }, { ms_depth_to_texel_frag, std::size(ms_depth_to_texel_frag) }, { depth16_to_texel_frag, std::size(depth16_to_texel_frag) }, { ms_depth16_to_texel_frag, std::size(ms_depth16_to_texel_frag) }, { texel_to_ms_frag, std::size(texel_to_ms_frag) }, { texel_to_depth_frag, std::size(texel_to_depth_frag) }, { texel_to_stencil_frag, std::size(texel_to_stencil_frag) }, { texel_resize_frag, std::size(texel_resize_frag) }, { solid_frag, std::size(solid_frag) }, { solid4_frag, std::size(solid4_frag) }, { overlay_frag, std::size(overlay_frag) } };
-    static VkShaderModule vs = module_of(full_vert, std::size(full_vert)), fs[U_COUNT]; if (!fs[u]) fs[u] = module_of(src[u].first, src[u].second);
+    static const std::pair<const u32*, size_t> src[U_COUNT] = { { ms_to_texel_frag, std::size(ms_to_texel_frag) }, { depth_to_texel_frag, std::size(depth_to_texel_frag) }, { ms_depth_to_texel_frag, std::size(ms_depth_to_texel_frag) }, { depth16_to_texel_frag, std::size(depth16_to_texel_frag) }, { ms_depth16_to_texel_frag, std::size(ms_depth16_to_texel_frag) }, { texel_to_ms_frag, std::size(texel_to_ms_frag) }, { texel_to_depth_frag, std::size(texel_to_depth_frag) }, { texel_to_stencil_frag, std::size(texel_to_stencil_frag) }, { texel_resize_frag, std::size(texel_resize_frag) }, { solid_frag, std::size(solid_frag) }, { solid4_frag, std::size(solid4_frag) }, { overlay_frag, std::size(overlay_frag) }, { one_to_texel_frag, std::size(one_to_texel_frag) }, { solid_frag, std::size(solid_frag) }, { plane_depth_frag, std::size(plane_depth_frag) } };
+    static VkShaderModule vs = module_of(full_vert, std::size(full_vert)), slope = module_of(plane_vert, std::size(plane_vert)), fs[U_COUNT]; if (!fs[u]) fs[u] = module_of(src[u].first, src[u].second);
     Stages s; s.ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST; bool per_sample = t.samples > 1 && u >= U_TEXEL_TO_MS && u <= U_TEXEL_TO_STENCIL;
     if (per_sample && !vk.feat.sampleRateShading) kz_fatal(nullptr, "gpu: %s lacks sample rate shading, needed to load a multisampled surface", vk.props.deviceName);
-    s.ms.sampleShadingEnable = per_sample; s.ms.minSampleShading = 1; s.ds.depthTestEnable = s.ds.depthWriteEnable = depth_write; s.ds.depthCompareOp = VK_COMPARE_OP_ALWAYS;
+    s.ms.sampleShadingEnable = per_sample; s.ms.minSampleShading = 1; s.ds.depthTestEnable = s.ds.depthWriteEnable = depth_write || u == U_PLANE_DEPTH; s.ds.depthCompareOp = VK_COMPARE_OP_ALWAYS;
     s.ds.stencilTestEnable = stencil_write != 0; s.ds.front = s.ds.back = { VK_STENCIL_OP_KEEP, VK_STENCIL_OP_REPLACE, VK_STENCIL_OP_KEEP, VK_COMPARE_OP_ALWAYS, 0xFF, stencil_write, 0xFF };
     for (int i = 0; i < 4; i++) s.at[i].colorWriteMask = masks >> (4 * i) & 15;
     if (u == U_OVERLAY) { auto& a = s.at[0]; a.blendEnable = VK_TRUE; a.srcColorBlendFactor = a.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE; a.dstColorBlendFactor = a.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; a.colorBlendOp = a.alphaBlendOp = VK_BLEND_OP_ADD; }
-    return p = s.create(vs, fs[u], t, { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR }, VK_NULL_HANDLE);
+    return p = s.create(u == U_PLANE || u == U_PLANE_DEPTH ? slope : vs, fs[u], t, { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR }, VK_NULL_HANDLE);
 }
 }
 
@@ -354,6 +360,7 @@ namespace rsx {
 int prepare_pipelines(const char* cache_dir, const char* programs, u32 threads, void (*progress)(u32 done, u32 total)) {
     InitOptions o; o.window = false; o.cache_dir = cache_dir; vk_init(o);
     programs_load(programs); const u64 before = stat_pipelines; pipeline_init(cache_dir, threads ? threads : std::max(1u, std::thread::hardware_concurrency())); // nothing else runs: all of them
+    if (depth_safe(2) == 1) pipelines_for(1, 0);                       // this card plays with MSAA OFF (depth_test.cpp)
     const u32 total = (u32)(stat_pipelines - before);              // queued; some are already being compiled
     for (u32 left; (left = pipeline_pending()) > 0; Sleep(100)) if (progress) progress(total - left, total);
     if (progress) progress(total, total);

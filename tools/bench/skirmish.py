@@ -4,6 +4,7 @@ from PIL import Image
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..'))
 name=sys.argv[1]; r='build/runs/'+name; shutil.rmtree(r,ignore_errors=True); os.makedirs(r+'/shots'); os.makedirs(r+'/userdata'); shutil.copytree('build/runs/usr/userdata/dev_hdd0',r+'/userdata/dev_hdd0')
 env=dict(os.environ,KZ_GPU_CACHE='build/cache_svc',KZ_HEIGHT='720',KZ_FPS=os.environ.get('FPS','120'),KZ_NO_WINDOW='1',KZ_MUTE='1',KZ_KBM_LIVE=r+'/kbm.txt',KZ_KBM_LOG='1',KZ_LOG_TIME='1',KZ_SHOT='6',KZ_SHOT_DIR=r+'/shots')
+open(r+'/userdata/port_settings.txt','w').write(os.environ['SETTINGS'].replace(';','\n')+'\n') if os.environ.get('SETTINGS') else None # "cut_fps 30"
 open(r+'/kbm.txt','w').close(); [env.__setitem__(*a.split('=',1)) for a in sys.argv[2:]]; p=subprocess.Popen([os.path.abspath(os.environ.get('EXE','build/svc/kz2.exe')),'../BCES00081/USRDIR/EBOOT.elf',r+'/userdata'],stdout=open(r+'/log.txt','wb'),stderr=subprocess.STDOUT,env=env)
 text=lambda:open(r+'/log.txt',errors='ignore').read()
 def put(s):
@@ -33,6 +34,7 @@ try:
             w,_,a=st.partition('~')
             if ',' in w: last='cursor/'+w.replace(',','/'); put(last)
             elif w=='c': put(last+' mouse1'); time.sleep(.1); put(last)
+            elif '*' in w: k,_,d=w.partition('*'); put(k.replace('+',' ')); time.sleep(float(d)); put('') # word+word*s: held for s
             else: put(w); time.sleep(.12); put('')
             time.sleep(float(a or .5)); pic()
 finally:

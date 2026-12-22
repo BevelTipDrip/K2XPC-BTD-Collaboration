@@ -12,7 +12,7 @@ The whole campaign has been played through on K2XPC, from the first mission to t
 > K2XPC contains nothing of the game: no code, no data, no pictures, no sound. You need your own copy of Killzone 2 and its
 > updates. K2XPC never decrypts anything.
 
-**[Download K2XPC 1.0.4](../../releases/latest)** · **[How to set it up (video)](https://youtu.be/cZdSGMUft-o)** · **[Showcase (video)](https://www.youtube.com/watch?v=HRAVSuuN7tU)**
+**[Download K2XPC 1.0.5](../../releases/latest)** · **[How to set it up (video)](https://youtu.be/cZdSGMUft-o)** · **[Showcase (video)](https://www.youtube.com/watch?v=HRAVSuuN7tU)**
 
 ---
 
@@ -87,12 +87,16 @@ K2XPC was optimised from the ground up. Corinth Sands, the heaviest stretch of t
 - **Mouse and keyboard, built in**: raw mouse input that moves the view every frame, every action rebindable, mouse,
   aiming and vehicle sensitivity with exact values, invert, hold or toggle for aim, sprint and crouch, sniper zoom on the wheel,
   grenade switching, and the game's valve and charge sections played with the mouse. Prompts show your keys.
-- **Controllers**: Xbox controllers with Xbox button prompts, the DualShock 4 with its motion sensors (as on the PS3), and the
-  DualSense. Vibration on or off.
+- **Controllers**: Xbox controllers with Xbox button prompts, the DualShock 4 with its motion sensors (as on the PS3), the
+  DualSense, and the PS3 controller over USB after a one-time setup in the launcher. Vibration on or off.
+- **Steady aim**: your view stays where you point it when you aim down sights, with the mouse and with a controller.
 - **Reduced input delay**: an option that cuts controller latency from about 70 ms to about 19 ms.
 
 ## Also included
 
+- **DLC SUPPORT**: the three map packs (Steel & Titanium, Flash & Thunder, Napalm & Cordite) play in Skirmish, all six maps. Optional;
+  see [DLC map packs](#dlc-map-packs-optional).
+- **Trophies**: the game's trophies with their icons, a list in the main menu and a pop-up when you earn one. You can switch them off.
 - **Surround sound**: 5.1 and 7.1, chosen from your Windows speaker setup.
 - **16 languages**, including the game's own voices in French, Italian, German, Spanish, Polish and Russian. All of K2XPC's own
   menus and prompts are translated too.
@@ -118,19 +122,35 @@ K2XPC was optimised from the ground up. Corinth Sands, the heaviest stretch of t
 - **Update 1.29**, with its EBOOT decrypted and saved as `USRDIR\EBOOT.elf`.
 - **Update 1.28's data** (`added_data_ps3.psarc` and `patch_data_ps3`). Update 1.29 holds only the new EBOOT.
 
-### Tools for the updates
+### DLC map packs (optional)
 
-K2XPC does not decrypt or install anything. These third-party tools can, from your own update files:
+**DLC NEEDS THE UPDATED [PS3 BINARY DECRYPTER](https://www.mediafire.com/file/0cydee3ogct6eq7/PS3_Binary_Decrypter.rar/file) TO WORK.**
+
+Decrypt these three files from your own map packs:
+
+| Decrypt this | You get |
+|---|---|
+| `dlc_1_data_ps3.psarc.edat` | `dlc_1_data_ps3.psarc` |
+| `dlc_2_data_ps3.psarc.edat` | `dlc_2_data_ps3.psarc` |
+| `dlc_3_data_ps3.psarc.edat` | `dlc_3_data_ps3.psarc` |
+
+Put the decrypted files in any folder inside **UPDATE AND GAME DATA HERE** and press **SCAN AGAIN**. The launcher shows which packs it
+found and prepares their shaders. You can use one pack or all three, and add them later. The maps appear in Skirmish's map list.
+
+### Tools for the updates and DLC
+
+K2XPC does not decrypt or install anything. These third-party tools can, from your own files:
 
 - **[PyKG](https://github.com/AphelionWasTaken/PyKG)**: extracts the update packages (.pkg).
-- **[PS3 Binary Decrypter](https://www.mediafire.com/file/bhr6wwhpa6l7kwb/PS3_Binary_Decrypter.rar/file)**: decrypts the update's EBOOT.BIN to EBOOT.elf.
+- **[PS3 Binary Decrypter](https://www.mediafire.com/file/0cydee3ogct6eq7/PS3_Binary_Decrypter.rar/file)**: decrypts the update's EBOOT.BIN to EBOOT.elf, and the DLC files. Get this updated
+  version if you want to play the DLC.
 - **Or [RPCS3](https://rpcs3.net)**: install the updates in RPCS3, then use its *Utilities > Decrypt PS3 Binaries* on the EBOOT.BIN.
 
 ## Setup
 
-1. Download **K2XPC 1.0.4** from [Releases](../../releases/latest) and unzip it somewhere you can write to (not Program Files).
+1. Download **K2XPC 1.0.5** from [Releases](../../releases/latest) and unzip it somewhere you can write to (not Program Files).
 2. Put the game, update 1.29 and update 1.28's data in the folder **UPDATE AND GAME DATA HERE**, in folders of any name.
-   The text file in that folder shows an example.
+   The text file in that folder shows an example. Your decrypted DLC files can go in there too.
 3. Start **K2XPC.exe**. It checks the folder, then **BUILD GAME CODE** builds the game for your PC, once.
 4. **PLAY**.
 
@@ -138,7 +158,7 @@ The [setup video](https://youtu.be/cZdSGMUft-o) walks through every step.
 
 ## Source code
 
-The source of K2XPC is in this repository, and comes with each release (*K2XPC-source-1.0.4.zip*). It is built locally with
+The source of K2XPC is in this repository, and comes with each release (*K2XPC-source-1.0.5.zip*). It is built locally with
 CMake, Ninja and clang-cl; see [docs/BUILD.md](docs/BUILD.md). The game itself is never part of it.
 
 ---

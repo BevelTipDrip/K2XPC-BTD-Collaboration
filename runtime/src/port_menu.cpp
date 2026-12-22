@@ -11,7 +11,11 @@
 #include "port_settings.h"
 #include "port_text.h"
 #include "services.h"
+#include "trophy.h"
+#include "trophy_rows.h"
+#include <ctime>
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -31,18 +35,18 @@ static bool replace_once(std::string& s, const std::string& a, const std::string
 static int page_lang = LANG_EN; static std::string T(const char* english) { return tr(english, page_lang); }
 static const std::string nl = "\r\n"; static std::string tag(const char* what, int g) { return std::string("<_") + what + ": name=\"!\" g=\"" + std::to_string(g) + "\" />"; }
 // The graphics options, the same in the main and in the pause menu: rows like the button mapping of the original menu, a value between two arrows. The value is a list with one entry; what the arrows do to it is up to us (PORTD, PORTG).
-// Three lists: GRAPHICS (rows 0 .. GFX_POST - 1, then SET FOV TO DEFAULT), POST PROCESSING (up to GFX_PAD) and CONTROLLER (the rest). Tags are numbered: GRAPHICS gets g, its rows g + 1 .., the default
+// Four lists: GRAPHICS (rows 0 .. GFX_POST - 1, then SET FOV TO DEFAULT), POST PROCESSING (up to GFX_PAD), CONTROLLER (up to GFX_TROPHIES) and, in the main menu only, TROPHIES > OPTIONS (the rest). Tags are numbered: GRAPHICS gets g, its rows g + 1 .., the default
 // g + 1 + GFX_POST; then each further list and its rows after it (GFX_OWN in all). The values are numbered from `inner` on, two for each row (2 * GFX_ROWS).
-static constexpr int GFX_OWN = GFX_ROWS + 4, GFX_NUMBERS = GFX_OWN + 2 * GFX_ROWS;
-static std::string gfx_list(const std::string& script, int g, int inner) {
+static constexpr int GFX_OWN = GFX_ROWS + 5, GFX_NUMBERS = GFX_OWN + 2 * GFX_ROWS;
+static std::string gfx_list(const std::string& script, int g, int inner, bool trophies) {
     auto rows = [&](const char* name, int first, int end, int at) {
         std::string list = " <_l name=\"" + std::string(name) + "\" c=\"_Normal\" p=\"16,14,620," + std::to_string((std::max<int>(GFX_POST, GFX_PAD - GFX_POST) + 2) * 29) + "\" a=\"true\" bn=\"DOWN_BUTTON\" bp=\"UP_BUTTON\" g=\"" + std::to_string(at) + "\" />";
         for (int i = first; i < end; i++) { const std::string n = std::to_string(i); const int v = inner + i * 2, k = i - first;
             list += " <_i name=\"gi" + n + "\" c=\"_Medium\" p=\"," + (k ? std::to_string(k * 29) : "") + ",620,29\" g=\"" + std::to_string(at + 1 + k) + "\" /> <_t name=\"gn" + n + "\" c=\"_Medium\" >" + T(gfx_label(i)) + "</_t> <_l name=\"gl" + n + "\" c=\"ArrowedListbox\" p=\"280,,220,29\" a=\"true\" bn=\"RIGHT_BUTTON\" bp=\"LEFT_BUTTON\" g=\"" + std::to_string(v) + "\" m=\"true\" /> <_i name=\"go" + n + "\" c=\"TransparentCenteredItem\" p=\",,220,\" g=\"" + std::to_string(v + 1) + "\" />" + tag("i", v + 1) + " " + tag("l", v) + " " + tag("i", at + 1 + k); }
         return list; };
-    const int post = g + 2 + GFX_POST, pad = post + 1 + GFX_PAD - GFX_POST;
+    const int post = g + 2 + GFX_POST, pad = post + 1 + GFX_PAD - GFX_POST, own = pad + 1 + GFX_TROPHIES - GFX_PAD;
     return rows("listPortGraphics", 0, GFX_POST, g) + " <_i name=\"giR\" c=\"_Medium\" p=\"," + std::to_string(GFX_POST * 29 + 29) + ",620,29\" g=\"" + std::to_string(g + 1 + GFX_POST) + "\" h=\"static://script." + script + ".GR()\" t=\"" + T("SET FOV TO DEFAULT") + "\" />" + tag("i", g + 1 + GFX_POST) + " " + tag("l", g)
-        + rows("listPortPost", GFX_POST, GFX_PAD, post) + " " + tag("l", post) + rows("listPortPad", GFX_PAD, GFX_ROWS, pad) + " " + tag("l", pad);
+        + rows("listPortPost", GFX_POST, GFX_PAD, post) + " " + tag("l", post) + rows("listPortPad", GFX_PAD, GFX_TROPHIES, pad) + " " + tag("l", pad) + (trophies ? rows("listPortTrophyOptions", GFX_TROPHIES, GFX_ROWS, own) + " " + tag("l", own) : "");
 }
 // MOUSE AND KEYBOARD, in the main and in the pause menu: a slider and rows with what kbm.cpp says. The list is longer than its window and scrolls.
 // Tags: the list gets g, the sliders' rows g + 1 .., the other rows after them (KEY_NUMBERS in all)
@@ -79,10 +83,11 @@ static std::string cut_functions(const std::string& script) {
 static std::string entry_text(const char* title, const char* about) { return "title = \"" + T(title) + "\", description = \"" + T(about) + "\""; }
 static std::string quit_menu() { return "{ " + entry_text("QUIT TO DESKTOP", "Close the game and return to Windows") + ", links = nil }"; }
 static std::string says_lang() { return "ceTrace(\"PORTL" + std::to_string(page_lang) + "\")" + nl; }
-static std::string gfx_functions() {
-    return "function GV()" + nl + says_lang() + "for i = 0, " + std::to_string(GFX_ROWS - 1) + nl + "do" + nl + "gBrowser:GetTagByName(\"go\" .. i):SetCaption(ceTrace(\"PORTT\" .. i))" + nl + "end" + nl + "end" + nl + "function GD()" + nl + "if gBrowser:GetTagByName(\"listPortGraphics\"):IsVisible() then" + nl + "ceTrace(\"PORTG\" .. gBrowser:GetTagByName(\"listPortGraphics\"):GetSelectedIndex())" + nl + "GV()" + nl + "if ceTrace(\"PORTX\") then" + nl + "CW()" + nl + "end" + nl + "end" + nl
+static std::string gfx_functions(bool trophies) {
+    return "function GV()" + nl + says_lang() + "for i = 0, " + std::to_string((trophies ? GFX_ROWS : GFX_TROPHIES) - 1) + nl + "do" + nl + "gBrowser:GetTagByName(\"go\" .. i):SetCaption(ceTrace(\"PORTT\" .. i))" + nl + "end" + nl + "end" + nl + "function GD()" + nl + "if gBrowser:GetTagByName(\"listPortGraphics\"):IsVisible() then" + nl + "ceTrace(\"PORTG\" .. gBrowser:GetTagByName(\"listPortGraphics\"):GetSelectedIndex())" + nl + "GV()" + nl + "if ceTrace(\"PORTX\") then" + nl + "CW()" + nl + "end" + nl + "end" + nl
         + "if gBrowser:GetTagByName(\"listPortPost\"):IsVisible() then" + nl + "ceTrace(\"PORTG\" .. (gBrowser:GetTagByName(\"listPortPost\"):GetSelectedIndex() + " + std::to_string(GFX_POST) + "))" + nl + "GV()" + nl + "end" + nl
-        + "if gBrowser:GetTagByName(\"listPortPad\"):IsVisible() then" + nl + "ceTrace(\"PORTG\" .. (gBrowser:GetTagByName(\"listPortPad\"):GetSelectedIndex() + " + std::to_string(GFX_PAD) + "))" + nl + "GV()" + nl + "end" + nl + "end" + nl + "function GR()" + nl + "ceTrace(\"PORTR\")" + nl + "GV()" + nl + "end" + nl;
+        + "if gBrowser:GetTagByName(\"listPortPad\"):IsVisible() then" + nl + "ceTrace(\"PORTG\" .. (gBrowser:GetTagByName(\"listPortPad\"):GetSelectedIndex() + " + std::to_string(GFX_PAD) + "))" + nl + "GV()" + nl + "end" + nl
+        + (trophies ? "if gBrowser:GetTagByName(\"listPortTrophyOptions\"):IsVisible() then" + nl + "ceTrace(\"PORTG\" .. (gBrowser:GetTagByName(\"listPortTrophyOptions\"):GetSelectedIndex() + " + std::to_string(GFX_TROPHIES) + "))" + nl + "GV()" + nl + "end" + nl : "") + "end" + nl + "function GR()" + nl + "ceTrace(\"PORTR\")" + nl + "GV()" + nl + "end" + nl;
 }
 static const std::string gfx_poll = "if ceTrace(\"PORTD\") then" + nl + "GD()" + nl + "end" + nl;
 // The entries of PC SETTINGS, and of OPTIONS in the pause menu from `first` on; the language only in the main menu, as a mission loads its texts and voices when it starts
@@ -92,41 +97,70 @@ static std::string port_entries(const std::string& script, int first, bool langu
         + entry(2, "listPortKeys", "MOUSE AND KEYBOARD", "Change the controls") + entry(3, "listPortPad", "CONTROLLER", "Turn vibration off, and choose how quickly the view follows the stick")
         + (language ? "{ " + entry_text("LANGUAGE", "Change the language of the game") + ", link = \"file:///kin/menu/options/languageselect.jsp\", links = {}}," + nl : "");
 }
+// TROPHIES, in the main menu: a row for each trophy of the set on the disc, in a list that scrolls like the controls': its name, what it asks for, and its grade or when it was completed. The
+// icons are laid over the rows by gpu/trophies.cpp. Tags: the list gets g, the rows g + 1 .. The texts come when the page opens (PORTN, E, M: name, what for, state), in the language in use.
+static std::map<int, std::vector<std::pair<int, int>>> trophy_places; // of each language: where its rows begin, and how high they are. Written while the pages are edited, before the game starts
+int trophy_row_at(float top, float height) { auto p = trophy_places.find(text_lang()); if (p == trophy_places.end()) return -1; for (size_t i = 0; i < p->second.size(); i++) if (std::fabs(p->second[i].first - top) < 2 && std::fabs(p->second[i].second - height) < 1) return (int)i; return -1; }
+static int text_lines(const std::string& s, float wide, float sign) { // how many lines of that width a text takes, with letters `sign` wide (all of them capitals): rather one too many. Chinese, Japanese and Korean signs are about twice as wide, and break anywhere
+    int n = 1; float at = 0, word = 0; for (size_t i = 0; i < s.size(); i++) { const u8 c = (u8)s[i]; if ((c & 0xC0) == 0x80) continue; const bool big = c >= 0xE3 && c < 0xF0; word += c == 'I' || c == 'i' || c == ' ' || c == '.' || c == ',' || c == '\'' ? sign * .6f : big ? sign * 1.75f : c == 0xD0 || c == 0xD1 || c == 'W' || c == 'w' || c == 'M' || c == 'm' ? sign * 1.2f : sign;
+        if (at + word > wide) { n++; at = 0; } if (c == ' ' || big) { at += word; word = 0; } }
+    return std::min(n, 3);
+}
+static std::string trophy_list(int g, int rows) {
+    std::string list = " <_l name=\"listPortTrophies\" c=\"TransparentListScroll\" p=\"16,-12," + std::to_string((int)TROPHY_LIST) + ",401\" a=\"true\" bn=\"DOWN_BUTTON\" bp=\"UP_BUTTON\" g=\"" + std::to_string(g) + "\" m=\"true\" sa=\"300\" sh=\"false\" />"; int y = 0; auto& places = trophy_places[page_lang]; places.clear();
+    for (int i = 0; i < rows; i++) {
+        TrophyLine l; trophy_line(i, l, page_lang); const int n1 = text_lines(l.name, 530, 10.6f), n2 = text_lines(l.detail, 530, 9.6f), y2 = 21 + 23 * (n1 - 1), y3 = y2 + 16 + 20 * (n2 - 1), h = y3 + 20; const std::string n = std::to_string(i); auto at = [](int y, int h) { return "p=\"64," + std::to_string(y) + ",530," + std::to_string(h) + "\" a=\"true\" > </_t> "; };
+        list += " <_i name=\"ti" + n + "\" c=\"_Medium\" p=\"," + (i ? std::to_string(y) : "") + ",600," + std::to_string(h) + "\" g=\"" + std::to_string(g + 1 + i) + "\" /> <_t name=\"tn" + n + "\" c=\"_Small\" " + at(2, 22 + 23 * (n1 - 1)) + "<_t name=\"td" + n + "\" c=\"_Tiny\" " + at(y2, 18 + 20 * (n2 - 1)) + "<_t name=\"ts" + n + "\" c=\"_Tiny\" " + at(y3, 18) + tag("i", g + 1 + i); places.push_back({ y, h }); y += h; }
+    return list + " " + tag("l", g);
+}
+static std::string trophy_functions(int rows) {
+    std::string f = "function TV()" + nl; if (!rows) return f + "end" + nl;
+    f += "for i = 0, " + std::to_string(rows - 1) + nl + "do" + nl; for (const char* t : { "nN", "dE", "sM" }) f += std::string("gBrowser:GetTagByName(\"t") + t[0] + "\" .. i):SetValue(ceTrace(\"PORT" + t[1] + "\" .. i))" + nl;
+    return f + "end" + nl + "end" + nl;
+}
+static std::string trophy_menu(int rows) {
+    auto entry = [&](int k, const char* list, const char* title, const char* about) { return "{ " + entry_text(title, about) + ", link = \"static://script.mainmenuscript.ShowOptionsSubMenu(" + std::to_string(k) + ")\", sub_menu_list=\"" + list + "\", links = {}}," + nl; };
+    return "{ " + entry_text("TROPHIES", "The trophies of Killzone 2") + ", links = {" + nl + (rows ? entry(1, "listPortTrophies", "ALL TROPHIES", "See every trophy and what it asks for") : "") + entry(rows ? 2 : 1, "listPortTrophyOptions", "TROPHY OPTIONS", "Turn trophies on or off") + "} }";
+}
 // The port's widget numbers (g) follow the page's own: they were chosen just above 1.01's highest (62 on both pages), and update 1.29
 // uses 63 for an item of its own (the engine asserts on a number used twice). So they move up by as much as the page's highest did.
 static int numbers_after(const std::string& s, int was_top) { int top = 0; for (size_t i = 0; (i = s.find(" g=\"", i)) != s.npos; i += 4) top = std::max(top, atoi(s.c_str() + i + 4)); return std::max(0, top - was_top); }
 static bool edit_page(std::string& s) { // the main menu
     const int d = numbers_after(s, 62);
-    // The main list: one entry more below OPTIONS, the two after it move down.
-    const int quit_g = 71 + KEY_NUMBERS + GFX_NUMBERS + d; // after the numbers of the graphics and controller lists
-    std::string entry = tag("i", 5) + " <_i name=\"itemPort\" c=\"_Medium\" p=\",116,,29\" g=\"" + std::to_string(63 + d) + "\" h=\"static://script.mainmenuscript.SetFocusFirstMenu()\" t=\"" + T("PC SETTINGS") + "\" />" + tag("i", 63 + d), list = tag("l", 29) + "";
-    list += gfx_list("mainmenuscript", 71 + KEY_NUMBERS + 2 * GFX_ROWS + d, 71 + KEY_NUMBERS + d); // after every other number on this page: 71 on belong to the key list, which grows with the actions
+    // The main list: two entries more below OPTIONS, the two after them move down, and the panel grows by an entry.
+    const int quit_g = 71 + KEY_NUMBERS + GFX_NUMBERS + d, trophies_g = quit_g + 1, rows = trophy_count(); // after the numbers of the graphics and controller lists; the trophies last
+    std::string entry = tag("i", 5) + " <_i name=\"itemPort\" c=\"_Medium\" p=\",116,,29\" g=\"" + std::to_string(63 + d) + "\" h=\"static://script.mainmenuscript.SetFocusFirstMenu()\" t=\"" + T("PC SETTINGS") + "\" />" + tag("i", 63 + d) + " <_i name=\"itemTrophies\" c=\"_Medium\" p=\",145,,29\" g=\"" + std::to_string(trophies_g) + "\" h=\"static://script.mainmenuscript.SetFocusFirstMenu()\" t=\"" + T("TROPHIES") + "\" />" + tag("i", trophies_g), list = tag("l", 29) + "";
+    list += gfx_list("mainmenuscript", 71 + KEY_NUMBERS + 2 * GFX_ROWS + d, 71 + KEY_NUMBERS + d, true); // after every other number on this page: 71 on belong to the key list, which grows with the actions
     // MOUSE AND KEYBOARD: a slider and rows with what kbm.cpp says. The list is longer than its window and scrolls.
-    list += keys_list("mainmenuscript", 71 + d);
-    const std::string hide = "gBrowser:GetTagByName(\"listPortGraphics\"):SetVisible(false)" + nl + "gBrowser:GetTagByName(\"listPortPost\"):SetVisible(false)" + nl + "gBrowser:GetTagByName(\"listPortPad\"):SetVisible(false)" + nl + "gBrowser:GetTagByName(\"listPortKeys\"):SetVisible(false)" + nl;
-    return replace_once(s, "name=\"itemCredits\" c=\"_Medium\" p=\",145,", "name=\"itemCredits\" c=\"_Medium\" p=\",174,") && replace_once(s, tag("i", 7), tag("i", 7) + quit_item("mainmenuscript", 203, quit_g))
-        && replace_once(s, "function OnPopupClose(id, value)" + nl, "function OnPopupClose(id, value)" + nl + quit_answer) && replace_once(s, "name=\"itemWebaccess\" c=\"_Medium\" p=\",116,", "name=\"itemWebaccess\" c=\"_Medium\" p=\",145,") && replace_once(s, tag("i", 5), entry) && replace_once(s, tag("l", 29), list)
+    list += keys_list("mainmenuscript", 71 + d); if (rows) list += trophy_list(trophies_g + 1, rows);
+    const std::string hide = (rows ? "gBrowser:GetTagByName(\"listPortTrophies\"):SetVisible(false)" + nl : "") + "gBrowser:GetTagByName(\"listPortTrophyOptions\"):SetVisible(false)" + nl + "gBrowser:GetTagByName(\"listPortGraphics\"):SetVisible(false)" + nl + "gBrowser:GetTagByName(\"listPortPost\"):SetVisible(false)" + nl + "gBrowser:GetTagByName(\"listPortPad\"):SetVisible(false)" + nl + "gBrowser:GetTagByName(\"listPortKeys\"):SetVisible(false)" + nl;
+    return replace_once(s, "name=\"itemCredits\" c=\"_Medium\" p=\",145,", "name=\"itemCredits\" c=\"_Medium\" p=\",203,") && replace_once(s, "name=\"panelMenu\" c=\"_Normal\" p=\"196,196,316,250\"", "name=\"panelMenu\" c=\"_Normal\" p=\"196,196,316,279\"") && replace_once(s, "name=\"listMainMenu\" c=\"_Normal\" p=\"14,14,400,236\"", "name=\"listMainMenu\" c=\"_Normal\" p=\"14,14,400,265\"") && replace_once(s, tag("i", 7), tag("i", 7) + quit_item("mainmenuscript", 232, quit_g))
+        && replace_once(s, "function OnPopupClose(id, value)" + nl, "function OnPopupClose(id, value)" + nl + quit_answer) && replace_once(s, "name=\"itemWebaccess\" c=\"_Medium\" p=\",116,", "name=\"itemWebaccess\" c=\"_Medium\" p=\",174,") && replace_once(s, tag("i", 5), entry) && replace_once(s, tag("l", 29), list)
         && replace_once(s, "function OnEnterPage()" + nl + "gModule:CheckCampaignTrophyUnlocks()",
-            "function OnEnterPage()" + nl + says_lang() + "if getn(gMenu) == 6 then" + nl + "gMenu[8] = " + quit_menu() + nl + "gMenu[7] = gMenu[6]" + nl + "gMenu[6] = gMenu[5]" + nl + "gMenu[5] = { " + entry_text("PC SETTINGS", "Settings of the PC version") + ", links = {" + nl + port_entries("mainmenuscript", 1, true) + "} }" + nl + "end" + nl + keys_listen("mainmenuscript") + hide + "gModule:CheckCampaignTrophyUnlocks()")
+            "function OnEnterPage()" + nl + says_lang() + "if getn(gMenu) == 6 then" + nl + "gMenu[9] = " + quit_menu() + nl + "gMenu[8] = gMenu[6]" + nl + "gMenu[7] = gMenu[5]" + nl + "gMenu[6] = " + trophy_menu(rows) + nl + "gMenu[5] = { " + entry_text("PC SETTINGS", "Settings of the PC version") + ", links = {" + nl + port_entries("mainmenuscript", 1, true) + "} }" + nl + "end" + nl + keys_listen("mainmenuscript") + hide + "ceTrace(\"PORTW\")" + nl + "gModule:CheckCampaignTrophyUnlocks()")
         && replace_once(s, "function HideAllSettingOptions()" + nl, "function HideAllSettingOptions()" + nl + hide)
-        && replace_once(s, "function ShowOptionsSubMenu(subMenuIdx)" + nl, "function ShowOptionsSubMenu(subMenuIdx)" + nl + "gOptionsTable = gMenu[4]" + nl + "if gList:GetSelectedIndex() == 4 then" + nl + "gOptionsTable = gMenu[5]" + nl + "GV()" + nl + "KV()" + nl + "end" + nl)
-        && replace_once(s, "function TestMenu()" + nl, gfx_functions() + keys_functions() + quit_functions("mainmenuscript") + cut_functions("mainmenuscript") + "function TestMenu()" + nl)
+        && replace_once(s, "function ShowOptionsSubMenu(subMenuIdx)" + nl, "function ShowOptionsSubMenu(subMenuIdx)" + nl + "gOptionsTable = gMenu[4]" + nl + "if gList:GetSelectedIndex() == 4 then" + nl + "gOptionsTable = gMenu[5]" + nl + "GV()" + nl + "KV()" + nl + "end" + nl + "if gList:GetSelectedIndex() == 5 then" + nl + "gOptionsTable = gMenu[6]" + nl + "GV()" + nl + "TV()" + nl + "gDescription:SetValue(ceTrace(\"PORTO\"))" + nl + "end" + nl)
+        && replace_once(s, "function TestMenu()" + nl, gfx_functions(true) + keys_functions() + trophy_functions(rows) + quit_functions("mainmenuscript") + cut_functions("mainmenuscript") + "function TestMenu()" + nl)
         && replace_once(s, "function OnUpdatePage()" + nl + "if (gMenuSelectChange", "function OnUpdatePage()" + nl + "if ceTrace(\"PORTC\") then" + nl + "KV()" + nl + "end" + nl + gfx_poll + "if (gMenuSelectChange");
 }
-static bool edit_pause(std::string& s) { // the pause menu: GRAPHICS, POST PROCESSING, MOUSE AND KEYBOARD and CONTROLLER are the fourth to seventh of its OPTIONS
+// The pause menu: GRAPHICS, POST PROCESSING, MOUSE AND KEYBOARD and CONTROLLER are the fourth to seventh of its OPTIONS. The one of a mission and the one of a match (SKIRMISH, GitHub issue 56) are nearly the
+// same page: they differ in the numbers of the CONTROLS list, of the last place for an entry and of the item OPTIONS, and in how many items the menu has before ours.
+static bool edit_paused(std::string& s, int controls_g, int place_g, int options_g, int items) {
     const std::string hide = "gBrowser:GetTagByName(\"listPortGraphics\"):SetVisible(false)" + nl + "gBrowser:GetTagByName(\"listPortPost\"):SetVisible(false)" + nl + "gBrowser:GetTagByName(\"listPortPad\"):SetVisible(false)" + nl + "gBrowser:GetTagByName(\"listPortKeys\"):SetVisible(false)" + nl, go = "function ShowOptionsSubMenu(subMenuIdx)" + nl; // the descriptions are in the player's language, so the line is found by its list
     const size_t from = s.find("sub_menu_list=\"listControlSettings\""), to = from == s.npos ? from : s.find("links = {}}," + nl, from); if (to == s.npos || to - from > 1000) { kz_log("port menu: the options of the pause menu are not where they should be"); return false; } const std::string controls = s.substr(from, to - from) + "links = {}}," + nl;
     const int d = numbers_after(s, 62), keys = 63 + GFX_NUMBERS + d, quit_g = keys + KEY_NUMBERS; // after the graphics list's numbers, then after the key list's
-    return replace_once(s, tag("l", 29), tag("l", 29) + gfx_list("ingameoptionsscript", 63 + d, 63 + GFX_OWN + d) + keys_list("ingameoptionsscript", keys))
+    return replace_once(s, tag("l", controls_g), tag("l", controls_g) + gfx_list("ingameoptionsscript", 63 + d, 63 + GFX_OWN + d, false) + keys_list("ingameoptionsscript", keys))
         && replace_once(s, controls, controls + port_entries("ingameoptionsscript", 4, false))
-        && replace_once(s, tag("i", 15), tag("i", 15) + " <_i name=\"item6\" c=\"_Medium\" p=\",174,,29\" g=\"" + std::to_string(quit_g + 1) + "\" />" + tag("i", quit_g + 1)) // the page has six places for the entries of OPTIONS; this is the seventh
-        && replace_once(s, tag("i", 5), tag("i", 5) + quit_item("ingameoptionsscript", 116, quit_g)) && replace_once(s, "global gPanel = nil", "gMenu[5] = " + quit_menu() + nl + "global gPanel = nil")
+        && replace_once(s, tag("i", place_g), tag("i", place_g) + " <_i name=\"item6\" c=\"_Medium\" p=\",174,,29\" g=\"" + std::to_string(quit_g + 1) + "\" />" + tag("i", quit_g + 1)) // the page has six places for the entries of OPTIONS; this is the seventh
+        && replace_once(s, tag("i", options_g), tag("i", options_g) + quit_item("ingameoptionsscript", items * 29, quit_g)) && replace_once(s, "global gPanel = nil", "gMenu[" + std::to_string(items + 1) + "] = " + quit_menu() + nl + "global gPanel = nil")
         && replace_once(s, "function OnPopupClose(id, value)" + nl, "function OnPopupClose(id, value)" + nl + quit_answer)
         && replace_once(s, "function HideAllSettingOptions()" + nl, "function HideAllSettingOptions()" + nl + hide)
         && replace_once(s, go, go + "GV()" + nl + "KV()" + nl + keys_listen("ingameoptionsscript"))
-        && replace_once(s, "function DebugMenu()" + nl, gfx_functions() + keys_functions() + quit_functions("ingameoptionsscript") + cut_functions("ingameoptionsscript") + "function DebugMenu()" + nl)
+        && replace_once(s, "function DebugMenu()" + nl, gfx_functions(false) + keys_functions() + quit_functions("ingameoptionsscript") + cut_functions("ingameoptionsscript") + "function DebugMenu()" + nl)
         && replace_once(s, "function OnUpdatePage()" + nl + "if (gMenuSelectChange", "function OnUpdatePage()" + nl + "if ceTrace(\"PORTC\") then" + nl + "KV()" + nl + "end" + nl + gfx_poll + "if (gMenuSelectChange");
 }
+static bool edit_pause(std::string& s) { return edit_paused(s, 29, 15, 5, 4); }       // RESUME, RESTART, QUIT, OPTIONS
+static bool edit_match_pause(std::string& s) { return edit_paused(s, 27, 13, 4, 3); } // RESUME, QUIT, OPTIONS
 // The title screen of update 1.29: "Press START button" (in each language) says "Press ENTER to start" while the keyboard or the mouse was
 // used last (asked with ceTrace("PORTP") as the page updates), MENU for START with an Xbox controller, and the game's own text with any other.
 // Other languages get ENTER for START in their own sentence; a text without START (en-gb's placeholder) stays as it is.
@@ -175,7 +209,7 @@ static bool edit_language(std::string& s) {
         && replace_once(s, "function ClosePage()" + nl, "function ClosePage()" + nl + "if gModule:GetLanguage() == LANGUAGE_UNKNOWN then" + nl + "return" + nl + "end" + nl)
         && replace_once(s, " <_g name=\"ButtonLegend\"", " <_q a=\"static://script.selectlanguagescript.ClosePage()\" b=\"CIRCLE_BUTTON\" name=\"quicklink.back\" /> <_g name=\"ButtonLegend\"");
 }
-static const struct Page { const char* package, * file, * id; bool (*edit)(std::string&); } pages[] = { { "(no package)", "/kin/menu/startscreen.jsp", "", edit_title }, { "(no package)", "/kin/menu/intro/introfmvmov.jsp", "", edit_intro }, { "(no package)", "/kin/menu/intro/introsavewarning.jsp", "", edit_notice }, { "(no package)", "/kin/menu/options/languageselect.jsp", "", edit_language }, { "CachedJspMainMenu.core", "/kin/menu/mainmenu.jsp", "kin-preparsed_menu_mainmenu", edit_page }, { "CachedJspIngameSP.core", "/kin/menu/campaign/options.jsp", "kin-preparsed_menu_campaign_options", edit_pause } };
+static const struct Page { const char* package, * file, * id; bool (*edit)(std::string&); } pages[] = { { "(no package)", "/kin/menu/startscreen.jsp", "", edit_title }, { "(no package)", "/kin/menu/intro/introfmvmov.jsp", "", edit_intro }, { "(no package)", "/kin/menu/intro/introsavewarning.jsp", "", edit_notice }, { "(no package)", "/kin/menu/options/languageselect.jsp", "", edit_language }, { "CachedJspMainMenu.core", "/kin/menu/mainmenu.jsp", "kin-preparsed_menu_mainmenu", edit_page }, { "CachedJspIngameSP.core", "/kin/menu/campaign/options.jsp", "kin-preparsed_menu_campaign_options", edit_pause }, { "CachedJspIngameMP.core", "/kin/menu/online/game/options.jsp", "kin-preparsed_menu_online_game_options", edit_match_pause } };
 // The package is a dump of objects: a table with the size of each, then the objects. A page is {size of what follows, text}, the text {FE, 16-bit length, bytes}.
 static bool edit_package(std::vector<u8>& d, const Page& what, size_t blanks) {
     const std::string first = std::string("<SVML> <PAGEID name=\"") + what.id + "\""; std::string all((char*)d.data(), d.size()); size_t i = all.find(first); if (i == all.npos || i < 12 || all.find(first, i + 1) != all.npos) { kz_log("port menu: the page %s is not there exactly once", what.id); return false; }
@@ -277,6 +311,9 @@ const ArchiveOverlay* port_menu_overlay(const std::filesystem::path& file) {
 // ---- the script function. ceTrace does nothing in the retail game; here "PORTD" tells whether left or right was pressed, "PORTX" whether the cut scene warning is due, "PORTU" undoes UNLOCKED, "PORTG2" moves row 2 of the graphics page that way, "PORTT2" is its text and "PORTR" puts the angles back.
 void movie_can_skip(); // movie_pause.cpp
 bool pad_xbox_prompts(); // input.cpp
+static std::string trophy_state(const TrophyLine& l) { // "BRONZE", and when it is completed "BRONZE - COMPLETED 2026-12-22"
+    std::string s = tr(l.grade == 'P' ? "PLATINUM" : l.grade == 'G' ? "GOLD" : l.grade == 'S' ? "SILVER" : "BRONZE"); if (!l.when) return s; const time_t w = (time_t)l.when; tm d{}; localtime_s(&d, &w); char b[24]; strftime(b, sizeof b, "%Y-%m-%d", &d); return s + " - " + tr("COMPLETED") + " " + b;
+}
 static void trace_call(PPUContext& ctx, u8* base) { // "PORTK5": row 5 of the controls is pressed, "PORTV5": its value as text, "PORTC": did one change, "PORTS10.2" and "PORTs1": slider 1 of the controls is at 0.2, where is it; "PORTv1": its value as text
     auto call = [&](u32 f) { kz_func_table[(f - kz_text_begin) / 4](ctx, base); }; const u64 state = ctx.r[3]; ctx.r[4] = 1; ctx.r[5] = 0; call(0x3FCDD0); // lua_tolstring(L, 1, nullptr)
     u32 s = (u32)ctx.r[3]; const char* t = s ? (const char*)P(s) : ""; if (strncmp(t, "PORT", 4)) { ctx.r[3] = 0; return; } std::string text;
@@ -287,13 +324,37 @@ static void trace_call(PPUContext& ctx, u8* base) { // "PORTK5": row 5 of the co
     case 'K': kbm_row_press(atoi(t + 5)); ctx.r[3] = 0; return; case 'S': if (t[5] >= '0' && t[5] < '0' + SLIDE_COUNT) kbm_slider(t[5] - '0', (float)atof(t + 6)); ctx.r[3] = 0; return; case 'G': gfx_step(atoi(t + 5), kbm_menu_side(true)); ctx.r[3] = 0; return; case 'R': gfx_default(); ctx.r[3] = 0; return; case 'T': text = gfx_value(atoi(t + 5)); break;
     case 'P': text = kbm_active() ? "1" : pad_xbox_prompts() ? "2" : "0"; break; // used last: keyboard or mouse, an Xbox controller, any other
     case 'C': case 'D': case 'X': ctx.r[3] = state; ctx.r[4] = t[4] == 'C' ? kbm_rows_changed() : t[4] == 'X' ? gfx_cut_warning() : kbm_menu_side(false) != 0; call(0x3FD650); ctx.r[3] = 1; return; // X: CUTSCENE FRAME RATE became UNLOCKED
+    case 'W': trophy_rows_prepare(); ctx.r[3] = 0; return; // the main menu opened: the trophies' icons get ready behind it
+    case 'O': trophy_rows_prepare(); /* some may have been completed since */ text = std::string(tr("TROPHIES")) + " " + std::to_string(trophy_done()) + " / " + std::to_string(trophy_count()); break;
+    case 'N': case 'E': case 'M': { TrophyLine l; if (!trophy_line(atoi(t + 5), l)) { text = " "; break; } text = t[4] == 'N' ? l.name : t[4] == 'E' ? l.detail : trophy_state(l); if (text.empty()) text = " "; break; }
     case 'U': gfx_cut_original(); ctx.r[3] = 0; return; // the warning was declined
     case 'V': { int r = atoi(t + 5); text = r >= 0 && r < ROW_COUNT ? kbm_row_value(r) : " "; break; } case 's': case 'v': { const int r = t[5] - '0'; if (r < 0 || r >= SLIDE_COUNT) break; if (t[4] == 'v') { text = kbm_slider_value(r); break; } char b[16]; snprintf(b, 16, "%.6f", kbm_slider(r)); text = b; break; }
     default: ctx.r[3] = 0; return; }
-    if (!text.empty()) { static const u32 at = svc_alloc(256, 16); snprintf((char*)P(at), 256, "%s", text.c_str()); ctx.r[3] = state; ctx.r[4] = at; call(0x3FD220); ctx.r[3] = 1; return; } // lua_pushstring
+    if (!text.empty()) { static const u32 at = svc_alloc(1024, 16); snprintf((char*)P(at), 1024, "%s", text.c_str()); ctx.r[3] = state; ctx.r[4] = at; call(0x3FD220); ctx.r[3] = 1; return; } // lua_pushstring
     ctx.r[3] = 0;
 }
+#ifndef K2XPC_GUI // not in the package's exe
+// Tests only, KZ_LUA_LIVE=FILE: a line of script put into FILE runs inside the level's script (which asks GetGameTime every update), and the log gets what it returns. tools/bench/lua.py.
+static PPUFunc* game_time_orig;
+static void game_time(PPUContext& ctx, u8* base) {
+    static const char* file = getenv("KZ_LUA_LIVE"); static u64 looked; static bool inside; const u64 state = ctx.r[3]; const u32 L = (u32)state, top = L + 8, bottom = L + 12;
+    if (const u64 t = GetTickCount64(); !inside && t - looked > 50 && ld32(P(top)) == ld32(P(bottom))) {
+        looked = t; std::string text; if (FILE* f = fopen(file, "rb")) { char b[4000]; text.assign(b, fread(b, 1, sizeof b, f)); fclose(f); }
+        if (text.size() > 1 && text.back() == '\n') { // whole; emptied so it runs once
+            if (FILE* f = fopen(file, "wb")) fclose(f);
+            inside = true; auto call = [&](u32 f) { kz_func_table[(f - kz_text_begin) / 4](ctx, base); }; static const u32 at = svc_alloc(4096, 16); snprintf((char*)P(at), 4096, "%s", text.c_str());
+            ctx.r[3] = state; ctx.r[4] = at; call(0x3FD220); ctx.r[3] = state; call(0x404180); // lua_pushstring, loadstring
+            if ((u32)ctx.r[3] == 1) { const u32 b = ld32(P(bottom)), t8 = ld32(P(top)) - 8; st32(P(b), ld32(P(t8))); st32(P(b + 4), ld32(P(t8 + 4))); st32(P(top), b + 8); ctx.r[3] = state; call(0x404BE8); } // the function alone on the stack: pcall
+            ctx.r[3] = state; ctx.r[4] = (u64)(s64)-1; ctx.r[5] = 0; call(0x3FCDD0); const u32 s = (u32)ctx.r[3]; kz_log("lua: %s", s ? (const char*)P(s) : "(nothing)"); st32(P(top), ld32(P(bottom))); inside = false;
+        }
+    }
+    ctx.r[3] = state; game_time_orig(ctx, base);
+}
+#endif
 void port_menu_init() {
+#ifndef K2XPC_GUI
+    if (getenv("KZ_LUA_LIVE")) { PPUFunc*& f = kz_func_table[(0x2B9B80 - kz_text_begin) / 4]; game_time_orig = f; f = game_time; }
+#endif
     port_menu_overlay(fs_disc_root() / "PS3_GAME" / "USRDIR" / "data_ps3.psarc"); // now: the patches it takes over are hidden before the game lists them
     // Japanese with English voices is a folder Japanese_English to the engine, as on the Asian discs. The European and American ones have the same thing as Japanese.
     if (constexpr u32 folder = 0xBD95F8; !strcmp((const char*)P(folder), "Japanese_English")) *(char*)P(folder + 8) = 0; else kz_log("port menu: the name of the Japanese folder is not where it should be");

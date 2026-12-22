@@ -1,21 +1,25 @@
-# gunfilm.py NAME 0|1 [ENV=VALUE ..]: films the weapon (every frame) through the STEPS given in the environment; gunplot.py follows it on the screen. WEAPON as in sway.py
+# gunfilm.py NAME [ENV=VALUE ..]: films the weapon (every frame) through the STEPS given in the environment; gunplot.py follows it on the screen, aimview.py the view (KZ_CAM_LOG=1). WEAPON: the key of a weapon first (2: the sidearm).
+# A word with + in front is for a controller (PAD=1): "right:+rx/255~.3"
 import os,sys,time,subprocess,shutil,re,glob
 import numpy as np
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..'))
-name=sys.argv[1]; sway=sys.argv[2]; del sys.argv[2]; r='build/runs/'+name; shutil.rmtree(r,ignore_errors=True); os.makedirs(r+'/shots'); os.makedirs(r+'/userdata')
+name=sys.argv[1]; r='build/runs/'+name; shutil.rmtree(r,ignore_errors=True); os.makedirs(r+'/shots'); os.makedirs(r+'/userdata')
 S=os.environ.get('SAVE','build/runs/usr'); shutil.copytree(S+'/userdata/dev_hdd0',r+'/userdata/dev_hdd0'); [shutil.copy(x,r+'/userdata') for x in glob.glob(S+'/*.txt')] # SAVE: another save, with its settings
 cache=os.environ.get('CACHE','build/cache_svc')
 env=dict(os.environ,KZ_FAST_START='1',KZ_GPU_CACHE=cache,KZ_HEIGHT=os.environ.get('H','1440'),KZ_FPS=os.environ.get('FPS','240'),KZ_NO_WINDOW='1',KZ_MUTE='1',KZ_FRAMES=r+'/frames.ft',
          KZ_KBM_LIVE=r+'/kbm.txt',KZ_KBM_LOG='1',KZ_LOG_TIME='1',KZ_SHOT=os.environ.get('SHOT','0'),KZ_SHOT_DIR=r+'/shots')
-open(r+'/userdata/controls.txt','w').write('weapon_sway_reduced %s\n'%sway); env['KZ_SWAY_LOG']='1'; os.environ.get('RESTS') and shutil.copy(os.environ['RESTS'],r+'/userdata/aim_rests.txt')
+
 import ctypes
 def cpu(): # processor time the game has used so far, all threads, in ms
     t=[ctypes.c_uint64() for _ in range(4)]; ctypes.windll.kernel32.GetProcessTimes(int(p._handle),*[ctypes.byref(x) for x in t]); return (t[2].value+t[3].value)/1e4
 for a in sys.argv[2:]: k,v=a.split('=',1); env[k]=v
-open(r+'/kbm.txt','w').close(); log=open(r+'/log.txt','wb')
+open(r+'/kbm.txt','w').close(); PAD=os.environ.get('PAD')
+if PAD: open(r+'/pad.txt','w').close(); env['KZ_PAD_LIVE']=r+'/pad.txt'
+log=open(r+'/log.txt','wb')
 p=subprocess.Popen([os.path.abspath(os.environ.get('EXE','build/svc/kz2.exe')),'../BCES00081/USRDIR/EBOOT.elf',r+'/userdata'],stdout=log,stderr=log,env=env); t0=time.time()
 text=lambda:open(r+'/log.txt',errors='ignore').read()
 def put(s):
+    if PAD: open(r+'/pad.txt','w').write(' '.join(w[1:] for w in s.split() if w[0]=='+')); s=' '.join(w for w in s.split() if w[0]!='+')
     for _ in range(100):
         try: open(r+'/kbm.txt','w').write(s); return
         except OSError: time.sleep(.005)

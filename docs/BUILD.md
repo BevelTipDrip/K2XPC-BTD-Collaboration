@@ -4,7 +4,7 @@ Needs VS 2022 BuildTools with the clang-cl, CMake and Windows SDK components, pl
     . ./env.sh
     mkdir -p build/tools
     clang-cl -nologo -std:c++20 -O2 -EHsc -D_CRT_SECURE_NO_WARNINGS tools/ppurecomp/main.cpp tools/ppurecomp/emit.cpp tools/ppurecomp/regs.cpp -Febuild/tools/ppurecomp.exe -Fobuild/tools/
-    ./build/tools/ppurecomp.exe "../Killzone 2  BCES00081/PS3_GAME/USRDIR/EBOOT.elf" generated/ppu tools/ppurecomp/hooks.txt
+    ./build/tools/ppurecomp.exe "../BCES00081/USRDIR/EBOOT.elf" generated/ppu tools/ppurecomp/hooks.txt
     python tools/nidgen.py generated/ppu/ppu_table.cpp tools/names.txt runtime/src/nid_names.inc
     cmake -S . -B build/rel -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang-cl
     bash run.sh

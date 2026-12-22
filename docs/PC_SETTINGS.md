@@ -8,6 +8,7 @@ when the engine opens the archive, `port_menu_overlay` unpacks the 19 packages, 
 - Package layout: a table of object sizes, then the objects. A page is {varint size, string}; a string is {FE, u16 length} or {FF, u32 length}; the main menu page is written back in the long form, because with the controls list it is longer than 65,535. Compiled scripts further on are aligned to 4, so the page grows in steps of 16.
 - The menu exists twice: in the packages, and as 18 files `Interface/SVO/SVML/<language>/kin/menu/mainmenu.jsp`, from which it comes after the game went online. Both get the additions. The files need a second block each, so the block table grows and what stood behind it moves to the end.
 - The pause menu is another page, `kin/menu/campaign/options.jsp`, in `CachedJspIngameSP.core` and in 18 files of its own. GRAPHICS is the fourth entry of its OPTIONS; `gfx_list` and `gfx_functions` write the same rows and scripts for both menus.
+- The pause menu of a match is a third page, `kin/menu/online/game/options.jsp` in `CachedJspIngameMP.core`, nearly the same as the second: `edit_paused` writes both. Different are the numbers of three tags and that RESTART is missing (`edit_pause`, `edit_match_pause`).
 - **Some files are in the archive under two spellings** (`Lumps/English/CachedJspIngameSP.core` and `lumps/English/cachedjspingamesp.core`) with the same data; the engine ignores case and takes either. Both entries have to be changed: changing only one, with its block sizes in place, gave the other one broken data and the game's unpacker (SPU elf05) stopped while a mission loaded.
 - A package that needs one block more than before gets new places for its block sizes at the end of the table.
 - Pages whose script text changed are compiled by the engine from the text.
@@ -23,7 +24,7 @@ The controls page (INPUT.md) uses `PORTK5` (row 5 pressed), `PORTV5` (its value 
 their numbers counted over all lists. The pause menu's OPTIONS had places for six entries (`item0` to `item5`, tags 10 to 15); ours add a seventh, `item6`. An entry without a place stops the page's script.
 
 ## MSAA and POST PROCESSING
-MSAA (GRAPHICS, below RESOLUTION): ORIGINAL (the console's two samples with its filter), 2X, 4X, 8X (RENDERER.md). OFF was taken out: the lights need both samples, so it was no faster than 2X (`KZ_MSAA=1` still shows it for tests). POST PROCESSING: RESOLUTION (ORIGINAL 640x360, up to the size of the picture), and MOTION BLUR,
+MSAA (GRAPHICS, below RESOLUTION): ORIGINAL (the console's two samples with its filter), OFF (one sample, since 22 December 2026), 2X, 4X, 8X (RENDERER.md). OFF is not faster. AMD cards that misread multisampled depth (RX 6600, RX 6800 XT and their relatives) show OFF and pass over the values that would bring the lines back. POST PROCESSING: RESOLUTION (ORIGINAL 640x360, up to the size of the picture), and MOTION BLUR,
 DEPTH OF FIELD, BLOOM, LENS REFLECTIONS, FILM GRAIN, COLOR GRADING, VIGNETTE, each ON or OFF (POST.md). All of them take effect at once, also in the pause menu. ORIGINAL and ON are what the game does.
 **First launch** (no `port_settings.txt`): 1920x1080, FRAME RATE MONITOR (the monitor's refresh), CUTSCENE FRAME RATE UNLOCKED (cut scenes at that rate too; since 19 December 2026, when their crash was fixed), post effects at 1920x1080 (never more than the resolution), MSAA ORIGINAL, every effect ON, BORDERLESS. Settings missing from an older file take these too.
 
@@ -44,6 +45,9 @@ window and the chosen kind for that run only. `KZ_FULLSCREEN=1` (older start scr
 ## Vibration
 VIBRATION (CONTROLLER): OFF keeps the motors of PS4 and XInput controllers still (`cellPadSetActDirect` sends zeros; the game is told it worked), stops them at once when switched off, and the
 system setting the game can ask for (0x0156) says off.
+
+## Trophies
+TROPHIES is an entry of its own in the main menu, below PC SETTINGS. Its switch is a row like the others (`trophies` in port_settings.txt, 1 at first), only on that page: `gfx_list` leaves it out of the pause menu. See SERVICES.md.
 
 ## The frame rate
 The engine's vertical-blank handler (v1.00: 0x48660) counts 0xEC1134 down from 2 and lets the next frame go at 0. Above 30 fps the counter is set to 1 before each call; at 120 fps the blanks come twice as often. The engine measures

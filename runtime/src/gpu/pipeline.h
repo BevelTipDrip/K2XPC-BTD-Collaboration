@@ -5,6 +5,7 @@
 namespace rsx {
 struct VProg { u32 id; u64 hash; std::vector<u8> code; VpInfo info; };
 struct FProg { u32 id; u64 hash; std::vector<u8> code; FpInfo info; std::vector<u16> buffered; bool wide, known; }; // code has the buffered quads zeroed
+extern bool programs_incomplete;                                       // set before programs_load: a map pack is played whose programs are not in the pack, so an unknown program may well be one
 void programs_load(const char* path);                                  // the shipped programs: which constants of each one are patched
 VProg* vprog_get(const u8* code, u32 max_instructions);                // big-endian microcode
 FProg* fprog_get(u32 ea, u32 control, const u8** code = nullptr);       // microcode in guest memory; a program already seen at ea is only compared. null: no program there. code: where its constants are
@@ -23,7 +24,7 @@ struct PipeKey {                                                       // plain 
     u8 fixed[16]{};                                                    // DrawState::cull .. st_func when the driver lacks extended dynamic state
 };
 #pragma pack(pop)
-inline u16 raised_mask(u16 m, u32 n) { const u16 b = n == 8 ? 0xC6 : 0x0A, a = n == 8 ? 0x39 : 0x05; return n <= 2 ? m : (u16)((m & 1 ? b : 0) | (m & 2 ? a : 0)); } // of the engine's two samples; Vulkan's first of two is the engine's second. Halves as in glsl/common.glsl
+inline u16 raised_mask(u16 m, u32 n) { const u16 b = n == 8 ? 0xC6 : 0x0A, a = n == 8 ? 0x39 : 0x05; return n == 1 ? (u16)(m ? 1 : 0) : n == 2 ? m : (u16)((m & 1 ? b : 0) | (m & 2 ? a : 0)); } // of the engine's two samples; Vulkan's first of two is the engine's second. Halves as in glsl/common.glsl
 Pipeline* pipeline_get(const PipeKey& k);                              // starts the compilation in the background if it is new
 void pipeline_init(const std::string& cache_dir, u32 threads = 0); // threads that compile; 0: what can be spared while the game runs
 void pipelines_for(u32 samples, u32 resolve);                           // MSAA changed: prepares in the background what was drawn so far, for that many samples
@@ -47,7 +48,9 @@ struct TexBind { VkImageView view; VkSampler sampler; VkImageLayout layout; u32 
 VkDescriptorSet texture_set(const TexBind* t, u32 mask);               // t[unit] for each unit in mask
 
 // Fixed helper pipelines. Layouts and sets are the same as for engine draws; parameters are push constants.
-enum Util { U_MS_TO_TEXEL, U_DEPTH_TO_TEXEL, U_MS_DEPTH_TO_TEXEL, U_DEPTH16_TO_TEXEL, U_MS_DEPTH16_TO_TEXEL, U_TEXEL_TO_MS, U_TEXEL_TO_DEPTH, U_TEXEL_TO_STENCIL, U_TEXEL_RESIZE, U_SOLID, U_SOLID4, U_OVERLAY, U_COUNT }; // U_OVERLAY: blends premultiplied alpha
+enum Util { U_MS_TO_TEXEL, U_DEPTH_TO_TEXEL, U_MS_DEPTH_TO_TEXEL, U_DEPTH16_TO_TEXEL, U_MS_DEPTH16_TO_TEXEL, U_TEXEL_TO_MS, U_TEXEL_TO_DEPTH, U_TEXEL_TO_STENCIL, U_TEXEL_RESIZE, U_SOLID, U_SOLID4, U_OVERLAY, U_ONE_TO_TEXEL, U_PLANE, U_PLANE_DEPTH, U_COUNT }; // U_OVERLAY: blends premultiplied alpha
 struct UtilPush { s32 ax = 1, ay = 1, flags = 0, bit = 0; float color[4]{}; };
+void depth16_choose();                                                 // sets vk.depth16, before the first pipeline or surface (depth_test.cpp)
+u32 depth_safe(u32 n);                                                 // n, or 1 where this card reads a depth surface of n samples wrongly (depth_test.cpp)
 VkPipeline util_pipeline(Util u, const TargetKey& t, u32 color_masks, bool depth_write, u32 stencil_write); // color_masks: 4 bits per target
 }

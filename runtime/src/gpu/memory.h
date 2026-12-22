@@ -17,8 +17,9 @@ inline bool res_scaled() { return res_x.num != res_x.den || res_y.num != res_y.d
 // POST RESOLUTION: the pictures the RSX draws for the post effects (640x360 and 320x180, in main memory) are post_scale times as large as the engine asked for, and so is everything the
 // effects make of them (post.cpp). 1: the console's sizes, with those pictures at the internal resolution and scaled down.
 extern u32 post_scale; inline bool post_input(u32 ea, u32 w, u32 h, u32 bpp) { return post_scale > 1 && ea < 0xC0000000 && bpp == 4 && ((w == 640 && h == 360) || (w == 320 && h == 180)); }
-// MSAA: how many samples the engine's two-sample surfaces really have (2, 4 or 8), and how they become one picture: 0 the console's filter, 1 their mean, 2 the first one alone (no antialiasing).
+// MSAA: how many samples the engine's two-sample surfaces really have (1, 2, 4 or 8; 1 stands for both), and how they become one picture: 0 the console's filter, 1 their mean, 2 the first one alone (no antialiasing).
 extern u32 ms_n, ms_resolve; inline u32 ms_of(u32 samples) { return samples == 2 ? ms_n : samples; }
+void convert(Util u, Image* dst, Image* src, UtilPush push, bool depth_write, u32 stencil_bit, const VkRect2D* only = nullptr); // surface.cpp: one full-screen triangle; only: the part of dst to do
 void surfaces_reset();                                                 // gives everything back to the guest and forgets all surfaces, before the factor changes
 extern u32 guest_tick;                                                 // advances whenever the guest may legitimately have changed memory the RSX will read
 

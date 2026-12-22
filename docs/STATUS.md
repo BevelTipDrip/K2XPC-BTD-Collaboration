@@ -1,5 +1,93 @@
 # Status (2026-12-14)
 
+## GitHub issue 44: walls and objects vanish for half a second on Intel Iris Xe (22 December 2026, fix installed, not released, not confirmed)
+
+Not textures. When the engine swaps an object's level of detail it draws the old and the new one together for 15 frames with complementary polygon stipple patterns (30 patterns, all repeating every 4 x 4 pixels). In the player's video (i5-1135G7, 720p, 30 fps; mission 7, section 0) both lose their pixels for that time: each gap lasts 13 to 14 video frames, and frame 903 still shows the 4 x 4 dots.
+Proof here: with every pattern set to 0, walls on the same path dropped out in the same way, one after another, with the same emptiness behind them. Untouched, the RTX 3080 shows nothing wrong.
+Likely reason, NOT proven (no Intel graphics here): the shader fetched the pattern's row with a computed index into the uniform block and read it as a float, the only such place in all fragment programs. The offsets agree on both sides, and none of the 30 patterns is a value that float handling would change.
+Fix: `shader_fp.cpp` reads the 32 rows as whole numbers at fixed places and picks one with selects. Public 1.0.4 has the old code. Checked: a new test with an irregular pattern (4096 pixels), renderer 292 in four variants, programs, services 23,026, text 230, pad 25,928, none wrong; the path walked with it, nothing missing. Backup: build/snapshots/install-before-issue44.
+Ruled out before: pixel counts, four processor cores, fields of view. If the player still sees it, ask for the log and an F9 recording.
+
+## Being down is no cut scene (GitHub issue 59, 22 December 2026, not released)
+
+With CUTSCENE FRAME RATE on ORIGINAL the game dropped to 30 frames a second when the player went down in Skirmish, and stayed there for 2 s after getting up. A cut scene was told by what the engine asks of its joystick (function 12, not FIRE), and lying wounded blocks the same actions (mask at control +14: F in both). The engine's own state of the soldier (+5C4: 1 alive, 2 falling, 4 down, 8 getting up) is 1 throughout a cut scene, so `kbm_cut_scene` now also wants that (kbm.cpp, `soldier_down`, held 0.7 s). The respawn keys work as before; the log says "kbm: down".
+Checked with old and new exe side by side: down and respawned, down and revived (the engine's own heal, 13E1C0, called by a temporary test build): the old one ran 30 fps from the fall until 2 s after, the new one 60 throughout; a real cut scene (Salamun Bridge) still gets its 30 and the 2 s. Suites: services 23,026, renderer 292, text 230, pad 25,928, none wrong. Not tried: a revive by a real medic, other cut scenes, the end of a round. UNLOCKED (the setting of a first launch) never had this. Only K2XPC.exe changed. Installed; the one before is in build/snapshots/install-before-issue59.
+
+## GitHub issue 43: the gate at the end of Salamun Bridge (22 December 2026: no fault found in the gate, nothing changed)
+
+A player cleared the bridge and got no marker for the gate; a second report came with a video (1.0.4). Section1 waits for: all enemies dead (state 13), 4 s, 2 s and a checkpoint (66342), 5 s, then "Secure the bridge" is ticked off and Rico's scene SB_SQU01 starts (66337), to which he has to run; at its end the marker comes (GoDown, 66339), and seconds later an ISA soldier kicks the gate in.
+The video: the bridge objective is ticked off, so no living enemy holds it back (the earlier guess was wrong). The checkpoint lies in the guard booth at about 138/75, Rico beside the player. After each load the player waits 9, 4 and 11 s after the tick and then pauses or restarts.
+Measured from that same booth, Rico inside it (`booth.py`, `gatetry.py`): the marker came 9 times of 9, 13.5 to 17.7 s after the tick, at 30, 60 fps and the monitor's rate, also with the doorway blocked, waiting on the steps, running ahead to the gate and shooting; in a tenth load the gate was open and could be walked through. Up to 35.6 s when Rico starts at the far end. So the player very likely never waited long enough. Not tried: the public 1.0.4 itself, only the current source; the enemies were killed through the script.
+Second thing in the video, OPEN: after the frame cap was changed from 45 to MONITOR (100 Hz) and the checkpoint restarted, the whole picture stood still three times (about 80.4-81.7, 82.0-85.9, 87.2-90.0 s), and the tick came as much later, so the game itself stood. Cause unknown. A candidate, not shown: with MONITOR the engine's vertical blank waits in `display_wait()` (display_sync.cpp) for the display driver without a time limit. Test runs have no window and never go there. The player's log is needed.
+Beware in tests: a script function put into a state machine is not kept in a checkpoint; the state then never ends after loading (that looked like the fault once).
+Tools: `KZ_LUA_LIVE=FILE` with `tools/bench/lua.py` runs script inside a level; `bridge.py` drives this section, `booth.py` makes the player's checkpoint, `gate.py` watches it, `gatetry.py` repeats it with different behaviour. The switch is in the source only, not in the installed version.
+
+## Map packs (22 December 2026, not released)
+
+- The launcher finds the three map packs (DLC) in the data folder, optional, decrypted, any region's; their maps are in Skirmish's list. **All six maps play** since the user brought decrypted packs: docs/K2XPC.md, "Map packs".
+- Found and fixed: the packs hold 194 shader programs the game does not have. Unknown programs are refused for four frames (the fault of 21 December below), so each pack map lost 16 to 256 draws in its first moments. The shader step now reads the packs, and the shipped pipeline list has the pack maps' pipelines, by hash only.
+- Installed, backup build/snapshots/install-before-dlc-shaders. `tools/bench/skirmap.py` opens Skirmish's setup page for tests.
+- A pack added later: the launcher asks for PREPARE SHADERS. Not judged: the sound by ear (it plays, no gaps counted), a match played to its end, Warzone (needs servers).
+- **SKIP of the intro did nothing with a PS3 controller plugged in** (3 of 3 runs, black screen until the film was over): the game takes a PS3 controller's real pressures, which are 0 for buttons K2XPC presses itself. `pad_pressure` (pad.h): a pressed button always has a force, one taken away none. Never released.
+
+## PS3 controllers (22 December 2026, not released)
+
+- DualShock 3 and SIXAXIS over USB: buttons with real pressure, sticks, tilt, yaw, both motors, the game's own button pictures. They need Windows' WinUSB driver once for each USB port: SET UP PS3 CONTROLLER in the launcher. The user chose this over DsHidMini (no download, but no Bluetooth).
+- Tried on the user's own controller, which has been switched to WinUSB. What was measured and what was not: docs/INPUT.md.
+
+## Blood in the corners with VIGNETTE off (22 December 2026, not released)
+
+- Issue 57 is true. The blood on the screen when the player is hurt is a mesh of rings around the middle of the page (vp C44B179DA3D70AC7, fp 85024BD585568A6E, radii 29, 187, 345, 503); the corners are 509 away, so each keeps a small bare triangle (37x13 pixels at 1080p). The game's dark corners hide it in the campaign. The two bot matches recorded have no dark corners, so there it shows with the default settings too.
+- **With VIGNETTE off** the outermost ring is drawn 2% larger from a copy of the vertices (`is_bare_blood`, `widen_blood`, gpu/state.cpp). With VIGNETTE on everything stays as the game draws it, Skirmish's gaps included (the user's decision: faithful by default).
+- **Tested**: `build/runs/caps/mp_hurt.kzc` (45 frames of being hurt) with ON and OFF, no validation errors; live in mission 5, section 2 with ON and OFF, in a match at 21:9 with OFF and at 16:9 with ON. All suites pass. Not checked: PS3 footage of a hurt player in a match.
+
+## Skirmish: the mouse on every screen, PC settings in the pause menu (22 December 2026, not released)
+
+GitHub issue 56. The cursor only knew lists with an entry above the other; the screens of a match have tabs, a map, strips of values and panels. Now (kbm.cpp, docs/INPUT.md): a click opens a tab, spawn points are chosen under the cursor and a click spawns there, the loadout's rows are
+chosen under the cursor and their arrows can be clicked, the squads are chosen under the cursor. The pause menu of a match (port_menu.cpp, `edit_match_pause`) has GRAPHICS, POST PROCESSING, MOUSE AND KEYBOARD and CONTROLLER in its OPTIONS and QUIT TO DESKTOP, like the one of a mission.
+Found on the way and fixed: with one of the game's questions open ("Are you sure you want to leave this game?") a click on the entry behind it counted as OK and left the match, in every menu. Now only the question's own OK and CANCEL answer.
+Checked in bot matches with pictures: lobby, spawn screen (all five tabs), respawn after a death, score screen in play, pause menu with all four pages and a setting changed; the main menu and the campaign's pause menu; German, Japanese, Russian. Suites: services 23,026, renderer 291, text 230, pad 25,876, none wrong.
+Choosing between several spawn points was tried by letting the player change sides for the test; not seen in a match where one side holds several. Not tried: a squad with members (the save's rank is too low to make one), the screens after a match, a controller in hand.
+Only K2XPC.exe changed. Installed; the one before is in build/snapshots/install-before-skirmish, the sources in build/snapshots/src-before-skirmish-mouse.
+
+## Fog and light beams cut out on an RX 580 (22 December 2026, not released, NOT confirmed on such a card)
+
+GitHub issue 30. The card keeps the engine's 16-bit depth wrongly where a surface faces the camera, so fog, beams and particles vanish there. Not the fault of issue 1, and MSAA OFF does not help. RX 460 to RX 590 now get a 32-bit
+depth in its place, and so does any other AMD card that fails a start-up test with nearly flat planes. Details: docs/RENDERER.md. Checked here with an imitation of the fault only.
+
+## Visari Palace: the courtyard was empty with keyboard and mouse (22 December 2026, not released)
+
+GitHub issue 54: in "Secure the Palace Courtyard" (mission 10, section 3) there were no enemies and no squad. The level's script waits there until the player touches the controller (`not gGame:IsJoystickIdle()`), then brings in Rico, Natko, the ATAC and all enemies. The engine answers that from the controller's buttons and sticks alone (sub_7CD70), where our keys and mouse never show, so without a controller nobody came; with one, a touch of it was enough.
+Fix: hook 2D93B8 (kbm.cpp). A key held or any key, button or mouse movement in the last 0.3 s counts as well. Without any input the script still waits, as on the console. It is the only place in the campaign that asks (all level scripts of the European and USA disc searched).
+Checked: unfixed, half a second of a scripted stick took the soldiers from 1 to 18; fixed, one key: 1 to 17, mouse alone: 1 to 17, nothing touched: 1. Rico's lines, enemy fire and ATACs seen on the way to the courtyard. Suites: text 230, pad 25,876, renderer 291, services 23,026, none wrong. Not tried: coming from the section before by the elevator (the same script runs then), and playing the section to its end.
+A new hook: the game code has to be built again, which the launcher does by itself (1 minute here). Installed; the one before is in build/snapshots/install-before-empty-level (exe, sdk, tools, game).
+Tools: `tools/bench/levelscript.py LEVEL REGEX` prints a level's script, `tools/bench/section.py` starts any section, `tools/bench/steer.py` walks in it, `KZ_MOVERS=1` counts what moves (00F7F6DC: soldiers, the player included).
+
+## Lines on the RX 6600 and RX 6800 XT (22 December 2026, not released, NOT confirmed on such a card)
+
+GitHub issue 1. AMD's Windows driver misreads the game's two-sample depth on the chips Navi 21 and Navi 23. The game now tests AMD cards at every start and leaves MSAA off where the reading is wrong, and always on those chips. MSAA OFF is a setting for everyone again.
+Checked on the RTX 3080: 70 pictures of ORIGINAL, 2X, 4X, 8X and the AMD path are bit for bit as before; with the fault imitated the players' recordings show the lines, and none with the fix; Corinth Sands at 1440p 201 to 205 fps with the fix, 205 without, no stalls; menu switching.
+Only K2XPC.exe changed. Installed; the one before is in build/snapshots/install-before-msaa-off. Details: RENDERER.md. The earlier entries that name the image layout as the cure are wrong.
+
+## Trophies (22 December 2026, not released)
+
+The main menu has TROPHIES below PC SETTINGS. ALL TROPHIES lists the set with icons (grey until completed), what each asks for, its grade and the day it was completed; TROPHY OPTIONS has the switch TROPHIES, ON at first. A completed one shows a pop-up in the look of the game's menus, top right (under the FPS counter), for 5 s, one after the other.
+OFF: nothing is completed or shown. What the game asks for at the main menu (15 all intel, 16 all symbols) it asks for again at the next start; anything else has to be done again. With update 1.29 the set is the update's 84 (52 of the game, 32 of the map packs), as on the console. Trophies that need Warzone cannot be earned: there are no servers.
+Cost, Corinth Sands at 1440p without a limit (about 195 fps, `tools/bench/trophyfps.py`): 5.14 ms a frame with a pop-up, 5.11 without, 5.10 in the same stretch with TROPHIES off; no long frame when one is completed. Tried in the menu (`tools/bench/trophies.py`): English, Italian, German, Russian, French, Japanese; 16:9, 16:10, 21:9; keys, mouse and a simulated controller. Not tried: a trophy earned by playing a mission.
+Only K2XPC.exe changed. Installed; the one before is in build/snapshots/install-before-trophies. Details: SERVICES.md, "Trophies".
+
+## Space respawns in Skirmish (22 December 2026, not released)
+
+GitHub issue 46: down in a match the prompt says PRESS SPACE TO RESPAWN, but only Enter did it. Now the key the prompt names (the one for jumping) respawns too, Enter as before. Only while the game draws that prompt (hook 293950, button 2), so Space does not skip campaign cut scenes. A press in the first moment after the prompt appears does nothing, with Enter neither. Seen, not looked into: in some test matches the key's name was missing from the prompt, once for over 5 s. `tools/bench/skirmish.py`: `key+key*s` holds keys; `look/0/4000*.5 g*4` kills the player. Only K2XPC.exe changed. Installed; the one before is in build/snapshots/install-before-space-respawn.
+
+## Controller turning is even (22 December 2026, not released)
+
+GitHub issue 33: with INPUT DELAY on REDUCED the view turned unevenly with the stick, 7.6 per cent from frame to frame at 60 fps, now 0.2 to 0.8 (docs/INPUT.md). Whether that was all the player saw is not known. Only K2XPC.exe changed. Installed; the one before is in build/snapshots/install-before-smooth-stick.
+
+## The revolver's aim no longer drifts; WEAPON SWAY is gone (22 December 2026, not released)
+
+GitHub issue 22: the view itself was thrown past where one aimed by a spring of the revolver's sights. Off for mouse and controller, always (docs/INPUT.md, "The aim stays where it is pointed"). The option WEAPON SWAY of 1.0.4 was taken out at the user's wish; the drawn weapon sways as in the original. Only K2XPC.exe changed: players need not build the game code again. Installed in build/package/K2XPC; the ones before are in build/snapshots/install-before-aim-drift and install-before-sway-removed. Public 1.0.4 has the option and the drift.
+
 ## K2XPC 1.0.4 hotfix (21 December 2026)
 The files of release 1.0.4 were replaced with ones that hold the two launcher fixes below and LLVM's full licence text. The version number stayed 1.0.4, so a launcher of the first 1.0.4 does not offer it: those players download it by hand. The first files: build/release/original-1.0.4.
 

@@ -21,6 +21,18 @@ namespace fs = std::filesystem;
 // disc's PS3_GAME/USRDIR runs that disc without an update.
 static fs::path disc_root, update_root, user_root; static std::string title_id = "BCES00081", update_mount = "/dev_hdd0/game/BCES00081"; // the copy's own
 static std::string sfo_string(const fs::path& sfo, const char* key);
+// The map packs (DLC), all optional: dlc_1_data_ps3.psarc to dlc_9, decrypted. The game looks for them beside the update's archives; they may lie anywhere on this PC
+// (the launcher finds them; KZ_DLC_1=file .. KZ_DLC_9=file for runs without it), and those in the update's own USRDIR count too. The same files serve every region.
+// The game never sees one that is encrypted or not whole (pack_check, game_build.h).
+static fs::path dlc_file[10];
+void fs_set_dlc(int n, const fs::path& file) { if (n >= 1 && n <= 9) dlc_file[n] = file; }
+static void find_packs() {
+    for (int n = 1; n <= 9; n++) {
+        const std::string name = "dlc_" + std::to_string(n) + "_data_ps3.psarc"; std::vector<fs::path> c; if (const char* e = getenv(("KZ_DLC_" + std::to_string(n)).c_str())) c.push_back(fs::absolute(e)); if (!dlc_file[n].empty()) c.push_back(dlc_file[n]);
+        for (const fs::path& d : { update_root / "USRDIR", disc_root / "PS3_GAME/USRDIR" }) { c.push_back(d / name); c.push_back(d / (name + ".edat")); } dlc_file[n].clear();
+        for (const fs::path& f : c) { std::error_code ec; if (!fs::is_regular_file(f, ec)) continue; const PackState s = pack_check(f); kz_log("map pack %d: %s%s", n, (const char*)f.u8string().c_str(), s == PackState::whole ? "" : s == PackState::encrypted ? " is still encrypted: not used" : " is damaged: not used"); if (s == PackState::whole) { dlc_file[n] = f; break; } }
+    }
+}
 void fs_init(const char* eboot, const char* user) {
     const fs::path usrdir = fs::absolute(eboot).parent_path(), top = usrdir.parent_path();
     if (top.filename() == "PS3_GAME") disc_root = top.parent_path();
@@ -31,11 +43,13 @@ void fs_init(const char* eboot, const char* user) {
         if (disc_root.empty()) kz_fatal(nullptr, "the disc of %s is not next to %s: KZ_DISC names it", id.c_str(), top.string().c_str());
         if (!update_has_data(update_root)) kz_fatal(nullptr, "your 1.29 folder needs update 1.28's data: copy 1.28's added_data_ps3.psarc and patch_data_ps3 folder into %s", (update_root / "USRDIR").string().c_str());
     }
+    if (!update_root.empty()) find_packs();
     user_root = fs::absolute(user);
     fs::create_directories(user_root / "dev_hdd0"); fs::create_directories(user_root / "dev_hdd1");
     kz_log("disc: %s", disc_root.string().c_str()); if (!update_root.empty()) kz_log("update: %s (version %s)", update_root.string().c_str(), sfo_string(update_root / "PARAM.SFO", "APP_VER").c_str());
 }
 bool fs_updated() { return !update_root.empty(); }
+std::string fs_packs() { return packs_id(dlc_file); }
 const char* fs_title_id() { return title_id.c_str(); }
 
 // Resolves a guest path. Returns an lv2 error for unknown mounts and for paths that climb out of their mount.
@@ -66,6 +80,7 @@ static u32 resolve_path(u32 gp, fs::path& out, bool& writable) {
         // The update lies over the disc: 1.29 looks for all its archives (data_ps3, added_data_ps3, patch_data_ps3, LocalCachePS3) in the
         // one folder its content paths name. What the update does not have comes from the disc's PS3_GAME/USRDIR.
         if (m.root == UPDATE && rel.has_parent_path() && rel.parent_path().filename() == "patch_data_ps3" && port_menu_hides(rel.filename().string())) { out = update_root / "USRDIR" / "patch_data_ps3" / "(taken over by the port menu)"; return OK; } // port_menu.cpp applied it
+        if (m.root == UPDATE && rel.parent_path() == "USRDIR") { const std::string f = rel.filename().string(); if (f.size() >= 20 && !f.compare(0, 4, "dlc_") && f[4] >= '1' && f[4] <= '9' && !f.compare(5, 15, "_data_ps3.psarc")) { const fs::path& have = dlc_file[f[4] - '0']; out = f.size() == 20 && !have.empty() ? have : update_root / "USRDIR" / "(no such map pack)"; return OK; } }
         if (m.root == UPDATE) { std::error_code ec; auto it = rel.begin(); if (it != rel.end() && *it == "USRDIR" && !fs::exists(out, ec)) { fs::path d = disc_root / "PS3_GAME" / "USRDIR"; for (++it; it != rel.end(); ++it) d /= *it; out = d; } }
         return OK;
     }

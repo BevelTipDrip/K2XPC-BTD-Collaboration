@@ -45,7 +45,7 @@ enum : u8 { TK_2D = 0, TK_3D = 1, TK_CUBE = 2, TK_SHADOW = 3, TK_QUINCUNX = 4, T
 // TK_MS, with TK_SAMPLES: the image itself is multisampled (two samples). TK_MSD: and it is the depth, read as the three bytes the engine's programs expect (remap AA93).
 // TK_BOX, with TK_QUINCUNX: the plain mean of the two samples instead of the filter; with TK_SAMPLES as well: the first of them alone.
 constexpr u8 TK_SCALE = TK_UNNORM | TK_SAMPLES;
-constexpr u8 SAMPLES_MORE = 0x80, SAMPLES_RAISED = 0x40, SAMPLES_COUNT = 0x3F; // RAISED: the count stands for the engine's two (MSAA 4X, 8X)
+constexpr u8 SAMPLES_MORE = 0x80, SAMPLES_RAISED = 0x40, SAMPLES_COUNT = 0x3F; // RAISED: the count stands for the engine's two (MSAA OFF, 4X, 8X)
 struct FpInfo {
     u32 size = 0;                                                       // bytes up to END, including a trailing constant
     u32 in_mask = 0, tex_mask = 0, out_mask = 0;
@@ -70,7 +70,7 @@ struct FpOptions {
 };
 FpInfo fp_scan(const u8* code, u32 max_bytes, u32 control);             // microcode as stored in guest memory
 // buffered: ascending subset of FpInfo::consts that is read from the uniform block; the rest become literals.
-// Uniform block FS: vec4 wpos, misc {ddy sign, alpha reference, integer 0, 0}; vec4 c[buffered]; vec4 texel scale {1 / texture size, 1 / target size}[one per unit in tex_mask with TK_UNNORM or TK_SAMPLES]; uint pattern[32] if stipple
+// Uniform block FS: vec4 wpos, misc {ddy sign, alpha reference, integer 0, 0}; vec4 c[buffered]; vec4 texel scale {1 / texture size, 1 / target size}[one per unit in tex_mask with TK_UNNORM or TK_SAMPLES]; uvec4 pattern[8] if stipple
 std::vector<u32> fp_translate(const u8* code, const FpInfo& info, const std::vector<u16>& buffered, const FpOptions& opt);
 inline u32 fp_word(const u8* p) { return (u32)p[2] << 24 | (u32)p[3] << 16 | (u32)p[0] << 8 | p[1]; } // 16-bit halves are stored swapped
 }

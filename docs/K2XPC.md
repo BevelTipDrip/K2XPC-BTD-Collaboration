@@ -75,7 +75,7 @@ The game then finds them all in the cache: 0 waits on the same run.
 
 `pipelines.k2x` is what K2XPC ships of the shaders: for each pipeline the render state (the renderer's `PipeKey`) and the first
 16 bytes of the SHA-256 of its two programs, no code. `tools/shaders/pipeline_list.py PIPELINES.bin PROGRAMS.bin OUT.k2x` makes it
-from a played game's cache (4,534 pipelines, 866 KB: every mission section played once, 17 December 2026). The depth is written as
+from a played game's cache (4,534 pipelines, 866 KB: every mission section played once, 17 December 2026; 4,917 since 22 December 2026, 939 KB, with Skirmish on the six pack maps; a copy without the packs leaves their 195 out). The depth is written as
 D24S8 in the list and translated to the format of the card when it is read (AMD: D32S8). With the first list of 2,414, rebuilt on this PC
 from the game's files alone, the program pack and all its pipeline records were identical, byte for byte, to the ones the game
 recorded. Pipelines not in the list (levels not yet played for it) are compiled while playing, as before, and kept for the next
@@ -93,7 +93,7 @@ the install. That build is the same program as development's `kz2.exe`, except:
   are kept as `k2xpc.1.log` to `k2xpc.4.log` (main.cpp, keep_logs; a run that logged nothing takes no place). Given somewhere (a redirected file, or the pipe the builder
   gives its own `--prepare-shaders`), it keeps it; `--build-game` started from a terminal attaches to it and prints there.
 - Development stays a console program, so that every script and log works as before.
-Both carry `runtime/res/k2xpc.rc`: K2XPC's icon, also on the launcher's and the game's windows, and version details (K2XPC 1.0.4).
+Both carry `runtime/res/k2xpc.rc`: K2XPC's icon, also on the launcher's and the game's windows, and version details (K2XPC 1.0.5).
 The icon is drawn for K2XPC (`tools/package/make_icon.py` makes it): a dark tile with a sweep of warm light like the launcher's, and
 "K2" over "XPC" in the angular stencil letters of the GitHub page's title, "K2" alone at 16 and 24 pixels (20 December 2026; the
 earlier "K2X" in Bahnschrift is in build/snapshots/icon-before-1.0). `runtime/res/k2xpc_1024.png` is the large version.
@@ -189,6 +189,21 @@ The player's picture showed the ribbons as solid orange over the texts: on that 
 soft layers, so they look nearly the same without transparency (`KZ_LAUNCHER_SOLID=1` draws them that way); texts stand on dark panels as high as they need, with a shadow, larger, bold and brighter; long paths are one line with their middle left out; REQUIRED is shown only while
 something is missing; the window takes 72 % of the screen's height (at least 1280x720) and the page grows with it.
 
+## Map packs (DLC), optional (22 December 2026, issue 36)
+The launcher looks for `dlc_1_data_ps3.psarc` to `dlc_9` anywhere in the data folder (any USRDIR too, and beside a game chosen with an earlier launcher), and shows a row DLC: the packs, "none (optional)", or why one is not used. Nothing else depends on it.
+- **They have to be decrypted** PSARC archives, like the EBOOT; the store's files (`.psarc.edat`, starting with NPD) are encrypted, and K2XPC does not decrypt. `pack_check` (game_build.cpp) reads the archive's whole index: every block has to be inside the file. A decrypted file may still be called .edat.
+- **One set for every region**: the store's three files for Europe and the USA are the same, byte for byte. No Asian ones were seen; with BCAS20066 the game looks for the same names.
+- **How the game gets them**: `fs_set_dlc` puts them where 1.29 looks, `<update>/USRDIR/dlc_N_data_ps3.psarc` (fs.cpp, `find_packs`); encrypted or damaged ones are hidden from it, also those a player puts into the update's folder. `KZ_DLC_1=file` .. `KZ_DLC_9` without the launcher.
+- **The maps**: update 1.29 knows them already (names, loading pictures, trophies). A map is offered when the game can open its `LocalCachePS3/lumps/levels.multi_player.mp_level_09.core` .. `_16` (9E958), and Skirmish's map list then has it.
+- **What is in them**: two maps each, three files a map (level, assets, ambient sound). 1: Wasteland Bullet (09), Vekta Cruiser (10). 2: Beach Head (11), Southern Hills (12). 3: Suljeva Cliffside (13), Arctower Landing (14). The user's EU and USA files are the same, byte for byte.
+- **Shaders**: the packs hold 194 programs the game does not have (80, 73 and 41). The renderer refuses programs it does not know until they have come back in four frames (the reused-memory fault of 21 December 2026), so 16 to 256 draws were left out in each map's first moments. Now the launcher's shader
+  step reads the packs too (`prepare.py --pack N FILE`) and writes beside the program pack what is in it (`game/shaders/packs.txt`, number and size). With a pack that is not in it (added later, or another file) the launcher asks for PREPARE SHADERS; one that cannot be read is marked `!` and not asked for again.
+  Started without the launcher (`KZ_DLC_N`) and with packs not in it, the renderer takes unknown programs at once (`programs_incomplete`), with their constants in the buffer.
+- **Tested**: all six maps in Skirmish with 12 bots at 60 fps and 720p (RTX 3080), walked through by a script for about three minutes each: loading pictures, names, radar, objectives, bots, shooting, respawning; no draw left out, no unknown program, no fatal error, no gap in the sound; long frames only while loading, as on an original map. Leaving a match and starting another pack map in the same run. The launcher with the real packs: first build, a pack added later, one marked unreadable. **Not tested**: the sound by ear, a match to its end, Warzone, Asian packs, AMD and Intel cards.
+
+## SET UP PS3 CONTROLLER (22 December 2026)
+At the top, left of the updates, while a PS3 controller is plugged in that still has Windows' driver for game pads (looked for every two seconds). It says what will happen, then starts `K2XPC.exe --ps3-setup` as administrator and tells how it ended. docs/INPUT.md has the reasons. Test: `KZ_PS3_WAITING=1` shows the button.
+
 ## Updating (`updater.cpp`, 21 December 2026)
 When the launcher opens it asks GitHub's public API for the project's releases (nothing about the player or the PC is sent; `update_check 0` in k2xpc.cfg turns it off; no answer, no message). The version, from the program's own version details, stands beside the
 name. CHECK FOR UPDATES beside the clock asks again (with `update_check 0` too) and says so when GitHub cannot be reached. When a release is newer, the button becomes UPDATE TO <version>, and only pressing that changes anything:
@@ -200,7 +215,7 @@ The skip-launcher start does not ask GitHub. Tests: `tools/bench/updatetest.sh`;
 
 ## Still to do
 - Settings in the launcher (resolution, frame rate, input delay; they are in PC SETTINGS in the game).
-- DualShock controllers in the launcher (the game reads them, the launcher only XInput).
+- PlayStation controllers in the launcher (the game reads them, the launcher only XInput).
 - A longer pipeline list: play every level once with a development build and make `pipelines.k2x` again.
 
 ## K2XPC Skip Launcher.exe (20 December 2026)

@@ -1,10 +1,12 @@
-// DualShock 4 and DualSense over USB and Bluetooth, read directly through the Windows HID interface.
+// DualShock 4 and DualSense over USB and Bluetooth, read directly through the Windows HID interface; DualShock 3 over USB through WinUSB (ps3pad.cpp).
 #include "pad.h"
+#include "ps3pad.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
 #include <hidsdi.h>
 #include <setupapi.h>
+#include <winusb.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -16,6 +18,7 @@
 #include <vector>
 #pragma comment(lib, "hid.lib")
 #pragma comment(lib, "setupapi.lib")
+#pragma comment(lib, "winusb.lib")
 
 static int s16le(const uint8_t* p) { return (int16_t)(p[0] | p[1] << 8); }
 static uint16_t ps3_axis(float v) { return (uint16_t)std::clamp((int)std::lround(512.0f + v), 0, 1023); }
@@ -75,7 +78,8 @@ void pad_tilt(PadState& s, float t) {
 struct Dev {
     HANDLE h = INVALID_HANDLE_VALUE; std::wstring path; bool bt = false, ds5 = false; Ds4Calib cal; std::mutex m; PadState st; bool ready = false, dead = false; uint16_t out_len = 0; uint8_t seq = 0; bool lit = false; // ds5: a DualSense; out_len: its output report's length
     uint8_t small = 0, large = 0; HANDLE wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    ~Dev() { if (h != INVALID_HANDLE_VALUE) CloseHandle(h); CloseHandle(wake); }
+    WINUSB_INTERFACE_HANDLE usb = nullptr; YawZero yaw; // a PS3 controller
+    ~Dev() { if (usb) WinUsb_Free(usb); if (h != INVALID_HANDLE_VALUE) CloseHandle(h); CloseHandle(wake); }
 };
 static std::mutex lock; static std::vector<std::shared_ptr<Dev>> devs;
 
@@ -108,23 +112,47 @@ static bool send_ds5(Dev& d, uint8_t small, uint8_t large) {
     if (d.bt) { uint8_t seed = 0xA2; uint32_t c = ~crc32(b, 74, crc32(&seed, 1, ~0u)); memcpy(b + 74, &c, 4); }
     const bool ok = transfer(d.h, true, b, len, n, 200); if (ok) d.lit = true; return ok;
 }
+// ---- PS3 controllers
+static bool usb_control(Dev& d, UCHAR type, UCHAR request, USHORT value, uint8_t* b, USHORT n) { WINUSB_SETUP_PACKET p{ type, request, value, 0, n }; ULONG got = 0; return WinUsb_ControlTransfer(d.usb, p, b, n, &got, nullptr); }
+static bool start_ds3(Dev& d) { uint8_t b[17], s[4]; usb_control(d, 0xA1, 0x01, 0x03F2, b, 17); /* some want to be asked for this first */ memcpy(s, DS3_START, 4); return usb_control(d, 0x21, 0x09, 0x03F4, s, 4); }
+static bool send_ds3(Dev& d, uint8_t small, uint8_t large) { uint8_t b[48]; ds3_output(b, small, large); return usb_control(d, 0x21, 0x09, 0x0201, b, 48); }
+static bool read_ds3(Dev& d, uint8_t* b, DWORD& n) { // waits for a report, asking for them again when none come
+    for (int i = 0; i < 5; i++) { ULONG got = 0; if (WinUsb_ReadPipe(d.usb, 0x81, b, 64, &got, nullptr)) { n = got; return true; } if (GetLastError() != ERROR_SEM_TIMEOUT) return false; start_ds3(d); } n = 0; return true;
+}
 static void read_loop(std::shared_ptr<Dev> d) {
     uint8_t b[547]; int silent = 0;
     std::thread([d] { // writes get their own thread so a slow one never delays input
         for (uint8_t s = 1, l = 1;;) { // values that force the first write
-            { std::lock_guard g(d->m); if (d->dead) return; if (s == d->small && l == d->large) goto wait; s = d->small; l = d->large; }
-            if (!(d->ds5 ? send_ds5(*d, s, l) : send_rumble(*d, s, l))) fprintf(stderr, "%s controller: rumble command failed (error %lu)\n", d->ds5 ? "PS5" : "PS4", GetLastError());
+            { std::lock_guard g(d->m); if (d->dead) return; if (s == d->small && l == d->large && !(d->usb && (s || l))) goto wait; /* a PS3 controller's motors stop by themselves unless told again */ s = d->small; l = d->large; }
+            if (!(d->usb ? send_ds3(*d, s, l) : d->ds5 ? send_ds5(*d, s, l) : send_rumble(*d, s, l))) fprintf(stderr, "%s controller: rumble command failed (error %lu)\n", d->usb ? "PS3" : d->ds5 ? "PS5" : "PS4", GetLastError());
             wait: WaitForSingleObject(d->wake, 1000);
         }
     }).detach();
-    for (;;) {
+    if (d->usb) for (;;) {
+        DWORD n; if (!read_ds3(*d, b, n)) break; if (n >= 49 && b[0] == 1) d->yaw.add(b[47] << 8 | b[48]);
+        PadState s; if (ds3_decode(b, n, d->yaw.known ? d->yaw.zero : (float)(b[47] << 8 | b[48]), s)) { std::lock_guard g(d->m); d->st = s; d->ready = true; }
+    }
+    else for (;;) {
         DWORD n; if (!transfer(d->h, false, b, d->bt ? sizeof b : 64, n, 1000)) { if (GetLastError() == ERROR_OPERATION_ABORTED && ++silent < 5) continue; break; }
         silent = 0; PadState s; if (d->ds5 ? ds5_decode(b, n, d->cal, s) : ds4_decode(b, n, d->cal, s)) { std::lock_guard g(d->m); d->st = s; d->ready = true; }
     }
     { std::lock_guard g(d->m); d->dead = true; } SetEvent(d->wake);
     std::lock_guard g(lock); devs.erase(std::remove(devs.begin(), devs.end(), d), devs.end());
 }
+static void scan_ds3() { // those that are set up (ps3pad.cpp)
+    HDEVINFO set = SetupDiGetClassDevsW(&PS3_INTERFACE, nullptr, nullptr, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE); if (set == INVALID_HANDLE_VALUE) return; SP_DEVICE_INTERFACE_DATA it{ sizeof it };
+    for (DWORD i = 0; SetupDiEnumDeviceInterfaces(set, nullptr, &PS3_INTERFACE, i, &it); i++) {
+        alignas(8) uint8_t buf[1200]; auto* det = (SP_DEVICE_INTERFACE_DETAIL_DATA_W*)buf; det->cbSize = sizeof *det; if (!SetupDiGetDeviceInterfaceDetailW(set, &it, det, sizeof buf, nullptr, nullptr)) continue;
+        std::wstring path = det->DevicePath; { std::lock_guard g(lock); if (std::any_of(devs.begin(), devs.end(), [&](auto& d) { return d->path == path; })) continue; }
+        auto d = std::make_shared<Dev>(); d->path = path; d->h = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
+        if (d->h == INVALID_HANDLE_VALUE || !WinUsb_Initialize(d->h, &d->usb)) { d->usb = nullptr; continue; } // another program has it
+        ULONG ms = 1000; WinUsb_SetPipePolicy(d->usb, 0x81, PIPE_TRANSFER_TIMEOUT, sizeof ms, &ms); if (!start_ds3(*d)) fprintf(stderr, "PS3 controller: does not start (error %lu)\n", GetLastError());
+        { std::lock_guard g(lock); devs.push_back(d); } std::thread(read_loop, d).detach();
+    }
+    SetupDiDestroyDeviceInfoList(set);
+}
 static void scan() {
+    scan_ds3();
     GUID id; HidD_GetHidGuid(&id); HDEVINFO set = SetupDiGetClassDevsW(&id, nullptr, nullptr, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE); if (set == INVALID_HANDLE_VALUE) return;
     SP_DEVICE_INTERFACE_DATA it{ sizeof it };
     for (DWORD i = 0; SetupDiEnumDeviceInterfaces(set, nullptr, &id, i, &it); i++) {
@@ -149,5 +177,5 @@ void ds4_start() { static std::once_flag o; std::call_once(o, [] { scan(); std::
 static std::shared_ptr<Dev> at(int i) { std::lock_guard g(lock); for (auto& d : devs) { std::lock_guard k(d->m); if (d->ready && !i--) return d; } return nullptr; }
 int ds4_count() { std::lock_guard g(lock); int n = 0; for (auto& d : devs) { std::lock_guard k(d->m); n += d->ready; } return n; }
 bool ds4_get(int i, PadState& s) { auto d = at(i); if (!d) return false; std::lock_guard g(d->m); s = d->st; return true; }
-const char* ds4_kind(int i) { auto d = at(i); return d ? (d->ds5 ? "PS5" : "PS4") : nullptr; }
+const char* ds4_kind(int i) { auto d = at(i); return d ? (d->usb ? "PS3" : d->ds5 ? "PS5" : "PS4") : nullptr; }
 void ds4_rumble(int i, uint8_t small, uint8_t large) { if (auto d = at(i)) { { std::lock_guard g(d->m); d->small = small; d->large = large; } SetEvent(d->wake); } }

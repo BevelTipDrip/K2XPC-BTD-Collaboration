@@ -3,6 +3,7 @@
 #include <windows.h>
 #include "host.h"
 #include "../../runtime/src/gcm.h"
+#include "../../runtime/src/trophy.h"
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -24,8 +25,11 @@ void rsx_capture_memory(u32, u32) {}
 #endif
 void mem_commit(u32 a, u32 n) { if (!VirtualAlloc(g_mem + a, n, MEM_COMMIT, PAGE_READWRITE)) kz_fatal(nullptr, "no memory at %08X", a); }
 #include "../../runtime/src/port_settings.h"
-PortSettings port_settings() { return {}; }
+PortSettings port_settings() { return {}; } std::atomic<unsigned> msaa_unsafe{ 0 };
 float picture_shape() { return 16 / 9.f; }
+// no trophies here: the thread that paints their pop-ups waits for ever
+bool trophy_wait_notice(TrophyNotice&, unsigned) { Sleep(INFINITE); return false; }
+int trophy_count() { return 0; } bool trophy_complete(int) { return false; } std::vector<unsigned char> trophy_icon(int) { return {}; }
 void timeline(const char*, u32, u32) {}
 void thread_critical() {}
 bool pad_xbox_prompts() { return false; }

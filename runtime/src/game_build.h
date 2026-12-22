@@ -42,6 +42,7 @@ struct GameBuild {
     std::filesystem::path disc;            // the folder holding the disc's PS3_GAME (data_ps3.psarc is there; the update patches it)
     std::filesystem::path out;             // where k2xpc_game.dll goes (and shaders/programs.bin); out/build while building
     std::filesystem::path gpu;             // the renderer's cache folder (<user>/gpu): the pipelines prepared for this PC
+    std::filesystem::path dlc[10];         // map packs 1 to 9, where there are any: their shaders are prepared too
     unsigned jobs = 0;                     // threads the build may use (compilers at once, SPU recompiler and shader workers); 0: AUTO, compilers from processors and free memory
     bool shaders_only = false;             // the game code is there: only the shaders again
     // read by the launcher's window while the build runs
@@ -54,8 +55,16 @@ struct GameBuild {
 bool game_build_run(GameBuild& b);         // blocks; false: b.error says why
 bool game_build_current(const std::filesystem::path& root, const std::filesystem::path& eboot, const std::filesystem::path& out); // the module is there and was built from this EBOOT by this K2XPC
 // The program pack, the pipeline list and the driver cache are there
-constexpr int kShaderTranslator = 2; // raise when the shader translator writes other code for the same programs: the driver's cache is of no use then, and the launcher has the shaders prepared again (2: constants rounded to half precision here, 18 December 2026)
-bool game_shaders_ready(const std::filesystem::path& out, const std::filesystem::path& gpu);
+constexpr int kShaderTranslator = 3; // raise when the shader translator writes other code for the same programs: the driver's cache is of no use then, and the launcher has the shaders prepared again (2: constants rounded to half precision here, 18 December 2026; 3: polygon stipple, 22 December 2026)
+// A map pack (dlc_N_data_ps3.psarc): whole (a decrypted PSARC archive with all its data there), still encrypted, or damaged. The game starts with any of them, but takes
+// a file that is cut off for a good one until a map wants the missing part, so only whole ones reach it.
+enum class PackState { whole, encrypted, damaged };
+PackState pack_check(const std::filesystem::path& file);
+// The packs in use, as "1:150611248 2:176158970" (number and size), from files[1] to files[9]; and whether the program pack was made with all of them (packs.txt beside it, prepare.py).
+// tried: one that could not be read counts as well, or the launcher would ask for the shaders for ever
+std::string packs_id(const std::filesystem::path* files);
+bool packs_prepared(const std::filesystem::path& programs, const std::string& id, bool tried = false);
+bool game_shaders_ready(const std::filesystem::path& out, const std::filesystem::path& gpu, const std::string& packs);
 // CLEAR SHADER CACHE: they are deleted; PREPARE SHADERS makes them again
 void game_shaders_clear(const std::filesystem::path& out, const std::filesystem::path& gpu);
 std::filesystem::path game_install_root(); // the exe's folder; KZ_SDK_ROOT names another

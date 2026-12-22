@@ -116,7 +116,8 @@ static void blending() {
     M(SHADER_PACKER, 1); attr(3, .5f, .001f, 0, .25f); M(BLEND_ENABLE, 1); M(BLEND_SRC, 0x00010001); M(BLEND_DST, 0); rect(64, 64, 0, 0, 64, 64); check(near8(px(A, 256, 9, 9), 0x40BC0300, 1), "sRGB output with blending: %08X", px(A, 256, 9, 9)); M(BLEND_ENABLE, 0);
     // The intro movie is drawn like this, and the PS3 recording shows its values unchanged; the menus blend, and there they are encoded.
     rect(64, 64, 0, 0, 64, 64); check(near8(px(A, 256, 9, 9), 0x407F0000, 1), "32-bit output without blending is stored as it is: %08X", px(A, 256, 9, 9)); M(SHADER_PACKER, 0); // .5 -> 188, .001 -> 3.3
-    for (u32 i = 0; i < 32; i++) M(0x1480 + i * 4, i == 3 ? 0x80000001 : 0); M(0x147C, 1); clear_all(0); attr(3, 1, 1, 1, 1); rect(64, 64, 0, 0, 64, 64); check(px(A, 256, 0, 3) && px(A, 256, 31, 3) && px(A, 256, 32, 35) && !px(A, 256, 1, 3) && !px(A, 256, 0, 4), "stipple"); M(0x147C, 0);
+    for (u32 i = 0; i < 32; i++) M(0x1480 + i * 4, i == 3 ? 0x80000001 : 0); M(0x147C, 1); clear_all(0); attr(3, 1, 1, 1, 1); rect(64, 64, 0, 0, 64, 64); check(px(A, 256, 0, 3) && px(A, 256, 31, 3) && px(A, 256, 32, 35) && !px(A, 256, 1, 3) && !px(A, 256, 0, 4), "stipple");
+    { auto row = [](u32 i) { return (i * 0x9E3779B9u) ^ (i % 5 == 0 ? 0xFFFFFFFFu : i % 5 == 1 ? 0 : 0x7F800001u); }; for (u32 i = 0; i < 32; i++) M(0x1480 + i * 4, row(i)); clear_all(0); rect(64, 64, 0, 0, 64, 64); u32 wrong = 0; for (u32 y = 0; y < 64; y++) for (u32 x = 0; x < 64; x++) wrong += (px(A, 256, x, y) != 0) != (row(y & 31) >> (31 - (x & 31)) & 1); check(!wrong, "stipple, an irregular pattern: %u of 4096 pixels", wrong); } M(0x147C, 0);
     M(LOGIC_OP_ENABLE, 1); M(LOGIC_OP, 0x1506); clear_all(0x0F0F0F0F); attr(3, 1, 1, 0, 1); rect(64, 64, 0, 0, 64, 64); check(px(A, 256, 9, 9) == 0xF0F0F00F, "xor: %08X", px(A, 256, 9, 9)); M(LOGIC_OP_ENABLE, 0);
 }
 

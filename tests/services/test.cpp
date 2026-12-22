@@ -5,6 +5,8 @@
 #include "../../runtime/src/audio_out.h"
 #include "../../runtime/src/gcm.h"
 #include "../../runtime/src/h264.h"
+#include "../../runtime/src/port_settings.h"
+#include "../../runtime/src/port_text.h"
 #include "../../runtime/src/save_store.h"
 #include "../../runtime/src/services.h"
 #include "../../runtime/src/sysutil.h"
@@ -18,6 +20,7 @@
 #include <cmath>
 #include <functional>
 #include <random>
+#include <set>
 #include <thread>
 namespace fs = std::filesystem;
 void ac3_dct4_256(const float* X, float* out);
@@ -236,7 +239,12 @@ static void test_trophies() {
     CHECK(lib("sceNpTrophyUnlockTrophy", ld32(P(c)), ld32(P(h)), 5, pt) == 0x80022904, "not registered yet"); int calls = 0;
     CHECK(!lib("sceNpTrophyRegisterContext", ld32(P(c)), ld32(P(h)), callback<3>([&](PPUContext&) -> u64 { calls++; return 0; }), 0, 0)); CHECK(calls == 1);
     CHECK(!lib("sceNpTrophyUnlockTrophy", ld32(P(c)), ld32(P(h)), 37, pt)); CHECK(ld32(P(pt)) == ~0u); CHECK(!lib("sceNpTrophyGetTrophyUnlockState", ld32(P(c)), ld32(P(h)), fl, n));
-    CHECK(ld32(P(n)) == 52 && ld32(P(fl)) == 0 && ld32(P(fl + 4)) == 1u << 5); TrophyNotice no; CHECK(trophy_take_notice(no) && no.id == 37 && !no.png.empty()); CHECK(!trophy_take_notice(no));
+    const u32 all = fs_updated() ? 84 : 52; /* the update brings a set of its own, with the map packs' trophies */ CHECK(ld32(P(n)) == all && ld32(P(fl)) == 0 && ld32(P(fl + 4)) == 1u << 5); TrophyNotice no; CHECK(trophy_wait_notice(no, 5000) && no.id == 37 && !no.png.empty()); CHECK(!trophy_take_notice(no)); // written and announced by a thread of its own
+    fs::path own = fs_user_root() / "dev_hdd0/home/00000001/trophy/NPWR00153_00.txt"; std::vector<u8> d; CHECK(read_file(own, d) && std::string(d.begin(), d.end()).starts_with("37 "), "progress is on the disk before the pop-up");
+    CHECK(trophy_count() == (int)all && trophy_done() == 1 && trophy_complete(37) && !trophy_complete(5)); TrophyLine l; CHECK(trophy_line(1, l, LANG_EN) && l.name == "Corinth Ribbon" && l.grade == 'B' && !l.when); CHECK(trophy_line(37, l) && l.when); CHECK(!trophy_line(all, l));
+    std::set<std::string> said; for (int i = 0; i < LANG_COUNT; i++) { CHECK(trophy_line(19, l, i) && !l.name.empty() && !l.detail.empty()); said.insert(l.detail); } CHECK(said.size() == 15, "15 languages, and English for Polish: %zu", said.size());
+    gfx_step(GFX_TROPHIES, 1); CHECK(!port_settings().trophies); CHECK(!lib("sceNpTrophyUnlockTrophy", ld32(P(c)), ld32(P(h)), 5, pt)); CHECK(ld32(P(pt)) == ~0u); CHECK(!trophy_wait_notice(no, 300) && !trophy_complete(5) && trophy_done() == 1, "TROPHIES off: nothing is completed or shown");
+    gfx_step(GFX_TROPHIES, 1); CHECK(port_settings().trophies); CHECK(!lib("sceNpTrophyUnlockTrophy", ld32(P(c)), ld32(P(h)), 5, pt)); CHECK(trophy_wait_notice(no, 5000) && no.id == 5 && trophy_done() == 2, "and on again it can still be earned");
 }
 static void test_system() {
     std::vector<u64> ev; u32 fn = callback<4>([&](PPUContext& ctx) -> u64 { ev.push_back(ctx.r[3]); CHECK(ARG(2) == 0x55); return 0; });

@@ -3,6 +3,7 @@
 // actions for keyboard, mouse or controller. Everything is laid out on a 1280x720 page and scaled to the window.
 #include "launcher.h"
 #include "game_build.h"
+#include "ps3pad.h"
 #include "runtime.h"
 #include "updater.h"
 #define WIN32_LEAN_AND_MEAN
@@ -123,6 +124,17 @@ Found find_in(const fs::path& folder) {
     for (const fs::path& d : sc.discs) { Sfo s; if (!read_sfo(d / "PS3_GAME/PARAM.SFO", s)) continue; if (f.disc.empty() || (game_version(s.title_id) && !game_version(f.sfo.title_id))) { f.disc = d; f.sfo = s; } } // a disc K2XPC knows first
     return f;
 }
+// The map packs (DLC): dlc_1_data_ps3.psarc to dlc_9, in any folder, also in the update's or the game's USRDIR. Optional: without them everything else works the same. The game needs them decrypted, and
+// the packs are the same files for every region, so any region's will do. What a file is, is told by what is in it (pack_check), not by its name (a decrypted one may still be called .psarc.edat).
+struct Dlc { fs::path file[10], locked[10]; bool odd[10] = {}; }; // file: usable; locked: still encrypted; odd: there, but neither (damaged)
+void find_dlc(const fs::path& d, int depth, Dlc& out) {
+    std::error_code ec; for (fs::directory_iterator it(d, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
+        std::wstring n = it->path().filename().wstring(); for (wchar_t& c : n) c = (wchar_t)towlower(c); if (n.size() < 20 || n.compare(0, 4, L"dlc_") || n[4] < L'1' || n[4] > L'9' || n.compare(5, 15, L"_data_ps3.psarc") || (n.size() > 20 && n[20] != L'.')) continue;
+        std::error_code e; if (!it->is_regular_file(e)) continue; const int k = n[4] - L'0'; if (!out.file[k].empty()) continue; const PackState st = pack_check(it->path());
+        if (st == PackState::whole) { out.file[k] = it->path(); } else if (st == PackState::encrypted) { if (out.locked[k].empty()) out.locked[k] = it->path(); } else out.odd[k] = true; }
+    for (const fs::path& x : subdirs(d)) { const std::wstring n = x.filename().wstring(); if (n == L"PS3_GAME") { if (there(x / "USRDIR")) find_dlc(x / "USRDIR", 0, out); } else if (n == L"USRDIR") find_dlc(x, 0, out); else if (depth > 0) find_dlc(x, depth - 1, out); }
+}
+std::string dlc_list(const Dlc& d, int what) { std::string s; for (int n = 1; n <= 9; n++) if (what == 0 ? !d.file[n].empty() : d.file[n].empty() && (what == 1 ? !d.locked[n].empty() : d.locked[n].empty() && d.odd[n])) s += (s.empty() ? "" : ", ") + std::to_string(n); return s; } // 0 usable, 1 encrypted, 2 damaged
 fs::path chosen_update; // update_folder: the update, when it is not next to the game
 // For a game chosen with an earlier launcher: the folders chosen for its updates (themselves, or up to two levels in), and those beside the disc
 std::vector<fs::path> updates_near(const fs::path& disc) {
@@ -153,6 +165,9 @@ const char* const kDataFolderNote =
     "  UPDATE AND GAME DATA HERE\\Update 1.29\\USRDIR\\EBOOT.elf\r\n"
     "  UPDATE AND GAME DATA HERE\\Update 1.28\\USRDIR\\added_data_ps3.psarc\r\n"
     "\r\n"
+    "Optional: the map packs (DLC), dlc_1_data_ps3.psarc, dlc_2_data_ps3.psarc and dlc_3_data_ps3.psarc, decrypted, in any folder in here.\r\n"
+    "They are the same for every region. Everything else works without them. Their maps appear in Skirmish's map list.\r\n"
+    "\r\n"
     "Then press SCAN AGAIN in K2XPC (or start it again). K2XPC only reads these files: it never changes them.\r\n";
 void make_data_folder(const fs::path& f) {
     std::error_code ec; fs::create_directories(f, ec); const fs::path note = f / "READ ME - WHAT GOES HERE.txt";
@@ -163,13 +178,14 @@ void make_data_folder(const fs::path& f) {
 enum class Status { checking, combining, no_folder, no_game, other_disc, no_update, no_update_data, no_eboot, encrypted, not_elf, other_copy, needs_build, needs_shaders, building, build_failed, ready };
 struct Info {
     bool from_data_folder = false; // found in UPDATE AND GAME DATA HERE (else in the folders k2xpc.cfg names, from before)
-    Status status = Status::checking; fs::path folder, ps3_game, update, eboot, data, combined; Sfo sfo, update_sfo; std::string detail; bool have_update = false; std::string note; // have_update: 1.29 is there, by its EBOOT or by its papers; note: what is odd about it, though it works. folder: the disc's (holding PS3_GAME); update: update 1.29's; data: 1.28's, when the update lacks it; combined: both together, what the game runs
+    Status status = Status::checking; fs::path folder, ps3_game, update, eboot, data, combined; Sfo sfo, update_sfo; std::string detail; bool have_update = false; Dlc dlc; std::string note; // have_update: 1.29 is there, by its EBOOT or by its papers; note: what is odd about it, though it works. folder: the disc's (holding PS3_GAME); update: update 1.29's; data: 1.28's, when the update lacks it; combined: both together, what the game runs
 };
 std::mutex info_lock; Info info; std::atomic<int> check_serial{ 0 };
 std::unique_ptr<GameBuild> build; std::thread build_thread; ULONGLONG build_started = 0;
 fs::path root, config_file, data_folder; // data_folder: where the launcher looks, root / kDataFolderName unless the player chose another (k2xpc.cfg: scan_folder)
 fs::path chosen_scan; // k2xpc.cfg: scan_folder; empty: the default one
 fs::path default_data_folder() { return root / kDataFolderName; }
+LaunchChoice ready_choice() { LaunchChoice c{ true, info.eboot, root / "userdata", info.folder }; std::copy(std::begin(info.dlc.file), std::end(info.dlc.file), c.dlc); return c; } // with info_lock held
 // The note goes only into K2XPC's own folder: a folder the player chose is theirs, and K2XPC only reads it.
 void ensure_data_folder() { if (data_folder == default_data_folder()) make_data_folder(data_folder); }
 
@@ -188,6 +204,8 @@ void check() {
         Info r; ensure_data_folder(); const Found f = find_in(data_folder); std::vector<fs::path> folders;
         if (!f.disc.empty()) { r.folder = f.disc; r.ps3_game = f.disc / "PS3_GAME"; r.sfo = f.sfo; folders = f.updates; r.from_data_folder = true; }
         else if (!chosen_game.empty() && !find_ps3_game(chosen_game).empty()) { r.ps3_game = find_ps3_game(chosen_game); r.folder = r.ps3_game.parent_path(); read_sfo(r.ps3_game / "PARAM.SFO", r.sfo); folders = updates_near(r.folder); }
+        find_dlc(data_folder, 4, r.dlc); if (!r.from_data_folder && !r.folder.empty()) find_dlc(r.folder.parent_path(), 2, r.dlc); // beside a game chosen with an earlier launcher too, as with its updates
+        for (int n = 1; n <= 9; n++) if (!r.dlc.file[n].empty() || !r.dlc.locked[n].empty() || r.dlc.odd[n]) kz_log("launcher: map pack %d: %s", n, !r.dlc.file[n].empty() ? utf8(r.dlc.file[n]).c_str() : !r.dlc.locked[n].empty() ? ("still encrypted, not used: " + utf8(r.dlc.locked[n])).c_str() : "damaged, not used");
         const GameVersion* gv = game_version(r.sfo.title_id); std::vector<fs::path> fit = folders; // a disc whose data was not compared with the European one's: only updates of its own, or without papers
         if (!gv || !gv->alike) std::erase_if(fit, [&](const fs::path& x) { Sfo s; read_sfo(x / "PARAM.SFO", s); return !s.title_id.empty() && s.title_id != r.sfo.title_id; });
         const Picked p = pick(fit, r.sfo.title_id); const Update& u = p.update;
@@ -209,7 +227,7 @@ void check() {
             if (!r.data.empty() || !papers || _wcsicmp(u.elf.filename().c_str(), L"EBOOT.elf")) { // 1.28's data from another folder, other papers or another name: put together as the game wants it
                 { std::lock_guard g(info_lock); if (serial == check_serial) { info = r; info.status = Status::combining; } }
                 r.combined = root / "userdata/update" / r.sfo.title_id; const ULONGLONG t0 = GetTickCount64(); ok = combine(u.folder, u.elf, p.data.folder, r.combined, papers ? "" : update_sfo_for(r.sfo.title_id), r.detail); kz_log("launcher: combined in %.1f s%s%s", (GetTickCount64() - t0) / 1000.0, ok ? "" : ": ", ok ? "" : r.detail.c_str()); if (!ok) r.status = Status::no_update_data; r.eboot = r.combined / "USRDIR/EBOOT.elf"; }
-            if (ok) r.status = !game_build_current(root, r.eboot, root / "game") ? Status::needs_build : game_shaders_ready(root / "game", root / "userdata/gpu") ? Status::ready : Status::needs_shaders;
+            if (ok) r.status = !game_build_current(root, r.eboot, root / "game") ? Status::needs_build : game_shaders_ready(root / "game", root / "userdata/gpu", packs_id(r.dlc.file)) ? Status::ready : Status::needs_shaders;
         }
         std::lock_guard g(info_lock); if (serial == check_serial) info = r;
     } catch (const std::exception& e) { kz_log("launcher: looking through %ls failed: %s", data_folder.c_str(), e.what()); Info r; r.status = Status::no_game; std::lock_guard g(info_lock); if (serial == check_serial) info = r; } }).detach();
@@ -228,10 +246,29 @@ bool pick_data_folder(HWND owner) {
 
 // ---- the page
 constexpr float W = 1280, H = 720;
-struct Button { std::wstring label; std::function<void()> act; D2D1_RECT_F r{}; bool top = false; }; // top: UPDATE, beside the clock
+struct Button { std::wstring label; std::function<void()> act; D2D1_RECT_F r{}; bool top = false, ps3 = false; }; // top: UPDATE, beside the clock, and left of it SET UP PS3 CONTROLLER
 
 // UPDATE (updater.h). The launcher looks up the newest release when it opens and when CHECK FOR UPDATES is pressed; downloading and installing it is the player's decision.
 Updater updater; std::thread update_thread;
+// SET UP PS3 CONTROLLER: there while one is plugged in that Windows cannot read yet (ps3pad.cpp). Looked for every two seconds, away from the window.
+std::atomic<int> ps3_left{ 0 }, ps3_result{ -1 }; std::atomic<bool> ps3_busy{ false }, ps3_watch{ false }; std::thread ps3_thread, ps3_setup_thread;
+void ps3_look() { ps3_watch = true; ps3_thread = std::thread([] { while (ps3_watch) { const char* e = getenv("KZ_PS3_WAITING"); /* tests */ if (!ps3_busy) ps3_left = e ? atoi(e) : ps3_waiting(); for (int i = 0; i < 20 && ps3_watch; i++) Sleep(100); } }); }
+void ps3_start_setup(HWND w) {
+    if (ps3_busy || MessageBoxW(w, L"Windows cannot read a PS3 controller by itself. K2XPC can set it up with WinUSB, a driver that is already part of Windows. Nothing is downloaded.\n\nWindows will ask for administrator rights once.\n\n"
+        L"- Use the controller with its USB cable. Bluetooth does not work.\n- The setup counts for this USB port. In another port, do it again.\n- Other programs cannot use the controller after this. To undo it, open Device Manager, uninstall \"PLAYSTATION(R)3 Controller\" and plug it in again.\n\nSet it up now?", L"K2XPC - PS3 controller", MB_OKCANCEL | MB_ICONINFORMATION) != IDOK) return;
+    ps3_busy = true; if (ps3_setup_thread.joinable()) ps3_setup_thread.join();
+    ps3_setup_thread = std::thread([] { // the same program as administrator, for this and nothing else
+        wchar_t exe[1024] = L""; GetModuleFileNameW(nullptr, exe, 1024); SHELLEXECUTEINFOW x{ sizeof x }; x.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC; x.lpVerb = L"runas"; x.lpFile = exe; x.lpParameters = L"--ps3-setup"; x.nShow = SW_HIDE; DWORD r = PS3_FAILED;
+        if (!ShellExecuteExW(&x) || !x.hProcess) r = GetLastError() == ERROR_CANCELLED ? (DWORD)-1 : PS3_FAILED; else { WaitForSingleObject(x.hProcess, INFINITE); GetExitCodeProcess(x.hProcess, &r); CloseHandle(x.hProcess); }
+        kz_log("PS3 controller: setup ended with %d (userdata/ps3_controller.log)", (int)r); ps3_left = ps3_waiting(); ps3_result = (int)r; ps3_busy = false; });
+}
+void ps3_tell(HWND w) { // what came of it, once
+    const int r = ps3_result.exchange(-1); if (r < 0) return;
+    if (r == PS3_READY) MessageBoxW(w, L"The PS3 controller is ready. It works in the game; the launcher itself takes keyboard, mouse and Xbox controllers.", L"K2XPC - PS3 controller", MB_OK | MB_ICONINFORMATION);
+    else if (r == PS3_REPLUG) MessageBoxW(w, L"Almost done: unplug the PS3 controller and plug it in again, in the same USB port.", L"K2XPC - PS3 controller", MB_OK | MB_ICONINFORMATION);
+    else if (r == PS3_NONE) MessageBoxW(w, L"No PS3 controller was found. Plug it in with its USB cable and try again.", L"K2XPC - PS3 controller", MB_OK | MB_ICONWARNING);
+    else MessageBoxW(w, L"The PS3 controller could not be set up. userdata\\ps3_controller.log says why.", L"K2XPC - PS3 controller", MB_OK | MB_ICONERROR);
+}
 void look_for_update(bool asked = false) { if (const char* e = getenv("KZ_NO_UPDATE"); !asked && ((e && *e == '1') || !look_up)) return; updater.state = UpdateState::checking; if (update_thread.joinable()) update_thread.join(); update_thread = std::thread([] { updater.look(root); }); }
 void start_update() { if (updater.busy()) return; if (update_thread.joinable()) update_thread.join(); updater.state = UpdateState::downloading; update_thread = std::thread([] { updater.install(root); }); }
 
@@ -330,7 +367,7 @@ struct Ui {
         auto bye = [this] { quit = true; }; auto open_data = [] { ensure_data_folder(); ShellExecuteW(nullptr, L"open", data_folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL); };
         auto rescan = [] { check(); }; auto choose = [&] { add(L"CHOOSE FOLDER", [this] { if (pick_data_folder(hwnd)) check(); }); }; auto data_buttons = [&] { add(L"OPEN DATA FOLDER", open_data); choose(); add(L"SCAN AGAIN", rescan); };
         switch (s) {
-        case Status::ready: add(L"PLAY", [this] { std::lock_guard g(info_lock); choice = { true, info.eboot, root / "userdata", info.folder }; quit = true; }); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"SAVES", [] { fs::create_directories(root / "userdata"); ShellExecuteW(nullptr, L"open", (root / "userdata").c_str(), nullptr, nullptr, SW_SHOWNORMAL); }); add(L"REBUILD", [this] { start_build(); }); add(L"CLEAR SHADER CACHE", [this] { game_shaders_clear(root / "game", root / "userdata/gpu"); std::lock_guard g(info_lock); info.status = Status::needs_shaders; }); add(L"QUIT", bye); break;
+        case Status::ready: add(L"PLAY", [this] { std::lock_guard g(info_lock); choice = ready_choice(); quit = true; }); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"SAVES", [] { fs::create_directories(root / "userdata"); ShellExecuteW(nullptr, L"open", (root / "userdata").c_str(), nullptr, nullptr, SW_SHOWNORMAL); }); add(L"REBUILD", [this] { start_build(); }); add(L"CLEAR SHADER CACHE", [this] { game_shaders_clear(root / "game", root / "userdata/gpu"); std::lock_guard g(info_lock); info.status = Status::needs_shaders; }); add(L"QUIT", bye); break;
         case Status::needs_build: add(L"BUILD GAME CODE", [this] { start_build(); }); threads(); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"QUIT", bye); break;
         case Status::needs_shaders: add(L"PREPARE SHADERS", [this] { start_build(true); }); threads(); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"QUIT", bye); break;
         case Status::build_failed: add(L"TRY AGAIN", [this] { start_build(); }); threads(); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"QUIT", bye); break;
@@ -341,13 +378,14 @@ struct Ui {
         if (const UpdateState u = updater.state; s != Status::building) { // beside the clock: UPDATE TO .. when there is one, else CHECK FOR UPDATES
             if (u == UpdateState::available || u == UpdateState::failed) buttons.push_back({ u == UpdateState::failed ? L"TRY THE UPDATE AGAIN" : L"UPDATE TO " + wide(updater.version), [] { start_update(); } });
             else buttons.push_back({ u == UpdateState::checking ? L"CHECKING\x2026" : L"CHECK FOR UPDATES", [this] { if (updater.state != UpdateState::checking) { asked = true; look_for_update(true); } } });
-            buttons.back().top = true; }
+            buttons.back().top = true;
+            if (ps3_left > 0) { buttons.push_back({ ps3_busy ? L"SETTING UP\x2026" : L"SET UP PS3 CONTROLLER", [this] { ps3_start_setup(hwnd); } }); buttons.back().top = buttons.back().ps3 = true; } }
         focus = 0; (void)keep;                                       // a new state: its main action first
     }
     void start_build(bool shaders_only = false) {
         Info i; { std::lock_guard g(info_lock); i = info; } if (i.eboot.empty() || (build && build->stage != BuildStage::done && build->stage != BuildStage::failed && build->stage != BuildStage::cancelled && build->stage != BuildStage::idle)) return;
         if (build_thread.joinable()) build_thread.join();
-        build = std::make_unique<GameBuild>(); build->root = root; build->eboot = i.eboot; build->disc = i.folder; build->out = root / "game"; build->gpu = root / "userdata/gpu"; build->shaders_only = shaders_only; build->jobs = build_threads; std::error_code ec; fs::create_directories(build->out, ec);
+        build = std::make_unique<GameBuild>(); build->root = root; build->eboot = i.eboot; build->disc = i.folder; build->out = root / "game"; build->gpu = root / "userdata/gpu"; build->shaders_only = shaders_only; build->jobs = build_threads; std::copy(std::begin(i.dlc.file), std::end(i.dlc.file), build->dlc); std::error_code ec; fs::create_directories(build->out, ec);
         build_started = GetTickCount64(); { std::lock_guard g(info_lock); info.status = Status::building; }
         build_thread = std::thread([b = build.get()] {
             const bool ok = game_build_run(*b); std::lock_guard g(info_lock);
@@ -357,7 +395,8 @@ struct Ui {
     // Every tick, drawn or not (the window may be minimised): new states and their buttons, and the end of an update
     void follow() {
         Status bs; { std::lock_guard g(info_lock); bs = info.status; }
-        static Status last = (Status)-1; static UpdateState ulast = UpdateState::idle; const UpdateState us = updater.state; if (bs != last || us != ulast) { const int at = focus; const bool same = bs == last && !updater.busy() && ulast < UpdateState::downloading; rebuild_buttons(bs); if (same && at < (int)buttons.size()) focus = at; last = bs; ulast = us; }
+        static Status last = (Status)-1; static UpdateState ulast = UpdateState::idle; static int plast = 0; const int ps = ps3_busy ? -1 : ps3_left > 0; const UpdateState us = updater.state; if (bs != last || us != ulast || ps != plast) { const int at = focus; const bool same = bs == last && !updater.busy() && ulast < UpdateState::downloading; rebuild_buttons(bs); if (same && at < (int)buttons.size()) focus = at; last = bs; ulast = us; plast = ps; }
+        if (offscreen == nullptr) ps3_tell(hwnd);
         if (us == UpdateState::done) { updated = true; quit = true; }
     }
     // Everything the page shows that can change: another key, another page
@@ -412,6 +451,8 @@ struct Ui {
         const GameVersion* gv = game_version(i.sfo.title_id);
         if (i.status != Status::checking) { row(L"GAME", where(i.ps3_game.empty() ? fs::path() : i.folder), i.ps3_game.empty() ? WARN : WHITE, true); if (i.status != Status::other_disc) { row(L"UPDATE 1.29", where(have_update ? i.update : fs::path()), have_update ? WHITE : WARN, true); row(L"1.28 DATA", have_data ? where(!i.data.empty() ? i.data : i.update) : where({}), have_data ? WHITE : WARN, true); }
             if (i.status != Status::other_disc && (!have_update || !have_data)) row(L"REQUIRED", L"BCES00081, BCUS98116 or BCAS20066 disc, update " + wide(kGameRequired.app_ver) + L" with a decrypted EBOOT, update 1.28's data", WARN); } // once all of it is there, STATUS says so
+        if (i.status != Status::checking) { const std::string have = dlc_list(i.dlc, 0), locked = dlc_list(i.dlc, 1), odd = dlc_list(i.dlc, 2); std::wstring t; auto add = [&](const std::string& l, const wchar_t* mark, const wchar_t* tail) { if (!l.empty()) t += (t.empty() ? L"" : L"\n") + std::wstring(mark) + (l.size() > 1 ? L"  map packs " : L"  map pack ") + wide(l) + tail; };
+            add(have, L"\x2713", L""); add(locked, L"\x2717", L" still encrypted, not used (K2XPC does not decrypt)"); add(odd, L"\x2717", L" damaged, not used"); row(L"DLC", t.empty() ? L"none (optional)" : t, locked.empty() && odd.empty() ? WHITE : WARN); }
         if (!i.note.empty()) row(L"NOTE", wide(i.note), WHITE);
         if (!gv && !i.eboot.empty()) row(L"NOTE", L"K2XPC was not tested with " + wide(i.sfo.title_id) + L", but its update 1.29 is the same game code. Please report anything that looks wrong.", WARN);
         if (gv && !gv->tested) row(L"NOTE", std::wstring(L"The ") + gv->region + L" version is the same game, but less tested than the European one. Please report anything that looks wrong.", WARN); // the European copy is what K2XPC was played through on
@@ -434,7 +475,7 @@ struct Ui {
         } else if (i.status == Status::build_failed) {
             text(wide(i.detail), f_small, { lx, y, rx, box.bottom - 12 }, 0xFFB3A6); y = box.bottom;
         } else if (i.status == Status::needs_shaders) {
-            say(L"The shader cache was cleared. PREPARE SHADERS makes it again from your copy: about ten seconds, then nothing waits for shaders while you play.");
+            say(L"The shader cache was cleared, a map pack was added or K2XPC was updated. PREPARE SHADERS makes the shaders from your copy: about ten seconds, then nothing waits for them while you play.");
         } else if (i.status == Status::needs_build) {
             say(L"First launch: about a minute on a fast PC, a few on a slower one. The build downloads nothing, and nothing of the game leaves this PC.");
             if (y < box.bottom - 54) say(L"THREADS: more is faster. Each compiler can use up to 1.5 GB of memory; AUTO uses as many as the free memory allows.");
@@ -444,9 +485,9 @@ struct Ui {
         float bx = 64; const float by = 560, bh = 56; float pad = 26, gap = 14, least = 120; // narrower buttons when there are many
         auto wide_as = [&](const Button& b) { return std::max(least, measure(b.label, f_button, 2000).width + 2 * pad); };
         for (int pass = 0; pass < 3; pass++) { float sum = 0; for (auto& b : buttons) if (!b.top) sum += wide_as(b) + gap; if (64 + sum - gap <= W - 64) break; least = pass ? 0 : 90; pad = pass ? 12.f : 18.f; gap = 10; }
-        for (size_t k = 0; k < buttons.size(); k++) {
-            Button& b = buttons[k]; if (b.top) { const float bw = measure(b.label, f_button, 2000).width + 44; b.r = { W - 164 - bw, 38, W - 164, 38 + 48 }; } else { const float bw = wide_as(b); b.r = { bx, by, bx + bw, by + bh }; bx += bw + gap; }
-            const bool on = (int)k == focus, news = b.top && (us == UpdateState::available || us == UpdateState::failed);
+        float top_right = W - 164; for (size_t k = 0; k < buttons.size(); k++) {
+            Button& b = buttons[k]; if (b.top) { const float bw = measure(b.label, f_button, 2000).width + 44; b.r = { top_right - bw, 38, top_right, 38 + 48 }; top_right -= bw + 12; } else { const float bw = wide_as(b); b.r = { bx, by, bx + bw, by + bh }; bx += bw + gap; }
+            const bool on = (int)k == focus, news = b.ps3 || (b.top && (us == UpdateState::available || us == UpdateState::failed));
             if (!on) { fill(b.r, 0x12151C, 0.94f, 7); fill(b.r, news ? 0xFF6A2B : 0xFFFFFF, news ? 0.30f : 0.07f, 7); } // the chosen one's is drawn every frame
             { Com<ID2D1SolidColorBrush> e; rt->CreateSolidColorBrush(on ? rgb(0xFFA36B, 0.95f) : news ? rgb(0xFF8A45, 0.8f) : rgb(0xFFFFFF, 0.26f), e.put()); rt->DrawRoundedRectangle(D2D1::RoundedRect(b.r, 7, 7), e, on ? 2.f : 1.f); }
             text(b.label, f_button, { b.r.left, (b.r.top + b.r.bottom) / 2 - 12, b.r.right, b.r.bottom }, 0xFFFFFF);
@@ -541,7 +582,7 @@ static LaunchChoice run_page(bool checked = false) {
     }
     if (shots.empty()) ShowWindow(u.hwnd, SW_SHOWNORMAL);
     double next_shot = 1.0; int shot_n = 0;
-    Updater::tidy(root); look_for_update(); ensure_data_folder(); if (!checked) check(); // checked: the skip-launcher start already looked, and found something to show
+    ps3_look(); Updater::tidy(root); look_for_update(); ensure_data_folder(); if (!checked) check(); // checked: the skip-launcher start already looked, and found something to show
     while (!u.quit) {
         MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
         if (u.quit || !u.rt) break;
@@ -556,6 +597,7 @@ static LaunchChoice run_page(bool checked = false) {
         }
     }
     if (getenv("KZ_LAUNCHER_COST")) kz_log("launcher: cost %.3f ms a frame, of it the ribbons %.3f, handing it over and waiting for the monitor %.3f; %d frames, the page %d times", 1000 * u.cost / std::max(u.cost_n, 1), 1000 * u.cost_ribbons / std::max(u.cost_n, 1), 1000 * u.cost_wait / std::max(u.cost_n, 1), u.cost_n, u.page_n);
+    ps3_watch = false; if (ps3_thread.joinable()) ps3_thread.join(); if (ps3_setup_thread.joinable()) ps3_setup_thread.join();
     if (build) build->cancel = true; if (build_thread.joinable()) build_thread.join(); updater.cancel = true; if (update_thread.joinable()) update_thread.join();
     if (u.updated) { u.choice = {}; restart_updated(); }
     DestroyWindow(u.hwnd); UnregisterClassW(c.lpszClassName, c.hInstance); ui = nullptr;
@@ -566,7 +608,7 @@ LaunchChoice launcher_run(bool direct) {
     root = game_install_root(); config_file = root / "k2xpc.cfg"; load_folder();
     if (direct) { // the skip-launcher exe: the same checks without a window; when all is ready the game starts at once, else the launcher shows what is missing
         ensure_data_folder(); check();
-        for (;;) { { std::lock_guard g(info_lock); if (info.status != Status::checking && info.status != Status::combining) { if (info.status == Status::ready) return { true, info.eboot, root / "userdata", info.folder }; break; } } Sleep(10); }
+        for (;;) { { std::lock_guard g(info_lock); if (info.status != Status::checking && info.status != Status::combining) { if (info.status == Status::ready) return ready_choice(); break; } } Sleep(10); }
         kz_log("launcher: skip-launcher start, but not ready: the launcher shows why");
     }
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);

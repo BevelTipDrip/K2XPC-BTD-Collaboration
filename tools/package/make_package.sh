@@ -25,6 +25,9 @@ For example:
   UPDATE AND GAME DATA HERE\Update 1.29\USRDIR\EBOOT.elf
   UPDATE AND GAME DATA HERE\Update 1.28\USRDIR\added_data_ps3.psarc
 
+Optional: the map packs (DLC), dlc_1_data_ps3.psarc, dlc_2_data_ps3.psarc and dlc_3_data_ps3.psarc, decrypted, in any folder in here.
+They are the same for every region. Everything else works without them. Their maps appear in Skirmish's map list.
+
 Then press SCAN AGAIN in K2XPC (or start it again). K2XPC only reads these files: it never changes them.
 EOT
 cp "$B/K2XPC.lib" "$O/sdk/lib/"
@@ -56,6 +59,7 @@ K2XPC contains nothing of the game. It needs your own Killzone 2, put in the fol
     PS3_GAME). The USA and Asian versions are the same game, but they have been tested less than the European one.
   - update 1.29 for it, extracted, with its EBOOT decrypted and saved as USRDIR/EBOOT.elf. K2XPC does not decrypt anything.
   - update 1.28's data, extracted: USRDIR/added_data_ps3.psarc and USRDIR/patch_data_ps3. The 1.29 update holds only the new EBOOT.
+  - optional: the map packs (DLC), dlc_1_data_ps3.psarc to dlc_3_data_ps3.psarc, decrypted. Any region's. Their maps appear in Skirmish.
     Both updates in one folder (as a PS3 leaves them) works, and so do the two in folders of their own: K2XPC puts them together in
     its userdata folder without changing yours. READ ME - WHAT GOES HERE.txt in that folder shows an example.
 
@@ -83,6 +87,9 @@ OPTIONS in the pause menu. Saves and the logs are in the userdata folder (SAVES 
 k2xpc.log is the latest run, k2xpc.1.log to k2xpc.4.log the four before it.
 Something looks wrong (colours, flicker, missing things)? Press F9 while you see it. The game stands still for a few seconds and writes a
 picture and a recording to userdata/bug_reports. Send that folder and the k2xpc logs in userdata to whoever gave you K2XPC.
-In the game: keyboard and mouse, Xbox, DualShock 4 and DualSense (PS5) controllers. In the launcher: keyboard, mouse and Xbox controllers.
+In the game: keyboard and mouse, Xbox, DualShock 4, DualSense (PS5) and PS3 controllers. In the launcher: keyboard, mouse and Xbox controllers.
+PS3 controller: plug it in with its USB cable (no Bluetooth) and press SET UP PS3 CONTROLLER at the top of the launcher, once for each USB
+port. It then uses WinUSB, a driver that is part of Windows, and other programs cannot use it. To undo it: Device Manager, uninstall
+"PLAYSTATION(R)3 Controller", plug it in again.
 EOT
 du -sh "$O" | cut -f1

@@ -37,7 +37,7 @@ with another shape than 16:9 ORIGINAL works at 1280x720. `post_tests --round FIL
 Switches (`post_switch`, bits in post.h): MOTION BLUR off: that node only clears its picture. DEPTH OF FIELD off: the node is left out, motion blur's result stays. BLOOM and LENS REFLECTIONS meet where the
 reflections are added to the integrated bloom: there one, the other or both are left out. FILM GRAIN off: the grain's weight is 0. COLOR GRADING and VIGNETTE are draws of the RSX (state.cpp): the first replaces the lit picture by
 itself, graded by distance with a table of 64x64 (program FED13F696298E5AD); the second lays a picture of 256x256 over the frame after the effects, with the HUD's program, and is known by its contents.
-Both were the same in all 18 recordings (every mission group). `KZ_POST_HEIGHT`, `KZ_FX_OFF=BITS` override for tests.
+Both were the same in all 18 recordings (every mission group). VIGNETTE off also draws the outermost ring of the blood 2% larger, because it does not reach the corners (STATUS.md, issue 57). `KZ_POST_HEIGHT`, `KZ_FX_OFF=BITS` override for tests.
 
 ## The effects (SPU program, operation)
 | Program | What it does |

@@ -105,7 +105,7 @@ HLE(cellPadGetInfo2) { // {max, now, system info, status[7], setting[7], capabil
     if (!pad_on) RET(PAD_UNINIT);
     u32 o = A32(0), now = 0; memset(P(o), 0, 124); st32(P(o), 7); PadState s;
     for (u32 i = 0; i < 7; i++) if (port_read((int)i, s)) { now++; st32(P(o + 12 + i * 4), 1); st32(P(o + 40 + i * 4), pad_setting[i]); st32(P(o + 68 + i * 4), 0x1F); } // PS3 conforming, pressure, sensor, HP analog, rumble
-    static std::atomic<u32> last{ ~0u }; if (last.exchange(now) != now) kz_log("controllers: %u (%d PS4)", now, dualshocks());
+    static std::atomic<u32> last{ ~0u }; if (last.exchange(now) != now) kz_log("controllers: %u (%d PlayStation)", now, dualshocks());
     st32(P(o + 4), now); RET(OK);
 }
 HLE(cellPadSetPortSetting) { if (!pad_on) RET(PAD_UNINIT); if (A32(0) > 6) RET(PAD_PARAM); pad_setting[A32(0)] = A32(1); RET(OK); }
@@ -116,6 +116,7 @@ HLE(cellPadGetData) { // (port, {s32 length, u16 button[64]}*)
     b[8] = full(s.d1 & 0x20); b[9] = full(s.d1 & 0x80); b[10] = full(s.d1 & 0x10); b[11] = full(s.d1 & 0x40);                  // right, left, up, down
     b[12] = full(s.d2 & 0x10); b[13] = full(s.d2 & 0x20); b[14] = full(s.d2 & 0x40); b[15] = full(s.d2 & 0x80);                // triangle, circle, cross, square
     b[16] = full(s.d2 & 4); b[17] = full(s.d2 & 8); b[18] = s.d2 & 1 ? s.l2 : 0; b[19] = s.d2 & 2 ? s.r2 : 0;                  // L1, R1, L2, R2
+    if (s.pressure) for (int i = 0; i < 12; i++) b[8 + i] = pad_pressure(b[8 + i], s.press[i]);                                 // a PS3 controller says how hard
     b[20] = s.sx; b[21] = s.sy; b[22] = s.sz; b[23] = s.sg;
     st32(P(o), 24); for (int i = 0; i < 24; i++) st16(P(o + 4 + i * 2), b[i]); RET(OK);
 }

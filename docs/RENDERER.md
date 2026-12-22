@@ -75,6 +75,28 @@ Every surface is `res_num / res_den` times as large as the engine asked for (3/2
 - The slope part of the polygon offset is per pixel, so it grows with the scale.
 - Changing the resolution gives all surfaces back to the guest and starts over (`surfaces_reset`).
 
+**A card that misreads multisampled depth (GitHub issue 1, 22 December 2026).** The lines on the RX 6600 and RX 6800 XT come from the driver, not from a broken card or its memory: a D32S8 image with two samples, read with `texelFetch`, gives one constant value
+in rows 4 to 7 of each 8x8 block whose depth is flat enough to stay packed. In the recordings that value stands in 64 to 78 % of those rows of 21D21A00 and in 2 to 18 % of the others (RX 580: no such pattern). Neither view format lists (1.0.1), nor
+`VK_IMAGE_LAYOUT_GENERAL` (1.0.2), nor driver 26.12.1 changed it. The port of God of War III traced the same on an RX 6600 and got rid of it with one sample (https://github.com/FelipePrado0/gow3_pc/issues/65).
+- **MSAA OFF** now really means one sample (`ms_n` = 1): the engine's two-sample surfaces get images with one, which stands for both. Not faster in Corinth Sands at 1440p on the RTX 3080 (200 fps, ORIGINAL 207).
+- `gpu/depth_test.cpp` tries each AMD card (the maker's own driver) at every start, about 0.1 s: two planes drawn and read back as in a frame. What reads wrongly gets one sample and the menu shows OFF for it. Navi 21 and Navi 23 get it even when the
+  test passes, since the fault does not show at every start. The log says `depth test: ...`. The console's filter stays on for ORIGINAL.
+- `KZ_DEPTH_TEST=0` leaves the test and the list out, `1` tries any card, `2` takes the card for an affected one. `KZ_DEPTH_FAULT=1` imitates the fault on any card. With it the RTX 3080 gives the players' lines from their recordings, and none with the test on.
+- **Not confirmed on an AMD card.**
+
+**RX 580: nearly flat 16-bit depth is wrong (GitHub issue 30, 22 December 2026; fix written, not yet confirmed on that card).** Another fault than the RX 6600's: it is in the engine's 16-bit depth of ONE sample (D16_UNORM), so
+MSAA OFF does not help. Player's recordings 025827, 025828 and 025928 (1.0.4, driver 26.11.2, MSAA ORIGINAL), replayed here with the same settings (`KZ_POST_HEIGHT=1080 KZ_D32=1 KZ_DEPTH_GENERAL=1`) and compared:
+- The half-size depth C2D30000 (full-screen draw with program 1B837799E310AFCA, which writes its own depth) is wrong where the depth changes by less than about 16 steps of 2^-24 per pixel: 93 to 99 % of those pixels, against 0 to 5 % above
+  128 steps. Fog, beams and particles are drawn at half size behind it and vanish there: the final picture is off by more than 20 on 51 % of those pixels and on 0.3 % elsewhere (025928).
+- What is read back is a whole 16-bit number: 65536 - (true 24-bit depth - (right 16-bit value << 8 | about 0x3F)), in 025928's back wall. So a remainder against the right value was stored or read in place of the value.
+- It reads as FARTHER than it is, and yet the fog is hidden: the card's depth test and its texture unit disagree about the same image. Imitating only the reading changes next to nothing in the picture.
+- The two-sample depth is not the cause. On AMD cards it is converted once into a colour image, which the lights, the colour pass by distance and this draw all read, and the player's lit walls match a right depth (97 % of the pixels that
+  can tell, 025827). Note: the F9 surface C1E30000 does not react to a wrong depth at all and proves nothing.
+The way round: `vk.depth16` is D32F in place of D16 (`depth16_choose` in depth_test.cpp) on Polaris chips (0x67C0 to 0x67FF, 0x6980 to 0x699F, 0x6FDF) and on any other AMD card with the maker's driver where nearly flat planes read back
+wrongly. Shadow maps are 16-bit too and go with it. Programs that read it as a texture get the same rounded 16-bit values as before. The pipeline list keeps D16 and is translated for the card. The log says
+"depth test: 16-bit depth, nearly flat: ..." and "gpu: 16-bit depth is kept as 32-bit on this card". `KZ_D16=0` or `1` decides by hand, `KZ_DEPTH_TEST=1` runs the test on any card, `KZ_DEPTH_FAULT=2` imitates the fault.
+Checked on an RTX 3080 only: 11 recordings differ by at most 0.05 % of pixels above 8; beach mission 214 fps with D16, 217 with D32F. That D32F of one sample is right on an RX 580 is expected, not known: its log will tell.
+
 **MSAA (GRAPHICS > MSAA, 16 December 2026).** ORIGINAL: the console's two samples and its quincunx filter, unchanged. 2X: the same samples, their plain mean (sharper). 4X, 8X: the engine's two-sample surfaces get
 four or eight samples (`ms_n`, `ms_of`). OFF: one of the two samples is shown; as fast as 2X, because the lights need both.
 - Half of the samples stand for each of the engine's two (`half_of` in glsl/common.glsl; 4X {0 2} {1 3}, 8X {0 3 4 5} {1 2 6 7}). Where a surface has to become texels again, colours are averaged over a half,
@@ -174,7 +196,7 @@ A quiet run of the cutscene gives 25 to 30 fps against the engine's 30, with 5% 
 | Rounding to fp16 | to nearest even (NVIDIA; AMD truncates in this instruction) |
 | `0 * x = 0` | vertex programs only; tested where an operand can be infinite, not for infinite inputs |
 | Colour varyings | not clamped |
-| Polygon stipple | row y mod 32 from the top, highest bit leftmost |
+| Polygon stipple | row y mod 32 from the top, highest bit leftmost; the engine fades between levels of detail with it. Read as whole numbers at fixed places (issue 44, docs/STATUS.md) |
 | Clears | ignore the stencil write mask |
 | Gamma on alpha, or on a remapped format other than A8R8G8B8 | stops with a message |
 | X8 colour formats | alpha is not written |

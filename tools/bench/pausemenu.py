@@ -1,13 +1,13 @@
-# pausemenu.py NAME 0|1: the pause menu in Corinth Sands, steered with STEPS as in menucursor.py; pictures in build/runs/NAME.png, the time each move took on the screen.
+# pausemenu.py NAME: the pause menu in Corinth Sands, steered with STEPS as in menucursor.py; pictures in build/runs/NAME.png, the time each move took on the screen.
 import os,sys,time,subprocess,shutil,re,glob
 import numpy as np
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..'))
-name=sys.argv[1]; sway=sys.argv[2]; del sys.argv[2]; r='build/runs/'+name; shutil.rmtree(r,ignore_errors=True); os.makedirs(r+'/shots'); os.makedirs(r+'/userdata')
+name=sys.argv[1]; r='build/runs/'+name; shutil.rmtree(r,ignore_errors=True); os.makedirs(r+'/shots'); os.makedirs(r+'/userdata')
 S=os.environ.get('SAVE','build/runs/usr'); shutil.copytree(S+'/userdata/dev_hdd0',r+'/userdata/dev_hdd0'); [shutil.copy(x,r+'/userdata') for x in glob.glob(S+'/*.txt')] # SAVE: another save, with its settings
 cache=os.environ.get('CACHE','build/cache_svc')
 env=dict(os.environ,KZ_FAST_START='1',KZ_GPU_CACHE=cache,KZ_HEIGHT=os.environ.get('H','1440'),KZ_FPS=os.environ.get('FPS','240'),KZ_NO_WINDOW='1',KZ_MUTE='1',KZ_FRAMES=r+'/frames.ft',
          KZ_KBM_LIVE=r+'/kbm.txt',KZ_KBM_LOG='1',KZ_LOG_TIME='1',KZ_SHOT=os.environ.get('SHOT','0'),KZ_SHOT_DIR=r+'/shots')
-open(r+'/userdata/controls.txt','w').write('weapon_sway_reduced %s\n'%sway); env['KZ_SWAY_LOG']='1'
+
 import ctypes
 def cpu(): # processor time the game has used so far, all threads, in ms
     t=[ctypes.c_uint64() for _ in range(4)]; ctypes.windll.kernel32.GetProcessTimes(int(p._handle),*[ctypes.byref(x) for x in t]); return (t[2].value+t[3].value)/1e4

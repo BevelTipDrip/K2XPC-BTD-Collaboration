@@ -43,8 +43,9 @@ H.264 1280x720 (720x480 for the dummy) at 29.97 or 30 fps, AC-3 5.1 at 448 kbit/
   0.9997 with the recording and the same black level and colours (BT.709, studio range to full range).
 
 ## Trophies
-52 definitions from the disc's TROPHY.TRP, progress as text in `userdata/dev_hdd0/home/00000001/trophy/`. The platinum trophy follows by itself.
-`trophy_take_notice()` (trophy.h) hands the renderer name, text, grade and icon for a notice; nothing shows them yet.
+Definitions from TROPHY.TRP: the update's when there is one (84), the disc's otherwise (52). Progress as text in `userdata/dev_hdd0/home/00000001/trophy/`. The platinum trophy follows by itself. Names and descriptions come from the set in the game's language (TROP_xx.SFM; it has no Polish, so English there). Nothing of it is shipped with K2XPC.
+The game asks for a trophy on a thread of its own; `sceNpTrophyUnlockTrophy` only marks it. A thread of ours writes the file and reads the icon, then another paints the pop-up (`gpu/trophies.cpp`); the queue thread copies the finished picture once and draws one rectangle a frame. With TROPHIES off the call answers OK and does nothing.
+The page (`port_menu.cpp`, trophy_list) is a list of the engine's own; each row is as high as its texts need in that language. The icons are not the engine's: `kbm.cpp` notes where the rows were drawn, and they are laid over the frame there (`Present::over`), which moves with the list to the frame.
 
 ## System events
 `sysutil_request_exit()` (window closed, Ctrl+C) and `sysutil_menu(open)` queue the events 0x101 and 0x131/0x132; the engine gets them at its next
@@ -80,6 +81,6 @@ the memory that registers point to when the program stops.
 - 5.1 and 7.1 output are measured, but have not been listened to on real speakers.
 - The menu music differs from the PS3 recording in mix and polarity. It comes from the engine's own synthesizer on the SPU, not from this code; not analysed.
 - Parental, network and PSN error numbers as said above; sizes and version fields of the decoder queries, which the player does not read.
-- The save indicator icon and the trophy notice need the renderer.
+- The save indicator icon needs the renderer.
 - Not implemented, because no code in the executable calls them: cellHttp (12 functions), six socket functions, `cellGcmSortRemapEaIoAddress`, `_cellGcmFunc15`,
   `sys_prx_register_library`. `cellGcmSetFlipImmediate` (one caller, 0x38FC50) belongs to gcm.cpp. Each stops the program with its name.

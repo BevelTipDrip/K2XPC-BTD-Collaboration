@@ -9,6 +9,8 @@ set KZ_FOCUS=1
 set KZ_BUGS=bug_reports
 set KZ_PROGRAMS=%K2X%\game\shaders\programs.bin
 set KZ_GPU_CACHE=%K2X%\userdata\gpu
+rem The map packs (DLC), as the launcher finds them. Without them everything else works the same.
+for %%N in (1 2 3) do if exist "..\DLC FIles\BCES00081 DLC\USRDIR\dlc_%%N_data_ps3.psarc" set "KZ_DLC_%%N=..\DLC FIles\BCES00081 DLC\USRDIR\dlc_%%N_data_ps3.psarc"
 echo Killzone 2 is running. If it stops by itself, the reason is at the end of last_run.log.
 %K2X%\K2XPC.exe "..\BCES00081\USRDIR\EBOOT.elf" userdata 2> last_run.log
 if errorlevel 1 (findstr /c:"FATAL" last_run.log & pause)

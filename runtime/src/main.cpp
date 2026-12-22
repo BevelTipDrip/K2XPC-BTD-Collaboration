@@ -4,6 +4,7 @@
 #include "game_build.h"
 #include "launcher.h"
 #include "hle.h"
+#include "ps3pad.h"
 #include "kbm.h"
 #include "port_menu.h"
 #include "port_settings.h"
@@ -24,6 +25,7 @@ static int build_game(int argc, char** argv) {
     if (const char* e = getenv("KZ_BUILD_JOBS")) b.jobs = (unsigned)atoi(e);
     for (int i = 2; i + 1 < argc; i++) if (!strcmp(argv[i], "--threads")) b.jobs = (unsigned)atoi(argv[i + 1]); // as the launcher's THREADS; 0 or none: AUTO
     for (int i = 3; i < argc; i++) if (!strcmp(argv[i], "--shaders-only")) { b.shaders_only = true; if (i == 3) b.out = b.root / "game"; } // as the launcher's PREPARE SHADERS
+    for (int n = 1; n <= 9; n++) if (const char* e = getenv(("KZ_DLC_" + std::to_string(n)).c_str())) b.dlc[n] = e; // map packs, as for a run without the launcher
     std::filesystem::create_directories(b.out); const ULONGLONG t0 = GetTickCount64();
     std::thread t([] { game_build_run(b); });
     static const char* names[] = { "idle", "checking the EBOOT", "recompiling the PPU code", "recompiling the SPU programs", "compiling", "linking", "collecting the shaders", "preparing the shaders", "done", "failed", "cancelled" };
@@ -35,7 +37,7 @@ static int build_game(int argc, char** argv) {
 }
 
 // --prepare-shaders GPU_DIR PROGRAMS.bin [THREADS]: compiles every pipeline listed in GPU_DIR/pipelines.bin into the driver's cache (game_build.cpp runs it)
-namespace rsx { int prepare_pipelines(const char* cache_dir, const char* programs, uint32_t threads, void (*progress)(uint32_t done, uint32_t total)); }
+namespace rsx { extern bool programs_incomplete; int prepare_pipelines(const char* cache_dir, const char* programs, uint32_t threads, void (*progress)(uint32_t done, uint32_t total)); }
 static int prepare_shaders(char** argv) {
     const int n = rsx::prepare_pipelines(argv[2], argv[3], argv[4] ? (uint32_t)std::max(0, atoi(argv[4])) : 0, [](uint32_t d, uint32_t t) { static uint32_t last = ~0u; if (d != last) { printf("prepared %u of %u\n", d, t); fflush(stdout); last = d; } });
     printf("done: %d pipelines\n", n); return 0;
@@ -53,6 +55,9 @@ static void keep_logs(const std::filesystem::path& dir) {
 }
 #endif
 int main(int argc, char** argv) {
+    if (argc == 2 && (!strcmp(argv[1], "--ps3-setup") || !strcmp(argv[1], "--ps3-undo"))) { // started by the launcher as administrator, for the PS3 controller's driver and nothing else
+        const auto log = game_install_root() / "userdata" / "ps3_controller.log"; std::error_code ec; std::filesystem::create_directories(log.parent_path(), ec); return argv[1][6] == 's' ? ps3_setup(log.c_str()) : ps3_undo(log.c_str());
+    }
 #ifdef K2XPC_GUI
     // K2XPC.exe is a windowed program: started from Explorer it has nowhere to print, so its log goes to <install>/userdata/k2xpc.log.
     // Given somewhere (a redirected file, or the pipe of the launcher's own --prepare-shaders), it keeps it; --build-game from a
@@ -74,6 +79,7 @@ int main(int argc, char** argv) {
         DWORD ids[2]; if (GetConsoleProcessList(ids, 2) == 1) ShowWindow(GetConsoleWindow(), SW_HIDE); // started from Explorer: nobody reads this console
         const LaunchChoice c = launcher_run(direct); if (!c.play) return 0;
         eboot_path = c.eboot.string(); user_path = c.user.string();
+        for (int n = 1; n <= 9; n++) fs_set_dlc(n, c.dlc[n]);
         const auto root = game_install_root(); // the player's shaders (game_build.cpp), unless named otherwise
         if (!getenv("KZ_DISC") && !c.disc.empty()) _putenv_s("KZ_DISC", c.disc.string().c_str()); // the disc the update goes with (fs.cpp)
         if (!getenv("KZ_PROGRAMS")) _putenv_s("KZ_PROGRAMS", (root / "game/shaders/programs.bin").string().c_str());
@@ -107,7 +113,9 @@ int main(int argc, char** argv) {
     for (u32 i = 0; i < kz_import_count; i++) if (const char* n = import_name(kz_imports[i].nid)) { named++; done += import_lookup(n) != nullptr; }
     kz_log("loaded: entry %08X, %u functions, %u imports (%u named, %u implemented)", code, kz_func_count, kz_import_count, named, done);
 
-    fs_init(eboot_path.c_str(), user_path.c_str()); port_settings_load(); port_menu_init(); kbm_init(); movie_pause_start();
+    fs_init(eboot_path.c_str(), user_path.c_str());
+    if (const char* e = getenv("KZ_PROGRAMS"); !packs_prepared(e ? e : "gamedata/shaders/programs.bin", fs_packs())) { rsx::programs_incomplete = true; kz_log("map packs: their shaders are not prepared, so they are translated while playing"); }
+    port_settings_load(); port_menu_init(); kbm_init(); movie_pause_start();
 
     // process arguments, laid out on the main stack
     GuestThread* t = thread_new((u32)entry, 0, 1001, 0x100000, "main", false);

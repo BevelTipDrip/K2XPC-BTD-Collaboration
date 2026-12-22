@@ -5,6 +5,7 @@
 #include <windows.h>
 #define VK_USE_PLATFORM_WIN32_KHR
 #include "vk.h"
+#include <cmath>
 #include "../gcm.h"
 #include "../runtime.h"
 #include "../port_settings.h"
@@ -83,6 +84,7 @@ Image* image_create(const ImageDesc& d) {
     ci.samples = (VkSampleCountFlagBits)d.samples; ci.usage = d.usage; ci.flags = (d.cube ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0) | (d.mutable_fmt ? VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT : 0);
     VkImageFormatListCreateInfo fl{ VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO }; VkFormat both[2] = { d.fmt, format_twin(d.fmt) };
     if (d.mutable_fmt && vk.view_lists && d.samples == 1) { i->listed = true; i->twin = both[1]; fl.viewFormatCount = both[1] ? 2 : 1; fl.pViewFormats = both; ci.pNext = &fl; if (!both[1]) ci.flags &= ~(VkImageCreateFlags)VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT; }
+    const u32 fam[2] = { vk.family, vk.family ? 0u : 1u }; if (d.shared) { ci.sharingMode = VK_SHARING_MODE_CONCURRENT; ci.queueFamilyIndexCount = 2; ci.pQueueFamilyIndices = fam; }
     VKC(vkCreateImage(vk.dev, &ci, nullptr, &i->i)); VkMemoryRequirements r; vkGetImageMemoryRequirements(vk.dev, i->i, &r);
     i->mem = mem_take(r, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0, true); VKC(vkBindImageMemory(vk.dev, i->i, i->mem.m, i->mem.off)); return i;
 }
@@ -415,11 +417,19 @@ static void record(Batch& b) {
         auto& r = b.present.rect; float k = std::min((float)swap_w / r.extent.width, (float)swap_h / r.extent.height); s32 w = (s32)(r.extent.width * k + .5f), h = (s32)(r.extent.height * k + .5f); if (r.extent.width * 9 != r.extent.height * 16 && w * 50 >= (s32)swap_w * 49 && h * 50 >= (s32)swap_h * 49) w = (s32)swap_w, h = (s32)swap_h; /* 21:9 is 2.37, 2.39 or 2.4: a bar of a few pixels helps nobody */ const s32 x = ((s32)swap_w - w) / 2, y = ((s32)swap_h - h) / 2; // keep the picture's shape
         VkImageBlit bl{}; bl.srcSubresource = bl.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }; bl.srcOffsets[0] = { r.offset.x, r.offset.y, 0 }; bl.srcOffsets[1] = { (s32)(r.offset.x + r.extent.width), (s32)(r.offset.y + r.extent.height), 1 }; bl.dstOffsets[0] = { x, y, 0 }; bl.dstOffsets[1] = { std::min(x + w, (s32)swap_w), std::min(y + h, (s32)swap_h), 1 };
         vkCmdBlitImage(cb, b.present.src->i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, t, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bl, VK_FILTER_LINEAR); present_height = (u32)h;
-        if (const Image* o = b.present.overlay; o && image < swap_fbs.size() && o->w + 8 < (u32)w && o->h + 8 < (u32)h) { // the FPS counter, top right of the picture, one to one
-            const s32 margin = std::max(4, h * 3 / 100), ox = x + w - margin - (s32)o->w, oy = y + margin; VkRenderPassBeginInfo bi{ VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO }; bi.renderPass = over_rp; bi.framebuffer = swap_fbs[image]; bi.renderArea = { { 0, 0 }, { swap_w, swap_h } };
-            vkCmdBeginRenderPass(cb, &bi, VK_SUBPASS_CONTENTS_INLINE); VkViewport vp{ (float)ox, (float)oy, (float)o->w, (float)o->h, 0, 1 }; VkRect2D sc{ { ox, oy }, { o->w, o->h } }; vkCmdSetViewport(cb, 0, 1, &vp); vkCmdSetScissor(cb, 0, 1, &sc);
-            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, b.present.overlay_pipe); vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe_layout, SET_TEX, 1, &b.present.overlay_set, 0, nullptr);
-            UtilPush push; push.color[0] = (float)ox; push.color[1] = (float)oy; vkCmdPushConstants(cb, pipe_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, &push); vkCmdDraw(cb, 3, 1, 0, 0); vkCmdEndRenderPass(cb);
+        const Image* counter = b.present.overlay; if (counter && (counter->w + 8 >= (u32)w || counter->h + 8 >= (u32)h)) counter = nullptr;
+        if ((counter || !b.present.over.empty()) && image < swap_fbs.size()) { // the FPS counter, top right of the picture, and the trophies, all one to one
+            const s32 margin = std::max(4, h * 3 / 100); VkRenderPassBeginInfo bi{ VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO }; bi.renderPass = over_rp; bi.framebuffer = swap_fbs[image]; bi.renderArea = { { 0, 0 }, { swap_w, swap_h } };
+            vkCmdBeginRenderPass(cb, &bi, VK_SUBPASS_CONTENTS_INLINE); vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, b.present.overlay_pipe);
+            auto lay = [&](VkDescriptorSet set, s32 ox, s32 oy, s32 ow, s32 oh, s32 sx, s32 sy, float fade, s32 cx0, s32 cy0, s32 cx1, s32 cy1) { // cx0 ..: inside of this only
+                cx0 = std::max({ cx0, ox, x, 0 }); cy0 = std::max({ cy0, oy, y, 0 }); cx1 = std::min({ cx1, ox + ow, x + w, (s32)swap_w }); cy1 = std::min({ cy1, oy + oh, y + h, (s32)swap_h }); if (cx1 <= cx0 || cy1 <= cy0) return;
+                VkViewport vp{ (float)cx0, (float)cy0, (float)(cx1 - cx0), (float)(cy1 - cy0), 0, 1 }; VkRect2D sc{ { cx0, cy0 }, { (u32)(cx1 - cx0), (u32)(cy1 - cy0) } }; vkCmdSetViewport(cb, 0, 1, &vp); vkCmdSetScissor(cb, 0, 1, &sc);
+                vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe_layout, SET_TEX, 1, &set, 0, nullptr); UtilPush push; push.color[0] = (float)(ox - sx); push.color[1] = (float)(oy - sy); push.color[2] = fade; vkCmdPushConstants(cb, pipe_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, &push); vkCmdDraw(cb, 3, 1, 0, 0); };
+            if (counter) lay(b.present.overlay_set, x + w - margin - (s32)counter->w, y + margin, (s32)counter->w, (s32)counter->h, 0, 0, 0, x, y, x + w, y + h);
+            const float pk = std::min(w / 1280.f, h / 720.f), px = x + (w - 1280 * pk) / 2, py = y + (h - 720 * pk) / 2; auto at = [](float v) { return (s32)std::lround(v); };
+            for (auto& o : b.present.over) if (o.page) lay(o.set, at(px + o.x * pk), at(py + o.y * pk), (s32)o.w, (s32)o.h, o.sx, o.sy, o.fade, at(px + o.cx0 * pk), at(py + o.cy0 * pk), at(px + o.cx1 * pk), at(py + o.cy1 * pk));
+                else lay(o.set, x + w - margin - (s32)o.w + at(o.x), y + margin + (counter ? (s32)counter->h + margin / 2 : 0), (s32)o.w, (s32)o.h, o.sx, o.sy, o.fade, x, y, x + w, y + h);
+            vkCmdEndRenderPass(cb);
         } else { m.dstAccessMask = 0; m.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; m.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR; vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0, nullptr, 1, &m); }
     }
     vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, b.times, 1); VKC(vkEndCommandBuffer(cb)); static const VkPipelineStageFlags at = VK_PIPELINE_STAGE_TRANSFER_BIT;
@@ -495,6 +505,7 @@ void vk_init(const InitOptions& o) {
     // The number is packed in the maker's own way; the driver's text, where there is one, says what its installer calls it ("26.1.1 (AMD proprietary)")
     char number[48]; const u32 dv = vk.props.driverVersion; if (vk.props.vendorID == 0x10DE) snprintf(number, sizeof number, "%u.%u", dv >> 22, dv >> 14 & 255); else snprintf(number, sizeof number, "%u.%u.%u", dv >> 22, dv >> 12 & 1023, dv & 4095);
     VkPhysicalDeviceDriverProperties dp2{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES }; if (vk.props.apiVersion >= VK_API_VERSION_1_2) { VkPhysicalDeviceProperties2 p2{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2 }; p2.pNext = &dp2; vkGetPhysicalDeviceProperties2(vk.phys, &p2); }
+    vk.maker_driver = dp2.driverID == VK_DRIVER_ID_AMD_PROPRIETARY; vkGetPhysicalDeviceQueueFamilyProperties(vk.phys, &vk.families, nullptr);
     kz_log("vulkan: %s%s, driver %s%s%s%s, API %u.%u, %s%s, %s%s%s", vk.props.deviceName, vk.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? " (integrated)" : "", number, *dp2.driverInfo ? " (" : "", dp2.driverInfo, *dp2.driverInfo ? ")" : "", VK_API_VERSION_MAJOR(vk.props.apiVersion), VK_API_VERSION_MINOR(vk.props.apiVersion), vk.eds ? "dynamic state" : "no dynamic state", vk.conditional ? ", conditional rendering" : "", d24 ? "D24S8" : "D32S8", vk.view_lists ? ", view formats named" : "", vk.depth_general ? ", depth kept readable" : "");
 
     for (auto& b : batches) {
