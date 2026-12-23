@@ -580,6 +580,9 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
 - 2026-12-23: A/B of wake-few (the user): no gain; its reason withdrawn; the main thread's part and the ray casts next.
 - 2026-12-23 01:23: the user's run with `KZ_ASIDE=1`: 0.1 % low 77 to 97 fps, frame-to-frame p99 4.2 to 2.4 ms. Ray jobs cut
   into pieces: built (ray-split).
+- 2026-12-23: the user on our branches: "It seems like we're making new branches for every code change, I just want to look into the sustainability of
+  that." Proposed: what helps goes into `main`, experiments that brought nothing are taken out (their cards stay), one short branch at a time from
+  `main`, and upstream's 1.0.8 and 1.0.9 taken in then (a trial merge: conflicts in state.cpp and tests/rsx/test.cpp only).
 - 2026-12-23 16:20: the user's runs with RTSS at 120 and the tick's samples: even frames at 120; the measuring point corrected.
 - 2026-12-23: the chain of a frame read, task by task; three proposals.
 - 2026-12-23: the user on MediEvil's CPU one frame ahead; measured here: not so.

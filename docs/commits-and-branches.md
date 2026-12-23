@@ -35,7 +35,7 @@ Co-Authored-By: ...
 Order of work: write the code, write or update the card, commit the code, commit the card. The two can be minutes
 apart; `kb.py check` reports a commit that names a card which does not exist.
 
-Commit at each tested milestone. Ask before every push.
+Commit at each tested milestone. Ask before every push of code; `kb` is pushed without asking (AGENTS.md).
 
 ## Branches
 
@@ -47,9 +47,13 @@ Commit at each tested milestone. Ask before every push.
 | `kb` | the knowledge base; no code | never |
 
 Remote `origin` is the fork on GitHub, github.com/BevelTipDrip/K2XPC-BTD-Collaboration, **public** (2026-12-22): it holds
-`main` (upstream's 1.0.7 since 2026-12-22) and `kb`. Pushing `kb` or a work branch there publishes it; nothing of ours is pushed yet, and
-where `kb` goes is open ([fork-hosting](../issues/fork-hosting.md)). Before each push, check that nothing of the game
+`main` (upstream's 1.0.7 since 2026-12-22) and `kb`. Pushing a branch there publishes it. Our code branches are on this PC only
+(2026-12-23). Before each push, check that nothing of the game
 goes up (AGENTS.md).
+
+**As it is on 2026-12-23, against this table:** the nine `feature/` branches were not made from `main` but each from the one before, so the last one,
+`feature/task-footprint`, holds all of our changes (19 commits, 27 files, 676 lines), and none was merged into `main`. The user asked whether that lasts.
+Proposed, not decided: see [gpu-half-busy-uneven-frames](../issues/gpu-half-busy-uneven-frames.md), Timeline.
 
 Merge a finished branch into `main` with a merge commit (`--no-ff`) when it has several commits, or fast-forward when it
 has one.

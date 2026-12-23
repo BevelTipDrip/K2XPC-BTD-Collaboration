@@ -10,7 +10,9 @@
   upstream's code; read them, and leave them to upstream unless a change meant for upstream needs them.
 - **Ask the user for an explicit go before:** any push, tag, release or publication; a pull request, issue or comment on
   GitHub, upstream's or the fork's; creating a repo or changing who can see one; deleting or overwriting work. A go
-  covers that one action, not the next.
+  covers that one action, not the next. **Not for branch `kb`**: commit and push it to the fork without asking (the user,
+  2026-12-23: "I meant to say "don't have to" for KB commits/pushes."), after the check for private things below. Code
+  changes: ask before making them.
 - **The fork is public** (github.com/BevelTipDrip/K2XPC-BTD-Collaboration), and branch `kb` goes there too (the user,
   2026-12-22: "as long as there's no private information"). Nothing private in git or these docs: no names, e-mail
   addresses or user paths (write `<workspace>`, `%USERPROFILE%`); commits use GitHub's no-reply address (this repo's
