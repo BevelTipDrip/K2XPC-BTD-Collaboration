@@ -43,8 +43,9 @@ hotkey, and `nsys stop --session=<name>`.
 - GPU metrics only (`--trace=none`) runs near the real frame rate; `--trace=vulkan --vulkan-gpu-workload=individual`
   adds the API trace but halved MediEvil's frame rate: its frame times say nothing about lows.
 - Never the WDDM trace: with it `nsys stop` never finished saving (2026.5.1, elevated; 2026-10-27).
-- K2XPC's script: `kb\tools\capture\profile-session.ps1 -Tag <spot> [-Dev] [-VulkanTrace] [-NoSampling]` (written
-  2026-12-22, not run yet) starts the player or development build in such a session with CPU sampling and context
+- K2XPC's script (written 2026-12-22; dry run checked, not run): in PowerShell,
+  `powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\Killzone II PC\kb\tools\capture\profile-session.ps1" -Tag gpu-half-busy`
+  (add `-Dev` for the development build, `-VulkanTrace`, `-NoSampling`, `-NoNsys`, `-DryRun` to print and start nothing). It starts the player or development build in such a session with CPU sampling and context
   switches; F7 starts a capture and the runtime's `KZ_TIMELINE`, F7 again stops; `KZ_FRAMES` and `KZ_LOG_TIME` all run.
 - First look, no run needed: the runtime's own 600-frame counters in the log (GPU ms per frame, waits, copies to the
   guest, uploads, stalls), as rates per frame: `py -3.14 kb/tools/k2xlog.py <log> [--min-draws N]`.

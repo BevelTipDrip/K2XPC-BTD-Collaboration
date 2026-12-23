@@ -9,6 +9,7 @@
 #     -VulkanTrace        Nsight also records every Vulkan call (copies, submits, waits): heavy, MediEvil's frame rate halved
 #     -NoSampling         no CPU sampling in Nsight (context switches only)
 #     -TimelineFrames N   frames KZ_TIMELINE records after F7 (default 300, about 2.5 s at 115 fps)
+#     -DryRun             print what would be started (program, environment, Nsight commands) and start nothing
 #
 # Always on for the run: KZ_FRAMES (every flip's time, ns of QPC) and KZ_LOG_TIME=1 (milliseconds before each log line,
 # so kb/tools/k2xlog.py's 600-frame periods get a clock). In the game, F7 (K2XPC uses F9 and F11; capture-session.ps1
@@ -19,7 +20,7 @@
 # timeline goes to the game's log (player build: build\package\K2XPC\userdata\k2xpc.log; -Dev: <captures>\logs\...).
 # <captures> = K2X_CAPTURES, else <workspace>\captures. Nothing is overwritten: every name carries the date and time.
 param([string]$Tag = 'session', [switch]$Dev, [switch]$NoNsys, [switch]$VulkanTrace, [switch]$NoSampling,
-      [int]$TimelineFrames = 300)
+      [int]$TimelineFrames = 300, [switch]$DryRun)
 $ErrorActionPreference = 'Stop'
 $work = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..'))
 $code = Join-Path $work 'K2XPC-BTD-Collaboration'
@@ -27,7 +28,7 @@ $root = if ($env:K2X_CAPTURES) { $env:K2X_CAPTURES } else { Join-Path $work 'cap
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $name = "$Tag-$stamp"
 foreach ($d in 'nsys', 'frames', 'timeline', 'logs') { New-Item -ItemType Directory -Force (Join-Path $root $d) | Out-Null }
-if (-not $NoNsys) {
+if (-not $NoNsys -and -not $DryRun) {
     $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
         $argList = "-NoExit -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Tag `"$Tag`" -TimelineFrames $TimelineFrames" +
@@ -37,7 +38,7 @@ if (-not $NoNsys) {
         return
     }
 }
-if (Get-Process K2XPC, kz2 -ErrorAction SilentlyContinue) { throw 'K2XPC is already running: close it first.' }
+if (-not $DryRun -and (Get-Process K2XPC, kz2 -ErrorAction SilentlyContinue)) { throw 'K2XPC is already running: close it first.' }
 
 # The game's environment. KZ_TIMELINE takes a path only when it holds a '/' (runtime/src/gcm.cpp): forward slashes.
 $trigger = (Join-Path $root "timeline\$name.go") -replace '\\', '/'
@@ -56,9 +57,30 @@ if ($Dev) {
     $target = @($exe)
 }
 if (-not (Test-Path $exe)) { throw "No $exe (kb/tools/build.sh, or build.sh package)." }
+
+$nsysExe = 'C:\Program Files\NVIDIA Corporation\Nsight Systems 2026.5.1\target-windows-x64\nsys.exe'
+$session = "k2xpc-$stamp"
+# Never the WDDM trace: with it 'nsys stop' never finished saving (MediEvil, 2026.5.1, elevated, 2026-10-27).
+$traceArgs = if ($VulkanTrace) { @('--trace=vulkan', '--vulkan-gpu-workload=individual') } else { @('--trace=none') }
+$startArgs = @('start', "--session=$session", '--gpu-metrics-devices=all', '--gpu-metrics-set=ad10x',
+               '--gpu-metrics-frequency=20000', '--gpuctxsw=true', '--cpuctxsw=process-tree',
+               $(if ($NoSampling) { '--sample=none' } else { '--sample=process-tree' }),
+               '--force-overwrite=false')
+$quote = { param($a) if ($a -match '\s') { '"' + $a + '"' } else { $a } }
+if ($DryRun) {
+    Write-Host "Dry run, nothing started. $(if ($Dev) { 'Development' } else { 'Player' }) build: $exe (exists)"
+    Write-Host "Environment: KZ_FRAMES=$env:KZ_FRAMES  KZ_LOG_TIME=1  KZ_TIMELINE=$env:KZ_TIMELINE  KZ_TIMELINE_FRAMES=$TimelineFrames"
+    if ($Dev) { Write-Host "Run file ${runCmd}:"; Get-Content $runCmd | ForEach-Object { Write-Host "    $_" } }
+    if ($NoNsys) { Write-Host "Would start: $(($target | ForEach-Object { & $quote $_ }) -join ' ')" }
+    else {
+        Write-Host "Would start: `"$nsysExe`" $(((@('launch', "--session-new=$session") + $traceArgs + $target) | ForEach-Object { & $quote $_ }) -join ' ')"
+        Write-Host "F7 would run: `"$nsysExe`" $($startArgs -join ' ') --output $(& $quote (Join-Path $root "nsys\$name-1"))"
+        Write-Host "F7 again: `"$nsysExe`" stop --session=$session"
+    }
+    return
+}
 "${name}: $(if ($Dev) { 'development' } else { 'player' }) build, $exe; code $(git -C $code rev-parse --short HEAD)" |
     Out-File -Encoding utf8 (Join-Path $root "nsys\$name.times.txt")
-
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -75,15 +97,6 @@ if (-not [K2xProfileKey]::RegisterHotKey([IntPtr]::Zero, 1, 0x4000, 0x76)) { thr
 function Play-Cue([string]$Cue) { try { (New-Object System.Media.SoundPlayer "C:\Windows\Media\$Cue.wav").Play() } catch { } }
 function Note([string]$Text) { "$Text $(Get-Date -Format 'HH:mm:ss.fff')" | Out-File -Append -Encoding utf8 (Join-Path $root "nsys\$name.times.txt"); Write-Host "$Text $(Get-Date -Format 'HH:mm:ss.fff')" }
 
-$nsysExe = 'C:\Program Files\NVIDIA Corporation\Nsight Systems 2026.5.1\target-windows-x64\nsys.exe'
-$session = "k2xpc-$stamp"
-# Never the WDDM trace: with it 'nsys stop' never finished saving (MediEvil, 2026.5.1, elevated, 2026-10-27).
-$traceArgs = if ($VulkanTrace) { @('--trace=vulkan', '--vulkan-gpu-workload=individual') } else { @('--trace=none') }
-$startArgs = @('start', "--session=$session", '--gpu-metrics-devices=all', '--gpu-metrics-set=ad10x',
-               '--gpu-metrics-frequency=20000', '--gpuctxsw=true', '--cpuctxsw=process-tree',
-               $(if ($NoSampling) { '--sample=none' } else { '--sample=process-tree' }),
-               '--stop-on-exit=false', '--force-overwrite=false')
-$quote = { param($a) if ($a -match '\s') { '"' + $a + '"' } else { $a } }
 try {
     if ($NoNsys) { $game = Start-Process -FilePath $target[0] -ArgumentList ($target[1..9] | Where-Object { $_ } | ForEach-Object { & $quote $_ }) -PassThru }
     else { $game = Start-Process -FilePath $nsysExe -ArgumentList ((@('launch', "--session-new=$session") + $traceArgs + $target) | ForEach-Object { & $quote $_ }) -NoNewWindow -PassThru }

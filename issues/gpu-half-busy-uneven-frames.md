@@ -38,8 +38,11 @@ the vertex data staged in host memory and copied to VRAM (`vstage` to `vmem`); a
 (the game's main thread, the SPU job workers, the queue thread's work outside `draw()`). These are 600-frame averages:
 the swings between frames are not in them.
 
-Next step, with the user's go (the user runs it; administrator): **`kb/tools/capture/profile-session.ps1 -Tag <spot>`**
-on the player build. At the spot, F7 starts an Nsight Systems capture (GPU metrics at 20 kHz: graphics and SM busy,
+Next step, the user runs it (administrator), in PowerShell, exactly:
+
+    powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\Killzone II PC\kb\tools\capture\profile-session.ps1" -Tag gpu-half-busy
+
+(`-DryRun` added at the end prints what it would start; checked 2026-12-22 for both builds). On the player build. At the spot, F7 starts an Nsight Systems capture (GPU metrics at 20 kHz: graphics and SM busy,
 PCIe throughput [to confirm in the capture]; CPU context switches and samples of the game's threads) and the runtime's
 own timeline of the next 300 frames (`KZ_TIMELINE`: what the main thread, the SPU jobs and the queue waited for); F7
 again stops. The whole run also records every flip's time (`KZ_FRAMES`) and a clock in the log (`KZ_LOG_TIME`). Then:
