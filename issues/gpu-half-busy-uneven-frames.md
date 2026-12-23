@@ -237,3 +237,20 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
   built again after each new package (card game-stamp-pycache, branch `fix/game-stamp-pycache`, merged into
   `feature/gpu-data-paths`); the game code built once with the new stamp; the player package of 22:46 has the fix and
   the three experiments.
+- 2026-12-22 22:50-22:58: **the A/B run by the user**, one launch each: "it's hard to tell if they made much of a
+  difference ... None of them cleared up the very very large swings, the GPU is still starved." Level only
+  ([data](../docs/data/ab-2026-12-22-data-paths.txt)), p99 / p99.9 frame, frame-to-frame change p50 / p99: base 11.64 / 13.08, 1.12 / 5.06;
+  ring 10.95 / 12.90, 1.13 / 4.73; vertex 11.61 / 13.28, 1.22 / 5.18; blocks 11.50 / 12.94, 1.28 / 5.27 ms. Within a run
+  the p99 of 10 s stretches moves by 0.5-1.3 ms, so none is a proven gain; one run each, and the base's view changed
+  more (autocorrelation +0.3 against about -0.2 in the others). **GPU time per frame (p50) fell with KZ_VERTEX_VRAM:
+  3.62 ms against 4.24-4.53**, and the frame did not get shorter: the GPU does not set the pace here. Early blocks: the
+  switch was on (log), but whether it ever fired is not known (its count is in `backend_report`, not printed at a
+  normal quit).
+- 2026-12-22, the shape of the swings: a long frame tends to be followed by a short one (lag-1 autocorrelation -0.15
+  to -0.25 in the three steady runs), and there is a weak 8-frame rhythm (+0.13 to +0.21): a steady rate, delivered
+  unevenly. Frame time follows `draw_ms` (+0.37 to +0.44), not GPU time (about 0).
+- 2026-12-22, scheduling in Nsight capture 1 (disturbed frames): the 12 SPU workers go to sleep and wake about 8,600
+  times a second each, on all 16 logical processors. [code] the engine's main thread waits each frame for all SPU
+  jobs (`game_sleep`, return address 0627CC). [inferred, next to measure] wake-up latency along that job chain. Upstream
+  found longer spinning (`KZ_SPINS`) and thread placement slower (docs/SPURS.md, STATUS.md): do not repeat blindly.
+- The 21:43 timeline log is gone (the game keeps five logs); its results are in the data file of that run.

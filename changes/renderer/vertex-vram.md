@@ -66,3 +66,4 @@ engine, before the batch's draws.
 ## History and pitfalls
 
 - 2026-12-22: written after the first profiling run (vertex staging 10.2 MB a frame, copied per batch).
+- 2026-12-22, **run** by the user (one launch, no visual fault reported): GPU time per frame p50 3.62 ms against 4.24-4.53 in the other three runs; frame times not better (p99 11.61, p99.9 13.28 ms; base 11.64 / 13.08). Work item gpu-half-busy-uneven-frames.

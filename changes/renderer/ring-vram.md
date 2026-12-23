@@ -67,3 +67,4 @@ and constant data over PCI-E is another big candidate").
 ## History and pitfalls
 
 - 2026-12-22: written after the first profiling run: the GPU read ~20 MB a frame over PCIe, ~80 % of it while drawing.
+- 2026-12-22, **run** by the user (one launch, no visual fault reported): p99 / p99.9 10.95 / 12.90 ms against the base run's 11.64 / 13.08: within the spread inside a run, not a proven gain. Work item gpu-half-busy-uneven-frames.

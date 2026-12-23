@@ -61,3 +61,4 @@ block. An experiment for the user's point that the CPU side "could easily be wai
 
 - 2026-12-22: written after the timeline of the first profiling run (22 block labels a frame, ~1 ms each behind pixel
   counts).
+- 2026-12-22, **run** by the user (one launch, no visual fault reported): no gain (p99 11.50, p99.9 12.94 ms; base 11.64 / 13.08). Whether a label was ever stored early is not known: the count is not printed at a normal quit. Work item gpu-half-busy-uneven-frames.
