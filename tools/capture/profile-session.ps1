@@ -143,6 +143,12 @@ try {
         while ([K2xProfileKey]::PeekMessage([ref]$msg, [IntPtr]::Zero, 0x0312, 0x0312, 1)) { }   # presses while busy
     }
     Note "the game ended (exit code $($game.ExitCode))"
+    # The player build keeps five logs, one per start: keep this run's own (2026-12-22: a timeline was lost that way).
+    if (-not $Dev -and -not $Exe) {
+        $gameLog = Join-Path $code 'build\package\K2XPC\userdata\k2xpc.log'
+        if ((Test-Path $gameLog) -and (Get-Item $gameLog).LastWriteTime -ge $game.StartTime) { Copy-Item $gameLog (Join-Path $root "logs\$name.log") }
+        else { Note 'the game log was not found or is older than this run: not copied' }
+    }
     if ($recording) { Invoke-Nsys @('stop', "--session=k2xpc-$stamp-$n") | Out-Null }
 } finally {
     [K2xProfileKey]::UnregisterHotKey([IntPtr]::Zero, 1) | Out-Null
