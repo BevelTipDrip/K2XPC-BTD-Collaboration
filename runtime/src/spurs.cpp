@@ -37,9 +37,10 @@ static Set runnable_tasks(const u8* ts) { // ready, just created, or waiting wit
 }
 
 // ---- wake-up
+static const bool wake_few = [] { const char* e = getenv("KZ_WAKE_FEW"); return e && *e == '1'; }();
 void kick(Inst& in, u32 n, u32 groups) {
     for (u32 g = 0; g < GROUPS; g++) if (groups >> g & 1) {
-        auto& b = in.bells[g];
+        auto& b = in.bells[g]; if (wake_few) b.rung.store(gcm_time_ns(), std::memory_order_relaxed);
         b.epoch.fetch_add(1); u32 s = b.sleepers.load(), k = n; if (!s) continue;
         if (audit::jobs_now.load(std::memory_order_relaxed)) { const u64 t = audit::now(); audit::put(audit::KICK, t, t, g, std::min(k, s) << 8 | s); }
         if (k >= s) WakeByAddressAll(&b.epoch); else while (k--) WakeByAddressSingle(&b.epoch);
@@ -52,12 +53,19 @@ void kick(Inst& in, u32 n, u32 groups) {
 // - none, when a worker of the group is awake and looking for work: it finds the job itself. looking counts those from before they read the bell until they have taken work (before they ask whether
 //   there is more) or go to sleep, so either they see the new job, or they see that the bell has rung. Should Windows have taken the processor from it, the third ring that it has not seen wakes another;
 // - one worker of each group, the last to run out of work, watches the bell for KZ_WAKE_WATCH us (50) before it sleeps. One only: all of them spinning was slower (docs/SPURS.md).
-static const bool wake_few = [] { const char* e = getenv("KZ_WAKE_FEW"); return e && *e == '1'; }();
 static const u64 watch_ns = [] { const char* e = getenv("KZ_WAKE_WATCH"); return (e ? strtoull(e, nullptr, 10) : 50) * 1000; }();
-void work_added(Inst& in, u32 groups) {
-    if (!wake_few) { kick(in, in.nspus, groups); return; }
-    for (u32 g = 0; g < GROUPS; g++) if (groups >> g & 1) {
-        auto& b = in.bells[g]; const u32 now = b.epoch.fetch_add(1) + 1; const bool found = b.looking.load() && now - b.seen.load() <= 2; const u32 s = b.sleepers.load();
+// The net: with KZ_WAKE_FEW a sleeping worker looks for work by itself after 2 ms, then after 4, up to 64. If it finds some and the bell has not rung within the last 500 us, that work was
+// missed by all who were woken for it: said in the log, by powers of two.
+static std::atomic<u64> lost_wakes; u64 spurs_lost_wakes() { return lost_wakes; }
+static void wake_lost(Inst& in, u32 wid) { const u64 n = ++lost_wakes; if (!(n & (n - 1))) kz_log("SPURS %08X: work of workload %u was missed, a sleeping worker has found it by looking (%llu times so far)", in.ea, wid, n); }
+// One worker is only enough if it may do the work. Of the game's lists the MP3 decoder's is closed to SPU 5: that one woken, it found nothing, slept again, and the game waited for its sound for ever
+// (2026-12-23, a black screen before the level). For a list that is closed to a worker of its group all are woken, as before.
+static bool open_to_all(const Inst& in, u32 i) { const auto& w = in.w[i]; const u32 n = w.group == G_TASKS ? in.task_workers : in.nspus; for (u32 k = 0; k < n && k < 8; k++) if (!w.prio[k]) return false; return true; }
+void work_added(Inst& in, u32 workloads) {
+    u32 groups = 0, all = 0; for (u32 i = 0; i < WKL_MAX; i++) if (workloads >> i & 1) (wake_few && open_to_all(in, i) ? groups : all) |= 1u << in.w[i].group;
+    if (all) kick(in, in.nspus, all);
+    for (u32 g = 0; g < GROUPS; g++) if (groups & ~all & 1u << g) {
+        auto& b = in.bells[g]; b.rung.store(gcm_time_ns(), std::memory_order_relaxed); const u32 now = b.epoch.fetch_add(1) + 1; const bool found = b.looking.load() && now - b.seen.load() <= 2; const u32 s = b.sleepers.load();
         if (audit::jobs_now.load(std::memory_order_relaxed) && s) { const u64 t = audit::now(); audit::put(audit::KICK, t, t, g, (found ? 0u : 1u) << 8 | s); }
         if (s && !found) WakeByAddressSingle(&b.epoch);
     }
@@ -75,7 +83,7 @@ static void shut_down(Inst& in, u32 wid) { // lock held
 // An SPU program changed the first line of CellSpurs: a ready count, a signal, or a message to the system service.
 static void spurs_line_stored(SpuThread& t, u32 ea) {
     Inst& in = *((Worker*)t.owner)->in; u8* g = P(ea); u32 more = 0, who = 0, fed = 0;
-    for (u32 i = 0; i < WKL_MAX; i++) if (g[S_READY + i] > t.res_data[S_READY + i]) fed |= 1u << in.w[i].group;
+    for (u32 i = 0; i < WKL_MAX; i++) if (g[S_READY + i] > t.res_data[S_READY + i]) fed |= 1u << i;
     if (int from = ((Worker*)t.owner)->wid; t.wrote && from >= 0) for (u32 i = 0; i < WKL_MAX; i++) // what this program itself changed: it has added a job to another list
         if (t.wrote[S_READY + i] > t.res_data[S_READY + i] && (int)i != from) {
             if (in.w[from].ts) { const u64 key = (u64)i << 32 | (u32)ld64(t.ls + LS_TASKSET + T_INFO + 16); for (auto& f : in.feeders) { u64 v = f.load(std::memory_order_relaxed); if (v == key || (!v && f.compare_exchange_strong(v, key)) || v == key) break; } }
@@ -264,7 +272,9 @@ static void run_taskset(Worker& me, u32 wid) {
         if (any(set_load(l + T_WAITING) & b)) { set_store(l + T_WAITING, set_load(l + T_WAITING) & ~b); set_store(l + T_SIGNALLED, set_load(l + T_SIGNALLED) & ~b); }
         set_store(l + T_RUNNING, set_load(l + T_RUNNING) | b); return true;
     });
-    { std::lock_guard l(in.m); in.w[wid].claiming--; if (id >= 0) ts.last = (u32)id; }
+    // Between the task taken above and this, a worker woken for another task counts one task to run and one claim, and sleeps again: so look once more.
+    bool left = false; { std::lock_guard l(in.m); in.w[wid].claiming--; if (id >= 0) ts.last = (u32)id; if (wake_few) left = count(runnable_tasks(P(ts.ea))) > in.w[wid].claiming; }
+    if (left) work_added(in, 1u << wid);
     if (id < 0) return;
     in.tasks_run++; if (trace) kz_log("SPU %08X.%u workload %u: task %d", in.ea, me.index, wid, id);
     Set b = bit_of((u32)id); u8* info = P(ts.ea + T_INFO + id * T_INFO_SIZE); Task*& slot = ts.tasks[id]; SpuThread* ran;
@@ -311,19 +321,20 @@ static unsigned __stdcall worker_main(void* p) {
     ULONG guard = 0x8000; SetThreadStackGuarantee(&guard); me.tid = GetCurrentThreadId();
     me.fiber = ConvertThreadToFiberEx(nullptr, FIBER_FLAG_FLOAT_SWITCH); spu_bind(me.spu);
     static const int spins = [] { if (const char* e = getenv("KZ_SPINS")) return atoi(e); u32 n = cpu_count(); return n >= 8 ? 100 : 20; }();
-    bool looking = false;
+    bool looking = false, by_time = false; DWORD nap = 2;
     while (!in.quit) {
-        auto& bell = in.bells[me.group]; if (wake_few && !looking) { looking = true; bell.looking++; } u32 epoch = bell.epoch.load(); bool more = false; if (looking) bell.seen.store(epoch);
+        auto& bell = in.bells[me.group]; if (wake_few && !looking) { looking = true; bell.looking++; } u32 epoch = bell.epoch.load(); int more = -1; if (looking) bell.seen.store(epoch);
         {
             const u64 asked = audit::jobs_now.load(std::memory_order_relaxed) && in.nspus > 1 ? audit::now() : 0; std::lock_guard l(in.m); if (asked) if (const u64 t = audit::now(); t - asked >= 1000) audit::put(audit::WORKER_LOCK, asked, t, me.index);
             leave(in, me);
             if (me.next >= 0) { u32 w = (u32)me.next; me.next = -1; if (in.w[w].state == ST_RUNNABLE) me.wid = (int)w; else untake(in, w); }
             if (me.wid < 0) { me.wid = best_workload(in, me); if (me.wid >= 0) take(in, (u32)me.wid); }
-            if (me.wid >= 0) {
+            if (me.wid >= 0) { if (by_time && gcm_time_ns() - bell.rung.load() > 500000) wake_lost(in, (u32)me.wid); nap = 2; }
+            by_time = false; if (me.wid >= 0) {
                 if (looking) { looking = false; bell.looking--; } // before the question whether there is more
                 me.rotate = (u32)me.wid + 1;
                 if (u32 sig = 0x8000 >> me.wid; ld16(P(in.ea + S_SIGNAL)) & sig) line_update(in.ea, [&](u8* g) { st16(g + S_SIGNAL, (u16)(ld16(g + S_SIGNAL) & ~sig)); return true; });
-                if (bell.sleepers.load()) more = best_workload(in, me) >= 0;
+                if (bell.sleepers.load()) more = best_workload(in, me);
             }
         }
         if (me.wid < 0) {
@@ -334,11 +345,11 @@ static unsigned __stdcall worker_main(void* p) {
             }
             if (looking) { if (bell.epoch.load() != epoch) continue; looking = false; bell.looking--; }
             if (jobs_on && in.nspus > 1) timeline("sleep", 0, me.index);
-            const u64 slept = audit::jobs_now.load(std::memory_order_relaxed) && in.nspus > 1 ? audit::now() : 0; bell.sleepers++; WaitOnAddress(&bell.epoch, &epoch, 4, INFINITE); bell.sleepers--; if (slept) audit::put(audit::WORKER_SLEEP, slept, audit::now(), me.index, me.group);
+            const u64 slept = audit::jobs_now.load(std::memory_order_relaxed) && in.nspus > 1 ? audit::now() : 0; bell.sleepers++; by_time = !WaitOnAddress(&bell.epoch, &epoch, 4, wake_few ? nap : INFINITE); bell.sleepers--; if (by_time) nap = std::min<DWORD>(nap * 2, 64); if (slept) audit::put(audit::WORKER_SLEEP, slept, audit::now(), me.index, me.group);
             continue;
         }
         if (jobs_on && in.nspus > 1) timeline("enter", (u32)me.wid, me.index);
-        if (more) { if (wake_few) work_added(in, 1u << me.group); else kick(in, 1, 1u << me.group); } // pass the wake-up on
+        if (more >= 0) { if (wake_few) work_added(in, 1u << more); else kick(in, 1, 1u << me.group); } // pass the wake-up on
         const u64 entered = audit::jobs_now.load(std::memory_order_relaxed) && in.nspus > 1 ? audit::now() : 0; const u32 wid = (u32)me.wid;
         if (in.w[wid].ts) run_taskset(me, wid); else run_policy(me, wid);
         if (entered) audit::put(audit::MODULE, entered, audit::now(), wid << 16 | me.index);
@@ -490,7 +501,7 @@ HLE(cellSpursReadyCountStore) { // (spurs, id, value)
         static FILE* const f = fopen("build/runs/postlists.txt", "w"); const u32 d = (u32)w.arg; for (int k = 0; k < 4; k++) { const u32 n = ld32(P(d + 0x20 + 4 * k)), arr = ld32(P(d + 0x30 + 4 * k)), said = ld16(P(d + 0x40 + 16 * k)); fprintf(f, "flip %u lr %X thread kind %d entries %u at %08X announced %u, value %u\n", gcm_flips(), (u32)ctx.lr, k, n, arr, said, v);
           if (k == (int)ld8(P(d + 0x10 + 4)) || said) for (u32 q = 0; q < n && q < 64; q++) { const u64 e = ld64(P(arr + q * 8)); if (e) fprintf(f, "   entry %u: %016llX\n", q, e); } }
         fprintf(f, "  stack:"); for (u32 sp = (u32)ctx.r[1], q = 0; q < 12 && sp; q++) { sp = (u32)ld64(P(sp)); if (!sp) break; fprintf(f, " %X", (u32)ld64(P(sp + 16))); } fprintf(f, "\n"); fprintf(f, "  data:"); for (u32 q = 0; q < 0x80; q += 4) fprintf(f, " %08X", ld32(P(d + q))); fprintf(f, "\n"); fflush(f); (void)seen; } }
-    line_update(in->ea, [&](u8* g) { g[S_READY + i] = (u8)v; return true; }); if (v) work_added(*in, 1u << in->w[i].group); RET(OK);
+    line_update(in->ea, [&](u8* g) { g[S_READY + i] = (u8)v; return true; }); if (v) work_added(*in, 1u << i); RET(OK);
 }
 HLE(cellSpursRequestIdleSpu) { INST(in, A(0)); if (A32(2) > 7) RET(POLICY_E | E_INVAL); WKL(in, A32(1)); w.idle_request = A32(2); lock.unlock(); kick(*in, in->nspus); RET(OK); } // (spurs, id, count)
 HLE(cellSpursSetPriorities) { // (spurs, id, priorities[8])
