@@ -27,13 +27,19 @@ around to reflect whatever the port wants"):
 - **Suites**: pad, text, renderer and services give upstream's exact counts with 0 failed; spurs 4,105, 0 failed;
   **longjmp fails** 100,000 of 100,000 (found; not among the suites upstream reports, so not known to be ours).
 
-Next step: the first launch, with the user's go, of `build/svc/kz2.exe` on the update's EBOOT (as `run.sh` and the Play
-scripts do) to see the menu, then a save at the Corinth Sands checkpoint so `tools/bench/sands.py` can give this PC's
-first benchmark ([performance-fixes](performance-fixes.md)). After that the package (`make_package.sh`).
+Next step: **the user sets up the first run** (the user, 2026-12-22: "I'll set up the first run."). What it needs,
+read from the code, not run: the development exe started in the code folder,
+`build\svc\kz2.exe ..\BCES00081\USRDIR\EBOOT.elf userdata 2> last_run.log`, finds `gamedata\shaders\programs.bin`, puts its
+shader cache in `userdata\gpu` (both relative to that folder, `gpu/state.cpp`) and loads `k2xpc_game.dll` beside itself
+(`main.cpp`). The Play `.cmd` files use the player package (`build\package\K2XPC`), which is not built yet. After the
+first run: a save at the Corinth Sands checkpoint for `tools/bench/sands.py` ([performance-fixes](performance-fixes.md)),
+then the package (`make_package.sh`).
 
-Still open for the user:
-- Do windowless test runs (`tools/bench/*.py`, which start the game) need a go each time, as every MediEvil launch did?
-- `longjmp`: look into it now, or ask upstream whether it passes for them?
+Still open: `longjmp`, looked into now or asked of upstream.
+
+Decided (the user, 2026-12-22): windowless runs need a go each time, "because if it's a performance check or and kind
+of troubleshooting, background work could disrupt it and skew the results" (AGENTS.md). The suites run on 2026-12-22
+were run before that answer, while the user was not measuring.
 
 ## Ruled out
 
@@ -60,3 +66,4 @@ None yet.
 
 - 2026-12-22: opened while setting up the knowledge base.
 - 2026-12-22: the user's answers; toolchain installed, game files laid out, first build, suites run.
+- 2026-12-22: the user: windowless runs need a go; the user sets up the first run.

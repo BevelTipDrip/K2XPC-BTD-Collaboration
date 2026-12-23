@@ -33,7 +33,7 @@ aid further optimization and features (DLSS, FSR, Frame generation, hooks for gr
   1.4.363.0); `sh kb/tools/build.sh` makes `kz2.exe` and the game module in about a minute; pad, text, renderer and
   services pass with upstream's counts, `longjmp` fails ([building-and-tools](building-and-tools.md#tests)). The game
   files are the Trilogy's USA disc and both updates, laid out as the port wants; no map packs. Not yet: the first
-  launch (the user's go) and a benchmark: [build-setup](../issues/build-setup.md).
+  launch (the user sets it up) and a benchmark: [build-setup](../issues/build-setup.md).
 - Knowledge base set up the same day, a copy of another of the user's (tools tested: 15 of 15). MediEvil's six skills and its
   capture and ETW tools are carried over, not yet run on K2XPC:
   [study-medievil-tools](study-medievil-tools.md), [medievil-tooling](../issues/medievil-tooling.md).
@@ -50,10 +50,11 @@ aid further optimization and features (DLSS, FSR, Frame generation, hooks for gr
   point of submitting PRs, we can figure that out"): [upstream-contributions](../issues/upstream-contributions.md).
 - 2026-12-22: performance work starts with profiling and testing; the user has "some easy wins" in mind
   ([performance-fixes](../issues/performance-fixes.md)).
+- 2026-12-22: windowless runs need the user's go too, because background work skews a performance check or
+  troubleshooting (AGENTS.md). The user sets up the first run of the game themselves.
 
 ## Not decided yet
 
-- Whether windowless test runs need a go each time ([build-setup](../issues/build-setup.md)).
 - Whether the dev scripts should find the game from one setting instead of fixed names
   ([dev-game-paths](../issues/dev-game-paths.md)).
 - Upstream's licence and rules for contributions, when the first pull request is near

@@ -18,9 +18,11 @@
 - **Nothing of the game goes into git, these docs or an upload** (upstream's rule, `docs\ARCHITECTURE.md`): no code,
   data, shaders, pictures, sound or decrypted files of the game, nothing from `generated\`, `gamedata\`, `reference\`
   or `<workspace>\Game Files`. Measurements and our own logs are fine.
-- **Every game launch needs the user's explicit go**, asked for that launch, windowless ones too (`tools\bench\*.py`
-  start the game) [carried over from MediEvil; open: [build-setup](issues/build-setup.md)]. One change per launch;
-  no builds or other heavy work while the user plays or measures.
+- **Every game launch needs the user's explicit go**, asked for that launch, windowless ones too: the `tools\bench\*.py`
+  drivers, and the suites that run the game's code (`tests\services`, `tests\spurs`). The user, 2026-12-22: "Yes
+  windowless runs need permission, because if it's a performance check or and kind of troubleshooting, background
+  work could disrupt it and skew the results."
+  One change per launch; no builds, exports or other heavy work while the user plays, measures or troubleshoots.
 - Two plausible readings of a request: ask, naming them. Propose a change before coding it.
 - Report what was measured and what is inferred separately. Status words: found / confirmed / built / run /
   **verified** (the user confirmed it, quoted). Never "fixed" alone.
