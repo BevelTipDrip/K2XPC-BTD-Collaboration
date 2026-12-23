@@ -73,7 +73,7 @@ struct Inst {
     std::atomic<u32> fed_by[WKL_MAX] = {};                    // for each workload, the job lists and tasksets whose programs have added jobs to it (a bit for each)
     std::atomic<u64> feeders[16] = {};                        // the tasks among them: workload fed << 32 | address of the task's program. A taskset also runs others for which nobody has to wait
     std::vector<std::unique_ptr<Worker>> workers;
-    struct Bell { alignas(64) std::atomic<u32> epoch{ 0 }; std::atomic<u32> sleepers{ 0 }, looking{ 0 }, seen{ 0 }; std::atomic<u64> rung{ 0 }; std::atomic<bool> watched{ false }; } bells[GROUPS]; // one per group: work for one does not wake the others
+    struct Bell { alignas(64) std::atomic<u32> epoch{ 0 }; std::atomic<u32> sleepers{ 0 }; } bells[GROUPS]; // one per group: work for one does not wake the others
     std::atomic<bool> quit{ false };
     std::atomic<u64> jobs{ 0 }, tasks_run{ 0 };
     Shares rays;                                            // pieces of ray jobs for workers with nothing to do
@@ -82,7 +82,6 @@ struct Inst {
 Inst* find_inst(u32 ea);
 Inst* taskset_inst(u32 taskset, u32& wid);      // nullptr if it is not an attached taskset
 void kick(Inst& in, u32 workers, u32 groups = ~0u); // something became runnable for these groups (a bit for each)
-void work_added(Inst& in, u32 workloads);         // there is work for these (a bit for each): a ready count went up
 void signal_task(u32 taskset, u32 id);
 
 // ---- argument checks of library functions

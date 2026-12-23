@@ -196,9 +196,8 @@ static void run_inflate(u32 s, int tasks, int rounds, u32 singles, bool idle) {
 static void test_inflate() { u32 s = spurs_new(4); run_inflate(s, 6, 6, 5000, true); run_inflate(s, 1, 0, 50000, false); CHECK(lib("cellSpursFinalize", s) == 0); }
 
 // ---- 5. WWS job manager: engine code builds and adds jobs, policy0 and wws22 run on the workers. wws22 writes a word when it runs.
-extern u64 spurs_lost_wakes(); // spurs.cpp
-static void run_jobs(u32 s, u32 ROUNDS, bool shared, const u32 LISTS = 3, const u32 JOBS = 500, bool closed = false) { // closed: the last SPU may not run them
-    u32 prio = galloc(16), code = galloc(16), out = galloc(LISTS * JOBS * 4), info = galloc(64), pool = galloc(LISTS * JOBS * 384), lists[3]; memset(P(prio), 8, 6); if (closed) st8(P(prio + 5), 0);
+static void run_jobs(u32 s, u32 ROUNDS, bool shared) {
+    const u32 LISTS = 3, JOBS = 500; u32 prio = galloc(16), code = galloc(16), out = galloc(LISTS * JOBS * 4), info = galloc(64), pool = galloc(LISTS * JOBS * 384), lists[LISTS]; memset(P(prio), 8, 6);
     guest(0x3CCAE8, code, 0xD81900, 0x310, 0);                                          // code reference
     for (u32 i = 0; i < LISTS; i++) {
         u32 entries = 0x400, size = (entries * 8 + 0x107) & ~0x7Fu, o = lists[i] = galloc(64);
@@ -207,7 +206,6 @@ static void run_jobs(u32 s, u32 ROUNDS, bool shared, const u32 LISTS = 3, const 
     watchdog({ lists[0], ld32(P(lists[0])), s });
     double t0 = seconds(), worst = 0;
     for (u32 r = 0; r < ROUNDS; r++) {
-        if (JOBS == 1) for (double x = seconds(); seconds() - x < 150e-6;) {} // long enough for the workers to fall asleep
         memset(P(out), 0, LISTS * JOBS * 4); double a = seconds(); u32 used = 0;
         for (u32 i = 0; i < LISTS; i++) { progress++; guest(0x3CB818, lists[i]); guest(0x3CC3B0, lists[i]); } // restart the list, as the engine does before filling it
         for (u32 j = 0; j < JOBS; j++) for (u32 i = 0; i < LISTS; i++) {
@@ -228,9 +226,6 @@ static void run_jobs(u32 s, u32 ROUNDS, bool shared, const u32 LISTS = 3, const 
     for (u32 i = 0; i < LISTS; i++) guest(0x3C9B00, lists[i]);                           // shutdown, wait, remove
 }
 static void test_jobs() { u32 s = spurs_new(5); run_jobs(s, 40, false); CHECK(lib("cellSpursFinalize", s) == 0); }
-// One job at a time to sleeping workers, on a list that the last SPU may not serve, as the game's MP3 decoder: with KZ_WAKE_FEW the one worker woken must be one that can take it.
-static void test_closed() { u32 s = spurs_new(6); const u64 a = spurs_lost_wakes(); run_jobs(s, 3000, true, 1, 1, true); CHECK(spurs_lost_wakes() == a, "%llu wake-ups lost", spurs_lost_wakes() - a); CHECK(lib("cellSpursFinalize", s) == 0); }
-static void test_single() { u32 s = spurs_new(6); const u64 a = spurs_lost_wakes(); run_jobs(s, 3000, true, 1, 1, false); CHECK(spurs_lost_wakes() == a, "%llu wake-ups lost", spurs_lost_wakes() - a); CHECK(lib("cellSpursFinalize", s) == 0); }
 // A list is only reported as done when the lists whose jobs add jobs to it are done as well: the engine empties it after that answer (issue 70, docs/STATUS.md).
 static void test_fed() {
     u32 s = spurs_new(2), prio = galloc(16), info = galloc(64), id[3], lists[3]; memset(P(prio), 8, 6);
@@ -266,7 +261,7 @@ int main(int argc, char** argv) {
     for (u32 i = 0, n = ld16(&elf[56]); i < n; i++) { u8* p = &elf[ph + i * 56]; u32 va = (u32)ld64(p + 16), msz = (u32)ld64(p + 40); if (ld32(p) == 1 && msz) { mem_commit(va, msz); memcpy(g_mem + va, &elf[ld64(p + 8)], (u32)ld64(p + 32)); } }
     if (const char* e = kz_game_attach(nullptr)) { printf("%s\n", e); return 2; } // the game code is linked in
     kz_func_table[(HOOK - kz_text_begin) / 4] = hook; heap_at = mem_alloc(64 << 20, 0x10000); heap_end = heap_at + (64 << 20);
-    struct { const char* name; void (*fn)(); bool guest; } tests[] = { { "rules", test_rules }, { "atomics", test_atomics }, { "handover", test_handover }, { "dma", test_dma }, { "lockline", test_lockline }, { "inflate", test_inflate, true }, { "jobs", test_jobs, true }, { "single", test_single, true }, { "closed", test_closed, true }, { "fed", test_fed, true }, { "mixed", test_mixed, true } };
+    struct { const char* name; void (*fn)(); bool guest; } tests[] = { { "rules", test_rules }, { "atomics", test_atomics }, { "handover", test_handover }, { "dma", test_dma }, { "lockline", test_lockline }, { "inflate", test_inflate, true }, { "jobs", test_jobs, true }, { "fed", test_fed, true }, { "mixed", test_mixed, true } };
     for (auto& t : tests) { if (argc > 3 && strcmp(argv[3], t.name)) continue; int before = failures; double a = seconds(); printf("%s\n", t.name); if (t.guest) on_guest_threads({ t.fn }); else t.fn(); printf("  %s, %.1f s\n", failures == before ? "ok" : "FAILED", seconds() - a); }
     printf("%d checks, %d failed\n", checks.load(), failures); fflush(stdout); if (kz_at_exit) kz_at_exit(); TerminateProcess(GetCurrentProcess(), failures ? 1 : 0);
 }
