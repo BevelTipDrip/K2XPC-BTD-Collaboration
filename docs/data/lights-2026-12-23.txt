@@ -1,0 +1,22 @@
+What elf09 (lights) waits for elf08 (geometry) for: two words. Upstream 1.0.9, work 277bb1f; guest memory read from outside while tools/k2xauto.py played (smoky view), beside KZ_WAITS_TOUCH. The structure lies at 21FB92A0 in this version (22BE78B0 in 1.0.7).
+
+== who writes and reads the list that the two words name (address, number of entries)
+73 chains; who writes the list (its place from the list's begin, bytes more than count*4): [(('elf13 first', 0, 0), 29), (('elf13 first', 0, 12), 18), (('elf13 first', 0, 4), 16), (('elf13 first', 0, 8), 10)]
+who reads it: [(('elf09', 0, 0), 25), (('elf09', 0, 4), 16), (('elf09', 0, -4), 14), (('elf09', 128, -116), 14), (('elf09', 0, -8), 7), (('elf09', 128, -120), 7)]
+what elf08 reads of the first elf13 (us after elf08 begins):
+   ("elf08 reads of elf13's: +512", 'frame memory', 10.0) 81
+   ("elf08 reads of elf13's: +512", 'frame memory', 20.0) 59
+   ("elf08 reads of elf13's: +512", 'frame memory', 40.0) 59
+   ("elf08 reads of elf13's: +4", '0x21fb8e40', 20.0) 50
+   ("elf08 reads of elf13's: +4", '0x21fb8e4c', 20.0) 50
+   ("elf08 reads of elf13's: +4", '0x21fb8e58', 20.0) 50
+   ("elf08 reads of elf13's: +512", 'frame memory', 60.0) 43
+   ("elf08 reads of elf13's: +512", 'frame memory', 90.0) 36
+
+== is it known earlier? elf13's output at 21FB8E50, read while elf08 still ran; the tasks' start arguments
+70 chains; the address of the list stood in elf13's own output while elf08 still ran (1.96 ms before its end): 70
+[(('0x21fb8e50', 'count beside it'), 70)]
+task  0: 29 different infos, most common x7: 20C15720 20C158C0 22BE2070 22BE2000 00000000 00D86300 00000000 00000000 00000000 00000000 00000000 00000000
+task  1: 32 different infos, most common x11: 21FB92A0 21FB9CC0 011F43F8 21FB9D50 00000000 00D38E80 00000000 00000000 00000000 00000000 00000000 00000000
+task  2: 66 different infos, most common x3: 209859C0 20985B60 22BE2070 22BE2000 00000000 00D86300 00000000 00000000 00000000 00000000 00000000 00000000
+task  3: 70 different infos, most common x1: 20D8CE80 00000080 21EDE4C1 21EDF080 00000000 00D18200 00000000 00000000 00000000 00000000 00000000 00000000

@@ -26,6 +26,21 @@ issues:
 ---
 ## Now (2026-12-23)
 
+### The lights wait for the geometry for nothing: what they need is there 2 ms before (evening)
+
+[Data](../docs/data/lights-2026-12-23.txt). The 8 bytes that elf09 takes from elf08 (below) are **the address of a list and the number of its entries** (26 to 36 at the
+smoky spot; by what elf09 reads next, the visible lights). **Measured:**
+- The **first elf13** writes the list, in 73 of 73 chains, exactly as long as the count says. elf08 does not read it.
+- Address and count stand in elf13's own output, side by side, in 70 of 70 chains, 1.96 ms (p50) before elf08 ends. elf08 only copies them, 4 us before its end.
+- elf09 writes its commands into blocks of its own, not behind elf08's. Its start arguments are places in the same structure, the same each frame.
+- So elf09, and with it the second elf13 and elf06, **could begin with elf08 instead of after it**: at best 0.88 ms of 7 at the smoky spot, 0.48 of 4 in the light view.
+
+This corrects what stands below: the two words are not the push buffer's place, and nothing of elf09 has to be held back.
+
+**Proposed, not built** (a switch, off by default): when elf11 has started its tasks, the runtime copies the two words as elf08 would, starts elf09 itself, and lets elf08's own
+start of it pass without effect. To be proven by it: that the card takes the commands in the same order, and that the main thread's two counters (011F4400,
+011F4480) reach zero only at the end of all.
+
 ### Repeated by themselves: `KZ_ASIDE=1` and the ray split hold (evening, three runs each, in turns)
 
 [Data](../docs/data/auto-2026-12-23.txt), `tools/k2xauto.py`, upstream 1.0.9 with our `work`. Each number is a run:
@@ -618,6 +633,7 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
 - 2026-12-23: A/B of wake-few (the user): no gain; its reason withdrawn; the main thread's part and the ray casts next.
 - 2026-12-23 01:23: the user's run with `KZ_ASIDE=1`: 0.1 % low 77 to 97 fps, frame-to-frame p99 4.2 to 2.4 ms. Ray jobs cut
   into pieces: built (ray-split).
+- 2026-12-23, evening: what elf09 waits for, found: a list the first elf13 wrote.
 - 2026-12-23, evening: 1.0.9 taken into `work`; `tools/k2xauto.py` runs the game by itself (the user's go, PC free); first repeated comparisons, above.
 - 2026-12-23 17:37: the user's run with KZ_WAITS_TOUCH, read above.
 - 2026-12-23: the user on our branches: "It seems like we're making new branches for every code change, I just want to look into the sustainability of

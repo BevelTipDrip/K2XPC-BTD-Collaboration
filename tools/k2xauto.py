@@ -89,21 +89,48 @@ def window_of(pid):
     return found[0] if found else None
 
 
+def close_screen_saver():
+    """A screen saver runs on a desktop of its own, which input from this one does not reach. Closed as Microsoft describes it
+    (KB140723): WM_CLOSE to its windows; a thread of its own, because only one without windows may change desktops."""
+    def work():
+        u = ctypes.windll.user32
+        u.OpenDesktopW.restype = ctypes.c_void_p
+        d = u.OpenDesktopW('Screen-saver', 0, False, 0x0001 | 0x0040 | 0x0080 | 0x0100)  # read, enumerate, write, switch
+        if not d:
+            return
+
+        @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        def each(h, _):
+            if u.IsWindowVisible(ctypes.c_void_p(h)):
+                u.PostMessageW(ctypes.c_void_p(h), 0x0010, 0, 0)
+            return True
+        u.EnumDesktopWindows(ctypes.c_void_p(d), each, None)
+        u.CloseDesktop(ctypes.c_void_p(d))
+    t = threading.Thread(target=work)
+    t.start()
+    t.join(5)
+
+
+def still_here():
+    """F24, a key no program listens to: the screen saver and the monitor's sleep count from the last input."""
+    ctypes.windll.user32.keybd_event(0x87, 0, 0, 0)
+    ctypes.windll.user32.keybd_event(0x87, 0, 2, 0)
+
+
 def wake_screen():
-    """A screen that sleeps shows nothing, and Windows then treats the game's window differently: a small real mouse movement wakes
-    it, and it stays on until this program ends (the user, 2026-12-23)."""
-    ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x2 | 0x1)  # until changed: display and system needed
-    u = ctypes.windll.user32
-    for dx in (40, -40, 25, -25):
-        u.mouse_event(0x0001, dx, 0, 0, 0)
-        time.sleep(0.15)
-    u.keybd_event(0x87, 0, 0, 0)                               # F24: no program listens to it
-    u.keybd_event(0x87, 0, 2, 0)
-    for _ in range(40):                                        # the monitor takes a few seconds
+    """The screen has to be on: Windows treats a window that nobody sees differently (the user, 2026-12-23)."""
+    ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x2 | 0x1)  # until this program ends: display and system needed
+    for k in range(40):
+        if k % 8 == 0:
+            close_screen_saver()
+            time.sleep(0.5)
+            for dx in (40, -40):
+                ctypes.windll.user32.mouse_event(0x0001, dx, 0, 0, 0)
+            still_here()
         if screen_on():
             time.sleep(2)
             return True
-        time.sleep(0.25)
+        time.sleep(0.5)
     return False
 
 
@@ -138,9 +165,10 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=F
     busy = running()
     if busy:
         sys.exit('%s is running: close it first' % ', '.join(busy))
+    if not wake_screen():
+        sys.exit('the screen does not wake (locked?): not started')
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(WAITS, exist_ok=True)
-    lit = wake_screen()
     user = fresh_userdata()
     live = os.path.join(OUT, 'keys.txt')
     open(live, 'w').close()
@@ -149,7 +177,7 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=F
                KZ_KBM_LIVE=live, KZ_KBM_LOG='1', KZ_LOG_TIME='1', KZ_MUTE='1', KZ_WAITS=waits, KZ_WAITS_JOBS='1' if jobs else '0', KZ_WAITS_HASH='0')
     env.update(env_set)
     exe = os.path.join(PACKAGE, 'K2XPC.exe')
-    lines, lock = [], threading.Lock()
+    lines, lock, here = [], threading.Lock(), [time.time()]
     p = subprocess.Popen([exe, os.path.join(DISC, 'BCUS98116', 'USRDIR', 'EBOOT.elf'), user], cwd=PACKAGE, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 
     def reader():
@@ -160,7 +188,7 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=F
     th.start()
     began = time.time()
     result = {'name': name, 'set': env_set, 'code': subprocess.run(['git', '-C', CODE, 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True).stdout.strip(),
-              'at': time.strftime('%Y-%m-%d %H:%M:%S'), 'stretches': [], 'waits': waits, 'screen': lit}
+              'at': time.strftime('%Y-%m-%d %H:%M:%S'), 'stretches': [], 'waits': waits, 'screen': True}
 
     def find(pattern, since=0):
         with lock:
@@ -212,6 +240,9 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=F
         end = time.time() + s
         while time.time() < end:
             alive(what)
+            if time.time() - here[0] > 20:
+                here[0] = time.time()
+                still_here()
             time.sleep(min(0.25, max(0.0, end - time.time())))
     try:
         wait('lets the film be skipped', 90, 'starting')
@@ -269,13 +300,14 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=F
     finally:
         put('')
     th.join(10)
+    result['screen_at_end'] = screen_on()
     result['took'] = round(time.time() - began, 1)
     result['exit'] = p.returncode
     with open(os.path.join(OUT, name + '.log'), 'w', encoding='utf-8') as f:
         f.write('\n'.join(s for _, s in lines))
     with open(os.path.join(OUT, name + '.json'), 'w', encoding='utf-8') as f:
         json.dump(result, f, indent=1)
-    print('%s: %s, %.0f s%s' % (name, 'ok' if result['ok'] else 'STUCK: ' + result['why'], result['took'], ('' if lit else ', THE SCREEN WAS OFF') + ('' if result.get('front', True) else ', its window was not in front')))
+    print('%s: %s, %.0f s%s' % (name, 'ok' if result['ok'] else 'STUCK: ' + result['why'], result['took'], ('' if result['screen_at_end'] else ', THE SCREEN WAS OFF AT THE END') + ('' if result.get('front', True) else ', its window was not in front')))
     return result
 
 

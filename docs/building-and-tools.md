@@ -120,7 +120,8 @@ Upstream notes that `services`' `ring` (audio) fails 5 checks when every core is
   what it does: `grep -m1 "^#" tools/bench/*.py`. Also `tools\shaders`, `tools\post`, `tools\versions`,
   `tools\debug`.
 - **`tools/k2xauto.py` runs the game by itself** (2026-12-23): into the level of the save, the smoky view, turned by 180 degrees the light one, out again, in about
-  two minutes; `ab` compares two settings in turns, `report` prints. It works on a copy of the save. Only while the user has said that the PC is free (AGENTS.md).
+  two minutes; `ab` compares two settings in turns, `report` prints. It works on a copy of the save. It wakes the screen first (the screen saver starts after a minute and runs on a desktop
+  that input does not reach). Only while the user has said that the PC is free (AGENTS.md).
 - **Ours**, in this kb: `tools/kb.py` and the hooks (HOW-DOCS-WORK.md); `tools/build.sh`, `tools/play-dev.cmd`;
   `tools/k2xlog.py` (the runtime's 600-frame GPU counters in a log, as rates per frame); `tools/k2xframes.py` (a
   `KZ_TRANSFERS` table: frame times, and the slowest frames beside the middle ones); `tools/capture/` (WPR,
