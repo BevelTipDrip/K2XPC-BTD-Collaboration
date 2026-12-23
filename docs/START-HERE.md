@@ -55,6 +55,10 @@ aid further optimization and features (DLSS, FSR, Frame generation, hooks for gr
   [Two builds](building-and-tools.md#two-builds-2026-12-22).
 - 2026-12-22: windowless runs need the user's go too, because background work skews a performance check or
   troubleshooting (AGENTS.md). The user sets up the first run of the game themselves.
+- 2026-12-22: performance is judged by the 0.1 % and 1 % lows and frame-to-frame stability, never by averages ("the
+  average, especially in these early stages, is deceptive. We want to look at .1% lows, and general frame stability, not
+  averages."): per-frame data first (`KZ_TRANSFERS`, `KZ_FRAMES`, `kb/tools/k2xframes.py`), the slowest frames against
+  typical ones; 600-frame log lines are context only ([gpu-half-busy-uneven-frames](../issues/gpu-half-busy-uneven-frames.md)).
 
 ## Not decided yet
 

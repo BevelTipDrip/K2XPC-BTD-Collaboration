@@ -16,6 +16,58 @@ issues:
 ---
 ## Now (2026-12-22)
 
+**Judged by lows and frame-to-frame stability only**, never by averages (the user, 2026-12-22: "the frame-rate swung wildly in my first tests. Some frames were 6ms, some more like 18ms, the average, especially in these early stages, is deceptive. We want to look at .1% lows, and general frame stability, not averages.")
+
+**The run of 2026-12-22 21:43** (`profile-session.ps1`, the player build with frame-transfers, code `38843be`, the same
+settings and spot as above; every number below: [run-2026-12-22-214341.txt](../docs/data/run-2026-12-22-214341.txt),
+read with `kb/tools/k2xframes.py` and `kb/tools/k2xtimeline.py`). Measured:
+- **Disturbed frames, by their timing.** The timeline's printing (300 frames, about a million events, 68 MB into the
+  log): frames 10269-10911, about 12 s at about 19 ms a frame. Nsight's capture (21:44:50.7-57.6) fell mostly into
+  those frames. Nsight's save ran beside the game until it closed (`nsys stop` returned at 21:46:39, about 100 s).
+  Clean: the level before F7 (frames 9080-10260, 9 s, only the in-memory `KZ_FRAMES` / `KZ_TRANSFERS`) and the
+  timeline's own 236 frames (table frames 10028-10263).
+- **Lows and stability, level before F7:** p50 7.47 ms, p99 11.41, p99.9 13.67, longest 17.47; 1 % low 87.7 fps,
+  0.1 % low 73.1 (the mean of the slowest 0.1 %: 57.2); frame-to-frame change median 0.97 ms, p90 2.67, p99 4.54;
+  67 frames a minute 1.5x over the median of the 61 around them. After the print (frames 10950-18200, Nsight saving):
+  p99 11.85, p99.9 13.87, longest 16.22; 1 % 84.4, 0.1 % 72.1 fps; frame-to-frame change median 1.15, p99 5.00 ms.
+- **The slowest frames against the middle ones did the same work** (transfer table; the slowest 1 % after the print,
+  the slowest 5 % of the timeline frames): draws, batches, GPU time (4.20 vs 4.18 ms; 3.91 vs 3.92), vertex, index and
+  constant bytes (ratios 0.99-1.04). In all of them: no waits for the GPU, no readbacks, no pipeline stalls, no
+  `pre_waits`; mirror pages about 0 (9 KB in the timeline's slow frames). What grew: the queue thread's `draw()` (5.84
+  vs 3.91 ms in the timeline frames, 4.04 vs 3.75 after the print), texture bytes (254 vs 138 KB), pixel-count waits
+  (0.07-0.33 ms, about 0 in the middle).
+- **The timeline's slow frames** (12 of 236, 11.3-13.7 ms against 8.5): SPU job time over all workers 73.9 vs 50.4 ms
+  a frame (+47 %); the busiest worker 10.3 vs 7.8 ms, most of the frame; workers 6-11 55.3 vs 39.3 ms; the main
+  thread's waits 5.9 vs 4.0 ms, mostly in the call returning to 048B18 (3.3 vs 1.4). Programs that grew most: wws23,
+  wws02, elf04, wws04. The game asks for 6 SPUs (log: `spu_initialize: 6 SPUs`); the PC: 7800X3D, 8 cores, 16 threads.
+- **Written for the GPU through host memory, in the level:** vertex staging 1.17 GB/s (10.2 MB a frame, copied to VRAM
+  per batch), the ring 0.48 GB/s (index 2.9 MB and constants 1.1 MB a frame, read by the GPU from host memory),
+  textures 15 MB/s, mirror pages about 0, readbacks 0. The same in slow and typical frames.
+
+**Inferred from it** (not verified): the slow frames are not made by transfers, readbacks, GPU waits or more GPU work:
+the GPU did the same 4 ms in them. Their CPU side took longer: the SPU jobs above all (the busiest worker busy for
+most of the frame), with the queue thread's `draw()` and the main thread's waits growing too. That is the user's first
+hypothesis ("the CPU cannot feed or fast enough"), narrowed to the SPU job workers, at this spot, in this run. The
+host-to-GPU traffic is about 7 % of a PCIe 4.0 x16 link's ~25 GB/s and does not grow in slow frames. Not settled by
+this run: the 10 MB a frame of vertex data copied again for every draw as a steady cost (memcpy on the chore threads,
+which share the cores with the SPU workers), and how much of it is byte-identical (not counted). MediEvil's memory work
+and what of it maps here: [study-medievil-performance](../docs/study-medievil-performance.md), part 3.
+
+**Next, proposed** (each one launch with the user's go, or a code change after a yes):
+1. Per-thread CPU time in the slow frames, without the timeline: Nsight Systems (CPU samples, context switches), the
+   game quit right after the second F7: which SPU worker threads run, on which cores, whether they wait for a core
+   (an SMT sibling, the chore threads, other processes). `profile-session.ps1 -Tag cpu-threads` (the timeline is off
+   by default now).
+2. Where the 10 MB a frame of vertex data comes from (code): `vertex_bytes` split by reason (main memory; local memory
+   whose pages are hot; local memory changed within the batch) and the byte-identical share (a hash per source range
+   against the previous copy, MediEvil's upload-hash audit). If much of it is identical: reuse within a frame
+   (MediEvil's ring reuse: 17.8 to 4.0 MB a frame) or a VRAM copy kept until the range changes (MediEvil's S2).
+3. The same spot on the development build (no PGO, not x86-64-v3): MediEvil found those builds spikier.
+4. The 21:43 Nsight capture is kept (`<captures>\nsys\gpu-half-busy-20261222-214341-1.nsys-rep`, 91 MB) but holds
+   mostly the disturbed frames: not read yet.
+
+### Before the run (2026-12-22)
+
 **Seen by the user** (2026-12-22, the player build of 1.0.7, 3840x2160, no frame limit, MSAA 0, post effects 1080,
 borderless, RTX 4090): "Once loaded into a level, the frame rate average is around 115, but it's swinging wildly between
 66 FPS .1% lows, and 150+ highs. And you know what? GPU usage is only 50%." Shown by the NVIDIA overlay; "The wattage
@@ -38,22 +90,26 @@ not the other way round. Readbacks and the GPU waits the runtime counts are not 
 traffic these counters do not see: index and constant data the GPU reads from host memory (the `ring`, `vk.cpp`) and
 the vertex data staged in host memory and copied to VRAM (`vstage` to `vmem`); and which CPU thread sets the pace
 (the game's main thread, the SPU job workers, the queue thread's work outside `draw()`). These are 600-frame averages:
-the swings between frames are not in them.
+the swings between frames are not in them. (2026-12-22: this paragraph reasons from averages; the per-frame data of
+the 21:43 run above replaces it.)
 
 **MediEvil's methods** for the same symptoms (read 2026-12-22 by two agents): [study-medievil-performance](../docs/study-medievil-performance.md).
-Its first candidates for K2XPC [inferred]: CPU/GPU lockstep through the occlusion spin (4.1 ms GPU + 3.2 ms `draw()` is
-close to the 8.7 ms frame, as MediEvil's turn-taking cases); GPU idle at the frame boundary (whole-frame submission, the
+Its first candidates for K2XPC [inferred]: CPU/GPU lockstep through the occlusion spin (**withdrawn 2026-12-22**: it
+rested on a sum of averages, 4.1 ms GPU + 3.2 ms `draw()` against an 8.7 ms frame, which says nothing about frames that
+swing between 6 and 18 ms (the user, 2026-12-22: "the frame-rate swung wildly in my first tests. Some frames were 6ms, some more like 18ms, the average, especially in these early stages, is deceptive. We want to look at .1% lows, and general frame stability, not averages."); per frame, the 21:43 run found pixel-count waits of
+0.07-0.33 ms in the slowest frames); GPU idle at the frame boundary (whole-frame submission, the
 frames-ahead bound); timed guest waits rounding up to whole milliseconds; SMT sibling and interrupt-core contention;
 runtime sync overhead on the PPU main thread. Also: MediEvil found PGO and x86-64-v3 builds spikier, and the player
 build is both (a same-spot A/B against the development build would show it here).
 
-Next step, the user runs it (administrator), in PowerShell, exactly (it now also writes the transfer table):
+The step that was next then (run by the user at 21:43, above), in PowerShell (it now also writes the transfer table):
 
     powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\Killzone II PC\kb\tools\capture\profile-session.ps1" -Tag gpu-half-busy
 
 (`-DryRun` added at the end prints what it would start; checked 2026-12-22 for both builds). On the player build. At the spot, F7 starts an Nsight Systems capture (GPU metrics at 20 kHz: graphics and SM busy,
 PCIe throughput [to confirm in the capture]; CPU context switches and samples of the game's threads) and the runtime's
-own timeline of the next 300 frames (`KZ_TIMELINE`: what the main thread, the SPU jobs and the queue waited for); F7
+own timeline of the next 300 frames (`KZ_TIMELINE`: what the main thread, the SPU jobs and the queue waited for; off by
+default since the run: its printing slowed the 12 s after it); F7
 again stops. The whole run also records every flip's time (`KZ_FRAMES`) and a clock in the log (`KZ_LOG_TIME`). Then:
 frames lined up across the three, slow frames against fast ones.
 
@@ -75,11 +131,18 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
 
 ## Ruled out
 
+- 2026-12-22, run of 21:43, per frame (the slowest 1 % and 5 % against the middle ones), at that spot: waits for the
+  GPU, readbacks, pipeline stalls and `pre_waits` (0 in all of them); more data written for the GPU, more GPU work (the
+  same in slow and typical frames). The mirror: about 0 bytes a frame in the level.
+- 2026-12-22, withdrawn: the sum of averages (4.1 ms GPU + 3.2 ms `draw()` ~ 7.3 of 8.7 ms) as evidence of CPU/GPU
+  lockstep (the user, 2026-12-22: "the frame-rate swung wildly in my first tests. Some frames were 6ms, some more like 18ms, the average, especially in these early stages, is deceptive. We want to look at .1% lows, and general frame stability, not averages.").
 - 2026-12-22, for the averages: readbacks and the GPU waits the runtime counts (0.00 a frame in the level), pipeline
   creation (0 stalls). Not ruled out for single frames: the counters are 600-frame totals.
 
 ## Evidence
 
+- 2026-12-22 21:43: [run-2026-12-22-214341.txt](../docs/data/run-2026-12-22-214341.txt) (the transfer table and the
+  timeline, read per frame; the raw files stay in `<captures>`: transfers, frames, nsys, and the game's log).
 - 2026-12-22: the user's numbers, quoted above.
 - 2026-12-22, read in the code: the counters and the 600-frame log line (`state.cpp`, the `gpu: flip` line), `KZ_SLOW`
   (same file), the exit report `backend_report`.
@@ -91,3 +154,8 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
   written (not run); a per-frame transfer table proposed.
 - 2026-12-22: the user's go; the table built (card frame-transfers), the player build made with it; the user's concern
   about the mirror recorded with what the code does (re-uploads changed pages only; `pre_waits` barriers).
+- 2026-12-22 21:43: the user's profiling run. Read per frame: lows and stability, the slowest frames against the middle
+  ones, the timeline frame by frame and joined with the table (`k2xtimeline.py`, new). Found: the slow frames carry the
+  same GPU work and the same transfers; their SPU jobs take longer. Found too: the timeline's printing and Nsight's save
+  disturb the frames after them (`profile-session.ps1`: the timeline off by default). The averages reasoning withdrawn
+  (the user's words, above); MediEvil's memory work read in depth (study, part 3).

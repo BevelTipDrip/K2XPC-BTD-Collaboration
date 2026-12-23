@@ -12,6 +12,13 @@ MediEvil's pipeline, for reading it: stage A decodes the command stream, stage B
 ~1.6-2.1 us a draw), a Vulkan recorder thread replays them; guest memory is copied into a VRAM "arena". K2XPC's
 counterpart is one queue thread that translates and records (~1.6 us a draw, 2026-12-22 counters).
 
+**The user on parts 1 and 2** (2026-12-22): "It seems like the agents missed out on the really important fixes, and just
+looked at very surface level aspects. The MediEvil port completely re-designed the way memory is handled." **Part 3**
+is that memory work, read from MediEvil's own pages in this session (not by an agent; the pages read are listed
+there), with K2XPC's counterpart read in its
+code and the first per-frame run of 2026-12-22. The inferences of parts 1 and 2 that rested on averages are marked
+withdrawn where they stand.
+
 ## Part 1: GPU side, transfers and occlusion
 
 ### Three lessons that changed how MediEvil judged everything
@@ -84,8 +91,8 @@ counterpart is one queue thread that translates and records (~1.6 us a draw, 202
   semaphores or labels are written after a host wait.
 - **GPU-ordered fences** (`stage-b\U5-2.md` rejected, `gate2-ordered-fences` reverted): -36 % on the Deck (64.0 -> 41.2):
   UE4 waits each frame on the newest frame's label, so CPU and GPU take turns (frame = CPU + GPU, not the larger).
-  **K2XPC [inferred]**: 8.7 ms ~ 4.1 GPU + 3.2 queue thread + the rest looks like such a relay; `report_wait` is a
-  per-frame GPU-ordered wait.
+  **K2XPC [inferred]**: 8.7 ms ~ 4.1 GPU + 3.2 queue thread + the rest looks like such a relay (**withdrawn 2026-12-22**: a sum of averages, which says nothing about frames that swing between 6 and 18 ms (the user: "the average, especially in these early stages, is deceptive. We want to look at .1% lows, and general frame stability, not averages."); per frame: part 3, section 3.5); `report_wait`
+  is a per-frame GPU-ordered wait.
 - **Frames queued** (`present\frames-queued-2.md`): with 1 queued, each frame takes the larger of stage B and GPU (the
   limiting side flipped 335 times in one capture); 2 hurt the lows three times, but is the default since 2026-12-16
   (the user's decision; smoother after HZB and parking); not tested where the GPU is the limit.
@@ -201,7 +208,7 @@ MediEvil's stage B was the CPU limit in heavy views (~4.3 of 4.8 ms, T-P3, N-17)
   frees on a release thread; without Afterburner equal within noise; the user: lows higher with Afterburner closed.
   [K2 inf] monitoring tools can stall the queue thread.
 - **Pipeline split**: decode apart from recording gave +19-32 % in the Bloodborne port; not measured on MediEvil; parallel
-  recording never built. [K2 inf] only once the queue thread is shown to set the pace (3.2 of 8.7 ms does not look full).
+  recording never built. [K2 inf] only once the queue thread is shown to set the pace ("3.2 of 8.7 ms does not look full": **withdrawn 2026-12-22**: a sum of averages, which says nothing about frames that swing between 6 and 18 ms (the user: "the average, especially in these early stages, is deceptive. We want to look at .1% lows, and general frame stability, not averages."); per frame: part 3, section 3.5).
 
 ### Guest synchronisation in the runtime
 
@@ -290,8 +297,8 @@ defaults), 7 (E1's evidence is W2's), 8b (lows measured with the flip trace on m
 
 ### What to look at first for K2XPC (the agent's ranking, inferred)
 
-1. **CPU/GPU lockstep through the occlusion spin**: 4.1 ms GPU + 3.2 ms `draw()` ~ 7.3 of the 8.7 ms frame matches T-O2b
-   and U5-2 (turn-taking cost 30-36 %). Confirm per frame the main thread's spin against the queue thread's submit and
+1. **CPU/GPU lockstep through the occlusion spin** (its reason **withdrawn 2026-12-22**: a sum of averages, which says nothing about frames that swing between 6 and 18 ms (the user: "the average, especially in these early stages, is deceptive. We want to look at .1% lows, and general frame stability, not averages."); per frame: part 3, section 3.5): 4.1 ms GPU + 3.2 ms `draw()` ~ 7.3 of the
+   8.7 ms frame matches T-O2b and U5-2 (turn-taking cost 30-36 %). Confirm per frame the main thread's spin against the queue thread's submit and
    the GPU's completion; then an "answer visible at once" A/B to bound it (not to ship). Fix candidates: results N frames
    old keyed by report identity (the HZB-remap pattern), or a rate-limited early submit of the query work.
 2. **GPU idle at the frame boundary** from whole-frame submission or a frames-ahead bound: GPU idle gaps against submit
@@ -303,3 +310,154 @@ defaults), 7 (E1's evidence is W2's), 8b (lows measured with the flip trace on m
 5. **Runtime sync overhead on the PPU main thread**: sampled share in lv2 ID lookups, locks, allocation, shared counters.
 
 Judge all of it in builds without overlays, with PresentMon and in-memory per-frame rows.
+
+## Part 3: memory, uploads and readbacks: MediEvil's redesign, and K2XPC's counterpart
+
+Read 2026-12-22, read only: MediEvil's `docs\fix-inventory\fix-inventory-04-memory-sync-uploads-and-readbacks.md`,
+`docs\study-guest-memory-direct.md`, `docs\impl-u2-direct-arena-writes.md`, `docs\study-bloodborne-07-memory\` (01-02),
+the cards `patches\caches\*.md` (upload-hash, hot-pages, uffd, S2, W2, D2, D3, gpu-write-twins, fault-page-download,
+lineage-deferred-readbacks, V3, U2) and `patches\stage-b\` (lineage-constant-ring, ring-reuse, pool-small-copies,
+deferred-copy-backing, disjoint-uploads, record-skip-identical); K2XPC's `runtime\src\gpu\watch.cpp`, `texture.cpp`,
+`state.cpp` (`mirror`, the vertex blocks of a draw), `vk.cpp` (batches, rings, `record`). MediEvil's numbers are
+MediEvil's (same PC, 4K); K2XPC's are the run of 2026-12-22 21:43 unless marked [code] (read, not measured) or
+[inferred].
+
+### 3.1 The model MediEvil started from, and the one it rebuilt it into
+
+Inherited (shadPS4's copy model): guest memory is one pagefile-backed section mapped twice, an unprotected **backing
+view** and the guest's views at fixed addresses; page tracking by `VirtualProtect` on the guest views; the GPU reads
+VRAM copies: buffers in device-local **sparse arenas**, a 128 MiB ReBAR **stream buffer** copied on every bind for
+read-only ranges up to 16 KiB, staging plus `vkCmdCopyBuffer` for arena uploads (each one ends the open render pass and
+adds a barrier); textures and render targets are images; guest fences signal after the host copies queued before them.
+Its failure modes, measured there: a CPU write into a page the GPU had written faulted and **downloaded with a full GPU
+wait** (`DownloadMemory` -> `Finish()`): "the regular microstutter", ~40 a second, up to 5.8 ms each (T-SF1); resources
+**rebuilt through guest memory** (volumes: ~9,760 expands and ~31 GB uploaded per 5 s); render targets **uploaded from
+memory the pass was about to overwrite** (32-64 MB each); unchanged pages **uploaded again** whenever something marked
+them (95-98 % byte-identical); small buffers **copied on every bind** (~620k copies, ~1.97 GB/s).
+
+What MediEvil kept: the copy model (VRAM copies, page tracking). What it changed is every place where the model made a
+thread **wait for the whole GPU**, **copy what had not changed**, or **copy what was about to be overwritten**. The rules
+it ended with, each from a measured case:
+
+1. **Never wait for the whole GPU for one page.** D3: the submission tick of the newest GPU write is kept per 64 KiB
+   page; a download waits for that submission only and copies on a second queue of a compute-only family.
+   fault-page-download (N-13): a faulting page whose GPU bytes are finished downloads alone, with no wait; a page with
+   no GPU-written bytes needs no download at all (was: a 512 KiB window waiting for the newest GPU write anywhere in
+   it). N-13: 0.1-0.6 ms of waits a second, against 127-158 ms when it oscillated 100 <-> 200 fps.
+2. **Do not fault on writes that can be seen coming.** D2 / D2b: the runtime keeps a bitmap of shader-written pages;
+   the guest's libc `memcpy` / `memset` / `memmove` into them hand their bytes to the buffer cache, written through the
+   backing view (no fault) and queued as exact bytes for the GPU copy before the next draw. Downloads 27/s -> 0;
+   heavy-view frame-time stddev 1.1-1.5 -> 0.32-0.48 ms; p99 10.9-13 -> 8.6-9.5 ms; the user: "a significant
+   improvement".
+3. **Do not download what the CPU is about to overwrite.** GPU write twins: a write fault into a page with at most
+   16 KiB of unfinished GPU bytes keeps the guest's copy of those bytes as a twin and makes the page CPU-modified at
+   once; uploads keep the GPU's bytes where the guest's still match the twin. Light-view stddev ~0.56 -> 0.06 ms, ~200
+   fps 1 % lows. D1: an unmap drops GPU-written data instead of downloading it (never triggered in MediEvil).
+4. **Do not upload what did not change; decide at the upload, by content.** upload-hash (default on Windows since
+   2026-12-16): a CPU-marked page whose XXH3-64 equals the hash of its last upload (a fixed table of 2^18 slots, slot
+   generations) is not uploaded. 2.7 MB a frame at the Graveyard, 95-98 % byte-identical; audits of about 565,000
+   pages clean. Every other writer of the arena must forget the page's hash, or stale bytes are drawn. S2: a small
+   read-only range the CPU has not written since its last upload binds from the arena (no copy, no pass break); one
+   written again stays on per-bind copies. The **rejected** alternative is instructive: **hot pages** (pages written
+   again and again left unprotected and re-uploaded on every binding) cost 33 fps in the Bloodborne test, and the
+   "~760 faults a frame" behind it were pages marked, not signals: "count signals first". userfaultfd for cheaper
+   faults: slower (69.0 -> 62.4 fps on the Deck); real write faults were ~1 a frame.
+5. **Do not upload what the GPU is about to overwrite.** New images are Undefined until first use; a first use as a
+   render or depth target skips the upload (N-11: no 32-64 MB render-target uploads; peaks 6.5-8.1 vs 12.5-14.1 MB/s).
+   C3: the same after a guest unmap (torch spikes 19 -> 7-12 ms, "Massive improvement"). Parking: render targets an
+   unmap frees are kept and handed back to the next image with the same address and geometry (95-100 % taken back;
+   "the .1% lows in the heavy area are the best they've been").
+6. **Do not rebuild resources through guest memory.** V3: a volume rendered slice by slice as a 2D array target and
+   sampled as 3D is one image with an attachment-only 2D array view, not an expand and re-upload per switch. Map ~70 ->
+   ~200 fps, heavy-view 1 % lows ~60 -> ~100. MediEvil's largest single memory win.
+7. **Deduplicate per-draw constants within a command buffer.** Constant ring (96 MiB) with reuse: a range bound again
+   with the same (address, size) in the same guest command buffer binds its first copy; the epoch closes at every packet
+   that can change memory (WRITE_DATA, DMA, waits, semaphores, rewind). ReBAR writes 17.8 -> 4.0 MB a frame; same-launch
+   1 % / 0.1 % ~188 / ~153 against ~179 / ~145.
+8. **Write in place only once the GPU's last use is finished** (U2): per page the newest tick at which the GPU uses
+   it; a recorded but unsubmitted use counts as unfinished; otherwise stage and copy. Correct; no gain on the Deck;
+   never measured on the PC with ReBAR.
+9. **Readbacks: deferred, and stale where the game allows.** Image downloads recorded at an end of pipe, published when
+   the GPU passes them; a CPU touch waits for that copy only; stale mode: CPU reads see the copy published last, a
+   frame late (the same idea as the HZB results 3-4 frames old of part 1). W2: the end-of-pipe host-copy wait only for
+   the ranges the queued readbacks write.
+10. **Keep the driver's memory calls off the recording thread** (image frees on a worker, residency from 32 MB chunks
+    allocated ahead), and read deferred copies through the backing view, never the guest mapping (a fault there
+    deadlocked).
+
+### 3.2 The direction MediEvil studied and did not take: guest memory as GPU memory
+
+The Bloodborne port's 0.7 "one memory model": the game's direct memory is Vulkan-visible system memory at the game's
+own addresses, buffers bound in place, VRAM "mirrors" for hot data on discrete GPUs, writers announcing their writes
+instead of page protection, fences and labels written by the GPU in stream order. Its numbers (theirs): everything in
+place with no VRAM copies 48 against 210 fps (RX 7800 XT); GPU writes into host memory 60-70 against ~200; all guest
+memory in ReBAR VRAM 9-18 fps (the CPU reading it over PCIe); constants read in place: parsing 0.8 us a draw faster,
+GPU +3 %, the same fps. MediEvil's answer (`study-guest-memory-direct.md`): no as a whole; the only class worth reading
+in place is small read-only buffers, at 2-10 % of a stage at best, and in-place reads need fences that wait for the GPU
+to finish, which cost it more than 10 % (the GPU runs about a frame behind). U5 rejected, not built. The lesson for a
+discrete GPU: **what the GPU reads often lives in VRAM, tracked; only cold or once-a-frame data may be read over PCIe.**
+
+### 3.3 K2XPC's model, read in its code [code]
+
+- **Page watch** (`watch.cpp`): every 4 KB page of guest memory is FREE, ARMED (write-protected: the renderer has a
+  copy) or GPU (no access: the newest contents are on the GPU, in a surface). A write fault on an ARMED page opens its
+  whole **64 KB group** (16 pages) and bumps their generations, so everything cached from those 16 pages is checked
+  again. A page that faulted more than 6 times is **never protected again** ("hot"): what depends on it must compare
+  contents instead. Pages of shared memory (0x30000000-0xBFFFFFFF, mapped at several addresses) are never protected.
+  A guest thread touching a GPU page waits until the queue thread has brought the page back (`watch_service`,
+  `surface_flush_page`): a synchronous readback, like MediEvil's write-fault downloads.
+- **Textures** (`texture.cpp`, `texture_get`): checked by the sum of their pages' generations; when it changed, the
+  texture's bytes are **hashed and uploaded only if the hash differs**: MediEvil's rule 4, already, per texture. A
+  texture on hot pages is hashed once every `guest_tick`. An upload into an image a batch still reads goes into another
+  image (no wait). Uploads run at the start of their batch, after a barrier that waits for earlier fragment work only
+  when marked.
+- **The mirror** (`state.cpp`, `mirror`): a VRAM copy of the RSX's local memory for vertex data, by 4 KB page; a page is
+  copied again (4 KB through the host ring, then `vkCmdCopyBuffer`) when its generation changed. A page still read by a
+  batch the GPU has not finished sets `pre_waits`: a barrier before the batch's copies that waits for all earlier vertex
+  and transfer work (MediEvil's rule 8 is the finer version: per page, the last use).
+- **Vertex data the mirror does not take** (`state.cpp`, the draw's vertex blocks; `vk.cpp`, `vring_alloc`, `record`):
+  vertices in main memory, or in local-memory pages that are hot or changed within the batch, are **copied for every
+  draw**: memcpy into a host-visible staging ring (on the chore threads above 192 bytes), then the batch's whole staging
+  range is copied to VRAM by one `vkCmdCopyBuffer` before its draws. No reuse between draws, not even of the same range
+  in the same frame: MediEvil's "copied on every bind" before S2, upload-hash and ring reuse.
+- **Index data and constants** (`ring_alloc`): written for every draw into a host-visible ring that the GPU reads **in
+  place, over PCIe**, as index buffer and uniform buffers: the Bloodborne port's "constants in place" (the same fps,
+  GPU +3 %), applied to indices too.
+- **Surfaces** (`surface.cpp`): render targets live on the GPU; guest memory is updated only when something reads it
+  (`surfaces_flush`, `surface_textures`); pages under them are GPU pages.
+- **Occlusion reports** (`state.cpp`, `report_wait`, `deliver`, `closing`): pixel counts are read when the batch that
+  counted them retires; the engine's main thread spins until then (part 1: MediEvil's HZB results 3-4 frames old).
+
+### 3.4 MediEvil's rules against K2XPC's counterparts
+
+| MediEvil rule (3.1) | K2XPC today [code] | In the 2026-12-22 21:43 run, in the level (per frame) |
+|---|---|---|
+| 1. no whole-GPU wait for one page | a guest touch of a GPU page waits for the queue thread's flush of that page | flushes 0, read faults 0 |
+| 2. no fault on writes seen coming | none: every write to an armed page faults, and opens 64 KB | write faults 0.6-2.7 a frame (8.6 in the timeline's slow frames, 6.1 in its middle ones) |
+| 3. no download of what the CPU overwrites | none | no downloads to save |
+| 4. no upload of what did not change | textures: yes (hash); mirror pages: by generation, no hash; per-draw vertex staging: copies every draw | textures ~0.13-0.25 MB; mirror ~0; **vertex staging 10.2 MB** (1.17 GB/s), equal in slow and typical frames; identical share not counted |
+| 5. no upload of what the GPU overwrites | surfaces are prepared from guest memory unless the pass overwrites all (`surface_prepare`) | surface loads ~0 |
+| 6. no rebuilds through guest memory | not looked at | surface bytes ~0 |
+| 7. per-command-buffer constant reuse | none: index and constants written per draw, read over PCIe | index 2.9 MB, constants 1.1 MB a frame |
+| 8. in place only after the last use | `pre_waits`: a batch-wide barrier | pre_waits 0 |
+| 9. deferred / stale readbacks | occlusion: results when the batch retires, the main thread spins | pixel-count waits 0.07-0.33 ms in the slowest frames, ~0 in the middle |
+| 10. driver calls off the hot thread | image pool, light-probe reclaim (`texture.cpp`) | not measured |
+
+### 3.5 What that says, and what it does not [inferred unless marked]
+
+- Measured: at this spot the paths behind MediEvil's largest memory wins (full GPU waits on faults, rebuilds,
+  render-target uploads, readbacks) carry nothing; the slow frames move the same data as the typical ones, with the
+  same GPU time; what grows in them is the SPU jobs' time, the queue thread's `draw()` and the main thread's waits
+  (work item gpu-half-busy-uneven-frames). So at this spot the memory paths are not what makes a frame slow.
+- What remains is a steady cost, not a spike: 10.2 MB a frame of vertex data copied for every draw (CPU memcpy on the
+  chore threads, which share the 8 cores with the 6 SPU workers, the main thread and the queue thread), and ~4 MB a
+  frame of index and constant data the GPU reads over PCIe. MediEvil's rules 4 and 7 are the ones that match it. Their
+  first step there was a count, not a build: how much of it is byte-identical (upload-hash audit), and where it comes
+  from (main memory, hot pages, pages changed in the batch).
+- Other spots and other levels may differ: this is one run at one spot.
+
+### 3.6 Read next in MediEvil if the count says so
+
+`patches\caches\upload-hash.md` (invariants: who must forget a hash), `patches\caches\S2.md` (promotion outside a
+render pass), `patches\stage-b\ring-reuse.md` (which packets close an epoch), `patches\caches\U2.md` (use ticks),
+`docs\plan-frame-pacing\plan-frame-pacing-05-stages.md` ("Upload audit", "Buffer copies and Resizable BAR / SAM").

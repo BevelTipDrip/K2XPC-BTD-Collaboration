@@ -1,0 +1,243 @@
+# Run gpu-half-busy-20261222-214341 (player build, code 38843be; KZ_FRAMES, KZ_TRANSFERS, KZ_LOG_TIME, KZ_TIMELINE 300 frames, Nsight Systems from F7)
+# Read 2026-12-22 with kb/tools/k2xframes.py and kb/tools/k2xtimeline.py. Our own measurements; nothing of the game.
+
+## Whole run, 10 s windows (menus, loading, level)
+18591 frames, 137.5 s; frame 1 to 18591
+frame time: p50 6.31, p90 10.09, p99 46.07, p99.9 46.61, longest 1278.21 ms
+lows: median   6.31 ms | 1% low   21.7 fps (p99  46.07 ms), mean of slowest 1%   16.9 fps | 0.1% low   21.5 fps (p99.9  46.61 ms), mean of slowest 0.1%    5.8 fps | longest 1278.21 ms
+stability: spread (stddev) 11.37 ms; frame-to-frame change median 0.12, p90 2.39, p99 6.74, largest 1277.09 ms
+spikes over the median of the 61 frames around them: 1.5x 92 (40 a minute), 2x 30 (13 a minute); longest runs of frames 1.25x over it: 13, 7, 3, 3, 3, 3, 3, 3
+
+per 10 s window (frame numbers, then the lows of that window):
+       1-  2082  p50   4.22  p99   7.68  longest  223.20 ms  1% low  130.3 fps  spikes 2x  19
+    2083-  4453  p50   4.22  p99   4.23  longest    5.05 ms  1% low  236.4 fps  spikes 2x   0
+    4454-  6824  p50   4.22  p99   4.23  longest    5.11 ms  1% low  236.2 fps  spikes 2x   0
+    6825-  8821  p50   4.22  p99   4.23  longest 1278.21 ms  1% low  236.2 fps  spikes 2x   4
+    8822-  9079  p50  46.11  p99  55.25  longest  242.98 ms  1% low   18.1 fps  spikes 2x   3
+    9080- 10333  p50   7.55  p99  20.46  longest   27.45 ms  1% low   48.9 fps  spikes 2x   1
+   10334- 10855  p50  19.58  p99  27.27  longest   30.02 ms  1% low   36.7 fps  spikes 2x   0
+   10856- 11896  p50   9.18  p99  21.07  longest   26.24 ms  1% low   47.5 fps  spikes 2x   1
+   11897- 13034  p50   8.80  p99  11.35  longest   12.29 ms  1% low   88.1 fps  spikes 2x   0
+   13035- 14138  p50   9.01  p99  11.76  longest   13.55 ms  1% low   85.0 fps  spikes 2x   0
+   14139- 15311  p50   8.38  p99  12.30  longest   15.16 ms  1% low   81.3 fps  spikes 2x   0
+   15312- 16589  p50   7.80  p99  11.80  longest   16.19 ms  1% low   84.8 fps  spikes 2x   0
+   16590- 17743  p50   8.59  p99  12.21  longest   14.60 ms  1% low   81.9 fps  spikes 2x   0
+   17744- 18591  p50   8.45  p99  12.13  longest  191.35 ms  1% low   82.5 fps  spikes 2x   2
+
+
+## Level before F7: frames 9080-10260 (only KZ_FRAMES / KZ_TRANSFERS on)
+1181 frames, 9.0 s; frame 9080 to 10260
+frame time: p50 7.47, p90 9.23, p99 11.41, p99.9 13.67, longest 17.47 ms
+lows: median   7.47 ms | 1% low   87.7 fps (p99  11.41 ms), mean of slowest 1%   76.6 fps | 0.1% low   73.1 fps (p99.9  13.67 ms), mean of slowest 0.1%   57.2 fps | longest  17.47 ms
+stability: spread (stddev) 1.37 ms; frame-to-frame change median 0.97, p90 2.67, p99 4.54, largest 10.80 ms
+spikes over the median of the 61 frames around them: 1.5x 10 (67 a minute), 2x 1 (7 a minute); longest runs of frames 1.25x over it: 3, 2, 2, 1, 1, 1, 1, 1
+
+per second (totals over the range, not per frame): ring 596.1 MB (index 436.1, VS constants 69.8, FS constants 67.6, textures 18.7, surfaces 0.0, mirror pages 0.2), vertex staging 1495.1 MB, read back 0.0 MB
+
+column             slow frame       middle   ratio |  frame after       middle   ratio   (slowest 1 %: 11 frames; middle 40-60 %: 236 frames)
+frame_ms               13.214        7.481    1.77 |        8.958        7.604    1.18
+draws                2201.455     2112.792    1.04 |     2204.455     2113.106    1.04
+clears                  7.636        7.424    1.03 |        7.545        7.428    1.02
+passes                 63.091       64.500    0.98 |       63.636       64.445    0.99
+batches                22.818       22.381    1.02 |       22.909       22.381    1.02
+gpu_ms                  3.945        4.010    0.98 |        3.910        4.018    0.97
+draw_ms                 6.998        3.705    1.89 |        5.268        3.656    1.44
+waits                   0.000        0.000       - |        0.000        0.000       -
+wait_ms                 0.000        0.000       - |        0.000        0.000       -
+report_waits            0.455        0.008   53.64 |        0.000        0.013    0.00
+report_wait_ms          0.210        0.005   44.87 |        0.000        0.012    0.00
+ring_bytes        4528871.818  4651413.093    0.97 |  4438923.818  4506525.449    0.98
+vertex_bytes     10811868.364 11124340.695    0.97 | 10833054.545 11128849.271    0.97
+index_bytes       3159600.545  3297842.314    0.96 |  3159658.364  3299190.127    0.96
+vs_const_bytes     564766.545   539430.780    1.05 |   565808.000   539583.322    1.05
+fs_const_bytes     542525.091   523218.644    1.04 |   542983.273   523322.305    1.04
+mirror_bytes        11170.909     1232.271    9.07 |     1861.818     1405.831    1.32
+texture_uploads       542.636      488.648    1.11 |      532.364      480.864    1.11
+texture_bytes      250808.727   147509.288    1.70 |   168612.364   143023.864    1.18
+surface_loads           0.000        0.000       - |        0.000        0.000       -
+surface_bytes           0.000        0.000       - |        0.000        0.000       -
+flushes                 0.000        0.000       - |        0.000        0.000       -
+flush_bytes             0.000        0.000       - |        0.000        0.000       -
+write_faults           15.727       10.051    1.56 |        7.273       10.161    0.72
+read_faults             0.000        0.000       - |        0.000        0.000       -
+pipeline_stalls         0.000        0.000       - |        0.000        0.000       -
+stall_ms                0.000        0.000       - |        0.000        0.000       -
+pre_waits               0.000        0.000       - |        0.000        0.000       -
+
+the 6 longest frames (each with the frame after it):
+       frame   frame_ms     gpu_ms    draw_ms      draws    batches      waits    wait_ms report_wai report_wai vertex_byt mirror_byt texture_up texture_by surface_lo    flushes write_faul read_fault pipeline_s   stall_ms  pre_waits
+        9563     17.471      4.159     10.916       2140         22          0          0          2      1.119   11670324          0        474     128928          0          0         21          0          0          0          0
++       9564      6.967      4.144      4.322       2134         22          0          0          0          0   11548462          0        454     123488          0          0          0          0          0          0          0
+       10196     13.671      3.986      6.721       2266         23          0          0          0          0   10436898          0        564     153408          0          0         14          0          0          0          0
++      10197     13.582      3.737      7.912       2252         23          0          0          0          0   10436574          0        564     153408          0          0         10          0          0          0          0
+       10197     13.582      3.737      7.912       2252         23          0          0          0          0   10436574          0        564     153408          0          0         10          0          0          0          0
++      10198     11.095      3.488      6.988       2251         23          0          0          0          0   10436924          0        563     153136          0          0          0          0          0          0          0
+       10214     13.479      3.710      7.874       2304         24          0          0          0          0   10513514          0        571     155312          0          0         13          0          0          0          0
++      10215      6.970      3.699      4.057       2302         23          0          0          0          0   10508260          0        579     157488          0          0          7          0          0          0          0
+       10213     13.422      3.982      6.093       2281         23          0          0          0          0   10505090          0        579     157488          0          0          9          0          0          0          0
++      10214     13.479      3.710      7.874       2304         24          0          0          0          0   10513514          0        571     155312          0          0         13          0          0          0          0
+        9485     13.150      4.024      7.394       2122         22          0          0          0          0   11375204          0        501     136272          0          0         14          0          0          0          0
++       9486      8.614      4.218      4.808       2129         23          0          0          0          0   11727054       8192        498     135456          0          0         13          0          0          0          0
+
+## Level, whole: frames 9080-18400, 3 s windows (frames 10269-10911: the timeline being printed into the log; 21:44:57.6 on: Nsight saving beside the game)
+9321 frames, 85.6 s; frame 9080 to 18400
+frame time: p50 8.58, p90 10.94, p99 22.88, p99.9 27.20, longest 30.02 ms
+lows: median   8.58 ms | 1% low   43.7 fps (p99  22.88 ms), mean of slowest 1%   40.2 fps | 0.1% low   36.8 fps (p99.9  27.20 ms), mean of slowest 0.1%   35.7 fps | longest  30.02 ms
+stability: spread (stddev) 3.14 ms; frame-to-frame change median 1.17, p90 3.22, p99 7.99, largest 19.59 ms
+spikes over the median of the 61 frames around them: 1.5x 60 (42 a minute), 2x 3 (2 a minute); longest runs of frames 1.25x over it: 7, 3, 3, 3, 3, 2, 2, 2
+
+per 3 s window (frame numbers, then the lows of that window):
+    9080-  9519  p50   6.69  p99   9.80  longest   13.15 ms  1% low  102.0 fps  spikes 2x   0
+    9520-  9908  p50   7.70  p99  10.09  longest   17.47 ms  1% low   99.1 fps  spikes 2x   1
+    9909- 10268  p50   8.25  p99  13.42  longest   13.67 ms  1% low   74.5 fps  spikes 2x   0
+   10269- 10439  p50  18.39  p99  27.45  longest   27.90 ms  1% low   36.4 fps  spikes 2x   0
+   10440- 10599  p50  19.07  p99  28.58  longest   30.02 ms  1% low   35.0 fps  spikes 2x   0
+   10600- 10756  p50  19.92  p99  25.57  longest   27.09 ms  1% low   39.1 fps  spikes 2x   0
+   10757- 10911  p50  19.77  p99  27.27  longest   28.45 ms  1% low   36.7 fps  spikes 2x   0
+   10912- 11244  p50   8.92  p99  12.46  longest   24.25 ms  1% low   80.2 fps  spikes 2x   1
+   11245- 11562  p50   9.47  p99  11.78  longest   12.22 ms  1% low   84.9 fps  spikes 2x   0
+   11563- 11900  p50   8.89  p99  11.45  longest   11.88 ms  1% low   87.3 fps  spikes 2x   0
+   11901- 12235  p50   8.94  p99  11.66  longest   12.29 ms  1% low   85.8 fps  spikes 2x   0
+   12236- 12575  p50   8.90  p99  10.97  longest   11.10 ms  1% low   91.1 fps  spikes 2x   0
+   12576- 12925  p50   8.53  p99  11.39  longest   11.93 ms  1% low   87.8 fps  spikes 2x   0
+   12926- 13266  p50   8.81  p99  11.77  longest   12.71 ms  1% low   84.9 fps  spikes 2x   0
+   13267- 13603  p50   8.88  p99  11.68  longest   11.86 ms  1% low   85.6 fps  spikes 2x   0
+   13604- 13927  p50   9.21  p99  12.76  longest   13.55 ms  1% low   78.3 fps  spikes 2x   0
+   13928- 14255  p50   9.04  p99  12.94  longest   13.79 ms  1% low   77.3 fps  spikes 2x   0
+   14256- 14607  p50   8.38  p99  12.30  longest   12.99 ms  1% low   81.3 fps  spikes 2x   0
+   14608- 14957  p50   8.53  p99  11.85  longest   12.08 ms  1% low   84.4 fps  spikes 2x   0
+   14958- 15320  p50   8.06  p99  13.17  longest   15.16 ms  1% low   75.9 fps  spikes 2x   0
+   15321- 15758  p50   6.72  p99  10.84  longest   11.61 ms  1% low   92.2 fps  spikes 2x   0
+   15759- 16136  p50   7.87  p99  10.78  longest   13.99 ms  1% low   92.8 fps  spikes 2x   0
+   16137- 16485  p50   8.47  p99  12.00  longest   16.19 ms  1% low   83.3 fps  spikes 2x   0
+   16486- 16826  p50   8.74  p99  12.26  longest   13.60 ms  1% low   81.6 fps  spikes 2x   0
+   16827- 17177  p50   8.39  p99  12.84  longest   14.60 ms  1% low   77.9 fps  spikes 2x   0
+   17178- 17520  p50   8.68  p99  11.82  longest   12.61 ms  1% low   84.6 fps  spikes 2x   0
+   17521- 17874  p50   8.42  p99  11.90  longest   13.20 ms  1% low   84.0 fps  spikes 2x   0
+   17875- 18233  p50   8.28  p99  12.13  longest   16.22 ms  1% low   82.5 fps  spikes 2x   0
+   18234- 18400  p50   8.61  p99  10.62  longest   25.98 ms  1% low   94.2 fps  spikes 2x   1
+
+per second (totals over the range, not per frame): ring 455.9 MB (index 323.1, VS constants 60.7, FS constants 57.2, textures 14.5, surfaces 0.0, mirror pages 0.0), vertex staging 1113.7 MB, read back 0.0 MB
+
+column             slow frame       middle   ratio |  frame after       middle   ratio   (slowest 1 %: 93 frames; middle 40-60 %: 1864 frames)
+
+## Level after the timeline print: frames 10950-18200 (Nsight saving beside the game until it closed)
+7251 frames, 62.4 s; frame 10950 to 18200
+frame time: p50 8.59, p90 10.28, p99 11.85, p99.9 13.87, longest 16.22 ms
+lows: median   8.59 ms | 1% low   84.4 fps (p99  11.85 ms), mean of slowest 1%   78.5 fps | 0.1% low   72.1 fps (p99.9  13.87 ms), mean of slowest 0.1%   67.2 fps | longest  16.22 ms
+stability: spread (stddev) 1.35 ms; frame-to-frame change median 1.15, p90 2.93, p99 5.00, largest 8.24 ms
+spikes over the median of the 61 frames around them: 1.5x 37 (36 a minute), 2x 0 (0 a minute); longest runs of frames 1.25x over it: 3, 3, 2, 2, 2, 2, 2, 2
+
+per second (totals over the range, not per frame): ring 477.7 MB (index 337.3, VS constants 64.6, FS constants 60.6, textures 15.2, surfaces 0.0, mirror pages 0.0), vertex staging 1166.4 MB, read back 0.0 MB
+
+column             slow frame       middle   ratio |  frame after       middle   ratio   (slowest 1 %: 72 frames; middle 40-60 %: 1450 frames)
+frame_ms               12.756        8.593    1.48 |        8.465        8.666    0.98
+draws                2168.153     2186.753    0.99 |     2179.764     2186.080    1.00
+clears                  7.556        7.579    1.00 |        7.569        7.578    1.00
+passes                 67.333       67.921    0.99 |       67.278       68.019    0.99
+batches                22.708       22.974    0.99 |       22.889       23.122    0.99
+gpu_ms                  4.199        4.183    1.00 |        4.206        4.178    1.01
+draw_ms                 4.042        3.753    1.08 |        4.091        3.719    1.10
+waits                   0.000        0.000       - |        0.000        0.000       -
+wait_ms                 0.000        0.000       - |        0.000        0.000       -
+report_waits            0.569        0.000     new |        0.000        0.017    0.00
+report_wait_ms          0.329        0.000     new |        0.000        0.014    0.00
+ring_bytes        4176632.472  4180096.654    1.00 |  4181639.167  4178595.975    1.00
+vertex_bytes     10178010.222 10195934.812    1.00 | 10186038.722 10194501.548    1.00
+index_bytes       2935683.583  2946073.415    1.00 |  2936593.833  2945835.766    1.00
+vs_const_bytes     564020.222   568464.221    0.99 |   566764.000   568306.957    1.00
+fs_const_bytes     527642.222   533057.313    0.99 |   529814.667   532917.407    0.99
+mirror_bytes            0.000        0.000       - |        0.000        5.650    0.00
+texture_uploads       548.847      487.139    1.13 |      545.833      483.567    1.13
+texture_bytes      149286.444   132501.705    1.13 |   148466.667   131530.196    1.13
+surface_loads           0.000        0.000       - |        0.000        0.000       -
+surface_bytes           0.000        0.000       - |        0.000        0.000       -
+flushes                 0.000        0.000       - |        0.000        0.000       -
+flush_bytes             0.000        0.000       - |        0.000        0.000       -
+write_faults            0.653        0.850    0.77 |        1.667        0.852    1.96
+read_faults             0.000        0.000       - |        0.000        0.000       -
+pipeline_stalls         0.000        0.000       - |        0.000        0.000       -
+stall_ms                0.000        0.000       - |        0.000        0.000       -
+pre_waits               0.000        0.000       - |        0.000        0.000       -
+
+## Timeline (300 frames requested from F7 at 21:44:48.3; 236 between its first and last flip; table frames 10028-10263), per frame
+236 timeline frames: p50 8.53, p90 10.31, p99 13.48, longest 13.67 ms
+
+per frame                            slow     middle   (slowest 5 %: 11 frames; middle 40-60 %: 47)
+frame_ms                           12.403      8.495
+spu_ms                             73.926     50.387
+workers_6_11_ms                    55.340     39.340
+workers_0_5_ms                     18.586     11.047
+busiest_worker_ms                  10.308      7.784
+main_wait_ms                        5.870      4.031
+gpu_ms                              3.893      3.904
+report_wait_ms                      0.074      0.000
+queue_idle_ms                       0.000      0.000
+queue_wait_for_job_ms               2.628      1.875
+queue_wait_label_ms                 0.000      0.000
+
+SPU programs, ms per frame (slow / middle), largest growth first:
+  wws23                    14.510    9.929
+  wws02                    10.395    6.109
+  elf04                     9.974    5.696
+  wws04                    11.223    8.583
+  wws01                     5.653    4.097
+  wws03                     3.322    1.963
+  elf19                     2.389    1.121
+  wws05                     4.406    3.329
+  elf07                     1.727    1.182
+  elf13                     2.343    2.014
+
+the main thread's waits, ms per frame (slow / middle), largest growth first:
+  call 048B18               3.341    1.359
+  call 4FBEB8               0.284    0.162
+  call 507C9C               0.060    0.028
+  import 3C9CFC             0.024    0.003
+  call 2770A0               0.079    0.061
+  call 652A68               0.009    0.004
+  import 80C524             0.002    0.001
+  import 9BC084             0.000    0.001
+  call 0627CC               2.071    2.411
+
+the slow frames, in order:
+  #0     12.13 ms  SPU  82.01 (6-11  61.84, busiest worker 10.50)  main waits  2.43  GPU  3.99
+  #6     11.27 ms  SPU  58.50 (6-11  44.69, busiest worker  9.34)  main waits  1.60  GPU  4.03
+  #62    12.98 ms  SPU  78.50 (6-11  58.88, busiest worker 10.30)  main waits  3.18  GPU  4.01
+  #90    11.31 ms  SPU  66.97 (6-11  46.57, busiest worker  9.31)  main waits  6.06  GPU  4.04
+  #168   13.67 ms  SPU  93.80 (6-11  72.09, busiest worker 13.00)  main waits  8.62  GPU  3.97
+  #169   13.58 ms  SPU  51.29 (6-11  41.13, busiest worker  8.12)  main waits 10.11  GPU  3.73
+  #179   11.40 ms  SPU  78.15 (6-11  55.05, busiest worker  9.76)  main waits  3.51  GPU  3.77
+  #185   13.42 ms  SPU  92.24 (6-11  71.67, busiest worker 13.11)  main waits  5.83  GPU  3.97
+  #186   13.48 ms  SPU  57.66 (6-11  43.28, busiest worker  8.85)  main waits 10.56  GPU  3.70
+  #210   11.88 ms  SPU  76.27 (6-11  59.65, busiest worker 10.77)  main waits  7.69  GPU  3.74
+  #222   11.29 ms  SPU  77.80 (6-11  53.90, busiest worker 10.32)  main waits  4.98  GPU  3.87
+
+timeline frame #0 = table frame 10028 (frame times differ by 0.005 ms on average: matched)
+  frame_ms         slow         12.403   middle          8.495
+  draws            slow       2266.091   middle       2253.553
+  clears           slow          7.818   middle          7.617
+  passes           slow         65.909   middle         69.021
+  batches          slow         23.636   middle         23.404
+  gpu_ms           slow          3.905   middle          3.915
+  draw_ms          slow          5.837   middle          3.906
+  waits            slow          0.000   middle          0.000
+  wait_ms          slow          0.000   middle          0.000
+  report_waits     slow          0.091   middle          0.000
+  report_wait_ms   slow          0.074   middle          0.000
+  ring_bytes       slow    4437236.000   middle    4278140.936
+  vertex_bytes     slow   10513620.364   middle   10428577.660
+  index_bytes      slow    3034609.091   middle    3008863.660
+  vs_const_bytes   slow     582810.182   middle     579267.404
+  fs_const_bytes   slow     556237.091   middle     552447.319
+  mirror_bytes     slow       9309.091   middle          0.000
+  texture_uploads  slow        555.364   middle        505.745
+  texture_bytes    slow     254270.545   middle     137562.553
+  surface_loads    slow          0.000   middle          0.000
+  surface_bytes    slow          0.000   middle          0.000
+  flushes          slow          0.000   middle          0.000
+  flush_bytes      slow          0.000   middle          0.000
+  write_faults     slow          8.636   middle          6.106
+  read_faults      slow          0.000   middle          0.000
+  pipeline_stalls  slow          0.000   middle          0.000
+  stall_ms         slow          0.000   middle          0.000
+  pre_waits        slow          0.000   middle          0.000

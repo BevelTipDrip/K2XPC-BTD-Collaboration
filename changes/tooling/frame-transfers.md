@@ -81,7 +81,10 @@ for earlier vertex work (`pre_waits`). `KZ_TRANSFERS_FRAMES` caps the rows (200,
 - Built 2026-12-22 on branch `feature/frame-transfers` (from 1.0.7): the development build and the player package.
   Suites on it: pad 25,928, text 230, renderer 292 in all four variants, 905 + 2,724 programs; 0 failed. Not run:
   services and spurs (they run the game's code: the user's go).
-- `k2xframes.py` read a synthetic table of 3,000 frames correctly (2026-12-22). Not yet run in the game.
+- `k2xframes.py` read a synthetic table of 3,000 frames correctly (2026-12-22).
+- **Run** 2026-12-22 21:43, the player build, the user's profiling session: 18,591 rows written when the game was quit
+  normally (log: `transfers: 18591 frames written`). Read per frame: [run-2026-12-22-214341.txt](../../docs/data/run-2026-12-22-214341.txt)
+  (work item gpu-half-busy-uneven-frames). Its cost when on was not measured separately.
 
 ## History and pitfalls
 

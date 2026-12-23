@@ -7,25 +7,33 @@
 #                         build\package\K2XPC\K2XPC.exe (its launcher: PLAY as usual)
 #     -NoNsys             no Nsight Systems: K2XPC's own frame times, transfer table and timeline only (no administrator)
 #     -NoSampling         no CPU sampling in Nsight (context switches only)
-#     -TimelineFrames N   frames KZ_TIMELINE records after F7 (default 300, about 2.5 s at 115 fps)
+#     -TimelineFrames N   KZ_TIMELINE records the N frames after the first F7 (default 0: off). Printing it costs: 300
+#                         frames made about a million events, and printing them (68 MB into the log) slowed the next
+#                         12 s of play to about 19 ms a frame (2026-12-22 21:43). The recorded frames are clean, the
+#                         ones after are not. Use it in a run of its own, with -NoNsys (kb/tools/k2xtimeline.py)
 #     -DryRun             print what would be started (program, environment, Nsight commands) and start nothing
 #     -Exe P -ExeArgs A   start another program in the game's place: to test this script without the game
 #
 # The game is started directly and watched until it closes. Always on for it: KZ_FRAMES (every flip's time, ns of QPC),
 # KZ_TRANSFERS (one row per frame of every transfer and wait, written when the game ends; kb/tools/k2xframes.py; kb card
 # frame-transfers) and KZ_LOG_TIME=1 (a clock in the log, for kb/tools/k2xlog.py). In the game, F7 (K2XPC uses F9 and
-# F11; capture-session.ps1 F6 and F8) starts the KZ_TIMELINE recording of the next N frames (once per run) and a
+# F11; capture-session.ps1 F6 and F8) starts the KZ_TIMELINE recording of the next N frames (once per run, only with
+# -TimelineFrames) and a
 # system-wide Nsight Systems capture (no launch needed): GPU metrics at 20 kHz (graphics and SM activity, PCIe
 # throughput [to confirm in the first capture]), CPU context switches and CPU samples of every process; F7 again stops
 # and saves it. Each F7 pair is a session of its own. Nsight's messages are printed here.
 # 2026-12-22, first try by the user: the earlier version started the game through 'nsys launch' and watched that process;
 # it ended at once without a word (nsys hides the launched program's output and its own), so the script quit before the
 # game. Now nothing depends on 'nsys launch'. A Vulkan API trace would need it again: not offered here.
+# 2026-12-22 21:43, the first real run: 'nsys stop' saved for about 100 s beside the running game (it returned only when
+# the game had closed), so the frames after a capture are not clean either: quit the game after the second F7 when
+# the frames after it matter. The timeline was on by default then (300 frames) and started 2.5 s before Nsight, whose
+# capture then held mostly the 12 s the timeline's printing slowed down: the timeline is now off unless asked for.
 # Files: <captures>\nsys\<tag>-<date-time>-N.nsys-rep (+ <tag>-<date-time>.times.txt), <captures>\frames\<tag>-<date-time>.ft,
 # <captures>\transfers\<tag>-<date-time>.csv; the timeline goes to the game's log (player build:
 # build\package\K2XPC\userdata\k2xpc.log; -Dev: <captures>\logs\<tag>-<date-time>.log).
 # <captures> = K2X_CAPTURES, else <workspace>\captures. Nothing is overwritten: every name carries the date and time.
-param([string]$Tag = 'session', [switch]$Dev, [switch]$NoNsys, [switch]$NoSampling, [int]$TimelineFrames = 300,
+param([string]$Tag = 'session', [switch]$Dev, [switch]$NoNsys, [switch]$NoSampling, [int]$TimelineFrames = 0,
       [switch]$DryRun, [string]$Exe = '', [string[]]$ExeArgs = @())
 $ErrorActionPreference = 'Stop'
 $work = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..'))
@@ -48,7 +56,9 @@ if (-not $DryRun -and (Get-Process K2XPC, kz2 -ErrorAction SilentlyContinue)) { 
 # The game's environment. KZ_TIMELINE takes a path only when it holds a '/' (runtime/src/gcm.cpp): forward slashes.
 $trigger = (Join-Path $root "timeline\$name.go") -replace '\\', '/'
 $env:KZ_FRAMES = Join-Path $root "frames\$name.ft"; $env:KZ_TRANSFERS = Join-Path $root "transfers\$name.csv"
-$env:KZ_LOG_TIME = '1'; $env:KZ_TIMELINE = $trigger; $env:KZ_TIMELINE_FRAMES = "$TimelineFrames"
+$env:KZ_LOG_TIME = '1'
+if ($TimelineFrames -gt 0) { $env:KZ_TIMELINE = $trigger; $env:KZ_TIMELINE_FRAMES = "$TimelineFrames" }
+else { Remove-Item Env:KZ_TIMELINE, Env:KZ_TIMELINE_FRAMES -ErrorAction SilentlyContinue }
 if ($Dev) {
     $exe = Join-Path $code 'build\svc\kz2.exe'
     $devLog = Join-Path $root "logs\$name.log"
@@ -106,13 +116,13 @@ function Invoke-Nsys([string[]]$NsysArgs) { & $nsysExe @NsysArgs 2>&1 | ForEach-
 $n = 0; $recording = $false
 try {
     $game = Start-Process @start -PassThru; $null = $game.Handle   # the handle, read now, keeps the exit code
-    Write-Host "Started $name (pid $($game.Id)). Press PLAY; in the level, at the spot: F7 starts (timeline + capture), F7 again stops."
+    Write-Host "Started $name (pid $($game.Id)). Press PLAY; in the level, at the spot: F7 starts (the capture; the timeline too with -TimelineFrames), F7 again stops."
     Write-Host "Quit the game normally to end; the transfer table is written then."
     $msg = New-Object K2xProfileKey+MSG
     while (-not $game.HasExited) {
         if (-not [K2xProfileKey]::PeekMessage([ref]$msg, [IntPtr]::Zero, 0x0312, 0x0312, 1)) { Start-Sleep -Milliseconds 50; continue }
         if (-not $recording) {
-            if (-not (Test-Path $trigger)) { New-Item -ItemType File $trigger | Out-Null; Note "timeline: the next $TimelineFrames frames, from" }
+            if ($TimelineFrames -gt 0 -and -not (Test-Path $trigger)) { New-Item -ItemType File $trigger | Out-Null; Note "timeline: the next $TimelineFrames frames, from" }
             if ($NoNsys) { Play-Cue 'Speech On' }
             else {
                 $n++; $rc = Invoke-Nsys (Get-StartArgs $n)
