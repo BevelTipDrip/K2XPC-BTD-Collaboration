@@ -191,7 +191,7 @@ static u32 ray_ext(SpuThread& s, u32 target) {
 }
 static bool ray_dma(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size);
 struct RayJob; struct Piece { const RayJob& job; u32 first, count, at = 0; bool bad = false; }; // at: where the program has the rays in its local store
-struct RayJob { Worker& me; SpuThread& s; const SpuProgram& p; u32 cx = 0, u = 0, n = 0, packets = 0; u64 t0 = 0; bool cut = false; u32 ea = 0; u8* copy = nullptr; mutable std::atomic<bool> bad{ false };
+struct RayJob { Worker& me; SpuThread& s; const SpuProgram& p; u32 cx = 0, u = 0, n = 0, packets = 0; u64 t0 = 0; u32 ea = 0; u8* copy = nullptr; mutable std::atomic<bool> bad{ false };
     RayJob(Worker& me, SpuThread& s, const SpuProgram& p, u32 offset) : me(me), s(s), p(p) {
         if (offset != 0x30 || strcmp(p.name, "wws04")) return; // 0x30: where the job manager enters a job
         cx = spu_word0(s.c.r[3]) & kSpuLsMask; u = ls32(s, (cx + 0x20) & kSpuLsMask); if (cx & 15 || !u || u & 15 || u > 0x40000 - 0x70) { odd(); return; }
@@ -199,7 +199,10 @@ struct RayJob { Worker& me; SpuThread& s; const SpuProgram& p; u32 cx = 0, u = 0
         if (count > 0x10000 || k > 0x4000 || !rays || rays & 15 || (k && (!fours || fours & 15))) { odd(); return; }
         n = count; packets = k; if (audit::jobs_now.load(std::memory_order_relaxed)) t0 = audit::now(); audit::count(audit::RAY_CASTS, 0, n + 4ull * k);
     }
-    ~RayJob() { if (cut) ls_w32(s, u + 0x18, n); if (t0) audit::put(audit::RAYS, t0, audit::now(), n, packets); } // the job manager may keep the parameters for the next job
+    ~RayJob() { if (me.rays_at) { me.rays_at = 0; static std::atomic<bool> said{ false }; if (!said.exchange(true)) kz_log("KZ_RAY_SPLIT: a ray job ended without asking for room"); } if (t0) audit::put(audit::RAYS, t0, audit::now(), n, packets); }
+    // The parameters belong to the job manager: they lie in its list of commands, and while a job gives back its room (+0x44) it already loads the next list, with the next job's parameters, to the
+    // same place. So the number of rays is put back at the job's first call (+0x34, for room), after the program has copied its parameters; put back after the job it became the next job's.
+    static void put_back(Worker& me, SpuThread& s) { if (me.rays_at) { ls_w32(s, me.rays_at, me.rays_n); me.rays_at = 0; } }
     void odd() const { static std::atomic<u32> seen{ 0 }; if (seen++ < 5) kz_log("wws04: parameters not understood (context %05X, block %05X): the job runs as it is", cx, u); }
 
     // The job reads all its rays when it starts; a piece may start milliseconds later. So the pieces get them from a copy made at the start, and the numbers of hits go into that copy
@@ -257,7 +260,7 @@ struct RayJob { Worker& me; SpuThread& s; const SpuProgram& p; u32 cx = 0, u = 0
             if (t <= 10 || !(t & (t - 1))) { kz_log("KZ_RAY_SPLIT: %u of %u rays at %08X were written over while their job ran (%.2f ms), words %04X; job number %u", k, n, ea, (audit::now() - began) / 1e6, m, t); kz_log("  ray %u was: %s", w, hex(copy + w * 64).c_str()); kz_log("  ray %u is:  %s", w, hex(P(ea + w * 64)).c_str()); } }
         if (bad) return; // main memory still has every number of hits as it was
         for (u32 i = 1; i < n; i++) if (!memcmp(P(ea + i * 64), copy + i * 64, 60)) *(volatile u32*)P(ea + i * 64 + 60) = *(const u32*)(copy + i * 64 + 60);
-        ls_w32(s, u + 0x18, 1); cut = true;
+        ls_w32(s, u + 0x18, 1); me.rays_at = u + 0x18; me.rays_n = n;
     }
     void again(const std::vector<u32>& had) const {
         auto results = [&] { std::vector<std::vector<u8>> v(n); for (u32 i = 1; i < n; i++) { v[i].assign(copy + i * 64, copy + i * 64 + 64); if (const u32 h = at(i, 60), a = at(i, 52); h && h <= 256) v[i].insert(v[i].end(), P(a), P(a) + h * 80); } return v; };
@@ -286,7 +289,7 @@ static u32 policy_ext(SpuThread& s, u32 target) {
         if (spu_word0(c.r[3]) != 1) spu_die(s, "SPURS kernel select with argument %X", spu_word0(c.r[3]));
         c.r[3] = spu_pref(poll_workload(me)); return ret;
     }
-    if (target - LS_POLICY < pm.mem_size) return spu_run(c, pm, LS_POLICY, target, ret); // a job uses the job API
+    if (target - LS_POLICY < pm.mem_size) { RayJob::put_back(me, s); return spu_run(c, pm, LS_POLICY, target, ret); } // a job uses the job API
     // A job. The job manager keeps the module's address at 0x1320.
     u32 base = ls32(s, 0x1320) & kSpuLsMask;
     if (!(me.job && me.job_base == base && !memcmp(s.ls + base, me.job->guid, 16))) { me.job = base >= LS_IMAGE && !(base & 15) ? spu_find_program(s.ls + base) : nullptr; me.job_base = base; }
