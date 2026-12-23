@@ -25,6 +25,37 @@ issues:
 ---
 ## Now (2026-12-23)
 
+### What sets the frame time: one chain, main thread, then the draw-list tasks one after another (read 2026-12-23)
+
+[Data](../docs/data/chain-2026-12-23.txt), `tools/k2xchain.py`. The user: "That synchronous work where the GPU is waiting on work the CPU is
+doing is the exact kind of thing that kills performance. [...] Hiding the penalty of that GPU to CPU communication is a big part of porting
+things over." **Measured**, medians, from the moment the main thread begins a frame:
+
+| | smoky spot, ms | light view, ms |
+|---|---|---|
+| main thread alone, until the first task | 0 to 2.65 | 0 to 2.18 |
+| elf13, visible surfaces | 2.65 to 3.63 | 2.18 to 2.55 |
+| elf11, scheduler | 3.64 to 3.70 | 2.56 to 2.59 |
+| **elf08, geometry draw lists** (two elf07 beside it, done early) | 3.79 to **6.23** (p90 of its length 3.15) | 2.72 to 3.48 |
+| elf09, lights | 6.22 to 6.32 | 3.48 to 3.53 |
+| elf13 again, for the shadow maps | 6.25 to 6.57 | 3.52 to 3.75 |
+| elf06, shadow map draw lists | to 6.97 | to 3.93 |
+| the loop | 7.02 | 3.97 |
+
+- The wait at 627CC is not for all SPU jobs, as written below, but for this group: **elf06 ends it in 97 % of the cases at the smoky spot, 89 and
+  91 % in light views.** Ray casts and particles run beside it.
+- Upstream knows the chain (`docs\STATUS.md`: "one chain per frame, main thread 1.9 ms -> elf13 0.7 -> elf08 1.3 -> elf09/elf06 0.4. More workers do
+  not shorten it") and tried other things on it; not whether each step needs the one before.
+- **Elf09 and the second elf13 begin within 0.03 ms of each other, when elf08 ends.** So the shadow maps do not wait for the lights but for the
+  end of elf08's group. Whether they need anything elf08 writes is **not known**.
+
+**Proposed, not built:**
+1. Record what each of these tasks reads and writes (every transfer, some frames, in memory, off by default). If elf09, elf13 and elf06 read
+   nothing that elf08 writes, and write nothing that it reads, they could run beside it: at best 0.75 ms of 7.0 and 0.45 of 4.0.
+2. Faster SPU code: elf13 and elf08 are 3.5 of the 7 ms, one thread each (the scalar loads of the recompiler: four instructions where one
+   might do). Needs a rebuild of the game code.
+3. Not first: the main thread's next frame beside the end of this one. What the PPU touches cannot be recorded the same way.
+
 ### The CPU never runs ahead: main thread and card work on the same frame (2026-12-23, read from the light runs and split-fixed)
 
 The user: "In Medievil, things are set up to let the CPU run ahead, to the GPU is always one frame behind and as long as they take the
@@ -40,7 +71,7 @@ behavior could cause uneven frame pacing itself if it's a significant amount of 
 
 - Without a limit 96 to 97 % of the ticks are seen in the very next frame shown. Even in the flat stretches it is about 1.1 ms ahead, no
   whole frame ("a frame in hand", below, says too much).
-- **Why:** the engine waits for all SPU jobs of a frame (sub_62720, 627CC) before it begins the next, and the queue thread takes the
+- **Why:** the engine waits for a group of SPU tasks (above; not all jobs, as first written) (sub_62720, 627CC) before it begins the next, and the queue thread takes the
   commands while jobs still write them. So main thread and jobs come one after the other, the card is at their heels, and nothing can
   pile up while they are the slower side. At 627CC the main thread idles 1.0 to 1.3 ms of 4.0 to 4.5 in light views, 2.6 to 3.2 of 7 at
   the smoky spot.
@@ -519,6 +550,7 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
 - 2026-12-23: A/B of wake-few (the user): no gain; its reason withdrawn; the main thread's part and the ray casts next.
 - 2026-12-23 01:23: the user's run with `KZ_ASIDE=1`: 0.1 % low 77 to 97 fps, frame-to-frame p99 4.2 to 2.4 ms. Ray jobs cut
   into pieces: built (ray-split).
+- 2026-12-23: the chain of a frame read, task by task; three proposals.
 - 2026-12-23: the user on MediEvil's CPU one frame ahead; measured here: not so.
 - 2026-12-23 02:35: the user's three light runs; the 15 Hz tick named, the two states of the main thread found.
 - 2026-12-23 02:08: the user's run through a fight; the 15 Hz spikes read. `KZ_VERTEX_KEEP` built.

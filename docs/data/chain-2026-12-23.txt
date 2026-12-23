@@ -1,0 +1,49 @@
+The chain of a frame, read 2026-12-23 from split-fixed-20261223-020215 (smoky spot, KZ_ASIDE=1,KZ_RAY_SPLIT=32) and the light runs of 02:37 and 02:39.
+
+== what the main thread's wait at 627CC (sub_62720, called by sub_50580) waits for
+## light-keep light: 1510 waits with jobs recorded, 1.27 ms each
+   ended by the last run of: elf06 89 %, wws05 4 %, wws01 3 %, wws04 3 %, wws23 1 %, wws27 0 %, wws22 0 %, elf21 0 %
+   it alone was still missing for, ms a wait: elf06 0.12, wws05 0.00, elf09 0.00, wws22 0.00, elf08 0.00, wws04 0.00
+   worker-ms inside a wait: wws01 2.60, wws04 2.25, wws05 0.83, wws23 0.72, elf08 0.68, elf07 0.37, elf13 0.25, elf06 0.18, wws27 0.05, elf09 0.05
+   runs begun inside a wait: wws05 147.0, wws01 77.3, wws27 19.7, wws23 1.9, wws04 1.4, elf07 1.2, elf06 1.0, elf13 1.0
+   by workload of the last one: {8: {elf06: 1342, elf08: 1, elf09: 1}, 3: {wws05: 57, wws01: 45, wws23: 10}, 5: {wws04: 39}, 11: {elf04: 1}, 9: {wws22: 4}, 6: {wws27: 7}, 10: {elf21: 3}}
+## light-occ light: 1943 waits with jobs recorded, 1.27 ms each
+   ended by the last run of: elf06 91 %, wws05 3 %, wws04 2 %, wws01 2 %, wws23 0 %, elf04 0 %, wws27 0 %, elf21 0 %
+   it alone was still missing for, ms a wait: elf06 0.14, wws05 0.00, wws01 0.00, wws04 0.00, wws23 0.00, wws27 0.00
+   worker-ms inside a wait: wws01 2.54, wws04 2.05, wws05 0.82, elf08 0.67, wws23 0.64, elf07 0.39, elf13 0.27, elf06 0.18, elf09 0.05, wws27 0.05
+   runs begun inside a wait: wws05 147.2, wws01 83.8, wws27 17.6, wws23 1.9, wws04 1.7, elf07 1.3, elf06 1.0, elf13 1.0
+   by workload of the last one: {8: {elf06: 1765}, 3: {wws05: 67, wws01: 39, wws23: 9}, 11: {elf04: 8}, 6: {wws27: 8}, 10: {elf21: 3}, 5: {wws04: 44}}
+## split-fixed smoky: 2207 waits with jobs recorded, 3.13 ms each
+   ended by the last run of: elf06 97 %, wws05 1 %, wws27 1 %, wws01 0 %, elf22 0 %, elf21 0 %, elf04 0 %, wws23 0 %
+   it alone was still missing for, ms a wait: elf06 0.35, wws05 0.01, wws01 0.00, elf21 0.00, wws23 0.00, elf07 0.00
+   worker-ms inside a wait: wws04 3.47, wws01 3.12, elf08 1.91, wws05 1.56, wws23 1.09, elf13 0.72, elf07 0.51, elf06 0.39, elf04 0.19, wws27 0.11
+   runs begun inside a wait: wws05 338.6, wws01 109.3, wws27 41.1, wws23 10.2, wws04 3.5, elf06 1.6, elf13 1.6, elf07 1.3
+   by workload of the last one: {8: {elf06: 2143, elf13: 1, elf07: 1}, 3: {wws05: 30, wws01: 6, wws23: 1}, 6: {wws27: 16}, 10: {elf22: 3, elf21: 3}, 11: {elf04: 3}}
+
+== the tasks of tm_general in a loop of the main thread (tools/k2xchain.py)
+## light-keep light: 1501 loops, p50 3.97 ms; tasks of tm_general: first begins 2.18, last ends 3.97 after it; together 2.17 ms of work; overlapping pairs 5040 of 12547
+   from the end of one to the begin of the next: p10 -0.235 p50 0.004 p90 0.007 ms; sum a loop 0.76 ms
+   order: elf13 elf11 elf07 elf07 elf08 elf09 elf13 elf06 (971) | elf13 elf11 elf08 elf07 elf07 elf09 elf13 elf06 (402) | elf13 elf11 elf07 elf07 elf08 elf09 elf13 elf06 elf13 elf11 elf07 elf07 elf08 elf09 elf13 elf06 (18) | elf13 elf11 elf07 elf07 elf08 elf09 elf13 elf06 elf13 elf11 elf07 elf07 elf
+   elf13 #1 in 100 % of loops: begins 2.18, ends 2.55, runs p50 0.39 p90 0.41 ms
+   elf11 #1 in 100 % of loops: begins 2.56, ends 2.59, runs p50 0.03 p90 0.04 ms
+   elf07 #1 in 100 % of loops: begins 2.59, ends 2.88, runs p50 0.31 p90 0.35 ms
+   elf07 #2 in 100 % of loops: begins 2.68, ends 2.88, runs p50 0.20 p90 0.25 ms
+   elf08 #1 in 100 % of loops: begins 2.72, ends 3.48, runs p50 0.80 p90 0.94 ms
+   elf09 #1 in 100 % of loops: begins 3.48, ends 3.53, runs p50 0.05 p90 0.06 ms
+   elf13 #2 in 100 % of loops: begins 3.52, ends 3.75, runs p50 0.21 p90 0.29 ms
+   elf06 #1 in 100 % of loops: begins 3.75, ends 3.93, runs p50 0.17 p90 0.24 ms
+   one loop: elf13 2.23-2.62; elf11 2.62-2.66; elf07 2.66-2.99; elf07 2.67-2.90; elf08 2.71-3.39; elf09 3.40-3.44; elf13 3.42-3.63; elf06 3.64-3.80
+## split-fixed smoky: 2197 loops, p50 7.02 ms; tasks of tm_general: first begins 2.64, last ends 7.03 after it; together 5.23 ms of work; overlapping pairs 9343 of 19289
+   from the end of one to the begin of the next: p10 -0.380 p50 0.004 p90 0.172 ms; sum a loop 1.27 ms
+   order: elf13 elf11 elf07 elf07 elf08 elf09 elf13 elf13 elf06 elf06 (707) | elf13 elf11 elf08 elf07 elf07 elf09 elf13 elf13 elf06 elf06 (655) | elf13 elf11 elf07 elf07 elf08 elf09 elf13 elf06 (387) | elf13 elf11 elf08 elf07 elf07 elf09 elf13 elf06 (249)
+   elf13 #1 in 100 % of loops: begins 2.65, ends 3.63, runs p50 1.06 p90 1.11 ms
+   elf11 #1 in  99 % of loops: begins 3.64, ends 3.70, runs p50 0.07 p90 0.08 ms
+   elf07 #1 in  99 % of loops: begins 3.71, ends 4.07, runs p50 0.41 p90 0.48 ms
+   elf08 #1 in  99 % of loops: begins 3.79, ends 6.23, runs p50 2.44 p90 3.15 ms
+   elf07 #2 in  99 % of loops: begins 3.80, ends 4.19, runs p50 0.41 p90 0.49 ms
+   elf09 #1 in  99 % of loops: begins 6.22, ends 6.32, runs p50 0.10 p90 0.13 ms
+   elf13 #2 in  98 % of loops: begins 6.25, ends 6.57, runs p50 0.32 p90 0.35 ms
+   elf13 #3 in  68 % of loops: begins 6.33, ends 6.40, runs p50 0.07 p90 0.09 ms
+   elf06 #1 in  99 % of loops: begins 6.46, ends 6.59, runs p50 0.02 p90 0.41 ms
+   elf06 #2 in  69 % of loops: begins 6.58, ends 6.97, runs p50 0.39 p90 0.42 ms
+   one loop: elf13 2.45-3.54; elf11 3.54-3.61; elf07 3.61-4.03; elf07 3.82-4.19; elf08 3.95-6.42; elf09 6.42-6.50; elf13 6.45-6.77; elf06 6.78-7.19
