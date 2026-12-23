@@ -1,7 +1,8 @@
 # Building, running and tools
 
-**Nothing has been built or run on this PC yet** (2026-12-22). The recipe is upstream's, `docs\BUILD.md` in the code;
-this page holds what is particular to this PC. The steps to a first build: [build-setup](../issues/build-setup.md).
+**Built on this PC since 2026-12-22** with `sh kb/tools/build.sh`, and upstream's suites run; the game itself not yet.
+The recipe is upstream's, `docs\BUILD.md` in the code; this page holds what is particular to this PC and what BUILD.md
+leaves out. Open steps: [build-setup](../issues/build-setup.md).
 
 ## Upstream's recipe, in short
 
@@ -12,15 +13,40 @@ The player's package: `tools/package/make_package.sh` (a `-DK2XPC_PACKAGE=ON` bu
 `build/toolchain` from `tools/package/get_toolchain.sh`). Renderer tests: `bash tests/rsx/run.sh`. Use dash-style flags
 with clang-cl from Git Bash (it rewrites `/flags` into paths).
 
+## Our build (2026-12-22)
+
+`sh kb/tools/build.sh` from `<workspace>` in Git Bash runs upstream's steps in order: the PPU recompiler (built, then run
+on the update's EBOOT into `generated/ppu`), `nidgen.py`, the SPU recompiler (`tools/spurecomp/run.sh`, which BUILD.md
+does not mention), the shaders (`tools/shaders/extract.py` and `pack.py`, from GRAPHICS.md), then CMake and Ninja for
+`kz2` and `k2xpc_game` in `build/svc`. One step alone: `generate`, `shaders`, `configure`, `build [TARGET ...]`; another
+build folder: `B=rel`. Upstream's scripts call `python`; the script puts the newest `py -3` (3.14.6) first, since the
+`python` on the PATH is 3.8.
+
+| Step, first run 2026-12-22 | Time | Result |
+|---|---|---|
+| PPU recompiler, built and run | 12 s | `generated/ppu`: 360 files, 163 MB of C++ |
+| `nidgen.py` | 1 s | `runtime/src/nid_names.inc` identical to upstream's: the USA 1.29 EBOOT gives the same table |
+| SPU recompiler | 21 s | `generated/spu` |
+| Shaders | 12 s | `gamedata/shaders/programs.bin`, 4.6 MB |
+| CMake and Ninja | 76 s | `build/svc/kz2.exe` 3.9 MB, `build/svc/k2xpc_game.dll` 60 MB; 481 warnings, all in upstream's code |
+
+Whole run 2 minutes; the script again, all steps, 58 s. Disk: `generated` 202 MB, `build` 244 MB, `gamedata` 11 MB.
+Not built yet: the package (`tools/package/make_package.sh`, which needs `get_toolchain.sh`'s LLVM 19.1.5 and
+Python 3.12 in `build/toolchain`) and the profile-guided exe.
+
 ## What this PC has (found 2026-12-22)
 
 | Needed (upstream) | Here | |
 |---|---|---|
-| VS 2022 Build Tools with clang-cl, CMake, Windows SDK; `env.sh` names MSVC `14.44.35207`, SDK `10.0.26100.0` | VS Build Tools 2022 17.3 (MSVC 14.33.31629) and VS Build Tools 2026 18.9 (MSVC 14.51.36231), CMake and Ninja in both; SDK 10.0.26100.0 | **no clang-cl** in either (no `VC\Tools\Llvm`); `env.sh`'s MSVC version is in neither |
-| Vulkan SDK (`VULKAN_SDK`, default `C:/VulkanSDK/1.4.363.0`; `glslc`) | none | **missing** |
+| VS 2022 Build Tools with clang-cl, CMake, Windows SDK; `env.sh` names MSVC `14.44.35207`, SDK `10.0.26100.0` | VS Build Tools 2022 **17.14.47** (updated from 17.3 on 2026-12-22, the user's go): MSVC 14.44.35207, with 14.33.31629 kept side by side; C++ Clang tools, clang-cl **19.1.5** (also `lld-link`, `llvm-lib`, `llvm-profdata`, `llvm-rc`). VS Build Tools 2026 18.9 (MSVC 14.51) untouched; SDK 10.0.26100.0 | as `env.sh` and upstream's LLVM 19.1.5 |
+| Vulkan SDK (`VULKAN_SDK`, default `C:/VulkanSDK/1.4.363.0`; `glslc`) | **1.4.363.0** in `C:\VulkanSDK\1.4.363.0` (installed 2026-12-22, LunarG's installer, signature checked); `VULKAN_SDK` set for the machine | as CMakeLists' default |
 | Python 3 (`python`) | `python` is 3.8.10; `py -3.14` is 3.14.6 | upstream's tools are not tried on 3.8 |
 | The game: disc (BCES00081, BCUS98116 or BCAS20066), update 1.29 with `USRDIR\EBOOT.elf` decrypted, update 1.28's data | the USA disc of the Killzone Trilogy (v1.01) and both updates, decrypted and extracted by the user on 2026-12-22: [Game files](#game-files) | complete; the map packs are not there (they are optional) |
 | Capture tools | WPR and xperf (Windows Performance Toolkit), cdb, RenderDoc, Nsight Graphics 2026.3.1, Nsight Systems 2026.5.1, PresentMon 2.5.1 (`C:\mgspf_tools\pw\presentmon`, MGS2-Lab's, used read only) | present |
+
+Also on this PC, and **not** usable for K2XPC: MSYS2's CLANG64 (clang 23.1.3, `glslc`, Vulkan headers; MediEvil's
+build) and retcomm's clang 22.1.8. Both are MinGW (GNU ABI); K2XPC needs clang-cl with the MSVC ABI and the LunarG
+SDK's layout (`Lib\vulkan-1.lib`, validation layers). Found 2026-12-22 by the user's question.
 
 The user's PC (MediEvil memory, 2026-12-13): Ryzen 7 7800X3D, 64 GB, RTX 4090; display AW3225QF, 4K 240 Hz.
 Upstream's measurements are on an RTX 3080 and i7-13700KF (README), so its numbers are not ours.
@@ -30,7 +56,8 @@ Upstream's measurements are on an RTX 3080 and i7-13700KF (README), so its numbe
 - **`ninja` on the PATH is not Visual Studio's** but `%USERPROFILE%\.local\share\retcomm\toolchains\cmake-clang-v1`;
   always source `env.sh` first. In MediEvil a bare `ninja` from Git Bash reconfigured with a broken clang.
 - Upstream's scripts find the game through fixed names beside the code checkout: [Game files](#game-files).
-- The code path has spaces. Upstream's own is `port/` [inferred from BUILD.md]; whether every script copes is not tried.
+- The code path has spaces (upstream's own is `port/` [inferred from BUILD.md]); the whole build and six suites ran
+  with it (2026-12-22).
 - Upstream keeps a copy before each change: `build/snapshots/install-before-<change>` (STATUS.md). Do the same.
 - Messages go to `last_run.log` beside the Play script; a crash ends with a `FATAL ...` line there
   (`runtime/src/runtime.cpp`).
@@ -40,8 +67,20 @@ Upstream's measurements are on an RTX 3080 and i7-13700KF (README), so its numbe
 ## Tests
 
 Upstream's suites, each `tests/<suite>/run.sh`: `services`, `rsx` (renderer), `text`, `pad`, `spurs`, `ppu`, `post`,
-`longjmp`. Upstream's counts on 2026-12-22 (STATUS.md): renderer 292, services 23,026, text 230, pad 25,928, none
-wrong; `services`' `ring` (audio) fails 5 checks when every core is overloaded. Our first run gives this PC's baseline.
+`longjmp`. Headless; `services` and `spurs` run the game's code in a test harness, muted. This PC's baseline, run
+2026-12-22 on `f6c7467` (summary: [suites-2026-12-22.txt](data/suites-2026-12-22.txt)):
+
+| Suite | Upstream (STATUS.md, 2026-12-22) | Here | Time |
+|---|---|---|---|
+| pad | 25,928 | 25,928 checks, 0 failed | 2 s |
+| text | 230 | 230 cases, 0 wrong | 10 s |
+| rsx (renderer) | 292 | 292 checks, 0 failed; the `KZ_NO_EDS`, `KZ_D32`, `KZ_NO_CONDITIONAL` variants pass; 905 vertex and 2,724 fragment programs of our `programs.bin` run, 0 wrong; 0 validation errors | 37 s |
+| services | 23,026 | 23,026 checks, 0 failed | 39 s |
+| spurs | not reported | 4,105 checks, 0 failed | 131 s |
+| longjmp | not reported | **fails 100,000 of 100,000** (`FAIL at 0: r3 2A ...`; the recompiler reports one of the two functions "do not restore all they should"); whether it fails for upstream too: unknown | 2 s |
+| ppu, post | | not run yet | |
+
+Upstream notes that `services`' `ring` (audio) fails 5 checks when every core is overloaded.
 
 ## Tools
 

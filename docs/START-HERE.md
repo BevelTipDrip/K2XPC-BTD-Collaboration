@@ -29,9 +29,11 @@ aid further optimization and features (DLSS, FSR, Frame generation, hooks for gr
 
 - Code: `main` is upstream's `main` at K2XPC 1.0.6 (`f6c7467`), with no changes of ours. Remote `upstream` added the
   same day, its push address `DISABLED`.
-- **Not built or run on this PC yet.** The game files are complete and laid out as the port wants (2026-12-22): the
-  Trilogy's USA disc and both updates, decrypted by the user ([Game files](building-and-tools.md#game-files)); no map
-  packs. The toolchain (clang-cl, Vulkan SDK) is being installed: [build-setup](../issues/build-setup.md).
+- **Built on this PC** (2026-12-22): upstream's exact toolchain installed (VS 2022 17.14, clang-cl 19.1.5, Vulkan SDK
+  1.4.363.0); `sh kb/tools/build.sh` makes `kz2.exe` and the game module in about a minute; pad, text, renderer and
+  services pass with upstream's counts, `longjmp` fails ([building-and-tools](building-and-tools.md#tests)). The game
+  files are the Trilogy's USA disc and both updates, laid out as the port wants; no map packs. Not yet: the first
+  launch (the user's go) and a benchmark: [build-setup](../issues/build-setup.md).
 - Knowledge base set up the same day, a copy of another of the user's (tools tested: 15 of 15). MediEvil's six skills and its
   capture and ETW tools are carried over, not yet run on K2XPC:
   [study-medievil-tools](study-medievil-tools.md), [medievil-tooling](../issues/medievil-tooling.md).

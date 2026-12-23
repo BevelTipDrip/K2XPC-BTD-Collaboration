@@ -78,5 +78,5 @@ Upstream's switches and tools are found in its code and docs, not remembered: th
 | Upstream's docs in the code are a source of their own | its upstream's docs are not part of the work | Upstream keeps its design notes and a dated log (STATUS.md) beside the code |
 | Skills and capture tools from MediEvil (`skills/`, `tools/capture`, `tools/etw`) | not needed there | Performance work is this fork's purpose (the fork's GitHub description) |
 | `send-upstream`, with upstream's rules still to be learned | a skill for its upstream's published rules for AI tools | Upstream publishes no rules and no licence (2026-12-22) |
-| No build script yet | a build script | Nothing builds on this PC yet: [build-setup](../issues/build-setup.md) |
+| `tools/build.sh`, Git Bash, upstream's steps in order | a build script | Upstream builds from Git Bash (`env.sh`); `docs\BUILD.md` leaves out the SPU and shader steps |
 | No branch files, owners, handoffs or CI check | the same | They serve a team; add them if people join |

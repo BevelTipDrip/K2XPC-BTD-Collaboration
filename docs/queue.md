@@ -3,15 +3,15 @@
 The live work items, one record each in `issues/`. Order: the user's (`order`), then priority, then the
 newest update. Change a record, not this page.
 
-9 record(s): 1 in progress, 7 open, 0 queued, 0 parked, 1 done, 0 dropped.
+9 record(s): 2 in progress, 6 open, 0 queued, 0 parked, 1 done, 0 dropped.
 
-## In progress (1)
+## In progress (2)
 
+- [build-setup](../issues/build-setup.md) [high]: Build and run K2XPC on this PC: toolchain, game files, folder layout, first runs (updated 2026-12-22)
 - [medievil-tooling](../issues/medievil-tooling.md): MediEvil's skills and capture tools working on K2XPC (updated 2026-12-22)
 
-## Open (7)
+## Open (6)
 
-- [build-setup](../issues/build-setup.md) [high]: Build and run K2XPC on this PC: toolchain, game files, folder layout (updated 2026-12-22)
 - [dev-game-paths](../issues/dev-game-paths.md): Upstream's dev scripts find the game by fixed European names beside the checkout (updated 2026-12-22)
 - [frame-generation](../issues/frame-generation.md): Frame generation for K2XPC (updated 2026-12-22)
 - [graphics-mod-hooks](../issues/graphics-mod-hooks.md): Hooks for graphics mods: ways to change what K2XPC draws (updated 2026-12-22)

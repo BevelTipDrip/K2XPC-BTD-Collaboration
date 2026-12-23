@@ -5,18 +5,20 @@ description: Build K2XPC and run A/B comparisons between builds or settings - a 
 
 # Build and A/B runs
 
-From MediEvil's build-ab skill, rewritten for K2XPC on 2026-12-22. **Nothing has been built or run on this PC yet**
-(kb work item `build-setup`); the commands are upstream's as read that day (`docs\BUILD.md`,
-`tools\package\make_package.sh`, `tools\bench\sands.py` in the code). Correct this page after the first real run.
+From MediEvil's build-ab skill, rewritten for K2XPC on 2026-12-22. The build is run here (2026-12-22); the game and
+`sands.py` are not yet (kb work item `build-setup`). Correct this page after the first real run of each.
 
 ## Build (never while the game runs)
 
-From Git Bash, in `<workspace>\K2XPC-BTD-Collaboration`:
+From Git Bash, in `<workspace>`:
 
 ```
-. ./env.sh && ninja -C build/rel kz2      # the development exe, build/rel/kz2.exe (run.sh does this, then boots)
-tools/package/make_package.sh             # the package as players get it, in build/package/K2XPC
+sh kb/tools/build.sh                      # every step: recompilers, shaders, CMake, kz2 + k2xpc_game in build/svc (~1 min)
+sh kb/tools/build.sh build [TARGET ...]   # only Ninja: kz2 k2xpc_game, or services_tests, rsx_tests, ...
 ```
+
+The package as players get it (not built here yet): `tools/package/make_package.sh` in the code, after
+`tools/package/get_toolchain.sh`. `run.sh` builds and then **boots the game**: not a build command.
 
 - Source `env.sh` first: the `ninja` on the PATH belongs to another toolchain.
 - Check the game is closed: `Get-Process K2XPC, kz2 -ErrorAction SilentlyContinue` (PowerShell tool).

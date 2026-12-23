@@ -1,0 +1,38 @@
+# Upstream's test suites, first run on this PC, 2026-12-22 (code f6c7467, build/svc etc. by kb/tools/build.sh's steps)
+# Each: tests/<suite>/run.sh; the last four lines of its log.
+18:54:26 pad: start
+18:54:28 pad: exit 0 in 2 s
+    valve, way  1, hands ready for -1: circles at most 5.4 s, strokes at most 4.9 s
+    valve, way -1, hands ready for  1: circles at most 5.4 s, strokes at most 4.6 s
+    valve, way -1, hands ready for -1: circles at most 5.3 s, strokes at most 4.6 s
+    pad: 25928 checks, 0 failed
+18:54:28 text: start
+18:54:38 text: exit 0 in 10 s
+    700 texts
+    every text is in the table: 136
+    230 cases, 0 wrong
+18:54:38 rsx: start
+18:55:15 rsx: exit 0 in 37 s
+    sensitivity: 251 of 304 programs with one flipped sign were noticed
+    0 validation errors
+    bench: 4000 draws, 63.0 method words each, 300 indices, 4 texture units set, 1 sampled: 3.81 us per draw on the queue thread, 16.87 us until the GPU has finished; 0 write faults, 481 waits, 48000 
+    renderer tests: passed
+18:55:15 services: start
+18:55:54 services: exit 0 in 39 s
+    fibers
+      1200 work functions, 1298 switches in the middle, 0 registers damaged
+      ok, 0.0 s
+    23026 checks, 0 failed
+18:55:54 spurs: start
+18:58:05 spurs: exit 0 in 131 s
+    [16777221] thread ended: test, code 0
+    [16777219] thread ended: test, code 0
+      ok, 0.3 s
+    4105 checks, 0 failed
+18:58:05 longjmp: start
+18:58:06 longjmp: exit 1 in 2 s
+    instructions 194  largest function 000103C0 (82)  files 1
+    unhandled instructions 0
+    FAIL at 0: r3 2A r5 1101D0 r6 1114592 r1 2F0000
+    FAIL: 100000
+18:58:07 suites done

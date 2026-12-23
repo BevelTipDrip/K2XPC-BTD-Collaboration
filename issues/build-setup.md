@@ -1,8 +1,8 @@
 ---
 id: build-setup
 kind: issue
-title: "Build and run K2XPC on this PC: toolchain, game files, folder layout"
-state: open
+title: "Build and run K2XPC on this PC: toolchain, game files, folder layout, first runs"
+state: in progress
 priority: high
 opened: 2026-12-22
 updated: 2026-12-22
@@ -12,29 +12,28 @@ docs:
 ---
 ## Now (2026-12-22)
 
-Nothing builds or runs yet; every other work item waits on this one. Found 2026-12-22 (details:
-[building-and-tools](../docs/building-and-tools.md#what-this-pc-has-found-2026-12-22)):
+**Built, and upstream's suites run** on this PC; the game not yet started. Details and numbers:
+[building-and-tools](../docs/building-and-tools.md#our-build-2026-12-22).
 
-- **No clang-cl**: neither VS Build Tools 2022 (17.3, MSVC 14.33) nor 2026 (18.9, MSVC 14.51) has the "C++ Clang tools"
-  component; `env.sh` names VS 2022 and MSVC 14.44.35207.
-- **No Vulkan SDK** (`C:\VulkanSDK\1.4.363.0` is upstream's default).
-- **Game files**: only the USA disc, with its encrypted EBOOT.BIN. Needed: update 1.29 with `USRDIR\EBOOT.elf`
-  decrypted, and update 1.28's data (`added_data_ps3.psarc`, `patch_data_ps3`). K2XPC never decrypts; the README names
-  PyKG, PS3 Binary Decrypter or RPCS3. The user's to do, from their own copy.
-- **Folder layout**: upstream's scripts open `../BCES00081/USRDIR/EBOOT.elf` beside the checkout (the European
-  update); ours is `Game Files\BCUS98116-[Killzone2]`.
+Done 2026-12-22, after the user's answers ("Yes you can install the Clang component and the Vulkan SDK"; "move things
+around to reflect whatever the port wants"):
+- **Toolchain**: VS Build Tools 2022 updated 17.3 -> 17.14.47 (MSVC 14.44.35207, `env.sh`'s, with 14.33 kept side by
+  side) with the C++ Clang tools (clang-cl 19.1.5, upstream's); Vulkan SDK 1.4.363.0 in upstream's default place. The
+  clang and Vulkan tools the user remembered are MSYS2's and retcomm's MinGW builds, not usable here.
+- **Game files**: the update as a PS3 leaves it (`Game Files\BCUS98116`: 1.28, then 1.29 over it) beside the disc; two
+  junctions with upstream's European names for its dev scripts ([dev-game-paths](dev-game-paths.md)). No map packs:
+  the Trilogy's extra content is Killzone HD and a manual.
+- **Build**: `sh kb/tools/build.sh` (all of upstream's steps, 58 s to 2 min).
+- **Suites**: pad, text, renderer and services give upstream's exact counts with 0 failed; spurs 4,105, 0 failed;
+  **longjmp fails** 100,000 of 100,000 (found; not among the suites upstream reports, so not known to be ours).
 
-Next step: the user's choices below; then install the toolchain (with the user's go), build the recompiler, the game
-code and the exe, and run upstream's suites for this PC's baseline.
+Next step: the first launch, with the user's go, of `build/svc/kz2.exe` on the update's EBOOT (as `run.sh` and the Play
+scripts do) to see the menu, then a save at the Corinth Sands checkpoint so `tools/bench/sands.py` can give this PC's
+first benchmark ([performance-fixes](performance-fixes.md)). After that the package (`make_package.sh`).
 
-Questions for the user:
-1. Install the Clang component into VS Build Tools 2022 (and update it to MSVC 14.44), or point `env.sh` at what is here?
-   And the Vulkan SDK 1.4.363.0?
-2. Where should build output and captures go: C: (251 GB free), D: (1.9 TB) or H: (6.1 TB)? The capture scripts use
-   `K2X_CAPTURES`, default `<workspace>\captures`.
-3. Where will update 1.29 and 1.28's data live, and in which layout: upstream's (`../BCES00081/...`, which would need the
-   USA folder named for it or the scripts changed) or the package's ("UPDATE AND GAME DATA HERE")?
-4. Do windowless test runs (`tools/bench/*.py`) need a go each time, as every MediEvil launch did?
+Still open for the user:
+- Do windowless test runs (`tools/bench/*.py`, which start the game) need a go each time, as every MediEvil launch did?
+- `longjmp`: look into it now, or ask upstream whether it passes for them?
 
 ## Ruled out
 
@@ -46,6 +45,18 @@ None yet.
   `which clang-cl glslc`: none (2026-12-22).
 - `ninja` on the PATH: `%USERPROFILE%\.local\share\retcomm\toolchains\cmake-clang-v1\latest\bin\ninja`.
 
+- 2026-12-22, after the installs: `vswhere`: Build Tools 2022 17.14.47; `VC\Tools\MSVC`: 14.33.31629, 14.44.35207;
+  `VC\Tools\Llvm\x64\bin\clang-cl.exe --version`: 19.1.5; `C:\VulkanSDK\1.4.363.0\Bin\glslc.exe`: shaderc v2026.4;
+  machine `VULKAN_SDK` = `C:\VulkanSDK\1.4.363.0`. The installer refuses `--passive` unless started elevated (exit
+  5007: "Commands with --quiet or --passive should be run elevated from the beginning").
+- 2026-12-22: PARAM.SFO titles: `PS3_GAME` "Killzone 2" BCUS98116 01.01; `PS3_EXTRA\D000` NPUA80856 "KILLZONE";
+  `PS3_EXTRA\D001` NPUO70236 "Killzone Trilogy - Manual (Digital)"; the updates BCUS98116 01.28 and 01.29.
+  `tools/psarc/psarc.py ... list`: the disc's `data_ps3.psarc` has `mp_level_01` to `_08`, 1.28's `added_data_ps3.psarc`
+  none of `_09` to `_16`.
+- 2026-12-22, run: suites as in [building-and-tools](../docs/building-and-tools.md#tests);
+  [suites-2026-12-22.txt](../docs/data/suites-2026-12-22.txt).
+
 ## Timeline
 
 - 2026-12-22: opened while setting up the knowledge base.
+- 2026-12-22: the user's answers; toolchain installed, game files laid out, first build, suites run.
