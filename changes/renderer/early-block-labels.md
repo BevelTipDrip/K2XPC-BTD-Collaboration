@@ -1,0 +1,63 @@
+---
+id: early-block-labels
+title: "KZ_EARLY_BLOCKS: the label that gives a 256 KB block of frame memory back (E0010480) is stored when the queue reaches it, not behind pixel counts"
+digest: "Widens the opcode-35 window (a program in a returned block): watch the kept-copy and left-out counts at exit. Never pass an older value or a copy barrier."
+area: renderer
+status: active
+default: off
+origin: ours
+upstream: no
+files:
+  - runtime/src/gpu/state.cpp
+symbols:
+  - release
+  - backend_report
+  - stat_early_blocks
+settings:
+  - KZ_EARLY_BLOCKS
+tests: []
+docs:
+  - study-medievil-performance.md
+issues:
+  - "[[gpu-half-busy-uneven-frames]]"
+depends_on: []
+related:
+  - "[[frame-transfers]]"
+checked: 2026-12-22
+---
+## What it does
+
+The engine builds each frame in 256 KB blocks and gets the old block back when the label E0010480 at the start of the
+next one is stored (upstream's docs\STATUS.md, "opcode 35"). Upstream stores every label except the end of frame
+(E00104B0, `early_label`) only after the pixel counts queued before it have come back from the GPU: in the first run
+each of the 22 a frame was held ~1 ms (p50 0.96, p90 1.31). With `KZ_EARLY_BLOCKS=1`, `release` returns false for it
+(the caller stores it at once), as the end of frame is, once `chores_settle` has copied everything read from the old
+block. An experiment for the user's point that the CPU side "could easily be waiting on a write from the GPU".
+
+## Invariants
+
+- Only E0010480, and only if `releases` holds no older value of it (values never go backwards) and no copy barrier
+  (`ea == 0`, labels waiting for surface copies to the guest); it may pass reports, which the engine waits for itself
+  (`report_wait`).
+- `program_blocks` still counts at `release` (before the check), so `fprog_get`'s kept copies work as before; with
+  the blocks back sooner, the engine may refill one while a later block still draws with a program in it: the kept
+  copy then serves ("given to something else ... the copy kept of it is used"), or the draw is left out.
+- Counted: `stat_early_blocks`; `backend_report` prints it at exit with the kept-copy and left-out counts.
+  Timeline event "early block".
+
+## Interactions
+
+- frame-transfers: the label holds show in the timeline (`k2xtimeline.py`, release -> "late label").
+- Upstream's `early_label` (KZ_EARLY_LABEL) does the same for the end of a frame, gated to one frame ahead; this has
+  no such gate: blocks come back as fast as the queue consumes them, as on the console, where the chip had read ahead.
+
+## Evidence
+
+- Built 2026-12-22 on `feature/gpu-data-paths`; compiles. No test exercises it (the renderer scenes use no such
+  label). Not run in the game yet. What decides: lows, frame-to-frame change, the timeline's label holds and SPU job
+  times, and the exit line's kept / left-out counts; any wrong shader for a frame is a failure.
+
+## History and pitfalls
+
+- 2026-12-22: written after the timeline of the first profiling run (22 block labels a frame, ~1 ms each behind pixel
+  counts).

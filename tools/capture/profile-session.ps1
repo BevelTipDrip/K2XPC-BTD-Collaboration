@@ -11,6 +11,9 @@
 #                         frames made about a million events, and printing them (68 MB into the log) slowed the next
 #                         12 s of play to about 19 ms a frame (2026-12-22 21:43). The recorded frames are clean, the
 #                         ones after are not. Use it in a run of its own, with -NoNsys (kb/tools/k2xtimeline.py)
+#     -Set "K=V,K=V"       K2XPC switches for this run, e.g. -Set "KZ_RING_VRAM=1" (only KZ_ names; one change per launch).
+#                         Passed on to the administrator window, which does not inherit the caller's environment; noted
+#                         in <tag>-<date-time>.times.txt
 #     -DryRun             print what would be started (program, environment, Nsight commands) and start nothing
 #     -Exe P -ExeArgs A   start another program in the game's place: to test this script without the game
 #
@@ -34,7 +37,7 @@
 # build\package\K2XPC\userdata\k2xpc.log; -Dev: <captures>\logs\<tag>-<date-time>.log).
 # <captures> = K2X_CAPTURES, else <workspace>\captures. Nothing is overwritten: every name carries the date and time.
 param([string]$Tag = 'session', [switch]$Dev, [switch]$NoNsys, [switch]$NoSampling, [int]$TimelineFrames = 0,
-      [switch]$DryRun, [string]$Exe = '', [string[]]$ExeArgs = @())
+      [string]$Set = '', [switch]$DryRun, [string]$Exe = '', [string[]]$ExeArgs = @())
 $ErrorActionPreference = 'Stop'
 $work = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..'))
 $code = Join-Path $work 'K2XPC-BTD-Collaboration'
@@ -45,7 +48,7 @@ foreach ($d in 'nsys', 'frames', 'timeline', 'logs', 'transfers') { New-Item -It
 if (-not $NoNsys -and -not $DryRun) {
     $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-        $argList = "-NoExit -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Tag `"$Tag`" -TimelineFrames $TimelineFrames" +
+        $argList = "-NoExit -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Tag `"$Tag`" -TimelineFrames $TimelineFrames" + $(if ($Set) { " -Set `"$Set`"" } else { '' }) +
                    $(if ($Dev) { ' -Dev' } else { '' }) + $(if ($NoSampling) { ' -NoSampling' } else { '' })
         Start-Process powershell -Verb RunAs -ArgumentList $argList
         return
@@ -57,6 +60,9 @@ if (-not $DryRun -and (Get-Process K2XPC, kz2 -ErrorAction SilentlyContinue)) { 
 $trigger = (Join-Path $root "timeline\$name.go") -replace '\\', '/'
 $env:KZ_FRAMES = Join-Path $root "frames\$name.ft"; $env:KZ_TRANSFERS = Join-Path $root "transfers\$name.csv"
 $env:KZ_LOG_TIME = '1'
+$sets = @(); foreach ($kv in ($Set -split ',' | Where-Object { $_.Trim() })) {
+    if ($kv.Trim() -notmatch '^(KZ_[A-Z0-9_]+)=(.*)$') { throw "-Set takes KZ_NAME=value items, not '$kv'" }
+    Set-Item -Path "Env:$($Matches[1])" -Value $Matches[2]; $sets += "$($Matches[1])=$($Matches[2])" }
 if ($TimelineFrames -gt 0) { $env:KZ_TIMELINE = $trigger; $env:KZ_TIMELINE_FRAMES = "$TimelineFrames" }
 else { Remove-Item Env:KZ_TIMELINE, Env:KZ_TIMELINE_FRAMES -ErrorAction SilentlyContinue }
 if ($Dev) {
@@ -82,7 +88,7 @@ function Get-StartArgs([int]$N) {
 }
 if ($DryRun) {
     Write-Host "Dry run, nothing started. $(if ($Dev) { 'Development' } else { 'Player' }) build: $exe (exists)"
-    Write-Host "Environment: KZ_FRAMES=$env:KZ_FRAMES  KZ_TRANSFERS=$env:KZ_TRANSFERS  KZ_LOG_TIME=1  KZ_TIMELINE=$env:KZ_TIMELINE  KZ_TIMELINE_FRAMES=$TimelineFrames"
+    Write-Host "Environment: KZ_FRAMES=$env:KZ_FRAMES  KZ_TRANSFERS=$env:KZ_TRANSFERS  KZ_LOG_TIME=1  KZ_TIMELINE=$env:KZ_TIMELINE  KZ_TIMELINE_FRAMES=$TimelineFrames  set: $(if ($sets) { $sets -join ' ' } else { 'nothing' })"
     if ($Dev) { Write-Host "Would start: cmd.exe /c `"$runCmd`" (in $code), which runs: `"$exe`" ..\BCES00081\USRDIR\EBOOT.elf userdata 2> `"$devLog`"" }
     else { Write-Host "Would start: `"$exe`" (in $(Split-Path $exe))" }
     if (-not $NoNsys) {
@@ -116,6 +122,7 @@ function Invoke-Nsys([string[]]$NsysArgs) { & $nsysExe @NsysArgs 2>&1 | ForEach-
 $n = 0; $recording = $false
 try {
     $game = Start-Process @start -PassThru; $null = $game.Handle   # the handle, read now, keeps the exit code
+    Note "switches: $(if ($sets) { $sets -join ' ' } else { 'none' }); started"
     Write-Host "Started $name (pid $($game.Id)). Press PLAY; in the level, at the spot: F7 starts (the capture; the timeline too with -TimelineFrames), F7 again stops."
     Write-Host "Quit the game normally to end; the transfer table is written then."
     $msg = New-Object K2xProfileKey+MSG

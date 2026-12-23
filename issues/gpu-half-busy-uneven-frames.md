@@ -8,6 +8,9 @@ opened: 2026-12-22
 updated: 2026-12-22
 cards:
   - "[[frame-transfers]]"
+  - "[[ring-vram]]"
+  - "[[vertex-vram]]"
+  - "[[early-block-labels]]"
 docs:
   - building-and-tools.md
   - study-medievil-performance.md
@@ -110,6 +113,25 @@ and what of it maps here: [study-medievil-performance](../docs/study-medievil-pe
    it, and their counters show it.
 4. One launch with the NVIDIA overlay off, to see whether the second GPU context goes (a setting of the user's).
 
+**The user on those** (2026-12-22): "The overlay is the least critical, and as with MediEvil, it's only when it's open.
+It's the kind of thing to look into in the final stretch, but it's not a systemic issue with the architecture." and
+"you can build the expirament(s) on a new branch." **Built** 2026-12-22 on `feature/gpu-data-paths` (from
+`feature/frame-transfers`), each behind its own switch, off by default: [ring-vram](../changes/renderer/ring-vram.md)
+(`KZ_RING_VRAM`), [vertex-vram](../changes/renderer/vertex-vram.md) (`KZ_VERTEX_VRAM`),
+[early-block-labels](../changes/renderer/early-block-labels.md) (`KZ_EARLY_BLOCKS`). rsx_tests scenes: 292 checks,
+0 failures, 0 validation errors with each memory switch and both (memory type 4, the 24,138 MB heap). In the player
+package since 22:31. `profile-session.ps1 -Set "KZ_...=1"` passes a switch to the game (and to the administrator
+window). The overlay: left for the end.
+
+**The A/B, one change per launch** (proposed; the user's go for each): the same spot and view, about 60 s, quit
+normally; `-NoNsys` (no profiler: lows are judged without one), the transfer table records every frame. Base, then each
+switch alone; whatever helps, then with Nsight to see the mechanism:
+
+    powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\Killzone II PC\kb\tools\capture\profile-session.ps1" -Tag ab-base -NoNsys
+    ... -Tag ab-ring -NoNsys -Set "KZ_RING_VRAM=1"
+    ... -Tag ab-vertex -NoNsys -Set "KZ_VERTEX_VRAM=1"
+    ... -Tag ab-blocks -NoNsys -Set "KZ_EARLY_BLOCKS=1"
+
 ### Before the run (2026-12-22)
 
 **Seen by the user** (2026-12-22, the player build of 1.0.7, 3840x2160, no frame limit, MSAA 0, post effects 1080,
@@ -208,3 +230,6 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
   block labels are held ~1 ms behind pixel counts; Nsight capture 1 read (`k2xnsys.py`, new): 20 MB a frame read over
   PCIe, mostly while drawing, copies 0.6 ms a frame as compute, a second GPU context twice a frame. Proposed: rings in
   ReBAR VRAM, early block labels, a launch without the overlay.
+- 2026-12-22: the overlay left for the end (the user). The three experiments built on `feature/gpu-data-paths` (cards
+  ring-vram, vertex-vram, early-block-labels); rsx_tests pass with them; in the player package. `profile-session.ps1`
+  takes `-Set`.
