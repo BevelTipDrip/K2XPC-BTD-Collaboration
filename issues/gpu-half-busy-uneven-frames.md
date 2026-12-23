@@ -11,6 +11,8 @@ cards:
   - "[[ring-vram]]"
   - "[[vertex-vram]]"
   - "[[early-block-labels]]"
+  - "[[wait-audit]]"
+  - "[[log-memory]]"
 docs:
   - building-and-tools.md
   - study-medievil-performance.md
@@ -18,6 +20,29 @@ issues:
   - "[[performance-fixes]]"
 ---
 ## Now (2026-12-22)
+
+### Where the CPU and the card wait for each other: the list (2026-12-22)
+
+The path (the user, 2026-12-22): "We were looking into waits, readbacks/transfers, pipe drains, etc. and those are the
+right path. We already established the GPU isn't setting the pace." Numbers: the runs of 21:43 and 22:50-22:58.
+
+| Wait | Known | Not known yet |
+|---|---|---|
+| Labels held behind pixel counts (22 a frame) | about 1 ms each (p50 0.96, p90 1.31) | which threads wait for them; whether `KZ_EARLY_BLOCKS` ever released one (untested, not ruled out) |
+| Pixel counts read back every batch (small downloads) | main thread 0.07-0.33 ms in the slowest frames | how long each is on its way |
+| The queue waiting for an SPU job's commands | 2.6 ms in slow frames, 1.9 in typical ones: it grows | which job, and what that job waits for |
+| A batch: submit to noticed | 0.67 ms for 0.06 ms of work (p50), 23 batches a frame | how much is queueing, the card, or noticing late |
+| Index and constant data read over PCIe while drawing | about 80 % of the card's PCIe reads; `KZ_RING_VRAM`: no proven gain | |
+| Vertex data copied before each batch's draws, and a barrier | `KZ_VERTEX_VRAM`: 15-20 % less card time, same frame times | how much of it is unchanged (`KZ_WAITS_HASH=1`) |
+| Barriers inside a batch | the card busy without a shader running: about 0.8 ms a frame | their number and kind |
+| Game threads stopped on a page the card owns | 0 faults in the level | |
+| Our own logging | a log line 242 us, KZ_FRAMES a write at every flip: gone since log-memory | |
+
+**Built for the rest:** [wait-audit](../changes/tooling/wait-audit.md) (`KZ_WAITS`) and
+[log-memory](../changes/runtime/log-memory.md), branch `feature/wait-audit`, in the player package of 23:16, not run
+yet. Next: one run at the same spot (the user's go), read with `kb/tools/k2xwaits.py`.
+
+    powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\Killzone II PC\kb\tools\capture\profile-session.ps1" -Tag waits -NoNsys
 
 **Judged by lows and frame-to-frame stability only**, never by averages (the user, 2026-12-22: "the frame-rate swung wildly in my first tests. Some frames were 6ms, some more like 18ms, the average, especially in these early stages, is deceptive. We want to look at .1% lows, and general frame stability, not averages.")
 
@@ -254,3 +279,4 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
   jobs (`game_sleep`, return address 0627CC). [inferred, next to measure] wake-up latency along that job chain. Upstream
   found longer spinning (`KZ_SPINS`) and thread placement slower (docs/SPURS.md, STATUS.md): do not repeat blindly.
 - The 21:43 timeline log is gone (the game keeps five logs); its results are in the data file of that run.
+- 2026-12-22: wait-audit and log-memory built at the user's request; the waits known so far gathered in one list (top).

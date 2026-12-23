@@ -1,0 +1,80 @@
+---
+id: wait-audit
+title: "KZ_WAITS: every wait and transfer as an event with cause, thread, beginning and end, the card's on the CPU's clock"
+digest: "In memory, written at exit through kz_at_exit. A new transfer or wait needs its own audit:: call; the names passed must be literals."
+area: tooling
+status: diagnostic
+default: off
+origin: ours
+upstream: candidate
+files:
+  - runtime/src/audit.h
+  - runtime/src/gpu/audit.cpp
+  - runtime/src/gpu/vk.cpp
+  - runtime/src/gpu/state.cpp
+  - runtime/src/gpu/surface.cpp
+  - runtime/src/gpu/watch.cpp
+  - runtime/src/gcm.cpp
+  - runtime/src/runtime.cpp
+  - runtime/src/spu.cpp
+  - runtime/src/spurs.cpp
+symbols:
+  - audit_times
+  - batch_wait
+  - batch_submit
+  - flush_record
+  - label_look
+  - mirror_no
+  - count_now
+settings:
+  - KZ_WAITS
+  - KZ_WAITS_HASH
+tests:
+  - rsx_tests scenes
+docs: []
+issues:
+  - "[[gpu-half-busy-uneven-frames]]"
+depends_on: []
+related:
+  - "[[frame-transfers]]"
+  - "[[log-memory]]"
+  - "[[early-block-labels]]"
+checked: 2026-12-22
+---
+## What it does
+
+`KZ_WAITS=<file>`: events of 48 bytes in memory (3 MB at a time, at most 33 million), written when the process ends,
+read with `kb/tools/k2xwaits.py`. The user, 2026-12-22: "the readback stats up-stream put in were missing a lot of data,
+we want to be thorough, because those transfers, even if smaller, can stall out the whole render pipeline."
+New against the log's counters and KZ_TRANSFERS: pixel counts coming back (each a download, 16 bytes; labels queue
+behind them), labels held / at once / early, game threads stopped on a page the card owns, why each surface is copied
+back and who waited for the card (the calling function), the queue waiting for jobs, labels, the post effects or
+commands, SPU programs polling labels or asleep on a line, the main thread's waits by return address, swapchain, submit
+and present calls, barriers by kind, blits, post effect inputs and parameters, why the mirror refused vertex data, and
+when the card started and ended each batch. `KZ_WAITS_HASH=1` (costs time on the queue thread: a run of its own) counts
+vertex and index data sent again unchanged.
+
+## Invariants
+
+- Off, each place costs one test of `audit::on`. On, `VK_EXT_calibrated_timestamps` is enabled and `audit_times` compares
+  the clocks every 32 batches; not together with KZ_GPU_PASSES (`marks_on`), which owns the time stamps.
+- `audit::flip` puts itself in front of `kz_at_exit` and calls the one before (KZ_TRANSFERS must set its own first).
+- Names given to `put` must live as long as the program (`__builtin_FUNCTION()`, literals).
+- The third time stamp ends a batch's copies; the card may still run an earlier batch then: take the union of batches.
+- Counters: `mirror_no` is set by `mirror` each time it returns false.
+
+## Interactions
+
+- frame-transfers: amounts per frame, kept beside it. Drains inside a batch are counted as barriers, not timed: Nsight
+  shows those (`k2xnsys.py`, "GR busy, SMs idle").
+- SPU_RUN is wall time in jobs, waits included.
+
+## Evidence
+
+- Built 2026-12-22 on `feature/wait-audit`. rsx_tests scenes 292 checks, 0 failures, 0 validation errors, off and on
+  (also hashing). 228 batches: none starts before its submit began or ends after the queue noticed it; submit to start
+  p50 7 us, end to noticed p50 57 us. Not run in the game; services and spurs suites not run (they need the user's go).
+
+## History and pitfalls
+
+- 2026-12-22: written at the user's request, after the A/B of the data-path experiments.

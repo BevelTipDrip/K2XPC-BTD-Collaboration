@@ -45,7 +45,7 @@ $code = Join-Path $work 'K2XPC-BTD-Collaboration'
 $root = if ($env:K2X_CAPTURES) { $env:K2X_CAPTURES } else { Join-Path $work 'captures' }
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $name = "$Tag-$stamp"
-foreach ($d in 'nsys', 'frames', 'timeline', 'logs', 'transfers') { New-Item -ItemType Directory -Force (Join-Path $root $d) | Out-Null }
+foreach ($d in 'nsys', 'frames', 'timeline', 'logs', 'transfers', 'waits') { New-Item -ItemType Directory -Force (Join-Path $root $d) | Out-Null }
 if (-not $NoNsys -and -not $DryRun) {
     $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -60,7 +60,8 @@ if (-not $DryRun -and (Get-Process K2XPC, kz2 -ErrorAction SilentlyContinue)) { 
 # The game's environment. KZ_TIMELINE takes a path only when it holds a '/' (runtime/src/gcm.cpp): forward slashes.
 $trigger = (Join-Path $root "timeline\$name.go") -replace '\\', '/'
 $env:KZ_FRAMES = Join-Path $root "frames\$name.ft"; $env:KZ_TRANSFERS = Join-Path $root "transfers\$name.csv"
-$env:KZ_LOG_TIME = '1'
+$env:KZ_LOG_TIME = '1'; $env:KZ_LOG_MEMORY = '1'   # nothing is written while the game runs (card log-memory)
+$env:KZ_WAITS = Join-Path $root "waits\$name.waits"   # every wait and transfer (card wait-audit; kb/tools/k2xwaits.py)
 $sets = @(); foreach ($kv in ($Set -split ',' | Where-Object { $_.Trim() })) {
     if ($kv.Trim() -notmatch '^(KZ_[A-Z0-9_]+)=(.*)$') { throw "-Set takes KZ_NAME=value items, not '$kv'" }
     Set-Item -Path "Env:$($Matches[1])" -Value $Matches[2]; $sets += "$($Matches[1])=$($Matches[2])" }
@@ -89,7 +90,7 @@ function Get-StartArgs([int]$N) {
 }
 if ($DryRun) {
     Write-Host "Dry run, nothing started. $(if ($Dev) { 'Development' } else { 'Player' }) build: $exe (exists)"
-    Write-Host "Environment: KZ_FRAMES=$env:KZ_FRAMES  KZ_TRANSFERS=$env:KZ_TRANSFERS  KZ_LOG_TIME=1  KZ_TIMELINE=$env:KZ_TIMELINE  KZ_TIMELINE_FRAMES=$TimelineFrames  set: $(if ($sets) { $sets -join ' ' } else { 'nothing' })"
+    Write-Host "Environment: KZ_FRAMES=$env:KZ_FRAMES  KZ_TRANSFERS=$env:KZ_TRANSFERS  KZ_LOG_TIME=1  KZ_LOG_MEMORY=1  KZ_WAITS=$env:KZ_WAITS  KZ_TIMELINE=$env:KZ_TIMELINE  KZ_TIMELINE_FRAMES=$TimelineFrames  set: $(if ($sets) { $sets -join ' ' } else { 'nothing' })"
     if ($Dev) { Write-Host "Would start: cmd.exe /c `"$runCmd`" (in $code), which runs: `"$exe`" ..\BCES00081\USRDIR\EBOOT.elf userdata 2> `"$devLog`"" }
     else { Write-Host "Would start: `"$exe`" (in $(Split-Path $exe))" }
     if (-not $NoNsys) {

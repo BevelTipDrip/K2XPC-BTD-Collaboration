@@ -3,7 +3,15 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-5 card(s).
+7 card(s).
+
+## runtime
+
+_memory, guest threads, lv2 and the cell* libraries, file system, audio, saves, trophies_
+
+| ID | Status | Default | To upstream | Title |
+|---|---|---|---|---|
+| [log-memory](runtime/log-memory.md) | active | on | candidate | The log, KZ_FRAMES and a KZ_TIMELINE stay in memory while the game runs and are written when it ends |
 
 ## renderer
 
@@ -30,3 +38,4 @@ _diagnostics, test and capture tools and scripts that do not change the product_
 | ID | Status | Default | To upstream | Title |
 |---|---|---|---|---|
 | [frame-transfers](tooling/frame-transfers.md) | diagnostic | off | candidate | KZ_TRANSFERS: one row per frame of every transfer between host memory and the GPU, and of every wait, written at the end |
+| [wait-audit](tooling/wait-audit.md) | diagnostic | off | candidate | KZ_WAITS: every wait and transfer as an event with cause, thread, beginning and end, the card's on the CPU's clock |
