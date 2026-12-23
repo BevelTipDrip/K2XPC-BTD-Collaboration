@@ -347,3 +347,4 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
 - 2026-12-22 23:45: the user's run with single jobs, read (`k2xjobs.py`): elf08 and its wake-ups; vertices sent again;
   the card's stops for conditional drawing.
 - 2026-12-22: wake-few built; the SPURS suite run with the user's go (0 failed, 19 runs).
+- 2026-12-23: wake-few hung the game (the user); found and fixed (card); the baseline run `wake-off-20261222-235957` is kept.

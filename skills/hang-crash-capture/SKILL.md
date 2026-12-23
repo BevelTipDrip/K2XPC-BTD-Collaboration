@@ -9,6 +9,10 @@ From MediEvil's skill (2026-11-15), rewritten for K2XPC on 2026-12-22. **Not run
 
 ## A hang: capture before anyone closes it
 
+**The user runs `kb\tools\capture\hang.ps1`** (2026-12-23, worked): it asks for administrator rights and writes stacks and a
+small dump to `<captures>\hangs`. A game started from an administrator window cannot be read from here (Win32 error 5).
+With KZ_WAITS on, the last events before the hang say what the main thread waited for (return address).
+
 Ask the user to leave the game open; capturing is read-only and safe.
 
 1. The PID: `tasklist //FI "IMAGENAME eq K2XPC.exe"` (the development build: `kz2.exe`).

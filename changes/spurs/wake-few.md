@@ -1,7 +1,7 @@
 ---
 id: wake-few
 title: "KZ_WAKE_FEW: a job added to a list wakes one SPU worker, none while one is looking for work; one worker per group watches before it sleeps"
-digest: "looking must drop before a worker asks whether there is more, and before it sleeps; the bell must ring before looking is read. Else a job can wait unseen."
+digest: "One worker is enough only if it may run the list: LibMP3 is closed to SPU 5 (hung the game 2026-12-23). looking drops before asking for more and before sleep."
 area: spurs
 status: active
 default: off
@@ -14,6 +14,9 @@ symbols:
   - work_added
   - worker_main
   - spurs_line_stored
+  - open_to_all
+  - wake_lost
+  - run_taskset
   - kick
 settings:
   - KZ_WAKE_FEW
@@ -41,6 +44,9 @@ group to run dry watches the bell for `KZ_WAKE_WATCH` us (50; 0: never) before i
   `epoch`, and lowers it, under the lock, before it asks whether there is more, or before `WaitOnAddress`, which compares
   `epoch`. So a job is seen by the looking worker, or the bell is.
 - `seen`: more than two rings that no looking worker has read wake another (Windows may have stopped it).
+- `open_to_all`: a list with priority 0 for any worker of its group wakes all, as before.
+- The net: naps of 2 to 64 ms instead of endless sleep (only with the switch); `wake_lost` logs work whose bell rang more
+  than 500 us before a napping worker found it. Any such line in a game log is a bug to look into.
 - One watcher in each group (`watched`), not all.
 - Off, `work_added` is `kick` with all SPUs, as before; signals, tasks and shutdown always use `kick`.
 
@@ -55,8 +61,14 @@ group to run dry watches the bell for `KZ_WAKE_WATCH` us (50; 0: never) before i
   each on its thread. Its signals come 3 us apart (p50), 97 % within 50 us; 75 % of sleeps end within 20 us. The main
   thread wakes some 75 threads a frame too.
 - SPURS suite (2026-12-22, the user's go): 0 failed off, on, on with KZ_WAKE_WATCH=0; 16 more runs on, four at a time,
-  0 failed. Not run in the game yet.
+  0 failed.
+- **2026-12-23, the user: "the second run hung at a black screen".** Stacks (`hang.ps1`): all 13 SPURS workers asleep, the
+  main thread in the sound library (usleep 100 ms, return address 9C1624), the queue waiting at 0560DC. Cause as in the
+  digest; reproduced by the new test `closed`: 827 of 3,000 jobs missed, 0 after the fix. Suite with the fix, one at a time:
+  6 runs on, 0 failed, 0 missed. The fix not run in the game yet.
 
 ## History and pitfalls
 
 - 2026-12-22: first idea, one wake for each job counted, dropped: the ready count is always 8, whatever is added.
+- 2026-12-23: 19 clean runs of the suite had not shown the hang: no test had a list closed to a worker. Upstream's claim gap
+  (`run_taskset`) can delay a task until the one before it ends; closed here only with the switch on.
