@@ -38,7 +38,9 @@ None yet.
 
 - `gh api repos/dodoflump/K2XPC`: `license: null`, created 2026-12-19, 4 forks; `.github` holds only `FUNDING.yml`
   (2026-12-22).
-- Upstream's commits are whole releases, `v1.0` to `v1.0.6` from 2026-12-20 to 12-22, by one author.
+- Upstream's commits are whole releases, `v1.0` to `v1.0.7` from 2026-12-20 to 12-22, by one author.
+- 2026-12-22: upstream's `v1.0.7` commit (`b3bdb39`) ends with "Co-Authored-By: Claude Opus 5.6": upstream itself works
+  with an AI assistant, which bears on question 3.
 
 ## Timeline
 

@@ -27,13 +27,16 @@ around to reflect whatever the port wants"):
 - **Suites**: pad, text, renderer and services give upstream's exact counts with 0 failed; spurs 4,105, 0 failed;
   **longjmp fails** 100,000 of 100,000 (found; not among the suites upstream reports, so not known to be ours).
 
-Next step: **the user sets up the first run** (the user, 2026-12-22: "I'll set up the first run."). What it needs,
-read from the code, not run: the development exe started in the code folder,
-`build\svc\kz2.exe ..\BCES00081\USRDIR\EBOOT.elf userdata 2> last_run.log`, finds `gamedata\shaders\programs.bin`, puts its
-shader cache in `userdata\gpu` (both relative to that folder, `gpu/state.cpp`) and loads `k2xpc_game.dll` beside itself
-(`main.cpp`). The Play `.cmd` files use the player package (`build\package\K2XPC`), which is not built yet. After the
-first run: a save at the Corinth Sands checkpoint for `tools/bench/sands.py` ([performance-fixes](performance-fixes.md)),
-then the package (`make_package.sh`).
+First run (the user, 2026-12-22): `build\svc\kz2.exe` started alone opened the launcher, which found the game, update
+1.29, 1.28's data (no DLC) and "Decrypted and matching", then "Building the game code failed. this K2XPC is incomplete:
+...\build\svc\tools/ppurecomp.exe is missing". **Confirmed** in `main.cpp`: alone, the exe is the launcher, whose game
+build needs the player package beside it; with the EBOOT as its argument it skips the launcher and uses the game module
+CMake built ([Running the game](../docs/building-and-tools.md#running-the-game)).
+
+Next step, the user's choice: (a) `kb\tools\play-dev.cmd`, the development build started directly (nothing more to
+build); (b) the player package (`tools/package/get_toolchain.sh` downloads LLVM 19.1.5 and Python 3.12, then
+`make_package.sh`), so the launcher and upstream's Play scripts work; (c) first take in upstream's 1.0.7. Then a save
+at the Corinth Sands checkpoint for `tools/bench/sands.py` ([performance-fixes](performance-fixes.md)).
 
 Still open: `longjmp`, looked into now or asked of upstream.
 
@@ -67,5 +70,6 @@ None yet.
 - 2026-12-22: opened while setting up the knowledge base.
 - 2026-12-22: the user's answers; toolchain installed, game files laid out, first build, suites run.
 - 2026-12-22: the user: windowless runs need a go; the user sets up the first run.
+- 2026-12-22: first run: the launcher of the development build cannot build the game code (no package).
 - 2026-12-22: the user moved the update into the disc folder ("the files were set up wrong, but the developers instructions are needlessly confusing lol. I just had to drag
 the BCUS98116 folder you made into BCUS98116-[Killzone2]"); junction `BCES00081` repointed to it.

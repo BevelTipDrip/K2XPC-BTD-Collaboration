@@ -28,7 +28,8 @@ aid further optimization and features (DLSS, FSR, Frame generation, hooks for gr
 ## Current state (2026-12-22)
 
 - Code: `main` is upstream's `main` at K2XPC 1.0.6 (`f6c7467`), with no changes of ours. Remote `upstream` added the
-  same day, its push address `DISABLED`.
+  same day, its push address `DISABLED`. Upstream released 1.0.7 the same evening (`b3bdb39`, 36 files): fetched,
+  not taken in.
 - **Built on this PC** (2026-12-22): upstream's exact toolchain installed (VS 2022 17.14, clang-cl 19.1.5, Vulkan SDK
   1.4.363.0); `sh kb/tools/build.sh` makes `kz2.exe` and the game module in about a minute; pad, text, renderer and
   services pass with upstream's counts, `longjmp` fails ([building-and-tools](building-and-tools.md#tests)). The game

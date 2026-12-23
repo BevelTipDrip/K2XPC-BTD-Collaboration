@@ -57,7 +57,7 @@ has one.
 ## Taking in an upstream release
 
 Remote `upstream` is github.com/dodoflump/K2XPC; its push address is `DISABLED` on purpose. Releases are tags (`v1.0`
-to `v1.0.6` on 2026-12-22) and each is one large commit on `main`: 1.0 to 1.0.6 came within three days
+to `v1.0.7` on 2026-12-22) and each is one large commit on `main`: 1.0 to 1.0.7 came within three days
 (2026-12-20 to 12-22), so expect them often and expect conflicts.
 
 1. `git fetch upstream --tags`.

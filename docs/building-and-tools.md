@@ -93,6 +93,23 @@ Upstream notes that `services`' `ring` (audio) fails 5 checks when every core is
   `tools/etw/` (ETW analysis), from MediEvil: [study-medievil-tools](study-medievil-tools.md). Run them from here,
   never from MediEvil's folder.
 
+## Running the game
+
+Two ways in (`runtime/src/main.cpp`, read 2026-12-22):
+
+- **The launcher**: `kz2.exe` or `K2XPC.exe` started alone. It finds the disc and updates in the folder chosen, checks
+  them, builds the game code from the EBOOT with the package's own recompiler and compiler, then starts the game. It
+  needs the player package's layout beside the exe (`tools\ppurecomp.exe`, `sdk\`, `toolchain\`), which
+  `tools/package/make_package.sh` makes in `build/package/K2XPC`; upstream's `Play Killzone 2.cmd` uses that package
+  too. From a development build folder it stops: the user's first try, 2026-12-22, `build\svc\kz2.exe` alone: GAME,
+  UPDATE 1.29, 1.28 DATA found, "Decrypted and matching", then "Building the game code failed. this K2XPC is
+  incomplete: ...\build\svc\tools/ppurecomp.exe is missing".
+- **Directly**: `kz2.exe <update>\USRDIR\EBOOT.elf [user folder]`, started in the code folder. No launcher; the game
+  module is the one CMake built beside the exe, the shaders `gamedata\shaders\programs.bin`. Upstream's `run.sh` and
+  `tools\bench` start it so; `kb\tools\play-dev.cmd` does it through the junction (not run yet).
+- **Never press the launcher's UPDATE button in a development build**: the updater installs the release zip into the
+  running exe's folder (`runtime/src/updater.cpp`).
+
 ## Game files
 
 How the runtime finds the game (`fs_init` in `runtime/src/fs.cpp`): it is given the update's `USRDIR\EBOOT.elf`. The update
