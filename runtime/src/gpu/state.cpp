@@ -567,6 +567,7 @@ static bool early_label(u32 ea, u32 v) {
     for (auto& r : releases) if (!r.t && r.ea == ea) { early.late++; return false; } // never past an older one
     auto t = std::make_shared<Tally>(); t->open = 1; cur->done.push_back([t] { t->open = 0; }); early.last = t; early.n++; early.held.push_back({ ea, v }); early_deliver(); return true;
 }
+static u64 stat_early_blocks; extern u64 stat_programs_kept, stat_programs_lost; // KZ_EARLY_BLOCKS; pipeline.cpp
 static bool release(u32 ea, u32 v) { // true: the label is stored later, when the results before it exist
     chores_settle();                                                     // after the label the game may use the memory of the draws before it again
     if (ea == 0xE0010480) program_blocks++;
@@ -574,6 +575,12 @@ static bool release(u32 ea, u32 v) { // true: the label is stored later, when th
     if (early_label(ea, v)) return true;
     batch_poll(); if (auto done = surfaces_flush_auto()) { auto t = std::make_shared<Tally>(); t->open = 1; *done = [t] { t->open = 0; deliver(); }; releases.push_back({ 0, 0, t }); batch_submit(); } // the label waits for the copies
     if (deliver()) return false;
+    // KZ_EARLY_BLOCKS=1 (an experiment, off unless set): the label with which the engine gets a 256 KB block of its frame memory back (docs/STATUS.md, "opcode 35")
+    // is stored now, as the end of a frame is (early_label), instead of after the pixel counts before it have come back from the GPU (about 1 ms each time, 22 a
+    // frame): by the time the queue gets here, all of the old block has been read and copied (chores_settle above). Never past an older value of the same label
+    // or past copies to the guest that labels wait for; it may pass reports, which the engine waits for by itself (report_wait).
+    static const bool early_blocks = [] { const char* e = getenv("KZ_EARLY_BLOCKS"); const bool on = e && *e == '1'; if (on) kz_log("gpu: KZ_EARLY_BLOCKS: block labels are stored when the queue reaches them"); return on; }();
+    if (early_blocks && ea == 0xE0010480 && std::none_of(releases.begin(), releases.end(), [&](const Release& r) { return r.ea == ea || !r.ea; })) { timeline("early block", ea, v); stat_early_blocks++; return false; }
     releases.push_back({ ea, v, nullptr }); static const u32 least = [] { const char* e = getenv("KZ_BATCH"); return e ? atoi(e) : 256; }(); if (cur->draws.size() > least) batch_submit(); // else when the queue idles or the batch fills up
     return true;
 }
@@ -800,6 +807,7 @@ void backend_report() {
     kz_log("gpu: %llu flips, %llu draws, %u validation errors, %llu pipelines, %llu stalls (%llu us), %llu waits for the GPU (%llu us), %llu surface copies to the guest, %llu read faults", flip_count, total_draws, vk_errors.load(), stat_pipelines, stat_pipeline_stalls.load(), stat_pipeline_stall_us, stat_waits, stat_wait_us, stat_flushes, stat_read_faults.load());
     kz_log("gpu: the end of %llu frames was set aside, %llu times needed early", aside_count, aside_early); for (auto& [w, n] : aside_why) kz_log("gpu:   %u times: %s", n, w.c_str());
     kz_log("gpu: %.2f us of queue-thread time per draw call on average, waits excluded", us_per_draw());
+    if (stat_early_blocks) kz_log("gpu: %llu block labels stored early (KZ_EARLY_BLOCKS); kept program copies used %llu times, draws left out without a program %llu", stat_early_blocks, stat_programs_kept, stat_programs_lost);
     std::string s; for (auto& n : TABLE) if (n.k == NOTED || n.k == EXPECT) for (u32 m = n.from; m <= n.to; m += 4) if (written[m >> 2]) { char b[160]; snprintf(b, sizeof b, "  %04X = %08X  %s%s\n", m, reg[m >> 2], n.what, n.k == EXPECT ? " (default)" : ""); s += b; if (n.to - n.from > 64) break; }
     if (!s.empty()) fprintf(stderr, "gpu: state that was recorded but changes nothing in this renderer:\n%s", s.c_str());
     pipeline_save();
