@@ -1,7 +1,7 @@
 ---
 id: particle-rays
 title: "KZ_PARTICLE_RAYS=0: the particles' rays (wws04) hit nothing, without a look: a test of how much the frames wait for them"
-digest: "wws04 must still run, with no rays: it raises the counter the engine waits for. Put the number of rays back after it: the job manager may keep the block."
+digest: "=0 crashes the game: the particle update then reads from address 0, cause not found. Do not use it. The count of rays per job (event RAYS) works at the default."
 area: spurs
 status: active
 default: off
@@ -53,7 +53,11 @@ number of rays is recorded (event RAYS, counters RAY_CASTS and RAYS_NONE), at bo
   programs, start this list. wws04 "raises" it because the job manager puts a count back when it finds more work
   (upstream's `docs\SPURS.md`). The engine's own code waits for
   the list in two places; of its calls found that add jobs none names this list (the search does not cover all of them).
-- Built 2026-12-23 (branch `feature/ray-upper-limit`). Not run yet; no suite runs wws04.
+- Built 2026-12-23 (branch `feature/ray-upper-limit`). No suite runs wws04.
+- **Run by the user 2026-12-23 01:19 with =0: crash** a second into the level, 0.25 s after the first rays were answered:
+  `SPU 04000000 (wws02): DMA read of unmapped guest address 00000000`, size F0. Not known why: the particle update expects
+  something from a ray job that this does not give it. Not followed up: the rays per job, recorded in the run before it at
+  the default ([data](../../docs/data/rays-2026-12-23.txt)), answered the question better.
 
 ## History and pitfalls
 

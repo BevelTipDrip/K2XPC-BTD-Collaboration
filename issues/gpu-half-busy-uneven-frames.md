@@ -23,6 +23,23 @@ issues:
 ---
 ## Now (2026-12-23)
 
+### Why the rays are late: queued behind other work while half the workers are idle (2026-12-23, run of 01:18)
+
+[Data](../docs/data/rays-2026-12-23.txt). **Measured:**
+- **Every ray costs about the same (10 to 11 us); a long job is one with many rays**: 124 (p50) in jobs over 1 ms, 15 in the
+  others; time against number of rays: correlation 0.97. 1,159 rays a frame. So the long jobs can be cut.
+- **In the longest 15 % of the main thread's waits (p50 6.6 ms) every ray job starts after the wait began**, the last one 5.1 ms
+  into it. Rays may run on the task workers (6 to 11) only: those are 4.9 of 6 busy, with skinning, particle vertices, light
+  probes and engine tasks as well; **the SPU workers (0 to 5) are 1.1 of 6 busy**.
+- Upstream put jm_havok and jm_gfx on the task workers so that they would not share six SPUs with this frame's post effects
+  (`spurs.cpp`, cellSpursAddWorkload; `KZ_ASIDE`, default 2). **The post effects run on the card now** (the run's log).
+
+**Estimated by replaying the recorded jobs** (unchanged, the replay gives the measured waits): p50 / p90 of the wait 1.6 / 6.3 ms
+as it is; only cut at 32 rays: 0.2 / 5.4; six workers free for rays: 0.3 / 4.8; both: 0.0 / 3.6. The last two assume a job is
+ready as soon as the particle update before it has ended: the most favourable case.
+
+**Next:** `KZ_ASIDE=1` (rays keep the task workers, jm_gfx goes to the SPU workers): no code, one run. Then cut long ray jobs.
+
 ### The long frames wait for the physics ray casts (2026-12-23, runs of 00:36 to 00:41)
 
 [Data](../docs/data/occ-2026-12-23.txt), `k2xlist.py`. **Measured**, the same in three runs (`KZ_OCCLUSION` 0, 1, 2):
@@ -387,6 +404,8 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
 - 2026-12-22: wake-few built; the SPURS suite run with the user's go (0 failed, 19 runs).
 - 2026-12-23: wake-few hung the game (the user); found and fixed (card); the baseline run `wake-off-20261222-235957` is kept.
 - 2026-12-23: A/B of wake-few (the user): no gain; its reason withdrawn; the main thread's part and the ray casts next.
+- 2026-12-23 01:19: `KZ_PARTICLE_RAYS=0` crashed a second into the level (card particle-rays); the run before it (rays per job)
+  read: late rays, idle workers.
 - 2026-12-23 00:36: the user's runs of `KZ_OCCLUSION` 0, 1, 2 and the stacks: "I believe 1/2 was better, but assuming the
   patches were working, it's not the limiting factor". Read: the long frames wait for the physics ray casts.
 - 2026-12-23: next: `profile-session.ps1 -Dev -NoNsys -Stacks wws04` (the development build names its SPU functions; its `userdata`

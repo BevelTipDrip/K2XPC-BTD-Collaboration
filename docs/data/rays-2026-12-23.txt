@@ -1,0 +1,114 @@
+Rays of the particles: run rays-on-20261223-011804 (player build, KZ_PARTICLE_RAYS=1), flips 2037 to 9750.
+
+== k2xlist.py
+  silent waits of 0.3-1 ms: 3030; ends as a list runs empty (at a random moment inside): anim 0 % (3 %), gfx 2 % (1 %), particles 0 % (1 %), havok 12 % (0 %)
+  silent waits of 1.0-2 ms: 1484; ends as a list runs empty (at a random moment inside): anim 0 % (0 %), gfx 2 % (1 %), particles 0 % (0 %), havok 14 % (0 %)
+  silent waits of 2.0-99 ms:  862; ends as a list runs empty (at a random moment inside): anim 0 % (0 %), gfx 1 % (2 %), particles 0 % (1 %), havok 51 % (0 %)
+  main waits for jm_havok: 3.63 ms in the longest 5 % of frames (9.74 ms), 1.16 in the middle (6.84 ms); grows +0.80 a ms; frames with over 1 ms of it: 82 % of long, 28 % of middle
+  ray casts: 56873 jobs; 11.5 % take over 1 ms and hold 47 % of their time; on processor in those 84 %; length p50 0.19 p90 1.07 p99 3.53 max 7.23
+  waits over 1 ms for jm_havok: 651; from one to the next: p10 6.3 p25 7.8 p50 12.4 p75 26.1 p90 57.8 ms; within 3 ms of a multiple of 33.3: 6 % (chance 18 %)
+  gaps between them, per 5 ms: 28 246 108 51 42 25 20 12 11 8 9 42 27 10 2 0 0 0 0 0
+  who raises jm_havok: [('wws04', 5035), ('wws02', 2321), ('wws03', 3)]
+  the wait p50 3.55 p90 6.72 ms | ray casts in it p50 16.00 p90 33.00 | their work in it p50 7.04 p90 14.80 worker-ms | longest one p50 3.29 p90 5.18 ms | only one ray cast running p50 0.78 p90 1.65 ms | none running p50 0.00 p90 1.13 ms
+  other programs on the 12 workers meanwhile: elf04 0.61, wws01 0.61, wws23 0.52, wws02 0.45, elf08 0.29, wws05 0.28, elf13 0.17, wws03 0.11, elf07 0.09
+  rays: 56873 jobs with 17 rays each (p50; p90 98, p99 337); time against number of rays: corr +0.97; us a ray p50 10.7 p90 15.8 p99 22.3
+     jobs over 1 ms: 124 rays (p50), 11.0 us a ray; the others: 15 rays, 10.7 us a ray
+
+== rays per job
+rays-on: 56873 jobs; single rays only 100 %, packets only 0 %, both 0 %
+      1-1     rays:   3.2 % of jobs,    0 % of the time, us a ray p50   16.1 p90   23.6, job ms p50 0.02 p99 0.03
+      2-4     rays:   9.3 % of jobs,    1 % of the time, us a ray p50   12.5 p90   18.1, job ms p50 0.04 p99 0.08
+      5-16    rays:  36.8 % of jobs,    9 % of the time, us a ray p50   10.6 p90   15.1, job ms p50 0.10 p99 0.24
+     17-64    rays:  31.3 % of jobs,   29 % of the time, us a ray p50   10.4 p90   15.5, job ms p50 0.37 p99 0.94
+     65-256   rays:  17.8 % of jobs,   46 % of the time, us a ray p50   10.3 p90   13.7, job ms p50 1.04 p99 2.75
+    257-99999 rays:   1.7 % of jobs,   15 % of the time, us a ray p50   10.3 p90   13.7, job ms p50 3.70 p99 6.12
+  rays a job: [(12, 2661), (15, 2560), (6, 2248), (30, 2192), (4, 2154), (10, 1956), (9, 1854), (1, 1809), (8, 1760), (7, 1704)]
+
+== inside the waits
+1159 rays a frame
+## the longest 15 % of the waits 153
+   wait                                             p25   6.17 p50   6.57 p75   7.00
+   first ray job starts after                       p25   0.81 p50   1.02 p75   1.15
+   last ray job starts after                        p25   4.80 p50   5.13 p75   5.54
+   rays in it                                       p25 1221.00 p50 1364.00 p75 1437.00
+   rays whose job starts after main waits, share    p25   1.00 p50   1.00 p75   1.00
+   particle update/manager last ends after          p25   1.49 p50   1.70 p75   1.86
+   particle manager: start                          p25  -0.41 p50  -0.28 p75  -0.25
+   particle manager: end                            p25   1.17 p50   1.45 p75   1.60
+   ms without any ray job running                   p25   0.82 p50   1.03 p75   1.16
+   running meanwhile: wws04 2.13, wws23 0.79, wws02 0.78, wws01 0.68, elf04 0.34, wws05 0.29, elf08 0.29, wws03 0.20, elf13 0.19
+   of six each: task workers 6-11 4.93, SPU workers 0-5 1.06
+## waits of 0.5 to 2.5 ms 497
+   wait                                             p25   0.74 p50   1.09 p75   1.61
+   first ray job starts after                       p25   0.00 p50   0.00 p75   0.00
+   last ray job starts after                        p25  -1.20 p50  -0.72 p75  -0.41
+   rays in it                                       p25 330.00 p50 416.00 p75 527.00
+   rays whose job starts after main waits, share    p25   0.00 p50   0.00 p75   0.00
+   particle update/manager last ends after          p25   0.00 p50   0.00 p75   0.00
+   particle manager: start                          p25  -5.70 p50  -3.40 p75  -2.54
+   particle manager: end                            p25  -3.92 p50  -1.75 p75  -0.93
+   ms without any ray job running                   p25   0.01 p50   0.01 p75   0.01
+   running meanwhile: elf04 2.64, wws04 1.44, wws01 0.13, elf08 0.07, wws05 0.06, wws27 0.03, elf22 0.03, elf07 0.03, elf13 0.02
+   of six each: task workers 6-11 4.43, SPU workers 0-5 0.10
+## one of them, 6.90 ms
+   particle update: 587 jobs from -0.27 to +1.58 ms
+    -3.29 to  -2.05   1.24 ms  wws04 on 6 (100 rays)
+    -3.17 to  -2.20   0.96 ms  wws04 on 8 (46 rays)
+    -3.03 to  -2.37   0.66 ms  wws04 on 7 (75 rays)
+    -3.03 to  -2.42   0.61 ms  wws04 on 9 (70 rays)
+    -2.79 to  -1.64   1.15 ms  wws04 on 10 (123 rays)
+    -1.60 to  -1.39   0.21 ms  elf00 on 11 
+    -1.59 to  -1.39   0.21 ms  elf00 on 7 
+    -1.50 to  -0.95   0.54 ms  elf01 on 9 
+    -1.50 to  -0.96   0.53 ms  elf01 on 8 
+    -1.37 to  -0.97   0.41 ms  elf01 on 7 
+    -1.37 to  -0.96   0.41 ms  elf01 on 11 
+    -0.92 to  -0.76   0.16 ms  elf04 on 10 
+    -0.92 to  -0.73   0.19 ms  elf04 on 6 
+    -0.91 to  -0.76   0.15 ms  elf04 on 7 
+    -0.91 to  -0.76   0.15 ms  elf04 on 9 
+    -0.62 to  +1.30   1.92 ms  elf04 on 8 
+    -0.62 to  +1.30   1.92 ms  elf04 on 11 
+    -0.62 to  +1.30   1.91 ms  elf04 on 10 
+    -0.61 to  +1.30   1.91 ms  elf04 on 7 
+    -0.30 to  +1.41   1.71 ms  wws03 on 2 
+    +1.02 to  +1.47   0.45 ms  wws04 on 9 (52 rays)
+    +1.31 to  +1.72   0.42 ms  wws04 on 7 (30 rays)
+    +1.47 to  +2.62   1.15 ms  wws04 on 9 (135 rays)
+    +1.87 to  +2.03   0.16 ms  wws04 on 11 (12 rays)
+    +1.98 to  +2.70   0.72 ms  wws04 on 7 (68 rays)
+    +2.03 to  +2.42   0.39 ms  wws04 on 11 (33 rays)
+    +2.43 to  +5.19   2.76 ms  wws04 on 11 (252 rays)
+    +2.70 to  +2.94   0.24 ms  wws04 on 7 (32 rays)
+    +2.94 to  +3.18   0.24 ms  wws04 on 7 (21 rays)
+    +3.37 to  +3.74   0.37 ms  wws04 on 7 (41 rays)
+    +3.75 to  +4.15   0.40 ms  wws04 on 7 (41 rays)
+    +4.15 to  +4.46   0.31 ms  wws04 on 7 (26 rays)
+    +4.46 to  +5.26   0.80 ms  wws04 on 7 (69 rays)
+    +5.27 to  +5.83   0.56 ms  wws04 on 7 (55 rays)
+    +5.29 to  +6.40   1.11 ms  wws04 on 6 (100 rays)
+    +5.29 to  +5.55   0.26 ms  wws04 on 8 (29 rays)
+    +5.34 to  +5.75   0.41 ms  wws04 on 11 (45 rays)
+    +5.43 to  +6.47   1.04 ms  wws04 on 10 (98 rays)
+    +5.50 to  +5.79   0.29 ms  wws04 on 9 (51 rays)
+    +5.55 to  +6.18   0.63 ms  wws04 on 8 (75 rays)
+    +5.76 to  +6.36   0.60 ms  wws04 on 11 (70 rays)
+    +5.79 to  +6.89   1.10 ms  wws04 on 9 (123 rays)
+
+== the big jobs split, each job ready when it really began
+1017 waits of the main thread for the rays; p50 / p90 / p99 ms, and the longest tenth on average
+  as measured                         1.59  6.30  7.69    6.99
+  replayed, jobs whole, 6 workers     1.58  6.30  7.68    6.98
+  split at 32 rays, 6 workers         0.19  5.36  6.46    5.82
+  split at 32 rays, 5 workers         0.31  5.44  6.64    5.94
+  split at 32 rays, 4 workers         0.54  5.58  6.92    6.14
+  split at 64 rays, 6 workers         0.30  5.46  6.64    5.95
+
+== workers kept free for the rays, each job ready when the particle update before it ended (estimate: the most favourable case)
+1017 waits; p50 p90 p99 ms | the longest tenth on average
+  as measured                   1.59  6.30  7.69 |  6.99
+  4 workers free for rays       0.33  5.04  6.67 |  5.66
+    and split at 32 rays        0.00  4.62  5.68 |  5.05
+  6 workers free for rays       0.31  4.82  6.67 |  5.42
+    and split at 32 rays        0.00  3.57  4.36 |  3.88
+a ray job begins this long after the last particle update ended: p50 0.76 p90 2.99 ms
