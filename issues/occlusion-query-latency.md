@@ -50,3 +50,5 @@ the player and the ground).
 ## Timeline
 
 - 2026-12-22: opened from the user's note on MediEvil's occlusion fixes.
+- 2026-12-22 23:45: 101 counts a frame read back; conditional drawing stops the card about 8 times a frame until a count
+  is there (gpu-half-busy-uneven-frames). Cost not measured.

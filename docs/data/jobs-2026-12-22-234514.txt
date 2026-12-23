@@ -1,0 +1,289 @@
+# Run jobs-20261222-234514 (player build, code 4627997, KZ_WAITS with jobs and hashes, log in memory; no Nsight), level only
+
+## k2xjobs.py, flips 5700-17700
+jobs recorded     3036 frames: p50 7.23, p99 12.65 ms
+vertices hashed   1434 frames: p50 7.58, p99 13.25 ms
+neither           7341 frames: p50 7.28, p99 12.29 ms
+
+1373 rounds with jobs; longest 10 %: 9.19 ms, middle: 6.98 ms
+
+1 main thread alone: 3.01 ms in the longest, 2.60 in the middle
+  jobs running at once: none: 0.03 | 0.03, one: 0.06 | 0.02, two: 0.03 | 0.02, 3-5: 0.62 | 0.53, 6+: 2.26 | 2.01 ms
+    holds up wws23 skinning                         0.67 |   0.51 ms  +0.16
+    holds up wws02 particle update                  0.58 |   0.52 ms  +0.07
+    holds up wws04 ray casts                        0.30 |   0.23 ms  +0.06
+    holds up wws03 particle manager                 0.24 |   0.17 ms  +0.06
+    holds up wws01 particle vertices                0.08 |   0.06 ms  +0.02
+    holds up wws05 light probes                     0.04 |   0.04 ms  +0.01
+    holds up elf04 kd-tree                          0.87 |   0.86 ms  +0.01
+    holds up nothing runs                           0.03 |   0.03 ms  +0.01
+
+2 to the second pass: 3.10 ms in the longest, 3.18 in the middle
+  jobs running at once: none: 0.00 | 0.00, one: 0.00 | 0.00, two: 0.01 | 0.00, 3-5: 0.80 | 0.79, 6+: 2.29 | 2.38 ms
+    holds up elf13 visibility (portal zones)        0.24 |   0.19 ms  +0.05
+    holds up wws01 particle vertices                0.65 |   0.64 ms  +0.01
+    holds up elf07 draw lists: forward              0.15 |   0.14 ms  +0.01
+    holds up wws04 ray casts                        1.09 |   1.08 ms  +0.01
+    holds up elf01 physics collide                  0.01 |   0.00 ms  +0.01
+    holds up wws24 animation                        0.00 |   0.00 ms  +0.00
+    holds up elf00 physics integrate                0.00 |   0.00 ms  +0.00
+    holds up elf11 draw list scheduler              0.01 |   0.01 ms  +0.00
+
+3 to all jobs done: 3.09 ms in the longest, 1.20 in the middle
+  jobs running at once: none: 0.01 | 0.01, one: 1.05 | 0.33, two: 0.78 | 0.17, 3-5: 1.00 | 0.47, 6+: 0.25 | 0.22 ms
+    holds up elf08 draw lists: geometry             1.25 |   0.17 ms  +1.08
+    holds up wws05 light probes                     0.57 |   0.36 ms  +0.22
+    holds up wws04 ray casts                        0.32 |   0.16 ms  +0.17
+    holds up wws24 animation                        0.14 |   0.00 ms  +0.14
+    holds up elf06 draw lists: shadow maps          0.35 |   0.28 ms  +0.07
+    holds up elf04 kd-tree                          0.06 |   0.01 ms  +0.06
+    holds up elf13 visibility (portal zones)        0.18 |   0.14 ms  +0.04
+    holds up elf09 draw lists: lights               0.07 |   0.03 ms  +0.03
+
+whole round: 9.19 ms in the longest, 6.98 in the middle
+  jobs running at once: none: 0.04 | 0.03, one: 1.11 | 0.35, two: 0.82 | 0.19, 3-5: 2.43 | 1.79, 6+: 4.80 | 4.61 ms
+    holds up elf08 draw lists: geometry             1.52 |   0.50 ms  +1.01
+    holds up wws04 ray casts                        1.71 |   1.47 ms  +0.24
+    holds up wws05 light probes                     0.74 |   0.52 ms  +0.22
+    holds up wws24 animation                        0.28 |   0.13 ms  +0.15
+    holds up elf13 visibility (portal zones)        0.42 |   0.33 ms  +0.09
+    holds up elf06 draw lists: shadow maps          0.35 |   0.28 ms  +0.07
+    holds up wws23 skinning                         1.17 |   1.10 ms  +0.07
+    holds up wws02 particle update                  0.58 |   0.52 ms  +0.07
+    holds up elf04 kd-tree                          0.94 |   0.87 ms  +0.06
+    holds up wws03 particle manager                 0.24 |   0.17 ms  +0.06
+    holds up elf07 draw lists: forward              0.18 |   0.14 ms  +0.04
+    holds up wws27 sound                            0.08 |   0.04 ms  +0.04
+    holds up elf09 draw lists: lights               0.07 |   0.04 ms  +0.03
+    holds up wws01 particle vertices                0.73 |   0.70 ms  +0.03
+
+by program, a round in the longest | in the middle: runs, us each, p99 us; processor time / wall; stopped on a line; other half of the core busy too
+  wws04 ray casts                  |   27.7 x  357.3,   3055;  99%;  0.0%;  28% |   25.3 x  342.1,   2641;  99%;  0.0%;  24%
+  wws23 skinning                   |   96.3 x   94.0,    860;  99%;  0.0%;  45% |   89.5 x   92.0,    700;  99%;  0.0%;  48%
+  elf04 kd-tree                    |    5.0 x 1212.1,   2623;  77%; 26.0%;  35% |    4.4 x 1385.7,   2490;  81%; 21.2%;  39%
+  wws02 particle update            |  617.0 x    9.8,     47; 102%;  0.2%;  67% |  554.6 x    9.9,     48; 102%;  0.0%;  69%
+  wws01 particle vertices          |  215.4 x   20.3,    128;  99%; 32.2%;  24% |  206.1 x   20.2,    130;  99%; 33.1%;  20%
+  wws05 light probes               |  738.1 x    4.3,     12; 106%;  0.0%;  11% |  643.3 x    4.2,     12; 106%;  0.0%;   5%
+  elf08 draw lists: geometry       |    1.0 x 3834.9,   5597;  90%;  0.0%;  24% |    1.0 x 2352.6,   3088;  99%;  0.0%;  14%
+  wws03 particle manager           |    1.0 x 1922.2,   3329;  98%;  0.1%;  59% |    1.0 x 1606.0,   2183;  99%;  0.0%;  54%
+  elf13 visibility (portal zones)  |    4.0 x  448.1,   1978;  98%;  0.0%;  30% |    3.4 x  435.8,   1549;  99%;  0.0%;  21%
+  elf07 draw lists: forward        |    2.0 x  488.5,   1027;  97%;  0.0%;  24% |    2.0 x  410.8,    870;  98%;  0.0%;  20%
+  wws24 animation                  |   15.2 x   69.5,    258; 100%;  0.0%;  14% |    7.4 x   66.5,    197; 100%;  0.0%;  14%
+  elf01 physics collide            |    0.3 x  376.2,    644;  95%;  6.1%;  21% |    0.4 x  297.7,    525;  97%;  3.8%;  13%
+  elf06 draw lists: shadow maps    |    3.2 x  168.8,    741;  99%;  0.0%;   2% |    2.6 x  206.2,    666;  99%;  0.0%;   6%
+  wws27 sound                      |  130.4 x    2.9,     70; 106%;  0.0%;  28% |   84.2 x    3.1,     79; 106%;  0.0%;  16%
+
+workers, a round in the longest | in the middle
+  asleep, nothing to do          946.6 x,   52.71 ms |   296.4 x,   35.44 ms
+  waiting for the lock            39.7 x,    0.06 ms |    11.9 x,    0.02 ms
+  inside a workload              713.0 x,   57.46 ms |   249.5 x,   47.44 ms
+  running jobs                  1871.7 x,   50.15 ms |  1640.2 x,   43.78 ms
+  spinning on a line               7.4 x,    0.21 ms |     6.2 x,    0.16 ms
+  asleep on a line                 4.5 x,    1.42 ms |     4.0 x,    1.16 ms
+  from the first bell to a sleeping worker running: p50 6.3, p90 13.7, p99 1545.8 us (965404); of those woken, back asleep without a job: 20 %
+
+the last job of a round
+  longest  elf06 draw lists: shadow maps 84 %, elf13 visibility (portal zones) 8 %, wws05 light probes 2 %, wws24 animation 2 %; seen by the main thread p50 0, p99 674 us later; before it started ended: elf13 visibi
+  middle   elf06 draw lists: shadow maps 84 %, elf13 visibility (portal zones) 7 %, wws05 light probes 6 %, wws22  1 %; seen by the main thread p50 0, p99 494 us later; before it started ended: elf13 visibility (por
+
+ready counts raised in the middle rounds, by whom: wws03 particle manager -> list 4: 119.8, PPU  -> list 3: 100.0, wws02 particle update -> list 4: 66.9, elf08 draw lists: geometry -> list 3: 17.7, wws05 light probe
+
+vertices, 1423 frames: 11.6 MB a frame in 1837 ranges; 56 % of the bytes the same as when sent last
+  sent more than once in one frame: 4.2 MB a frame (36 %)
+  really new: 5.2 MB a frame
+  by 1 MB of address: MB a frame, share unchanged
+    35Axxxxx    0.82  100 %
+    206xxxxx    0.67   52 %
+    207xxxxx    0.64   46 %
+    209xxxxx    0.64   41 %
+    205xxxxx    0.64   55 %
+    208xxxxx    0.63   44 %
+    20Axxxxx    0.62   41 %
+    34Dxxxxx    0.62  100 %
+    20Bxxxxx    0.57   41 %
+    20Cxxxxx    0.54   41 %
+    20Dxxxxx    0.52   40 %
+    204xxxxx    0.52   49 %
+    20Exxxxx    0.50   40 %
+    20Fxxxxx    0.43   39 %
+
+pixel counts: 101 a frame read back; conditional drawing: the card stops for one 7.98, the queue 0.00 times a frame
+
+## k2xjobs.py, flips 5700-9379 (steady view)
+jobs recorded      920 frames: p50 7.83, p99 11.77 ms
+vertices hashed    434 frames: p50 8.24, p99 12.06 ms
+neither           2269 frames: p50 7.88, p99 11.29 ms
+
+403 rounds with jobs; longest 10 %: 9.72 ms, middle: 7.67 ms
+
+1 main thread alone: 2.99 ms in the longest, 2.85 in the middle
+  jobs running at once: none: 0.04 | 0.03, one: 0.05 | 0.02, two: 0.03 | 0.02, 3-5: 0.59 | 0.54, 6+: 2.28 | 2.23 ms
+    holds up wws04 ray casts                        0.33 |   0.28 ms  +0.06
+    holds up wws23 skinning                         0.69 |   0.66 ms  +0.03
+    holds up elf04 kd-tree                          0.85 |   0.83 ms  +0.02
+    holds up nothing runs                           0.04 |   0.03 ms  +0.01
+    holds up wws27 sound                            0.03 |   0.01 ms  +0.01
+    holds up wws03 particle manager                 0.21 |   0.20 ms  +0.01
+    holds up wws02 particle update                  0.59 |   0.58 ms  +0.01
+    holds up elf21 sound                            0.01 |   0.01 ms  +0.00
+
+2 to the second pass: 2.75 ms in the longest, 2.83 in the middle
+  jobs running at once: none: 0.00 | 0.00, one: 0.01 | 0.00, two: 0.00 | 0.00, 3-5: 0.79 | 0.80, 6+: 1.95 | 2.02 ms
+    holds up elf13 visibility (portal zones)        0.27 |   0.24 ms  +0.03
+    holds up wws04 ray casts                        1.02 |   1.01 ms  +0.01
+    holds up wws24 animation                        0.00 |   0.00 ms  +0.00
+    holds up elf11 draw list scheduler              0.01 |   0.01 ms  +0.00
+    holds up elf22 sound                            0.01 |   0.01 ms  +0.00
+    holds up wws27 sound                            0.02 |   0.01 ms  +0.00
+    holds up nothing runs                           0.00 |   0.00 ms  +0.00
+    holds up wws22                                  0.00 |   0.00 ms  -0.00
+
+3 to all jobs done: 3.98 ms in the longest, 2.00 in the middle
+  jobs running at once: none: 0.01 | 0.01, one: 1.21 | 0.50, two: 1.08 | 0.39, 3-5: 1.36 | 0.82, 6+: 0.31 | 0.29 ms
+    holds up elf08 draw lists: geometry             1.72 |   0.53 ms  +1.19
+    holds up wws24 animation                        0.27 |   0.01 ms  +0.26
+    holds up wws05 light probes                     0.67 |   0.50 ms  +0.16
+    holds up wws04 ray casts                        0.47 |   0.31 ms  +0.16
+    holds up elf04 kd-tree                          0.12 |   0.02 ms  +0.11
+    holds up elf07 draw lists: forward              0.05 |   0.00 ms  +0.05
+    holds up wws27 sound                            0.05 |   0.02 ms  +0.03
+    holds up elf09 draw lists: lights               0.09 |   0.06 ms  +0.03
+
+whole round: 9.72 ms in the longest, 7.67 in the middle
+  jobs running at once: none: 0.05 | 0.03, one: 1.28 | 0.52, two: 1.11 | 0.41, 3-5: 2.75 | 2.17, 6+: 4.54 | 4.54 ms
+    holds up elf08 draw lists: geometry             1.92 |   0.77 ms  +1.15
+    holds up wws24 animation                        0.40 |   0.14 ms  +0.26
+    holds up wws04 ray casts                        1.82 |   1.59 ms  +0.22
+    holds up wws05 light probes                     0.80 |   0.64 ms  +0.16
+    holds up elf04 kd-tree                          0.98 |   0.85 ms  +0.12
+    holds up wws27 sound                            0.09 |   0.05 ms  +0.04
+    holds up elf07 draw lists: forward              0.22 |   0.18 ms  +0.04
+    holds up elf13 visibility (portal zones)        0.44 |   0.41 ms  +0.03
+    holds up elf09 draw lists: lights               0.09 |   0.06 ms  +0.03
+    holds up elf06 draw lists: shadow maps          0.32 |   0.30 ms  +0.02
+    holds up nothing runs                           0.05 |   0.03 ms  +0.01
+    holds up wws03 particle manager                 0.21 |   0.20 ms  +0.01
+    holds up wws02 particle update                  0.59 |   0.58 ms  +0.01
+    holds up elf21 sound                            0.03 |   0.03 ms  +0.00
+
+by program, a round in the longest | in the middle: runs, us each, p99 us; processor time / wall; stopped on a line; other half of the core busy too
+  wws04 ray casts                  |   26.9 x  368.5,   3602;  99%;  0.0%;  27% |   27.5 x  335.6,   3035;  99%;  0.0%;  28%
+  wws23 skinning                   |   99.6 x   83.1,    904;  99%;  0.0%;  43% |   97.2 x   85.3,    875;  99%;  0.0%;  46%
+  wws02 particle update            |  644.6 x    9.5,     44; 102%;  0.2%;  62% |  645.5 x    9.4,     43; 102%;  0.2%;  57%
+  elf04 kd-tree                    |    5.4 x 1137.0,   2170;  73%; 26.8%;  33% |    5.0 x 1113.8,   1865;  77%; 22.2%;  37%
+  wws01 particle vertices          |  213.1 x   18.8,    109; 100%; 23.1%;  20% |  213.2 x   19.0,    114;  99%; 35.2%;  34%
+  wws05 light probes               |  754.9 x    4.3,     12; 107%;  0.0%;  12% |  743.4 x    4.2,     12; 107%;  0.0%;  34%
+  elf08 draw lists: geometry       |    1.0 x 4357.8,   5595;  86%;  0.0%;  23% |    1.0 x 2672.8,   3542;  99%;  0.0%;   8%
+  wws03 particle manager           |    1.0 x 1878.2,   2652;  98%;  0.0%;  59% |    1.0 x 1829.0,   2258;  99%;  0.0%;  62%
+  elf13 visibility (portal zones)  |    4.7 x  421.0,   2007;  98%;  0.0%;  28% |    4.5 x  404.1,   1828;  98%;  0.0%;  24%
+  elf07 draw lists: forward        |    2.0 x  561.0,   1918;  93%;  0.0%;  26% |    2.0 x  502.3,    969;  98%;  0.0%;  28%
+  wws24 animation                  |   21.5 x   72.4,    269; 100%;  0.0%;  15% |    7.7 x   70.7,    193; 100%;  0.0%;  17%
+  elf06 draw lists: shadow maps    |    4.0 x  129.7,    524;  99%;  0.0%;   3% |    3.6 x  123.6,    490; 100%;  0.0%;   5%
+  wws27 sound                      |  150.3 x    3.0,     68; 106%;  0.0%;  24% |   98.1 x    2.9,     71; 107%;  0.0%;  39%
+  elf01 physics collide            |    0.2 x  323.4,    377;  89%; 12.4%;  10% |    1.0 x  303.2,    510;  92%;  8.8%;  13%
+
+workers, a round in the longest | in the middle
+  asleep, nothing to do         1205.2 x,   58.84 ms |   509.3 x,   40.44 ms
+  waiting for the lock            52.1 x,    0.08 ms |    18.4 x,    0.03 ms
+  inside a workload              892.2 x,   57.50 ms |   429.3 x,   51.07 ms
+  running jobs                  1943.5 x,   50.44 ms |  1866.8 x,   46.12 ms
+  spinning on a line               6.1 x,    0.16 ms |     9.4 x,    0.19 ms
+  asleep on a line                 5.0 x,    1.71 ms |     4.8 x,    1.35 ms
+  from the first bell to a sleeping worker running: p50 5.5, p90 12.6, p99 987.6 us (406459); of those woken, back asleep without a job: 20 %
+
+the last job of a round
+  longest  elf06 draw lists: shadow maps 92 %, elf13 visibility (portal zones) 8 %; seen by the main thread p50 0, p99 343 us later; before it started ended: elf13 visibility (portal zones) 85 %, elf08 draw lists: g
+  middle   elf06 draw lists: shadow maps 85 %, elf13 visibility (portal zones) 12 %, wws04 ray casts 2 %; seen by the main thread p50 0, p99 367 us later; before it started ended: elf13 visibility (portal zones) 79 
+
+ready counts raised in the middle rounds, by whom: wws03 particle manager -> list 4: 145.9, PPU  -> list 3: 107.3, elf08 draw lists: geometry -> list 3: 98.4, wws02 particle update -> list 4: 69.7, wws05 light probe
+
+vertices, 431 frames: 12.4 MB a frame in 2091 ranges; 60 % of the bytes the same as when sent last
+  sent more than once in one frame: 4.6 MB a frame (37 %)
+  really new: 5.0 MB a frame
+  by 1 MB of address: MB a frame, share unchanged
+    35Axxxxx    1.03  100 %
+    208xxxxx    0.73   50 %
+    209xxxxx    0.72   44 %
+    206xxxxx    0.71   68 %
+    20Axxxxx    0.67   42 %
+    207xxxxx    0.67   57 %
+    205xxxxx    0.66   69 %
+    20Bxxxxx    0.61   45 %
+    20Exxxxx    0.60   39 %
+    20Cxxxxx    0.60   45 %
+    20Dxxxxx    0.60   40 %
+    204xxxxx    0.52   54 %
+    20Fxxxxx    0.49   37 %
+    34Dxxxxx    0.44  100 %
+
+pixel counts: 129 a frame read back; conditional drawing: the card stops for one 11.88, the queue 0.00 times a frame
+
+## every run of elf08, flips 5700-9379 (scratch)
+933 runs of elf08: ms p10 2.21 p50 2.62 p90 4.02 p99 5.37 | on a processor p10 2.20 p50 2.62 p90 3.75 p99 4.77
+                                            short   middle     long   corr with its length | with its processor time
+draws in this frame                       1493.88  2126.63  2103.62   +0.49 | +0.57
+draws in the next                         1495.89  2127.32  2106.46   +0.50 | +0.57
+lost its processor, ms                       0.02     0.00     0.58   +0.52 | +0.18
+wws04 beside it, ms/ms                       2.01     1.13     0.78   -0.42 | -0.42
+wws23 beside it, ms/ms                       0.30     0.10     0.08   -0.18 | -0.20
+wws05 beside it, ms/ms                       0.55     0.99     0.60   -0.14 | -0.05
+wws01 beside it, ms/ms                       1.26     0.94     0.57   -0.44 | -0.41
+wws02 beside it, ms/ms                       0.00     0.00     0.00   +0.00 | +0.00
+elf04 beside it, ms/ms                       0.00     0.01     0.03   +0.13 | +0.08
+elf13 beside it, ms/ms                       0.00     0.00     0.00   -0.01 | -0.01
+elf07 beside it, ms/ms                       0.37     0.35     0.20   -0.48 | -0.45
+wws24 beside it, ms/ms                       0.01     0.01     0.13   +0.31 | +0.12
+elf06 beside it, ms/ms                       0.00     0.00     0.00   +0.00 | +0.00
+KICK a ms                                    4.17    40.28   117.29   +0.59 | +0.60
+WORKER_SLEEP a ms                            8.08    88.20   184.82   +0.50 | +0.52
+READY a ms                                   5.44    57.77    73.50   +0.36 | +0.40
+other half of its core busy, share           0.03     0.01     0.18   +0.34 | +0.39
+moved to another processor                   0.04     0.25     0.43   +0.19 | +0.10
+looks at the block label                     4.00     6.56     6.54   +0.50 | +0.58
+labels held back while it runs, ms/ms        3.73     2.82     2.73   -0.10 | -0.11
+its length                                   1.63     2.64     4.62
+its processor time                           1.61     2.63     4.03
+run to run: lag1 +0.33 lag2 +0.36 lag4 +0.36 lag8 +0.36
+jobs lists it feeds, times a run: short 6.0 middle 118.3 long 286.1
+  middle  marks a run 124.9; longest stretch between two marks p50 0.51 ms, stretches over 0.3 ms: 4.23 a run
+  long    marks a run 292.7; longest stretch between two marks p50 0.84 ms, stretches over 0.3 ms: 3.31 a run
+
+## every run of elf08, flips 9380-17700
+2139 runs of elf08: ms p10 1.23 p50 1.97 p90 3.03 p99 4.49 | on a processor p10 1.22 p50 1.95 p90 2.92 p99 4.10
+                                            short   middle     long   corr with its length | with its processor time
+draws in this frame                       1209.61  1930.91  2044.89   +0.67 | +0.71
+draws in the next                         1209.94  1932.52  2044.83   +0.67 | +0.71
+lost its processor, ms                       0.00     0.02     0.25   +0.44 | +0.24
+wws04 beside it, ms/ms                       2.12     1.64     1.16   -0.45 | -0.45
+wws23 beside it, ms/ms                       0.47     0.82     0.55   -0.01 | +0.01
+wws05 beside it, ms/ms                       0.40     0.39     0.62   +0.31 | +0.32
+wws01 beside it, ms/ms                       1.27     1.30     0.97   -0.22 | -0.21
+wws02 beside it, ms/ms                       0.00     0.00     0.00   +0.00 | +0.00
+elf04 beside it, ms/ms                       0.00     0.00     0.02   +0.18 | +0.18
+elf13 beside it, ms/ms                       0.00     0.00     0.00   +0.00 | +0.00
+elf07 beside it, ms/ms                       0.28     0.34     0.17   -0.32 | -0.30
+wws24 beside it, ms/ms                       0.00     0.00     0.02   +0.19 | +0.09
+elf06 beside it, ms/ms                       0.00     0.00     0.00   +0.00 | +0.00
+KICK a ms                                    4.31     3.85    43.88   +0.50 | +0.47
+WORKER_SLEEP a ms                            6.29     7.53    76.54   +0.50 | +0.48
+READY a ms                                   3.39     3.22    32.10   +0.47 | +0.46
+other half of its core busy, share           0.03     0.09     0.37   +0.33 | +0.35
+moved to another processor                   0.10     0.18     0.20   +0.05 | +0.04
+looks at the block label                     2.22     4.64     5.93   +0.72 | +0.76
+labels held back while it runs, ms/ms        2.10     3.38     2.72   +0.01 | +0.00
+its length                                   1.10     2.00     3.68
+its processor time                           1.10     1.99     3.43
+run to run: lag1 +0.61 lag2 +0.62 lag4 +0.59 lag8 +0.60
+jobs lists it feeds, times a run: short 1.9 middle 4.1 long 103.8
+  middle  marks a run 8.8; longest stretch between two marks p50 0.48 ms, stretches over 0.3 ms: 3.96 a run
+  long    marks a run 109.7; longest stretch between two marks p50 0.79 ms, stretches over 0.3 ms: 4.54 a run
+
+## what a wake costs elf08: least squares over its runs
+elf08, processor time = 591 us + 315 us x blocks filled + 2.75 us x threads woken + -1.45 us x signals; explains 77 % of its variation
+  with the blocks alone (its real work): 59 %
+  middle    signals 15, wake calls 7, threads woken 16; of its 2.27 ms the signals and wakes cost about 0.02
+  long 10%  signals 208, wake calls 151, threads woken 390; of its 3.75 ms the signals and wakes cost about 0.77
+ready count raised by elf08: [((3, 0), 159204), ((6, 0), 6), ((9, 0), 2), ((10, 0), 1)] (list, count before)
+sleepers at its wake calls: [1. 2. 4.] woken [1. 2. 4.]
+all wake calls: 344 a frame, 559 threads woken, 425 sleeps, 341 workload entries, by who: PPU or between jobs 264, wws03 188, elf08 76, wws02 22, wws05 5, elf13 1, elf09 1, wws24 0
+stay of a worker in a workload: p10 1 p50 12 p90 228 us

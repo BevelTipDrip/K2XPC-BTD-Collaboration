@@ -149,8 +149,15 @@ try {
     # The player build keeps five logs, one per start: keep this run's own (2026-12-22: a timeline was lost that way).
     if (-not $Dev -and -not $custom) {
         $gameLog = Join-Path $code 'build\package\K2XPC\userdata\k2xpc.log'
-        if ((Test-Path $gameLog) -and (Get-Item $gameLog).LastWriteTime -ge $begun) { Copy-Item $gameLog (Join-Path $root "logs\$name.log") }
-        else { Note 'the game log was not found or is older than this run: not copied' }
+        # Right after the end Windows may still hold the file: try again for a few seconds, and say what went wrong.
+        $why = 'older than this run'
+        for ($try = 0; $try -lt 25; $try++) {
+            try {
+                if ((Get-Item -LiteralPath $gameLog -ErrorAction Stop).LastWriteTime -lt $begun) { throw 'older than this run' }
+                Copy-Item -LiteralPath $gameLog -Destination (Join-Path $root "logs\$name.log") -ErrorAction Stop; $why = ''; break
+            } catch { $why = "$_"; Start-Sleep -Milliseconds 200 }
+        }
+        Note $(if ($why) { "game log NOT copied: $why" } else { 'game log copied' })
     }
     if ($recording) { Invoke-Nsys @('stop', "--session=k2xpc-$stamp-$n") | Out-Null }
 } finally {

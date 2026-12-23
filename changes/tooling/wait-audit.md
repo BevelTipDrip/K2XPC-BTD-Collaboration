@@ -80,8 +80,9 @@ single SPU jobs, ready counts, bells and workers in 256 others. Read both with `
   (also hashing). 228 batches: none starts before its submit began or ends after the queue noticed it; submit to start
   p50 7 us, end to noticed p50 57 us. Services and spurs suites not run (they need the user's go).
 
-- 2026-12-22, jobs: rsx_tests 292 checks, 0 failures; `k2xjobs.py` gives the known answers of an invented run. Not run in
-  the game; SPURS suite built, not run.
+- 2026-12-22, jobs: rsx_tests 292 checks, 0 failures; `k2xjobs.py` gives the known answers of an invented run. SPURS suite built, not run.
+- 2026-12-22 23:45, **run** by the user with jobs and hashes: 16.6 million events (795 MB) in 133 s; p50 / p99 with jobs
+  recorded 7.23 / 12.65 ms, hashing 7.58 / 13.25, neither 7.28 / 12.29.
 
 ## History and pitfalls
 

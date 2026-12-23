@@ -21,6 +21,39 @@ issues:
 ---
 ## Now (2026-12-22)
 
+### Why the jobs run long: one program, and the bells it rings (2026-12-22, run of 23:45)
+
+[Data](../docs/data/jobs-2026-12-22-234514.txt): 1,373 rounds with every job recorded; recording did not change the frame
+times (p50 7.23 with, 7.28 ms without). **Measured:**
+- **elf08 (GeometryRenderingSPU, the draw lists of the geometry pass) holds up the long rounds**: +1.0 to 1.2 ms of the
+  2.0 to 2.2 ms by which the longest 10 % exceed the middle ones. It runs once a round on one worker; in part 3 it is
+  often the only job running (1.05 ms alone, 0.33 in the middle). 2.35 ms in middle rounds, 3.83 in long ones.
+- **Not for more draws**: 2,127 a frame at its middle runs, 2,104 at its long ones (steady view).
+- **It wakes sleeping workers, again and again**: it adds small jobs (skinning, light probes of 4 us) to jm_gfx one by one.
+  The workers empty the list as fast as it fills it, so the ready count goes from 0 to 1 each time (every one of 159,204
+  times), and each time `spurs_line_stored` rings for all of them: `more = in.nspus`, WakeByAddress on elf08's own thread.
+  Middle runs: 16 threads woken; long ones: 390. Fit over 3,072 runs: 315 us for each 256 KB block it fills (its real
+  work) + **2.75 us for each thread woken**; the blocks explain 59 % of its variation, with the wakes 77 %. The wakes cost
+  it 0.77 of 3.75 ms in long runs, 0.02 of 2.27 in middle ones.
+- **It also loses its processor**: 0.25 to 0.58 ms in long runs, about 0 in middle ones, and shares its core more (the other
+  half busy 18 to 37 % of the time, 1 to 9 % in the middle).
+- Nothing it waits for: 0 % asleep or spinning on a line. Workers wake in 6 us (p50), 14 (p90).
+- Correction to the list below: part 1 is the main thread's own work, but the workers are busy beside it (skinning,
+  particles, kd-tree); "alone" is wrong.
+
+**Inferred:** when ray casts keep the task workers busy, the list stays filled and nobody has to be woken; when they are
+idle, each added job wakes them all. That decides from frame to frame whether elf08 takes 2.4 or 3.8 ms.
+
+**Uploads, measured** (1,423 frames hashed): 11.6 MB of vertices a frame; **56 % of the bytes are unchanged since they were
+last sent; 4.2 MB (36 %) go more than once in the same frame; 5.2 MB are really new**. 35Axxxxx and 34Dxxxxx: 100 %
+unchanged; 204 to 20Fxxxxx: about 40 to 55 %.
+**Occlusion, measured:** 101 pixel counts a frame read back; **conditional drawing stops the card about 8 times a frame**
+until a count is there (`vkCmdCopyQueryPoolResults` with WAIT, `conditional`). What that costs is not measured.
+
+**Proposed**, each behind a switch: (1) wake only as many workers as jobs were added, not all (they pass a wake-up on
+already), and none while one is awake and looking; (2) vertex ranges sent already in the frame used again, then unchanged
+ones kept in video memory; (3) the 8 stops timed, then avoided with counts of an earlier frame ([[occlusion-query-latency]]).
+
 ### Found (2026-12-22, run of 23:22): the card waits for the engine's own round
 
 [Data](../docs/data/waits-2026-12-22-232222.txt); 7,373 frames in the level; p99 11.42 ms (87.6 fps), p99.9 13.02 (76.8),
@@ -309,3 +342,5 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
 - The 21:43 timeline log is gone (the game keeps five logs); its results are in the data file of that run.
 - 2026-12-22: wait-audit and log-memory built at the user's request; the waits known so far gathered in one list (top).
 - 2026-12-22 23:22: the user's run with wait-audit, read (`k2xwaits.py`, `k2xround.py`): see Found, top.
+- 2026-12-22 23:45: the user's run with single jobs, read (`k2xjobs.py`): elf08 and its wake-ups; vertices sent again;
+  the card's stops for conditional drawing.
