@@ -389,3 +389,5 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
 - 2026-12-23: A/B of wake-few (the user): no gain; its reason withdrawn; the main thread's part and the ray casts next.
 - 2026-12-23 00:36: the user's runs of `KZ_OCCLUSION` 0, 1, 2 and the stacks: "I believe 1/2 was better, but assuming the
   patches were working, it's not the limiting factor". Read: the long frames wait for the physics ray casts.
+- 2026-12-23: next: `profile-session.ps1 -Dev -NoNsys -Stacks wws04` (the development build names its SPU functions; its `userdata`
+  got a copy of the save and settings; the script now fetches that build's samples too, not run yet).

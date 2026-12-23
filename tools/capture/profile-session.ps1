@@ -162,11 +162,11 @@ try {
                 Copy-Item -LiteralPath $gameLog -Destination (Join-Path $root "logs\$name.log") -ErrorAction Stop; $why = ''; break
             } catch { $why = "$_"; Start-Sleep -Milliseconds 200 }
         }
-        if ($Stacks) { New-Item -ItemType Directory -Force (Join-Path $root 'stacks') | Out-Null; foreach ($x in 'main', 'spu') {
-            $from = Join-Path $code "build\package\K2XPC\userdata\$x-stacks.txt"
-            if ((Test-Path -LiteralPath $from) -and (Get-Item -LiteralPath $from).LastWriteTime -ge $begun) { Move-Item -LiteralPath $from -Destination (Join-Path $root "stacks\$name-$x.txt") -Force; Note "$x stacks kept" } else { Note "$x stacks: none (closed before 95 s?)" } } }
         Note $(if ($why) { "game log NOT copied: $why" } else { 'game log copied' })
     }
+    if ($Stacks) { New-Item -ItemType Directory -Force (Join-Path $root 'stacks') | Out-Null; foreach ($x in 'main', 'spu') {
+        $from = Join-Path $code "$(if ($Dev) { 'userdata' } else { 'build\package\K2XPC\userdata' })\$x-stacks.txt"
+        if ((Test-Path -LiteralPath $from) -and (Get-Item -LiteralPath $from).LastWriteTime -ge $begun) { Move-Item -LiteralPath $from -Destination (Join-Path $root "stacks\$name-$x.txt") -Force; Note "$x stacks kept" } else { Note "$x stacks: none (closed before 95 s?)" } } }
     if ($recording) { Invoke-Nsys @('stop', "--session=k2xpc-$stamp-$n") | Out-Null }
 } finally {
     [K2xProfileKey]::UnregisterHotKey([IntPtr]::Zero, 1) | Out-Null
