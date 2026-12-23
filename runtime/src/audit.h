@@ -35,6 +35,7 @@ enum Kind : uint32_t {
     WORKER_LOCK,    // it waits for the instance's lock, 1 us or more. a: worker
     SPU_SPIN,       // an SPU program reads the same line again and again, before it sleeps on it. a: address
     VERTICES,       // KZ_WAITS_HASH=1: a range of vertices sent for a draw. a: address, b: 1 the same as last time, bytes
+    RAYS,           // the ray casts of one job (wws04), beginning and end as in its JOB. a: rays, b: packets of four rays
     COUNT = 64      // + counter: a frame's total, at each flip. a: times, bytes
 };
 enum Counter : uint32_t {
@@ -44,6 +45,7 @@ enum Counter : uint32_t {
     BAR_COLOR_READ, BAR_DEPTH_READ, BAR_TRANSFER, BAR_COMPUTE, BAR_OTHER, UPLOAD_WAITS, PRE_WAITS, SETTLE_NS, SPU_RUN_NS,
     COND_DRAIN, COND_WAIT, // conditional drawing: the card stops until a pixel count is there / the queue does
     OLD_READ, OLD_WRONG, // KZ_OCCLUSION=2: the engine has read a count of an earlier frame / a count that arrived says visible where the one before it said hidden, or the other way round
+    RAY_CASTS, RAYS_NONE, // rays in the jobs of wws04 / of those, answered "nothing hit" without a look (KZ_PARTICLE_RAYS=0)
     COUNTERS
 };
 extern const bool on; extern std::atomic<bool> jobs_now, hash_now; // of every 1024 frames jobs in the first 256, hashes in 128 from the 512th on: neither disturbs the other, and the rest shows the game without them
