@@ -59,3 +59,7 @@ if len(Q):
     c=Q['a'].astype(float)+4.0*Q['b']; d=(Q['t1']-Q['t0']).astype(float)/1e6; big=d>1; u=d*1000/c
     print('  rays: %d jobs with %.0f rays each (p50; p90 %.0f, p99 %.0f); time against number of rays: corr %+.2f; us a ray p50 %.1f p90 %.1f p99 %.1f'%(len(Q),*np.percentile(c,(50,90,99)),np.corrcoef(c,d)[0,1],*np.percentile(u,(50,90,99))))
     if big.any(): print('     jobs over 1 ms: %.0f rays (p50), %.1f us a ray; the others: %.0f rays, %.1f us a ray'%(np.median(c[big]),np.median(u[big]),np.median(c[~big]),np.median(u[~big])))
+pc=e[e['kind']==k['RAY_PIECE']]
+if len(pc): # KZ_RAY_SPLIT
+    d=(pc['t1']-pc['t0'])/1e3; by=pc['b']&255; own=pc['b']>>8; h=by!=own
+    print('  pieces: %d, %.0f rays each (p50), us p50 %.0f p90 %.0f p99 %.0f; %.0f %% of their rays cast by another worker than the job\'s, %.0f %% by workers 0 to 5'%(len(pc),np.median(pc['a']),*np.percentile(d,(50,90,99)),100*pc['a'][h].sum()/pc['a'].sum(),100*pc['a'][by<6].sum()/pc['a'].sum()))

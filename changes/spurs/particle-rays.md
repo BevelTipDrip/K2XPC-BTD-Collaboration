@@ -1,9 +1,9 @@
 ---
 id: particle-rays
 title: "KZ_PARTICLE_RAYS=0: the particles' rays (wws04) hit nothing, without a look: a test of how much the frames wait for them"
-digest: "=0 crashes the game: the particle update then reads from address 0, cause not found. Do not use it. The count of rays per job (event RAYS) works at the default."
+digest: "Rejected: rays answered without casting them crash the particle update (it reads from address 0). Counting rays per job lives on in ray-split."
 area: spurs
-status: active
+status: rejected
 default: off
 origin: ours
 upstream: no
@@ -60,5 +60,7 @@ number of rays is recorded (event RAYS, counters RAY_CASTS and RAYS_NONE), at bo
   the default ([data](../../docs/data/rays-2026-12-23.txt)), answered the question better.
 
 ## History and pitfalls
+
+- 2026-12-23: rejected and taken out on branch `feature/ray-split`; what it showed led to [[ray-split]] and `KZ_ASIDE=1`.
 
 - Not seen: whether firing a weapon adds rays here (the runs were of a quiet spot). Watch bullets' marks in the first run.

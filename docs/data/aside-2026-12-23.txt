@@ -1,0 +1,125 @@
+KZ_ASIDE=1 (upstream's switch: jm_gfx goes to workers 0 to 5, the particles' rays keep 6 to 11), run aside-1-20261223-012345, player build of branch feature/ray-upper-limit, against the earlier runs.
+
+== every run without it at a level view (frame times in ms; 'by 1500': lowest and highest of the parts of 1500 frames)
+ab-base-20261222-225046             4823 frames draws 2125 gpu 4.51 | 1% low  85.9 0.1% low  54.3 | sd 3.51 | change p99 5.15, by 1500: 4.83-5.41 | p99 by 1500: 11.12-12.39
+waits-20261222-232222               6764 frames draws 2148 gpu 4.36 | 1% low  89.1 0.1% low  80.6 | sd 1.14 | change p99 4.66, by 1500: 4.05-5.05 | p99 by 1500: 10.55-11.68
+jobs-20261222-234514                3680 frames draws 2117 gpu 4.15 | 1% low  86.4 0.1% low  74.5 | sd 1.30 | change p99 5.32, by 1500: 4.15-5.68 | p99 by 1500: 10.69-11.79
+wake-off-20261222-235957           12502 frames draws 1659 gpu 3.57 | 1% low 101.8 0.1% low  88.8 | sd 1.13 | change p99 4.22, by 1500: 4.02-4.78 | p99 by 1500: 9.24-10.58
+occ-off-20261223-003601             9801 frames draws 1664 gpu 3.54 | 1% low  92.7 0.1% low  82.4 | sd 1.34 | change p99 4.55, by 1500: 3.95-4.85 | p99 by 1500: 9.85-11.40
+occ-2-20261223-003926              13041 frames draws 1659 gpu 3.52 | 1% low 102.9 0.1% low  92.0 | sd 1.13 | change p99 4.17, by 1500: 4.01-4.55 | p99 by 1500: 9.26-10.47
+rays-on-20261223-011804             7714 frames draws 1637 gpu 3.56 | 1% low  89.1 0.1% low  77.1 | sd 1.41 | change p99 4.20, by 1500: 3.79-4.50 | p99 by 1500: 9.12-12.32
+aside-1-20261223-012345             8419 frames draws 1655 gpu 3.55 | 1% low 108.7 0.1% low  97.0 | sd 0.78 | change p99 2.41, by 1500: 2.03-3.03 | p99 by 1500: 8.43-9.95
+
+== rays-on (before)
+###### rays-on-20261223-011804 7714 frames
+frame p50 6.95 p99 11.22 (89.1 fps) p99.9 12.96 (77.1 fps) max 16.64 | sd 1.41 | change p50 1.05 p90 2.59 p99 4.20 | draws p50 1637
+  p99 frame of each 1500 frames: 9.12 12.32 9.91 9.56 11.11
+  p99 change: 3.79 4.29 4.22 3.91 4.50
+  at 1200-1500 draws:   317 frames p50 5.78 p90 6.81 p99 7.46 gpu 3.42
+  at 1500-1700 draws:  7052 frames p50 6.97 p90 8.99 p99 11.31 gpu 3.57
+  at 1700-1900 draws:   345 frames p50 7.78 p90 9.88 p99 11.06 gpu 3.57
+elf08: length p10 1.60 p50 1.71 p90 2.69 p99 3.31 | on processor p50 1.70 p90 2.60 p99 2.97 | lost processor mean 0.034 | threads it woke p50 0 p90 76 p99 375
+a frame: 468 threads woken, 327 sleeps, 267 workload entries
+queue waits for jobs: 2.42 ms a frame
+  elf13     2.7 a frame, us p50  329.9 p99   1122;  elf06     1.7 a frame, us p50  364.5 p99    665;  elf07     2.0 a frame, us p50  277.6 p99    525;  wws03     1.0 a frame, us p50 1681.0 p99   2871;  wws23    70.8 a frame, us p50   49.8 p99    711;  wws05   463.5 a frame, us p50    3.7 p99     15;  wws04    27.8 a frame, us p5
+
+== aside-1
+###### aside-1-20261223-012345 8419 frames
+frame p50 6.96 p99 9.20 (108.7 fps) p99.9 10.31 (97.0 fps) max 19.76 | sd 0.78 | change p50 0.53 p90 1.34 p99 2.41 | draws p50 1655
+  p99 frame of each 1500 frames: 8.69 8.43 9.95 8.55 8.80
+  p99 change: 2.62 2.20 3.03 2.03 2.29
+  at 1500-1700 draws:  6586 frames p50 6.89 p90 7.86 p99 8.99 gpu 3.55
+  at 1700-1900 draws:  1629 frames p50 7.34 p90 8.40 p99 9.66 gpu 3.56
+elf08: length p10 1.88 p50 2.40 p90 3.19 p99 3.93 | on processor p50 2.39 p90 3.14 p99 3.80 | lost processor mean 0.021 | threads it woke p50 512 p90 855 p99 1117
+a frame: 905 threads woken, 865 sleeps, 590 workload entries
+queue waits for jobs: 2.34 ms a frame
+  elf13     2.7 a frame, us p50  333.8 p99   1153;  elf06     1.7 a frame, us p50  365.8 p99    490;  elf07     2.0 a frame, us p50  388.4 p99    565;  wws03     1.0 a frame, us p50 1571.8 p99   2185;  wws23    78.7 a frame, us p50   44.4 p99    683;  wws05   474.2 a frame, us p50    4.3 p99     17;  wws04    28.3 a frame, us p5
+
+== who runs what (ms of each program on each worker): rays-on, aside-1
+  worker 2945 ms: wws02 2003, wws03 556, wws24 195, wws27 81, elf22 68, elf21 41, wws22 1
+  worker 2907 ms: wws02 2005, wws03 610, wws24 193, wws27 98, wws22 1
+  worker 11748 ms: wws04 4011, wws23 1921, elf04 1865, wws01 1652, wws05 698, elf08 585, elf13 406
+  worker 11778 ms: wws04 4115, wws23 1908, elf04 1825, wws01 1560, wws05 669, elf08 633, elf13 453
+  worker 2987 ms: wws02 2025, wws03 533, wws24 200, wws27 90, elf22 89, elf21 50, wws22 1
+  worker 11813 ms: wws04 4061, elf04 1912, wws23 1883, wws01 1589, wws05 671, elf08 661, elf13 426
+  worker 2986 ms: wws02 1965, wws03 615, wws24 200, wws27 86, elf22 75, elf21 45, wws22 1
+  worker 11776 ms: wws04 4022, wws23 1932, elf04 1852, wws01 1578, wws05 659, elf08 657, elf13 448
+  worker 11831 ms: wws04 4187, wws23 1865, elf04 1851, wws01 1567, elf08 721, wws05 649, elf13 405
+  worker 11763 ms: wws04 4063, wws23 1901, elf04 1873, wws01 1553, elf08 696, wws05 667, elf13 420
+  worker 2955 ms: wws02 2000, wws03 540, wws24 192, wws27 102, elf22 77, elf21 43, wws22 1
+  worker 2973 ms: wws02 1987, wws03 587, wws24 184, wws27 91, elf22 79, elf21 44, wws22 1
+  worker 8315 ms: wws04 4405, elf04 2005, elf08 727, elf13 524, elf07 269, elf01 143, elf06 134
+  worker 7489 ms: wws23 1960, wws02 1914, wws01 1855, wws05 769, wws03 523, wws24 199, wws27 85
+  worker 7474 ms: wws23 1975, wws02 1927, wws01 1865, wws05 764, wws03 488, wws24 183, wws27 94
+  worker 8332 ms: wws04 4326, elf04 2027, elf08 866, elf13 460, elf07 257, elf01 146, elf06 134
+  worker 8301 ms: wws04 4301, elf04 2005, elf08 887, elf13 463, elf07 260, elf01 139, elf06 133
+  worker 7478 ms: wws23 1979, wws02 1902, wws01 1853, wws05 758, wws03 510, wws24 195, wws27 97
+  worker 7490 ms: wws23 2012, wws02 1896, wws01 1850, wws05 768, wws03 505, wws24 194, wws27 89
+  worker 8487 ms: wws04 4362, elf04 2016, elf08 952, elf13 466, elf07 268, elf06 157, elf01 144
+  worker 8348 ms: wws04 4377, elf04 2037, elf08 832, elf13 466, elf07 249, elf01 146, elf06 137
+  worker 8275 ms: wws04 4314, elf04 2021, elf08 836, elf13 455, elf07 262, elf01 139, elf06 133
+  worker 7473 ms: wws23 1988, wws02 1910, wws01 1852, wws05 764, wws03 511, wws24 195, wws27 82
+  worker 7429 ms: wws23 2016, wws02 1934, wws01 1862, wws05 774, wws03 492, wws24 195, wws27 101
+
+== the main thread's waits: rays-on
+##### ../captures/waits/rays-on-20261223-011804.waits | programs in jm_havok (workload 5): [('wws04', 56873)]
+  silent waits of 0.3-1 ms: 3030; ends as a list runs empty (at a random moment inside): anim 0 % (3 %), gfx 2 % (1 %), particles 0 % (1 %), havok 12 % (0 %)
+  silent waits of 1.0-2 ms: 1484; ends as a list runs empty (at a random moment inside): anim 0 % (0 %), gfx 2 % (1 %), particles 0 % (0 %), havok 14 % (0 %)
+  silent waits of 2.0-99 ms:  862; ends as a list runs empty (at a random moment inside): anim 0 % (0 %), gfx 1 % (2 %), particles 0 % (1 %), havok 51 % (0 %)
+  main waits for jm_havok: 3.63 ms in the longest 5 % of frames (9.74 ms), 1.16 in the middle (6.84 ms); grows +0.80 a ms; frames with over 1 ms of it: 82 % of long, 28 % of middle
+  ray casts: 56873 jobs; 11.5 % take over 1 ms and hold 47 % of their time; on processor in those 84 %; length p50 0.19 p90 1.07 p99 3.53 max 7.23
+  waits over 1 ms for jm_havok: 651; from one to the next: p10 6.3 p25 7.8 p50 12.4 p75 26.1 p90 57.8 ms; within 3 ms of a multiple of 33.3: 6 % (chance 18 %)
+  gaps between them, per 5 ms: 28 246 108 51 42 25 20 12 11 8 9 42 27 10 2 0 0 0 0 0
+  who raises jm_havok: [('wws04', 5035), ('wws02', 2321), ('wws03', 3)]
+  the wait p50 3.55 p90 6.72 ms | ray casts in it p50 16.00 p90 33.00 | their work in it p50 7.04 p90 14.80 worker-ms | longest one p50 3.29 p90 5.18 ms | only one ray cast running p50 0.78 p90 1.65 ms | none running p50 0.00 p90 1.13 ms
+  other programs on the 12 workers meanwhile: elf04 0.61, wws01 0.61, wws23 0.52, wws02 0.45, elf08 0.29, wws05 0.28, elf13 0.17, wws03 0.11, elf07 0.09
+  rays: 56873 jobs with 17 rays each (p50; p90 98, p99 337); time against number of rays: corr +0.97; us a ray p50 10.7 p90 15.8 p99 22.3
+     jobs over 1 ms: 124 rays (p50), 11.0 us a ray; the others: 15 rays, 10.7 us a ray
+
+== aside-1
+##### ../captures/waits/aside-1-20261223-012345.waits | programs in jm_havok (workload 5): [('wws04', 57884)]
+  silent waits of 0.3-1 ms: 2873; ends as a list runs empty (at a random moment inside): anim 0 % (4 %), gfx 2 % (2 %), particles 0 % (0 %), havok 2 % (0 %)
+  silent waits of 1.0-2 ms: 1114; ends as a list runs empty (at a random moment inside): anim 0 % (1 %), gfx 7 % (6 %), particles 2 % (1 %), havok 7 % (0 %)
+  silent waits of 2.0-99 ms:  910; ends as a list runs empty (at a random moment inside): anim 0 % (0 %), gfx 13 % (7 %), particles 0 % (1 %), havok 39 % (0 %)
+  main waits for jm_havok: 2.95 ms in the longest 5 % of frames (9.02 ms), 0.63 in the middle (6.98 ms); grows +0.78 a ms; frames with over 1 ms of it: 63 % of long, 18 % of middle
+  ray casts: 57884 jobs; 12.3 % take over 1 ms and hold 48 % of their time; on processor in those 84 %; length p50 0.19 p90 1.14 p99 3.36 max 8.70
+  waits over 1 ms for jm_havok: 428; from one to the next: p10 6.0 p25 7.6 p50 14.6 p75 59.0 p90 63.4 ms; within 3 ms of a multiple of 33.3: 11 % (chance 18 %)
+  gaps between them, per 5 ms: 20 173 19 13 7 3 4 4 3 0 19 65 62 19 4 0 0 0 0 0
+  who raises jm_havok: [('wws04', 13272), ('wws02', 9945), ('policy0', 8)]
+  the wait p50 3.68 p90 5.80 ms | ray casts in it p50 21.00 p90 35.00 | their work in it p50 10.49 p90 16.48 worker-ms | longest one p50 3.10 p90 6.59 ms | only one ray cast running p50 0.87 p90 2.44 ms | none running p50 0.00 p90 1.07 ms
+  other programs on the 12 workers meanwhile: wws01 1.13, wws23 1.07, wws02 0.69, elf04 0.47, wws05 0.40, elf08 0.40, elf13 0.22, elf07 0.17, wws03 0.16
+  rays: 57884 jobs with 15 rays each (p50; p90 87, p99 252); time against number of rays: corr +0.97; us a ray p50 13.6 p90 18.6 p99 28.0
+     jobs over 1 ms: 120 rays (p50), 13.2 us a ray; the others: 12 rays, 13.7 us a ray
+
+== what is left to gain in aside-1: the recorded jobs replayed (estimate)
+1037 rays a frame
+481 waits of the main thread for the rays; p50 / p90 / p99 ms, and the longest tenth on average
+  as measured                         3.28  5.63  7.80    6.92
+  replayed, jobs whole, 6 workers     3.27  5.62  7.79    6.91
+  split at 32 rays, 6 workers         2.10  3.92  4.60    3.77
+  split at 32 rays, 5 workers         2.37  4.36  5.19    4.38
+  split at 32 rays, 4 workers         3.13  5.15  6.16    5.28
+  split at 64 rays, 6 workers         2.17  4.04  4.63    3.79
+
+== and with workers free for the rays (estimate, the most favourable case)
+481 waits; p50 p90 p99 ms | the longest tenth on average
+  as measured                   3.28  5.63  7.80 |  6.92
+  4 workers free for rays       3.24  5.63  7.80 |  6.92
+    and split at 32 rays        2.85  4.98  6.06 |  5.22
+  6 workers free for rays       2.84  5.55  7.78 |  6.89
+    and split at 32 rays        1.98  3.79  4.40 |  3.69
+a ray job begins this long after the last particle update ended: p50 0.00 p90 0.89 ms
+
+== inside the longest 15 % of the waits, aside-1
+## the longest 15 % of the waits 72
+   wait                                             p25   5.50 p50   6.19 p75   7.30
+   first ray job starts after                       p25   0.12 p50   0.78 p75   0.98
+   last ray job starts after                        p25   2.27 p50   2.75 p75   3.40
+   rays in it                                       p25 1169.75 p50 1353.50 p75 1474.00
+   rays whose job starts after main waits, share    p25   1.00 p50   1.00 p75   1.00
+   particle update/manager last ends after          p25   0.87 p50   1.53 p75   1.83
+   particle manager: start                          p25  -0.91 p50  -0.36 p75  -0.29
+   particle manager: end                            p25   0.57 p50   1.14 p75   1.42
+   ms without any ray job running                   p25   0.13 p50   0.79 p75   0.99
+   running meanwhile: wws04 2.53, wws23 0.92, wws01 0.89, wws02 0.67, elf08 0.39, wws05 0.35, elf04 0.28, elf13 0.20, wws03 0.15
+   of six each: task workers 6-11 3.61, SPU workers 0-5 3.06

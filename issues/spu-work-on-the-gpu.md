@@ -77,6 +77,8 @@ is HUGE."
 
 ## Timeline
 
+- 2026-12-23: cheaper than a rewrite, first: ray jobs away from skinning (`KZ_ASIDE=1`: 0.1 % low 77 to 97 fps, one run) and
+  cut into pieces for idle workers (ray-split, built). What the card could still take over is judged after those.
 - 2026-12-23: opened on the user's idea; shares, askers and the two waits read.
 - 2026-12-23 01:04: the user's run with the development build and `-Stacks wws04`, read: two functions, one byte-code interpreter.
 - 2026-12-23: the user: build the test. `KZ_PARTICLE_RAYS=0` built ([particle-rays](../changes/spurs/particle-rays.md)), not run yet.

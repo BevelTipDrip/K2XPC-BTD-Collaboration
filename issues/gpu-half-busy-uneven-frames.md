@@ -15,6 +15,7 @@ cards:
   - "[[log-memory]]"
   - "[[wake-few]]"
   - "[[occlusion-old-counts]]"
+  - "[[ray-split]]"
 docs:
   - building-and-tools.md
   - study-medievil-performance.md
@@ -22,6 +23,29 @@ issues:
   - "[[performance-fixes]]"
 ---
 ## Now (2026-12-23)
+
+### `KZ_ASIDE=1`: the first change that makes the frames even (2026-12-23, run of 01:23)
+
+[Data](../docs/data/aside-2026-12-23.txt). An upstream switch, no code of ours: skinning, particle vertices and light probes
+(jm_gfx) go to workers 0 to 5, the particles' rays keep 6 to 11. **Measured** (user's run, same build, spot and view as the
+run before it, 1637 / 1655 draws, 3.56 / 3.55 ms on the card):
+
+| | default (2) | `KZ_ASIDE=1` |
+|---|---|---|
+| 1 % / 0.1 % low | 89.1 / 77.1 fps | **108.7 / 97.0** |
+| from one frame to the next, p99 | 4.20 ms | **2.41** |
+| spread of the frame times (sd) | 1.41 ms | **0.78** |
+| main thread's waits for the rays, in the recorded frames | 1,017 | 481 |
+
+- **Outside of what the runs differ by**: in seven earlier runs without it, no part of 1500 frames had a change from frame to
+  frame (p99) under 3.79 ms; in this run they are 2.03 to 3.03. The best earlier lows at this view: 102.9 / 92.0.
+- One run so far. The median frame is the same (6.95 / 6.96 ms): the gain is all in the long frames.
+- Not free: 905 threads woken a frame (468), and a ray takes 13.6 us (10.7), probably as more workers share the eight cores.
+- **What is left are long ray jobs**: main waits 2.95 ms for the rays in the longest 5 % of frames, 0.63 in the middle ones.
+
+**Next:** the long jobs cut into pieces that idle workers of both groups help with (card [[ray-split]], built, not run).
+Estimate from this run's jobs: the longest tenth of the waits 6.9 ms, then about 3.7. If `KZ_ASIDE=1` holds, it is a candidate
+for upstream: their default comes from when the post effects ran on the SPU workers.
 
 ### Why the rays are late: queued behind other work while half the workers are idle (2026-12-23, run of 01:18)
 
@@ -38,7 +62,7 @@ issues:
 as it is; only cut at 32 rays: 0.2 / 5.4; six workers free for rays: 0.3 / 4.8; both: 0.0 / 3.6. The last two assume a job is
 ready as soon as the particle update before it has ended: the most favourable case.
 
-**Next:** `KZ_ASIDE=1` (rays keep the task workers, jm_gfx goes to the SPU workers): no code, one run. Then cut long ray jobs.
+(Then: `KZ_ASIDE=1`, above.)
 
 ### The long frames wait for the physics ray casts (2026-12-23, runs of 00:36 to 00:41)
 
@@ -56,7 +80,8 @@ ready as soon as the particle update before it has ended: the most favourable ca
 - **They compute**: 99.2 % of 630,000 samples are in the game's own SPU code, 0.8 % in K2XPC and Windows.
 - They come in bursts: mostly in frames one after another, then a pause of 55 to 65 ms. Not a fixed 30 Hz.
 
-**Inferred:** one long ray cast sets the wait, so more workers or a higher priority for the list would gain little; making
+**Inferred** (~~so more workers would gain little~~: wrong for the longest waits, where the rays queue, see above): one long
+ray cast sets the wait; making
 the ray-cast program faster, or cutting its long jobs, would. The code behind the 5 ms jobs is not known yet: the player
 build's game code has no symbols (the development build's has).
 
@@ -404,6 +429,8 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
 - 2026-12-22: wake-few built; the SPURS suite run with the user's go (0 failed, 19 runs).
 - 2026-12-23: wake-few hung the game (the user); found and fixed (card); the baseline run `wake-off-20261222-235957` is kept.
 - 2026-12-23: A/B of wake-few (the user): no gain; its reason withdrawn; the main thread's part and the ray casts next.
+- 2026-12-23 01:23: the user's run with `KZ_ASIDE=1`: 0.1 % low 77 to 97 fps, frame-to-frame p99 4.2 to 2.4 ms. Ray jobs cut
+  into pieces: built (ray-split).
 - 2026-12-23 01:19: `KZ_PARTICLE_RAYS=0` crashed a second into the level (card particle-rays); the run before it (rays per job)
   read: late rays, idle workers.
 - 2026-12-23 00:36: the user's runs of `KZ_OCCLUSION` 0, 1, 2 and the stacks: "I believe 1/2 was better, but assuming the
