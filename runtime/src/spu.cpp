@@ -133,6 +133,7 @@ static void line_sleep(SpuThread& t, std::atomic<u32>& w, u32 want, u32 ms) { //
     }
     s.store(0, std::memory_order_release);
 }
+static void touched(SpuThread& t, u32 ea, u32 how, u32 size) { const u64 n = audit::now(); audit::put(audit::TOUCH, n, n, ea, t.touch << 3 | how, size, t.name); }
 static void getllar(SpuThread& t, u32 lsa, u32 ea) {
     ea &= ~127u; if (audit::on && ea - 0xE0010000u < 0x1000) label_look(ea);
     t.res_ver = line_read(ea, t.res_data); t.res_ea = ea;
@@ -145,7 +146,7 @@ static void getllar(SpuThread& t, u32 lsa, u32 ea) {
             u32 v = t.res_ver; auto& w = res_word(ea);
             if ((v & kResWaiters) || w.compare_exchange_strong(v, v | kResWaiters)) line_sleep(t, w, v | kResWaiters, 1);
         } }
-    } else { if (spin_from) { if (t.spin_count > 16) audit::put(audit::SPU_SPIN, spin_from, audit::now(), t.spin_ea); spin_from = 0; } t.spin_ea = ea; t.spin_ver = t.res_ver; t.spin_count = 0; }
+    } else { if (spin_from) { if (t.spin_count > 16) audit::put(audit::SPU_SPIN, spin_from, audit::now(), t.spin_ea); spin_from = 0; } if (t.touch) touched(t, ea, 2, 128); t.spin_ea = ea; t.spin_ver = t.res_ver; t.spin_count = 0; }
     t.atomic_status = 4; t.atomic_ready = true;
 }
 static void putllc(SpuThread& t, u32 lsa, u32 ea) {
@@ -154,14 +155,14 @@ static void putllc(SpuThread& t, u32 lsa, u32 ea) {
         auto& w = res_word(ea); u32 v = t.res_ver;
         if (res_lock_if(w, v)) { ok = line_store(ea, t.res_data, t.ls + (lsa & 0x3FF80)); res_unlock(w, v, ok); }
     }
-    t.res_ea = 0; t.spin_count = 0; t.atomic_status = ok ? 0 : 1; t.atomic_ready = true;
+    t.res_ea = 0; t.spin_count = 0; t.atomic_status = ok ? 0 : 1; t.atomic_ready = true; if (ok && t.touch) touched(t, ea, 3, 128);
     if (ok && ea == t.watch_line && t.line_stored) { t.wrote = t.ls + (lsa & 0x3FF80); t.line_stored(t, ea); t.wrote = nullptr; }
 }
 static void putlluc(SpuThread& t, u32 lsa, u32 ea) {
     ea &= ~127u; auto& w = res_word(ea); u32 v = res_lock(w);
     copy128(g_mem + ea, t.ls + (lsa & 0x3FF80)); res_unlock(w, v, true);
     if (t.res_ea == ea) t.res_ea = 0;
-    t.atomic_status = 2; t.atomic_ready = true;
+    t.atomic_status = 2; t.atomic_ready = true; if (t.touch) touched(t, ea, 4, 128);
     if (ea == t.watch_line && t.line_stored) t.line_stored(t, ea);
 }
 
@@ -170,7 +171,7 @@ thread_local std::string* dbg_dma;
 static void transfer(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) {
     if (!size) return; if (audit::on && !put && ea - 0xE0010000u < 0x1000) label_look(ea); if (dbg_dma) { char b[64]; snprintf(b, sizeof b, " %s %X %08X %X;", put ? "P" : "G", lsa, ea, size); *dbg_dma += b; }
     lsa &= kSpuLsMask;
-    if (t.dma && t.dma(t, put, lsa, ea, size)) return;
+    if (t.dma && t.dma(t, put, lsa, ea, size)) return; if (t.touch) touched(t, ea, put, size);
     if (!spu_dma_fits(lsa, ea, size))
         spu_die(t, "invalid DMA: %s lsa %X ea %08X size %X", put ? "PUT" : "GET", lsa, ea, size);
     u8* g = g_mem + ea; u8* l = t.ls + lsa; u8* d = put ? g : l; const u8* s = put ? l : g;

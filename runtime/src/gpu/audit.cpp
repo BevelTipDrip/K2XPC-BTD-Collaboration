@@ -18,6 +18,8 @@ static const char* const file = [] { const char* e = getenv("KZ_WAITS"); return 
 const bool on = file != nullptr; static const bool hash_wanted = [] { const char* e = getenv("KZ_WAITS_HASH"); return file && e && *e == '1'; }();
 Total totals[COUNTERS]; std::atomic<bool> jobs_now{ false }, hash_now{ false };
 static const bool jobs_wanted = [] { const char* e = getenv("KZ_WAITS_JOBS"); return file && e && *e == '1'; }();
+static const std::string touch_wanted = [] { const char* e = getenv("KZ_WAITS_TOUCH"); const std::string s = file && e ? e : ""; return s == "1" ? "elf06,elf07,elf08,elf09,elf11,elf13" : s == "0" ? "" : s; }(); static std::atomic<bool> touch_now{ false };
+u32 touch_begin(const char* program) { static std::atomic<u32> run{ 0 }; return touch_now.load(std::memory_order_relaxed) && touch_wanted.find(program) != std::string::npos ? ++run : 0; }
 // The file: "KZWAITS1", the size of an event, the number of names, the number of events; the names (length, text); the events.
 struct Event { u64 t0, t1, bytes; u32 kind, a, b, name, thread, frame; }; static_assert(sizeof(Event) == 48);
 static constexpr u32 BLOCK = 1u << 16, BLOCKS = 512; // 33 million events, 1.6 GB at the very most; 3 MB at a time
@@ -64,6 +66,6 @@ void flip(u64 number) {                                                  // on t
         const u64 n = totals[c].n.load(std::memory_order_relaxed), b = totals[c].bytes.load(std::memory_order_relaxed);
         if (n != n0[c] || b != b0[c]) put(COUNT + c, t, t, (u32)(n - n0[c]), 0, b - b0[c]); n0[c] = n; b0[c] = b;
     }
-    frame.store((u32)number + 1, std::memory_order_relaxed); const u32 at = (u32)(number + 1) & 1023; if (jobs_wanted) jobs_now.store(at < 256, std::memory_order_relaxed); if (hash_wanted) hash_now.store(at >= 512 && at < 640, std::memory_order_relaxed);
+    frame.store((u32)number + 1, std::memory_order_relaxed); const u32 at = (u32)(number + 1) & 1023; if (jobs_wanted) jobs_now.store(at < 256, std::memory_order_relaxed); if (!touch_wanted.empty()) touch_now.store((at & 127) < 4, std::memory_order_relaxed); if (hash_wanted) hash_now.store(at >= 512 && at < 640, std::memory_order_relaxed);
 }
 }

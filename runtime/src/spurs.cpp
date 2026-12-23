@@ -32,6 +32,9 @@ static SpuVec pref64(u64 v) { return _mm_set_epi32((s32)(v >> 32), (s32)v, 0, 0)
 struct JobSpan { const char* name; u32 who, cpu = 0; u64 t0 = 0, c0 = 0;
     JobSpan(const Worker& me, const char* name) : name(name), who((u32)me.wid << 16 | me.index) { if (audit::jobs_now.load(std::memory_order_relaxed) && me.in->nspus > 1) { cpu = GetCurrentProcessorNumber(); c0 = audit::cycles(); t0 = audit::now(); } }
     void end() { if (t0) { const u64 t = audit::now(); audit::put(audit::JOB, t0, t, who, cpu << 8 | GetCurrentProcessorNumber(), audit::cycles() - c0, name); t0 = 0; } } };
+struct TouchRun { SpuThread& s; const char* name; u32 who; u64 t0; // audit::TOUCH_RUN
+    TouchRun(SpuThread& s, const Worker& me, const char* name) : s(s), name(name), who((u32)me.wid << 8 | me.index) { s.touch = audit::on ? audit::touch_begin(name) : 0; t0 = s.touch ? audit::now() : 0; }
+    ~TouchRun() { if (s.touch) audit::put(audit::TOUCH_RUN, t0, audit::now(), s.touch, who, 0, name); s.touch = 0; } };
 static Set runnable_tasks(const u8* ts) { // ready, just created, or waiting with its signal delivered
     return (set_load(ts + T_READY) | set_load(ts + T_PENDING) | (set_load(ts + T_WAITING) & set_load(ts + T_SIGNALLED))) & set_load(ts + T_ENABLED) & ~set_load(ts + T_RUNNING);
 }
@@ -386,7 +389,7 @@ static void run_taskset(Worker& me, u32 wid) {
         // the jobs, which run beside them: Windows gives a thread of higher priority a processor at once, and one of the fast ones where there are two kinds.
         static const int prio = [] { const char* e = getenv("KZ_TPRIO"); return e ? atoi(e) : THREAD_PRIORITY_HIGHEST; }(); const bool up = prio && in.nspus > 1; if (up) SetThreadPriority(GetCurrentThread(), prio);
         struct Down { bool up; ~Down() { if (up) SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL); } } down{ up };
-        const u64 t0 = jobs_on ? gcm_time_ns() : 0; JobSpan span(me, p->name); spu_run(ran->c, *p, LS_IMAGE, entry, TASK_RETURN); span.end(); if (jobs_on) { const u64 n = gcm_time_ns() - t0; if (job_stats) job_count(p->name, n); timeline(p->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); }
+        const u64 t0 = jobs_on ? gcm_time_ns() : 0; JobSpan span(me, p->name); { TouchRun touch(*ran, me, p->name); spu_run(ran->c, *p, LS_IMAGE, entry, TASK_RETURN); } span.end(); if (jobs_on) { const u64 n = gcm_time_ns() - t0; if (job_stats) job_count(p->name, n); timeline(p->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); }
     } else {
         if (!slot) {
             auto* t = new Task; t->spu = spu_new("task"); task_load(*t->spu, me, wid, ts, (u32)id, t->entry, t->program);
@@ -396,7 +399,7 @@ static void run_taskset(Worker& me, u32 wid) {
         }
         Task& t = *slot; ran = t.spu;
         for (;;) {
-            t.on = &me; kernel_area(*ran, me, wid); me.active = ran; spu_bind(ran); const u64 t0 = jobs_on ? gcm_time_ns() : 0; JobSpan span(me, t.program->name); SwitchToFiber(t.fiber); span.end(); if (jobs_on && in.nspus > 1) timeline(t.program->name, me.index | GetCurrentProcessorNumber() << 16, (u32)(gcm_time_ns() - t0)); spu_bind(me.spu); me.active = me.spu;
+            t.on = &me; kernel_area(*ran, me, wid); me.active = ran; spu_bind(ran); const u64 t0 = jobs_on ? gcm_time_ns() : 0; JobSpan span(me, t.program->name); { TouchRun touch(*ran, me, t.program->name); SwitchToFiber(t.fiber); } span.end(); if (jobs_on && in.nspus > 1) timeline(t.program->name, me.index | GetCurrentProcessorNumber() << 16, (u32)(gcm_time_ns() - t0)); spu_bind(me.spu); me.active = me.spu;
             if (me.after == A_EXIT) break;
             bool again = false;
             line_update(ts.ea, [&](u8* l) {

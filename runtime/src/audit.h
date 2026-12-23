@@ -37,6 +37,9 @@ enum Kind : uint32_t {
     VERTICES,       // KZ_WAITS_HASH=1: a range of vertices sent for a draw. a: address, b: 1 the same as last time, bytes
     RAYS,           // the ray casts of one job (wws04), beginning and end as in its JOB. a: rays, b: packets of four rays
     RAY_PIECE,      // KZ_RAY_SPLIT: a piece of such a job. a: rays, b: the job's worker << 8 | the worker that cast it
+    // What the engine's draw-list tasks read and write, KZ_WAITS_TOUCH=1 (or names of programs, with commas), in 4 of every 128 frames: which of them could run side by side?
+    TOUCH,          // one transfer. a: address, b: run << 3 | 0 read, 1 written, 2 line read with reservation, 3 written on its condition, 4 written without; bytes, name: program
+    TOUCH_RUN,      // the run itself, beginning and end. a: its number, b: workload << 8 | worker, name: program
     COUNT = 64      // + counter: a frame's total, at each flip. a: times, bytes
 };
 enum Counter : uint32_t {
@@ -52,6 +55,7 @@ enum Counter : uint32_t {
     TEXTURE_CHECK, // textures read to see whether they have changed
     COUNTERS
 };
+uint32_t touch_begin(const char* program); // the number of this run when its transfers are to be recorded, else 0
 extern const bool on; extern std::atomic<bool> jobs_now, hash_now; // of every 1024 frames jobs in the first 256, hashes in 128 from the 512th on: neither disturbs the other, and the rest shows the game without them
 struct Total { std::atomic<uint64_t> n{ 0 }, bytes{ 0 }; }; extern Total totals[COUNTERS];
 uint64_t now(); uint64_t cycles(); // cycles: of this thread, on a processor
