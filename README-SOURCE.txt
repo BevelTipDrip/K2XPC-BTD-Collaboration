@@ -1,4 +1,4 @@
-K2XPC source code (1.0.7, 22 December 2026)
+K2XPC source code (1.0.8, 22 December 2026)
 
 What is here: everything written for the port, as it builds.
   runtime/    the runtime, renderer, launcher and input (runtime/src), the game module's side (runtime/game), headers, icon

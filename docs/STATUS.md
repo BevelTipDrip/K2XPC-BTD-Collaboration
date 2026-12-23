@@ -1,5 +1,23 @@
 # Status (2026-12-14)
 
+## K2XPC 1.0.8 is out (22 December 2026)
+
+Tag v1.0.8, a small patch: diagonal turning with a controller (issue 79) and the disc as an .iso. Players on 1.0.5 to 1.0.7 do not rebuild the game code.
+
+## Diagonal turning with a controller (22 December 2026, released in 1.0.8)
+
+GitHub issue 79, our bug: with INPUT DELAY on REDUCED a diagonal push of the stick turned at about a quarter of the right speed. Now the same as ORIGINAL in every direction, from the hip and aimed (INPUT.md, "Diagonal turning"). All suites pass; installed.
+
+## The disc as an .iso (22 December 2026, released in 1.0.8)
+
+The launcher takes a decrypted .iso of the disc in the data folder, beside folders as before. Windows opens it without a drive letter for as long as K2XPC runs (`iso.cpp`; K2XPC.md, "The disc as an .iso"). A game folder wins, so installs do not change. Encrypted, cut off or wrong ones: named in STATUS, with what to do.
+
+- Read through Windows, the user's USA .iso is the USA game folder byte for byte: 41 files, 13.2 GB, `data_ps3.psarc` in seven pieces; also with its UDF listing taken out, as some tools make them.
+- New install from the .iso: found, game code and shaders built (programs.bin the same as from the folder), started with --play, language page, intro film, quit. Killed while running: the disc is gone from Windows. One already open in Windows is used and stays.
+- Corinth Sands, 720p, no limit, in turns: folder 236.5 and 239.9 fps, .iso 234.8 and 235.8; loading the same.
+- Suites: services 23,026, renderer 292, text 230, pad 25,928, spurs 16.5 million, none wrong. Installed; before: build/snapshots/before-iso.
+- Not tried: an .iso on a USB, exFAT or network drive, a real encrypted one (only a made-up one), European and Asian ones, the campaign from an .iso beyond the beach, Windows 10.
+
 ## K2XPC 1.0.7 is out (22 December 2026)
 
 Tag v1.0.7. In it: everything below down to 1.0.6. Players on 1.0.5 and 1.0.6 do not rebuild the game code. Unconfirmed on the players' cards: issue 30 (RX 580), the faster effects on AMD and Intel.

@@ -12,7 +12,7 @@ The whole campaign has been played through on K2XPC, from the first mission to t
 > K2XPC contains nothing of the game: no code, no data, no pictures, no sound. You need your own copy of Killzone 2 and its
 > updates. K2XPC never decrypts anything.
 
-**[Download K2XPC 1.0.7](../../releases/latest)** · **[How to set it up (video)](https://youtu.be/cZdSGMUft-o)** · **[Showcase (video)](https://www.youtube.com/watch?v=HRAVSuuN7tU)**
+**[Download K2XPC 1.0.8](../../releases/latest)** · **[How to set it up (video)](https://youtu.be/cZdSGMUft-o)** · **[Showcase (video)](https://www.youtube.com/watch?v=HRAVSuuN7tU)**
 
 ---
 
@@ -118,7 +118,7 @@ K2XPC was optimised from the ground up. Corinth Sands, the heaviest stretch of t
 - Windows 10 or 11 (64-bit), a graphics card with Vulkan, a processor with AVX2 (Intel Core 4th generation or newer, AMD Ryzen or
   newer), about 300 MB of free space plus your game files. K2XPC is built for AVX2 and does not start without it.
 - Your own Killzone 2: the European disc **BCES00081**, the USA disc **BCUS98116** or the Asian disc **BCAS20066**, copied to your PC (the
-  folder with PS3_GAME). The USA and Asian versions have been tested less than the European one.
+  folder with PS3_GAME) or as a decrypted .iso. The USA and Asian versions have been tested less than the European one.
 - **Update 1.29**, with its EBOOT decrypted and saved as `USRDIR\EBOOT.elf`.
 - **Update 1.28's data** (`added_data_ps3.psarc` and `patch_data_ps3`). Update 1.29 holds only the new EBOOT.
 
@@ -146,11 +146,50 @@ K2XPC does not decrypt or install anything. These third-party tools can, from yo
   version if you want to play the DLC.
 - **Or [RPCS3](https://rpcs3.net)**: install the updates in RPCS3, then use its *Utilities > Decrypt PS3 Binaries* on the EBOOT.BIN.
 
+## Limits of the port
+
+What K2XPC can't do, or hasn't been tested with. Some of this may change, but nothing here is promised.
+
+**Not included**
+
+- **Online multiplayer (Warzone).** This port was originally designed only to make the full campaign playable, not multiplayer. The
+  official servers are gone, and playing on fan servers would need a sign-in system and the cooperation of the people who run them.
+  As of now, that's beyond me. If you have experience with this, I'd be more than happy to see a forked version with working
+  multiplayer. Everything else works so well that it would be great to have this too. Until then, Skirmish against bots works, with
+  all maps.
+- **PSN features**: friends, messages, clans, voice chat and syncing trophies. Trophies are kept on your PC only.
+- **Linux, Steam Deck and macOS versions.** K2XPC is made for Windows. There is no native version for the Steam Deck yet, and a
+  player reports 20 to 40 fps on it.
+- **HDR, save states and gyro aiming.** Motion sensors only do what they did on the PS3, such as turning valves.
+- **Changing controller buttons.** Every mouse and keyboard action can be changed, but a controller uses the game's own layouts.
+- **PS3 controllers over Bluetooth.** They work over USB only.
+
+**Hardware**
+
+- **Processors without AVX2** can't start K2XPC.
+- **Integrated graphics** can struggle in heavy fights. Newer handhelds like the ROG Ally do fine, see [Tested on](#tested-on).
+- **Most testing is done on one NVIDIA PC.** AMD and Intel graphics cards are supported, but some problems only show up on
+  cards we don't have, so those fixes depend on players' reports.
+- **Your processor can be the limit.** In heavy scenes a faster graphics card or a lower resolution may not raise the frame rate.
+
+**The game itself**
+
+- **The USA and Asian versions** have been tested less than the European one.
+- **High frame rates go beyond what the PS3 ever ran.** If something acts strangely, try 60 fps, or set CUTSCENE FRAME RATE to ORIGINAL.
+- **On wide screens**, the HUD, menus and films keep their original 16:9 shape.
+- **Bugs of the original game** may still be there. Most are left as they were, unless they crash the game or stop you from playing.
+
+**Your files**
+
+- **K2XPC doesn't decrypt anything.** You need your own copy of the game, and you have to prepare the updates and map packs yourself.
+- **Encrypted ISOs don't work.** The .iso of your disc has to be decrypted. This has only been tested with a USA disc on Windows 11.
+- **The demo and other versions** of the game aren't supported yet.
+
 ## Setup
 
-1. Download **K2XPC 1.0.7** from [Releases](../../releases/latest) and unzip it somewhere you can write to (not Program Files).
+1. Download **K2XPC 1.0.8** from [Releases](../../releases/latest) and unzip it somewhere you can write to (not Program Files).
 2. Put the game, update 1.29 and update 1.28's data in the folder **UPDATE AND GAME DATA HERE**, in folders of any name.
-   The text file in that folder shows an example. Your decrypted DLC files can go in there too.
+   A decrypted .iso of the disc can go in as it is. The text file in that folder shows an example. Your decrypted DLC files can go in there too.
 3. Start **K2XPC.exe**. It checks the folder, then **BUILD GAME CODE** builds the game for your PC, once.
 4. **PLAY**.
 
@@ -158,7 +197,7 @@ The [setup video](https://youtu.be/cZdSGMUft-o) walks through every step.
 
 ## Source code
 
-The source of K2XPC is in this repository, and comes with each release (*K2XPC-source-1.0.7.zip*). It is built locally with
+The source of K2XPC is in this repository, and comes with each release (*K2XPC-source-1.0.8.zip*). It is built locally with
 CMake, Ninja and clang-cl; see [docs/BUILD.md](docs/BUILD.md). The game itself is never part of it.
 
 ---
