@@ -209,7 +209,7 @@ struct RayJob { Worker& me; SpuThread& s; const SpuProgram& p; u32 cx = 0, u = 0
 
     void cast(Worker& by, u32 first, u32 count) const { // on the thread of by. The job's own local store does not change meanwhile: its worker is in share()
         if (!by.rays) { by.rays = spu_new(p.name); by.rays->id = by.id; by.rays->owner = &by; by.rays->ext = ray_ext; by.rays->event = port_event; by.rays->dma = ray_dma; }
-        SpuThread& h = *by.rays; const u64 from = audit::on ? audit::now() : 0; spu_reset(h);
+        SpuThread& h = *by.rays; const u64 from = audit::on ? audit::now() : 0; spu_reset(h); h.c.mem = nullptr; // so that plain transfers come to ray_dma as well: spu_transfer (spu_context.h) would make them itself
         memcpy(h.ls + p.link_base, s.ls + p.link_base, p.mem_size); memcpy(h.ls + RAY_CX, s.ls + cx, 0x80); memcpy(h.ls + RAY_USER, s.ls + u, 0x70);
         ls_w32(h, RAY_CX + 0x20, RAY_USER); ls_w32(h, RAY_CX + 0x34, RAY_ROOM); ls_w32(h, RAY_CX + 0x44, RAY_DONE);
         ls_w32(h, RAY_USER + 0x14, ea + first * 64); ls_w32(h, RAY_USER + 0x18, count);
