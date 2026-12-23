@@ -64,6 +64,21 @@ Buffer buffer_create(VkDeviceSize size, VkBufferUsageFlags usage, bool host, boo
     VKC(vkBindBufferMemory(vk.dev, b.b, b.mem.m, b.mem.off)); return b;
 }
 void buffer_destroy(Buffer& b) { if (b.b) { vkDestroyBuffer(vk.dev, b.b, nullptr); mem_give(b.mem); } b = {}; }
+// A buffer the CPU writes and the GPU reads, in video memory the CPU can write through the PCIe BAR (KZ_RING_VRAM; an experiment, off unless set):
+// the bytes cross the bus as they are written, and the GPU reads them from its own memory instead of fetching them from system memory while it draws or copies.
+// Only with resizable BAR: the memory type must be device-local, host-visible and coherent in a heap of at least 2 GB; a card without it has a 256 MB window, too
+// small for the rings. The memory is write-combined: never read through the mapping. false: not possible here, out is untouched.
+bool buffer_create_bar(Buffer& out, VkDeviceSize size, VkBufferUsageFlags usage, const char* what) {
+    constexpr VkMemoryPropertyFlags want = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+    Buffer b; b.size = size; VkBufferCreateInfo ci{ VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO }; ci.size = size; ci.usage = usage; VKC(vkCreateBuffer(vk.dev, &ci, nullptr, &b.b));
+    VkMemoryRequirements r; vkGetBufferMemoryRequirements(vk.dev, b.b, &r); u32 type = ~0u;
+    for (u32 i = 0; i < vk.mem.memoryTypeCount && type == ~0u; i++) if (r.memoryTypeBits >> i & 1 && (vk.mem.memoryTypes[i].propertyFlags & want) == want) type = i; // the type mem_take() will choose
+    const VkDeviceSize heap = type == ~0u ? 0 : vk.mem.memoryHeaps[vk.mem.memoryTypes[type].heapIndex].size;
+    if (type == ~0u || heap < (2ull << 30) || vk.mem.memoryTypes[type].propertyFlags & (VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT | VK_MEMORY_PROPERTY_PROTECTED_BIT | 0xC0 /* AMD device coherent, uncached */)) {
+        vkDestroyBuffer(vk.dev, b.b, nullptr); kz_log("gpu: %s stays in system memory: no device-local, host-visible memory type in a heap of 2 GB or more (resizable BAR off?)", what); return false; }
+    b.mem = mem_take(r, want, 0, false); VKC(vkBindBufferMemory(vk.dev, b.b, b.mem.m, b.mem.off));
+    kz_log("gpu: %s in video memory written through the BAR (memory type %u, heap of %llu MB)", what, type, (unsigned long long)(heap >> 20)); out = b; return true;
+}
 
 static VkImageAspectFlags aspect_of(VkFormat f) {
     switch (f) { case VK_FORMAT_D16_UNORM: case VK_FORMAT_D32_SFLOAT: return VK_IMAGE_ASPECT_DEPTH_BIT;
@@ -516,8 +531,13 @@ void vk_init(const InitOptions& o) {
         VkFenceCreateInfo fi{ VK_STRUCTURE_TYPE_FENCE_CREATE_INFO }; VKC(vkCreateFence(vk.dev, &fi, nullptr, &b.fence)); VkQueryPoolCreateInfo qp{ VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO }; qp.queryType = VK_QUERY_TYPE_OCCLUSION; qp.queryCount = QUERIES_PER_BATCH; VKC(vkCreateQueryPool(vk.dev, &qp, nullptr, &b.queries)); { VkQueryPoolCreateInfo tq{ VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO }; tq.queryType = VK_QUERY_TYPE_TIMESTAMP; tq.queryCount = marks_on ? MARKS : 2; VKC(vkCreateQueryPool(vk.dev, &tq, nullptr, &b.times)); }
     }
     VkSemaphoreCreateInfo si{ VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; for (auto& s : sem_acquire) VKC(vkCreateSemaphore(vk.dev, &si, nullptr, &s));
-    vmem_ring_base = MIRROR_SIZE; ring = buffer_create(RING_SIZE + UBO_SLACK, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
-    vstage = buffer_create(VRING_SIZE, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true); vmem = buffer_create(MIRROR_SIZE + VRING_SIZE, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false);
+    // KZ_RING_VRAM=1: the ring (indices and constants the draws read, staging for textures, surfaces and mirror pages) in video memory through the BAR, not in system
+    // memory, which the GPU reads over PCIe while it draws.
+    auto env_on = [](const char* n) { const char* e = getenv(n); return e && *e == '1'; };
+    vmem_ring_base = MIRROR_SIZE; constexpr VkBufferUsageFlags ring_use = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+    if (!env_on("KZ_RING_VRAM") || !buffer_create_bar(ring, RING_SIZE + UBO_SLACK, ring_use, "the index and constant ring (KZ_RING_VRAM)")) ring = buffer_create(RING_SIZE + UBO_SLACK, ring_use, true);
+    constexpr VkBufferUsageFlags vmem_use = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    vstage = buffer_create(VRING_SIZE, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true); vmem = buffer_create(MIRROR_SIZE + VRING_SIZE, vmem_use, false);
 
     auto layout = [](std::vector<VkDescriptorSetLayoutBinding> b) { VkDescriptorSetLayoutCreateInfo ci{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO }; ci.bindingCount = (u32)b.size(); ci.pBindings = b.data(); VkDescriptorSetLayout l; VKC(vkCreateDescriptorSetLayout(vk.dev, &ci, nullptr, &l)); return l; };
     set_state = layout({ { B_VERTEX, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT }, { B_VS, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT }, { B_FS, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_FRAGMENT_BIT } });

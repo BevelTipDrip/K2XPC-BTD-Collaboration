@@ -59,6 +59,7 @@ void vk_init(const InitOptions& o);
 void vk_shutdown();                                                    // waits for everything, joins the recorder; used by tools and tests
 
 Buffer buffer_create(VkDeviceSize size, VkBufferUsageFlags usage, bool host, bool cached = false);
+bool buffer_create_bar(Buffer& out, VkDeviceSize size, VkBufferUsageFlags usage, const char* what); // video memory the CPU writes through the BAR, if resizable BAR is on; write only
 void buffer_destroy(Buffer& b);
 Image* image_create(const ImageDesc& d);
 void image_destroy_now(Image* i);

@@ -79,7 +79,8 @@ static void unswizzle_any(u8* dst, u32 dpitch, u8* src, u32 w, u32 h, u32 d, u32
 void copy_texels(u8* host, u32 hp, u8* g, u32 pitch, u32 w, u32 h, u32 bpp, u32 swap, bool swizzled, bool to_guest) {
     if (!swizzled) { for (u32 y = 0; y < h; y++) if (to_guest) swap_row(g + (size_t)y * pitch, host + (size_t)y * hp, w * bpp, swap); else swap_row(host + (size_t)y * hp, g + (size_t)y * pitch, w * bpp, swap); return; }
     if (to_guest) { std::vector<u8> t(w * bpp * h); for (u32 y = 0; y < h; y++) swap_row(&t[(size_t)y * w * bpp], host + (size_t)y * hp, w * bpp, swap); unswizzle_any(t.data(), w * bpp, g, w, h, 1, bpp, true); }
-    else { unswizzle_any(host, hp, g, w, h, 1, bpp, false); for (u32 y = 0; y < h; y++) swap_row(host + (size_t)y * hp, host + (size_t)y * hp, w * bpp, swap); }
+    // host is upload memory here (the ring), quick to write and very slow to read, through the BAR (KZ_RING_VRAM) slower still: unswizzled aside, then written once
+    else { static thread_local std::vector<u8> t; if (t.size() < (size_t)hp * h) t.resize((size_t)hp * h); unswizzle_any(t.data(), hp, g, w, h, 1, bpp, false); for (u32 y = 0; y < h; y++) swap_row(host + (size_t)y * hp, t.data() + (size_t)y * hp, w * bpp, swap); }
 }
 // dst is upload memory, which is quick to write and very slow to read: everything that takes more than one step happens in a buffer of its own.
 // 32-bit texels whose channels are put in another order (TexDesc::order) and their bytes are turned around in one go.
