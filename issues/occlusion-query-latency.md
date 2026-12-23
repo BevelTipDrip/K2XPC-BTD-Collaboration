@@ -6,7 +6,8 @@ state: open
 opened: 2026-12-22
 updated: 2026-12-22
 cards: []
-docs: []
+docs:
+  - study-medievil-performance.md
 issues:
   - "[[gpu-half-busy-uneven-frames]]"
 ---
@@ -32,7 +33,10 @@ So, candidates, none chosen yet:
 
 Before choosing: the profiling run (how much of the slow frames is `report_wait`), what the engine uses its reports for
 (Killzone 2's own code: which draws are conditional, how many queries a frame), and MediEvil's notes on how its fix was
-made and measured (a study of MediEvil's performance methods, being written 2026-12-22).
+made and measured: [study-medievil-performance](../docs/study-medievil-performance.md#occlusion-from-everything-visible-to-hzb-with-results-3-4-frames-old)
+(MediEvil's own path: real queries 2-3 frames old were dropped, as the game's wait still cost more; UE4's HZB served
+from the newest finished readback, remapped by object key, not slot, won; stale results under the wrong keys culled
+the player and the ground).
 
 ## Ruled out
 
