@@ -15,18 +15,23 @@ u64 gcm_time_ns();
 namespace rsx { u64 hash_bytes(const void* p, size_t n); }
 namespace audit {
 static const char* const file = [] { const char* e = getenv("KZ_WAITS"); return e && *e ? e : nullptr; }();
-const bool on = file != nullptr, hashing = [] { const char* e = getenv("KZ_WAITS_HASH"); return file && e && *e == '1'; }();
-Total totals[COUNTERS];
+const bool on = file != nullptr; static const bool hash_wanted = [] { const char* e = getenv("KZ_WAITS_HASH"); return file && e && *e == '1'; }();
+Total totals[COUNTERS]; std::atomic<bool> jobs_now{ false }, hash_now{ false };
+static const bool jobs_wanted = [] { const char* e = getenv("KZ_WAITS_JOBS"); return file && e && *e == '1'; }();
 // The file: "KZWAITS1", the size of an event, the number of names, the number of events; the names (length, text); the events.
 struct Event { u64 t0, t1, bytes; u32 kind, a, b, name, thread, frame; }; static_assert(sizeof(Event) == 48);
 static constexpr u32 BLOCK = 1u << 16, BLOCKS = 512; // 33 million events, 1.6 GB at the very most; 3 MB at a time
 static std::atomic<Event*> blocks[BLOCKS]; static std::atomic<u64> used{ 0 }; static std::atomic<u32> frame{ 0 }; static std::atomic<bool> closed{ false };
 static std::mutex names_lock; static std::vector<std::string> names{ "" }; static std::unordered_map<const void*, u32> name_of;
 u64 now() { return gcm_time_ns(); }
-static u32 name_id(const char* s) {
+u64 cycles() { ULONG64 c = 0; QueryThreadCycleTime(GetCurrentThread(), &c); return c; }
+static u32 name_find(const char* s) {
     std::lock_guard g(names_lock); auto [i, fresh] = name_of.try_emplace(s, 0); if (!fresh) return i->second;
     for (u32 k = 0; k < names.size(); k++) if (names[k] == s) return i->second = k;
     i->second = (u32)names.size(); names.push_back(s); return i->second;
+}
+static u32 name_id(const char* s) {                                      // most names come again: no lock
+    static thread_local struct { const char* s; u32 id; } last[16]; auto& c = last[(u64)s >> 4 & 15]; if (c.s != s) c = { s, name_find(s) }; return c.id;
 }
 void put(u32 kind, u64 t0, u64 t1, u32 a, u32 b, u64 bytes, const char* name) {
     if (!on || closed.load(std::memory_order_relaxed)) return;
@@ -53,12 +58,12 @@ static void write() {
 static const bool at_end = on && (std::atexit([] { write(); }), true);   // programs that return from main, or end before the first frame
 void flip(u64 number) {                                                  // on the queue thread, after KZ_TRANSFERS has set its own kz_at_exit
     if (!on) return; static void (*before)();
-    static const bool once = [] { before = kz_at_exit; kz_at_exit = [] { write(); if (before) before(); }; kz_log("waits: kept in memory, written to %s at the end%s", file, hashing ? "; vertices and indices are hashed" : ""); return true; }(); (void)once;
+    static const bool once = [] { before = kz_at_exit; kz_at_exit = [] { write(); if (before) before(); }; kz_log("waits: kept in memory, written to %s at the end%s", file, hash_wanted ? "; vertices and indices are hashed in 128 of 1024 frames" : ""); return true; }(); (void)once;
     const u64 t = now(); put(FLIP, t, t, (u32)number); static u64 n0[COUNTERS], b0[COUNTERS];
     for (u32 c = 0; c < COUNTERS; c++) {
         const u64 n = totals[c].n.load(std::memory_order_relaxed), b = totals[c].bytes.load(std::memory_order_relaxed);
         if (n != n0[c] || b != b0[c]) put(COUNT + c, t, t, (u32)(n - n0[c]), 0, b - b0[c]); n0[c] = n; b0[c] = b;
     }
-    frame.store((u32)number + 1, std::memory_order_relaxed);
+    frame.store((u32)number + 1, std::memory_order_relaxed); const u32 at = (u32)(number + 1) & 1023; if (jobs_wanted) jobs_now.store(at < 256, std::memory_order_relaxed); if (hash_wanted) hash_now.store(at >= 512 && at < 640, std::memory_order_relaxed);
 }
 }

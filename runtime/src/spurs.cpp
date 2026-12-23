@@ -28,6 +28,10 @@ static std::mutex inst_lock; static std::atomic<Inst*> insts[8];
 Inst* find_inst(u32 ea) { for (auto& i : insts) if (Inst* p = i.load(std::memory_order_acquire); p && p->ea == ea) return p; return nullptr; }
 static SpuVec pref64(u64 v) { return _mm_set_epi32((s32)(v >> 32), (s32)v, 0, 0); }
 
+// KZ_WAITS_JOBS: one run of a job or task, from beginning to end, with the cycles the thread had a processor for it
+struct JobSpan { const char* name; u32 who, cpu = 0; u64 t0 = 0, c0 = 0;
+    JobSpan(const Worker& me, const char* name) : name(name), who((u32)me.wid << 16 | me.index) { if (audit::jobs_now.load(std::memory_order_relaxed) && me.in->nspus > 1) { cpu = GetCurrentProcessorNumber(); c0 = audit::cycles(); t0 = audit::now(); } }
+    void end() { if (t0) { const u64 t = audit::now(); audit::put(audit::JOB, t0, t, who, cpu << 8 | GetCurrentProcessorNumber(), audit::cycles() - c0, name); t0 = 0; } } };
 static Set runnable_tasks(const u8* ts) { // ready, just created, or waiting with its signal delivered
     return (set_load(ts + T_READY) | set_load(ts + T_PENDING) | (set_load(ts + T_WAITING) & set_load(ts + T_SIGNALLED))) & set_load(ts + T_ENABLED) & ~set_load(ts + T_RUNNING);
 }
@@ -37,6 +41,7 @@ void kick(Inst& in, u32 n, u32 groups) {
     for (u32 g = 0; g < GROUPS; g++) if (groups >> g & 1) {
         auto& b = in.bells[g];
         b.epoch.fetch_add(1); u32 s = b.sleepers.load(), k = n; if (!s) continue;
+        if (audit::jobs_now.load(std::memory_order_relaxed)) { const u64 t = audit::now(); audit::put(audit::KICK, t, t, g, std::min(k, s) << 8 | s); }
         if (k >= s) WakeByAddressAll(&b.epoch); else while (k--) WakeByAddressSingle(&b.epoch);
     }
 }
@@ -59,6 +64,7 @@ static void spurs_line_stored(SpuThread& t, u32 ea) {
             if (in.w[from].ts) { const u64 key = (u64)i << 32 | (u32)ld64(t.ls + LS_TASKSET + T_INFO + 16); for (auto& f : in.feeders) { u64 v = f.load(std::memory_order_relaxed); if (v == key || (!v && f.compare_exchange_strong(v, key)) || v == key) break; } }
             if (!(in.fed_by[i].load(std::memory_order_relaxed) >> from & 1)) in.fed_by[i] |= 1u << from;
         }
+    if (audit::jobs_now.load(std::memory_order_relaxed) && in.nspus > 1) for (u32 i = 0; i < WKL_MAX; i++) if (g[S_READY + i] > t.res_data[S_READY + i]) { const u64 now = audit::now(); audit::put(audit::READY, now, now, i, (u32)g[S_READY + i] << 8 | t.res_data[S_READY + i], 0, t.name); }
     if (jobs_on && in.nspus > 1) for (u32 i = 0; i < WKL_MAX; i++) if (g[S_READY + i] != t.res_data[S_READY + i]) timeline("ready by spu", i << 16 | ((Worker*)t.owner)->index, t.res_data[S_READY + i] << 8 | g[S_READY + i]);
     if (u32 sig = ld16(g + S_SIGNAL) & ~ld16(t.res_data + S_SIGNAL)) { more = std::max(more, 1u); for (u32 i = 0; i < WKL_MAX; i++) if (sig & (0x8000 >> i)) who |= 1u << in.w[i].group; }
     if (g[S_MESSAGE]) {
@@ -168,7 +174,7 @@ static u32 policy_ext(SpuThread& s, u32 target) {
     s.name = me.job->name; me.in->jobs++; if (trace) kz_log("SPU %08X.%u workload %d: job %s", me.in->ea, me.index, me.wid, s.name);
      static const u32 dbg_post = getenv("KZ_DBG_POST") ? atoi(getenv("KZ_DBG_POST")) : 0; extern thread_local std::string* dbg_dma; std::string dbg_text; const bool dbg = dbg_post && gcm_flips() >= dbg_post && gcm_flips() < dbg_post + 3 && me.job->name[0] == 'w' && atoi(me.job->name + 3) >= 6 && atoi(me.job->name + 3) <= 22;
      if (dbg) { char b[64]; snprintf(b, sizeof b, "POST flip %u spu %u %s r3 %X:", gcm_flips(), me.index, me.job->name, spu_word0(c.r[3])); dbg_text = b; const u32 cx = spu_word0(c.r[3]) & kSpuLsMask; for (u32 i = 0; i < 0x40; i += 4) { snprintf(b, sizeof b, " %08X", ls32(s, cx + i)); dbg_text += b; } const u32 u = ls32(s, cx + 0x20) & kSpuLsMask; dbg_text += " USER"; for (u32 i = 0; i < 0x100; i += 4) { snprintf(b, sizeof b, " %08X", ls32(s, u + i)); dbg_text += b; } dbg_text += " DMA"; c.mem = nullptr; dbg_dma = &dbg_text; }
-     const SpuProgram* ran = me.job; const u64 a0 = audit::on ? audit::now() : 0; u32 r = spu_run(c, *me.job, base, target, ret); if (audit::on) audit::count(audit::SPU_RUN_NS, audit::now() - a0); if (dbg) { dbg_dma = nullptr; c.mem = g_mem; static FILE* const f = fopen("build/runs/post.txt", "w"); dbg_text += "\n"; fwrite(dbg_text.data(), 1, dbg_text.size(), f); fflush(f); } s.name = pm.name; if (jobs_on) { u64 n = gcm_time_ns() - t0; if (job_stats) job_count(ran->name, n); timeline(ran->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); } return r;
+     const SpuProgram* ran = me.job; const u64 a0 = audit::on ? audit::now() : 0; JobSpan span(me, ran->name); u32 r = spu_run(c, *me.job, base, target, ret); span.end(); if (audit::on) audit::count(audit::SPU_RUN_NS, audit::now() - a0); if (dbg) { dbg_dma = nullptr; c.mem = g_mem; static FILE* const f = fopen("build/runs/post.txt", "w"); dbg_text += "\n"; fwrite(dbg_text.data(), 1, dbg_text.size(), f); fflush(f); } s.name = pm.name; if (jobs_on) { u64 n = gcm_time_ns() - t0; if (job_stats) job_count(ran->name, n); timeline(ran->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); } return r;
 }
 static void run_policy(Worker& me, u32 wid) {
     SpuThread& s = *me.spu; Workload& w = me.in->w[wid];
@@ -251,7 +257,7 @@ static void run_taskset(Worker& me, u32 wid) {
         // the jobs, which run beside them: Windows gives a thread of higher priority a processor at once, and one of the fast ones where there are two kinds.
         static const int prio = [] { const char* e = getenv("KZ_TPRIO"); return e ? atoi(e) : THREAD_PRIORITY_HIGHEST; }(); const bool up = prio && in.nspus > 1; if (up) SetThreadPriority(GetCurrentThread(), prio);
         struct Down { bool up; ~Down() { if (up) SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL); } } down{ up };
-        const u64 t0 = jobs_on ? gcm_time_ns() : 0; spu_run(ran->c, *p, LS_IMAGE, entry, TASK_RETURN); if (jobs_on) { const u64 n = gcm_time_ns() - t0; if (job_stats) job_count(p->name, n); timeline(p->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); }
+        const u64 t0 = jobs_on ? gcm_time_ns() : 0; JobSpan span(me, p->name); spu_run(ran->c, *p, LS_IMAGE, entry, TASK_RETURN); span.end(); if (jobs_on) { const u64 n = gcm_time_ns() - t0; if (job_stats) job_count(p->name, n); timeline(p->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); }
     } else {
         if (!slot) {
             auto* t = new Task; t->spu = spu_new("task"); task_load(*t->spu, me, wid, ts, (u32)id, t->entry, t->program);
@@ -261,7 +267,7 @@ static void run_taskset(Worker& me, u32 wid) {
         }
         Task& t = *slot; ran = t.spu;
         for (;;) {
-            t.on = &me; kernel_area(*ran, me, wid); me.active = ran; spu_bind(ran); const u64 t0 = jobs_on ? gcm_time_ns() : 0; SwitchToFiber(t.fiber); if (jobs_on && in.nspus > 1) timeline(t.program->name, me.index | GetCurrentProcessorNumber() << 16, (u32)(gcm_time_ns() - t0)); spu_bind(me.spu); me.active = me.spu;
+            t.on = &me; kernel_area(*ran, me, wid); me.active = ran; spu_bind(ran); const u64 t0 = jobs_on ? gcm_time_ns() : 0; JobSpan span(me, t.program->name); SwitchToFiber(t.fiber); span.end(); if (jobs_on && in.nspus > 1) timeline(t.program->name, me.index | GetCurrentProcessorNumber() << 16, (u32)(gcm_time_ns() - t0)); spu_bind(me.spu); me.active = me.spu;
             if (me.after == A_EXIT) break;
             bool again = false;
             line_update(ts.ea, [&](u8* l) {
@@ -291,7 +297,8 @@ static unsigned __stdcall worker_main(void* p) {
     while (!in.quit) {
         auto& bell = in.bells[me.group]; u32 epoch = bell.epoch.load(); bool more = false;
         {
-            std::lock_guard l(in.m); leave(in, me);
+            const u64 asked = audit::jobs_now.load(std::memory_order_relaxed) && in.nspus > 1 ? audit::now() : 0; std::lock_guard l(in.m); if (asked) if (const u64 t = audit::now(); t - asked >= 1000) audit::put(audit::WORKER_LOCK, asked, t, me.index);
+            leave(in, me);
             if (me.next >= 0) { u32 w = (u32)me.next; me.next = -1; if (in.w[w].state == ST_RUNNABLE) me.wid = (int)w; else untake(in, w); }
             if (me.wid < 0) { me.wid = best_workload(in, me); if (me.wid >= 0) take(in, (u32)me.wid); }
             if (me.wid >= 0) {
@@ -303,12 +310,14 @@ static unsigned __stdcall worker_main(void* p) {
         if (me.wid < 0) {
             for (int i = 0; i < spins && bell.epoch.load(std::memory_order_relaxed) == epoch; i++) _mm_pause();
             if (jobs_on && in.nspus > 1) timeline("sleep", 0, me.index);
-            bell.sleepers++; WaitOnAddress(&bell.epoch, &epoch, 4, INFINITE); bell.sleepers--;
+            const u64 slept = audit::jobs_now.load(std::memory_order_relaxed) && in.nspus > 1 ? audit::now() : 0; bell.sleepers++; WaitOnAddress(&bell.epoch, &epoch, 4, INFINITE); bell.sleepers--; if (slept) audit::put(audit::WORKER_SLEEP, slept, audit::now(), me.index, me.group);
             continue;
         }
         if (jobs_on && in.nspus > 1) timeline("enter", (u32)me.wid, me.index);
         if (more) kick(in, 1, 1u << me.group);              // pass the wake-up on
-        if (in.w[me.wid].ts) run_taskset(me, (u32)me.wid); else run_policy(me, (u32)me.wid);
+        const u64 entered = audit::jobs_now.load(std::memory_order_relaxed) && in.nspus > 1 ? audit::now() : 0; const u32 wid = (u32)me.wid;
+        if (in.w[wid].ts) run_taskset(me, wid); else run_policy(me, wid);
+        if (entered) audit::put(audit::MODULE, entered, audit::now(), wid << 16 | me.index);
     }
     { std::lock_guard l(in.m); leave(in, me); if (me.next >= 0) { untake(in, (u32)me.next); me.next = -1; } }
     spu_bind(nullptr); ConvertFiberToThread(); return 0;
@@ -450,7 +459,7 @@ HLE(cellSpursRemoveWorkload) { INST(in, A(0)); WKL(in, A32(1)); RET(remove_workl
 HLE(cellSpursReadyCountStore) { // (spurs, id, value)
     INST(in, A(0)); u32 i = A32(1), v = A32(2); if (i >= WKL_MAX || v > 255) RET(POLICY_E | E_INVAL);
     if (ld8(P(in->ea + S_STATE + i)) != ST_RUNNABLE) RET(POLICY_E | E_STAT);
-    if (jobs_on) timeline("ready by ppu", i, v);
+    if (jobs_on) timeline("ready by ppu", i, v); if (audit::jobs_now.load(std::memory_order_relaxed) && in->nspus > 1) { const u64 t = audit::now(); audit::put(audit::READY, t, t, i, v << 8 | ld8(P(in->ea + S_READY + i)), 0, "PPU"); }
     { static const u32 dbg_post = getenv("KZ_DBG_POST") ? atoi(getenv("KZ_DBG_POST")) : 0; static u32 seen; Workload& w = in->w[i];
       if (dbg_post && gcm_flips() >= dbg_post && gcm_flips() < dbg_post + 3 && guest_str(w.name_ea) == "jm_post") {
         static FILE* const f = fopen("build/runs/postlists.txt", "w"); const u32 d = (u32)w.arg; for (int k = 0; k < 4; k++) { const u32 n = ld32(P(d + 0x20 + 4 * k)), arr = ld32(P(d + 0x30 + 4 * k)), said = ld16(P(d + 0x40 + 16 * k)); fprintf(f, "flip %u lr %X thread kind %d entries %u at %08X announced %u, value %u\n", gcm_flips(), (u32)ctx.lr, k, n, arr, said, v);

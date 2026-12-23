@@ -138,12 +138,14 @@ static void getllar(SpuThread& t, u32 lsa, u32 ea) {
     t.res_ver = line_read(ea, t.res_data); t.res_ea = ea;
     copy128(t.ls + (lsa & 0x3FF80), t.res_data);
     // A program polling a line nobody touches: slow down, then sleep in short steps until the line changes.
+    static thread_local u64 spin_from;                               // KZ_WAITS_JOBS
     if (t.spin_ea == ea && !((t.spin_ver ^ t.res_ver) & ~kResWaiters)) {
+        if (t.spin_count == 16) spin_from = audit::jobs_now.load(std::memory_order_relaxed) ? audit::now() : 0;
         if (++t.spin_count > 64) { if (t.spin_count < 1024) for (int i = 0; i < 16; i++) _mm_pause(); else {
             u32 v = t.res_ver; auto& w = res_word(ea);
             if ((v & kResWaiters) || w.compare_exchange_strong(v, v | kResWaiters)) line_sleep(t, w, v | kResWaiters, 1);
         } }
-    } else { t.spin_ea = ea; t.spin_ver = t.res_ver; t.spin_count = 0; }
+    } else { if (spin_from) { if (t.spin_count > 16) audit::put(audit::SPU_SPIN, spin_from, audit::now(), t.spin_ea); spin_from = 0; } t.spin_ea = ea; t.spin_ver = t.res_ver; t.spin_count = 0; }
     t.atomic_status = 4; t.atomic_ready = true;
 }
 static void putllc(SpuThread& t, u32 lsa, u32 ea) {

@@ -26,17 +26,28 @@ enum Kind : uint32_t {
     MAIN_WAIT,      // the engine's main thread in a call of more than 15 us. a: return address, b: number of the system call, 0 an import
     SPU_SLEEP,      // an SPU program sleeps on a line of memory. a: address
     LABEL_POLL,     // an SPU program looks at the labels again and again. a: address, b: times
+    // SPU jobs, KZ_WAITS_JOBS=1, in 256 of every 1024 frames (jobs_now): the others show what recording them costs
+    JOB,            // one run of a job or task. name: program, a: workload << 16 | worker, b: processor at the beginning << 8 | at the end, bytes: cycles the thread had a processor
+    MODULE,         // a worker inside a workload, its jobs included. a: as above
+    READY,          // a workload's ready count goes up. a: workload, b: new count << 8 | old, name: by whom
+    KICK,           // sleeping workers are woken. a: group, b: how many << 8 | sleepers
+    WORKER_SLEEP,   // a worker has nothing to do. a: worker, b: group
+    WORKER_LOCK,    // it waits for the instance's lock, 1 us or more. a: worker
+    SPU_SPIN,       // an SPU program reads the same line again and again, before it sleeps on it. a: address
+    VERTICES,       // KZ_WAITS_HASH=1: a range of vertices sent for a draw. a: address, b: 1 the same as last time, bytes
     COUNT = 64      // + counter: a frame's total, at each flip. a: times, bytes
 };
 enum Counter : uint32_t {
     UP_TEXTURE, UP_SURFACE, UP_MIRROR, UP_VERTEX_MAIN, UP_VERTEX_HOT, UP_VERTEX_BUSY, UP_VERTEX_OTHER, UP_INDEX, UP_VS_CONST, UP_FS_CONST, UP_POST, UP_PARAMS,
-    SAME_VERTEX, SAME_INDEX, // KZ_WAITS_HASH=1: of those, sent before from the same place and unchanged
+    SAME_VERTEX, SAME_INDEX, // KZ_WAITS_HASH=1, while hash_now: of those, sent before from the same place and unchanged
     DOWN_COUNTS, DOWN_TIMES, DOWN_OTHER, GPU_COPY, GPU_BLIT,
-    BAR_COLOR_READ, BAR_DEPTH_READ, BAR_TRANSFER, BAR_COMPUTE, BAR_OTHER, UPLOAD_WAITS, PRE_WAITS, SETTLE_NS, SPU_RUN_NS, COUNTERS
+    BAR_COLOR_READ, BAR_DEPTH_READ, BAR_TRANSFER, BAR_COMPUTE, BAR_OTHER, UPLOAD_WAITS, PRE_WAITS, SETTLE_NS, SPU_RUN_NS,
+    COND_DRAIN, COND_WAIT, // conditional drawing: the card stops until a pixel count is there / the queue does
+    COUNTERS
 };
-extern const bool on, hashing;
+extern const bool on; extern std::atomic<bool> jobs_now, hash_now; // of every 1024 frames jobs in the first 256, hashes in 128 from the 512th on: neither disturbs the other, and the rest shows the game without them
 struct Total { std::atomic<uint64_t> n{ 0 }, bytes{ 0 }; }; extern Total totals[COUNTERS];
-uint64_t now();
+uint64_t now(); uint64_t cycles(); // cycles: of this thread, on a processor
 void put(uint32_t kind, uint64_t t0, uint64_t t1, uint32_t a = 0, uint32_t b = 0, uint64_t bytes = 0, const char* name = nullptr); // name: text that lives as long as the program
 void flip(uint64_t number);
 void count_now(Counter c, uint64_t bytes, uint64_t n);

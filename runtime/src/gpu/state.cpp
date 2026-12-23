@@ -463,7 +463,7 @@ static void draw_now() {
         if (is_bare_blood() && at_block[0] == b && (R(VTXFMT) & 15) == VT_F && (R(VTXFMT) >> 4 & 15) >= 2 && bl[b].stride >= 8) { // a copy of our own, the outer ring moved
             static std::vector<u8> own; own.assign(guest(s), guest(s) + n); const u32 first = start[0] + ix.lo * bl[b].stride - s; widen_blood(own.data() + first, bl[b].stride, std::min(ix.hi - ix.lo + 1, (n - first - 8) / bl[b].stride + 1));
             RingPtr r = vring_alloc(n, s & 3); memcpy(r.p, own.data(), n); bl[b].off = r.off - s; continue; }
-        if (mirror(s, n)) { bl[b].off = 0u - LOCAL_EA; continue; } if (audit::on) { audit::count(mirror_no, n); if (audit::hashing && audit::same((u64)s << 32 | n, guest(s), n)) audit::count(audit::SAME_VERTEX, n); } RingPtr r = vring_alloc(n, s & 3); if (n < 192) memcpy(r.p, guest(s), n); else chore({ [](const Chore& c) { memcpy(c.dst, c.src, c.n); }, r.p, guest(s), n }); bl[b].off = r.off - s; }
+        if (mirror(s, n)) { bl[b].off = 0u - LOCAL_EA; continue; } if (audit::on) { audit::count(mirror_no, n); if (audit::hash_now.load(std::memory_order_relaxed)) { const bool same = audit::same((u64)s << 32 | n, guest(s), n); if (same) audit::count(audit::SAME_VERTEX, n); const u64 a0 = audit::now(); audit::put(audit::VERTICES, a0, a0, s, same, n); } } RingPtr r = vring_alloc(n, s & 3); if (n < 192) memcpy(r.p, guest(s), n); else chore({ [](const Chore& c) { memcpy(c.dst, c.src, c.n); }, r.p, guest(s), n }); bl[b].off = r.off - s; }
     u32 imm_off = 0; if (imm) { RingPtr r = vring_alloc(imm * 256, 0); memcpy(r.p, immediate.data(), (size_t)imm * 256); imm_off = r.off; } else if (use_inline) { RingPtr r = vring_alloc((u32)inline_words.size() * 4, 0); memcpy(r.p, inline_words.data(), inline_words.size() * 4); imm_off = r.off; }
 
     // ASPECT RATIO (flat_draw above)
@@ -497,7 +497,7 @@ static void draw_now() {
     if (vi.indexed) memcpy(out, consts, sizeof consts); else for (u16 c : vi.consts) { memcpy(out, consts[c], 16); out += 4; }
 
     // indices
-    if (ix.bytes) { u32 lo = rebase ? ix.lo : 0; if (!rebase && ix.hi >= 0xFFFF) ix.bytes = 4; RingPtr r = ring_alloc(ix.count * ix.bytes, 4); ix.off = r.off; stat_index_bytes += (u64)ix.count * ix.bytes; if (audit::on) { audit::count(audit::UP_INDEX, (u64)ix.count * ix.bytes); if (audit::hashing && audit::same(1ull << 63 | ((u64)R(INDEX_OFFSET) << 24 ^ ix.count ^ (u64)ix.lo << 40), scratch.data(), (size_t)ix.count * 4)) audit::count(audit::SAME_INDEX, (u64)ix.count * ix.bytes); } const u32* s = scratch.data(); if (ix.bytes == 2) { u16* d = (u16*)r.p; u32 i = 0; const __m256i l = _mm256_set1_epi32((int)lo); for (; i + 16 <= ix.count; i += 16) { __m256i a = _mm256_sub_epi32(_mm256_loadu_si256((const __m256i*)(s + i)), l), b = _mm256_sub_epi32(_mm256_loadu_si256((const __m256i*)(s + i + 8)), l); _mm256_storeu_si256((__m256i*)(d + i), _mm256_permute4x64_epi64(_mm256_packus_epi32(a, b), 0xD8)); } for (; i < ix.count; i++) d[i] = (u16)(s[i] - lo); } else { u32* d = (u32*)r.p; for (u32 i = 0; i < ix.count; i++) d[i] = s[i] - lo; } }
+    if (ix.bytes) { u32 lo = rebase ? ix.lo : 0; if (!rebase && ix.hi >= 0xFFFF) ix.bytes = 4; RingPtr r = ring_alloc(ix.count * ix.bytes, 4); ix.off = r.off; stat_index_bytes += (u64)ix.count * ix.bytes; if (audit::on) { audit::count(audit::UP_INDEX, (u64)ix.count * ix.bytes); if (audit::hash_now.load(std::memory_order_relaxed) && audit::same(1ull << 63 | ((u64)R(INDEX_OFFSET) << 24 ^ ix.count ^ (u64)ix.lo << 40), scratch.data(), (size_t)ix.count * 4)) audit::count(audit::SAME_INDEX, (u64)ix.count * ix.bytes); } const u32* s = scratch.data(); if (ix.bytes == 2) { u16* d = (u16*)r.p; u32 i = 0; const __m256i l = _mm256_set1_epi32((int)lo); for (; i + 16 <= ix.count; i += 16) { __m256i a = _mm256_sub_epi32(_mm256_loadu_si256((const __m256i*)(s + i)), l), b = _mm256_sub_epi32(_mm256_loadu_si256((const __m256i*)(s + i + 8)), l); _mm256_storeu_si256((__m256i*)(d + i), _mm256_permute4x64_epi64(_mm256_packus_epi32(a, b), 0xD8)); } for (; i < ix.count; i++) d[i] = (u16)(s[i] - lo); } else { u32* d = (u32*)r.p; for (u32 i = 0; i < ix.count; i++) d[i] = s[i] - lo; } }
 
     lap(4);
     // fragment uniforms
@@ -595,12 +595,12 @@ static void conditional(u32 v) {
         Tally& t = *it->second; if (t.done()) { render_on = t.total() != 0; return; }
         if (vk.conditional && !t.sum && t.queries.size() == 1 && (!t.before || (t.before->done() && !t.before->total()))) {
             static u32 n; if (!predicates.b) predicates = buffer_create(65536, VK_BUFFER_USAGE_CONDITIONAL_RENDERING_BIT_EXT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false);
-            pass_end(); Tally::Query q = t.queries[0]; VkDeviceSize at = n++ % 16384 * 4; predicate = (s64)at; render_on = true;
+            audit::count(audit::COND_DRAIN); pass_end(); Tally::Query q = t.queries[0]; VkDeviceSize at = n++ % 16384 * 4; predicate = (s64)at; render_on = true;
             cmd_fn([=](VkCommandBuffer cb) { vkCmdCopyQueryPoolResults(cb, q.pool, q.slot, 1, predicates.b, at, 4, VK_QUERY_RESULT_WAIT_BIT); VkBufferMemoryBarrier b{ VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER }; b.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; b.dstAccessMask = VK_ACCESS_CONDITIONAL_RENDERING_READ_BIT_EXT; b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED; b.buffer = predicates.b; b.offset = at; b.size = 4; vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_CONDITIONAL_RENDERING_BIT_EXT, 0, 0, nullptr, 1, &b, 0, nullptr); });
             return;
         }
     }
-    backend_sync(); render_on = ld32(guest(ea) + 8) != 0; static u32 n; if (++n <= 3 || n % 10000 == 0) kz_log("gpu: conditional rendering waits for a pixel count, spread over %zu queries (time %u)", it != reported.end() ? it->second->queries.size() : 0, n);
+    audit::count(audit::COND_WAIT); backend_sync(); render_on = ld32(guest(ea) + 8) != 0; static u32 n; if (++n <= 3 || n % 10000 == 0) kz_log("gpu: conditional rendering waits for a pixel count, spread over %zu queries (time %u)", it != reported.end() ? it->second->queries.size() : 0, n);
 }
 
 // ---- methods
