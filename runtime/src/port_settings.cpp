@@ -20,7 +20,7 @@ static Setting settings[GFX_ROWS] = { { "display", "DISPLAY MODE", 1, 0, 0, { 0,
 // ASPECT RATIO: 0 AUTO (the shape of the screen), 1 16:9, 2 16:10, 3 21:9, 4 32:9; each has resolutions of its own. RESOLUTION is kept as the number of lines, so it stays what the player
 // chose when the shape changes and changes back: with another shape the nearest one is used. 0: not chosen yet, then the screen's own. With AUTO the screen's own
 // is one of the sizes even if it is none of the usual ones (a laptop's 3840x2400); with a shape that is not the screen's the largest that fits is taken.
-struct Size { int w, h; }; static const std::vector<Size> shapes[5] = { {}, { { 1280, 720 }, { 1600, 900 }, { 1920, 1080 }, { 2560, 1440 }, { 3840, 2160 } }, { { 1280, 800 }, { 1440, 900 }, { 1680, 1050 }, { 1920, 1200 }, { 2560, 1600 } }, { { 2560, 1080 }, { 2880, 1200 }, { 3440, 1440 }, { 3840, 1600 } }, { { 3840, 1080 }, { 5120, 1440 } } };
+struct Size { int w, h; }; static const std::vector<Size> shapes[5] = { {}, { { 640, 360 }, { 854, 480 }, { 960, 540 }, { 1280, 720 }, { 1600, 900 }, { 1920, 1080 }, { 2560, 1440 }, { 3840, 2160 } }, { { 1280, 800 }, { 1440, 900 }, { 1680, 1050 }, { 1920, 1200 }, { 2560, 1600 } }, { { 2560, 1080 }, { 2880, 1200 }, { 3440, 1440 }, { 3840, 1600 } }, { { 3840, 1080 }, { 5120, 1440 } } };
 static int shape_auto(Size s) { static const double of[5] = { 0, 16 / 9., 16 / 10., 43 / 18., 32 / 9. }; int best = 1; if (s.h > 0) for (int i = 1; i < 5; i++) if (std::fabs(std::log((double)s.w / s.h / of[i])) < std::fabs(std::log((double)s.w / s.h / of[best])) - 1e-9) best = i; return best; }
 static std::atomic<bool> weak{ false }; // graphics built into the processor, and the player has not chosen a resolution: at most 1080 lines (port_settings_load)
 static Size screen() { Size s{ 0, 0 }; display_size(s.w, s.h); return s; }
@@ -31,17 +31,17 @@ static std::vector<Size> sizes(int shape) {
 }
 static size_t size_index(const std::vector<Size>& l) { // which of the shape's resolutions
     const int h = settings[GFX_RESOLUTION].now; size_t best = 0;
-    if (!h) { const Size s = screen(); if (!s.h) return std::min<size_t>(l.size() - 1, 2); const int top = weak ? std::min(s.h, 1080) : s.h; for (size_t i = 0; i < l.size(); i++) if (l[i].h <= top && l[i].w <= s.w) best = i; return best; }
+    if (!h) { const Size s = screen(); if (!s.h) { for (size_t i = 0; i < l.size(); i++) if (l[i].h <= 1080) best = i; return best; } const int top = weak ? std::min(s.h, 1080) : s.h; for (size_t i = 0; i < l.size(); i++) if (l[i].h <= top && l[i].w <= s.w) best = i; return best; }
     for (size_t i = 0; i < l.size(); i++) if (std::abs(l[i].h - h) < std::abs(l[best].h - h)) best = i; return best;
 }
 static Size picture() { const auto l = sizes(shape_now()); return l[size_index(l)]; }
-float picture_shape() { const Size s = picture(); return (float)s.w / s.h; }
+float picture_shape() { const Size s = picture(); const float f = (float)s.w / s.h; return std::fabs(f * 9 / 16 - 1) < .001f ? 16 / 9.f : f; } // 854x480 is 16:9, as res_shape in gpu/memory.h has it
 static std::atomic<bool> cut_warn{ false }; // CUTSCENE FRAME RATE was set to UNLOCKED: the menu shows its warning (gfx_cut_warning)
 static std::mutex file_lock; static std::filesystem::path file() { return fs_user_root() / "port_settings.txt"; }
 PortSettings port_settings() { static const bool ready = [] { for (auto& s : settings) if (!s.now) s.now = s.first; return true; }(); (void)ready; unsigned off = 0; for (int r = GFX_MOTION; r <= GFX_VIGNETTE; r++) if (!settings[r].now) off |= 1u << (r - GFX_MOTION); const Size size = picture(); return { size.w, size.h, settings[GFX_FPS].now, settings[GFX_FOV].now, settings[GFX_WEAPON_FOV].now, settings[GFX_AIM_FOV].now, settings[GFX_INPUT].now == 0, settings[GFX_DISPLAY].now, settings[GFX_VIBRATION].now != 0, settings[GFX_COUNTER].now, settings[GFX_MSAA].now, settings[GFX_POST_RES].now, off, settings[GFX_CUT_FPS].now, settings[GFX_TROPHIES].now != 0 }; }
 void port_settings_load() {
     port_settings(); bool effects = false; { std::ifstream f(file()); std::string k; int v; while (f >> k >> v) { bool known = false; for (auto& s : settings) if (k == s.id && s.valid(v)) { s.now = v; known = true; effects |= &s == &settings[GFX_POST_RES]; } if (!known) kz_log("port settings: \"%s %d\" is ignored", k.c_str(), v); } }
-    if (const char* e = getenv("KZ_HEIGHT")) { int v = atoi(e); if (!v || !settings[GFX_RESOLUTION].valid(v)) kz_fatal(nullptr, "KZ_HEIGHT=%s: expected the lines of the picture, 720 to 4320", e); settings[GFX_RESOLUTION].now = v; settings[GFX_RESOLUTION].fixed = true; settings[GFX_ASPECT].now = 1; }
+    if (const char* e = getenv("KZ_HEIGHT")) { int v = atoi(e); if (!v || !settings[GFX_RESOLUTION].valid(v)) kz_fatal(nullptr, "KZ_HEIGHT=%s: expected the lines of the picture, 360 to 4320", e); settings[GFX_RESOLUTION].now = v; settings[GFX_RESOLUTION].fixed = true; settings[GFX_ASPECT].now = 1; }
     // What was never chosen starts lighter on graphics built into the processor: post effects as large as the console's instead of 1080 lines, and at most 1080 lines for the picture
     // (a laptop's own 2880x1800 is far too much for them). All of it can be chosen in the menu as before, and what is saved stays.
     if ((!effects || !settings[GFX_RESOLUTION].now) && gpu_integrated()) { weak = true; if (!effects) settings[GFX_POST_RES].now = 0; kz_log("port settings: integrated graphics, so what was not chosen yet starts lighter"); }
@@ -62,7 +62,7 @@ std::string gfx_value(int r) {
 void gfx_step(int r, int way) {
     if (r < 0 || r >= GFX_ROWS || !way) return; auto& s = settings[r]; const int was = s.now; int v = was;
     if (r == GFX_RESOLUTION) { const auto l = sizes(shape_now()); const int n = (int)l.size(); v = l[((int)size_index(l) + (way > 0 ? 1 : n - 1)) % n].h; } else if (s.list.empty()) v = std::min(std::max(was + (way > 0 ? 1 : -1), s.least), s.most); else { int n = (int)s.list.size(), i = 0; while (i < n && s.list[i] != was) i++; v = i == n ? s.first : s.list[(i + (way > 0 ? 1 : n - 1)) % n]; if (r == GFX_MSAA) for (int k = 0; k < n && msaa_blocked(v); k++) { i = (i + (way > 0 ? 1 : n - 1)) % n; v = s.list[(i + (way > 0 ? 1 : n - 1)) % n]; }
-        if (r == GFX_POST_RES) { const int top = picture().h; while (v > top) { i = (i + (way > 0 ? 1 : n - 1)) % n; v = s.list[(i + (way > 0 ? 1 : n - 1)) % n]; } } } // never larger than the picture itself
+        if (r == GFX_POST_RES) { const int top = picture().h; if (top < 720) return; /* only the console's size is left, and what was chosen is for larger pictures */ while (v > top) { i = (i + (way > 0 ? 1 : n - 1)) % n; v = s.list[(i + (way > 0 ? 1 : n - 1)) % n]; } } } // never larger than the picture itself
     if (v == was) return; s.now = v; kz_log("port settings: %s set to %d", s.id, v); save();
     if (r == GFX_DISPLAY) display_mode_changed(); if (r == GFX_ASPECT || r == GFX_DISPLAY) picture_shape_changed(); if (r == GFX_VIBRATION && !v) pad_rumble_stop(); if (r == GFX_CUT_FPS && v != 30) cut_warn = true;
 }

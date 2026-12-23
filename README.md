@@ -12,7 +12,30 @@ The whole campaign has been played through on K2XPC, from the first mission to t
 > K2XPC contains nothing of the game: no code, no data, no pictures, no sound. You need your own copy of Killzone 2 and its
 > updates. K2XPC never decrypts anything.
 
-**[Download K2XPC 1.0.8](../../releases/latest)** · **[How to set it up (video)](https://youtu.be/cZdSGMUft-o)** · **[Showcase (video)](https://www.youtube.com/watch?v=HRAVSuuN7tU)**
+**[Download K2XPC 1.0.9](../../releases/latest)** · **[How to set it up (video)](https://youtu.be/cZdSGMUft-o)** · **[Showcase (video)](https://www.youtube.com/watch?v=HRAVSuuN7tU)**
+
+---
+
+## What is K2XPC?
+
+Killzone 2 came out in 2009, only on the PlayStation 3. K2XPC is a fan project that brings it to Windows, so you can play your own
+copy on a modern PC.
+
+**What it does**
+
+- It takes the game files you provide and builds a Windows version of the game from them, once, on your own PC.
+- It plays the whole campaign, and Skirmish against bots on every map, including the map packs.
+- It keeps the original look, sound and gameplay, and adds what you expect on a PC: higher resolutions and frame rates, wide
+  screens, mouse and keyboard, modern controllers and graphics options.
+
+**What it doesn't do**
+
+- It is not a remaster: no new textures, models or lighting.
+- It has no online multiplayer.
+- It doesn't come with the game, and it can't decrypt your files for you.
+- It can't promise smooth performance on every PC.
+
+The full list is under [Limits of the port](#limits-of-the-port).
 
 ---
 
@@ -46,6 +69,9 @@ K2XPC is checked directly against a real PS3, not against memory of how the game
   original game.
 - **Post-processing matches the console's own code**: motion blur, depth of field, bloom and the rest were checked frame by frame
   against the PS3's SPU programs over about 130,000 frames in nine missions. At most 0.3 % of the values differ, by 1 step of 255.
+- **Even more faithful now**: since 1.0.9, gun smoke, dust and explosion smoke are as see-through as the original game intends. K2XPC
+  drew them up to twice as opaque before. A player spotted it by comparing with the PS3
+  ([issue 80](https://github.com/dodoflump/K2XPC/issues/80)).
 - **ORIGINAL means original**: with the graphics options on ORIGINAL you get the console's own 2x anti-aliasing and filter, and its
   post-processing resolution, just at your resolution and frame rate.
 
@@ -73,7 +99,7 @@ K2XPC was optimised from the ground up. Corinth Sands, the heaviest stretch of t
 
 - Aspect ratio: automatic (your screen's), 16:9, 16:10, 21:9 or 32:9. Wider screens see more at the sides; the HUD, menus and films keep
   their shape.
-- Resolution from 1280x720 up to 3840x2160, or 5120x1440 on the widest screens, in windowed, borderless or fullscreen mode. The first
+- Resolution from 640x360 up to 3840x2160, or 5120x1440 on the widest screens, in windowed, borderless or fullscreen mode. The first
   start uses your screen's own.
 - Frame rate: 30, 45, 60, 75, 90, 120, your monitor's refresh rate, half of it, or uncapped.
 - Cutscene frame rate: original (30 fps, as on the console) or unlocked to your frame rate.
@@ -154,8 +180,8 @@ What K2XPC can't do, or hasn't been tested with. Some of this may change, but no
 
 - **Online multiplayer (Warzone).** This port was originally designed only to make the full campaign playable, not multiplayer. The
   official servers are gone, and playing on fan servers would need a sign-in system and the cooperation of the people who run them.
-  As of now, that's beyond me. If you have experience with this, I'd be more than happy to see a forked version with working
-  multiplayer. Everything else works so well that it would be great to have this too. Until then, Skirmish against bots works, with
+  As of now, that's beyond me. If you have experience with this, **I'd be more than happy to see a forked version with working
+  multiplayer.** Everything else works so well that it would be great to have this too. Until then, Skirmish against bots works, with
   all maps.
 - **PSN features**: friends, messages, clans, voice chat and syncing trophies. Trophies are kept on your PC only.
 - **Linux, Steam Deck and macOS versions.** K2XPC is made for Windows. There is no native version for the Steam Deck yet, and a
@@ -167,6 +193,8 @@ What K2XPC can't do, or hasn't been tested with. Some of this may change, but no
 **Hardware**
 
 - **Processors without AVX2** can't start K2XPC.
+- **Weak graphics cards** may still not run it smoothly. 640x360, 854x480 and 960x540 can help, but we haven't tested them on such a
+  card, and the picture gets softer.
 - **Integrated graphics** can struggle in heavy fights. Newer handhelds like the ROG Ally do fine, see [Tested on](#tested-on).
 - **Most testing is done on one NVIDIA PC.** AMD and Intel graphics cards are supported, but some problems only show up on
   cards we don't have, so those fixes depend on players' reports.
@@ -187,7 +215,7 @@ What K2XPC can't do, or hasn't been tested with. Some of this may change, but no
 
 ## Setup
 
-1. Download **K2XPC 1.0.8** from [Releases](../../releases/latest) and unzip it somewhere you can write to (not Program Files).
+1. Download **K2XPC 1.0.9** from [Releases](../../releases/latest) and unzip it somewhere you can write to (not Program Files).
 2. Put the game, update 1.29 and update 1.28's data in the folder **UPDATE AND GAME DATA HERE**, in folders of any name.
    A decrypted .iso of the disc can go in as it is. The text file in that folder shows an example. Your decrypted DLC files can go in there too.
 3. Start **K2XPC.exe**. It checks the folder, then **BUILD GAME CODE** builds the game for your PC, once.
@@ -197,7 +225,7 @@ The [setup video](https://youtu.be/cZdSGMUft-o) walks through every step.
 
 ## Source code
 
-The source of K2XPC is in this repository, and comes with each release (*K2XPC-source-1.0.8.zip*). It is built locally with
+The source of K2XPC is in this repository, and comes with each release (*K2XPC-source-1.0.9.zip*). It is built locally with
 CMake, Ninja and clang-cl; see [docs/BUILD.md](docs/BUILD.md). The game itself is never part of it.
 
 ---

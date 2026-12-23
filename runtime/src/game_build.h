@@ -58,6 +58,8 @@ bool game_build_current(const std::filesystem::path& root, const std::filesystem
 constexpr int kShaderTranslator = 3; // raise when the shader translator writes other code for the same programs: the driver's cache is of no use then, and the launcher has the shaders prepared again (2: constants rounded to half precision here, 18 December 2026; 3: polygon stipple, 22 December 2026)
 // A map pack (dlc_N_data_ps3.psarc): whole (a decrypted PSARC archive with all its data there), still encrypted, or damaged. The game starts with any of them, but takes
 // a file that is cut off for a good one until a map wants the missing part, so only whole ones reach it.
+// data_ps3.psarc: what is wrong with it, in words for the player (missing, encrypted, damaged, or another archive under its name); empty when it is the game's
+std::string archive_problem(const std::filesystem::path& file);
 enum class PackState { whole, encrypted, damaged };
 PackState pack_check(const std::filesystem::path& file);
 // The packs in use, as "1:150611248 2:176158970" (number and size), from files[1] to files[9]; and whether the program pack was made with all of them (packs.txt beside it, prepare.py).

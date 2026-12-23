@@ -1,5 +1,5 @@
 # section.py NAME MISSION SECTION [ENV=VALUE ..]: starts that section windowless (both counted from 0) and leaves it running with the player in control, for scout.py NAME OUT.png "w~3" ..; "quit" ends it.
-# LIFE: seconds until it is ended anyway (600). SAVE: folder with a userdata. EXE, H, FPS as in missions.py.
+# CONTINUE=1: takes CONTINUE instead, from the save in SAVE. LIFE: seconds until it is ended anyway (600). SAVE: folder with a userdata. EXE, H, FPS as in missions.py.
 import os,sys,time,subprocess,shutil,re,glob
 import numpy as np
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..'))
@@ -37,16 +37,17 @@ for _ in range(12):
     if row()==1: break
     tap('enter',1.6)
 else: print(name,'no menu'); p.kill(); sys.exit(1)
-tap('down',1.2)
-for _ in range(10):
-    if row()==2: break
-    time.sleep(.4)
-else: print(name,'MISSION SELECT is not lit:',row()); p.kill(); sys.exit(1)
-tap('enter',2.5)
-for _ in range(mission): tap('down',.35)
-tap('enter',2.5)
-for _ in range(section): tap('down',.35)
-if os.environ.get('MENU'): print(len(glob.glob(r+'/shots/*.bmp')),'shots so far')
+if not os.environ.get('CONTINUE'):
+    tap('down',1.2)
+    for _ in range(10):
+        if row()==2: break
+        time.sleep(.4)
+    else: print(name,'MISSION SELECT is not lit:',row()); p.kill(); sys.exit(1)
+    tap('enter',2.5)
+    for _ in range(mission): tap('down',.35)
+    tap('enter',2.5)
+    for _ in range(section): tap('down',.35)
+    if os.environ.get('MENU'): print(len(glob.glob(r+'/shots/*.bmp')),'shots so far')
 mark=len(text()); tap('enter',2.5); tap('enter',2)
 me=lambda:re.findall(r'me (\S+ \S+ \S+) looking',text()[mark:]); t=time.time()
 while time.time()-t<90 and len(me())<2:

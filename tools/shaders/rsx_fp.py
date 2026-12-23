@@ -73,7 +73,7 @@ class Inst:
         self.cc_dst = bits(b, 30, 1)
         self.cc_src = bits(b, 31, 1)
         self.src = [Src(b, 0), Src(c, 1), Src(d, 2)]
-        self.src_prec = [bits(c, 19 + 2 * i, 2) for i in range(3)]
+        self.src_prec = [bits(c, 19 + 3 * i, 3) for i in range(3)]   # 0 none, 1 half, 2 -2..2, 3 -1..1, 4 0..1, 5 no limit
         self.scale = bits(c, 28, 3)
         self.raw = w
         self.addr = bits(d, 19, 11)
@@ -283,6 +283,8 @@ def glsl(code, control, patched=None, dims=None, mrt=4):
                 r = 'fx12(%s)' % r
             elif i.src_prec[k] == 3:
                 r = 'fx9(%s)' % r
+            elif i.src_prec[k] == 4:
+                r = 'clamp(%s, 0.0, 1.0)' % r
             return '(-%s)' % r if s.neg else r
 
         s = [src(k) for k in range(i.nsrc)] + [None] * 3

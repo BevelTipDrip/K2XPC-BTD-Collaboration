@@ -809,7 +809,10 @@ struct AimFree { // parts of up to two weapons
 static PPUFunc* aim_orig[6]; // soldier, mounted gun, tank, tank gun, exoskeleton; the tank's camera
 static void aim_with(PPUContext& ctx, u8* base, int n, std::initializer_list<u32> guns, u32 offset) { AimFree f; if (aim_free()) for (u32 g : guns) f.add(g, offset); aim_orig[n](ctx, base); }
 static void aim_soldier(PPUContext& ctx, u8* base) { const u32 who = ld32(P((u32)ctx.r[3] + 0x10)); aim_with(ctx, base, 0, { mem_ok(who) ? guest(ctx, base, sub_00135448, who) : 0 }, 312); }
-static void aim_mounted(PPUContext& ctx, u8* base) { aim_with(ctx, base, 1, { ld32(P((u32)ctx.r[3] + 0x10)) }, 580); }
+static void aim_mounted(PPUContext& ctx, u8* base) { // The anti-air gun of The Cruiser keeps all of it (issue 82): its homing missiles lock on to what the shape finds, and against the fighters its cannon needs the lead. Its resource has a shape for the
+    // second weapon as well (+1A4, the first one's is +1A0: FFD20); the machine guns have none there.
+    const u32 gun = ld32(P((u32)ctx.r[3] + 0x10)), res = mapped(gun) ? ld32(P(gun + 0xC4)) : 0; if (mapped(res) && ld32(P(res + 0x1A4))) { aim_orig[1](ctx, base); return; } aim_with(ctx, base, 1, { gun }, 580);
+}
 template <int N> static void aim_vehicle(PPUContext& ctx, u8* base) { // its guns: +254, +258
     const u32 who = ld32(P((u32)ctx.r[3] + 0x10)); const bool ok = mapped(who); aim_with(ctx, base, N, { ok ? ld32(P(who + 0x254)) : 0, ok ? ld32(P(who + 0x258)) : 0 }, 280);
 }

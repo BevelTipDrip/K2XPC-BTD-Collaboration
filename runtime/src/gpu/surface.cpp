@@ -99,10 +99,10 @@ static std::atomic<u64> near_pages[1 << 14];                             // one 
 void surface_mark(u32 ea, u32 size) { for (u32 p = ea >> 12, e = (u32)(((u64)ea + size + 4095) >> 12); p < e; p++) near_pages[p >> 6].fetch_or(1ull << (p & 63), std::memory_order_relaxed); }
 bool surface_near(u32 ea) { return near_pages[ea >> 18].load(std::memory_order_relaxed) >> (ea >> 12 & 63) & 1; }
 Surface* surface_get(const SurfaceDesc& d) {
-    Surface* old = nullptr;
-    for (auto& s : all) if (s->ea == d.ea && s->pitch == d.pitch && s->bpp == d.bpp && s->zfmt == d.zfmt && s->ax == d.ax && s->ay == d.ay && s->swizzled == d.swizzled) { if (s->w >= d.w && s->h >= d.h && (!s->swizzled || (s->w == d.w && s->h == d.h))) { s->used = cur->id; return s.get(); } if (!s->swizzled) old = s.get(); }
+    Surface* old = nullptr; const u32 own = !d.zfmt && d.ax * d.ay == 1 && post_input(d.ea, d.w, d.h, d.bpp) ? post_scale : res_apart(d.w) ? 1 : 0; const bool strict = res_factor() < 1; // strict: one of another scale is another surface
+    for (auto& s : all) if ((!strict || s->own == own) && s->ea == d.ea && s->pitch == d.pitch && s->bpp == d.bpp && s->zfmt == d.zfmt && s->ax == d.ax && s->ay == d.ay && s->swizzled == d.swizzled) { if (s->w >= d.w && s->h >= d.h && (!s->swizzled || (s->w == d.w && s->h == d.h))) { s->used = cur->id; return s.get(); } if (!s->swizzled) old = s.get(); }
     auto s = std::make_unique<Surface>(); s->ea = d.ea; s->pitch = d.pitch; s->ax = d.ax; s->ay = d.ay; s->bpp = d.bpp; s->zfmt = d.zfmt; s->swizzled = d.swizzled; s->w = std::max(d.w, old ? old->w : 0); s->h = std::max(d.h, old ? old->h : 0); s->used = cur->id;
-    surface_mark(s->ea, s->size()); if (!d.zfmt && s->samples() == 1 && post_input(s->ea, s->w, s->h, s->bpp)) s->own = post_scale; ImageDesc i{ d.fmt, s->up_x(s->w), s->up_y(s->h), 1, 1, 1, ms_of(s->samples()), false, !d.zfmt, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | (VkImageUsageFlags)(d.zfmt ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) };
+    surface_mark(s->ea, s->size()); if (!d.zfmt && s->samples() == 1 && post_input(s->ea, s->w, s->h, s->bpp)) s->own = post_scale; if (strict) s->own = own; ImageDesc i{ d.fmt, s->up_x(s->w), s->up_y(s->h), 1, 1, 1, ms_of(s->samples()), false, !d.zfmt, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | (VkImageUsageFlags)(d.zfmt ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) };
     s->native = image_create(i); s->native->mutable_fmt = !d.zfmt; s->native->general = vk.depth_general && d.fmt == VK_FORMAT_D32_SFLOAT_S8_UINT; // image_layout in vk.h
     if (old) { // grown: go through guest memory, which is exact and happens once
         surfaces_flush(old->ea, old->size());
@@ -170,7 +170,7 @@ void surface_prepare(Surface* s, bool overwrite) {
         std::sort(others.begin(), others.end(), [](auto& a, auto& b) { return a.o->stamp < b.o->stamp; }); bool any = false;
         static const bool straight = [] { const char* e = getenv("KZ_STRAIGHT"); return !e || *e != '0'; }();
         // Two samples on one side, one on the other: the texels go straight from image to image. With old contents of s in place only the shared rectangle is written.
-        bool direct = straight && !s->zfmt && !others.empty(); for (auto& x : others) direct &= !x.o->zfmt && x.o->native->fmt == s->native->fmt && x.o->samples() * s->samples() == 2 && x.o->ax <= 2 && s->ax <= 2 && !(x.here.x % s->ax) && !(x.there.x % x.o->ax) && !(x.here.w % 2);
+        bool direct = straight && !s->zfmt && !others.empty(); for (auto& x : others) direct &= !x.o->zfmt && x.o->own == s->own && x.o->native->fmt == s->native->fmt && x.o->samples() * s->samples() == 2 && x.o->ax <= 2 && s->ax <= 2 && !(x.here.x % s->ax) && !(x.there.x % x.o->ax) && !(x.here.w % 2);
         if (direct) {
             for (auto& x : others) if (x.here.w && x.here.h) {
                 UtilPush p; p.ax = 2; p.ay = 1; const bool to_ms = s->samples() == 2; p.flags |= to_ms ? (s32)s->native->samples << 8 : 8; VkRect2D a = fine(x.o, x.there.x, x.there.y, x.there.w, x.there.h), b = fine(s, x.here.x, x.here.y, x.here.w, x.here.h); mark_ea = s->ea; stat_takeovers++; // in texels of the images
