@@ -45,8 +45,24 @@ is HUGE."
 **What a trip to the card costs here** (measured, same run): 0.2 ms from submit to start (p99 1.1), 0.05 to be noticed (p99
 0.3). So a result the CPU needs in the same frame costs about 0.3 ms, 1.4 at worst; one that only drawing uses costs none.
 
+**What the ray casts do** ([data](../docs/data/raycasts-2026-12-23.txt), 630,000 samples, development build):
+- Two functions take 74 %: f_0c9c8 39 %, f_06c58 36 % (upstream's `docs\RENDERER.md` names both as next gains).
+- f_0c9c8 calls itself and jumps through a table for each byte it reads: 19 % of its time is in that one fetch and jump. An
+  interpreter of a byte code, by its shape Havok's collision code (MOPP) [inferred]. f_06c58 walks a tree over the world and
+  calls the test of each shape, down to f_0c9c8 [inferred from the call chain].
+- **As it is, a poor fit for a GPU**: one unpredictable jump after another, each depending on the last. On the card it has to
+  be something else: particles against the depth buffer, or rays against a tree made for it.
+- One burst a frame: 29 jobs, 11.3 to 11.6 worker-ms in 5.0 ms on 5 workers (p50); the particle update runs beside 98 to
+  100 % of them. The longest job (p50 1.9 to 2.3, p90 4.0 to 4.7 ms) starts 1.4 to 1.5 ms into it. The same work spread evenly over the
+  same workers: 2.4 to 2.5 ms.
+- Upstream found the same chain (`docs\RENDERER.md`, 2026-12-15): particle update, skinning, ray casts, particle vertices.
+- Each scalar the SPU code reads is a 16-byte load, two shuffles and a move to a general register, where one load with a
+  byte swap would do: a change to `tools/spurecomp` that would help every SPU program [gain not measured; needs a rebuild of
+  the game code].
+
 **Order to try, none built:**
-1. See what the long ray casts are (the run with `-Dev -Stacks wws04`) and confirm who asks for them.
+1. The upper limit first: a switch that answers particle rays "nothing hit" at once. Particles then fall through the ground;
+   the frame times say what all of the steps below can gain at most.
 2. Keep the main thread from waiting for them: particle rays against a copy of the world, or a frame late.
 3. Particles as one chain on the card (update, collision, vertices): no ray casts, no vertices uploaded. Large: the game's
    particle formats and programs have to be understood and rewritten.
@@ -61,3 +77,4 @@ is HUGE."
 ## Timeline
 
 - 2026-12-23: opened on the user's idea; shares, askers and the two waits read.
+- 2026-12-23 01:04: the user's run with the development build and `-Stacks wws04`, read: two functions, one byte-code interpreter.
