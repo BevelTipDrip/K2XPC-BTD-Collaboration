@@ -64,7 +64,7 @@ Buffer buffer_create(VkDeviceSize size, VkBufferUsageFlags usage, bool host, boo
     VKC(vkBindBufferMemory(vk.dev, b.b, b.mem.m, b.mem.off)); return b;
 }
 void buffer_destroy(Buffer& b) { if (b.b) { vkDestroyBuffer(vk.dev, b.b, nullptr); mem_give(b.mem); } b = {}; }
-// A buffer the CPU writes and the GPU reads, in video memory the CPU can write through the PCIe BAR (KZ_RING_VRAM; an experiment, off unless set):
+// A buffer the CPU writes and the GPU reads, in video memory the CPU can write through the PCIe BAR (KZ_RING_VRAM, KZ_VERTEX_VRAM; experiments, off unless set):
 // the bytes cross the bus as they are written, and the GPU reads them from its own memory instead of fetching them from system memory while it draws or copies.
 // Only with resizable BAR: the memory type must be device-local, host-visible and coherent in a heap of at least 2 GB; a card without it has a 256 MB window, too
 // small for the rings. The memory is write-combined: never read through the mapping. false: not possible here, out is untouched.
@@ -116,6 +116,7 @@ VkImageView image_view(Image* i, VkImageViewType type, VkFormat fmt, VkImageAspe
 
 // ---- batches
 static Batch batches[BATCHES]; static u64 next_id = 1, finished = 0; static u64 ring_head, ring_tail, vring_head, vring_tail; static Buffer vstage;
+static bool vertex_direct;                                             // KZ_VERTEX_VRAM: vstage is no buffer of its own but the ring part of vmem, mapped; nothing to copy
 static std::deque<Batch*> work; static std::mutex work_mutex; static std::condition_variable work_cv, sent_cv; static std::thread recorder; static bool quit;
 u64 batch_finished() { return finished; }
 bool batch_busy() { return finished + 1 < cur->id; }
@@ -411,11 +412,12 @@ static void record(Batch& b) {
         for (auto& u : b.uploads) vkCmdCopyBufferToImage(cb, ring.b, u.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, (u32)u.regions.size(), u.regions.data());
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, 0, 0, nullptr, 0, nullptr, (u32)out.size(), out.data());
     }
-    if (!b.pre.empty() || b.vring_end != b.vring_begin) {
+    // KZ_VERTEX_VRAM: the vertex ring is written in place, in video memory, so it needs no copy here and no barrier; the mirror's pages still come by copy.
+    if (!b.pre.empty() || (!vertex_direct && b.vring_end != b.vring_begin)) {
         VkMemoryBarrier m{ VK_STRUCTURE_TYPE_MEMORY_BARRIER }; m.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; m.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
         if (b.pre_waits) vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &m, 0, nullptr, 0, nullptr);
         for (auto& f : b.pre) f(cb);
-        for (u64 at = b.vring_begin; at < b.vring_end;) { u64 o = at % VRING_SIZE, n = std::min(b.vring_end - at, VRING_SIZE - o); VkBufferCopy c{ o, vmem_ring_base + o, n }; vkCmdCopyBuffer(cb, vstage.b, vmem.b, 1, &c); at += n; }
+        if (!vertex_direct) for (u64 at = b.vring_begin; at < b.vring_end;) { u64 o = at % VRING_SIZE, n = std::min(b.vring_end - at, VRING_SIZE - o); VkBufferCopy c{ o, vmem_ring_base + o, n }; vkCmdCopyBuffer(cb, vstage.b, vmem.b, 1, &c); at += n; }
         m.dstAccessMask = VK_ACCESS_SHADER_READ_BIT; vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, 0, 1, &m, 0, nullptr, 0, nullptr);
     }
     VKC(vkEndCommandBuffer(cb)); cb = b.cb; VKC(vkBeginCommandBuffer(cb, &bi)); record_draws(cb, b);
@@ -532,12 +534,14 @@ void vk_init(const InitOptions& o) {
     }
     VkSemaphoreCreateInfo si{ VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; for (auto& s : sem_acquire) VKC(vkCreateSemaphore(vk.dev, &si, nullptr, &s));
     // KZ_RING_VRAM=1: the ring (indices and constants the draws read, staging for textures, surfaces and mirror pages) in video memory through the BAR, not in system
-    // memory, which the GPU reads over PCIe while it draws.
+    // memory, which the GPU reads over PCIe while it draws. KZ_VERTEX_VRAM=1: all of vertex memory the same way, and the vertex ring written there in place (no copy per batch).
     auto env_on = [](const char* n) { const char* e = getenv(n); return e && *e == '1'; };
     vmem_ring_base = MIRROR_SIZE; constexpr VkBufferUsageFlags ring_use = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
     if (!env_on("KZ_RING_VRAM") || !buffer_create_bar(ring, RING_SIZE + UBO_SLACK, ring_use, "the index and constant ring (KZ_RING_VRAM)")) ring = buffer_create(RING_SIZE + UBO_SLACK, ring_use, true);
     constexpr VkBufferUsageFlags vmem_use = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-    vstage = buffer_create(VRING_SIZE, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true); vmem = buffer_create(MIRROR_SIZE + VRING_SIZE, vmem_use, false);
+    if (env_on("KZ_VERTEX_VRAM") && buffer_create_bar(vmem, MIRROR_SIZE + VRING_SIZE, vmem_use, "vertex memory, its ring written in place (KZ_VERTEX_VRAM)")) {
+        vertex_direct = true; vstage = vmem; vstage.mem.map = vmem.mem.map + vmem_ring_base; vstage.size = VRING_SIZE; } // take() writes at map + offset: the ring part of vmem
+    else { vstage = buffer_create(VRING_SIZE, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true); vmem = buffer_create(MIRROR_SIZE + VRING_SIZE, vmem_use, false); }
 
     auto layout = [](std::vector<VkDescriptorSetLayoutBinding> b) { VkDescriptorSetLayoutCreateInfo ci{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO }; ci.bindingCount = (u32)b.size(); ci.pBindings = b.data(); VkDescriptorSetLayout l; VKC(vkCreateDescriptorSetLayout(vk.dev, &ci, nullptr, &l)); return l; };
     set_state = layout({ { B_VERTEX, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT }, { B_VS, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT }, { B_FS, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_FRAGMENT_BIT } });
