@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-8 card(s).
+9 card(s).
 
 ## runtime
 
@@ -28,6 +28,7 @@ _the RSX command stream to Vulkan: shaders, surfaces, textures, pipelines, MSAA,
 | ID | Status | Default | To upstream | Title |
 |---|---|---|---|---|
 | [early-block-labels](renderer/early-block-labels.md) | active | off | no | KZ_EARLY_BLOCKS: the label that gives a 256 KB block of frame memory back (E0010480) is stored when the queue reaches it, not behind pixel counts |
+| [occlusion-old-counts](renderer/occlusion-old-counts.md) | active | off | candidate | KZ_OCCLUSION: 1 the card does not stop for conditional lights, 2 also no label and no thread waits for a pixel count; the engine reads the one of two frames before |
 | [ring-vram](renderer/ring-vram.md) | active | off | no | KZ_RING_VRAM: the index and constant ring in video memory written through the PCIe BAR, so draws read VRAM, not system memory |
 | [vertex-vram](renderer/vertex-vram.md) | active | off | no | KZ_VERTEX_VRAM: vertex memory in video memory written through the PCIe BAR; the vertex ring is written in place, with no copy or barrier per batch |
 

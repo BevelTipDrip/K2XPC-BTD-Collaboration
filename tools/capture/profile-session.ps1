@@ -14,7 +14,7 @@
 #     -Set "K=V,K=V"       K2XPC switches for this run, e.g. -Set "KZ_RING_VRAM=1" (only KZ_ names; one change per launch).
 #                         Passed on to the administrator window, which does not inherit the caller's environment; noted
 #                         in <tag>-<date-time>.times.txt
-#     -Stacks P            what the main thread and the SPU program P (wws04: ray casts) execute, sampled from 75 to 135 s after
+#     -Stacks P            what the main thread and the SPU program P (wws04: ray casts) execute, sampled from 60 to 90 s after
 #                         the start (upstream's KZ_MAIN_STACKS, KZ_SPU_STACKS; tools\bench\mainstacks.py, spustacks.py in the
 #                         code): be at the spot by then. It pauses those threads some 10,000 times a second: not for frame times
 #     -DryRun             print what would be started (program, environment, Nsight commands) and start nothing
@@ -67,7 +67,7 @@ $env:KZ_LOG_TIME = '1'; $env:KZ_LOG_MEMORY = '1'   # nothing is written while th
 $env:KZ_WAITS = Join-Path $root "waits\$name.waits"   # every wait and transfer (card wait-audit; kb/tools/k2xwaits.py)
 $env:KZ_WAITS_JOBS = '1'; $env:KZ_WAITS_HASH = '1'   # single SPU jobs in 256 of 1024 frames, vertex hashes in 128 others (kb/tools/k2xjobs.py)
 # Names without spaces, in the game's own folder (sscanf in sampler.cpp reads up to a space); copied to <captures>\stacks at the end.
-if ($Stacks) { $env:KZ_WAITS_JOBS = '0'; $env:KZ_WAITS_HASH = '0'; $env:KZ_MAIN_STACKS = '75,60,userdata/main-stacks.txt'; $env:KZ_SPU_STACKS = "75,60,$Stacks,userdata/spu-stacks.txt" }
+if ($Stacks) { $env:KZ_WAITS_JOBS = '0'; $env:KZ_WAITS_HASH = '0'; $env:KZ_MAIN_STACKS = '60,30,userdata/main-stacks.txt'; $env:KZ_SPU_STACKS = "60,30,$Stacks,userdata/spu-stacks.txt" }
 $sets = @(); foreach ($kv in ($Set -split ',' | Where-Object { $_.Trim() })) {
     if ($kv.Trim() -notmatch '^(KZ_[A-Z0-9_]+)=(.*)$') { throw "-Set takes KZ_NAME=value items, not '$kv'" }
     Set-Item -Path "Env:$($Matches[1])" -Value $Matches[2]; $sets += "$($Matches[1])=$($Matches[2])" }
@@ -164,7 +164,7 @@ try {
         }
         if ($Stacks) { New-Item -ItemType Directory -Force (Join-Path $root 'stacks') | Out-Null; foreach ($x in 'main', 'spu') {
             $from = Join-Path $code "build\package\K2XPC\userdata\$x-stacks.txt"
-            if ((Test-Path -LiteralPath $from) -and (Get-Item -LiteralPath $from).LastWriteTime -ge $begun) { Move-Item -LiteralPath $from -Destination (Join-Path $root "stacks\$name-$x.txt") -Force; Note "$x stacks kept" } else { Note "$x stacks: none (closed before 135 s?)" } } }
+            if ((Test-Path -LiteralPath $from) -and (Get-Item -LiteralPath $from).LastWriteTime -ge $begun) { Move-Item -LiteralPath $from -Destination (Join-Path $root "stacks\$name-$x.txt") -Force; Note "$x stacks kept" } else { Note "$x stacks: none (closed before 95 s?)" } } }
         Note $(if ($why) { "game log NOT copied: $why" } else { 'game log copied' })
     }
     if ($recording) { Invoke-Nsys @('stop', "--session=k2xpc-$stamp-$n") | Out-Null }

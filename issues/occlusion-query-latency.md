@@ -52,3 +52,5 @@ the player and the ground).
 - 2026-12-22: opened from the user's note on MediEvil's occlusion fixes.
 - 2026-12-22 23:45: 101 counts a frame read back; conditional drawing stops the card about 8 times a frame until a count
   is there (gpu-half-busy-uneven-frames). Cost not measured.
+- 2026-12-23: the user: occlusion before uploads. Built: `KZ_OCCLUSION` 1 and 2 ([occlusion-old-counts](../changes/renderer/occlusion-old-counts.md)),
+  not run yet. The run with stacks (00:21) ended before the main thread's samples were written: to be repeated.
