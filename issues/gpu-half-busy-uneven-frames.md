@@ -38,13 +38,19 @@ in previous runs." **Found:**
   15 to 25 a second. Across the windows at the limit below, spikes go with the time in 627CC: correlation 0.80 and 0.90.
 - **Inferred:** with a frame in hand a tick of about 2 ms is made up before anyone sees it. To get ahead, the chain of main thread and jobs
   must take less than the frame limit gives it. In these views it took 3.8 to 4.5 ms, the limit was 4.21.
-- **A limit of 237 fps comes and goes**: `vkQueuePresent` holds the queue then (1.3 to 3.6 ms a frame). Not ours (UNCAPPED is set), so
-  the driver's [inferred]. It ended 64 s into light-occ and began 64 s into light-keep, each time after a frame of 70 to 80 ms.
+- **The limit of 237 fps is the user's RTSS** (Reflex mode, for the variable refresh): `vkQueuePresent` holds the queue then (1.3 to
+  3.6 ms a frame). The user, 2026-12-23: "I alt tabbed during the runs to check RTSS. I have RTSS set the game to 237 (for VRR). Because
+  the oscilations looked like they could be two limniters fighting, I alt+tabbed to turn it off (it didn't make a difference). RTSS is
+  in reflex mode, which gives the best result in my testing with MediEvil and other games." So: off 64 s into light-occ, on 64 s into
+  light-keep, each time with a frame of 70 to 80 ms from Alt+Tab. K2XPC was UNCAPPED: one limiter, and the spikes come with it and without.
+  All flat stretches lie where it was on.
 - **Neither switch lowers a spike**: 1.4 to 2.0 ms high in all three runs, also without any wait for a pixel count (`KZ_OCCLUSION=2`):
   that wait only shows where the delay ends up. The views differed (761, 687, 662 draws), so nothing finer can be read.
 - `KZ_VERTEX_KEEP=2` works (card [[vertex-keep]]) and saves next to nothing: 1.85 us a draw, 1.90 and 1.83 without.
 
-**Next:** (1) `KZ_FPS=120` at the smoky spot and in a light view: if the inference holds, the frames are nearly flat in both; (2) the
+**Next:** (1) RTSS at 120, K2XPC UNCAPPED as before (one change; K2XPC's own limit also holds the main thread back before it reads
+the input, `input_soon`, which works against a frame in hand), at the smoky spot and in a light view: if the inference holds, the
+frames are nearly flat in both; (2) the
 main thread sampled in a light view with both switches on: what of a tick is work and what is waiting.
 
 ### In light views a spike every 66.7 ms, and the main thread waits for pixel counts in it (run of 02:08, through a fight)
