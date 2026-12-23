@@ -32,6 +32,17 @@ never writes) from the old package into it; the old one stays as `build\package\
 a marker file in `userdata`: kept. A first package takes about a minute, a repackage with nothing changed 2 s. The
 package is 176 MB. Not while K2XPC runs.
 
+**When the game code must be built again** (`game_build.cpp`, `stamp_of`): the launcher compares `game\k2xpc_game.stamp`
+with a SHA-256 of the EBOOT's segments, the game link version, every file under the package's `sdk\` and `tools\`, and
+the bundled clang-cl and lld-link. `K2XPC.exe` is not in it: a change to the runtime alone (the renderer, the
+experiments' switches) needs no new game code; one to the recompilers, `tools\hooks.txt`, the SDK headers or library,
+the export list or the compiler does. Until 2026-12-22 the build's Python wrote `__pycache__` into `tools\` and the
+stamp counted it, so every new package asked for a build for nothing (card
+[game-stamp-pycache](../changes/launcher/game-stamp-pycache.md), on `feature/gpu-data-paths`). The same build from the
+command line, without the launcher, needs the disc named when the update folder is inside it:
+`set KZ_DISC=<the disc folder>`, then `build\package\K2XPC\K2XPC.exe --build-game <update>\USRDIR\EBOOT.elf` (70 s on
+this PC, 555 files, 4,695 pipelines).
+
 ### The development build's steps
 
 `sh kb/tools/build.sh` from `<workspace>` in Git Bash runs upstream's steps in order: the PPU recompiler (built, then run

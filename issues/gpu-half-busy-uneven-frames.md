@@ -233,3 +233,7 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
 - 2026-12-22: the overlay left for the end (the user). The three experiments built on `feature/gpu-data-paths` (cards
   ring-vram, vertex-vram, early-block-labels); rsx_tests pass with them; in the player package. `profile-session.ps1`
   takes `-Set`.
+- 2026-12-22: before the A/B, at the user's request ("do that before I run these"): the game code no longer has to be
+  built again after each new package (card game-stamp-pycache, branch `fix/game-stamp-pycache`, merged into
+  `feature/gpu-data-paths`); the game code built once with the new stamp; the player package of 22:46 has the fix and
+  the three experiments.

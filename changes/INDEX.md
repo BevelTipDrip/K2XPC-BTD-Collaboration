@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-4 card(s).
+5 card(s).
 
 ## renderer
 
@@ -14,6 +14,14 @@ _the RSX command stream to Vulkan: shaders, surfaces, textures, pipelines, MSAA,
 | [early-block-labels](renderer/early-block-labels.md) | active | off | no | KZ_EARLY_BLOCKS: the label that gives a 256 KB block of frame memory back (E0010480) is stored when the queue reaches it, not behind pixel counts |
 | [ring-vram](renderer/ring-vram.md) | active | off | no | KZ_RING_VRAM: the index and constant ring in video memory written through the PCIe BAR, so draws read VRAM, not system memory |
 | [vertex-vram](renderer/vertex-vram.md) | active | off | no | KZ_VERTEX_VRAM: vertex memory in video memory written through the PCIe BAR; the vertex ring is written in place, with no copy or barrier per batch |
+
+## launcher
+
+_the launcher, PC settings and their menus, the package, updates_
+
+| ID | Status | Default | To upstream | Title |
+|---|---|---|---|---|
+| [game-stamp-pycache](launcher/game-stamp-pycache.md) | active | on | candidate | The game code's stamp leaves out Python byte code, and the build runs Python with -B: a new package of the same K2XPC no longer asks to build the game again |
 
 ## tooling
 
