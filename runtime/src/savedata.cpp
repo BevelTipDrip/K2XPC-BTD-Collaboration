@@ -74,8 +74,8 @@ static u32 run(PPUContext& ctx, bool saving, const std::string& name, u32 err_di
         u32 e = 0; done = 0; count++;
         if (!SaveStore::valid_file(fn) || op > 3 || (op != 2 && (!b || (op == 0 ? cap : size) < (op == 0 ? 0 : 1) || size > cap))) e = SD_PARAM;
         else if (op == 0) { // read
-            fs::path p = store().dir(name) / fn; HANDLE h = CreateFileW(p.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr); DWORD n = 0; LARGE_INTEGER o; o.QuadPart = off;
-            if (h == INVALID_HANDLE_VALUE || !SetFilePointerEx(h, o, nullptr, FILE_BEGIN) || !ReadFile(h, P(b), size, &n, nullptr)) e = SD_FAILURE; if (h != INVALID_HANDLE_VALUE) CloseHandle(h); done = n;
+            fs::path p = store().dir(name) / fn; HANDLE h = CreateFileW(p.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr); DWORD n = 0; LARGE_INTEGER o; o.QuadPart = off; std::vector<u8> into(size); // not straight into guest memory: the renderer may have write-protected it, and the kernel does not raise the fault that lifts that
+            if (h == INVALID_HANDLE_VALUE || !SetFilePointerEx(h, o, nullptr, FILE_BEGIN) || !ReadFile(h, into.data(), size, &n, nullptr)) e = SD_FAILURE; else memcpy(P(b), into.data(), n); if (h != INVALID_HANDLE_VALUE) CloseHandle(h); done = n;
         } else if (!saving) e = SD_PARAM;
         else if (op == 2) { if (!store().erase(fn)) e = SD_FAILURE; }
         else if (store().write(fn, P(b), size, off, op == 1)) done = size;

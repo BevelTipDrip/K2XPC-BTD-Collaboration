@@ -47,6 +47,9 @@ enum Counter : uint32_t {
     COND_DRAIN, COND_WAIT, // conditional drawing: the card stops until a pixel count is there / the queue does
     OLD_READ, OLD_WRONG, // KZ_OCCLUSION=2: the engine has read a count of an earlier frame / a count that arrived says visible where the one before it said hidden, or the other way round
     RAY_CASTS, RAYS_HELPED, // rays in the jobs of wws04 / of those, cast by another worker than the job's (KZ_RAY_SPLIT)
+    CHORE_NS, // copies that were put off (vertices, textures), on whatever thread: time and number
+    VERTEX_KEPT, VERTEX_AGAIN, // KZ_VERTEX_KEEP: vertices drawn from what the card has already / those sent earlier in the same batch
+    TEXTURE_CHECK, // textures read to see whether they have changed
     COUNTERS
 };
 extern const bool on; extern std::atomic<bool> jobs_now, hash_now; // of every 1024 frames jobs in the first 256, hashes in 128 from the 512th on: neither disturbs the other, and the rest shows the game without them

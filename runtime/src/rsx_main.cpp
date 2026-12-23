@@ -6,6 +6,8 @@
 #include <tlhelp32.h>
 #include "rsx_backend.h"
 #include "gcm.h"
+#include "runtime.h"
+#include "gpu/watch.h"
 #pragma comment(lib, "dbghelp.lib")
 #include <cstdio>
 #include <cstdlib>
@@ -94,6 +96,7 @@ static void watchdog() { for (u64 last = 0;;) { std::this_thread::sleep_for(std:
 void rsx_init() {
     std::thread(watchdog).detach(); if (const char* e = getenv("KZ_GPU_PROFILE")) std::thread(profile, atof(e)).detach();
     const char* e = getenv("KZ_GPU"); if (e && *e) { if (!strcmp(e, "null")) be = &rsx_null; else if (!strcmp(e, "vulkan")) be = &rsx_vulkan; else kz_fatal(nullptr, "KZ_GPU=%s: expected vulkan or null", e); }
+    if (be == &rsx_vulkan && rsx::vertex_keep) { rsx::watch_alone = section_alone; section_second = rsx::watch_open; }
     cap_path = getenv("KZ_CAPTURE"); if (const char* f = getenv("KZ_CAPTURE_FROM")) cap_from = atoi(f); if (const char* f = getenv("KZ_CAPTURE_FLIPS")) cap_flips = atoi(f);
     if ((bug_dir = getenv("KZ_BUGS")) && !cap_path) { std::error_code ec; std::filesystem::create_directories(bug_dir, ec); cap_path = ""; cap_from = ~0u; } else bug_dir = nullptr;
     be->init(); if (cap_path && !cap_from) cap_start();

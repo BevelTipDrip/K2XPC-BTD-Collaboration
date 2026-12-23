@@ -24,6 +24,11 @@ void watch_peek(u32 ea, u32 size, const std::function<void()>& f);          // f
 void watch_discard(u32 ea, u32 size);                                  // any thread: memory was released or replaced
 void watch_reclose();                                                  // queue thread: protects pages again that it had to open for itself
 void watch_service();                                                  // queue thread: answer waiting guest threads
+// KZ_VERTEX_KEEP=1 (an experiment, off unless set): vertices in shared memory (30000000 on: the level's own geometry) stay in video memory until they change, instead of being sent for every
+// draw. For that their pages are write-protected, where the runtime says that the memory has no second address (watch_alone; null: never). 2: also a range that is drawn again in the same
+// batch is sent once.
+extern const int vertex_keep; extern bool (*watch_alone)(u32 ea);
+void watch_open(u32 ea, u32 size);                                     // any thread: this memory gets a second address, so its protection ends
 extern std::atomic<u32> watch_waiting;                                 // guest threads waiting for watch_service
 extern std::atomic<u64> stat_write_faults, stat_read_faults;
 u64 hash_bytes(const void* p, size_t n);

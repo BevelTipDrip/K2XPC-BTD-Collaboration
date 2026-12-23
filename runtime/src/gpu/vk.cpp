@@ -22,7 +22,7 @@
 #include <thread>
 
 namespace rsx {
-Device vk; std::atomic<u32> vk_errors{ 0 }; Batch* cur; Buffer ring, vmem; VkDeviceSize vmem_ring_base;
+Device vk; std::atomic<u32> vk_errors{ 0 }; Batch* cur; Buffer ring, vmem; VkDeviceSize vmem_ring_base, vmem_main_base;
 VkDescriptorSetLayout set_state, set_tex, set_capture; VkPipelineLayout pipe_layout; VkDescriptorSet state_set; u64 stat_waits, stat_wait_us;
 static VkDebugUtilsMessengerEXT messenger;
 
@@ -131,7 +131,8 @@ static std::vector<u64> read_by;                                       // per 4 
 // On, for testing by the player (KZ_CHORES=0 turns it off). The engine may reuse memory as soon as the queue has read past a draw (the get pointer), without a label, and a copy put
 // off until then could read what the engine has already written there. No such case has been seen (the white ground of 15 December was the IO mapping), and no gain was measurable either.
 static bool chores_on = [] { const char* e = getenv("KZ_CHORES"); return !e || *e != '0'; }();
-static void chores_run(Batch& b) { const u32 n = (u32)b.chores.size(); for (u32 k; (k = b.chores_taken.fetch_add(8, std::memory_order_relaxed)) < n;) { const u32 e = std::min(k + 8, n); for (u32 i = k; i < e; i++) b.chores[i].run(b.chores[i]); b.chores_done.fetch_add(e - k, std::memory_order_release); } }
+bool chores_late() { return chores_on; } u32 chores_settled;
+static void chores_run(Batch& b) { const u32 n = (u32)b.chores.size(); struct Timed { u64 t0 = audit::on ? audit::now() : 0, n = 0; ~Timed() { if (n && audit::on) audit::count(audit::CHORE_NS, audit::now() - t0, n); } } timed; for (u32 k; (k = b.chores_taken.fetch_add(8, std::memory_order_relaxed)) < n;) { const u32 e = std::min(k + 8, n); for (u32 i = k; i < e; i++) b.chores[i].run(b.chores[i]); b.chores_done.fetch_add(e - k, std::memory_order_release); timed.n += e - k; } }
 static void chores_wait(const Batch& b) { const u32 n = (u32)b.chores.size(); for (u32 i = 0; b.chores_done.load(std::memory_order_acquire) < n; i++) if (i < 2000) _mm_pause(); else SwitchToThread(); }
 // KZ_CHORE_CHECK=1: was the memory still what it was when the copy was put off? Says how late the copy came.
 static const bool check = [] { const char* e = getenv("KZ_CHORE_CHECK"); return e && *e == '1'; }();
@@ -149,6 +150,7 @@ void chore(const Chore& given) {
     cur->chores.push_back(c);
 }
 void chores_settle() {
+    chores_settled++;
     for (u64 id = std::max(settled, cur->id > BATCHES ? cur->id - BATCHES : 0) + 1; id < cur->id; id++) { Batch& b = batches[id % BATCHES]; if (b.id == id && !b.submitted.load()) { chores_run(b); chores_wait(b); } }
     for (auto& c : cur->chores) c.run(c); cur->chores.clear(); settled = cur->id - 1;
 }
@@ -555,9 +557,12 @@ void vk_init(const InitOptions& o) {
     vmem_ring_base = MIRROR_SIZE; constexpr VkBufferUsageFlags ring_use = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
     if (!env_on("KZ_RING_VRAM") || !buffer_create_bar(ring, RING_SIZE + UBO_SLACK, ring_use, "the index and constant ring (KZ_RING_VRAM)")) ring = buffer_create(RING_SIZE + UBO_SLACK, ring_use, true);
     constexpr VkBufferUsageFlags vmem_use = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-    if (env_on("KZ_VERTEX_VRAM") && buffer_create_bar(vmem, MIRROR_SIZE + VRING_SIZE, vmem_use, "vertex memory, its ring written in place (KZ_VERTEX_VRAM)")) {
+    VkDeviceSize vmem_size = MIRROR_SIZE + VRING_SIZE; if (vertex_keep) {
+        if (vk.props.limits.maxStorageBufferRange >= vmem_size + VMEM_MAIN_SIZE) vmem_main_base = vmem_size, vmem_size += VMEM_MAIN_SIZE, kz_log("KZ_VERTEX_KEEP=%d: vertices in shared memory stay in video memory until they change%s", vertex_keep, vertex_keep > 1 ? ", and what a batch draws twice is sent once" : "");
+        else kz_log("KZ_VERTEX_KEEP: storage buffers of this card are too small for it (%u bytes)", vk.props.limits.maxStorageBufferRange); }
+    if (env_on("KZ_VERTEX_VRAM") && buffer_create_bar(vmem, vmem_size, vmem_use, "vertex memory, its ring written in place (KZ_VERTEX_VRAM)")) {
         vertex_direct = true; vstage = vmem; vstage.mem.map = vmem.mem.map + vmem_ring_base; vstage.size = VRING_SIZE; } // take() writes at map + offset: the ring part of vmem
-    else { vstage = buffer_create(VRING_SIZE, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true); vmem = buffer_create(MIRROR_SIZE + VRING_SIZE, vmem_use, false); }
+    else { vstage = buffer_create(VRING_SIZE, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true); vmem = buffer_create(vmem_size, vmem_use, false); }
 
     auto layout = [](std::vector<VkDescriptorSetLayoutBinding> b) { VkDescriptorSetLayoutCreateInfo ci{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO }; ci.bindingCount = (u32)b.size(); ci.pBindings = b.data(); VkDescriptorSetLayout l; VKC(vkCreateDescriptorSetLayout(vk.dev, &ci, nullptr, &l)); return l; };
     set_state = layout({ { B_VERTEX, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT }, { B_VS, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT }, { B_FS, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_FRAGMENT_BIT } });
@@ -566,7 +571,7 @@ void vk_init(const InitOptions& o) {
     VkDescriptorSetLayout sl[] = { set_state, set_tex, set_capture }; VkPushConstantRange pc{ VK_SHADER_STAGE_FRAGMENT_BIT, 0, 64 }; VkPipelineLayoutCreateInfo pl{ VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO }; pl.setLayoutCount = 3; pl.pSetLayouts = sl; pl.pushConstantRangeCount = 1; pl.pPushConstantRanges = &pc; VKC(vkCreatePipelineLayout(vk.dev, &pl, nullptr, &pipe_layout));
     VkDescriptorPoolSize ps[] = { { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1 }, { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 2 } }; VkDescriptorPoolCreateInfo dp{ VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; dp.maxSets = 1; dp.poolSizeCount = 2; dp.pPoolSizes = ps; VkDescriptorPool pool; VKC(vkCreateDescriptorPool(vk.dev, &dp, nullptr, &pool));
     VkDescriptorSetAllocateInfo da{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO }; da.descriptorPool = pool; da.descriptorSetCount = 1; da.pSetLayouts = &set_state; VKC(vkAllocateDescriptorSets(vk.dev, &da, &state_set));
-    VkDescriptorBufferInfo bi[3] = { { vmem.b, 0, MIRROR_SIZE + VRING_SIZE }, { ring.b, 0, 16384 }, { ring.b, 0, 16384 } }; VkWriteDescriptorSet w[3]; for (u32 i = 0; i < 3; i++) { w[i] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; w[i].dstSet = state_set; w[i].dstBinding = i; w[i].descriptorCount = 1; w[i].descriptorType = i ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC : VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w[i].pBufferInfo = &bi[i]; } vkUpdateDescriptorSets(vk.dev, 3, w, 0, nullptr);
+    VkDescriptorBufferInfo bi[3] = { { vmem.b, 0, vmem_size }, { ring.b, 0, 16384 }, { ring.b, 0, 16384 } }; VkWriteDescriptorSet w[3]; for (u32 i = 0; i < 3; i++) { w[i] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; w[i].dstSet = state_set; w[i].dstBinding = i; w[i].descriptorCount = 1; w[i].descriptorType = i ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC : VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w[i].pBufferInfo = &bi[i]; } vkUpdateDescriptorSets(vk.dev, 3, w, 0, nullptr);
     quit = false; recorder = std::thread(recorder_main); batch_open();
 }
 void vk_shutdown() {

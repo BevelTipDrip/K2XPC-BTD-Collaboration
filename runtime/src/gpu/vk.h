@@ -109,6 +109,7 @@ constexpr u32 QUERIES_PER_BATCH = 2048;
 void chore(const Chore& c);                                            // n: bytes read at src, which lies in guest memory
 void chores_settle();                                                  // on return all of them are done; the queue thread helps
 void chores_before_write(u32 ea, u32 size);                            // the same, if one of them reads these pages
+extern u32 chores_settled; bool chores_late();                         // how often chores_settle ran; are copies put off at all?
 extern Batch* cur;                                                     // the batch being filled; never null after vk_init
 extern u64 stat_gpu_ns;                                                // time the GPU spent in finished batches
 void batch_submit(const char* who = __builtin_FUNCTION());             // hands cur to the recorder and opens a new one
@@ -131,6 +132,7 @@ RingPtr ring_alloc(u32 size, u32 align);
 // Vertex memory: one device-local buffer that holds a mirror of RSX-local memory followed by a ring for changing vertices. The ring
 // is written through host memory and copied before the batch's own draws.
 extern Buffer vmem; extern VkDeviceSize vmem_ring_base;
+constexpr u32 VMEM_MAIN_EA = 0x30000000, VMEM_MAIN_SIZE = 0x10000000; extern VkDeviceSize vmem_main_base; // KZ_VERTEX_KEEP: behind the ring a mirror of this range as well; 0: there is none
 RingPtr vring_alloc(u32 size, u32 phase);                              // off is relative to vmem; off % 4 == phase
 
 // Layout transitions, with a full dependency on earlier writes. Must be called outside a render pass.

@@ -70,19 +70,30 @@ u32 dma_ea(u32 dma, u32 off, const char* what) {
 }
 void guest_write(u32 ea, u32 size) { if (watch_is_gpu_owned(ea, size)) surfaces_flush_pages(ea, size, "write"); watch_write_begin(ea, size); }
 
-// Mirror of video memory for static vertices, page by page.
-static constexpr u32 MIRROR_PAGES = 0x0F900000 >> 12; static u32 mirror_gen[MIRROR_PAGES]; static u64 mirror_used[MIRROR_PAGES]; static std::vector<VkBufferCopy> mirror_copies;
+// Mirror of video memory for static vertices, page by page; behind it, with KZ_VERTEX_KEEP, one of shared memory (30000000 to 40000000).
+static constexpr u32 MIRROR_PAGES = 0x0F900000 >> 12, MIRROR_ALL = MIRROR_PAGES + (VMEM_MAIN_SIZE >> 12); static u32 mirror_gens[MIRROR_ALL]; static u64 mirror_useds[MIRROR_ALL], mirror_sums[VMEM_MAIN_SIZE >> 12]; static std::vector<VkBufferCopy> mirror_copies;
 static audit::Counter mirror_no;                                       // KZ_WAITS: why the mirror did not take the last range
-static bool mirror(u32 ea, u32 size) { // false: the range changes too often or is in use with older contents
-    u32 a = (ea - LOCAL_EA) >> 12, e = (ea - LOCAL_EA + size + 4095) >> 12; if (ea < LOCAL_EA || e > MIRROR_PAGES) { mirror_no = audit::UP_VERTEX_MAIN; return false; }
+static bool mirror(u32 ea, u32 size, u32& place) { // false: the range changes too often or is in use with older contents. place: added to an address, its place in vertex memory
+    const bool main = vmem_main_base && ea - VMEM_MAIN_EA < VMEM_MAIN_SIZE; const u32 from = main ? VMEM_MAIN_EA : LOCAL_EA, pages = main ? VMEM_MAIN_SIZE >> 12 : MIRROR_PAGES; const u64 to = main ? vmem_main_base : 0;
+    u32* const mirror_gen = mirror_gens + (main ? MIRROR_PAGES : 0); u64* const mirror_used = mirror_useds + (main ? MIRROR_PAGES : 0); place = (u32)to - from;
+    u32 a = (ea - from) >> 12, e = (ea - from + size + 4095) >> 12; if (ea < from || e > pages) { mirror_no = audit::UP_VERTEX_MAIN; return false; }
     if (!watch_arm(ea, size)) { mirror_no = audit::UP_VERTEX_HOT; return false; }
+    // A write opens 64 KB at once, and often it is no vertex that changed: a page that still holds what the card has is not sent again.
+    if (main) for (u32 p = a; p < e; p++) if (const u32 g = watch_gen(from + (p << 12)) + 1; mirror_gen[p] && mirror_gen[p] != g && hash_bytes(guest(from + (p << 12)), 4096) == mirror_sums[p]) mirror_gen[p] = g;
     for (u32 p = a; p < e; p++) if (mirror_gen[p] != watch_gen(ea + ((p - a) << 12)) + 1 && mirror_used[p] == cur->id) { mirror_no = audit::UP_VERTEX_BUSY; return false; }
     for (u32 p = a; p < e; p++) {
-        const u64 was = mirror_used[p]; mirror_used[p] = cur->id; u32 g = watch_gen(LOCAL_EA + (p << 12)) + 1; if (mirror_gen[p] == g) continue; if (was > batch_finished()) { stat_pre_waits += !cur->pre_waits; cur->pre_waits = true; }
-        RingPtr r = ring_alloc(4096, 16); memcpy(r.p, guest(LOCAL_EA + (p << 12)), 4096); mirror_gen[p] = g; stat_mirror_pages++; audit::count(audit::UP_MIRROR, 4096);
-        if (!mirror_copies.empty() && mirror_copies.back().srcOffset + mirror_copies.back().size == r.off && mirror_copies.back().dstOffset + mirror_copies.back().size == (u64)p << 12) mirror_copies.back().size += 4096; else mirror_copies.push_back({ r.off, (u64)p << 12, 4096 });
+        const u64 was = mirror_used[p]; mirror_used[p] = cur->id; u32 g = watch_gen(from + (p << 12)) + 1; if (mirror_gen[p] == g) continue; if (was > batch_finished()) { stat_pre_waits += !cur->pre_waits; cur->pre_waits = true; }
+        RingPtr r = ring_alloc(4096, 16); if (main) { alignas(64) static u8 page[4096]; memcpy(page, guest(from + (p << 12)), 4096); mirror_sums[p] = hash_bytes(page, 4096); memcpy(r.p, page, 4096); } /* the sum of what is sent: the page may be written meanwhile */ else memcpy(r.p, guest(from + (p << 12)), 4096); mirror_gen[p] = g; stat_mirror_pages++; audit::count(audit::UP_MIRROR, 4096);
+        if (!mirror_copies.empty() && mirror_copies.back().srcOffset + mirror_copies.back().size == r.off && mirror_copies.back().dstOffset + mirror_copies.back().size == to + ((u64)p << 12)) mirror_copies.back().size += 4096; else mirror_copies.push_back({ r.off, to + ((u64)p << 12), 4096 });
     }
+    if (main) audit::count(audit::VERTEX_KEPT, size);
     return true;
+}
+// KZ_VERTEX_KEEP=2: ranges sent in this batch. Their copies are made together when it is handed over (chore, vk.cpp), so a second copy would hold the same: unless a chores_settle came between.
+struct Sent { u32 s, n, off, settled; u64 batch; }; static Sent sent[1024];
+static Sent* sent_find(u32 s, u32 n, bool& there) {
+    if (vertex_keep < 2 || n < 192 || !chores_late()) return nullptr;
+    Sent& x = sent[(s * 0x9E3779B1u ^ n * 0x85EBCA77u) >> 22]; there = x.batch == cur->id && x.settled == chores_settled && x.s == s && x.n == n; return &x;
 }
 
 // ---- render passes
@@ -476,7 +487,8 @@ static void draw_now() {
         if (is_bare_blood() && at_block[0] == b && (R(VTXFMT) & 15) == VT_F && (R(VTXFMT) >> 4 & 15) >= 2 && bl[b].stride >= 8) { // a copy of our own, the outer ring moved
             static std::vector<u8> own; own.assign(guest(s), guest(s) + n); const u32 first = start[0] + ix.lo * bl[b].stride - s; widen_blood(own.data() + first, bl[b].stride, std::min(ix.hi - ix.lo + 1, (n - first - 8) / bl[b].stride + 1));
             RingPtr r = vring_alloc(n, s & 3); memcpy(r.p, own.data(), n); bl[b].off = r.off - s; continue; }
-        if (mirror(s, n)) { bl[b].off = 0u - LOCAL_EA; continue; } if (audit::on) { audit::count(mirror_no, n); if (audit::hash_now.load(std::memory_order_relaxed)) { const bool same = audit::same((u64)s << 32 | n, guest(s), n); if (same) audit::count(audit::SAME_VERTEX, n); const u64 a0 = audit::now(); audit::put(audit::VERTICES, a0, a0, s, same, n); } } RingPtr r = vring_alloc(n, s & 3); if (n < 192) memcpy(r.p, guest(s), n); else chore({ [](const Chore& c) { memcpy(c.dst, c.src, c.n); }, r.p, guest(s), n }); bl[b].off = r.off - s; }
+        if (u32 place; mirror(s, n, place)) { bl[b].off = place; continue; }
+        bool there = false; Sent* const again = sent_find(s, n, there); if (there) { bl[b].off = again->off; audit::count(audit::VERTEX_AGAIN, n); continue; } if (audit::on) { audit::count(mirror_no, n); if (audit::hash_now.load(std::memory_order_relaxed)) { const bool same = audit::same((u64)s << 32 | n, guest(s), n); if (same) audit::count(audit::SAME_VERTEX, n); const u64 a0 = audit::now(); audit::put(audit::VERTICES, a0, a0, s, same, n); } } RingPtr r = vring_alloc(n, s & 3); if (n < 192) memcpy(r.p, guest(s), n); else chore({ [](const Chore& c) { memcpy(c.dst, c.src, c.n); }, r.p, guest(s), n }); bl[b].off = r.off - s; if (again) *again = { s, n, bl[b].off, chores_settled, cur->id }; }
     u32 imm_off = 0; if (imm) { RingPtr r = vring_alloc(imm * 256, 0); memcpy(r.p, immediate.data(), (size_t)imm * 256); imm_off = r.off; } else if (use_inline) { RingPtr r = vring_alloc((u32)inline_words.size() * 4, 0); memcpy(r.p, inline_words.data(), inline_words.size() * 4); imm_off = r.off; }
 
     // ASPECT RATIO (flat_draw above)

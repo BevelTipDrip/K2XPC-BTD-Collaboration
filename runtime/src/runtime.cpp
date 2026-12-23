@@ -130,15 +130,23 @@ void mem_init() {
 }
 void* section_create(u32 n) { return CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, n, nullptr); } // zeroed
 void section_close(void* s) { CloseHandle((HANDLE)s); }
+struct View { void* s; u32 n; bool readonly; }; static std::map<u32, View> views; static std::atomic<u8> alone[0x10000]; void (*section_second)(u32, u32); // alone: per 64 KB
+bool section_alone(u32 a) { return alone[a >> 16].load(std::memory_order_acquire) != 0; }
+static void count_views(void* s) { // view_lock held
+    u32 k = 0; for (auto& v : views) k += v.second.s == s;
+    for (auto& [a, v] : views) if (v.s == s) { const bool one = k == 1 && !v.readonly, was = section_alone(a); for (u32 b = a >> 16; b < (a + v.n) >> 16; b++) alone[b].store(one, std::memory_order_release); if (was && !one && section_second) section_second(a, v.n); }
+}
 bool section_map(void* s, u32 a, u32 n, bool readonly) {
     std::lock_guard g(view_lock); auto i = view_free.upper_bound(a); if (a & 0xFFFF || n & 0xFFFF || i == view_free.begin()) return false; --i; u32 f = i->first, fs = i->second; if ((u64)a + n > (u64)f + fs) return false;
     if (n != fs && !VirtualFree(g_mem + a, n, MEM_RELEASE | MEM_PRESERVE_PLACEHOLDER)) kz_fatal(nullptr, "cannot split guest address space at %08X (error %lu)", a, GetLastError());
+    views[a] = { s, n, readonly }; count_views(s);
     if (!p_map3((HANDLE)s, nullptr, g_mem + a, 0, n, MEM_REPLACE_PLACEHOLDER, readonly ? PAGE_READONLY : PAGE_READWRITE, nullptr, 0)) kz_fatal(nullptr, "cannot map shared memory at %08X (error %lu)", a, GetLastError());
     view_free.erase(i); if (a > f) view_free[f] = a - f; if (a + n < f + fs) view_free[a + n] = f + fs - a - n; return true;
 }
 void section_unmap(u32 a, u32 n) {
     std::lock_guard g(view_lock); if (!p_unmap2(GetCurrentProcess(), g_mem + a, MEM_PRESERVE_PLACEHOLDER)) kz_fatal(nullptr, "cannot unmap shared memory at %08X (error %lu)", a, GetLastError());
     rsx_discard(a, n);
+    if (auto v = views.find(a); v != views.end()) { void* const s = v->second.s; views.erase(v); for (u32 b = a >> 16; b < (a + n) >> 16; b++) alone[b] = 0; count_views(s); }
     auto i = view_free.lower_bound(a); u32 lo = a, sz = n; if (i != view_free.end() && i->first == a + n) { sz += i->second; i = view_free.erase(i); }
     if (i != view_free.begin()) { auto p = std::prev(i); if (p->first + p->second == a) { lo = p->first; sz += p->second; view_free.erase(p); } }
     if (sz != n && !VirtualFree(g_mem + lo, sz, MEM_RELEASE | MEM_COALESCE_PLACEHOLDERS)) kz_fatal(nullptr, "cannot join guest address space at %08X (error %lu)", lo, GetLastError());

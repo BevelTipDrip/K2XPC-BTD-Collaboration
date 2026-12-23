@@ -27,7 +27,8 @@ static void protect(u32 p, u32 n, DWORD how) {
 }
 // Shared memory objects (runtime.cpp, section_map) can be mapped at several addresses, and protection covers only one of them. Their
 // pages are never write-protected; the content is compared instead.
-static bool shared(u32 p) { return p >= 0x30000000u >> 12 && p < 0xC0000000u >> 12; }
+const int vertex_keep = [] { const char* e = getenv("KZ_VERTEX_KEEP"); return e ? atoi(e) : 0; }(); bool (*watch_alone)(u32); // KZ_VERTEX_KEEP: those with one address are
+static bool shared(u32 p) { return p >= 0x30000000u >> 12 && p < 0xC0000000u >> 12 && !(watch_alone && watch_alone(p << 12)); }
 // Applies f(first, count) to each run of pages for which want(page) holds.
 template <class W, class F> static void runs(u32 a, u32 e, W want, F f) { for (u32 p = a; p < e;) { if (!want(p)) { p++; continue; } u32 q = p; while (q < e && want(q)) q++; f(p, q - p); p = q; } }
 static void bump(u32 p) { gen[p].fetch_add(1, std::memory_order_relaxed); watch_epoch.fetch_add(1, std::memory_order_release); }
@@ -88,6 +89,7 @@ void watch_peek(u32 ea, u32 size, const std::function<void()>& f) {
     runs(a, e, gpu, [](u32 p, u32 n) { protect(p, n, PAGE_READONLY); }); f(); runs(a, e, gpu, [](u32 p, u32 n) { protect(p, n, PAGE_NOACCESS); });
 }
 void watch_discard(u32 ea, u32 size) { u32 a, e; span(ea, size, a, e); Guard g; for (u32 p = a; p < e; p++) { state[p] = FREE; heat[p] = 0; bump(p); } } // the pages come back unprotected and zeroed
+void watch_open(u32 ea, u32 size) { u32 a, e; span(ea, size, a, e); Guard g; runs(a, e, [](u32 p) { return state[p] == ARMED; }, [](u32 p, u32 n) { protect(p, n, PAGE_READWRITE); memset(state + p, FREE, n); }); for (u32 p = a; p < e; p++) bump(p); }
 void watch_service() {
     queue_thread = GetCurrentThreadId(); watch_reclose(); if (!watch_waiting.load(std::memory_order_acquire)) return;
     u32 w[64]; { Guard g; memcpy(w, wanted, sizeof w); memset(wanted, 0, sizeof wanted); }

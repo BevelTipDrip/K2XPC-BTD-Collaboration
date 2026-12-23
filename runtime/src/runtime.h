@@ -46,6 +46,8 @@ void* section_create(u32 size);
 void section_close(void* s);
 bool section_map(void* s, u32 addr, u32 size, bool readonly); // false when the range is taken or outside the area
 void section_unmap(u32 addr, u32 size);
+bool section_alone(u32 addr);                    // is the shared memory at this address mapped here only, and writable?
+extern void (*section_second)(u32 addr, u32 size); // called before memory that was mapped here only can be reached at another address too
 
 // threads
 GuestThread* thread_self();
