@@ -83,6 +83,8 @@ these numbers for the player's camera and for the sights of the weapon in hand, 
 The camera copies its angle (`+130`) when a level begins, so that copy is changed as well. The mouse stays exact (measured at 110 degrees: 0.0001 degrees per frame). Cut scenes, mounted guns and vehicles are not changed.
 
 ## Aspect ratio
+16:9 has 640x360, 854x480 and 960x540 below the console's size since 23 December 2026 (RENDERER.md, "Below 1280x720"); the other shapes begin at 720 lines or more.
+
 The engine always draws a picture of 1280x720; the renderer makes every surface as much wider and higher as the player's picture is (`res_x`, `res_y` in `gpu/memory.h`; the same at 16:9). What makes it a wide view and not a wide picture:
 - `aspect.cpp`: `sub_002772E8` returns the shape of the picture to the camera, the culling and the projection. `sub_002F6750` divides the angle from side to side by it to get the one from top to bottom; for a wide picture it goes on with 16:9, so top to bottom stays. FIELD OF VIEW keeps its meaning.
 - `flat_draw` in `gpu/state.cpp`: what is drawn flat goes through a matrix that no camera of the world has: pixels to the page (HUD, films, layers) or a camera of 40 degrees 989 units before the page (menus). It is put on a 16:9 page in the middle, except whole layers, post effects, fades, and what is larger than the page. A film gets black sides.

@@ -8,6 +8,7 @@
 #include "kbm.h"
 #include "port_menu.h"
 #include "port_settings.h"
+#include "services.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -116,6 +117,7 @@ int main(int argc, char** argv) {
     kz_log("loaded: entry %08X, %u functions, %u imports (%u named, %u implemented)", code, kz_func_count, kz_import_count, named, done);
 
     fs_init(eboot_path.c_str(), user_path.c_str());
+    if (const std::string why = archive_problem(fs_disc_root() / "PS3_GAME/USRDIR/data_ps3.psarc"); !why.empty()) kz_fatal(nullptr, "%s", why.c_str()); // started past the launcher
     if (const char* e = getenv("KZ_PROGRAMS"); !packs_prepared(e ? e : "gamedata/shaders/programs.bin", fs_packs())) { rsx::programs_incomplete = true; kz_log("map packs: their shaders are not prepared, so they are translated while playing"); }
     port_settings_load(); port_menu_init(); kbm_init(); movie_pause_start();
 

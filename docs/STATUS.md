@@ -1,5 +1,64 @@
 # Status (2026-12-14)
 
+## K2XPC 1.0.9 (23 December 2026)
+
+Smoke and dust as in the original (issue 80), the anti-air gun with AIM ASSIST off (issue 82), 640x360 to 960x540 (issue 84) and a message for a wrong data_ps3.psarc (issue 81). K2XPC.exe only: players on 1.0.5 to 1.0.8 do not rebuild the game code.
+
+## 640x360, 854x480 and 960x540 (23 December 2026, released in 1.0.9)
+
+RESOLUTION offers three sizes below the console's at 16:9 (and with AUTO on a 16:9 screen). The renderer refused anything under 1280x720 before.
+
+- **What needed care**: shadow maps, small pictures for textures and the pictures the post effects start from keep the console's size; scaled down with the rest they made rooms darker (RENDERER.md, "Below 1280x720"). 854x480 counts as 16:9 everywhere. POST PROCESSING > RESOLUTION shows 640X360 below 720 lines and keeps what was chosen for larger pictures.
+- **Checked**: 31 recordings at the three sizes with MSAA ORIGINAL, OFF, 2X, 4X and 8X, no validation errors; at 720, 900 and 1440 lines all 318 pictures are the same as before, byte for byte. Played: Corinth River, Blood Meridian, Salamun District, Salamun Bridge, Tharsis Refinery, Maelstra Barrens (exoskeleton), a skirmish; switched live in the main menu (up to 4K and back) and in a mission; a window. All suites pass.
+- **What it brings**: on the RTX 3080 next to nothing (Corinth Sands 221 fps at 360 lines, 215 at 720: the processor is the limit). It is meant for weak graphics. Not measured on any.
+- **Softer, as expected**: at 640x360 lines one pixel wide (the stripes of the ammunition bar) and the smallest print are lost.
+- Installed; before: build/snapshots/before-lowres.
+
+## A wrong data_ps3.psarc is named (23 December 2026, released in 1.0.9)
+
+GitHub issue 81: a player had the update's added_data_ps3.psarc under the name data_ps3.psarc. K2XPC only looked whether it was an archive at all, built from it, and the game closed at the start without a word. Now the launcher, the build and a start past the launcher look for the game's first file (system.core) in the archive's table, by the MD5 of its name as the engine does. If it is not there, STATUS says so, names the update's file or a map pack when it is one, and says what to copy; GAME gets a cross. A missing data_ps3.psarc is said there too, no longer only after BUILD GAME CODE.
+
+- A programs.bin under 1 MB was collected from such a file (46 KB; the real one is over 4 MB): the launcher then asks for PREPARE SHADERS, so CLEAR SHADER CACHE is not needed after the right file is in place.
+- Tried in the launcher: the update's file, a map pack, none, the European and USA folders and a USA .iso. The Asian disc was not there to try; its EBOOT is the same and asks for the same file.
+- K2XPC.exe only, no new build of the game code. All suites pass; installed; before: build/snapshots/before-archive-check.
+
+## Anti-air gun of The Cruiser with AIM ASSIST off (23 December 2026, released in 1.0.9)
+
+GitHub issue 82, our bug since 1.0.7: with keyboard and mouse and AIM ASSIST off, the gun's homing missiles never locked on and its cannon hit almost nothing. Both find their target in the aim shape that switch takes away. This gun now keeps it (INPUT.md, "The anti-air gun of The Cruiser"); K2XPC.exe only.
+
+- A test bot followed the aircraft with the mouse. First phase, missiles, about 35 s: 0 locks and 0 aircraft before, 11 and 8 now. Cannon, about 50 s, twice: 1 before, 12 now.
+- Second phase, cannon, about 80 s from its checkpoint: 0 of 10 aircraft shot at went down before, 6 of 12 now, 5 of 10 with the console's own aiming.
+- The two kinds of mounted machine gun found in memory do not match the rule and stay without assist. Not played: those guns themselves, the whole scene by hand, a controller at this gun (its path is the same as before).
+- Suites: services 23,026, renderer 532 and all programs, text 230, pad 25,928, spurs 15.0 million, none wrong. Installed and seen locking on; before: build/snapshots/before-turret.
+
+## Smoke and dust too opaque (23 December 2026, released in 1.0.9)
+
+GitHub issue 80, our bug: smoke and dust were up to twice as opaque as in the original. The shader translator read the limits on instruction operands from the wrong bits (RENDERER.md, "Each operand has a limit of three bits"). The renderer tests had the same mistake in their own evaluator, so they agreed with it.
+
+- Fire at the ground, Corinth River, 720p at 60 fps, both builds: hidden detail 77 % before, 62 % now (68 % in another run with the installed program; the dust is random). Aimed fire and a grenade: thinner as well.
+- One moment in eight more missions, recorded and drawn by both: only smoke, dust and haze differ, and one dark corridor by at most 7 of 255. Two are the same to the pixel.
+- Corinth Sands, 2160p, no limit: 176.2 fps before, 179.8 now, within the spread.
+- Suites: renderer 532 (new: "operand limits", 240 checks, 84 of them fail with the old code) and all 2,724 programs, services 23,026, text 230, pad 25,928, spurs 9.9 million, none wrong. Installed; before: build/snapshots/before-smoke.
+- Not measured: whether smoke now clears as fast as on the PS3. The water, glass and Teslite grenade programs that change were not looked at one by one.
+
+## K2XPC 1.0.8 is out (22 December 2026)
+
+Tag v1.0.8, a small patch: diagonal turning with a controller (issue 79) and the disc as an .iso. Players on 1.0.5 to 1.0.7 do not rebuild the game code.
+
+## Diagonal turning with a controller (22 December 2026, released in 1.0.8)
+
+GitHub issue 79, our bug: with INPUT DELAY on REDUCED a diagonal push of the stick turned at about a quarter of the right speed. Now the same as ORIGINAL in every direction, from the hip and aimed (INPUT.md, "Diagonal turning"). All suites pass; installed.
+
+## The disc as an .iso (22 December 2026, released in 1.0.8)
+
+The launcher takes a decrypted .iso of the disc in the data folder, beside folders as before. Windows opens it without a drive letter for as long as K2XPC runs (`iso.cpp`; K2XPC.md, "The disc as an .iso"). A game folder wins, so installs do not change. Encrypted, cut off or wrong ones: named in STATUS, with what to do.
+
+- Read through Windows, the user's USA .iso is the USA game folder byte for byte: 41 files, 13.2 GB, `data_ps3.psarc` in seven pieces; also with its UDF listing taken out, as some tools make them.
+- New install from the .iso: found, game code and shaders built (programs.bin the same as from the folder), started with --play, language page, intro film, quit. Killed while running: the disc is gone from Windows. One already open in Windows is used and stays.
+- Corinth Sands, 720p, no limit, in turns: folder 236.5 and 239.9 fps, .iso 234.8 and 235.8; loading the same.
+- Suites: services 23,026, renderer 292, text 230, pad 25,928, spurs 16.5 million, none wrong. Installed; before: build/snapshots/before-iso.
+- Not tried: an .iso on a USB, exFAT or network drive, a real encrypted one (only a made-up one), European and Asian ones, the campaign from an .iso beyond the beach, Windows 10.
+
 ## K2XPC 1.0.7 is out (22 December 2026)
 
 Tag v1.0.7. In it: everything below down to 1.0.6. Players on 1.0.5 and 1.0.6 do not rebuild the game code. Unconfirmed on the players' cards: issue 30 (RX 580), the faster effects on AMD and Intel.

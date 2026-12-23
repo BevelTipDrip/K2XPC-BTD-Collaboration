@@ -6,6 +6,7 @@
 #include "ps3pad.h"
 #include "runtime.h"
 #include "updater.h"
+#include "iso.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -50,8 +51,8 @@ std::vector<fs::path> subdirs(const fs::path& d) {
     std::sort(out.begin(), out.end()); return out;
 }
 struct Sfo { std::string title, title_id, app_ver, version; };
-bool read_sfo(const fs::path& p, Sfo& o) {
-    std::ifstream f(p, std::ios::binary); std::string d((std::istreambuf_iterator<char>(f)), {}); if (d.size() < 20 || d.compare(0, 4, "\0PSF", 4)) return false;
+bool parse_sfo(const std::string& d, Sfo& o) {
+    if (d.size() < 20 || d.compare(0, 4, "\0PSF", 4)) return false;
     auto u32 = [&](size_t a) { return a + 4 <= d.size() ? (uint32_t)(uint8_t)d[a] | (uint8_t)d[a + 1] << 8 | (uint8_t)d[a + 2] << 16 | (uint32_t)(uint8_t)d[a + 3] << 24 : 0u; };
     const uint32_t keys = u32(8), data = u32(12), n = u32(16);
     for (uint32_t i = 0; i < n && 20 + i * 16 + 16 <= d.size(); i++) {
@@ -63,6 +64,7 @@ bool read_sfo(const fs::path& p, Sfo& o) {
     }
     return !o.title_id.empty();
 }
+bool read_sfo(const fs::path& p, Sfo& o) { std::ifstream f(p, std::ios::binary); return parse_sfo(std::string((std::istreambuf_iterator<char>(f)), {}), o); }
 // The disc's PS3_GAME folder for whatever the player picked: the game's folder, PS3_GAME itself or its USRDIR
 fs::path find_ps3_game(const fs::path& picked) {
     for (const fs::path& c : { picked / "PS3_GAME", picked, picked.parent_path() }) if (c.filename() == "PS3_GAME" && there(c / "PARAM.SFO") && there(c / "USRDIR")) return c;
@@ -108,8 +110,9 @@ bool combine(const fs::path& upd, const fs::path& elf, const fs::path& data, con
 // The disc (a folder holding PS3_GAME), update 1.29 (PARAM.SFO and USRDIR with the decrypted EBOOT.elf) and update 1.28's data are looked for anywhere in it,
 // four folders deep, whatever the folders are called: a PS3_GAME or an update folder is not looked into, nor is any USRDIR. Links to folders elsewhere count.
 const wchar_t* const kDataFolderName = L"UPDATE AND GAME DATA HERE";
-struct Scan { std::vector<fs::path> discs, updates; };
+struct Scan { std::vector<fs::path> discs, updates, isos; };
 void scan(const fs::path& d, int depth, Scan& out) {
+    { std::error_code ec; std::vector<fs::path> l; fs::directory_iterator it(d, fs::directory_options::skip_permission_denied, ec); for (int n = 0; !ec && it != fs::directory_iterator() && n < 100000; it.increment(ec), n++) { std::error_code e2; if (!_wcsicmp(it->path().extension().c_str(), L".iso") && it->is_regular_file(e2)) l.push_back(it->path()); } std::sort(l.begin(), l.end()); out.isos.insert(out.isos.end(), l.begin(), l.end()); }
     for (const fs::path& x : subdirs(d)) {
         const std::wstring n = x.filename().wstring();
         if (n == L"PS3_GAME") { if (there(x / "PARAM.SFO") && there(x / "USRDIR")) out.discs.push_back(d); continue; }
@@ -118,11 +121,23 @@ void scan(const fs::path& d, int depth, Scan& out) {
         if (depth < 4) scan(x, depth + 1, out);
     }
 }
-struct Found { fs::path disc; Sfo sfo; std::vector<fs::path> updates; };
+struct Found { fs::path disc; Sfo sfo; std::vector<fs::path> updates, isos; };
 Found find_in(const fs::path& folder) {
-    Scan sc; if (may_be_update(folder)) sc.updates.push_back(folder); scan(folder, 1, sc); Found f; f.updates = sc.updates;
+    Scan sc; if (may_be_update(folder)) sc.updates.push_back(folder); scan(folder, 1, sc); Found f; f.updates = sc.updates; f.isos = sc.isos;
     for (const fs::path& d : sc.discs) { Sfo s; if (!read_sfo(d / "PS3_GAME/PARAM.SFO", s)) continue; if (f.disc.empty() || (game_version(s.title_id) && !game_version(f.sfo.title_id))) { f.disc = d; f.sfo = s; } } // a disc K2XPC knows first
     return f;
+}
+// The disc as an .iso, for players who have it that way: looked for in the same places, and used when there is no game folder there. Decrypted ones only; about any other, `problem` says what is wrong.
+struct Iso { fs::path file; Sfo sfo; std::string problem; };
+Iso find_iso(const std::vector<fs::path>& isos) {
+    Iso best; int most = 0; for (const fs::path& f : isos) {
+        const IsoLook l = iso_look(f); Iso i; i.file = f; const bool titled = parse_sfo(l.sfo, i.sfo), known = titled && game_version(i.sfo.title_id); const std::string name = "\"" + utf8(f.filename()) + "\"";
+        kz_log("launcher: iso %s: %s, %s", utf8(f).c_str(), titled ? i.sfo.title_id.c_str() : "no PS3 game", l.state == IsoState::game ? "decrypted" : l.state == IsoState::encrypted ? "still encrypted" : l.state == IsoState::incomplete ? "incomplete" : "not used");
+        if (l.state == IsoState::encrypted) i.problem = name + " is still encrypted, and K2XPC does not decrypt anything. Decrypt it with your own tools, or put the game here as a folder, then SCAN AGAIN.";
+        else if (l.state == IsoState::incomplete) i.problem = name + " is incomplete or damaged: files in it are cut off. Copy it again, then SCAN AGAIN.";
+        else if (l.state == IsoState::other) i.problem = name + " is not a Killzone 2 disc. Put the game (a folder or a decrypted .iso) in the DATA FOLDER, then SCAN AGAIN.";
+        const int n = l.state == IsoState::game ? (known ? 6 : 4) : l.state == IsoState::other ? 1 : known ? 5 : 2; if (n > most) { most = n; best = i; } }
+    return best;
 }
 // The map packs (DLC): dlc_1_data_ps3.psarc to dlc_9, in any folder, also in the update's or the game's USRDIR. Optional: without them everything else works the same. The game needs them decrypted, and
 // the packs are the same files for every region, so any region's will do. What a file is, is told by what is in it (pack_check), not by its name (a decrypted one may still be called .psarc.edat).
@@ -155,6 +170,7 @@ const char* const kDataFolderNote =
     "Put your own copy of Killzone 2 in this folder, in folders of any name:\r\n"
     "\r\n"
     "  1. The game: the disc copied to your PC, the folder that holds PS3_GAME (BCES00081 from Europe, BCUS98116 from the USA or BCAS20066 from Asia).\r\n"
+    "     A decrypted .iso of the disc works too. Leave it as it is, K2XPC reads the game from it.\r\n"
     "  2. Update 1.29, extracted (a folder with PARAM.SFO and USRDIR), with its EBOOT decrypted and saved as USRDIR\\EBOOT.elf.\r\n"
     "     K2XPC does not decrypt anything.\r\n"
     "  3. Update 1.28's data, extracted (a folder with PARAM.SFO and USRDIR holding added_data_ps3.psarc and patch_data_ps3).\r\n"
@@ -175,10 +191,10 @@ void make_data_folder(const fs::path& f) {
 }
 
 // ---- what the launcher knows about the copy
-enum class Status { checking, combining, no_folder, no_game, other_disc, no_update, no_update_data, no_eboot, encrypted, not_elf, other_copy, needs_build, needs_shaders, building, build_failed, ready };
+enum class Status { checking, combining, no_folder, no_game, iso_problem, other_disc, bad_archive, no_update, no_update_data, no_eboot, encrypted, not_elf, other_copy, needs_build, needs_shaders, building, build_failed, ready };
 struct Info {
     bool from_data_folder = false; // found in UPDATE AND GAME DATA HERE (else in the folders k2xpc.cfg names, from before)
-    Status status = Status::checking; fs::path folder, ps3_game, update, eboot, data, combined; Sfo sfo, update_sfo; std::string detail; bool have_update = false; Dlc dlc; std::string note; // have_update: 1.29 is there, by its EBOOT or by its papers; note: what is odd about it, though it works. folder: the disc's (holding PS3_GAME); update: update 1.29's; data: 1.28's, when the update lacks it; combined: both together, what the game runs
+    Status status = Status::checking; fs::path folder, iso, ps3_game, update, eboot, data, combined; Sfo sfo, update_sfo; std::string detail; bool have_update = false; Dlc dlc; std::string note; // have_update: 1.29 is there, by its EBOOT or by its papers; note: what is odd about it, though it works. folder: the disc's (holding PS3_GAME); iso: the file it was opened from, if it is one; update: update 1.29's; data: 1.28's, when the update lacks it; combined: both together, what the game runs
 };
 std::mutex info_lock; Info info; std::atomic<int> check_serial{ 0 };
 std::unique_ptr<GameBuild> build; std::thread build_thread; ULONGLONG build_started = 0;
@@ -204,6 +220,10 @@ void check() {
         Info r; ensure_data_folder(); const Found f = find_in(data_folder); std::vector<fs::path> folders;
         if (!f.disc.empty()) { r.folder = f.disc; r.ps3_game = f.disc / "PS3_GAME"; r.sfo = f.sfo; folders = f.updates; r.from_data_folder = true; }
         else if (!chosen_game.empty() && !find_ps3_game(chosen_game).empty()) { r.ps3_game = find_ps3_game(chosen_game); r.folder = r.ps3_game.parent_path(); read_sfo(r.ps3_game / "PARAM.SFO", r.sfo); folders = updates_near(r.folder); }
+        if (r.ps3_game.empty() || (r.from_data_folder && !game_version(r.sfo.title_id))) if (const Iso i = find_iso(f.isos); !i.file.empty() && (r.ps3_game.empty() || (i.problem.empty() && game_version(i.sfo.title_id)))) {
+            std::string why = i.problem; fs::path at; if (why.empty()) if (at = iso_open(i.file, why); at.empty()) why = "Windows could not open \"" + utf8(i.file.filename()) + "\" (" + why + "). Unpack it into a folder in the DATA FOLDER, then SCAN AGAIN.";
+            r.iso = i.file; folders = f.updates; if (at.empty()) { r.status = Status::iso_problem; r.detail = why; kz_log("launcher: %s", why.c_str()); if (game_version(i.sfo.title_id)) r.sfo = i.sfo; } else { r.folder = at; r.ps3_game = at / "PS3_GAME"; r.sfo = i.sfo; r.from_data_folder = true; } }
+        if (r.iso.empty() || r.ps3_game.empty()) iso_close(); // not needed, or not any more
         find_dlc(data_folder, 4, r.dlc); if (!r.from_data_folder && !r.folder.empty()) find_dlc(r.folder.parent_path(), 2, r.dlc); // beside a game chosen with an earlier launcher too, as with its updates
         for (int n = 1; n <= 9; n++) if (!r.dlc.file[n].empty() || !r.dlc.locked[n].empty() || r.dlc.odd[n]) kz_log("launcher: map pack %d: %s", n, !r.dlc.file[n].empty() ? utf8(r.dlc.file[n]).c_str() : !r.dlc.locked[n].empty() ? ("still encrypted, not used: " + utf8(r.dlc.locked[n])).c_str() : "damaged, not used");
         const GameVersion* gv = game_version(r.sfo.title_id); std::vector<fs::path> fit = folders; // a disc whose data was not compared with the European one's: only updates of its own, or without papers
@@ -212,8 +232,10 @@ void check() {
         r.update = u.folder; r.update_sfo = u.sfo; r.have_update = p.found && (u.eboot == EbootState::ok || u.sfo.app_ver == kGameRequired.app_ver); if (p.found && p.data.folder != u.folder) r.data = p.data.folder;
         for (const fs::path& x : folders) { Sfo s; read_sfo(x / "PARAM.SFO", s); kz_log("launcher: update folder %s: %s %s%s", utf8(x).c_str(), s.title_id.empty() ? "no PARAM.SFO" : s.title_id.c_str(), s.app_ver.c_str(), x == u.folder ? u.eboot == EbootState::ok ? ", its EBOOT is 1.29's" : u.eboot == EbootState::encrypted ? ", its EBOOT is encrypted" : u.eboot == EbootState::missing ? ", no EBOOT" : ", its EBOOT is another one" : ""); }
         const bool papers = u.sfo.title_id == r.sfo.title_id && u.sfo.app_ver == kGameRequired.app_ver; const std::string called = u.sfo.title_id.empty() ? "has no PARAM.SFO" : "says it is version " + (u.sfo.app_ver.empty() ? std::string("?") : u.sfo.app_ver) + (u.sfo.title_id != r.sfo.title_id ? " of " + u.sfo.title_id : ""), name = "\"" + utf8(u.folder.filename()) + "\"";
-        if (r.ps3_game.empty() || r.sfo.title_id.empty()) r.status = Status::no_game;
+        if (r.status == Status::iso_problem) {} // said already
+        else if (r.ps3_game.empty() || r.sfo.title_id.empty()) r.status = Status::no_game;
         else if (!gv && u.eboot != EbootState::ok) { r.status = Status::other_disc; r.detail = u.eboot == EbootState::other_copy ? "other" : ""; } // a disc K2XPC does not know: its update's EBOOT tells whether it is the same game
+        else if (std::string why = archive_problem(r.ps3_game / "USRDIR/data_ps3.psarc"); !why.empty()) { r.status = Status::bad_archive; r.detail = why + (why.ends_with('.') ? " Then SCAN AGAIN." : ""); kz_log("launcher: %s: %s", utf8(r.folder).c_str(), why.c_str()); }
         else if (!p.found) r.status = Status::no_update;
         else if (u.eboot != EbootState::ok && !r.have_update) { r.status = Status::no_update; r.detail = name + " " + called + ", and " + (u.eboot == EbootState::missing ? "it has no EBOOT" : u.eboot == EbootState::encrypted ? "its EBOOT is still encrypted" : "its EBOOT is not update 1.29's"); }
         else if (u.eboot == EbootState::missing) r.status = Status::no_eboot;
@@ -341,7 +363,8 @@ struct Ui {
         switch (i.status) {
         case Status::checking: return L"Checking\x2026";
         case Status::combining: return L"Putting update 1.29 and 1.28's data together\x2026";
-        case Status::no_folder: case Status::no_game: return L"Put the game, update 1.29 (with its decrypted EBOOT.elf) and update 1.28's data in the DATA FOLDER above, then SCAN AGAIN.";
+        case Status::no_folder: case Status::no_game: return L"Put the game (a folder or a decrypted .iso), update 1.29 (with its decrypted EBOOT.elf) and update 1.28's data in the DATA FOLDER above, then SCAN AGAIN.";
+        case Status::iso_problem: case Status::bad_archive: color = 0xFF9484; return wide(i.detail);
         case Status::other_disc: color = 0xFF9484; return L"This disc is " + wide(i.sfo.title_id) + (i.detail == "other" ? L", and its update holds other game code than K2XPC is made for. Use the European (BCES00081), USA (BCUS98116) or Asian disc (BCAS20066)."
             : L", which K2XPC does not know. It works if the disc's own update 1.29 is the same game code: put that update with its decrypted EBOOT.elf, and update 1.28's data, in the DATA FOLDER, then SCAN AGAIN.");
         case Status::no_update: return !i.detail.empty() ? L"The game is there, but not update 1.29: " + wide(i.detail) + L". Extract update 1.29 again into an empty folder of its own, with its decrypted EBOOT.elf in USRDIR, then SCAN AGAIN." : L"The game is there. Update 1.29 is missing: put it (a folder with USRDIR and its decrypted EBOOT.elf) in the DATA FOLDER, then SCAN AGAIN.";
@@ -403,7 +426,7 @@ struct Ui {
     std::wstring page_key() {
         std::wstring k; auto add = [&](auto v) { k += std::to_wstring((long long)v); k += L' '; }; RECT cr; GetClientRect(hwnd, &cr); SYSTEMTIME st; GetLocalTime(&st);
         add(cr.right); add(cr.bottom); add(st.wMinute); add(focus); add((int)updater.state.load()); add(asked); if (updater.busy()) add((uint64_t)updater.got / 500000); if (build) { add((int)build->stage.load()); add(build->done.load()); add(build->total.load()); }
-        for (auto& b : buttons) k += b.label + L'|'; std::lock_guard g(info_lock); add((int)info.status); if (info.status == Status::building) add((GetTickCount64() - build_started) / 1000); k += info.folder.wstring() + L'|' + info.update.wstring() + L'|' + info.data.wstring() + L'|' + data_folder.wstring() + L'|' + wide(info.detail) + wide(info.note); return k;
+        for (auto& b : buttons) k += b.label + L'|'; std::lock_guard g(info_lock); add((int)info.status); if (info.status == Status::building) add((GetTickCount64() - build_started) / 1000); k += info.folder.wstring() + L'|' + info.iso.wstring() + L'|' + info.update.wstring() + L'|' + info.data.wstring() + L'|' + data_folder.wstring() + L'|' + wide(info.detail) + wide(info.note); return k;
     }
     bool changed() { return page_key() != drawn_key; }
     Com<ID2D1BitmapRenderTarget> layer() { Com<ID2D1BitmapRenderTarget> l; rt->CreateCompatibleRenderTarget(l.put()); if (l) l->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE); return l; }
@@ -449,7 +472,7 @@ struct Ui {
         const bool have_data = !i.data.empty() || (!i.update.empty() && update_has_data(i.update)), have_update = i.have_update; constexpr uint32_t WHITE = 0xF4F0EB, WARN = 0xFFD56A;
         row(L"DATA FOLDER", fs::path(data_folder).make_preferred().wstring() + (chosen_scan.empty() ? L"" : L"   (chosen)"), WHITE, true);
         const GameVersion* gv = game_version(i.sfo.title_id);
-        if (i.status != Status::checking) { row(L"GAME", where(i.ps3_game.empty() ? fs::path() : i.folder), i.ps3_game.empty() ? WARN : WHITE, true); if (i.status != Status::other_disc) { row(L"UPDATE 1.29", where(have_update ? i.update : fs::path()), have_update ? WHITE : WARN, true); row(L"1.28 DATA", have_data ? where(!i.data.empty() ? i.data : i.update) : where({}), have_data ? WHITE : WARN, true); }
+        if (i.status != Status::checking) { row(L"GAME", i.status == Status::iso_problem ? L"\x2717  " + i.iso.filename().wstring() : i.status == Status::bad_archive ? L"\x2717" + where(i.iso.empty() ? i.folder : i.iso).substr(1) : where(i.ps3_game.empty() ? fs::path() : i.iso.empty() ? i.folder : i.iso), i.ps3_game.empty() || i.status == Status::bad_archive ? WARN : WHITE, true); if (i.status != Status::other_disc) { row(L"UPDATE 1.29", where(have_update ? i.update : fs::path()), have_update ? WHITE : WARN, true); row(L"1.28 DATA", have_data ? where(!i.data.empty() ? i.data : i.update) : where({}), have_data ? WHITE : WARN, true); }
             if (i.status != Status::other_disc && (!have_update || !have_data)) row(L"REQUIRED", L"BCES00081, BCUS98116 or BCAS20066 disc, update " + wide(kGameRequired.app_ver) + L" with a decrypted EBOOT, update 1.28's data", WARN); } // once all of it is there, STATUS says so
         if (i.status != Status::checking) { const std::string have = dlc_list(i.dlc, 0), locked = dlc_list(i.dlc, 1), odd = dlc_list(i.dlc, 2); std::wstring t; auto add = [&](const std::string& l, const wchar_t* mark, const wchar_t* tail) { if (!l.empty()) t += (t.empty() ? L"" : L"\n") + std::wstring(mark) + (l.size() > 1 ? L"  map packs " : L"  map pack ") + wide(l) + tail; };
             add(have, L"\x2713", L""); add(locked, L"\x2717", L" still encrypted, not used (K2XPC does not decrypt)"); add(odd, L"\x2717", L" damaged, not used"); row(L"DLC", t.empty() ? L"none (optional)" : t, locked.empty() && odd.empty() ? WHITE : WARN); }
@@ -541,7 +564,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return 0;
     case WM_CLOSE: if (ui) ui->quit = true; return 0;
     case WM_ACTIVATE: if (ui) ui->active = LOWORD(w) != WA_INACTIVE; if (ui && LOWORD(w) != WA_INACTIVE) { Status st; { std::lock_guard g(info_lock); st = info.status; } // back from Explorer: look at the data folder again
-        if (st == Status::no_folder || st == Status::no_game || st == Status::other_disc || st == Status::no_update || st == Status::no_update_data || st == Status::no_eboot || st == Status::encrypted || st == Status::other_copy || st == Status::not_elf) check(); } break;
+        if (st == Status::no_folder || st == Status::no_game || st == Status::other_disc || st == Status::bad_archive || st == Status::no_update || st == Status::no_update_data || st == Status::no_eboot || st == Status::encrypted || st == Status::other_copy || st == Status::not_elf) check(); } break;
     }
     return DefWindowProcW(h, m, w, l);
 }

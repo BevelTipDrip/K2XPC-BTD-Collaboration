@@ -38,7 +38,7 @@ by the sound and waits on conditions with 4 s time limits; stopping only the sou
 and time limits of waits run on that clock, so none passes during a pause. Checked: after a pause the movie matched an unpaused run frame for frame; SKIP reaches the title.
 **INPUT DELAY** (PC SETTINGS > CONTROLLER; REDUCED by default, ORIGINAL keeps the console's): the engine reads the stick once per 15 Hz logic tick and frames show a blend of two
 ticks. Measured from the moment the game sees the stick to the first turned frame: 70 ms (38 to 105) original, 19 ms (6 to 26) reduced. Reduced integrates the stick
-500 times a second with the engine's own response (dead zone 22 %, power 3.53, measured at five deflections) and speeds, as mouse counts; the late turn shows it in the next
+500 times a second with the engine's own response (its own curves, see "Diagonal turning") and speeds, as mouse counts; the late turn shows it in the next
 frame and the engine is handed exactly that turn, so a turn is as large as in the original (1.30 degrees for 0.3 s against 1.17 or 1.46 depending on the ticks). Like the mouse
 it leaves out the engine's smoothing and pull towards targets (+30C). Movement, firing and everything else still follow the 15 Hz ticks.
 Tools: `KZ_LATENCY=1` logs input, shown view and flips; `tools/bench/latin.sh` measures (`KZ_TEST_RX` sets the scripted stick). The camera of each frame (0x68A048) is hooked through hooks.txt: it is also called directly at D24E4 (Corinth Sands), which an entry in the table
@@ -56,6 +56,11 @@ before 73 / 148 / 298. `tools/bench/adsrate.py NAME SAVE` measures (live pad wor
 (150 degrees a second) after about 0.4 s, 2.3 of the top speed per second, as aimed. REDUCED had gone straight to the top speed; now `stick_main` lets the speed rise the same way, aimed or not.
 Degrees at full deflection after 0.2 / 0.5 / 1 / 2.5 s: ORIGINAL 3.5 / 30.7 / 105.6 / 330.6, REDUCED now 6.7 / 41.7 / 116.8 / 341.8 (the same curve about 70 ms earlier), before 28.9 / 74.1 / 149.0 / 374.2.
 Small pushes reach their lower top speed almost at once, in both. The mouse is not changed.
+**Diagonal turning (22 December 2026, GitHub issue 79, released in 1.0.8).** REDUCED worked out the dead zone and the curve for each axis alone; the engine (81F10) does it once for the length of the push, after drawing
+the angle towards the axes (81B50), and keeps the direction. A full push at 45 degrees turned sideways at 0.19 of the top speed instead of 0.71, a small one at even less. `response_learn` now reads the engine's own curves and
+dead zone (0.29, or 0.1333 by a flag of the joystick) at its look tick, and `response_to` answers as the engine does: within 0.0003 of it over 522 ticks from the hip and 546 aimed. Seen in the view, REDUCED against ORIGINAL, sideways / up at
+15, 30, 45, 60, 75 degrees: 0.99 / 0.11, 0.90 / 0.44, 0.71 / 0.71, 0.44 / 0.90, 0.11 / 0.99 in both, straight pushes as before. Vehicles and mounted guns always took the engine's reading of the stick. `tools/bench/diagonal.py NAME` measures
+(`DELAY=1` ORIGINAL, `AIM=1` aimed; live pad word `ry/N`; `KZ_STICK_LOG=1` logs the engine's answer beside ours).
 INPUT DELAY applies to the mouse as well: ORIGINAL leaves out the late turn, so the mouse view moves with the game's 15 Hz ticks and their blend, as the console's view did;
 its counts and the absence of the stick's smoothing stay. Measured from the first mouse movement to the first change of the camera: 4.5 ms reduced, 34 ms (5 to 68) original.
 Before, the setting changed only the controller, so a mouse player saw no difference. `KZ_LATENCY=1` also logs the camera of each frame ("lat view").
@@ -96,8 +101,11 @@ from one frame to the next (ORIGINAL 3.0), and slow turns with sensitivity 41 by
   which the engine has a way for. Used in 1774E0 soldier, 1017E0 mounted gun, 14DC88 tank and buggy, 1502C8, 22C7E8 exoskeleton: all the player's own controls, so squad and enemies aim as before. Whichever device was used last decides.
   No game code to build again: the engine calls all of them through tables. `KZ_AIM_ASSIST=1` keeps the console's way.
   Checked by working the aim out both ways in the same tick, from 12 m before real enemies with the crosshair 0 to 2 m beside them: on foot bent by up to 2.2 degrees before, 0 now; exoskeleton 1.1 before, 0 now; aiming at the body still counts
-  as on target. The view's pull (called directly, as the tank does): slower near an enemy in 139 of 344 tries, 0 without the two settings. With a controller both ways are the same. Not played: tank, buggy and mounted guns.
+  as on target. The view's pull (called directly, as the tank does): slower near an enemy in 139 of 344 tries, 0 without the two settings. With a controller both ways are the same. Not played: tank, buggy and mounted machine guns.
   Weapons that lock on (rocket launcher, lightning gun) keep that, it is how they work. The test bot is in build/snapshots/aimassist/kbm.with-tests.cpp.
+- **The anti-air gun of The Cruiser keeps its aiming (23 December 2026, issue 82).** With AIM ASSIST off its homing missiles never locked on and its cannon hit next to nothing: both find their target in the shape that was taken away, once per weapon (1017E0). A mounted gun
+  whose resource has a shape for the second weapon (+1A4; the first one's is +1A0, function FFD20) is now left as on the console, with or without the mouse. Mounted machine guns have none there and stay without assist. Only The Cruiser has homing missiles; the exoskeleton's
+  have no lock and stay as they were. The view's pull at the gun stays off for the mouse. The test bot that follows aircraft with the mouse is in build/snapshots/before-turret/kbm.with-turret-bot.cpp (`KZ_TURRET_BOT=c` cannon, `m` missiles, `KZ_AIM_OLD=1` as in 1.0.8).
 - The caller multiplies the look value by the top turning speed (character data +0x2A8 for a soldier's heading, +0x74 elsewhere, +0x88 pitch), the sights' factor and the tick. The mouse is divided by exactly that: 0.005 degrees times sensitivity (1..41, default 10) per count, at any frame rate. Measured: 2000 counts = 100.000 degrees.
 - In the tank the mouse did not turn the view: the looking hook (81F10) reads the turning speeds from a soldier at +10 of the controller, which a tank's controller does not have. Then the speeds last seen on foot are used, so a count turns by the same angle (15 December).
 - The aim help and smoothing of the stick (+0x30C of the soldier's controller, +0x104 of a mounted gun's) is left out while the mouse is in use.

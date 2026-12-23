@@ -109,7 +109,8 @@ bool packs_prepared(const fs::path& programs, const std::string& id, bool tried)
     std::istringstream want(id); for (std::string s; want >> s;) if (std::find(have.begin(), have.end(), s) == have.end() && !(tried && std::find(have.begin(), have.end(), s + "!") != have.end())) return false; return true;
 }
 bool game_shaders_ready(const fs::path& out, const fs::path& gpu, const std::string& packs) {
-    return packs_prepared(out / "shaders/programs.bin", packs, true) && fs::exists(out / "shaders/programs.bin") && fs::exists(gpu / "pipelines.bin") && fs::exists(gpu / "driver_cache.bin") && translator_current(gpu);
+    std::error_code ec; const auto size = fs::file_size(out / "shaders/programs.bin", ec); if (ec || size < 1000000) return false; // about 4 MB; much less was collected from a wrong data_ps3.psarc
+    return packs_prepared(out / "shaders/programs.bin", packs, true) && fs::exists(gpu / "pipelines.bin") && fs::exists(gpu / "driver_cache.bin") && translator_current(gpu);
 }
 void game_shaders_clear(const fs::path& out, const fs::path& gpu) {
     std::error_code ec; for (const fs::path& p : { out / "shaders/programs.bin", out / "shaders/packs.txt", gpu / "pipelines.bin", gpu / "driver_cache.bin" }) fs::remove(p, ec);
@@ -131,15 +132,32 @@ PackState pack_check(const fs::path& file) {
         for (; left; b++) { if (b >= blocks) return PackState::damaged; const uint64_t n = be(sizes + (size_t)b * w, w), want = std::min(left, block); at += n ? n : block; if (at > size) return PackState::damaged; left -= want; } }
     return PackState::whole;
 }
-// What is wrong with the game's data_ps3.psarc, in words for the player; empty when it starts as a PSARC archive does
-static std::string archive_problem(const fs::path& a) {
+// Which archive it is, by its table: the MD5 of every file's name in capitals, as the engine looks them up. system.core is the first one the game cannot do without
+enum class Archive { game, update, pack, other };
+static Archive archive_kind(std::ifstream& f) {
+    unsigned char h[32]; f.clear(); f.seekg(0); if (!f.read((char*)h, 32)) return Archive::other; auto be = [](const unsigned char* p) { return (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; };
+    const uint32_t toc = be(h + 12), each = be(h + 16), count = be(h + 20); if (each != 30 || toc > (64u << 20) || 32 + (uint64_t)count * each > toc) return Archive::other;
+    std::vector<unsigned char> t((size_t)count * each); if (!f.read((char*)t.data(), (std::streamsize)t.size())) return Archive::other;
+    static const struct { unsigned char name[17]; Archive is; } known[] = {
+        { "\x18\x4c\x40\xbf\x8f\xd4\x85\x7e\xdb\x1c\x13\xd4\xe5\x49\x9b\x9f", Archive::game },   // LocalCachePS3/lumps/system.core
+        { "\xac\xc6\x3a\x32\x10\x75\x55\xc3\x6c\x7b\xc7\x71\x25\x94\x8c\xd1", Archive::update }, // interface/svo/../online/creategame/optionsmissions.jsp
+        { "\x8b\x18\xfb\x0e\x47\xcc\x56\x73\xb0\x3d\x2d\xc6\x5a\x25\xf8\x63", Archive::pack }, { "\x3e\x67\xba\x12\x78\x73\x41\x18\xf7\x71\xe1\x5b\x5a\xca\x81\x4e", Archive::pack },
+        { "\xb6\x20\x03\x06\x2c\x50\xf6\xa7\x86\x0d\x48\xda\x96\xf7\xf1\x16", Archive::pack } }; // each pack's first level
+    Archive is = Archive::other; for (uint32_t i = 0; i < count; i++) for (auto& k : known) if (!memcmp(&t[(size_t)i * each], k.name, 16)) { if (k.is == Archive::game) return k.is; is = k.is; } return is;
+}
+// What is wrong with the game's data_ps3.psarc, in words for the player; empty when it is the game's
+std::string archive_problem(const fs::path& a) {
+    const auto u8 = a.u8string(); const std::string path(u8.begin(), u8.end()); // the launcher shows it as UTF-8
     std::error_code ec; const auto size = fs::file_size(a, ec);
-    if (ec) return "data_ps3.psarc is missing: " + a.string();
-    if (size == 0) return "data_ps3.psarc is empty (0 bytes): " + a.string() + "\nCopy it again from your game.";
+    if (ec) return "The game's data_ps3.psarc is missing. Copy it from PS3_GAME\\USRDIR on your Killzone 2 disc (about 6.5 GB) to " + path;
+    if (size == 0) return "data_ps3.psarc is empty (0 bytes): " + path + "\nCopy it again from your game.";
     std::ifstream f(a, std::ios::binary); unsigned char h[4096]{}; f.read((char*)h, sizeof h); const size_t n = (size_t)f.gcount();
-    if (n >= 4 && !memcmp(h, "PSAR", 4)) return {};
+    if (n >= 4 && !memcmp(h, "PSAR", 4)) { // GitHub issue 81: the update's small archive under this name was built from and started, and the game closed without a word
+        const Archive is = archive_kind(f); if (is == Archive::game) return {}; char mb[32]; snprintf(mb, sizeof mb, "%.0f MB", std::max(1., size / 1048576.)); // as Explorer counts
+        return std::string("The game's data_ps3.psarc is the wrong file: ") + (is == Archive::update ? "the update's added_data_ps3.psarc under another name" : is == Archive::pack ? "a map pack under another name" : "another archive") + " (" + mb + "; the real one is about 6.5 GB). Replace it with the data_ps3.psarc from PS3_GAME\\USRDIR on your Killzone 2 disc.";
+    }
     char first[64]; snprintf(first, sizeof first, "%02X %02X %02X %02X", h[0], h[1], h[2], h[3]);
-    const std::string where = a.string() + " (" + std::to_string(size) + " bytes, it starts with " + first + ")";
+    const std::string where = path + " (" + std::to_string(size) + " bytes, it starts with " + first + ")";
     if (n >= 4 && (!memcmp(h, "NPD", 4) || !memcmp(h, "SCE", 4))) return "data_ps3.psarc is still encrypted: " + where + "\nK2XPC never decrypts game files. Decrypt it with your own tools first, as with the EBOOT.";
     if (std::all_of(h, h + n, [](unsigned char c) { return c == 0; })) return "data_ps3.psarc starts with zeros, so the copy is incomplete or damaged: " + where + "\nCopy it again from your game.";
     return "data_ps3.psarc is not a PSARC archive, so it is damaged or not this game's: " + where + "\nCopy it again from your game.";

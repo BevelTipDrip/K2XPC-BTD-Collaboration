@@ -93,7 +93,7 @@ the install. That build is the same program as development's `kz2.exe`, except:
   are kept as `k2xpc.1.log` to `k2xpc.4.log` (main.cpp, keep_logs; a run that logged nothing takes no place). Given somewhere (a redirected file, or the pipe the builder
   gives its own `--prepare-shaders`), it keeps it; `--build-game` started from a terminal attaches to it and prints there.
 - Development stays a console program, so that every script and log works as before.
-Both carry `runtime/res/k2xpc.rc`: K2XPC's icon, also on the launcher's and the game's windows, and version details (K2XPC 1.0.7).
+Both carry `runtime/res/k2xpc.rc`: K2XPC's icon, also on the launcher's and the game's windows, and version details (K2XPC 1.0.9).
 The icon is drawn for K2XPC (`tools/package/make_icon.py` makes it): a dark tile with a sweep of warm light like the launcher's, and
 "K2" over "XPC" in the angular stencil letters of the GitHub page's title, "K2" alone at 16 and 24 pixels (20 December 2026; the
 earlier "K2X" in Bahnschrift is in build/snapshots/icon-before-1.0). `runtime/res/k2xpc_1024.png` is the large version.
@@ -158,6 +158,11 @@ warm light, a clock, and the player's own game art (`ICON0.PNG`, `PIC1.PNG` from
   AGAIN looks again, and so does coming back to the window. Folders chosen with earlier launchers (`game_folder`, `update_folder`, `data_folder`
   in k2xpc.cfg) are still used when the data folder holds no game, so an existing install keeps working. Status: no game there, EBOOT missing, still
   encrypted (an `EBOOT.BIN` only, or a SELF), not this copy, needs building, building, failed (with the log's end), ready.
+- **The disc as an .iso** (22 December 2026, `iso.cpp`): looked for in the same places as the folders and used when no known game folder is there, so an existing install is not
+  touched. A decrypted one only. `iso_look` reads the file's own list (ISO 9660): PARAM.SFO (readable on an encrypted disc too), whether `data_ps3.psarc` begins as an archive, and whether
+  any file lies beyond the end. Encrypted, cut off or another disc: STATUS names the file and says what to do; nothing is decrypted. `iso_open` has Windows attach it (virtdisk.dll, no
+  administrator rights) read-only and without a drive letter, bound to a handle of the process: it is gone when K2XPC ends, a crash included. The path is `\\.\Volume{..}\` and not `\\?\Volume{..}\`,
+  because only there Windows takes a `/`. One the player opened in Explorer is used as it is and stays. While K2XPC runs the .iso cannot be moved or deleted.
 - **CHOOSE FOLDER** (20 December 2026): another folder to look in instead of `UPDATE AND GAME DATA HERE` (a Windows folder picker;
   `scan_folder` in k2xpc.cfg; DATA FOLDER then says "(chosen)"). Choosing K2XPC's own data folder goes back to it. Nothing is written into
   a chosen folder (the READ ME goes only into K2XPC's own). Any folder may be chosen, a whole drive too: what cannot be read is passed over

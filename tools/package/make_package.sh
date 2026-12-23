@@ -15,6 +15,7 @@ sed 's/$/\r/' > "$D/READ ME - WHAT GOES HERE.txt" <<'EOT'
 Put your own copy of Killzone 2 in this folder, in folders of any name:
 
   1. The game: the disc copied to your PC, the folder that holds PS3_GAME (BCES00081 from Europe, BCUS98116 from the USA or BCAS20066 from Asia).
+     A decrypted .iso of the disc works too. Leave it as it is, K2XPC reads the game from it.
   2. Update 1.29, extracted (a folder with PARAM.SFO and USRDIR), with its EBOOT decrypted and saved as USRDIR\EBOOT.elf.
      K2XPC does not decrypt anything.
   3. Update 1.28's data, extracted (a folder with PARAM.SFO and USRDIR holding added_data_ps3.psarc and patch_data_ps3).
@@ -57,6 +58,7 @@ K2XPC - Killzone 2 on PC, from your own copy
 K2XPC contains nothing of the game. It needs your own Killzone 2, put in the folder UPDATE AND GAME DATA HERE (in folders of any name):
   - the European disc, BCES00081, the USA disc, BCUS98116, or the Asian disc, BCAS20066, copied to your PC (the folder holding
     PS3_GAME). The USA and Asian versions are the same game, but they have been tested less than the European one.
+    A decrypted .iso of the disc works too, just as it is.
   - update 1.29 for it, extracted, with its EBOOT decrypted and saved as USRDIR/EBOOT.elf. K2XPC does not decrypt anything.
   - update 1.28's data, extracted: USRDIR/added_data_ps3.psarc and USRDIR/patch_data_ps3. The 1.29 update holds only the new EBOOT.
   - optional: the map packs (DLC), dlc_1_data_ps3.psarc to dlc_3_data_ps3.psarc, decrypted. Any region's. Their maps appear in Skirmish.
