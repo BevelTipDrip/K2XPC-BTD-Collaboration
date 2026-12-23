@@ -38,6 +38,7 @@
 # <captures> = K2X_CAPTURES, else <workspace>\captures. Nothing is overwritten: every name carries the date and time.
 param([string]$Tag = 'session', [switch]$Dev, [switch]$NoNsys, [switch]$NoSampling, [int]$TimelineFrames = 0,
       [string]$Set = '', [switch]$DryRun, [string]$Exe = '', [string[]]$ExeArgs = @())
+$custom = $Exe   # names are not case-sensitive: $exe below is the same variable as the parameter
 $ErrorActionPreference = 'Stop'
 $work = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..'))
 $code = Join-Path $work 'K2XPC-BTD-Collaboration'
@@ -76,7 +77,7 @@ if ($Dev) {
     $start = @{ FilePath = $exe; WorkingDirectory = (Split-Path $exe) }
 }
 if (-not (Test-Path $exe)) { throw "No $exe (kb/tools/build.sh, or build.sh package)." }
-if ($Exe) { $exe = $Exe; $start = @{ FilePath = $Exe; WorkingDirectory = $work }; if ($ExeArgs) { $start.ArgumentList = $ExeArgs } }
+if ($custom) { $exe = $custom; $start = @{ FilePath = $custom; WorkingDirectory = $work }; if ($ExeArgs) { $start.ArgumentList = $ExeArgs } }
 
 $nsysExe = 'C:\Program Files\NVIDIA Corporation\Nsight Systems 2026.5.1\target-windows-x64\nsys.exe'
 # Never the WDDM trace: with it 'nsys stop' never finished saving (MediEvil, 2026.5.1, elevated, 2026-10-27).
@@ -144,7 +145,7 @@ try {
     }
     Note "the game ended (exit code $($game.ExitCode))"
     # The player build keeps five logs, one per start: keep this run's own (2026-12-22: a timeline was lost that way).
-    if (-not $Dev -and -not $Exe) {
+    if (-not $Dev -and -not $custom) {
         $gameLog = Join-Path $code 'build\package\K2XPC\userdata\k2xpc.log'
         if ((Test-Path $gameLog) -and (Get-Item $gameLog).LastWriteTime -ge $game.StartTime) { Copy-Item $gameLog (Join-Path $root "logs\$name.log") }
         else { Note 'the game log was not found or is older than this run: not copied' }
