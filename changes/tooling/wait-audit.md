@@ -26,9 +26,11 @@ symbols:
   - label_look
   - mirror_no
   - count_now
+  - JobSpan
 settings:
   - KZ_WAITS
   - KZ_WAITS_HASH
+  - KZ_WAITS_JOBS
 tests:
   - rsx_tests scenes
 docs: []
@@ -51,10 +53,13 @@ behind them), labels held / at once / early, game threads stopped on a page the 
 back and who waited for the card (the calling function), the queue waiting for jobs, labels, the post effects or
 commands, SPU programs polling labels or asleep on a line, the main thread's waits by return address, swapchain, submit
 and present calls, barriers by kind, blits, post effect inputs and parameters, why the mirror refused vertex data, and
-when the card started and ended each batch. `KZ_WAITS_HASH=1` (costs time on the queue thread: a run of its own) counts
-vertex and index data sent again unchanged.
+when the card started and ended each batch. `KZ_WAITS_HASH=1` hashes
+vertex and index data in 128 of every 1024 frames (what is sent again unchanged, by address); `KZ_WAITS_JOBS=1` records
+single SPU jobs, ready counts, bells and workers in 256 others. Read both with `kb/tools/k2xjobs.py`.
 
 ## Invariants
+
+- `jobs_now` and `hash_now` never overlap and change only in `audit::flip`; a span that began while on is ended also when off.
 
 - Off, each place costs one test of `audit::on`. On, `VK_EXT_calibrated_timestamps` is enabled and `audit_times` compares
   the clocks every 32 batches; not together with KZ_GPU_PASSES (`marks_on`), which owns the time stamps.
@@ -74,6 +79,9 @@ vertex and index data sent again unchanged.
 - Built 2026-12-22 on `feature/wait-audit`. rsx_tests scenes 292 checks, 0 failures, 0 validation errors, off and on
   (also hashing). 228 batches: none starts before its submit began or ends after the queue noticed it; submit to start
   p50 7 us, end to noticed p50 57 us. Services and spurs suites not run (they need the user's go).
+
+- 2026-12-22, jobs: rsx_tests 292 checks, 0 failures; `k2xjobs.py` gives the known answers of an invented run. Not run in
+  the game; SPURS suite built, not run.
 
 ## History and pitfalls
 

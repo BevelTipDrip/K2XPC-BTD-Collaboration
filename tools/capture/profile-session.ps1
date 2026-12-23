@@ -62,6 +62,7 @@ $trigger = (Join-Path $root "timeline\$name.go") -replace '\\', '/'
 $env:KZ_FRAMES = Join-Path $root "frames\$name.ft"; $env:KZ_TRANSFERS = Join-Path $root "transfers\$name.csv"
 $env:KZ_LOG_TIME = '1'; $env:KZ_LOG_MEMORY = '1'   # nothing is written while the game runs (card log-memory)
 $env:KZ_WAITS = Join-Path $root "waits\$name.waits"   # every wait and transfer (card wait-audit; kb/tools/k2xwaits.py)
+$env:KZ_WAITS_JOBS = '1'; $env:KZ_WAITS_HASH = '1'   # single SPU jobs in 256 of 1024 frames, vertex hashes in 128 others (kb/tools/k2xjobs.py)
 $sets = @(); foreach ($kv in ($Set -split ',' | Where-Object { $_.Trim() })) {
     if ($kv.Trim() -notmatch '^(KZ_[A-Z0-9_]+)=(.*)$') { throw "-Set takes KZ_NAME=value items, not '$kv'" }
     Set-Item -Path "Env:$($Matches[1])" -Value $Matches[2]; $sets += "$($Matches[1])=$($Matches[2])" }
