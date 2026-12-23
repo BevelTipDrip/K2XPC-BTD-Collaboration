@@ -17,6 +17,9 @@ The user, 2026-12-22: "We still have to do some profiling and testing, but I thi
 performance." So: profile first (a baseline on this PC with `sands.py`, then the capture skills), then the user's
 easy wins, each proposed, measured and carded.
 
+First candidate (2026-12-22): [gpu-half-busy-uneven-frames](gpu-half-busy-uneven-frames.md), uneven frames with the
+GPU about half busy.
+
 Before measuring: [build-setup](build-setup.md); then the skills build-ab (A/B with `sands.py`) and
 frame-jitter-capture. Upstream's own performance work and numbers are in its STATUS.md (Corinth Sands, 1440p, no limit).
 
