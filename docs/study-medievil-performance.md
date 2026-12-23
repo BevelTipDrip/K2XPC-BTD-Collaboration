@@ -448,7 +448,12 @@ discrete GPU: **what the GPU reads often lives in VRAM, tracked; only cold or on
 - Measured: at this spot the paths behind MediEvil's largest memory wins (full GPU waits on faults, rebuilds,
   render-target uploads, readbacks) carry nothing; the slow frames move the same data as the typical ones, with the
   same GPU time; what grows in them is the SPU jobs' time, the queue thread's `draw()` and the main thread's waits
-  (work item gpu-half-busy-uneven-frames). So at this spot the memory paths are not what makes a frame slow.
+  (work item gpu-half-busy-uneven-frames). So at this spot the memory paths are not what tells the slowest frames
+  from typical ones. (Corrected 2026-12-22, after the user: "if the GPU or CPU are waiting on that data, you could
+  end up with those transfers taking up multiple mS of the frametime". The same transfers in every frame can still
+  set the pace of every frame. Nsight capture 1: the GPU reads ~20 MB a frame over PCIe, ~80 % of it while drawing;
+  copies take 0.6 ms a frame as compute; the CPU side waits ~1 ms for each of 22 block labels a frame. The work
+  item has the numbers.)
 - What remains is a steady cost, not a spike: 10.2 MB a frame of vertex data copied for every draw (CPU memcpy on the
   chore threads, which share the 8 cores with the 6 SPU workers, the main thread and the queue thread), and ~4 MB a
   frame of index and constant data the GPU reads over PCIe. MediEvil's rules 4 and 7 are the ones that match it. Their

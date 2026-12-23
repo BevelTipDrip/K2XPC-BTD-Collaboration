@@ -241,3 +241,44 @@ timeline frame #0 = table frame 10028 (frame times differ by 0.005 ms on average
   pipeline_stalls  slow          0.000   middle          0.000
   stall_ms         slow          0.000   middle          0.000
   pre_waits        slow          0.000   middle          0.000
+
+## Nsight Systems capture 1 (21:44:50.7-57.6; table frames 10291-10669, all inside the timeline's printing), read 2026-12-22 with kb/tools/k2xnsys.py
+142823 samples, 50.0 us apart, 7.14 s
+
+ms per second in each state; PCIe RX %% in it (mean, p90); MB per second read over PCIe in it [estimate]:
+  idle                       657.6 ms/s  RX mean   0.1 p90   0.0  ~    12 MB/s
+  drawing                    261.3 ms/s  RX mean   9.9 p90  39.0  ~   827 MB/s
+  GR busy, SMs idle           43.5 ms/s  RX mean   1.0 p90   1.0  ~    14 MB/s
+  compute only (copies)       30.5 ms/s  RX mean  20.3 p90  62.0  ~   198 MB/s
+  other busy                   7.1 ms/s  RX mean   9.5 p90  19.0  ~    22 MB/s
+
+GR idle gaps: 3198 (448 a second); length p50 400 us, p90 5500, p99 12849, longest 17149; >= 1 ms: 728
+
+GPU contexts switched in (restores), by context:
+  context 16645  K2XPC.exe          760 slices, length p10    414 p50   3939 p90  20902 us
+  context 16659  K2XPC.exe          742 slices, length p10     95 p50    147 p90    245 us
+  context 9664   explorer.exe        14 slices, length p10    116 p50   5094 p90  13500 us
+  context 0      Idle                 4 slices, length p10     94 p50   2558 p90  10739 us
+  context 9680   Code.exe             2 slices, length p10   8940 p50  12432 p90  12432 us
+  from a save ending to the next restore starting: p50 98.4 us, p90 102.4 (1523 switches)
+
+379 frames of the table inside the capture (frames 10291-10669), per frame:
+  frame ms                     p10   13.53  p50   18.99  p90   23.62  max   30.02
+  GPU busy ms                  p10    4.85  p50    6.90  p90    7.30  max    7.80
+  drawing ms                   p10    3.65  p50    5.30  p90    5.60  max    5.90
+  compute only (copies) ms     p10    0.35  p50    0.60  p90    0.75  max    0.90
+  GR busy, SMs idle ms         p10    0.60  p50    0.80  p90    1.05  max    1.45
+  PCIe RX MB                   p10   19.36  p50   20.21  p90   21.04  max   21.86
+  switches to other contexts   p10    2.00  p50    2.00  p90    2.00  max    4.00
+
+## Labels and batches in the timeline frames (2026-12-22, scratch reading: release -> label stored, matched by value)
+5581 batches: submit -> retire p50 0.67 p90 0.98 p99 1.33 max 2.81 ms; GPU time p50 0.061 p90 0.498 p99 0.831 max 0.946 ms
+submit -> retire minus own GPU time: p50 0.38 p90 0.84 p99 1.17 max 2.61 ms (queueing behind earlier batches + noticing)
+5515 labels held: hold p50 0.96 p90 1.32 p99 1.73 max 148.46 ms
+  E0010480 x5278  hold p50 0.96 p90 1.31 max 148.46 ms
+  E00104A0 x237   hold p50 0.95 p90 1.34 max 2.80 ms
+frame ms                   slow   12.40   middle    8.50
+label hold sum             slow   21.11   middle   21.02
+longest hold               slow    1.45   middle    1.46
+mean submit->retire        slow    0.52   middle    0.57
+GPU of batches submitted   slow    3.91   middle    3.90

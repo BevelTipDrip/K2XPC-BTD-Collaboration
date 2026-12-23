@@ -44,7 +44,7 @@ read with `kb/tools/k2xframes.py` and `kb/tools/k2xtimeline.py`). Measured:
   per batch), the ring 0.48 GB/s (index 2.9 MB and constants 1.1 MB a frame, read by the GPU from host memory),
   textures 15 MB/s, mirror pages about 0, readbacks 0. The same in slow and typical frames.
 
-**Inferred from it** (not verified): the slow frames are not made by transfers, readbacks, GPU waits or more GPU work:
+**Inferred from it** (not verified; partly withdrawn the same day, below): the slow frames are not made by transfers, readbacks, GPU waits or more GPU work:
 the GPU did the same 4 ms in them. Their CPU side took longer: the SPU jobs above all (the busiest worker busy for
 most of the frame), with the queue thread's `draw()` and the main thread's waits growing too. That is the user's first
 hypothesis ("the CPU cannot feed or fast enough"), narrowed to the SPU job workers, at this spot, in this run. The
@@ -64,7 +64,51 @@ and what of it maps here: [study-medievil-performance](../docs/study-medievil-pe
    (MediEvil's ring reuse: 17.8 to 4.0 MB a frame) or a VRAM copy kept until the range changes (MediEvil's S2).
 3. The same spot on the development build (no PGO, not x86-64-v3): MediEvil found those builds spikier.
 4. The 21:43 Nsight capture is kept (`<captures>\nsys\gpu-half-busy-20261222-214341-1.nsys-rep`, 91 MB) but holds
-   mostly the disturbed frames: not read yet.
+   mostly the disturbed frames: read after all, below.
+
+**The user on that reading** (2026-12-22): "the threads being "busy" just means it's waiting on something, or hasn't finished it's assigned work, it says nothing of what it's actually doing. It could easily be waiting on a write from the GPU." "The data transfered there isn't insignificant, I believe at my link speed under ideal conditions that's .7-1mS, however, of the GPU or CPU are waiting on that data, you could end up with those transfers taking up multiple mS of the frametime." "The GPU reading Index and constant data over PCI-E is another big candidate. The render pipeline could be draining." "I expect the Nsight capture of the GPU will show lots of spikes, context switching, and uneven work where the GPU isn't actually saturated. My testing backs it up too, when you look in an area that doesn't have a lot of smoke/full screen effects, the GPU usage can get close to 100%." "The PS3, especially this game and others that leveraged the cell processor often unloaded work the GPU would normally do onto the cells cores. But on the PC, the penalty for moving that data around is HUGE."
+
+**Checked against the code and the data after that** (2026-12-22):
+- **SPU job times are wall time** [code: `spurs.cpp`, a job's time is `gcm_time_ns()` around `spu_run`, a task's around
+  `SwitchToFiber`]: they include every wait inside the job (spinning on memory another side writes, the OS taking the
+  core away). The reading "the SPU jobs took longer, so their work sets the pace" is **withdrawn**: they ran longer,
+  for a reason not yet known, and waiting is as possible as working.
+- **The CPU side does wait for GPU writes, about 1 ms each time** (timeline, 236 frames): the label at the start of
+  each 256 KB block of frame memory (E0010480, 22 a frame; the engine gets a block back when it is stored,
+  docs\STATUS.md "opcode 35") is held from the moment the queue reaches it until the pixel counts before it have come
+  back from the GPU: p50 0.96 ms, p90 1.31 ms [code: `state.cpp`, `release` / `deliver`; only the end-of-frame label
+  E00104B0 is released early, `early_label`]. A batch takes 0.06 ms of GPU time (p50; p90 0.50) but 0.67 ms from submit
+  to the queue seeing it done (p90 0.98). The holds are the same in slow and typical frames (21 ms of hold summed over a
+  frame in both). Which threads wait on those labels, and for how long, is not measured.
+- **Nsight capture 1** (GPU metrics every 50 us; its 379 frames all fall inside the timeline's printing, so the CPU side
+  was disturbed, the GPU's own work per frame not): per frame (p50) GPU busy 6.9 ms, of it drawing 5.3, **copies 0.6**
+  (they run as compute on the graphics engine; the copy engines stay idle), **the graphics engine busy with no shader
+  running 0.8** (barriers, waits for idle, command fetch, context switches); the GPU **read about 20 MB a frame over
+  PCIe** (p10 19.4, p90 21.0; from the RX share at 32 GB/s, an estimate), **about 80 % of it while drawing** (827 MB/s
+  against 198 MB/s during the copies): index and constant data read from host memory during the draws. 448 idle gaps a
+  second (p50 400 us).
+- **A second GPU context in K2XPC.exe** (context 16659): switched in twice a frame (742 slices in 7.1 s, p50 147 us),
+  and every switch leaves the GPU idle about 100 us (from one context's save to the next one's restore: p50 98.4, p90
+  102.4 us). K2XPC itself makes one device with one queue [code: `vk.cpp`, `vkCreateDevice` once, `vkGetDeviceQueue`
+  once], so the context is the driver's or an injected tool's [inferred: the NVIDIA overlay, or the driver's DXGI
+  present layer for Vulkan]. Not seen in the capture's first 8 frames, then in every frame.
+- **The rings are in system memory**: `buffer_create(..., host = true)` takes the first HOST_VISIBLE | HOST_COHERENT
+  type [code, `vk.cpp` `mem_take`]; vulkaninfo on this PC (driver 616.92, 2026-12-22): type 2 is HOST_VISIBLE |
+  HOST_COHERENT on heap 1 (system memory), type 4 DEVICE_LOCAL | HOST_VISIBLE | HOST_COHERENT on heap 0 (VRAM: ReBAR is
+  on). So the index and constant ring and the vertex staging are system memory; Nsight's BAR1 write requests are near
+  0 (p90 0) as that predicts.
+- The bandwidth share ("about 7 % of a PCIe 4.0 x16 link") is **withdrawn** as an argument: it averages over the frame,
+  while a transfer that the GPU or the CPU waits for costs its whole latency on that frame's path (the user, above).
+
+**Proposed next** (code behind switches, off by default, one per launch; the user decides):
+1. `KZ_RING_VRAM=1`: the index and constant ring in DEVICE_LOCAL | HOST_VISIBLE memory (ReBAR): the CPU writes cross
+   PCIe as it writes them; the draws read VRAM. Judged by lows, frame-to-frame change, and Nsight's RX while drawing.
+2. `KZ_VERTEX_VRAM=1`: the vertex ring the same way, so no copy at the start of each batch and no transfer-to-vertex
+   barrier (MediEvil's U2 idea; the ring is already fenced per batch).
+3. `KZ_EARLY_BLOCKS=1`: the block labels (E0010480) released when the queue reaches them, like the end-of-frame label,
+   not behind pixel counts. Risk: the "opcode 35" class (a program in a returned block); the kept program copies cover
+   it, and their counters show it.
+4. One launch with the NVIDIA overlay off, to see whether the second GPU context goes (a setting of the user's).
 
 ### Before the run (2026-12-22)
 
@@ -159,3 +203,8 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
   same GPU work and the same transfers; their SPU jobs take longer. Found too: the timeline's printing and Nsight's save
   disturb the frames after them (`profile-session.ps1`: the timeline off by default). The averages reasoning withdrawn
   (the user's words, above); MediEvil's memory work read in depth (study, part 3).
+- 2026-12-22: the user's corrections (SPU "busy" is wall time; transfers cost their latency, not their share of the
+  link; index and constants over PCIe; the Cell's work moved onto the CPU side). Checked: job times are wall time; the
+  block labels are held ~1 ms behind pixel counts; Nsight capture 1 read (`k2xnsys.py`, new): 20 MB a frame read over
+  PCIe, mostly while drawing, copies 0.6 ms a frame as compute, a second GPU context twice a frame. Proposed: rings in
+  ReBAR VRAM, early block labels, a launch without the overlay.
