@@ -43,6 +43,7 @@ before"). A card we write lists the switches it adds under `settings:`.
 | Switch | What it gives | Where / reader |
 |---|---|---|
 | `KZ_FRAMES=file` | every flip's time, ns of QPC, 8 bytes each | the file; `sands.py` |
+| `KZ_TRANSFERS=file` (ours, card frame-transfers) | one row per frame: every transfer between host memory and the GPU by kind, waits for the GPU and for pixel counts, `pre_waits` barriers, GPU and `draw()` time | CSV written at the end; `kb/tools/k2xframes.py` |
 | `KZ_PRESENT_LOG=1` | QPC of each refresh, flip and present | log; `tools/bench/pace.py` (with `KZ_DISPLAY_SYNC=1`) |
 | `KZ_TIMELINE=flip` (STATUS.md also uses a flip number or a path), `KZ_TIMELINE_FRAMES=n` | queue waits, GPU batches, SPU jobs, main-thread waits for a few frames | log; `tl.py`, `chart.py`, `stages.py`, `seq.py` |
 | `KZ_SAMPLE=FROM,SECONDS[,FILE]` | in-process CPU sampler | file; `prof.py`, `lines.py`, `hotasm.py`, `mix.py` |

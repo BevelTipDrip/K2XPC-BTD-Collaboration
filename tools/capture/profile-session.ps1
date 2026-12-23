@@ -11,12 +11,14 @@
 #     -TimelineFrames N   frames KZ_TIMELINE records after F7 (default 300, about 2.5 s at 115 fps)
 #     -DryRun             print what would be started (program, environment, Nsight commands) and start nothing
 #
-# Always on for the run: KZ_FRAMES (every flip's time, ns of QPC) and KZ_LOG_TIME=1 (milliseconds before each log line,
-# so kb/tools/k2xlog.py's 600-frame periods get a clock). In the game, F7 (K2XPC uses F9 and F11; capture-session.ps1
+# Always on for the run: KZ_FRAMES (every flip's time, ns of QPC), KZ_TRANSFERS (one row per frame of every transfer and
+# wait, written when the game ends; read with kb/tools/k2xframes.py; kb card frame-transfers) and KZ_LOG_TIME=1
+# (milliseconds before each log line, so kb/tools/k2xlog.py's 600-frame periods get a clock). In the game, F7 (K2XPC uses F9 and F11; capture-session.ps1
 # F6 and F8) starts the KZ_TIMELINE recording of the next N frames (once per run: the runtime records one stretch) and
 # an Nsight capture with GPU metrics at 20 kHz (graphics and SM activity, PCIe throughput [to confirm in the first
 # capture]), CPU context switches and CPU samples of the game's process tree; F7 again stops and saves the capture.
-# Files: <captures>\nsys\<tag>-<date-time>-N.nsys-rep (+ .times.txt), <captures>\frames\<tag>-<date-time>.ft; the
+# Files: <captures>\nsys\<tag>-<date-time>-N.nsys-rep (+ .times.txt), <captures>\frames\<tag>-<date-time>.ft,
+# <captures>\transfers\<tag>-<date-time>.csv; the
 # timeline goes to the game's log (player build: build\package\K2XPC\userdata\k2xpc.log; -Dev: <captures>\logs\...).
 # <captures> = K2X_CAPTURES, else <workspace>\captures. Nothing is overwritten: every name carries the date and time.
 param([string]$Tag = 'session', [switch]$Dev, [switch]$NoNsys, [switch]$VulkanTrace, [switch]$NoSampling,
@@ -27,7 +29,7 @@ $code = Join-Path $work 'K2XPC-BTD-Collaboration'
 $root = if ($env:K2X_CAPTURES) { $env:K2X_CAPTURES } else { Join-Path $work 'captures' }
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $name = "$Tag-$stamp"
-foreach ($d in 'nsys', 'frames', 'timeline', 'logs') { New-Item -ItemType Directory -Force (Join-Path $root $d) | Out-Null }
+foreach ($d in 'nsys', 'frames', 'timeline', 'logs', 'transfers') { New-Item -ItemType Directory -Force (Join-Path $root $d) | Out-Null }
 if (-not $NoNsys -and -not $DryRun) {
     $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -43,7 +45,7 @@ if (-not $DryRun -and (Get-Process K2XPC, kz2 -ErrorAction SilentlyContinue)) { 
 # The game's environment. KZ_TIMELINE takes a path only when it holds a '/' (runtime/src/gcm.cpp): forward slashes.
 $trigger = (Join-Path $root "timeline\$name.go") -replace '\\', '/'
 $frames = Join-Path $root "frames\$name.ft"
-$env:KZ_FRAMES = $frames; $env:KZ_LOG_TIME = '1'; $env:KZ_TIMELINE = $trigger; $env:KZ_TIMELINE_FRAMES = "$TimelineFrames"
+$env:KZ_FRAMES = $frames; $env:KZ_TRANSFERS = Join-Path $root "transfers\$name.csv"; $env:KZ_LOG_TIME = '1'; $env:KZ_TIMELINE = $trigger; $env:KZ_TIMELINE_FRAMES = "$TimelineFrames"
 if ($Dev) {
     $exe = Join-Path $code 'build\svc\kz2.exe'
     $devLog = Join-Path $root "logs\$name.log"
@@ -69,7 +71,7 @@ $startArgs = @('start', "--session=$session", '--gpu-metrics-devices=all', '--gp
 $quote = { param($a) if ($a -match '\s') { '"' + $a + '"' } else { $a } }
 if ($DryRun) {
     Write-Host "Dry run, nothing started. $(if ($Dev) { 'Development' } else { 'Player' }) build: $exe (exists)"
-    Write-Host "Environment: KZ_FRAMES=$env:KZ_FRAMES  KZ_LOG_TIME=1  KZ_TIMELINE=$env:KZ_TIMELINE  KZ_TIMELINE_FRAMES=$TimelineFrames"
+    Write-Host "Environment: KZ_FRAMES=$env:KZ_FRAMES  KZ_TRANSFERS=$env:KZ_TRANSFERS  KZ_LOG_TIME=1  KZ_TIMELINE=$env:KZ_TIMELINE  KZ_TIMELINE_FRAMES=$TimelineFrames"
     if ($Dev) { Write-Host "Run file ${runCmd}:"; Get-Content $runCmd | ForEach-Object { Write-Host "    $_" } }
     if ($NoNsys) { Write-Host "Would start: $(($target | ForEach-Object { & $quote $_ }) -join ' ')" }
     else {
@@ -121,4 +123,4 @@ try {
 } finally {
     [K2xProfileKey]::UnregisterHotKey([IntPtr]::Zero, 1) | Out-Null
 }
-Write-Host "Done: $root (frames\$name.ft, nsys\$name-*.nsys-rep); the timeline is at the end of the game's log."
+Write-Host "Done: $root (frames\$name.ft, transfers\$name.csv, nsys\$name-*.nsys-rep); the timeline is at the end of the game's log."

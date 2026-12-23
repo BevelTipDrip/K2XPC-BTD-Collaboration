@@ -3,4 +3,12 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-0 card(s).
+1 card(s).
+
+## tooling
+
+_diagnostics, test and capture tools and scripts that do not change the product_
+
+| ID | Status | Default | To upstream | Title |
+|---|---|---|---|---|
+| [frame-transfers](tooling/frame-transfers.md) | diagnostic | off | candidate | KZ_TRANSFERS: one row per frame of every transfer between host memory and the GPU, and of every wait, written at the end |

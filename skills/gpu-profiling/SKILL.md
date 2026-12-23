@@ -14,6 +14,7 @@ what the CPU threads did in a slow frame: the frame-jitter-capture skill.
 | Question | Tool |
 |---|---|
 | Which frames are slow | `KZ_FRAMES` (`sands.py` prints them), PresentMon (`capture-session.ps1`, F6) |
+| What crossed PCIe and what waited, frame by frame | `KZ_TRANSFERS=file` (card frame-transfers) + `kb/tools/k2xframes.py` |
 | What the queue waited for, GPU batches per frame | `KZ_TIMELINE=flip` with `KZ_TIMELINE_FRAMES=n`; `tools/bench/tl.py`, `chart.py` |
 | Where the queue thread spends its time | `KZ_GPU_PROFILE=seconds`: samples the queue thread for ten seconds (`docs\RENDERER.md`; `rsx_main.cpp`) |
 | GPU busy, SM and memory use, idle gaps at the real frame rate | Nsight Systems, GPU metrics only (below) |

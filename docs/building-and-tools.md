@@ -109,7 +109,8 @@ Upstream notes that `services`' `ring` (audio) fails 5 checks when every core is
   what it does: `grep -m1 "^#" tools/bench/*.py`. Also `tools\shaders`, `tools\post`, `tools\versions`,
   `tools\debug`.
 - **Ours**, in this kb: `tools/kb.py` and the hooks (HOW-DOCS-WORK.md); `tools/build.sh`, `tools/play-dev.cmd`;
-  `tools/k2xlog.py` (the runtime's 600-frame GPU counters in a log, as rates per frame); `tools/capture/` (WPR,
+  `tools/k2xlog.py` (the runtime's 600-frame GPU counters in a log, as rates per frame); `tools/k2xframes.py` (a
+  `KZ_TRANSFERS` table: frame times, and the slowest frames beside the middle ones); `tools/capture/` (WPR,
   PresentMon, cdb, and `profile-session.ps1`: Nsight Systems with the runtime's timeline) and `tools/etw/` (ETW
   analysis), partly from MediEvil: [study-medievil-tools](study-medievil-tools.md). Run them from here,
   never from MediEvil's folder.

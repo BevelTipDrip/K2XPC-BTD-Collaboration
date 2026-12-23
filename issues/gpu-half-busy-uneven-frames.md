@@ -6,7 +6,8 @@ state: in progress
 priority: high
 opened: 2026-12-22
 updated: 2026-12-22
-cards: []
+cards:
+  - "[[frame-transfers]]"
 docs:
   - building-and-tools.md
 issues:
@@ -38,7 +39,7 @@ the vertex data staged in host memory and copied to VRAM (`vstage` to `vmem`); a
 (the game's main thread, the SPU job workers, the queue thread's work outside `draw()`). These are 600-frame averages:
 the swings between frames are not in them.
 
-Next step, the user runs it (administrator), in PowerShell, exactly:
+Next step, the user runs it (administrator), in PowerShell, exactly (it now also writes the transfer table):
 
     powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\Killzone II PC\kb\tools\capture\profile-session.ps1" -Tag gpu-half-busy
 
@@ -48,11 +49,21 @@ own timeline of the next 300 frames (`KZ_TIMELINE`: what the main thread, the SP
 again stops. The whole run also records every flip's time (`KZ_FRAMES`) and a clock in the log (`KZ_LOG_TIME`). Then:
 frames lined up across the three, slow frames against fast ones.
 
-**Proposed, not started** (a code change, needs the user's go and a card): a per-frame table of every transfer, kept in
-memory and written at exit (as MediEvil's frame rows): bytes and count per kind (texture uploads, vertex staging copies,
-`ring` bytes the GPU reads over PCIe, page uploads after write faults, surface loads, copies to the guest), waits and
-their time, the queue thread's busy time, the frame's GPU time. Off by default and free when off; a candidate for
-upstream.
+**The user on the VRAM mirror** (2026-12-22): "if we are mirroring VRAM and uploading it in small packages over time, and
+we are re-uploadin the same data over and over again, that is very inneficient, and is the exact kind of pipeline
+draining behavior." **Read in the code** (`state.cpp`, `mirror`; `vk.cpp`), not measured: the mirror is a VRAM copy of
+the RSX's local memory used for vertex data; a 4 KB page is copied again only when the game wrote it since (its watch
+generation); when that page is still used by a batch the GPU has not finished, the batch gets `pre_waits`, a pipeline
+barrier before its copies (all earlier vertex and transfer work must end first): a drain at batch boundaries that no
+wait counter saw. Vertex data the mirror does not take (main memory, ranges that change too often) is staged and
+copied again for every draw. Also read: the engine's main thread spins in `report_wait` until a pixel count arrives
+from the GPU, a CPU-on-GPU wait the counters did not count either.
+
+**Built** 2026-12-22 at the user's request ([frame-transfers](../changes/tooling/frame-transfers.md), branch
+`feature/frame-transfers`): `KZ_TRANSFERS`, one row per frame of all of that (mirror pages, `pre_waits`, staged vertex
+bytes, index and constant bytes the GPU reads over PCIe, pixel-count waits, textures, surfaces, read-backs, GPU time,
+the queue thread's time), read with `kb/tools/k2xframes.py` (slowest frames beside the middle ones). In the player
+build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
 
 ## Ruled out
 
@@ -70,3 +81,5 @@ upstream.
 - 2026-12-22: opened from the user's first in-level run.
 - 2026-12-22: that run's counters read (no waits, no readbacks, GPU about 4.1 ms a frame); `profile-session.ps1`
   written (not run); a per-frame transfer table proposed.
+- 2026-12-22: the user's go; the table built (card frame-transfers), the player build made with it; the user's concern
+  about the mirror recorded with what the code does (re-uploads changed pages only; `pre_waits` barriers).
