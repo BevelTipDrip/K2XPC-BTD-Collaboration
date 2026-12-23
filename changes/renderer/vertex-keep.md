@@ -1,7 +1,7 @@
 ---
 id: vertex-keep
 title: "KZ_VERTEX_KEEP: the level's geometry stays in video memory until it changes; a range drawn twice in a batch is sent once"
-digest: "Shared memory may be write-protected only while it has one address (section_alone); a second mapping must end the protection before it can be written through."
+digest: "Works, saves next to nothing in a light view. Shared memory may be protected only while it has one address; a second mapping must end that first."
 area: renderer
 status: active
 default: off
@@ -83,8 +83,14 @@ Upstream never protected shared memory, because one object can be mapped at seve
 - rsx_tests: 337 checks (45 new, "kept vertices"), 0 failed, 0 validation errors, with the switch off, 1, 2, and 2 with
   `KZ_VERTEX_VRAM`, `KZ_RING_VRAM`, `KZ_CHORES=0`, `KZ_CHORE_CHECK=1`. Three mistakes put in on purpose were caught.
 - `count_views` and the call before a second mapping, on real mappings of Windows: 0 wrong (a test of its own, not in the repo).
-- **Not run in the game yet.** What to look at: the vertex stage, CHORE_NS, write faults, lows. Expected: some tenths of a
-  millisecond of the queue's and the recorder's time; not the swings.
+- **Run by the user 2026-12-23 02:39** at 2, a light view, no fault reported ([data](../../docs/data/light-2026-12-23.txt)). Frames of 600 to 850
+  draws, beside the two runs without it:
+  - ranges sent 239 a frame (760, 687), 4.6 MB (6.8, 6.5); 418 ranges and 1.45 MB drawn from what the card had; no page sent again in
+    these frames, no range refused (hot, busy), 0.22 write faults a frame (0.31, 0.16).
+  - put-off copies 0.127 ms a frame (0.235, 0.186); textures read to look for changes 0.03 MB (0.57, 0.58).
+  - **draw() 1.85 us a draw (1.90, 1.83): no gain on the queue thread**; the card 3.05 ms (3.27, 3.14), with fewer draws.
+  - Range twice in a batch: 6 a frame here; it may be more in heavy views.
+- So: right, but not worth much by itself. Heavy views not measured.
 
 ## History and pitfalls
 

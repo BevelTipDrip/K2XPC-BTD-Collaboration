@@ -25,6 +25,28 @@ issues:
 ---
 ## Now (2026-12-23)
 
+### The spikes are the game's 15 Hz logic tick; a frame in hand hides them (light runs of 02:35 to 02:42)
+
+[Data](../docs/data/light-2026-12-23.txt). The user: "in the second run and the third, there were stretches of the frametime graph that
+were almost flat, with more infrequent spikes, and then that same pattern would come back. It might exist, but I never noticed it
+in previous runs." **Found:**
+- **What comes every 66.7 ms is the engine's logic tick** (upstream's `docs\INPUT.md`: "once per 15 Hz logic tick"): the main thread
+  does it between two frames, physics step included. In the samples of 00:41 (smoky spot, before the two switches) a loop with a
+  tick has the most extra time under sub_004E6CD0, and most of that is a silent wait for a job list (622C0 -> 3CB818).
+- **Measured: the main thread has two states.** Flat: it is a frame ahead and waits for the card's side (48B18, 1.2 to 1.4 ms a frame);
+  in single windows 0.5 to 5 spikes a second. Spiky: it waits for the SPU jobs of the frame (627CC, 1.0 to 1.3 ms) and is never ahead;
+  15 to 25 a second. Across the windows at the limit below, spikes go with the time in 627CC: correlation 0.80 and 0.90.
+- **Inferred:** with a frame in hand a tick of about 2 ms is made up before anyone sees it. To get ahead, the chain of main thread and jobs
+  must take less than the frame limit gives it. In these views it took 3.8 to 4.5 ms, the limit was 4.21.
+- **A limit of 237 fps comes and goes**: `vkQueuePresent` holds the queue then (1.3 to 3.6 ms a frame). Not ours (UNCAPPED is set), so
+  the driver's [inferred]. It ended 64 s into light-occ and began 64 s into light-keep, each time after a frame of 70 to 80 ms.
+- **Neither switch lowers a spike**: 1.4 to 2.0 ms high in all three runs, also without any wait for a pixel count (`KZ_OCCLUSION=2`):
+  that wait only shows where the delay ends up. The views differed (761, 687, 662 draws), so nothing finer can be read.
+- `KZ_VERTEX_KEEP=2` works (card [[vertex-keep]]) and saves next to nothing: 1.85 us a draw, 1.90 and 1.83 without.
+
+**Next:** (1) `KZ_FPS=120` at the smoky spot and in a light view: if the inference holds, the frames are nearly flat in both; (2) the
+main thread sampled in a light view with both switches on: what of a tick is work and what is waiting.
+
 ### In light views a spike every 66.7 ms, and the main thread waits for pixel counts in it (run of 02:08, through a fight)
 
 [Data](../docs/data/fight-2026-12-23.txt). The user: "I did notice in a "light" view where the max FPS is quite high, there is a
@@ -38,8 +60,7 @@ stability was better in that run than when we first started." 55,080 frames, no 
   longer, the card is idle for that time. The same rhythm as the physics step (elf00, elf01).
 - Uploads do not make the spikes: the same in them and around them.
 
-**Next** (the user's runs, one light view, 60 s each, all with `KZ_ASIDE=1,KZ_RAY_SPLIT=32`): alone; with `KZ_OCCLUSION=2`; with
-`KZ_VERTEX_KEEP=2` (card [[vertex-keep]], built, not run). Then what the main thread does in a spike (`-Stacks`).
+The three runs that followed are above.
 
 ### Long ray jobs cut (`KZ_ASIDE=1,KZ_RAY_SPLIT=32`): the waits for the rays more than halved, the lows a little better (run of 02:02)
 
@@ -467,6 +488,7 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
 - 2026-12-23: A/B of wake-few (the user): no gain; its reason withdrawn; the main thread's part and the ray casts next.
 - 2026-12-23 01:23: the user's run with `KZ_ASIDE=1`: 0.1 % low 77 to 97 fps, frame-to-frame p99 4.2 to 2.4 ms. Ray jobs cut
   into pieces: built (ray-split).
+- 2026-12-23 02:35: the user's three light runs; the 15 Hz tick named, the two states of the main thread found.
 - 2026-12-23 02:08: the user's run through a fight; the 15 Hz spikes read. `KZ_VERTEX_KEEP` built.
 - 2026-12-23 02:02: the user's run of `KZ_ASIDE=1,KZ_RAY_SPLIT=32`: held; read above. SPURS suite with it: 0 failed.
 - 2026-12-23 01:56: the user's run with the copy crashed as well; cause found (ray-split: the cut job's number of rays was written

@@ -13,7 +13,11 @@ issues:
 ---
 ## Now (2026-12-23)
 
-**Worth another look in light views** (run of 02:08, [data](../docs/data/fight-2026-12-23.txt)): every 66.7 ms a frame is about 2 ms longer,
+**Looked at again, no gain** (light runs of 02:35, [data](../docs/data/light-2026-12-23.txt)): with `KZ_OCCLUSION=2` no wait for a count is left,
+and the spikes every 66.7 ms are as high as before (1.4 to 2.0 ms). They are the game's logic tick; the wait only shows where its delay
+ends up. No visual fault was reported.
+
+**Why it was looked at again** (run of 02:08, [data](../docs/data/fight-2026-12-23.txt)): every 66.7 ms a frame is about 2 ms longer,
 and in 64 % of these the main thread waits for a pixel count (p50 0.35 to 0.45 ms, up to 3), which it hardly does in others. The level
 2 runs below were at the smoky spot, where the ray casts hid this. Next: `KZ_OCCLUSION=2` against without, in one light view.
 
