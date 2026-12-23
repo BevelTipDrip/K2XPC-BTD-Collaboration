@@ -1,0 +1,156 @@
+RTSS at 120 (run rtss120-20261223-162046, the user's second; the first is to be ignored) and light-stacks-20261223-162915 (RTSS at 237), both KZ_ASIDE=1,KZ_RAY_SPLIT=32, code f0fcb53. Pacing on both sides of the limiter: tools/k2xpace.py.
+
+## rtss120-20261223-162046
+  RTSS 120, smoky (short), 32-38 s, 1484 draws, 434 frames
+     flips on the queue : p50 8.34  p1 7.05  p99 46.55  p99.9 166.92 | 1% low 21.5  0.1% low 6.0 | change p99 11.85 | sd 16.47 | over p50+0.9: 10.9 a sec
+     present begins     : p50 8.34  p1 7.29  p99 46.55  p99.9 163.88 | 1% low 21.5  0.1% low 6.1 | change p99 11.89 | sd 16.30 | over p50+0.9: 10.9 a sec
+     present returns    : p50 8.33  p1 8.33  p99 46.55  p99.9 159.32 | 1% low 21.5  0.1% low 6.3 | change p99 11.86 | sd 16.05 | over p50+0.9: 10.4 a sec
+     held in present p1 0.07 p50 5.71 p99 6.32 ms, under 0.2 ms: 14.5 % of frames; main waits 627CC 0.03, 48B18 4.77 ms a frame; queue waits for jobs 9.26
+  RTSS 120, light, 50-150 s, 677 draws, 12001 frames
+     flips on the queue : p50 8.37  p1 7.42  p99 9.42  p99.9 9.90 | 1% low 106.2  0.1% low 101.1 | change p99 2.16 | sd 0.53 | over p50+0.9: 1.5 a sec
+     present begins     : p50 8.37  p1 7.42  p99 9.43  p99.9 9.93 | 1% low 106.1  0.1% low 100.7 | change p99 2.16 | sd 0.53 | over p50+0.9: 1.5 a sec
+     present returns    : p50 8.33  p1 8.33  p99 8.34  p99.9 8.35 | 1% low 120.0  0.1% low 119.8 | change p99 0.01 | sd 0.00 | over p50+0.9: 0.0 a sec
+     held in present p1 4.99 p50 5.40 p99 6.27 ms, under 0.2 ms: 0.0 % of frames; main waits 627CC 0.00, 48B18 5.27 ms a frame; queue waits for jobs 6.43
+## light-base
+  RTSS 237, light, 56-104 s, 758 draws, 11191 frames
+     flips on the queue : p50 4.21  p1 3.30  p99 6.45  p99.9 7.35 | 1% low 155.0  0.1% low 136.1 | change p99 2.67 | sd 0.57 | over p50+0.9: 16.3 a sec
+     present begins     : p50 4.21  p1 3.26  p99 6.50  p99.9 7.39 | 1% low 153.8  0.1% low 135.3 | change p99 2.73 | sd 0.59 | over p50+0.9: 16.6 a sec
+     present returns    : p50 4.22  p1 4.22  p99 5.58  p99.9 6.71 | 1% low 179.3  0.1% low 148.9 | change p99 1.59 | sd 0.26 | over p50+0.9: 5.0 a sec
+     held in present p1 0.07 p50 1.07 p99 2.16 ms, under 0.2 ms: 18.1 % of frames; main waits 627CC 1.06, 48B18 0.33 ms a frame; queue waits for jobs 1.78
+## light-keep
+  RTSS 237, light, 66-109 s, 662 draws, 10153 frames
+     flips on the queue : p50 4.21  p1 3.35  p99 6.03  p99.9 6.65 | 1% low 165.8  0.1% low 150.5 | change p99 2.17 | sd 0.42 | over p50+0.9: 8.8 a sec
+     present begins     : p50 4.21  p1 3.33  p99 6.05  p99.9 6.69 | 1% low 165.4  0.1% low 149.6 | change p99 2.23 | sd 0.43 | over p50+0.9: 9.1 a sec
+     present returns    : p50 4.22  p1 4.22  p99 4.79  p99.9 5.60 | 1% low 208.6  0.1% low 178.6 | change p99 0.74 | sd 0.12 | over p50+0.9: 1.0 a sec
+     held in present p1 0.08 p50 1.73 p99 2.26 ms, under 0.2 ms: 5.0 % of frames; main waits 627CC 0.64, 48B18 0.80 ms a frame; queue waits for jobs 2.09
+## light-stacks
+  RTSS 237, light, before the sampler, 20-55 s, 678 draws, 8175 frames
+     flips on the queue : p50 4.20  p1 3.29  p99 6.69  p99.9 7.43 | 1% low 149.4  0.1% low 134.7 | change p99 2.86 | sd 0.60 | over p50+0.9: 17.5 a sec
+     present begins     : p50 4.20  p1 3.26  p99 6.73  p99.9 7.44 | 1% low 148.6  0.1% low 134.5 | change p99 2.93 | sd 0.61 | over p50+0.9: 17.5 a sec
+     present returns    : p50 4.22  p1 4.22  p99 5.44  p99.9 6.64 | 1% low 183.7  0.1% low 150.6 | change p99 1.39 | sd 0.24 | over p50+0.9: 4.5 a sec
+     held in present p1 0.07 p50 1.33 p99 2.21 ms, under 0.2 ms: 17.4 % of frames; main waits 627CC 0.92, 48B18 0.43 ms a frame; queue waits for jobs 2.07
+## light-occ
+  RTSS off, light, 70-108 s, 683 draws, 9126 frames
+     flips on the queue : p50 4.04  p1 3.03  p99 6.59  p99.9 7.90 | 1% low 151.7  0.1% low 126.5 | change p99 2.96 | sd 0.70 | over p50+0.9: 26.6 a sec
+     present begins     : p50 4.04  p1 3.01  p99 6.59  p99.9 7.92 | 1% low 151.7  0.1% low 126.3 | change p99 3.06 | sd 0.70 | over p50+0.9: 26.7 a sec
+     present returns    : p50 4.04  p1 3.00  p99 6.61  p99.9 7.91 | 1% low 151.2  0.1% low 126.4 | change p99 3.08 | sd 0.71 | over p50+0.9: 26.9 a sec
+     held in present p1 0.04 p50 0.09 p99 0.15 ms, under 0.2 ms: 99.5 % of frames; main waits 627CC 1.10, 48B18 0.10 ms a frame; queue waits for jobs 1.94
+## split-fixed
+  no limit reached, smoky, 55-115 s, 1694 draws, 8515 frames
+     flips on the queue : p50 6.99  p1 5.64  p99 8.81  p99.9 9.75 | 1% low 113.5  0.1% low 102.5 | change p99 2.34 | sd 0.65 | over p50+0.9: 13.6 a sec
+     present begins     : p50 7.00  p1 5.62  p99 8.83  p99.9 9.78 | 1% low 113.2  0.1% low 102.3 | change p99 2.38 | sd 0.66 | over p50+0.9: 13.7 a sec
+     present returns    : p50 7.00  p1 5.62  p99 8.83  p99.9 9.77 | 1% low 113.2  0.1% low 102.4 | change p99 2.42 | sd 0.67 | over p50+0.9: 13.8 a sec
+     held in present p1 0.08 p50 0.10 p99 0.14 ms, under 0.2 ms: 99.7 % of frames; main waits 627CC 3.04, 48B18 0.21 ms a frame; queue waits for jobs 2.32
+## light-base
+  RTSS 237, light, first part, 56-80 s, 756 draws, 5616 frames
+     flips on the queue : p50 4.20  p1 3.29  p99 6.39  p99.9 7.19 | 1% low 156.5  0.1% low 139.0 | change p99 2.58 | sd 0.57 | over p50+0.9: 16.7 a sec
+     present begins     : p50 4.20  p1 3.25  p99 6.45  p99.9 7.23 | 1% low 155.1  0.1% low 138.3 | change p99 2.68 | sd 0.58 | over p50+0.9: 16.8 a sec
+     present returns    : p50 4.22  p1 4.22  p99 5.36  p99.9 6.49 | 1% low 186.7  0.1% low 154.1 | change p99 1.37 | sd 0.22 | over p50+0.9: 3.6 a sec
+     held in present p1 0.07 p50 1.20 p99 2.17 ms, under 0.2 ms: 15.1 % of frames; main waits 627CC 1.04, 48B18 0.34 ms a frame; queue waits for jobs 1.75
+  RTSS 237, light, second part, 80-104 s, 759 draws, 5575 frames
+     flips on the queue : p50 4.22  p1 3.31  p99 6.50  p99.9 7.44 | 1% low 153.7  0.1% low 134.4 | change p99 2.75 | sd 0.58 | over p50+0.9: 16.0 a sec
+     present begins     : p50 4.23  p1 3.27  p99 6.54  p99.9 7.48 | 1% low 152.8  0.1% low 133.7 | change p99 2.83 | sd 0.59 | over p50+0.9: 16.3 a sec
+     present returns    : p50 4.22  p1 4.22  p99 5.79  p99.9 6.82 | 1% low 172.8  0.1% low 146.7 | change p99 1.79 | sd 0.29 | over p50+0.9: 6.3 a sec
+     held in present p1 0.07 p50 0.93 p99 2.14 ms, under 0.2 ms: 21.2 % of frames; main waits 627CC 1.08, 48B18 0.33 ms a frame; queue waits for jobs 1.81
+## light-stacks
+  RTSS 237, light, first part, 12-34 s, 676 draws, 4159 frames
+     flips on the queue : p50 4.21  p1 3.27  p99 46.34  p99.9 46.55 | 1% low 21.6  0.1% low 21.5 | change p99 2.73 | sd 7.21 | over p50+0.9: 23.2 a sec
+     present begins     : p50 4.21  p1 3.24  p99 46.34  p99.9 46.56 | 1% low 21.6  0.1% low 21.5 | change p99 2.78 | sd 7.21 | over p50+0.9: 23.0 a sec
+     present returns    : p50 4.22  p1 4.22  p99 46.33  p99.9 46.57 | 1% low 21.6  0.1% low 21.5 | change p99 1.73 | sd 7.16 | over p50+0.9: 12.6 a sec
+     held in present p1 0.07 p50 1.67 p99 2.21 ms, under 0.2 ms: 15.2 % of frames; main waits 627CC 0.64, 48B18 0.92 ms a frame; queue waits for jobs 2.94
+  RTSS 237, light, second part, 34-55 s, 678 draws, 4878 frames
+     flips on the queue : p50 4.20  p1 3.31  p99 6.80  p99.9 7.46 | 1% low 147.1  0.1% low 134.0 | change p99 2.96 | sd 0.64 | over p50+0.9: 18.6 a sec
+     present begins     : p50 4.20  p1 3.28  p99 6.85  p99.9 7.49 | 1% low 146.1  0.1% low 133.6 | change p99 3.04 | sd 0.65 | over p50+0.9: 18.7 a sec
+     present returns    : p50 4.22  p1 4.22  p99 5.61  p99.9 6.81 | 1% low 178.3  0.1% low 146.8 | change p99 1.67 | sd 0.28 | over p50+0.9: 6.4 a sec
+     held in present p1 0.07 p50 0.92 p99 2.21 ms, under 0.2 ms: 22.7 % of frames; main waits 627CC 1.11, 48B18 0.15 ms a frame; queue waits for jobs 2.12
+  RTSS 237, light, after the sampler, 100-175 s, 674 draws, 17718 frames
+     flips on the queue : p50 4.20  p1 3.28  p99 6.13  p99.9 6.92 | 1% low 163.1  0.1% low 144.5 | change p99 2.30 | sd 0.47 | over p50+0.9: 12.4 a sec
+     present begins     : p50 4.20  p1 3.26  p99 6.16  p99.9 6.97 | 1% low 162.3  0.1% low 143.5 | change p99 2.36 | sd 0.48 | over p50+0.9: 12.6 a sec
+     present returns    : p50 4.22  p1 4.22  p99 4.69  p99.9 5.50 | 1% low 213.2  0.1% low 181.8 | change p99 0.67 | sd 0.10 | over p50+0.9: 0.8 a sec
+     held in present p1 0.08 p50 1.71 p99 2.21 ms, under 0.2 ms: 5.8 % of frames; main waits 627CC 0.71, 48B18 0.71 ms a frame; queue waits for jobs 2.05
+## light-occ
+  RTSS 237, light, KZ_OCCLUSION=2, 18-62 s, 689 draws, 10119 frames
+     flips on the queue : p50 4.22  p1 3.32  p99 7.19  p99.9 9.97 | 1% low 139.2  0.1% low 100.3 | change p99 3.40 | sd 0.71 | over p50+0.9: 19.3 a sec
+     present begins     : p50 4.23  p1 3.40  p99 7.14  p99.9 10.15 | 1% low 140.0  0.1% low 98.6 | change p99 3.43 | sd 0.67 | over p50+0.9: 15.5 a sec
+     present returns    : p50 4.22  p1 4.22  p99 6.56  p99.9 9.80 | 1% low 152.4  0.1% low 102.1 | change p99 2.78 | sd 0.52 | over p50+0.9: 10.0 a sec
+     held in present p1 0.07 p50 3.05 p99 3.81 ms, under 0.2 ms: 17.8 % of frames; main waits 627CC 0.89, 48B18 0.43 ms a frame; queue waits for jobs 1.65
+## light-keep
+  RTSS 237, light, KEEP, first part, 66-88 s, 663 draws, 5189 frames
+     flips on the queue : p50 4.21  p1 3.33  p99 6.06  p99.9 6.67 | 1% low 164.9  0.1% low 150.0 | change p99 2.22 | sd 0.45 | over p50+0.9: 10.6 a sec
+     present begins     : p50 4.21  p1 3.31  p99 6.08  p99.9 6.70 | 1% low 164.5  0.1% low 149.2 | change p99 2.26 | sd 0.46 | over p50+0.9: 10.9 a sec
+     present returns    : p50 4.22  p1 4.22  p99 4.89  p99.9 5.64 | 1% low 204.3  0.1% low 177.5 | change p99 0.78 | sd 0.14 | over p50+0.9: 1.5 a sec
+     held in present p1 0.08 p50 1.72 p99 2.25 ms, under 0.2 ms: 5.9 % of frames; main waits 627CC 0.71, 48B18 0.71 ms a frame; queue waits for jobs 2.09
+  RTSS 237, light, KEEP, second part, 88-109 s, 661 draws, 4964 frames
+     flips on the queue : p50 4.21  p1 3.38  p99 5.99  p99.9 6.52 | 1% low 167.0  0.1% low 153.3 | change p99 2.15 | sd 0.39 | over p50+0.9: 6.8 a sec
+     present begins     : p50 4.21  p1 3.36  p99 6.01  p99.9 6.58 | 1% low 166.4  0.1% low 152.0 | change p99 2.17 | sd 0.40 | over p50+0.9: 7.2 a sec
+     present returns    : p50 4.22  p1 4.22  p99 4.65  p99.9 5.52 | 1% low 215.0  0.1% low 181.3 | change p99 0.59 | sd 0.09 | over p50+0.9: 0.6 a sec
+     held in present p1 0.08 p50 1.74 p99 2.26 ms, under 0.2 ms: 4.0 % of frames; main waits 627CC 0.55, 48B18 0.89 ms a frame; queue waits for jobs 2.08
+
+== ticks at 120 (tools/k2xahead.py)
+## rtss120, RTSS 120, light: frame p50 8.37 ms; 1500 ticks: long frame is the one shown next 11, the one after 49, later 91; not seen 1349
+
+== the 15 Hz tick in a light view, with both switches (tools/k2xtick.py; the sampler stretches everything: read shares)
+## light-stacks-20261223-162915-main.txt 4730 loops, 29.8 s; length p50 4.51 p90 7.58 p99 26.26 ms
+   functions with the strongest beat near 66.7 ms (strength, period, function, ms a loop on average, share of 
+    25.1  66.3  sub_000CEE50  0.039    9 %
+    25.1  66.3  sub_001359C0  0.039    9 %
+    25.1  66.3  sub_0067B760  0.225    9 %
+    25.0  66.3  sub_0067B5C8  0.216    9 %
+    24.9  66.3  sub_00165208  0.160    9 %
+    24.9  66.3  sub_00139AC0  0.162    9 %
+    24.8  66.3  sub_004FBE70  0.159   10 %
+    24.6  66.3  sub_005877B0  0.115    9 %
+    24.6  66.3  sub_00B8A658  0.118    9 %
+    24.5  66.3  sub_00326920  0.108    9 %
+    24.3  66.3  sub_00132350  0.088    9 %
+    24.3  66.3  sub_0007C1F8  5.937  100 %
+    24.2  66.3  sub_00010230  5.887  100 %
+    24.2  66.3  sub_00027F50  5.802  100 %
+    24.2  66.3  sub_0067B3C0  0.093    9 %
+    24.2  66.3  sub_000106F8  5.717  100 %
+    24.2  66.3  sub_006B1540  0.092    9 %
+    24.2  66.3  sub_00662910  0.168   17 %
+    24.2  66.3  sub_000105E0  5.485  100 %
+    24.1  66.3  sub_004E6CD0  0.336   10 %
+    24.1  66.3  sub_006B0FA8  0.090    9 %
+    24.0  66.3  sub_00579280  0.044    9 %
+    23.9  66.3  sub_0056E150  0.044    9 %
+    23.8  66.3  sub_00652B30  0.125   10 %
+    23.8  66.3  sub_00244700  0.020    8 %
+    23.7  66.3  sub_00652328  0.105   10 %
+   loops with sub_004E6CD0: 453 (10 %), one to the next p50 66.3 ms; length 23.05 against 4.45 ms; it costs 3.
+   inclusive ms, loops with it | without | more
+      sub_0007C1F8  19.17   4.53 +14.64
+      sub_00010230  18.95   4.50 +14.44
+      sub_00027F50  18.61   4.45 +14.16
+      sub_000106F8  18.22   4.39 +13.83
+      sub_000105E0  17.36   4.23 +13.13
+      sub_002578D0  10.01   2.25  +7.76
+      sub_0025D360   9.93   2.26  +7.68
+      sub_0027C838   7.84   1.93  +5.91
+      sub_0025D780   7.83   1.93  +5.91
+      sub_00276AB8   7.83   1.92  +5.90
+      sub_004E6CD0   3.51   0.00  +3.51
+      sub_0027BE80   3.40   0.76  +2.64
+      sub_0067B760   2.35   0.00  +2.35
+      sub_0067B5C8   2.25   0.00  +2.25
+      sub_003CB818   1.94   0.07  +1.87
+      sub_000622C0   1.94   0.07  +1.87
+      sub_00508098   1.82   0.00  +1.82
+      sub_00139AC0   1.70   0.00  +1.70
+      sub_00165208   1.67   0.00  +1.67
+      sub_004FBE70   1.66   0.00  +1.66
+      sub_00B8A658   1.23   0.00  +1.23
+      sub_005877B0   1.20   0.00  +1.20
+      sub_0007B068   1.48   0.35  +1.13
+      sub_00326920   1.12   0.00  +1.12
+      sub_0006B9A8   1.44   0.34  +1.10
+      sub_0065A9A8   1.42   0.34  +1.09
+      sub_0067B3C0   0.97   0.00  +0.97
+      sub_006B1540   0.97   0.00  +0.97
+      sub_0065A870   1.23   0.29  +0.94
+      sub_006B0FA8   0.94   0.00  +0.94
+      sub_00132350   0.92   0.00  +0.92
+      sub_0064CE38   1.19   0.28  +0.90
+      sub_0065F158   1.10   0.26  +0.84
+      sub_00662910   0.88   0.09  +0.79

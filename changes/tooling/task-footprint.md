@@ -1,0 +1,62 @@
+---
+id: task-footprint
+title: "KZ_WAITS_TOUCH: every transfer of the engine's draw-list tasks, to see which of them need each other's data"
+digest: "Frames with number & 127 below 4 are slower while it is on: leave them out of timings. It sees SPU transfers only, nothing the PPU or the card touches."
+area: tooling
+status: diagnostic
+default: off
+origin: ours
+upstream: no
+files:
+  - runtime/src/audit.h
+  - runtime/src/gpu/audit.cpp
+  - runtime/src/spu.cpp
+  - runtime/src/spu.h
+  - runtime/src/spurs.cpp
+symbols:
+  - touched
+  - touch_begin
+  - TouchRun
+settings:
+  - KZ_WAITS_TOUCH
+tests: []
+docs: []
+issues:
+  - "[[gpu-half-busy-uneven-frames]]"
+depends_on:
+  - "[[wait-audit]]"
+related:
+  - "[[ray-split]]"
+checked: 2026-12-23
+---
+## What it does
+
+With `KZ_WAITS=<file>` and `KZ_WAITS_TOUCH=1` (the tasks elf06, elf07, elf08, elf09, elf11, elf13; or a list of program names with
+commas), in 4 of every 128 frames: an event TOUCH per transfer (address, size, read or written, the run's number) and TOUCH_RUN per
+run. An SPU program reaches main memory by transfers only, so this is everything these tasks can share. Read with
+`kb/tools/k2xtouch.py`: per pair of tasks what the later one reads that the earlier wrote, and the lines several of them change by
+conditional stores.
+
+## Invariants
+
+- A run that begins in a recorded frame is recorded to its end (`SpuThread::touch`), also when the frames move on.
+- `SpuThread::touch` is 0 outside of `TouchRun`: a worker's local store is used by many programs.
+- A line read again and again unchanged (a program that polls) is recorded once.
+- Kinds are known to the readers by number: TOUCH 35, TOUCH_RUN 36.
+
+## Interactions
+
+- wait-audit: same file, same events, same limit of 33 million.
+- Off, a transfer costs one test of a field of its thread.
+
+## Evidence
+
+- The reader on a made-up file with planted meetings (64 bytes that one task reads of another's, a store into what another reads, a
+  shared line, a chain cut off): all found, nothing else.
+- Suites pad, text and renderer: 0 failed. The SPURS suite has not been run with it, and it has **not run in the game yet**.
+
+## History and pitfalls
+
+- 2026-12-23: built on branch `feature/task-footprint`, from `feature/vertex-keep`.
+- Bytes that are read are not all used: a transfer often takes more than it needs. Few shared bytes: look at them (`--pages`).
+- What the main thread reads of these tasks' results is not in it.

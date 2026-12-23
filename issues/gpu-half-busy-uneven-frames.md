@@ -11,6 +11,7 @@ cards:
   - "[[ring-vram]]"
   - "[[vertex-vram]]"
   - "[[vertex-keep]]"
+  - "[[task-footprint]]"
   - "[[early-block-labels]]"
   - "[[wait-audit]]"
   - "[[log-memory]]"
@@ -24,6 +25,28 @@ issues:
   - "[[performance-fixes]]"
 ---
 ## Now (2026-12-23)
+
+### With time to spare the frames are perfectly even: RTSS at 120 (run of 16:20)
+
+[Data](../docs/data/rtss120-2026-12-23.txt), `tools/k2xpace.py`. **Measured**, light view, what leaves the game (vkQueuePresent returns):
+
+| | frames | 1 % / 0.1 % low | from one frame to the next, p99 |
+|---|---|---|---|
+| **RTSS at 120** | 12,001 | **120.0 / 119.8 fps** (8.33 to 8.35 ms) | **0.01 ms** |
+| RTSS at 237, four stretches without other switches | 5,616 to 17,718 | 173 to 213 / 147 to 182 | 0.67 to 1.79 |
+| RTSS off | 9,126 | 151 / 126 | 3.08 |
+
+- **Confirmed for the light view**: the 15 Hz ticks go unseen when a frame has time to spare (it is held 5.0 to 6.3 ms in the present call). The
+  smoky spot was in this run for a few seconds of loading only: not shown there.
+- **A mistake in the measuring, corrected:** KZ_FRAMES, KZ_TRANSFERS and k2xframes.py take a flip's time **before** the present call. Under a
+  limiter that waits inside it, that shows a jitter the screen never got (this run: 106 / 101 fps by them). Every light run with RTSS on was
+  judged so; the smoky ones reached no limit and stand.
+- By the right measure `KZ_VERTEX_KEEP=2` still shows no gain: 204 and 215 fps (1 % low) against 173 to 213 without, the same view, within one run.
+- **What a tick is, in a light view with both switches on** (samples; shares of its extra time): updates of the game's objects under sub_0027C838
+  about 40 %; the physics step sub_004E6CD0 24 %, nearly all of it waiting (for a job list, for the Havok tasks); sub_0067B760 16 %. So a quarter of a tick is
+  waiting, the rest is work of the main thread.
+
+**Next:** which tasks of the chain need each other (card [[task-footprint]], built, not run): one run through both views.
 
 ### What sets the frame time: one chain, main thread, then the draw-list tasks one after another (read 2026-12-23)
 
@@ -550,6 +573,7 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
 - 2026-12-23: A/B of wake-few (the user): no gain; its reason withdrawn; the main thread's part and the ray casts next.
 - 2026-12-23 01:23: the user's run with `KZ_ASIDE=1`: 0.1 % low 77 to 97 fps, frame-to-frame p99 4.2 to 2.4 ms. Ray jobs cut
   into pieces: built (ray-split).
+- 2026-12-23 16:20: the user's runs with RTSS at 120 and the tick's samples: even frames at 120; the measuring point corrected.
 - 2026-12-23: the chain of a frame read, task by task; three proposals.
 - 2026-12-23: the user on MediEvil's CPU one frame ahead; measured here: not so.
 - 2026-12-23 02:35: the user's three light runs; the 15 Hz tick named, the two states of the main thread found.
