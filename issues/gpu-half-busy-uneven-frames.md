@@ -21,6 +21,34 @@ issues:
 ---
 ## Now (2026-12-22)
 
+### Found (2026-12-22, run of 23:22): the card waits for the engine's own round
+
+[Data](../docs/data/waits-2026-12-22-232222.txt); 7,373 frames in the level; p99 11.42 ms (87.6 fps), p99.9 13.02 (76.8),
+frame-to-frame change p50 1.10, p99 4.83 ms. **Measured:**
+- **Long frames are the card standing idle.** Its work is the same (4.32 ms in the slowest 2 %, 4.30 in the middle); its
+  idle time grows 1.01 ms for each ms a frame is longer (7.3 against 3.7 ms).
+- **It is idle because the queue has no commands**: the queue's wait for an SPU job is 4.0 ms in the slowest frames,
+  1.0 in the middle, and grows 0.72 ms per ms. One place, once a frame: IO xxxx60DC, the commands of the second drawing
+  pass (upstream's RENDERER.md, "the job at C4DC").
+- **The round behind it is serial**: (1) the main thread alone, from seeing all jobs done to starting the next frame's
+  and arriving at its wait, 2.71 ms; (2) jobs until the second pass's commands are written, 3.00; (3) jobs until all are
+  done, 2.16; together 7.87, the frame's p50 is 8.0. The round's spread comes from part 3 (0.90 ms per ms; sd 0.81),
+  then part 1 (0.21; sd 0.37). SPU job runs per ms are about the same in short and long frames (215, 241, 251).
+- **Nothing in the round waits for the card**: K2XPC never waited for it (0.00 ms), no game thread touched a page it
+  owns, no surface was read back. The main thread's 1.7 ms wait for the end-of-frame label overlaps parts 2 and 3: a
+  longer one does not delay the jobs (+0.06 ms per ms). SPU programs look at the block label E0010480 12 times a frame,
+  also while it is held back, but never twice in a row: none waits for it. Pixel counts: 146 a frame, 1.2 KB, on their way
+  about 1 ms; the main thread waited 0.17 ms for them in the slowest frames.
+- **Transfers do not grow in long frames**: vertices 11.7 MB, all of it from main memory (the mirror takes nothing in the
+  level), indices 3.2, constants 1.1, textures 0.14 MB a frame, the same in both.
+- The log in memory (first run with it) did not change the swings.
+
+**Withdrawn** by this run: that block labels held behind pixel counts stall the engine (`KZ_EARLY_BLOCKS`), and that main
+thread and queue take turns at the end-of-frame label (looked so at first: the wait ends 16 us after the label).
+
+**Not known**: which jobs make part 3 long, and how much of parts 2 and 3 is jobs running, waiting for each other, or
+workers waking up. KZ_WAITS has no single jobs yet. At other places in the game the picture may differ: one spot, one run.
+
 ### Where the CPU and the card wait for each other: the list (2026-12-22)
 
 The path (the user, 2026-12-22): "We were looking into waits, readbacks/transfers, pipe drains, etc. and those are the
@@ -39,8 +67,8 @@ right path. We already established the GPU isn't setting the pace." Numbers: the
 | Our own logging | a log line 242 us, KZ_FRAMES a write at every flip: gone since log-memory | |
 
 **Built for the rest:** [wait-audit](../changes/tooling/wait-audit.md) (`KZ_WAITS`) and
-[log-memory](../changes/runtime/log-memory.md), branch `feature/wait-audit`, in the player package of 23:16, not run
-yet. Next: one run at the same spot (the user's go), read with `kb/tools/k2xwaits.py`.
+[log-memory](../changes/runtime/log-memory.md), branch `feature/wait-audit`, in the player package of 23:16; run by
+the user at 23:22 (Found, above).
 
     powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\Killzone II PC\kb\tools\capture\profile-session.ps1" -Tag waits -NoNsys
 
@@ -280,3 +308,4 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
   found longer spinning (`KZ_SPINS`) and thread placement slower (docs/SPURS.md, STATUS.md): do not repeat blindly.
 - The 21:43 timeline log is gone (the game keeps five logs); its results are in the data file of that run.
 - 2026-12-22: wait-audit and log-memory built at the user's request; the waits known so far gathered in one list (top).
+- 2026-12-22 23:22: the user's run with wait-audit, read (`k2xwaits.py`, `k2xround.py`): see Found, top.

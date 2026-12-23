@@ -73,8 +73,10 @@ vertex and index data sent again unchanged.
 
 - Built 2026-12-22 on `feature/wait-audit`. rsx_tests scenes 292 checks, 0 failures, 0 validation errors, off and on
   (also hashing). 228 batches: none starts before its submit began or ends after the queue noticed it; submit to start
-  p50 7 us, end to noticed p50 57 us. Not run in the game; services and spurs suites not run (they need the user's go).
+  p50 7 us, end to noticed p50 57 us. Services and spurs suites not run (they need the user's go).
 
 ## History and pitfalls
 
 - 2026-12-22: written at the user's request, after the A/B of the data-path experiments.
+- 2026-12-22 23:22, **run** by the user: 3,209,779 events (154 MB) in 86 s, written at the normal quit; frame times as in
+  the runs without it (p99 11.42, p99.9 13.02 ms).

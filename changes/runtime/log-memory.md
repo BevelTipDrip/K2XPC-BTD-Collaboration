@@ -59,8 +59,9 @@ drivers read the log while the game runs). `KZ_LOG_MEMORY=0` / `1` decides other
   worst 441 us, before. The game logs about 1.5 lines a second in the level (four at once every 600 frames), so this
   removes a stall of about 1 ms every few seconds, not the swings from frame to frame.
 - `log_keep` in that program: quit, hang (killed after 3 s without frames) and crash leave the log; 0 bytes written
-  during 300 frames. Not run in the game yet.
+  during 300 frames.
 
 ## History and pitfalls
 
 - 2026-12-22: MediEvil found the same (`stdio-one-write-per-line`: 60-70 us a line, unbuffered).
+- 2026-12-22 23:22, **run** by the user: the log whole after a normal quit; the swings as before.

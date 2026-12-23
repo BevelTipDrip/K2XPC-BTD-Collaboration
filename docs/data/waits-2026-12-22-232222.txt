@@ -1,0 +1,114 @@
+# Run waits-20261222-232222 (player build, code b4f149a, KZ_WAITS, KZ_TRANSFERS, log in memory; no Nsight), level only
+
+## k2xwaits.py, flips 2637-10010
+7373 frames (flips 2637 to 10010), 2647686 events
+p50 8.01, p99 11.42 (87.6 fps), p99.9 13.02 (76.8 fps), longest 14.29 ms; frame-to-frame change p50 1.10, p99 4.83 ms
+
+waits, ms per frame                         slowest    middle   grows   (slowest 2 %: 147 frames; middle: 1474)
+  the frame                                         11.640     8.010
+  queue waits for a job's commands                   4.011     1.018   +0.72
+  K2XPC waits for the card                           0.000     0.000   -0.00
+  main thread waits for a pixel count                0.172     0.000   +0.01
+  main thread waits in calls                         3.063     4.537   -0.15
+  a label is held back                               6.848     6.541   +0.18
+  a pixel count is on its way back                   6.946     6.623   +0.19
+  an SPU program sleeps on a line                    1.569     0.701   +0.25
+  recorder writes commands                           2.767     2.499   +0.08
+  vkQueueSubmit                                      0.439     0.407   +0.01
+  waits for a swapchain image                        0.003     0.003   +0.00
+  vkQueuePresent                                     0.111     0.115   +0.00
+
+the card, ms per frame
+  working                                            4.319     4.297   -0.01
+    of it from a batch's start to its copies' end     0.660     0.648   +0.00
+  idle                                               7.321     3.713   +1.01
+    idle, a submit under way                         0.249     0.222   +0.02
+    idle, the recorder still writing                 1.344     1.134   +0.11
+    idle, queue waits for a job's commands           3.073     0.280   +0.58
+    idle, K2XPC waits for the card                   0.000     0.000   -0.00
+    idle, none of these: the queue is translating     2.654     2.077   +0.30
+  idle gaps: 22.3 a frame, p50 11 us, p99 1653 us, longest 7315 us
+  a batch: 22.3 a frame; from submit to the card starting it p50 226, p99 1265 us; from its end to the queue noticing p50 51, p99 262 us
+
+who waited for the card: times a frame | ms a frame in the slowest, the middle | grows | longest
+  batch_open                                              0.00 |    0.000    0.000 | -0.00 | 0.02 ms
+
+why batches were closed: draw_now 20.21, backend_tick 1.14, backend_flip 1.00 a frame
+
+labels held back, by address: times a frame | ms a frame in the slowest, the middle | grows | longest
+  E0010480                                               22.05 |   20.458   20.672 | -0.78 | 3.23 ms
+  E0010490                                                1.00 |    1.008    1.152 | -0.11 | 3.03 ms
+  E00104A0                                                1.00 |    1.006    1.150 | -0.11 | 3.03 ms
+  00000001                                                1.00 |    1.005    1.150 | -0.11 | 3.03 ms
+  E0000048                                                1.00 |    1.005    1.150 | -0.11 | 3.03 ms
+  E0010010                                                1.00 |    0.908    0.953 | -0.00 | 1.70 ms
+labels stored at once: 0.00 a frame; stored early: E00104B0 1.00
+
+labels polled by SPU programs: times a frame | ms a frame in the slowest, the middle | grows | longest
+  E0010480, looked once                                  11.97 |    0.000    0.000 | +0.00 | 0.00 ms
+
+the main thread's waits, by return address: times a frame | ms a frame in the slowest, the middle | grows | longest
+  000627CC system call 141                                2.49 |    1.590    1.988 | +0.19 | 1.11 ms
+  00048B18 system call 141                               66.70 |    0.822    2.394 | -0.40 | 3.46 ms
+  004FBEB8 system call 107                                0.24 |    0.497    0.089 | +0.06 | 1.31 ms
+  002770A0 system call 141                                0.82 |    0.035    0.024 | +0.01 | 1.20 ms
+  00507C9C system call 130                                0.08 |    0.137    0.013 | +0.01 | 0.53 ms
+  004D6A3C system call 141                                0.06 |    0.000    0.006 | +0.00 | 0.19 ms
+  00652A68 system call 141                                0.05 |    0.022    0.003 | +0.00 | 0.12 ms
+  003C9CFC import                                         0.18 |    0.013    0.004 | +0.00 | 0.76 ms
+  009BBE58 import                                         0.01 |    0.001    0.001 | +0.00 | 0.28 ms
+  0080C524 import                                         0.02 |    0.001    0.000 | +0.00 | 0.11 ms
+
+transfers and barriers, a frame: times and KB in the slowest | in the middle
+  UP_TEXTURE           571.7 x     151.9 KB |     522.7 x     139.7 KB
+  UP_MIRROR              0.0 x       0.0 KB |       0.0 x       0.0 KB
+  UP_VERTEX_MAIN      2172.2 x   11839.1 KB |    2156.5 x   11731.7 KB
+  UP_INDEX            2032.9 x    3228.8 KB |    2017.7 x    3217.3 KB
+  UP_VS_CONST         2172.2 x     568.9 KB |    2156.5 x     563.0 KB
+  UP_FS_CONST         2172.2 x     532.4 KB |    2156.5 x     529.1 KB
+  DOWN_COUNTS          145.7 x       1.1 KB |     147.7 x       1.2 KB
+  DOWN_TIMES            67.2 x       0.5 KB |      67.1 x       0.5 KB
+  GPU_BLIT               2.0 x     18.66 Mpx |       2.0 x     18.67 Mpx
+  BAR_COLOR_READ        15.1 x       0.0 KB |      15.0 x       0.0 KB
+  BAR_DEPTH_READ        11.6 x       0.0 KB |      11.5 x       0.0 KB
+  BAR_TRANSFER          14.0 x       0.0 KB |      14.0 x       0.0 KB
+  BAR_COMPUTE            4.0 x       0.0 KB |       4.0 x       0.0 KB
+  BAR_OTHER             20.6 x       0.0 KB |      20.6 x       0.0 KB
+  SETTLE                  28 x    0.326 ms |        28 x    0.302 ms
+  SPU_RUN               2794 x   54.691 ms |      1920 x   35.731 ms
+
+## k2xround.py, flips 2637-9400
+4057 whole rounds; p50 7.83 p95 9.41 p99 10.22 sd 0.78
+  1 main alone: jobs seen done -> it arrives at the label    p50 2.71 p95 3.22 sd 0.37  grows with the round +0.21
+  2 it arrives -> commands of the second pass written        p50 3.00 p95 3.93 sd 0.53  grows with the round -0.11
+  3 commands written -> all jobs done                        p50 2.16 p95 3.74 sd 0.81  grows with the round +0.90
+    main waits for the end-of-frame label (inside 2 and 3)   p50 1.71 p95 3.12 sd 0.84  grows with the round -0.10
+    main waits for the last jobs (inside 3)                  p50 2.70 p95 4.77 sd 1.28  grows with the round +0.54
+jobs done, after main ARRIVED: sd 0.70; after the LABEL: sd 1.05; does a longer label wait delay them? +0.06 (1 = fully)
+looks at the block label: 80930; while one was held back: 74%, stored p50 288 us later
+by 12 threads
+gap between any two looks: p50 480 p90 1550 us
+  shortest 10%  6.36 ms: 1370 job runs, 215 a ms
+  middle        7.98 ms: 1921 job runs, 241 a ms
+  longest 10%   10.37 ms: 2595 job runs, 251 a ms
+SPU sleeps on line 22F28380: p50 227 p99 1021 us, 4.5 a frame
+
+## what the second pass's commands follow (scratch)
+5000 frames with both waits
+  commands after MAIN ARRIVED at its wait                        p5   2.21 p50   3.02 p95   3.97 p99   4.43  sd 0.54
+  commands after the LABEL                                       p5   0.13 p50   1.30 p95   2.90 p99   3.53  sd 0.87
+  if the job started only at the label, (commands - label) would not depend on how long main had waited. correlation -0.80
+  main: all jobs seen done -> arrives (its own work)             p5   2.12 p50   2.75 p95  11.61 p99  14.13  sd 2.97
+  commands after all jobs seen done                              p5   5.13 p50   5.74 p95  14.83 p99  17.54  sd 3.03
+  main: label -> starts to wait for all jobs                     p5   0.23 p50   0.34 p95  10.82 p99  17.74  sd 3.47
+  main: waits for all jobs                                       p5   0.39 p50   2.42 p95   4.69 p99   5.54  sd 1.34
+  commands -> all jobs seen done                                 p5   1.12 p50   2.24 p95  10.97 p99  18.17  sd 3.14
+  commands -> flip                                               p5   3.42 p50   4.19 p95   5.06 p99   5.48  sd 0.50
+  flip -> label                                                  p5   1.97 p50   2.57 p95   3.23 p99   3.47  sd 0.37
+what moves with the frame length (ms per ms):
+  flip -> label (queue translates)               +0.17
+  label -> commands (queue waits)                +0.60
+  commands -> flip (queue translates the rest)   +0.24
+  longest 5% waits   main own work 5.64, arrives -> commands 3.77, waited 0.51
+  middle             main own work 3.41, arrives -> commands 2.97, waited 1.66
+commands to commands: p50 8.19 p99 23.59 sd 3.70 lag1 +0.02 | flip to flip sd 1.08 lag1 -0.15

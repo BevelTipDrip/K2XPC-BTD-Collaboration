@@ -228,6 +228,8 @@ def main():
                 size[i] += e[2]
         if label.endswith('_NS'):
             print('  %-16s %9.0f x %8.3f ms | %9.0f x %8.3f ms' % (label[:-3], mean(slow, times), mean(slow, size) / 1e6, mean(mid, times), mean(mid, size) / 1e6))
+        elif label == 'GPU_BLIT':  # counted in pixels
+            print('  %-16s %9.1f x %9.2f Mpx | %9.1f x %9.2f Mpx' % (label, mean(slow, times), mean(slow, size) / 1e6, mean(mid, times), mean(mid, size) / 1e6))
         else:
             print('  %-16s %9.1f x %9.1f KB | %9.1f x %9.1f KB' % (label, mean(slow, times), mean(slow, size) / 1024, mean(mid, times), mean(mid, size) / 1024))
 

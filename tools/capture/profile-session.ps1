@@ -123,7 +123,7 @@ function Invoke-Nsys([string[]]$NsysArgs) { & $nsysExe @NsysArgs 2>&1 | ForEach-
 
 $n = 0; $recording = $false
 try {
-    $game = Start-Process @start -PassThru; $null = $game.Handle   # the handle, read now, keeps the exit code
+    $begun = Get-Date; $game = Start-Process @start -PassThru; $null = $game.Handle   # the handle, read now, keeps the exit code
     Note "switches: $(if ($sets) { $sets -join ' ' } else { 'none' }); started"
     Write-Host "Started $name (pid $($game.Id)). Press PLAY; in the level, at the spot: F7 starts (the capture; the timeline too with -TimelineFrames), F7 again stops."
     Write-Host "Quit the game normally to end; the transfer table is written then."
@@ -148,7 +148,7 @@ try {
     # The player build keeps five logs, one per start: keep this run's own (2026-12-22: a timeline was lost that way).
     if (-not $Dev -and -not $custom) {
         $gameLog = Join-Path $code 'build\package\K2XPC\userdata\k2xpc.log'
-        if ((Test-Path $gameLog) -and (Get-Item $gameLog).LastWriteTime -ge $game.StartTime) { Copy-Item $gameLog (Join-Path $root "logs\$name.log") }
+        if ((Test-Path $gameLog) -and (Get-Item $gameLog).LastWriteTime -ge $begun) { Copy-Item $gameLog (Join-Path $root "logs\$name.log") }
         else { Note 'the game log was not found or is older than this run: not copied' }
     }
     if ($recording) { Invoke-Nsys @('stop', "--session=k2xpc-$stamp-$n") | Out-Null }
