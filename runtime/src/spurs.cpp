@@ -32,9 +32,9 @@ static SpuVec pref64(u64 v) { return _mm_set_epi32((s32)(v >> 32), (s32)v, 0, 0)
 struct JobSpan { const char* name; u32 who, cpu = 0; u64 t0 = 0, c0 = 0;
     JobSpan(const Worker& me, const char* name) : name(name), who((u32)me.wid << 16 | me.index) { if (audit::jobs_now.load(std::memory_order_relaxed) && me.in->nspus > 1) { cpu = GetCurrentProcessorNumber(); c0 = audit::cycles(); t0 = audit::now(); } }
     void end() { if (t0) { const u64 t = audit::now(); audit::put(audit::JOB, t0, t, who, cpu << 8 | GetCurrentProcessorNumber(), audit::cycles() - c0, name); t0 = 0; } } };
-struct TouchRun { SpuThread& s; const char* name; u32 who; u64 t0; // audit::TOUCH_RUN
-    TouchRun(SpuThread& s, const Worker& me, const char* name) : s(s), name(name), who((u32)me.wid << 8 | me.index) { s.touch = audit::on ? audit::touch_begin(name) : 0; t0 = s.touch ? audit::now() : 0; }
-    ~TouchRun() { if (s.touch) audit::put(audit::TOUCH_RUN, t0, audit::now(), s.touch, who, 0, name); s.touch = 0; } };
+struct TouchRun { SpuThread& s; const char* name; u32 who; u64 t0; // audit::TOUCH_RUN. Without c.mem every transfer comes to the runtime; else spu_transfer (spu_context.h) makes the plain ones itself
+    TouchRun(SpuThread& s, const Worker& me, const char* name) : s(s), name(name), who((u32)me.wid << 8 | me.index) { s.touch = audit::on ? audit::touch_begin(name) : 0; if (s.touch) s.c.mem = nullptr; t0 = s.touch ? audit::now() : 0; }
+    ~TouchRun() { if (!s.touch) return; audit::put(audit::TOUCH_RUN, t0, audit::now(), s.touch, who, 0, name); s.touch = 0; s.c.mem = g_mem; } };
 static Set runnable_tasks(const u8* ts) { // ready, just created, or waiting with its signal delivered
     return (set_load(ts + T_READY) | set_load(ts + T_PENDING) | (set_load(ts + T_WAITING) & set_load(ts + T_SIGNALLED))) & set_load(ts + T_ENABLED) & ~set_load(ts + T_RUNNING);
 }

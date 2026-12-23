@@ -18,7 +18,7 @@ static const char* const file = [] { const char* e = getenv("KZ_WAITS"); return 
 const bool on = file != nullptr; static const bool hash_wanted = [] { const char* e = getenv("KZ_WAITS_HASH"); return file && e && *e == '1'; }();
 Total totals[COUNTERS]; std::atomic<bool> jobs_now{ false }, hash_now{ false };
 static const bool jobs_wanted = [] { const char* e = getenv("KZ_WAITS_JOBS"); return file && e && *e == '1'; }();
-static const std::string touch_wanted = [] { const char* e = getenv("KZ_WAITS_TOUCH"); const std::string s = file && e ? e : ""; return s == "1" ? "elf06,elf07,elf08,elf09,elf11,elf13" : s == "0" ? "" : s; }(); static std::atomic<bool> touch_now{ false };
+static const std::string touch_wanted = [] { const char* e = getenv("KZ_WAITS_TOUCH"); const std::string s = file && e ? e : ""; return s == "1" ? "elf06,elf07,elf08,elf09,elf11,elf13" : s == "0" ? "" : s; }(); static std::atomic<bool> touch_now{ !touch_wanted.empty() }; // until the first flip all of it: programs without a picture (tests/spurs)
 u32 touch_begin(const char* program) { static std::atomic<u32> run{ 0 }; return touch_now.load(std::memory_order_relaxed) && touch_wanted.find(program) != std::string::npos ? ++run : 0; }
 // The file: "KZWAITS1", the size of an event, the number of names, the number of events; the names (length, text); the events.
 struct Event { u64 t0, t1, bytes; u32 kind, a, b, name, thread, frame; }; static_assert(sizeof(Event) == 48);
@@ -57,6 +57,7 @@ static void write() {
     for (u64 i = 0; i < n; i += BLOCK) { const Event* p = blocks[i / BLOCK].load(); fwrite(p ? p : none.data(), sizeof(Event), (size_t)std::min<u64>(BLOCK, n - i), f); }
     fclose(f); kz_log("waits: %llu events written to %s%s", (unsigned long long)n, file, all > n ? " (more happened: full)" : "");
 }
+static const bool early = !touch_wanted.empty() && (kz_at_exit = [] { write(); }, true); // tests/spurs ends its process without a flip and without the exit handlers
 static const bool at_end = on && (std::atexit([] { write(); }), true);   // programs that return from main, or end before the first frame
 void flip(u64 number) {                                                  // on the queue thread, after KZ_TRANSFERS has set its own kz_at_exit
     if (!on) return; static void (*before)();

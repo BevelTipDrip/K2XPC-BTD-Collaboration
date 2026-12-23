@@ -268,5 +268,5 @@ int main(int argc, char** argv) {
     kz_func_table[(HOOK - kz_text_begin) / 4] = hook; heap_at = mem_alloc(64 << 20, 0x10000); heap_end = heap_at + (64 << 20);
     struct { const char* name; void (*fn)(); bool guest; } tests[] = { { "rules", test_rules }, { "atomics", test_atomics }, { "handover", test_handover }, { "dma", test_dma }, { "lockline", test_lockline }, { "inflate", test_inflate, true }, { "jobs", test_jobs, true }, { "single", test_single, true }, { "closed", test_closed, true }, { "fed", test_fed, true }, { "mixed", test_mixed, true } };
     for (auto& t : tests) { if (argc > 3 && strcmp(argv[3], t.name)) continue; int before = failures; double a = seconds(); printf("%s\n", t.name); if (t.guest) on_guest_threads({ t.fn }); else t.fn(); printf("  %s, %.1f s\n", failures == before ? "ok" : "FAILED", seconds() - a); }
-    printf("%d checks, %d failed\n", checks.load(), failures); fflush(stdout); TerminateProcess(GetCurrentProcess(), failures ? 1 : 0);
+    printf("%d checks, %d failed\n", checks.load(), failures); fflush(stdout); if (kz_at_exit) kz_at_exit(); TerminateProcess(GetCurrentProcess(), failures ? 1 : 0);
 }
