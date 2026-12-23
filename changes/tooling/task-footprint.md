@@ -39,6 +39,8 @@ conditional stores.
 
 ## Invariants
 
+- `TouchRun` takes `SpuContext::mem` away for the run: with it, `spu_transfer` (`runtime/include/kz/spu_context.h`) makes every plain transfer
+  (32 bytes to 16 KB, whole quadwords) itself, and nothing in `spu.cpp` sees it. **A hook in `transfer` alone misses most of what a program does.**
 - A run that begins in a recorded frame is recorded to its end (`SpuThread::touch`), also when the frames move on.
 - `SpuThread::touch` is 0 outside of `TouchRun`: a worker's local store is used by many programs.
 - A line read again and again unchanged (a program that polls) is recorded once.
@@ -53,7 +55,10 @@ conditional stores.
 
 - The reader on a made-up file with planted meetings (64 bytes that one task reads of another's, a store into what another reads, a
   shared line, a chain cut off): all found, nothing else.
-- Suites pad, text and renderer: 0 failed. The SPURS suite has not been run with it, and it has **not run in the game yet**.
+- Suites pad, text and renderer: 0 failed. SPURS suite (the user's go, 2026-12-23), off, and recording elf05 while it inflates: 6.8 to 7.7
+  million checks, 0 failed. It recorded 43,230 runs and 609,238 transfers, each inside its run; 52.4 MB written, and the suite inflates
+  52.3 MB. The first try had shown 0 bytes read: that is how the fast path was found.
+- **Not run in the game yet.**
 
 ## History and pitfalls
 

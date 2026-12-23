@@ -102,6 +102,11 @@ RAY_PIECE (a piece: whose, by whom), counters RAY_CASTS and RAYS_HELPED; `k2xlis
   - It explains both crashes, and that `KZ_RAY_CHECK` found nothing: the cut jobs themselves were right. The first crash is
     inferred from this one (no jobs were recorded there).
   - Now put back at the job's first call (+0x34), when the program has copied its parameters (045C4) and never reads them again.
+- **Found 2026-12-23, not corrected: the copy and the refusal do not see plain transfers.** `spu_transfer` (`runtime/include/kz/spu_context.h`) makes
+  those of 32 bytes to 16 KB itself, so a piece reads its rays from main memory after all and stores its results unchecked; `SpuThread::dma` gets
+  the numbers of hits (4 bytes) and transfers with impossible parameters. What keeps it right is the corrected cause of the crashes: in all runs since
+  (some 165,000 frames in levels) not one ray had changed in main memory while its job ran (`were written over`: never logged). To correct it: no
+  `SpuContext::mem` for the pieces' thread, as task-footprint does; it costs them some speed.
 - The guard alone, with stand-in data: 0 wrong, the crash's own store among the refused ones. The rule for valid transfers,
   now `spu_dma_fits`, against the old expression: 20 million cases, the same.
 - Suites pad, text and renderer: 0 failed. SPURS suite (the user's go, 2026-12-23): switch off, 32, and 32 with `KZ_ASIDE=1`:

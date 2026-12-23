@@ -42,11 +42,18 @@ issues:
   limiter that waits inside it, that shows a jitter the screen never got (this run: 106 / 101 fps by them). Every light run with RTSS on was
   judged so; the smoky ones reached no limit and stand.
 - By the right measure `KZ_VERTEX_KEEP=2` still shows no gain: 204 and 215 fps (1 % low) against 173 to 213 without, the same view, within one run.
+- **All three moments** (the user: "For frame pacing, we should be looking both at when frames start, finish, and when presented is declared. For
+  actual perception of smoothness, even present calls is usually the deciding factor, but all of the data can be relevant to the
+  investigation."). At 120, 1 to 99 %: the main thread starts a frame every 7.28 to 9.53 ms, the card finishes one every 7.88 to 8.77, the present
+  call returns every 8.33 to 8.34. So each stage evens out the one before. The game's own clock may follow the uneven start [not looked at].
 - **What a tick is, in a light view with both switches on** (samples; shares of its extra time): updates of the game's objects under sub_0027C838
   about 40 %; the physics step sub_004E6CD0 24 %, nearly all of it waiting (for a job list, for the Havok tasks); sub_0067B760 16 %. So a quarter of a tick is
   waiting, the rest is work of the main thread.
 
 **Next:** which tasks of the chain need each other (card [[task-footprint]], built, not run): one run through both views.
+**After that, the tick** (the user: "it is worth looking at making that work smaller, parallelizing it, or hiding the latency (or all of the above)").
+Hiding: time to spare does it (above). Smaller: its waits first, a quarter of it. Side by side: which of the objects' updates touch each other is not
+known, and the main thread's accesses cannot be recorded like an SPU program's.
 
 ### What sets the frame time: one chain, main thread, then the draw-list tasks one after another (read 2026-12-23)
 
