@@ -17,7 +17,14 @@ update, relative to the code checkout; six also open the disc as `../Killzone 2 
 take an override (`EBOOT` in `tests/ppu` and `tests/longjmp`, `KZ_DISC` in `tests/text`). The runtime itself needs no
 such names (`fs_init` goes by the title ID in `PARAM.SFO`), and the package's launcher scans any folder names.
 
-The user, 2026-12-22, on the game folders: "if this is unintuitive, reducing friction here is a potential win".
+The user, 2026-12-22, on the game folders: "if this is unintuitive, reducing friction here is a potential win"; and
+after setting up their first run: "the files were set up wrong, but the developers instructions are needlessly confusing lol. I just had to drag
+the BCUS98116 folder you made into BCUS98116-[Killzone2]".
+
+Three rules, none written down for players or developers in one place (found 2026-12-22): the package's launcher scans
+a folder and passes the disc as `KZ_DISC` (`main.cpp`); the exe started directly looks for the disc beside the update
+(`fs.cpp`); the dev scripts open fixed European names beside the checkout. A layout that suits one fails another: the
+update inside the disc folder suits the user's run, and the exe alone does not find the disc there.
 
 Meanwhile: two junctions with those names point at our USA copy ([building-and-tools](../docs/building-and-tools.md#game-files)),
 so every upstream script runs unchanged.
@@ -39,3 +46,4 @@ None yet.
 ## Timeline
 
 - 2026-12-22: opened while laying out the game files; junctions made as the stopgap.
+- 2026-12-22: the user moved the update into the disc folder for their first run; the update junction repointed.

@@ -67,3 +67,5 @@ None yet.
 - 2026-12-22: opened while setting up the knowledge base.
 - 2026-12-22: the user's answers; toolchain installed, game files laid out, first build, suites run.
 - 2026-12-22: the user: windowless runs need a go; the user sets up the first run.
+- 2026-12-22: the user moved the update into the disc folder ("the files were set up wrong, but the developers instructions are needlessly confusing lol. I just had to drag
+the BCUS98116 folder you made into BCUS98116-[Killzone2]"); junction `BCES00081` repointed to it.

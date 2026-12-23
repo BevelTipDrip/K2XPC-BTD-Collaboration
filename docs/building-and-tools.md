@@ -100,20 +100,26 @@ folder is what a PS3 keeps in `/dev_hdd0/game/<TITLE_ID>`: 1.28 installed, then 
 EBOOT and 1.28's `added_data_ps3.psarc` and `patch_data_ps3\` (else it stops: "your 1.29 folder needs update 1.28's
 data"). The disc is `KZ_DISC`, or else a folder **beside the update** whose `PS3_GAME\PARAM.SFO` has the same title ID.
 Map packs: `dlc_1_data_ps3.psarc` to `dlc_9`, decrypted, in the update's `USRDIR` or the disc's `PS3_GAME\USRDIR`, or
-`KZ_DLC_N=file`. The package's launcher instead scans its folder "UPDATE AND GAME DATA HERE" for folders of any name.
+`KZ_DLC_N=file`. The package's launcher instead scans its folder "UPDATE AND GAME DATA HERE" for folders of any name
+and passes the disc it found to the game as `KZ_DISC` (`runtime/src/main.cpp`), so it copes with more layouts than the
+exe started directly does.
 
-Laid out that way on 2026-12-22 (the user: "move things around to reflect whatever the port wants"):
+Laid out on 2026-12-22 (the user: "move things around to reflect whatever the port wants"); then the user moved the
+update into the disc folder ("the files were set up wrong, but the developers instructions are needlessly confusing lol. I just had to drag
+the BCUS98116 folder you made into BCUS98116-[Killzone2]"):
 
 | Path | What |
 |---|---|
 | `Game Files\BCUS98116-[Killzone2]` | the disc (Trilogy, Killzone 2 v1.01): `PS3_GAME` (with the user's decrypted 1.01 `EBOOT.elf`), `PS3_EXTRA`, `PS3_UPDATE` (the console's system update) |
-| `Game Files\BCUS98116` | the update: 1.28's folder with 1.29's `PARAM.SFO`, `EBOOT.BIN` and decrypted `EBOOT.elf` put over it; 737 files in `patch_data_ps3` |
+| `Game Files\BCUS98116-[Killzone2]\BCUS98116` | the update: 1.28's folder with 1.29's `PARAM.SFO`, `EBOOT.BIN` and decrypted `EBOOT.elf` put over it; 737 files in `patch_data_ps3` |
 | `Game Files\Update packages` | the two original `.pkg` files, and the two files of 1.28 that 1.29 replaced |
-| `<workspace>\BCES00081` | **junction** to `Game Files\BCUS98116`: upstream's 35 dev scripts and suites open `../BCES00081/USRDIR/EBOOT.elf` |
+| `<workspace>\BCES00081` | **junction** to that update (repointed after the move): upstream's 35 dev scripts and suites open `../BCES00081/USRDIR/EBOOT.elf` |
 | `<workspace>\Killzone 2  BCES00081` (two spaces) | **junction** to the disc: the disc beside that update, and the name six scripts open directly (`run.sh`, `tests/text/run.sh`, `tools/bench/levelscript.py`, ...) |
 
 The junctions carry upstream's European names but hold the USA copy; the runtime goes by the title ID in `PARAM.SFO`
-(BCUS98116), not by folder names. Checked by simulating `fs_init`'s rules on both paths (not run). Removing a junction
+(BCUS98116), not by folder names. Through the junctions the disc is found beside the update; through the real path
+inside the disc folder it is not, so the exe started there directly needs `KZ_DISC` (checked by simulating
+`fs_init`'s rules after the move, not run). Removing a junction
 (`rmdir`) leaves its target alone. Making the dev scripts take the game's place from one setting instead would remove
 the need for them: [dev-game-paths](../issues/dev-game-paths.md).
 
