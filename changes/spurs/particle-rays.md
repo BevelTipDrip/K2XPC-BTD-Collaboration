@@ -1,7 +1,7 @@
 ---
 id: particle-rays
 title: "KZ_PARTICLE_RAYS=0: the particles' rays (wws04) hit nothing, without a look: a test of how much the frames wait for them"
-digest: "Rejected: rays answered without casting them crash the particle update (it reads from address 0). Counting rays per job lives on in ray-split."
+digest: "Taken out after a crash, most likely by its own mistake (see ray-split), not because particles need the rays: that question is open. Do not cite it as a no."
 area: spurs
 status: rejected
 default: off
@@ -64,3 +64,6 @@ number of rays is recorded (event RAYS, counters RAY_CASTS and RAYS_NONE), at bo
 - 2026-12-23: rejected and taken out on branch `feature/ray-split`; what it showed led to [[ray-split]] and `KZ_ASIDE=1`.
 
 - Not seen: whether firing a weapon adds rays here (the runs were of a quiet spot). Watch bullets' marks in the first run.
+- 2026-12-23, later: it put the numbers of rays back after the job, the mistake that crashed [[ray-split]] twice: the next job on that
+  worker, of whatever program, got them in its parameters. Likely the cause of its crash too [inferred; that crash was on another
+  worker, so through memory written wrongly]. "The particle update expects something from a ray job" is withdrawn.

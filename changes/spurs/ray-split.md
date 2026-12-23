@@ -1,7 +1,7 @@
 ---
 id: ray-split
 title: "KZ_RAY_SPLIT: a ray job (wws04) with many rays is cut into pieces, and workers with nothing to do cast them"
-digest: "Crashed the game 2026-12-23, then guarded: pieces read a copy of the rays made at the job's start; other stores are refused. A piece ends at the +0x44 call."
+digest: "Never write a job's parameters after its first call to the job manager: they become the next job's (crashed twice). A piece ends at the +0x44 call."
 area: spurs
 status: active
 default: off
@@ -71,7 +71,7 @@ RAY_PIECE (a piece: whose, by whom), counters RAY_CASTS and RAYS_HELPED; `k2xlis
 - Pieces are offered before the bells ring, and a worker reads its bell before it looks for pieces: no offer is slept over.
 - A worker looks for work of its own first; a piece (n rays, some 0.35 ms at 32) is what it can be late by.
 - `looking` (wake-few) is given up before a piece is taken, and the bell looked at again.
-- The number of rays is put back after the run: the job manager may keep the parameters for the next job.
+- Nothing is written to the job's parameters after its first call to the job manager: from the +0x44 call on they can be the next job's.
 
 ## Interactions
 
@@ -92,17 +92,25 @@ RAY_PIECE (a piece: whose, by whom), counters RAY_CASTS and RAYS_HELPED; `k2xlis
     address and the number of hits come out of the ray itself (+52, +60), so that ray was garbage.
   - Until then `KZ_RAY_CHECK` had cast 512 jobs again whole: 31,871 rays, 11,531 hits, **0 rays with another number of hits**;
     other words of a result differ (9, 16, 18 of 20: looks like padding, not proven).
-- **Why the ray was garbage is not known.** Read in wws02 and wws04: the particle update writes the rays before it queues the job,
-  and waits for the counter of a block's last job before it goes on with the block; the room given to a piece fits the program's caches and
-  heap. That speaks against both explanations left: rays written over in main memory while the job runs, or in the piece's
-  local store. The copy is safe against the first, the refusal stops the second, and the log tells which it is.
+- **Run by the user 2026-12-23 01:56** (`KZ_ASIDE=1,KZ_RAY_SPLIT=32`, with the copy): crashed 0.36 s after the first cut jobs,
+  this time in a job that was not cut. The log line before it: `ray 3 of 127 ... has no place for its results when the job
+  starts`, that ray all zeros.
+- **Cause, found: our own code gave the next job the number of rays of the cut job before it.** Recorded in that run: the SPU that
+  crashed (04000006) had ended a cut job of 127 rays 0.13 ms before; its next job then claimed 127 rays and had 3.
+  - Read in policy0: a job's parameters lie in the list of commands at 0xC00. The +0x44 call (01840), made before the job ends,
+    may load the next list to the same place (03098). We put the number back after the job.
+  - It explains both crashes, and that `KZ_RAY_CHECK` found nothing: the cut jobs themselves were right. The first crash is
+    inferred from this one (no jobs were recorded there).
+  - Now put back at the job's first call (+0x34), when the program has copied its parameters (045C4) and never reads them again.
 - The guard alone, with stand-in data: 0 wrong, the crash's own store among the refused ones. The rule for valid transfers,
   now `spu_dma_fits`, against the old expression: 20 million cases, the same.
 - Suites pad, text and renderer with the copy: 0 failed. The SPURS suite still has not been run on this branch.
-- **With the copy: not run in the game yet.** Estimate, from the jobs of run aside-1 replayed: the longest tenth of the main thread's waits
+- **With the cause corrected: not run in the game yet.** Estimate, from the jobs of run aside-1 replayed: the longest tenth of the main thread's waits
   6.9 ms, about 3.7 with pieces of 32 ([data](../../docs/data/aside-2026-12-23.txt)).
 
 ## History and pitfalls
 
 - 2026-12-23: built on branch `feature/ray-split`, from `feature/ray-upper-limit` (card particle-rays, whose test is removed).
 - 2026-12-23: crashed the game (Evidence); the copy, the refusal and their log lines added, `n` at most 256.
+- 2026-12-23: crashed again with the copy; its log line gave the cause (Evidence). The copy and the refusal stay: a job reads its
+  rays at its start too, and a wrong piece then costs time, not the game.

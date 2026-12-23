@@ -43,8 +43,8 @@ run before it, 1637 / 1655 draws, 3.56 / 3.55 ms on the card):
 - Not free: 905 threads woken a frame (468), and a ray takes 13.6 us (10.7), probably as more workers share the eight cores.
 - **What is left are long ray jobs**: main waits 2.95 ms for the rays in the longest 5 % of frames, 0.63 in the middle ones.
 
-**Next:** the long jobs cut into pieces that idle workers of both groups help with (card [[ray-split]]: crashed the game at 01:37,
-built again with a copy of the rays and a guard, not run yet).
+**Next:** the long jobs cut into pieces that idle workers of both groups help with (card [[ray-split]]: crashed the game
+at 01:37 and 01:56 by a mistake of ours, found and corrected, not run since).
 Estimate from this run's jobs: the longest tenth of the waits 6.9 ms, then about 3.7. If `KZ_ASIDE=1` holds, it is a candidate
 for upstream: their default comes from when the post effects ran on the SPU workers.
 
@@ -432,6 +432,8 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
 - 2026-12-23: A/B of wake-few (the user): no gain; its reason withdrawn; the main thread's part and the ray casts next.
 - 2026-12-23 01:23: the user's run with `KZ_ASIDE=1`: 0.1 % low 77 to 97 fps, frame-to-frame p99 4.2 to 2.4 ms. Ray jobs cut
   into pieces: built (ray-split).
+- 2026-12-23 01:56: the user's run with the copy crashed as well; cause found (ray-split: the cut job's number of rays was written
+  into the next job's parameters) and corrected.
 - 2026-12-23 01:37: the user's run with `KZ_RAY_SPLIT=32` crashed after about 3 s in the level (ray-split: a piece had a garbage ray).
   Pieces now read a copy of the rays, and stores that are not theirs are refused.
 - 2026-12-23 01:19: `KZ_PARTICLE_RAYS=0` crashed a second into the level (card particle-rays); the run before it (rays per job)
