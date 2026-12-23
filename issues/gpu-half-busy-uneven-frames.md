@@ -25,6 +25,31 @@ issues:
 ---
 ## Now (2026-12-23)
 
+### The CPU never runs ahead: main thread and card work on the same frame (2026-12-23, read from the light runs and split-fixed)
+
+The user: "In Medievil, things are set up to let the CPU run ahead, to the GPU is always one frame behind and as long as they take the
+same amount of time to complete their frame, neither waits for the other." And on K2XPC's own limiter: "That "holding the thread back"
+behavior could cause uneven frame pacing itself if it's a significant amount of time." **Measured** (`tools/k2xahead.py`,
+[data](../docs/data/light-2026-12-23.txt)):
+
+| | main thread begins its next frame before the next flip, p50 | ticks nobody sees |
+|---|---|---|
+| light views, no limit | 0.42 and 0.45 ms (frames of 4.0) | 7 of 569, 4 of 450 |
+| light views, RTSS at 237, flat stretches | 1.07 and 1.15 ms | 85 of 150, 129 of 165 |
+| smoky spot | 0.60 ms (frames of 7.0) | 396 of 900 |
+
+- Without a limit 96 to 97 % of the ticks are seen in the very next frame shown. Even in the flat stretches it is about 1.1 ms ahead, no
+  whole frame ("a frame in hand", below, says too much).
+- **Why:** the engine waits for all SPU jobs of a frame (sub_62720, 627CC) before it begins the next, and the queue thread takes the
+  commands while jobs still write them. So main thread and jobs come one after the other, the card is at their heels, and nothing can
+  pile up while they are the slower side. At 627CC the main thread idles 1.0 to 1.3 ms of 4.0 to 4.5 in light views, 2.6 to 3.2 of 7 at
+  the smoky spot.
+- **K2XPC's own hold-back** (`input_soon`): off when UNCAPPED, so in none of the runs so far. With its own limit it is on; upstream measured
+  "at 120 fps frames come a little less evenly (99% 8.8 -> 9.2 ms)" (`docs\INPUT.md`).
+
+**Next, to read before anything is built:** what the main thread waits for at 627CC. If its next frame could begin while the last jobs of
+this one run, up to that idle time could go. The danger: the next frame's work may touch what those jobs still read or write.
+
 ### The spikes are the game's 15 Hz logic tick; a frame in hand hides them (light runs of 02:35 to 02:42)
 
 [Data](../docs/data/light-2026-12-23.txt). The user: "in the second run and the third, there were stretches of the frametime graph that
@@ -33,7 +58,7 @@ in previous runs." **Found:**
 - **What comes every 66.7 ms is the engine's logic tick** (upstream's `docs\INPUT.md`: "once per 15 Hz logic tick"): the main thread
   does it between two frames, physics step included. In the samples of 00:41 (smoky spot, before the two switches) a loop with a
   tick has the most extra time under sub_004E6CD0, and most of that is a silent wait for a job list (622C0 -> 3CB818).
-- **Measured: the main thread has two states.** Flat: it is a frame ahead and waits for the card's side (48B18, 1.2 to 1.4 ms a frame);
+- **Measured: the main thread has two states.** Flat: it is ahead (by about 1.1 ms, see above) and waits for the card's side (48B18, 1.2 to 1.4 ms a frame);
   in single windows 0.5 to 5 spikes a second. Spiky: it waits for the SPU jobs of the frame (627CC, 1.0 to 1.3 ms) and is never ahead;
   15 to 25 a second. Across the windows at the limit below, spikes go with the time in 627CC: correlation 0.80 and 0.90.
 - **Inferred:** with a frame in hand a tick of about 2 ms is made up before anyone sees it. To get ahead, the chain of main thread and jobs
@@ -494,6 +519,7 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
 - 2026-12-23: A/B of wake-few (the user): no gain; its reason withdrawn; the main thread's part and the ray casts next.
 - 2026-12-23 01:23: the user's run with `KZ_ASIDE=1`: 0.1 % low 77 to 97 fps, frame-to-frame p99 4.2 to 2.4 ms. Ray jobs cut
   into pieces: built (ray-split).
+- 2026-12-23: the user on MediEvil's CPU one frame ahead; measured here: not so.
 - 2026-12-23 02:35: the user's three light runs; the 15 Hz tick named, the two states of the main thread found.
 - 2026-12-23 02:08: the user's run through a fight; the 15 Hz spikes read. `KZ_VERTEX_KEEP` built.
 - 2026-12-23 02:02: the user's run of `KZ_ASIDE=1,KZ_RAY_SPLIT=32`: held; read above. SPURS suite with it: 0 failed.

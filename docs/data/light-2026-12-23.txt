@@ -437,3 +437,20 @@ The user's runs in a light view, 2026-12-23 02:35 to 02:42, all KZ_ASIDE=1,KZ_RA
       sub_00132350   0.77   0.04  +0.73
       sub_00662910   0.80   0.09  +0.71
       sub_0065A870   0.86   0.21  +0.65
+
+== how far the main thread is ahead (tools/k2xahead.py); RTSS (limit 237) was off from 64 s in light-occ and until 64 s in light-keep
+## light-keep, RTSS off: frame p50 3.99 ms; 450 ticks: long frame is the one shown next 437, the one after 4, later 5; not seen 4
+      jobs done, main begins its next frame, before the next flip: p10 0.12 p50 0.45 p90 1.11 ms (6208 times)
+      the queue waits for commands that a draw-list job of the frame main is in still writes: 1889 of 8848 waits over 0.3 ms with jobs recorded; 3.54 ms (p50) after main began that frame
+## light-keep, RTSS on, flat: frame p50 4.21 ms; 165 ticks: long frame is the one shown next 27, the one after 7, later 2; not seen 129
+      jobs done, main begins its next frame, before the next flip: p10 0.27 p50 1.15 p90 2.43 ms (1237 times)
+      the queue waits for commands that a draw-list job of the frame main is in still writes: 510 of 3336 waits over 0.3 ms with jobs recorded; 3.58 ms (p50) after main began that frame
+## light-occ, RTSS on, flat: frame p50 4.22 ms; 150 ticks: long frame is the one shown next 51, the one after 7, later 7; not seen 85
+      jobs done, main begins its next frame, before the next flip: p10 0.25 p50 1.07 p90 2.51 ms (1125 times)
+      the queue waits for commands that a draw-list job of the frame main is in still writes: 299 of 1404 waits over 0.3 ms with jobs recorded; 3.35 ms (p50) after main began that frame
+## light-occ, RTSS off: frame p50 4.04 ms; 569 ticks: long frame is the one shown next 545, the one after 15, later 2; not seen 7
+      jobs done, main begins its next frame, before the next flip: p10 0.11 p50 0.42 p90 1.02 ms (7808 times)
+      the queue waits for commands that a draw-list job of the frame main is in still writes: 2482 of 11212 waits over 0.3 ms with jobs recorded; 3.50 ms (p50) after main began that frame
+## split-fixed, smoky: frame p50 6.99 ms; 900 ticks: long frame is the one shown next 312, the one after 93, later 99; not seen 396
+      jobs done, main begins its next frame, before the next flip: p10 0.08 p50 0.60 p90 7.38 ms (8128 times)
+      the queue waits for commands that a draw-list job of the frame main is in still writes: 2866 of 11601 waits over 0.3 ms with jobs recorded; 4.56 ms (p50) after main began that frame
