@@ -163,6 +163,143 @@ Main sources: `study-hzb-double-buffer.md`, `plan-frame-pacing\plan-frame-pacing
 `plan-frame-pacing\plan-frame-pacing-06-cpu-oscillation-waits-and-hitches.md`,
 `plan-stage-b-split\plan-stage-b-split-21-t-hz4-hzb-remap.md`, `study-frame-cost-2026-10-29.md`, `patches\LANDMINES.md`.
 
-## Part 2: CPU side, threads, frame pacing, diagnostics, measuring
+## Part 2: CPU side, threads, guest sync, frame pacing, diagnostics, measuring
 
-Being written (2026-12-22): the second agent's report.
+Paths relative to `%USERPROFILE%\MediEvil\kb\`. "[K2 inf]" marks the agent's inference for K2XPC, none of it measured.
+MediEvil's stage B was the CPU limit in heavy views (~4.3 of 4.8 ms, T-P3, N-17).
+
+### CPU and threads
+
+- **Dedicated core, SMT sibling, interrupt core** (`patches/stage-b/stage-b-core.md`, `issues/graveyard-static-jitter.md`):
+  dense jitter at a 237 cap with the GPU needing ~4.14 of 4.22 ms. Measured 2026-12-13: stage B ran the same instructions
+  in jittery and flat stretches but slower when its SMT sibling was busy (8.80 M instructions/ms with the sibling idle,
+  5.20 M with it busy, -41 %); the sibling was busy 50-59 % of stage B's time in long frames (two thirds the pipeline's
+  own threads); graphics interrupts and DPCs (~145 ms/s) land on CPU 0, and frames with stage B on CPU 0 were >= 4.8 ms
+  46-47 % of the time against 3-5 % elsewhere. `GOW3_STAGE_B_CORE=1` (one logical CPU of the last core, both removed from
+  the default CPU sets, priority raised): stage B steady 3.37-3.74 ms, 0.1 % lows ~195-200; the user: "improved, not
+  eliminated". But T-HZ4h (October) rejected it ("a lot of large stutters"), and December saw "one or two extra high
+  amplitude stutters": rejected / opt-in; a dedicated core without the priority raise is still open. [K2 inf] up to six
+  SPU workers, the PPU main thread, the queue thread and helpers share 8 cores / 16 threads; spinning workers can halve a
+  pacing thread through its sibling: measure sibling occupancy before pinning.
+- **Priorities**: presenting threads at `THREAD_PRIORITY_TIME_CRITICAL` in MMCSS "Games" (`patches/present/precise-limiter.md`;
+  `SetCurrentThreadRealtime` had been a no-op): releases 8.333 / 8.334 ms apart, 1 % lows 112-117 (run); applies to a
+  limiter or present thread. Draw-prep workers at IDLE were starved by other processes (claude.exe, git, sqlservr,
+  MsMpEng, steamwebhelper): a warning for any helper K2XPC runs at idle priority.
+- **Spinning vs sleeping: the wake rule matters, not spin against sleep.** `drain-hybrid` (up to 30 us of pause spin,
+  then a futex sleep the producer wakes once, 2 packets early; seq_cst needed or it hangs): Deck 78.7 vs 77.9 fps, stage A
+  CPU 76 % vs 112 %, `sched_yield` 0 vs 4,540 a frame; kept. `drain-sleep` (a wake on every packet): 60.7 vs 64.0,
+  dropped. `signal-sleep` (one global notify woke each sleeper ~12 times): no gain. `signal-pause` (up to 200 us pause
+  before yielding): one run each, 0.1 % lows 201-232 vs 180-229, "appears to be an improvement". [K2 inf] applies to
+  SPURS worker idle loops, queue-thread and PPU waits: count wakes per wait and kernel entries per frame.
+- **Locked counters and false sharing** (`patches/tooling/stats-counters-gated.md`, `patches/stage-b/cacheline-groups.md`):
+  `lock incq` on every guest memcpy, locked adds per draw, an "enabled" flag on a line stage A wrote every draw. Each
+  counter behind its own 64-byte flag: heavy stretches, 0.1 % low 133.9 -> 152.8, frames > 6 ms 18.5 -> 3.6 a minute;
+  "cleaned up most of the remaining stutters". [K2 inf] look for statistics on hot syscall, draw and memcpy paths
+  (K2XPC's own `stat_` counters are plain adds on one thread, but the fault counters are atomics).
+- **Driver calls off the hot thread** (`patches/caches/driver-memory-off-stage-b.md`): a 33 ms hitch, `vkAllocateMemory`
+  waiting on a kernel driver lock held by MSI Afterburner's NVAPI polling; a pool of 32 MB chunks allocated ahead and
+  frees on a release thread; without Afterburner equal within noise; the user: lows higher with Afterburner closed.
+  [K2 inf] monitoring tools can stall the queue thread.
+- **Pipeline split**: decode apart from recording gave +19-32 % in the Bloodborne port; not measured on MediEvil; parallel
+  recording never built. [K2 inf] only once the queue thread is shown to set the pace (3.2 of 8.7 ms does not look full).
+
+### Guest synchronisation in the runtime
+
+- **Timer resolution and power throttling** (`patches/runtime/upstream-hitch-work.md`): `timeBeginPeriod(1)` for the
+  process and power throttling off, with `IGNORE_TIMER_RESOLUTION` (Windows 11 drops the request for a hidden window):
+  isolated single-frame stalls 5.3 a minute off vs 2.8 on (N-27), not verified alone. Applies directly (K2XPC calls
+  `timeBeginPeriod(1)` on its vertical blank thread, `gcm.cpp`; power throttling not checked).
+- **Precise timed waits** (`patches/runtime/cond-precise-timeout.md`): `WaitOnAddress` rounds a timed wait up to whole
+  milliseconds; the game thread polled ~450 times a second, asking 0.50 ms (median) and getting 1.01 ms, 91 % timing out.
+  ntdll `RtlWaitOnAddress` with 100 ns timeouts, `NtSetTimerResolution(0.5 ms)`, re-wait after an early timeout; read
+  the sequence word under the mutex and bump it before waking. One launch each, all logs off: 0.1 % low 193.7 -> 227.7,
+  1 % 220.4 -> 233.2; "B is legitimately better"; default on. [K2 inf] applies to sys_cond, event queue, semaphore,
+  lwcond timeouts and `sys_timer_usleep`.
+- **Guest rwlock registry** (`patches/runtime/R2.md`, `rwlock-fast-path.md`): handle checks walked a list under one
+  global mutex (11.8 % of the main thread); a hash set (with R3): median 81.2 -> 94.7 fps (+17 %), p99 16.7 -> 14.6 ms,
+  lows better (the user). Then a lock-free fast path: 90 -> 13.5 ns per lock+unlock, frame statistics unchanged. [K2 inf]
+  lv2 ID to object lookups under a global lock, or heap work per syscall, would be the analogue.
+- **The game waiting on GPU results**: the occlusion history of part 1, seen from the CPU (the hook removed the game's
+  Sleep(0) spin, ~430,000 a second). Fences in GPU order: CPU and GPU alternate, -36 % (dropped). Early frame-end labels
+  (`patches/stage-a/early-frame-eop.md`): Deck pacing stddev 2.2 -> 1.3-1.5 ms. [K2 inf] check that no RSX label or report
+  forces CPU/GPU lockstep.
+
+### Frame pacing, limiter and present
+
+- **Frames-ahead bound** (`patches/present/frames-queued-2.md`): default 1 -> 2 on Windows on 2026-12-16 (overturning
+  fix-inventory-11). At 1, the whole frame submitted at the flip held stage B to the GPU's finish of the previous frame:
+  CPU lateness became GPU idle one for one. Nsight (2026-12-13): 1,541 idle gaps >= 150 us in 30 s, 77 % starting before
+  stage B reached the flip, all ending ~23 us after a submission. The user at 2: "just an occasional blip". [K2 inf]
+  K2XPC's queue may run two frames ahead of the display (`batch_wait` at the flip); check whether "reduced input delay"
+  is such a bound.
+- **Mid-frame submission** (`patches/stage-b/submit-split.md`): submit at N % of the previous frame's draws, only with no
+  pass open; one PC run "no persistent jitter, random spikes"; Deck "not a win"; off. [K2 inf] promising where the GPU is
+  half idle.
+- **Limiters and present**: Reflex limiter (`patches/present/reflex.md`; `vkLatencySleepNV` right before present):
+  "huge improvement" with VSync on a 240 Hz VRR panel. Precise limiter (a high-resolution waitable timer to the slot minus
+  700 us, then a spin; never early): the old one released frames 6.3-10.4 ms apart at a 120 cap. Precise tick and inline
+  present (only because UE4 starts its frames on vblank; Landmine 5: inert under a cap). VSync pacing, display lock
+  (release 2 ms before the target vblank, verified), VRR caps (refresh - refresh^2/3600). Queue global priority LOW
+  (NVIDIA's DXGI present layer copies first: HDR10 at 237, 0.1 % low 152.6 -> 188.8; verified; only with the GPU
+  saturated). [K2 inf] check K2XPC's vblank and flip emulation the same way.
+
+### Diagnostics worth porting
+
+Flip trace (per-frame stage times, rows at exit, a `wall` row for ETW; `GOW3_FLIP_TRACE_SUBMITS` ties each GPU idle gap
+to the submission that ended it); frame rows (per-frame counters at exit: K2XPC now has `KZ_TRANSFERS`); wait sites
+(every guest wait by call site, requested vs actual time; measure in the guest calls, not a shared helper); mutex holders
+with a thread sampler (who held the lock a thread waited on); WPR Jitter / JitterGpu with `etw_gpu_queue_frames.py`
+(exec / idle with nothing queued / idle on a semaphore; needs HAGS); Nsight Systems `--trace=none` with GPU metrics;
+PresentMon (msGPUActive); a live toggle file for same-launch A/Bs.
+
+### Measuring method
+
+- Judge only builds without periodic logging or overlays: release vs dev, frames > 6 ms 10.1 vs 68.6 a minute (verified);
+  a 5 s report made a 7-9 ms frame; unbuffered printf writes per character (60-70 us a line vs 1.3 us); WPR's CPU profile
+  took 10.5 % of the CPU; RTSS made the present call 0.17-0.22 ms vs 0.12. [K2 inf] K2XPC's log is unbuffered
+  (`_IONBF`, `main.cpp`) and writes a `gpu: flip` line every 600 frames: cheap, but not nothing.
+- A profiler-free stretch first, in the same session; one change per launch at the same spot, or a same-launch live A/B;
+  repeat runs (fight frames > 6 ms vary 2x); report 0.1 % / 1 % lows, frames over X ms a minute and frame-time sd.
+- RTSS's lows use a short window, its average a long one; read the NVIDIA overlay's average instead.
+- Close background loads (VLC, a hung VS Code, TabTip, Afterburner each looked like port bugs).
+- "GPU busy 96 %" still had SMs active only 76 %; a claimed ~9 % shorter GPU frame was -0.8 % (idle variance).
+
+### Tried and dropped (CPU side)
+
+- Runtime and threads: stage B on a dedicated core (stutters); core-scheduling cookie (66.4 vs 77-80); clock split;
+  EPP performance; 2 prep workers; stage B spin; drain sleep; drain wake-ahead 6; signal sleep; texture helper (per-draw
+  fork/join under ~7 us does not pay); parallel recording (not built); pool small copies; **PGO (spikes and 0.1 % lows
+  worse)**; **x86-64-v3 / v4 (more spikes)**; L1 region buckets; uffd; pool prefill (faults 9k -> 437k per 5 s); U5 (not
+  built). [K2 inf] K2XPC's player build is profile-guided and the code is built for x86-64-v3: an A/B of the development
+  build (no PGO) against the player build at the same spot would show whether that holds here.
+- Sync and submission: L4 re-kick; R1-stale-eop (black torch boxes); P2 idle EOP skip; W3 (wait moved to the flip, lows
+  ~124 -> ~100); W3b (boot deadlock); async fences; GPU-ordered fences (-36 %); compute drains pipelined; barrier merge
+  (broke glow); several stage B ideas dropped on the Bloodborne port's numbers; not built: S1 delta draw, S3 split
+  descriptors, record-skip-identical, ObtainBuffer memo, trim vertex bindings.
+- Occlusion: real query results (O2/O3); buffered 2 (R4a, 94 -> 75). Caches: hot pages; GPU-write subresources;
+  tiny-target readback; clear skips upload (0 hits); lock-range. Present: newest-frame mode; one clock v1/v2; vblank sync
+  (~52 fps under VRR); display trace via present_wait; present-side limiter (flicker); early label. UE4 / config: several
+  cvars without effect; Mausoleum toggle-bisect (the method failed; tracing found the bug).
+
+### Caveats in MediEvil's evidence
+
+fix-inventory-12: narrow image stages -0.8 %, not ~9 %; two "dropped" items later reversed (effects resolution, ring
+reuse); occlusion defaults changed; test IDs reused across docs. Landmines: 5 (the precise tick inert under the
+defaults), 7 (E1's evidence is W2's), 8b (lows measured with the flip trace on mostly measure the trace), 8c / 8d
+(release, dev and PGO builds are different programs).
+
+### What to look at first for K2XPC (the agent's ranking, inferred)
+
+1. **CPU/GPU lockstep through the occlusion spin**: 4.1 ms GPU + 3.2 ms `draw()` ~ 7.3 of the 8.7 ms frame matches T-O2b
+   and U5-2 (turn-taking cost 30-36 %). Confirm per frame the main thread's spin against the queue thread's submit and
+   the GPU's completion; then an "answer visible at once" A/B to bound it (not to ship). Fix candidates: results N frames
+   old keyed by report identity (the HZB-remap pattern), or a rate-limited early submit of the query work.
+2. **GPU idle at the frame boundary** from whole-frame submission or a frames-ahead bound: GPU idle gaps against submit
+   times (nothing queued vs waiting on a semaphore); A/B "reduced input delay"; periodic mid-frame submits.
+3. **Timed waits rounding up**: a wait-site table for lv2 cond / event queue / semaphore / usleep, requested vs actual;
+   timer resolution and power throttling.
+4. **Thread placement, SMT and interrupt contention**: per frame and thread, run time, ready delay, the sibling's busy
+   share, overlap with CPU 0's DPCs; whether SPU workers spin.
+5. **Runtime sync overhead on the PPU main thread**: sampled share in lv2 ID lookups, locks, allocation, shared counters.
+
+Judge all of it in builds without overlays, with PresentMon and in-memory per-frame rows.

@@ -10,6 +10,7 @@ cards:
   - "[[frame-transfers]]"
 docs:
   - building-and-tools.md
+  - study-medievil-performance.md
 issues:
   - "[[performance-fixes]]"
 ---
@@ -38,6 +39,13 @@ traffic these counters do not see: index and constant data the GPU reads from ho
 the vertex data staged in host memory and copied to VRAM (`vstage` to `vmem`); and which CPU thread sets the pace
 (the game's main thread, the SPU job workers, the queue thread's work outside `draw()`). These are 600-frame averages:
 the swings between frames are not in them.
+
+**MediEvil's methods** for the same symptoms (read 2026-12-22 by two agents): [study-medievil-performance](../docs/study-medievil-performance.md).
+Its first candidates for K2XPC [inferred]: CPU/GPU lockstep through the occlusion spin (4.1 ms GPU + 3.2 ms `draw()` is
+close to the 8.7 ms frame, as MediEvil's turn-taking cases); GPU idle at the frame boundary (whole-frame submission, the
+frames-ahead bound); timed guest waits rounding up to whole milliseconds; SMT sibling and interrupt-core contention;
+runtime sync overhead on the PPU main thread. Also: MediEvil found PGO and x86-64-v3 builds spikier, and the player
+build is both (a same-spot A/B against the development build would show it here).
 
 Next step, the user runs it (administrator), in PowerShell, exactly (it now also writes the transfer table):
 
