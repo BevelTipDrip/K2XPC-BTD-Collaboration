@@ -26,6 +26,26 @@ issues:
 ---
 ## Now (2026-12-23)
 
+### The shadow tasks need nothing of the geometry's, the lights 8 bytes (run of 17:37)
+
+[Data](../docs/data/touch-2026-12-23.txt), card [[task-footprint]]. The user's aim: "I am hoping we can make it so the GPU and CPU are not running in
+lockstep, that is probably the biggest potential win here", and "anything that cuts GPU time is worth keeping". **Measured**, 633 whole chains, both views:
+- elf13 again (what the shadow maps see) and elf06 (their draw lists) read **nothing** that elf08 (geometry) wrote, but for blocks of frame memory that
+  the allocator had given out again. They do need elf09 (lights): it writes their parameters and starts them, 13.5 us (p50) after it begins.
+- elf09 reads **8 bytes** of elf08's: two words at 22BE82BC, which elf08 stores 4 us before its end, in the 2,592 bytes that elf09 reads first. It
+  touches nothing else that elf08 wrote. By the code of elf08 they are its push buffer writer's place at the end [read, not proven]. Where elf09
+  uses them is **not known**.
+- elf08 writes nothing that the three read, and they write nothing that it reads.
+- **At best**, the lights begun beside elf08 and only their end kept for after it: the chain ends **0.88 ms sooner at the smoky spot (p10 0.82), 0.48 in the
+  light view**. The recorder makes these frames slower, so a little less in play.
+
+**What follows from the aim of a card one frame behind:** the main thread's waits for pixel counts (`KZ_OCCLUSION`) and the labels that give memory back
+(`KZ_EARLY_BLOCKS`) cost nothing now because the card is at the CPU's heels. They are what would tie the two together again once it is not. So
+these two stay, and `KZ_VERTEX_VRAM` (15 to 20 % less card time).
+
+**Proposed, not built:** elf09 begun when elf11 has ended; held before it uses the two words until elf08 has stored them. First to find out: where it uses
+them.
+
 ### With time to spare the frames are perfectly even: RTSS at 120 (run of 16:20)
 
 [Data](../docs/data/rtss120-2026-12-23.txt), `tools/k2xpace.py`. **Measured**, light view, what leaves the game (vkQueuePresent returns):
@@ -580,6 +600,7 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
 - 2026-12-23: A/B of wake-few (the user): no gain; its reason withdrawn; the main thread's part and the ray casts next.
 - 2026-12-23 01:23: the user's run with `KZ_ASIDE=1`: 0.1 % low 77 to 97 fps, frame-to-frame p99 4.2 to 2.4 ms. Ray jobs cut
   into pieces: built (ray-split).
+- 2026-12-23 17:37: the user's run with KZ_WAITS_TOUCH, read above.
 - 2026-12-23: the user on our branches: "It seems like we're making new branches for every code change, I just want to look into the sustainability of
   that." Proposed: what helps goes into `main`, experiments that brought nothing are taken out (their cards stay), one short branch at a time from
   `main`, and upstream's 1.0.8 and 1.0.9 taken in then (a trial merge: conflicts in state.cpp and tests/rsx/test.cpp only).

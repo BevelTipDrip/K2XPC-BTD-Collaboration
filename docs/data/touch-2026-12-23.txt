@@ -1,0 +1,139 @@
+What the draw-list tasks share: run touch-20261223-173744 (KZ_ASIDE=1,KZ_RAY_SPLIT=32,KZ_WAITS_TOUCH=1, code 7c33129), 633 complete chains from flip 5888 to 29827, both views. The file was full at 33.5 million events: the last seconds are missing. Recorded frames are slower than others.
+
+== tools/k2xtouch.py
+633 complete chains, 8 runs each
+  elf13 first  reads    709.6 KB, writes      3.8 KB a chain; lines it changes on a condition: 787.3
+  elf11        reads    130.4 KB, writes      0.8 KB a chain; lines it changes on a condition: 3.0
+  elf07        reads    209.7 KB, writes    239.8 KB a chain; lines it changes on a condition: 10.5
+  elf08        reads    532.6 KB, writes    588.2 KB a chain; lines it changes on a condition: 22.8
+  elf09        reads     21.9 KB, writes     48.2 KB a chain; lines it changes on a condition: 12.7
+  elf13 again  reads    668.3 KB, writes      1.5 KB a chain; lines it changes on a condition: 161.0
+  elf06        reads    117.0 KB, writes     64.1 KB a chain; lines it changes on a condition: 5.4
+
+later | earlier: bytes a chain (chains with any)   it reads what the other wrote | it writes what the other reads | both write
+  elf11        elf13 first      2200 (100 %) |        0 (  0 %) |        0 (  0 %)
+  elf07        elf13 first         0 (  0 %) |        0 (  0 %) |        0 (  0 %)
+  elf07        elf11             649 (100 %) |        0 (  0 %) |        0 (  0 %)
+  elf08        elf13 first      2200 (100 %) |        0 (  0 %) |       48 (100 %)
+  elf08        elf11               0 (  0 %) |        0 (  0 %) |        0 (  0 %)
+  elf08        elf07               0 (  0 %) |        0 (  0 %) |        0 (  0 %)
+  elf09        elf13 first        71 (100 %) |        0 (  0 %) |        0 (  0 %)
+  elf09        elf11               0 (  0 %) |        0 (  0 %) |       59 (100 %)
+  elf09        elf07               0 (  0 %) |        0 (  0 %) |        0 (  0 %)
+  elf09        elf08               8 (100 %) |        0 (  0 %) |        0 (  0 %)
+  elf13 again  elf13 first         0 (  0 %) |        0 (  0 %) |       48 (100 %)
+  elf13 again  elf11               0 (  0 %) |        0 (  0 %) |        0 (  0 %)
+  elf13 again  elf07               0 (  0 %) |        0 (  0 %) |        0 (  0 %)
+  elf13 again  elf08               0 (  0 %) |        0 (  0 %) |      597 (100 %)
+  elf13 again  elf09             455 (100 %) |        0 (  0 %) |       10 (100 %)
+  elf06        elf13 first         0 (  0 %) |        0 (  0 %) |        0 (  0 %)
+  elf06        elf11               0 (  0 %) |        0 (  0 %) |        0 (  0 %)
+  elf06        elf07               0 (  0 %) |        0 (  0 %) |        0 (  0 %)
+  elf06        elf08             539 ( 24 %) |        0 (  0 %) |    28204 ( 37 %)
+  elf06        elf09            1551 (100 %) |        0 (  0 %) |        0 (  0 %)
+  elf06        elf13 again      1464 (100 %) |        0 (  0 %) |     1454 (100 %)
+
+lines changed on a condition by more than one of them (share of chains):
+  23B21800  100 %  elf07, elf08
+  20064C00  100 %  elf07, elf08, elf09, elf11, elf13 again, elf13 first
+  2009B380  100 %  elf08, elf09, elf11, elf13 again, elf13 first
+  011F4400  100 %  elf07, elf08
+  011F4480  100 %  elf06, elf09, elf11
+  33E50800  100 %  elf13 again, elf13 first
+  23BD3600  100 %  elf13 again, elf13 first
+  239AC000  100 %  elf13 again, elf13 first
+  23BB5800  100 %  elf13 again, elf13 first
+
+== lights (elf09) and the shadow tasks after geometry (elf08): order and possible gain
+633 chains; tasks started by elf09: {1: 484, 2: 149}
+its last start of a task p50 13.5 p99 120.9 us after it begins, it runs p50 58.5 us; touches of memory that elf08 wrote, besides the 8 bytes and the allocators: in 0 chains
+smoky, over 1400 draws   231 chains: the shadow tasks after elf08 take 0.92 ms (p50), p90 0.97; beside it the chain would end 0.88 ms sooner (p50), p10 0.82, p90 0.94
+light, under 850         398 chains: the shadow tasks after elf08 take 0.51 ms (p50), p90 0.59; beside it the chain would end 0.48 ms sooner (p50), p10 0.46, p90 0.55
+
+== every meeting, by place and time
+flips recorded 29861 of the run; events 33554432
+633 chains; from flip 5888 to 29827
+
+== elf09 after elf08: {'elf09 reads it first': 633}
+     633 x  22BE82BC +8 | e.g. chain 0: last written 3.5 us before the end of elf08 (store 22BE82C0 +4); elf09 reads it 0.7 us after its begin (read 22BE78B0 +2592)
+
+== elf09 after elf08: {'elf09 reads it first': 2128, 'elf09 wrote there itself before it read': 368}
+     633 x  20064C00 +128 | e.g. chain 0: last written 2.7 us before the end of elf08 (store 20064C00 +128); elf09 reads it 12.0 us after its begin (read 20064C00 +128)
+     633 x  2009B380 +128 | e.g. chain 0: last written 2.8 us before the end of elf08 (store 2009B380 +128); elf09 reads it 11.7 us after its begin (read 2009B380 +128)
+     575 x  201FDD00 +128 | e.g. chain 0: last written 102.1 us before the end of elf08 (store 201FDD00 +128); elf09 reads it 4.7 us after its begin (read 201FDD00 +128)
+     457 x  201FC500 +128 | e.g. chain 0: last written 102.5 us before the end of elf08 (store 201FC500 +128); elf09 reads it 10.5 us after its begin (read 201FC500 +128)
+     172 x  201FC480 +128 | e.g. chain 2: last written 98.0 us before the end of elf08 (store 201FC480 +128); elf09 reads it 10.4 us after its begin (read 201FC480 +128)
+      23 x  201FDD80 +128 | e.g. chain 266: last written 208.5 us before the end of elf08 (store 201FDD80 +128); elf09 reads it 6.3 us after its begin (read 201FDD80 +128)
+       3 x  201FDD00 +256 | e.g. chain 36: last written 407.5 us before the end of elf08 (store 201FDD00 +128); elf09 reads it 6.4 us after its begin (read 201FDD80 +128)
+
+== elf06 after elf08: {'elf06 reads it first': 244}
+      79 x  203D5E00 +2064 | e.g. chain 0: last written 1584.2 us before the end of elf08 (store 203D5E10 +16128); elf06 reads it 1.2 us after its begin (read 203D5E00 +2064)
+      37 x  20495E00 +2064 | e.g. chain 1: last written 1533.9 us before the end of elf08 (store 20495E10 +16128); elf06 reads it 0.6 us after its begin (read 20495E00 +2064)
+      17 x  20365E00 +96 | e.g. chain 18: last written 1347.0 us before the end of elf08 (store 20365DF0 +16368); elf06 reads it 0.4 us after its begin (read 20365E00 +96)
+      16 x  20365E00 +112 | e.g. chain 7: last written 1438.5 us before the end of elf08 (store 20365DF0 +16336); elf06 reads it 0.4 us after its begin (read 20365E00 +112)
+      12 x  20365E00 +64 | e.g. chain 44: last written 1731.5 us before the end of elf08 (store 20365D90 +16352); elf06 reads it 0.5 us after its begin (read 20365E00 +64)
+      11 x  203A5E00 +80 | e.g. chain 28: last written 1066.5 us before the end of elf08 (store 203A5C60 +16352); elf06 reads it 0.5 us after its begin (read 203A5E00 +80)
+
+== elf13 again after elf08: {}
+
+== elf13 again after elf09: {'elf13 again reads it first': 1564}
+     209 x  20C15720 +320 | e.g. chain 3: last written 91.7 us before the end of elf09 (store 20C15720 +320); elf13 again reads it 0.5 us after its begin (read 20C15720 +320)
+     209 x  20C158C0 +48 | e.g. chain 3: last written 92.0 us before the end of elf09 (store 20C15860 +1440); elf13 again reads it 0.7 us after its begin (read 20C158C0 +48)
+      76 x  20B95720 +320 | e.g. chain 1: last written 80.7 us before the end of elf09 (store 20B95720 +320); elf13 again reads it 0.5 us after its begin (read 20B95720 +320)
+      76 x  20B958C0 +48 | e.g. chain 1: last written 80.9 us before the end of elf09 (store 20B95860 +1440); elf13 again reads it 0.7 us after its begin (read 20B958C0 +48)
+      69 x  20995720 +320 | e.g. chain 2: last written 73.9 us before the end of elf09 (store 20995720 +320); elf13 again reads it 0.5 us after its begin (read 20995720 +320)
+      69 x  209958C0 +48 | e.g. chain 2: last written 74.1 us before the end of elf09 (store 20995860 +1440); elf13 again reads it 0.7 us after its begin (read 209958C0 +48)
+
+== elf06 after elf09: {'elf06 reads it first': 778}
+     146 x  20C15860 +1440 | e.g. chain 3: last written 92.0 us before the end of elf09 (store 20C15860 +1440); elf06 reads it 0.2 us after its begin (read 20C15860 +1440)
+      62 x  20C88F80 +512 | e.g. chain 9: last written 16.8 us before the end of elf09 (store 20C88F80 +512); elf06 reads it 0.2 us after its begin (read 20C88F80 +512)
+      61 x  20B95860 +1440 | e.g. chain 1: last written 80.9 us before the end of elf09 (store 20B95860 +1440); elf06 reads it 0.2 us after its begin (read 20B95860 +1440)
+      59 x  20995860 +1440 | e.g. chain 2: last written 74.1 us before the end of elf09 (store 20995860 +1440); elf06 reads it 0.2 us after its begin (read 20995860 +1440)
+      55 x  208D5860 +1440 | e.g. chain 13: last written 85.8 us before the end of elf09 (store 208D5860 +1440); elf06 reads it 0.2 us after its begin (read 208D5860 +1440)
+      54 x  20495860 +1440 | e.g. chain 0: last written 78.6 us before the end of elf09 (store 20495860 +1440); elf06 reads it 0.3 us after its begin (read 20495860 +1440)
+
+== elf06 after elf13 again: {'elf06 reads it first': 2334}
+     416 x  20C158C0 +4 | e.g. chain 3: last written 4.7 us before the end of elf13 again (store 20C158C0 +4); elf06 reads it 0.2 us after its begin (read 20C15860 +1440)
+     152 x  20B958C0 +4 | e.g. chain 1: last written 5.1 us before the end of elf13 again (store 20B958C0 +4); elf06 reads it 0.2 us after its begin (read 20B95860 +1440)
+     138 x  209958C0 +4 | e.g. chain 2: last written 4.7 us before the end of elf13 again (store 209958C0 +4); elf06 reads it 0.2 us after its begin (read 20995860 +1440)
+     134 x  20D158C0 +4 | e.g. chain 31: last written 4.7 us before the end of elf13 again (store 20D158C0 +4); elf06 reads it 0.2 us after its begin (read 20D15860 +1440)
+     124 x  204958C0 +4 | e.g. chain 0: last written 4.5 us before the end of elf13 again (store 204958C0 +4); elf06 reads it 0.3 us after its begin (read 20495860 +1440)
+     124 x  208D58C0 +4 | e.g. chain 13: last written 4.7 us before the end of elf13 again (store 208D58C0 +4); elf06 reads it 0.2 us after its begin (read 208D5860 +1440)
+
+== elf09 after elf07: {}
+
+== elf06 after elf08: {'elf06 reads it first': 366, 'elf06 wrote there itself before it read': 332}
+     236 x  201FDD00 +128 | e.g. chain 0: last written 102.1 us before the end of elf08 (store 201FDD00 +128); elf06 reads it 329.2 us after its begin (read 201FDD00 +128)
+     178 x  201FC500 +128 | e.g. chain 0: last written 102.5 us before the end of elf08 (store 201FC500 +128); elf06 reads it 328.7 us after its begin (read 201FC500 +128)
+     100 x  20395E00 +128 | e.g. chain 1: last written 500.5 us before the end of elf08 (store 20395E00 +128); elf06 reads it 432.9 us after its begin (read 20395E00 +128)
+      93 x  20495E00 +128 | e.g. chain 0: last written 527.4 us before the end of elf08 (store 20495E00 +128); elf06 reads it 420.9 us after its begin (read 20495E00 +128)
+      58 x  201FC480 +128 | e.g. chain 2: last written 98.0 us before the end of elf08 (store 201FC480 +128); elf06 reads it 323.1 us after its begin (read 201FC480 +128)
+      13 x  20515E00 +128 | e.g. chain 53: last written 398.0 us before the end of elf08 (store 20515E00 +128); elf06 reads it 469.0 us after its begin (read 20515E00 +128)
+       8 x  207D5E00 +128 | e.g. chain 26: last written 1131.9 us before the end of elf08 (store 207D5E00 +128); elf06 reads it 441.0 us after its begin (read 207D5E00 +128)
+       5 x  209D5E00 +128 | e.g. chain 75: last written 900.6 us before the end of elf08 (store 209D5E00 +128); elf06 reads it 493.3 us after its begin (read 209D5E00 +128)
+       4 x  20815E00 +128 | e.g. chain 84: last written 492.7 us before the end of elf08 (store 20815E00 +128); elf06 reads it 481.1 us after its begin (read 20815E00 +128)
+       3 x  20615E00 +128 | e.g. chain 95: last written 945.6 us before the end of elf08 (store 20615E00 +128); elf06 reads it 506.3 us after its begin (read 20615E00 +128)
+
+== elf13 again after elf08: {'elf13 again reads it first': 1294, 'elf13 again wrote there itself before it read': 270}
+     782 x  20064C00 +128 | e.g. chain 0: last written 2.7 us before the end of elf08 (store 20064C00 +128); elf13 again reads it 375.5 us after its begin (read 20064C00 +128)
+     782 x  2009B380 +128 | e.g. chain 0: last written 2.8 us before the end of elf08 (store 2009B380 +128); elf13 again reads it 375.2 us after its begin (read 2009B380 +128)
+
+== conditional stores into control lines, share of runs and when (us from the run's begin / before its end)
+   011F4400 elf07        1.00 a run; p50 341.2 us after its begin, 0.4 before its end
+   011F4400 elf08        1.00 a run; p50 1127.8 us after its begin, 0.5 before its end
+   011F4480 elf06        1.00 a run; p50 220.8 us after its begin, 0.2 before its end
+   011F4480 elf09        1.24 a run; p50 12.9 us after its begin, 37.8 before its end
+   011F4480 elf11        1.00 a run; p50 59.2 us after its begin, 0.2 before its end
+   20064C00 elf07        14.03 a run; p50 173.0 us after its begin, 191.6 before its end
+   20064C00 elf08        176.18 a run; p50 876.2 us after its begin, 986.8 before its end
+   20064C00 elf09        1.24 a run; p50 13.7 us after its begin, 36.8 before its end
+   20064C00 elf11        3.00 a run; p50 51.7 us after its begin, 1.3 before its end
+   20064C00 elf13 again  1.00 a run; p50 258.0 us after its begin, 3.3 before its end
+   20064C00 elf13 first  1.00 a run; p50 578.9 us after its begin, 0.6 before its end
+   2009B380 elf08        2.00 a run; p50 1123.8 us after its begin, 3.1 before its end
+   2009B380 elf09        2.47 a run; p50 13.5 us after its begin, 37.2 before its end
+   2009B380 elf11        6.00 a run; p50 51.4 us after its begin, 1.6 before its end
+   2009B380 elf13 again  2.00 a run; p50 257.7 us after its begin, 3.6 before its end
+   2009B380 elf13 first  2.00 a run; p50 578.5 us after its begin, 1.0 before its end
+   23B21800 elf07        15.03 a run; p50 181.5 us after its begin, 179.0 before its end
+   23B21800 elf08        176.18 a run; p50 875.7 us after its begin, 987.4 before its end

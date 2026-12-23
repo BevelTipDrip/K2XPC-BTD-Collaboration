@@ -58,7 +58,8 @@ conditional stores.
 - Suites pad, text and renderer: 0 failed. SPURS suite (the user's go, 2026-12-23), off, and recording elf05 while it inflates: 6.8 to 7.7
   million checks, 0 failed. It recorded 43,230 runs and 609,238 transfers, each inside its run; 52.4 MB written, and the suite inflates
   52.3 MB. The first try had shown 0 bytes read: that is how the fast path was found.
-- **Not run in the game yet.**
+- **Run by the user 2026-12-23 17:37**: 633 whole chains ([data](../../docs/data/touch-2026-12-23.txt)). With the jobs and hashes of KZ_WAITS on as well, the
+  33.5 million events were full after some 2.5 minutes: turn those off for longer runs (`KZ_WAITS_JOBS=0,KZ_WAITS_HASH=0`).
 
 ## History and pitfalls
 

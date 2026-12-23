@@ -13,6 +13,8 @@
   covers that one action, not the next. **Not for branch `kb`**: commit and push it to the fork without asking (the user,
   2026-12-23: "I meant to say "don't have to" for KB commits/pushes."), after the check for private things below. Code
   changes: ask before making them.
+- **The aim is pull requests to upstream that improve performance, not a version of our own** (the user, 2026-12-23): keep each change small and
+  separable: [upstream-contributions](issues/upstream-contributions.md).
 - **The fork is public** (github.com/BevelTipDrip/K2XPC-BTD-Collaboration), and branch `kb` goes there too (the user,
   2026-12-22: "as long as there's no private information"). Nothing private in git or these docs: no names, e-mail
   addresses or user paths (write `<workspace>`, `%USERPROFILE%`); commits use GitHub's no-reply address (this repo's

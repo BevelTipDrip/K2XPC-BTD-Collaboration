@@ -10,6 +10,17 @@ docs: []
 ---
 ## Now (2026-12-22)
 
+**The aim of all our work (the user, 2026-12-23):** "I don't plan to maintain my own version of this, I really just want to submit PRs upstream that improve
+performance. The only way I'd take over developement is if it was abandoned." So `main` stays upstream's, and what counts is a clean branch from
+`upstream/main` for each improvement, small, with its measurements.
+
+Candidates, best first (each needs the user's go; a pull request too):
+1. The stamp of the game code (`fix/game-stamp-pycache`): done, on its own already; to be tried on 1.0.9.
+2. `KZ_ASIDE=1` as the default: one line, the largest gain so far (0.1 % low 77 to 97 fps); needs repeats, and a look at processors with fewer cores.
+3. The log kept in memory while frames run (card log-memory).
+4. Long ray jobs shared (card ray-split), after its check is completed.
+
+
 **Licence** (the user, 2026-12-22): "I imagine we just need to use the same license as upstream, when we get to the point
 of submitting PRs, we can figure that out." So our changes take upstream's licence; what that licence is waits for
 the first pull request (upstream has none yet).
