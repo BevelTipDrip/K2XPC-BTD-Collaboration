@@ -42,7 +42,7 @@ static LONG CALLBACK spu_fault(EXCEPTION_POINTERS* e) {
         if (a < (1ull << 32) + 0x10000) spu_die(*tl_spu, "DMA %s of unmapped guest address %08llX", k, a);
         spu_die(*tl_spu, "host access violation (%s) at %p, address %llX, local store %p", k, r.ExceptionAddress, r.ExceptionInformation[1], tl_spu->ls);
     }
-    if (r.ExceptionCode == EXCEPTION_STACK_OVERFLOW) { fputs("FATAL: host stack overflow on an SPU thread\n", stderr); TerminateProcess(GetCurrentProcess(), 3); }
+    if (r.ExceptionCode == EXCEPTION_STACK_OVERFLOW) { fputs("FATAL: host stack overflow on an SPU thread\n", stderr); fflush(stderr); TerminateProcess(GetCurrentProcess(), 3); }
     return EXCEPTION_CONTINUE_SEARCH;
 }
 

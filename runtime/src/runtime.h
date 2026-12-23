@@ -28,6 +28,8 @@ struct GuestThread {
 
 [[noreturn]] void kz_fatal(PPUContext* ctx, const char* fmt, ...);
 void kz_log(const char* fmt, ...);
+inline bool kz_log_kept = false;                         // log_keep() was called: the log, and other files written while playing, stay in memory until the process ends
+void log_keep();
 inline void (*kz_at_exit)();                          // a diagnostic that writes its file when the process ends (KZ_TRANSFERS): called
                                                       // on every way out, the game's own exit, a closed window, a fatal error
 const char* kz_game_attach(const wchar_t* module);   // game_link.cpp: links the game module (nullptr: linked in) and builds kz_func_table; an error, or nullptr

@@ -400,7 +400,7 @@ bool syscall_dispatch(PPUContext& ctx, u8* base, u32 n) {
     case 402: if (A32(3)) st32(P(A(3)), 0); return ret(OK);                   // tty_read: no console input
     case 872: return ret(system_psid(A32(0)));                               // ss_get_open_psid
     case 403: { // tty_write(channel, buffer, length, written*)
-        fwrite(P(A(1)), 1, A32(2), stdout); fflush(stdout); if (A32(3)) st32(P(A(3)), A32(2)); return ret(OK); }
+        fwrite(P(A(1)), 1, A32(2), stdout); if (!kz_log_kept) fflush(stdout); if (A32(3)) st32(P(A(3)), A32(2)); return ret(OK); }
     }
     return spu_syscall(ctx, n);
 }

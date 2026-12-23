@@ -27,7 +27,16 @@ void kz_log(const char* fmt, ...) {
     char b[2048]; va_list v; va_start(v, fmt); vsnprintf(b, sizeof b, fmt, v); va_end(v);
     static const bool times = [] { const char* e = getenv("KZ_LOG_TIME"); return e && *e == '1'; }(); static const ULONGLONG t0 = GetTickCount64(); // KZ_LOG_TIME=1: milliseconds since the start before each line
     if (times) fprintf(stderr, "%6llu [%u] %s\n", GetTickCount64() - t0, tl_thread ? tl_thread->id : 0, b); else fprintf(stderr, "[%u] %s\n", tl_thread ? tl_thread->id : 0, b);
-    fflush(stderr);
+    if (!kz_log_kept) fflush(stderr);
+}
+// The log in memory: a line written to the file while the game runs is a trip into Windows, for the thread that logs and for all that log at the same time. So a player's log is kept in
+// memory (main.cpp) and written when the process ends: every way out of it calls fflush. While no frames are shown nothing can be disturbed, and it may be a hang that somebody
+// ends from outside: then it is written twice a second. Only a run that is killed while its frames still come loses what was logged since they began. KZ_LOG_MEMORY=0 or 1 decides otherwise.
+void log_keep() {
+    if (kz_log_kept) return; constexpr size_t ROOM = 8u << 20; fflush(nullptr); // more than that, and the C library writes what it has
+    if (setvbuf(stderr, new char[ROOM], _IOFBF, ROOM) || setvbuf(stdout, new char[ROOM / 8], _IOFBF, ROOM / 8)) return; kz_log_kept = true;
+    static LPTOP_LEVEL_EXCEPTION_FILTER before; before = SetUnhandledExceptionFilter([](EXCEPTION_POINTERS* x) -> LONG { fflush(nullptr); return before ? before(x) : EXCEPTION_CONTINUE_SEARCH; });
+    std::thread([] { SetThreadDescription(GetCurrentThread(), L"log"); for (u64 seen = ~0ull;;) { Sleep(500); if (const u64 f = gcm_flips(); f == seen) { fflush(stderr); fflush(stdout); } else seen = f; } }).detach();
 }
 
 static bool readable(u32 a) {
@@ -241,7 +250,7 @@ static LONG CALLBACK on_fault(EXCEPTION_POINTERS* e) {
         }
         kz_fatal(&tl_thread->ctx, "host access violation at %p, address %llX", r.ExceptionAddress, r.ExceptionInformation[1]);
     }
-    if (r.ExceptionCode == EXCEPTION_STACK_OVERFLOW) { fputs("FATAL: host stack overflow\n", stderr); TerminateProcess(GetCurrentProcess(), 3); }
+    if (r.ExceptionCode == EXCEPTION_STACK_OVERFLOW) { fputs("FATAL: host stack overflow\n", stderr); fflush(stderr); TerminateProcess(GetCurrentProcess(), 3); }
     return EXCEPTION_CONTINUE_SEARCH;
 }
 

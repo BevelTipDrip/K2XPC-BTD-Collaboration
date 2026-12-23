@@ -58,6 +58,7 @@ int main(int argc, char** argv) {
     if (argc == 2 && (!strcmp(argv[1], "--ps3-setup") || !strcmp(argv[1], "--ps3-undo"))) { // started by the launcher as administrator, for the PS3 controller's driver and nothing else
         const auto log = game_install_root() / "userdata" / "ps3_controller.log"; std::error_code ec; std::filesystem::create_directories(log.parent_path(), ec); return argv[1][6] == 's' ? ps3_setup(log.c_str()) : ps3_undo(log.c_str());
     }
+    bool own_log = false;                                                // the log is a file of ours, which nobody reads while the game runs
 #ifdef K2XPC_GUI
     // K2XPC.exe is a windowed program: started from Explorer it has nowhere to print, so its log goes to <install>/userdata/k2xpc.log.
     // Given somewhere (a redirected file, or the pipe of the launcher's own --prepare-shaders), it keeps it; --build-game from a
@@ -66,7 +67,7 @@ int main(int argc, char** argv) {
         if (argc >= 3 && !strcmp(argv[1], "--build-game") && AttachConsole(ATTACH_PARENT_PROCESS)) { FILE* x; freopen_s(&x, "CONOUT$", "w", stdout); freopen_s(&x, "CONOUT$", "w", stderr); }
         else {
             const auto dir = game_install_root() / "userdata"; std::error_code ec; std::filesystem::create_directories(dir, ec); keep_logs(dir);
-            FILE* x; if (!_wfreopen_s(&x, (dir / "k2xpc.log").c_str(), L"w", stderr)) { setvbuf(stderr, nullptr, _IONBF, 0); _dup2(_fileno(stderr), _fileno(stdout)); }
+            FILE* x; if (!_wfreopen_s(&x, (dir / "k2xpc.log").c_str(), L"w", stderr)) { setvbuf(stderr, nullptr, _IONBF, 0); _dup2(_fileno(stderr), _fileno(stdout)); own_log = true; }
         }
     }
 #endif
@@ -111,6 +112,7 @@ int main(int argc, char** argv) {
     if (code < kz_text_begin || code >= kz_text_end || !kz_func_table[(code - kz_text_begin) / 4]) { fprintf(stderr, "this EBOOT does not match the recompiled code\n"); return 1; }
     u32 named = 0, done = 0;
     for (u32 i = 0; i < kz_import_count; i++) if (const char* n = import_name(kz_imports[i].nid)) { named++; done += import_lookup(n) != nullptr; }
+    if (const char* e = getenv("KZ_LOG_MEMORY"); e ? *e == '1' : own_log) log_keep(); // not for a file or a pipe that somebody gave us: the tests in tools/bench read along
     kz_log("loaded: entry %08X, %u functions, %u imports (%u named, %u implemented)", code, kz_func_count, kz_import_count, named, done);
 
     fs_init(eboot_path.c_str(), user_path.c_str());
