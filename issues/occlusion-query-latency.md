@@ -1,0 +1,48 @@
+---
+id: occlusion-query-latency
+kind: issue
+title: "The engine waits for occlusion results (pixel counts) from the GPU: hide the latency, or replace the queries"
+state: open
+opened: 2026-12-22
+updated: 2026-12-22
+cards: []
+docs: []
+issues:
+  - "[[gpu-half-busy-uneven-frames]]"
+---
+## Now (2026-12-22)
+
+**Read in the code** (2026-12-22, `runtime/src/gpu/state.cpp`, `report_wait`): when the engine's main thread is about to
+read a pixel count (an RSX report: an occlusion query result), it spins until the GPU's result has been delivered
+(`deliver`). A CPU-on-GPU wait across the PCIe bus; until 2026-12-22 no counter saw it (only `KZ_TIMELINE`). How often
+and how long in play: not measured yet; `KZ_TRANSFERS` counts it per frame (`report_waits`, `report_wait_ms`; card
+[frame-transfers](../changes/tooling/frame-transfers.md)).
+
+**The user, 2026-12-22**, from MediEvil: "MediEvil had the same problem. The cheap hack was to just mark everything as
+"seen", but that causes over-drawing. The real solution was to switch to HZBOcclusion, and then let the CPU use old data
+(2-3 frames behind). We can probably do something similar here: either implement our own HZBOcclusion, or hide the
+latency of the PCI-E bus by using older data. This is a common fix for discrete memory pools."
+
+So, candidates, none chosen yet:
+1. **Older results**: hand the engine the pixel count of a query from 2-3 frames back instead of waiting for this one.
+   Has to keep what the engine does with a count faithful enough (what it decides from it: draw or skip an object).
+2. **Our own hierarchical-Z occlusion** (as UE4's HZB in MediEvil): test bounds against a depth pyramid on the GPU and
+   answer from that.
+3. Not: answering "visible" to everything (MediEvil's first hack: overdraw).
+
+Before choosing: the profiling run (how much of the slow frames is `report_wait`), what the engine uses its reports for
+(Killzone 2's own code: which draws are conditional, how many queries a frame), and MediEvil's notes on how its fix was
+made and measured (a study of MediEvil's performance methods, being written 2026-12-22).
+
+## Ruled out
+
+- Marking every query as seen (the user, from MediEvil: it causes overdraw).
+
+## Evidence
+
+- `state.cpp`: `report_wait` (spin until `report_pending` is 0), `deliver` (stores the pixel count when the batch with the
+  query has finished).
+
+## Timeline
+
+- 2026-12-22: opened from the user's note on MediEvil's occlusion fixes.

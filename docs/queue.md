@@ -3,7 +3,7 @@
 The live work items, one record each in `issues/`. Order: the user's (`order`), then priority, then the
 newest update. Change a record, not this page.
 
-10 record(s): 3 in progress, 6 open, 0 queued, 0 parked, 1 done, 0 dropped.
+11 record(s): 3 in progress, 7 open, 0 queued, 0 parked, 1 done, 0 dropped.
 
 ## In progress (3)
 
@@ -11,11 +11,12 @@ newest update. Change a record, not this page.
 - [gpu-half-busy-uneven-frames](../issues/gpu-half-busy-uneven-frames.md) [high]: In a level: about 115 fps, 0.1 % lows 66 and highs over 150, with the GPU only about 50 % busy (updated 2026-12-22)
 - [medievil-tooling](../issues/medievil-tooling.md): MediEvil's skills and capture tools working on K2XPC (updated 2026-12-22)
 
-## Open (6)
+## Open (7)
 
 - [dev-game-paths](../issues/dev-game-paths.md): Upstream's dev scripts find the game by fixed European names beside the checkout (updated 2026-12-22)
 - [frame-generation](../issues/frame-generation.md): Frame generation for K2XPC (updated 2026-12-22)
 - [graphics-mod-hooks](../issues/graphics-mod-hooks.md): Hooks for graphics mods: ways to change what K2XPC draws (updated 2026-12-22)
+- [occlusion-query-latency](../issues/occlusion-query-latency.md): The engine waits for occlusion results (pixel counts) from the GPU: hide the latency, or replace the queries (updated 2026-12-22)
 - [performance-fixes](../issues/performance-fixes.md): The user's additional performance fixes, brought to K2XPC (updated 2026-12-22)
 - [upscaling](../issues/upscaling.md): DLSS and FSR upscaling in K2XPC's renderer (updated 2026-12-22)
 - [upstream-contributions](../issues/upstream-contributions.md): How changes go to upstream K2XPC: licence, rules, form, whose words (updated 2026-12-22)
