@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-7 card(s).
+8 card(s).
 
 ## runtime
 
@@ -12,6 +12,14 @@ _memory, guest threads, lv2 and the cell* libraries, file system, audio, saves, 
 | ID | Status | Default | To upstream | Title |
 |---|---|---|---|---|
 | [log-memory](runtime/log-memory.md) | active | on | candidate | The log, KZ_FRAMES and a KZ_TIMELINE stay in memory while the game runs and are written when it ends |
+
+## spurs
+
+_SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads_
+
+| ID | Status | Default | To upstream | Title |
+|---|---|---|---|---|
+| [wake-few](spurs/wake-few.md) | active | off | candidate | KZ_WAKE_FEW: a job added to a list wakes one SPU worker, none while one is looking for work; one worker per group watches before it sleeps |
 
 ## renderer
 

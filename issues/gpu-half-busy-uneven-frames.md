@@ -13,6 +13,7 @@ cards:
   - "[[early-block-labels]]"
   - "[[wait-audit]]"
   - "[[log-memory]]"
+  - "[[wake-few]]"
 docs:
   - building-and-tools.md
   - study-medievil-performance.md
@@ -50,8 +51,9 @@ unchanged; 204 to 20Fxxxxx: about 40 to 55 %.
 **Occlusion, measured:** 101 pixel counts a frame read back; **conditional drawing stops the card about 8 times a frame**
 until a count is there (`vkCmdCopyQueryPoolResults` with WAIT, `conditional`). What that costs is not measured.
 
-**Proposed**, each behind a switch: (1) wake only as many workers as jobs were added, not all (they pass a wake-up on
-already), and none while one is awake and looking; (2) vertex ranges sent already in the frame used again, then unchanged
+**Proposed**, each behind a switch: (1) **built** 2026-12-22 at the user's yes: [wake-few](../changes/spurs/wake-few.md)
+(`KZ_WAKE_FEW=1`, branch `feature/wake-few`, player package of 23:58): one worker woken for a job added, none while one is
+looking; next the A/B at one spot (`-Tag wake-off`, then `-Tag wake-few -Set "KZ_WAKE_FEW=1"`); (2) vertex ranges sent already in the frame used again, then unchanged
 ones kept in video memory; (3) the 8 stops timed, then avoided with counts of an earlier frame ([[occlusion-query-latency]]).
 
 ### Found (2026-12-22, run of 23:22): the card waits for the engine's own round
@@ -344,3 +346,4 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
 - 2026-12-22 23:22: the user's run with wait-audit, read (`k2xwaits.py`, `k2xround.py`): see Found, top.
 - 2026-12-22 23:45: the user's run with single jobs, read (`k2xjobs.py`): elf08 and its wake-ups; vertices sent again;
   the card's stops for conditional drawing.
+- 2026-12-22: wake-few built; the SPURS suite run with the user's go (0 failed, 19 runs).
