@@ -1,6 +1,7 @@
 // State of the native cellSpurs, shared by spurs.cpp (kernel, tasksets) and spurs_sync.cpp (event flags, queues). See docs/SPURS.md.
 #pragma once
 #include "spu.h"
+#include "share.h"
 #include <bit>
 #include <condition_variable>
 #include <memory>
@@ -59,6 +60,7 @@ enum After { A_EXIT, A_YIELD, A_WAIT };
 enum Group : u32 { G_SPU, G_TASKS, GROUPS }; // the SPUs the engine asked for; tasks, and the jobs that are set aside
 struct Worker {                      // one virtual SPU
     Inst* in = nullptr; u32 index = 0, id = 0; u32 group = G_SPU, num = 0; /* num: the SPU number programs see, unique within the group, below 6 */ SpuThread* spu = nullptr; std::atomic<SpuThread*> active{ nullptr }; void* thread = nullptr; void* fiber = nullptr; u32 tid = 0; // Windows' thread id
+    SpuThread* rays = nullptr;       // for pieces of ray jobs, its own and others' (KZ_RAY_SPLIT)
     int wid = -1, next = -1;         // workload it runs; workload a poll has decided on
     After after = A_EXIT; const kz::SpuProgram* policy = nullptr; const kz::SpuProgram* job = nullptr; u32 job_base = 0, rotate = 0;
     struct Plugin { const kz::SpuProgram* p = nullptr; u32 base = 0; } plugins[4]; u32 plugin_next = 0; // modules that a job has loaded beside itself
@@ -73,6 +75,7 @@ struct Inst {
     struct Bell { alignas(64) std::atomic<u32> epoch{ 0 }; std::atomic<u32> sleepers{ 0 }, looking{ 0 }, seen{ 0 }; std::atomic<u64> rung{ 0 }; std::atomic<bool> watched{ false }; } bells[GROUPS]; // one per group: work for one does not wake the others
     std::atomic<bool> quit{ false };
     std::atomic<u64> jobs{ 0 }, tasks_run{ 0 };
+    Shares rays;                                            // pieces of ray jobs for workers with nothing to do
     std::mutex port_lock; Port ports[64];
 };
 Inst* find_inst(u32 ea);

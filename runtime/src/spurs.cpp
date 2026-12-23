@@ -176,24 +176,67 @@ static const Worker::Plugin* find_plugin(SpuThread& s, Worker& me, u32 target) {
 }
 
 // The ray casts of the particles (wws04, the only program in jm_havok; the particle update wws02 fills that list). The job's context ($3) holds at 0x20 where its parameters are in
-// local store: +0x14 the rays in main memory (64 bytes each, the number of hits at +60), +0x18 how many; +0x1C, +0x20 the same for packets of four (224 bytes, four numbers of hits at
-// +208). KZ_PARTICLE_RAYS=0, a test of how much the frames wait for them: every ray hits nothing. The program then runs without rays, so that it still reports that it is done.
-struct RayJob { SpuThread& s; u32 at = 0, n = 0, packets = 0; u64 t0 = 0;
-    static bool cast() { static const bool on = [] { const char* e = getenv("KZ_PARTICLE_RAYS"); const bool v = !e || atoi(e) != 0; if (!v) kz_log("KZ_PARTICLE_RAYS=0: the particles' rays hit nothing"); return v; }(); return on; }
-    RayJob(SpuThread& s, const SpuProgram& p, u32 offset) : s(s) {
+// local store: +0x0C a counter that goes up when the job is done, +0x14 the rays in main memory (64 bytes each: results' address at +52, the number of hits at +60), +0x18 how many;
+// +0x1C, +0x20 the same for packets of four. Every ray costs about the same (10 us), but some jobs have hundreds, and the engine's main thread waits for the last one.
+// KZ_RAY_SPLIT=n (an experiment, off unless set): of a job with more than n + 1 rays all but the first are cut into pieces of n. The job's worker casts them, and so do workers of both groups that
+// have nothing else to do (worker_main), each in a local store of its own with a copy of the program; the results go to where each ray says. When all are done, the job itself runs with its
+// first ray and reports. A piece never gets to the job manager: the program asks its context for room (+0x34) and gives it back (+0x44) before it touches the counter, and there it ends.
+// KZ_RAY_CHECK=n: the first n of these jobs are cast again whole, the results compared, and the outcome logged.
+static const u32 ray_split = [] { const char* e = getenv("KZ_RAY_SPLIT"); return e ? (u32)std::max(atoi(e), 0) : 0u; }();
+enum : u32 { RAY_ROOM_AT = 0x12000, RAY_ROOM_SIZE = 0x2A000, RAY_CX = 0x3E000, RAY_USER = 0x3E100, RAY_STACK = 0x3EFC0, RAY_ROOM = 0x3F800, RAY_DONE = 0x3F810 }; // a piece's local store, behind the program
+static u32 ray_ext(SpuThread& s, u32 target) {
+    if (target == RAY_ROOM) { s.c.r[3] = _mm_set_epi32(0, (int)(RAY_ROOM_AT / 4 << 16 | RAY_ROOM_SIZE / 4), 0, 0); return spu_word0(s.c.r[0]) & kSpuLsMask; }
+    if (target == RAY_DONE) return kSpuExit;
+    spu_die(s, "branch to %05X from a piece of a ray job", target);
+}
+struct RayJob { Worker& me; SpuThread& s; const SpuProgram& p; u32 cx = 0, u = 0, n = 0, packets = 0; u64 t0 = 0; bool cut = false;
+    RayJob(Worker& me, SpuThread& s, const SpuProgram& p, u32 offset) : me(me), s(s), p(p) {
         if (offset != 0x30 || strcmp(p.name, "wws04")) return; // 0x30: where the job manager enters a job
-        const u32 cx = spu_word0(s.c.r[3]) & kSpuLsMask, u = ls32(s, (cx + 0x20) & kSpuLsMask); if (cx & 15 || !u || u & 15 || u > 0x40000 - 0x70) { odd(cx, u); return; }
+        cx = spu_word0(s.c.r[3]) & kSpuLsMask; u = ls32(s, (cx + 0x20) & kSpuLsMask); if (cx & 15 || !u || u & 15 || u > 0x40000 - 0x70) { odd(); return; }
         const u32 rays = ls32(s, u + 0x14), count = ls32(s, u + 0x18), fours = ls32(s, u + 0x1C), k = ls32(s, u + 0x20); if (!count) return;
-        if (count > 0x10000 || k > 0x4000 || !rays || rays & 15 || (k && (!fours || fours & 15))) { odd(cx, u); return; }
+        if (count > 0x10000 || k > 0x4000 || !rays || rays & 15 || (k && (!fours || fours & 15))) { odd(); return; }
         n = count; packets = k; if (audit::jobs_now.load(std::memory_order_relaxed)) t0 = audit::now(); audit::count(audit::RAY_CASTS, 0, n + 4ull * k);
-        if (cast()) return;
-        for (u32 i = 0; i < n; i++) st32(P(rays + i * 64 + 60), 0);
-        for (u32 i = 0; i < k * 4; i++) st32(P(fours + i / 4 * 224 + 208 + i % 4 * 4), 0);
-        at = u; ls_w32(s, u + 0x18, 0); ls_w32(s, u + 0x20, 0); audit::count(audit::RAYS_NONE, 0, n + 4ull * k);
     }
-    ~RayJob() { if (at) { ls_w32(s, at + 0x18, n); ls_w32(s, at + 0x20, packets); } if (t0) audit::put(audit::RAYS, t0, audit::now(), n, packets); } // the job manager may keep the block for the next job
-    static void odd(u32 cx, u32 u) { static std::atomic<u32> seen{ 0 }; if (seen++ < 5) kz_log("wws04: parameters not understood (context %05X, block %05X): the job runs as it is", cx, u); }
+    ~RayJob() { if (cut) ls_w32(s, u + 0x18, n); if (t0) audit::put(audit::RAYS, t0, audit::now(), n, packets); } // the job manager may keep the parameters for the next job
+    void odd() const { static std::atomic<u32> seen{ 0 }; if (seen++ < 5) kz_log("wws04: parameters not understood (context %05X, block %05X): the job runs as it is", cx, u); }
+
+    void cast(Worker& by, u32 first, u32 count) const { // on the thread of by. The job's own local store does not change meanwhile: its worker is in share()
+        if (!by.rays) { by.rays = spu_new(p.name); by.rays->id = by.id; by.rays->owner = &by; by.rays->ext = ray_ext; by.rays->event = port_event; }
+        SpuThread& h = *by.rays; const u64 from = audit::on ? audit::now() : 0; spu_reset(h);
+        memcpy(h.ls + p.link_base, s.ls + p.link_base, p.mem_size); memcpy(h.ls + RAY_CX, s.ls + cx, 0x80); memcpy(h.ls + RAY_USER, s.ls + u, 0x70);
+        ls_w32(h, RAY_CX + 0x20, RAY_USER); ls_w32(h, RAY_CX + 0x34, RAY_ROOM); ls_w32(h, RAY_CX + 0x44, RAY_DONE);
+        ls_w32(h, RAY_USER + 0x14, ls32(s, u + 0x14) + first * 64); ls_w32(h, RAY_USER + 0x18, count);
+        h.c.r[1] = spu_pref(RAY_STACK); h.c.r[3] = spu_pref(RAY_CX);
+        SpuThread* const was = by.active.load(); by.active = &h; spu_bind(&h); spu_run(h.c, p, p.link_base, p.link_base + 0x30, RAY_DONE); spu_bind(was); by.active = was;
+        if (!audit::on) return;
+        const u64 to = audit::now(); if (audit::jobs_now.load(std::memory_order_relaxed)) audit::put(audit::RAY_PIECE, from, to, count, me.index << 8 | by.index);
+        if (&by != &me) { audit::count(audit::RAYS_HELPED, 0, count); audit::count(audit::SPU_RUN_NS, to - from); }
+    }
+    void share() {
+        if (!ray_split || packets || n < ray_split + 2) return;
+        static const bool fits = [&] { const bool f = !p.pic && p.link_base == 0x4000 && p.link_base + p.mem_size <= RAY_ROOM_AT; kz_log(f ? "KZ_RAY_SPLIT=%u: jobs with more rays are shared between the workers" : "KZ_RAY_SPLIT=%u: not this wws04, jobs stay whole", ray_split); return f; }(); if (!fits) return;
+        static std::atomic<int> checks{ [] { const char* e = getenv("KZ_RAY_CHECK"); return e ? atoi(e) : 0; }() };
+        const bool check = checks.load(std::memory_order_relaxed) > 0 && checks-- > 0; const u32 rays = ls32(s, u + 0x14); std::vector<u8> before; if (check) before.assign(P(rays), P(rays) + n * 64);
+        { Inst& in = *me.in; Shared j(this, 1, n, ray_split); u32 more = j.pieces() - 1; in.rays.offer(j); // offered first, then the bells: a worker reads its bell before it looks for pieces
+          for (u32 g = 0; g < GROUPS; g++) { const u32 w = std::min(more, in.bells[g].sleepers.load()); kick(in, w, 1u << g); more -= w; }
+          for (u32 a, c; in.rays.take_own(j, a, c); Shares::done(j)) cast(me, a, c);
+          Shares::wait(j); }
+        if (check) again(rays, before);
+        ls_w32(s, u + 0x18, 1); cut = true;
+    }
+    void again(u32 rays, const std::vector<u8>& before) const {
+        auto results = [&] { std::vector<std::vector<u8>> v(n); for (u32 i = 1; i < n; i++) { const u8* r = P(rays + i * 64); v[i].assign(r, r + 64); if (const u32 h = ld32((u8*)r + 60), a = ld32((u8*)r + 52); h && h <= 256 && a) v[i].insert(v[i].end(), P(a), P(a) + h * 80); } return v; };
+        const auto cut_up = results(); memcpy(P(rays + 64), before.data() + 64, (n - 1) * 64); cast(me, 1, n - 1); const auto whole = results();
+        static std::mutex m; static u32 jobs = 0, words = 0; static u64 all = 0, hits = 0, number = 0, other = 0, ray = 0; std::lock_guard l(m); jobs++;
+        for (u32 i = 1; i < n; i++) { const auto &a = cut_up[i], &b = whole[i]; all++; hits += (b.size() - 64) / 80; if (a.size() != b.size()) { number++; continue; } if (memcmp(a.data(), b.data(), 64)) ray++;
+            bool d = false; for (size_t k = 64; k < a.size(); k += 4) if (memcmp(&a[k], &b[k], 4)) { d = true; words |= 1u << (k - 64) % 80 / 4; } other += d; }
+        if (!(jobs & (jobs - 1)) || jobs % 100 == 0) kz_log("KZ_RAY_CHECK: %u jobs cast again whole, %llu rays, %llu hits: %llu rays with another number of hits, %llu with other results (words %05X of 20), %llu changed themselves", jobs, all, hits, number, other, words, ray);
+    }
 };
+static bool help_rays(Worker& me) { // a worker that has nothing to do: a piece of another's rays, if there is one
+    u32 a, c; Shared* j = me.in->rays.take(a, c); if (!j) return false;
+    ((const RayJob*)j->what)->cast(me, a, c); Shares::done(*j); return true;
+}
 
 // Policy module. Everything outside the running program ends up in policy_ext: kernel calls, jobs, and jobs calling back.
 static u32 policy_ext(SpuThread& s, u32 target) {
@@ -219,7 +262,7 @@ static u32 policy_ext(SpuThread& s, u32 target) {
     s.name = me.job->name; me.in->jobs++; if (trace) kz_log("SPU %08X.%u workload %d: job %s", me.in->ea, me.index, me.wid, s.name);
      static const u32 dbg_post = getenv("KZ_DBG_POST") ? atoi(getenv("KZ_DBG_POST")) : 0; extern thread_local std::string* dbg_dma; std::string dbg_text; const bool dbg = dbg_post && gcm_flips() >= dbg_post && gcm_flips() < dbg_post + 3 && me.job->name[0] == 'w' && atoi(me.job->name + 3) >= 6 && atoi(me.job->name + 3) <= 22;
      if (dbg) { char b[64]; snprintf(b, sizeof b, "POST flip %u spu %u %s r3 %X:", gcm_flips(), me.index, me.job->name, spu_word0(c.r[3])); dbg_text = b; const u32 cx = spu_word0(c.r[3]) & kSpuLsMask; for (u32 i = 0; i < 0x40; i += 4) { snprintf(b, sizeof b, " %08X", ls32(s, cx + i)); dbg_text += b; } const u32 u = ls32(s, cx + 0x20) & kSpuLsMask; dbg_text += " USER"; for (u32 i = 0; i < 0x100; i += 4) { snprintf(b, sizeof b, " %08X", ls32(s, u + i)); dbg_text += b; } dbg_text += " DMA"; c.mem = nullptr; dbg_dma = &dbg_text; }
-     const SpuProgram* ran = me.job; const u64 a0 = audit::on ? audit::now() : 0; u32 r; { RayJob rays(s, *ran, target - base); JobSpan span(me, ran->name); r = spu_run(c, *me.job, base, target, ret); span.end(); } if (audit::on) audit::count(audit::SPU_RUN_NS, audit::now() - a0); if (dbg) { dbg_dma = nullptr; c.mem = g_mem; static FILE* const f = fopen("build/runs/post.txt", "w"); dbg_text += "\n"; fwrite(dbg_text.data(), 1, dbg_text.size(), f); fflush(f); } s.name = pm.name; if (jobs_on) { u64 n = gcm_time_ns() - t0; if (job_stats) job_count(ran->name, n); timeline(ran->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); } return r;
+     const SpuProgram* ran = me.job; const u64 a0 = audit::on ? audit::now() : 0; u32 r; { RayJob rays(me, s, *ran, target - base); JobSpan span(me, ran->name); rays.share(); r = spu_run(c, *me.job, base, target, ret); span.end(); } if (audit::on) audit::count(audit::SPU_RUN_NS, audit::now() - a0); if (dbg) { dbg_dma = nullptr; c.mem = g_mem; static FILE* const f = fopen("build/runs/post.txt", "w"); dbg_text += "\n"; fwrite(dbg_text.data(), 1, dbg_text.size(), f); fflush(f); } s.name = pm.name; if (jobs_on) { u64 n = gcm_time_ns() - t0; if (job_stats) job_count(ran->name, n); timeline(ran->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); } return r;
 }
 static void run_policy(Worker& me, u32 wid) {
     SpuThread& s = *me.spu; Workload& w = me.in->w[wid];
@@ -358,6 +401,10 @@ static unsigned __stdcall worker_main(void* p) {
             }
         }
         if (me.wid < 0) {
+            if (ray_split && in.rays.any()) { // not looking for work of its own meanwhile: what comes now may wake another
+                if (looking) { looking = false; bell.looking--; if (bell.epoch.load() != epoch) continue; }
+                if (help_rays(me)) continue;
+            }
             for (int i = 0; i < spins && bell.epoch.load(std::memory_order_relaxed) == epoch; i++) _mm_pause();
             if (looking && watch_ns && in.nspus > 1 && bell.epoch.load() == epoch && !bell.watched.exchange(true)) {
                 for (const u64 from = gcm_time_ns(); bell.epoch.load(std::memory_order_relaxed) == epoch && gcm_time_ns() - from < watch_ns;) for (int i = 0; i < 16; i++) _mm_pause();
@@ -441,7 +488,7 @@ HLE(cellSpursInitializeWithAttribute) { // (spurs, attribute)
 HLE(cellSpursFinalize) {
     INST(in, A(0));
     { std::lock_guard l(in->m); for (auto& w : in->w) if (w.state != ST_NONE) RET(CORE_E | E_BUSY); }
-    in->quit = true; kick(*in, 64); for (auto& w : in->workers) { WaitForSingleObject(w->thread, INFINITE); CloseHandle(w->thread); spu_delete(w->spu); w->active = w->spu = nullptr; }
+    in->quit = true; kick(*in, 64); for (auto& w : in->workers) { WaitForSingleObject(w->thread, INFINITE); CloseHandle(w->thread); spu_delete(w->spu); w->active = w->spu = nullptr; if (w->rays) { spu_delete(w->rays); w->rays = nullptr; } }
     std::lock_guard g(inst_lock); for (auto& i : insts) if (i.load() == in) i.store(nullptr); // the object itself stays: a late caller may still hold it
     RET(OK);
 }
