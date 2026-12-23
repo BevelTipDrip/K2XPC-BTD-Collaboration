@@ -27,12 +27,13 @@ import sys
 KINDS = ['', 'FLIP', 'CLOSE', 'RECORD', 'SUBMIT', 'ACQUIRE', 'PRESENT', 'GPU_COPIES', 'GPU_DRAWS', 'RETIRE', 'LABEL_HELD',
          'LABEL_NOW', 'LABEL_EARLY', 'REPORT', 'REPORT_WAIT', 'QUEUE_IDLE', 'QUEUE_JOB', 'QUEUE_LABEL', 'QUEUE_ASIDE',
          'GPU_WAIT', 'PAGE_WAIT', 'DOWNLOAD', 'MAIN_WAIT', 'SPU_SLEEP', 'LABEL_POLL', 'JOB', 'MODULE', 'READY', 'KICK',
-         'WORKER_SLEEP', 'WORKER_LOCK', 'SPU_SPIN', 'VERTICES']  # from JOB on: k2xjobs.py
+         'WORKER_SLEEP', 'WORKER_LOCK', 'SPU_SPIN', 'VERTICES', 'RAYS']  # from JOB on: k2xjobs.py
 K = {n: i for i, n in enumerate(KINDS) if n}
 COUNTERS = ['UP_TEXTURE', 'UP_SURFACE', 'UP_MIRROR', 'UP_VERTEX_MAIN', 'UP_VERTEX_HOT', 'UP_VERTEX_BUSY', 'UP_VERTEX_OTHER',
             'UP_INDEX', 'UP_VS_CONST', 'UP_FS_CONST', 'UP_POST', 'UP_PARAMS', 'SAME_VERTEX', 'SAME_INDEX', 'DOWN_COUNTS',
             'DOWN_TIMES', 'DOWN_OTHER', 'GPU_COPY', 'GPU_BLIT', 'BAR_COLOR_READ', 'BAR_DEPTH_READ', 'BAR_TRANSFER', 'BAR_COMPUTE',
-            'BAR_OTHER', 'UPLOAD_WAITS', 'PRE_WAITS', 'SETTLE_NS', 'SPU_RUN_NS', 'COND_DRAIN', 'COND_WAIT', 'OLD_READ', 'OLD_WRONG']
+            'BAR_OTHER', 'UPLOAD_WAITS', 'PRE_WAITS', 'SETTLE_NS', 'SPU_RUN_NS', 'COND_DRAIN', 'COND_WAIT', 'OLD_READ', 'OLD_WRONG', 'RAY_CASTS',
+            'RAYS_NONE']
 WAITS = [('QUEUE_JOB', "queue waits for a job's commands"), ('QUEUE_ASIDE', 'queue waits for the post effects'),
          ('QUEUE_LABEL', 'queue waits for a label'), ('QUEUE_IDLE', 'queue has no commands'),
          ('GPU_WAIT', 'K2XPC waits for the card'), ('REPORT_WAIT', 'main thread waits for a pixel count'),

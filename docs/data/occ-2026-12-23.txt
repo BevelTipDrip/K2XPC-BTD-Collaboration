@@ -43,6 +43,11 @@ the card, ms per frame
 
 -- the main thread and jm_havok
 ##### occ-off-20261223-003601.waits | programs in jm_havok (workload 5): [('wws04', 70122)]
+  silent waits of 0.3-1 ms: 3726; ends as a list runs empty (at a random moment inside): anim 0 % (3 %), gfx 3 % (1 %), particles 0 % (0 %), havok 9 % (0 %)
+  silent waits of 1.0-2 ms: 1726; ends as a list runs empty (at a random moment inside): anim 0 % (0 %), gfx 2 % (1 %), particles 0 % (0 %), havok 12 % (0 %)
+  silent waits of 2.0-99 ms: 1030; ends as a list runs empty (at a random moment inside): anim 0 % (0 %), gfx 2 % (2 %), particles 0 % (1 %), havok 56 % (0 %)
+  main waits for jm_havok: 4.83 ms in the longest 5 % of frames (10.24 ms), 0.92 in the middle (6.92 ms); grows +0.94 a ms; frames with over 1 ms of it: 88 % of long, 25 % of middle
+  ray casts: 70122 jobs; 9.1 % take over 1 ms and hold 41 % of their time; on processor in those 84 %; length p50 0.18 p90 0.95 p99 3.15 max 7.89
   waits over 1 ms for jm_havok: 782; from one to the next: p10 6.5 p25 8.0 p50 9.8 p75 27.7 p90 57.9 ms; within 3 ms of a multiple of 33.3: 6 % (chance 18 %)
   gaps between them, per 5 ms: 36 359 92 52 30 20 17 13 14 5 16 70 43 5 0 0 0 0 0 0
   who raises jm_havok: [('wws04', 5616), ('wws02', 2714), ('wws03', 8)]
@@ -92,6 +97,11 @@ the card, ms per frame
 
 -- the main thread and jm_havok
 ##### occ-1-20261223-003745.waits | programs in jm_havok (workload 5): [('wws04', 76506)]
+  silent waits of 0.3-1 ms: 4362; ends as a list runs empty (at a random moment inside): anim 0 % (3 %), gfx 3 % (1 %), particles 0 % (0 %), havok 11 % (0 %)
+  silent waits of 1.0-2 ms: 1901; ends as a list runs empty (at a random moment inside): anim 0 % (0 %), gfx 1 % (1 %), particles 0 % (1 %), havok 10 % (0 %)
+  silent waits of 2.0-99 ms:  901; ends as a list runs empty (at a random moment inside): anim 0 % (0 %), gfx 2 % (4 %), particles 0 % (1 %), havok 59 % (0 %)
+  main waits for jm_havok: 3.73 ms in the longest 5 % of frames (9.62 ms), 0.94 in the middle (6.84 ms); grows +0.79 a ms; frames with over 1 ms of it: 70 % of long, 26 % of middle
+  ray casts: 76506 jobs; 9.6 % take over 1 ms and hold 44 % of their time; on processor in those 84 %; length p50 0.17 p90 0.98 p99 3.23 max 6.28
   waits over 1 ms for jm_havok: 731; from one to the next: p10 6.3 p25 7.7 p50 12.0 p75 35.8 p90 58.8 ms; within 3 ms of a multiple of 33.3: 7 % (chance 18 %)
   gaps between them, per 5 ms: 26 294 89 45 35 24 26 13 8 12 19 76 44 9 0 0 0 0 0 0
   who raises jm_havok: [('wws04', 6647), ('wws02', 2730), ('wws03', 7)]
@@ -141,6 +151,11 @@ who waited for the card: times a frame | ms a frame in the slowest, the middle |
 
 -- the main thread and jm_havok
 ##### occ-2-20261223-003926.waits | programs in jm_havok (workload 5): [('wws04', 89653)]
+  silent waits of 0.3-1 ms: 5190; ends as a list runs empty (at a random moment inside): anim 0 % (3 %), gfx 3 % (1 %), particles 0 % (1 %), havok 11 % (1 %)
+  silent waits of 1.0-2 ms: 2263; ends as a list runs empty (at a random moment inside): anim 0 % (0 %), gfx 1 % (2 %), particles 0 % (0 %), havok 11 % (0 %)
+  silent waits of 2.0-99 ms: 1197; ends as a list runs empty (at a random moment inside): anim 0 % (0 %), gfx 2 % (3 %), particles 0 % (0 %), havok 54 % (0 %)
+  main waits for jm_havok: 4.17 ms in the longest 5 % of frames (9.74 ms), 0.90 in the middle (6.84 ms); grows +0.86 a ms; frames with over 1 ms of it: 71 % of long, 22 % of middle
+  ray casts: 89653 jobs; 9.6 % take over 1 ms and hold 42 % of their time; on processor in those 84 %; length p50 0.20 p90 0.98 p99 3.19 max 6.09
   waits over 1 ms for jm_havok: 889; from one to the next: p10 6.8 p25 8.0 p50 11.9 p75 36.0 p90 58.7 ms; within 3 ms of a multiple of 33.3: 6 % (chance 18 %)
   gaps between them, per 5 ms: 27 360 120 53 43 31 18 21 19 10 21 84 55 11 1 0 0 0 0 0
   who raises jm_havok: [('wws04', 8053), ('wws02', 3435), ('wws03', 8)]

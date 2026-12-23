@@ -6,7 +6,8 @@ state: open
 priority: high
 opened: 2026-12-23
 updated: 2026-12-23
-cards: []
+cards:
+  - "[[particle-rays]]"
 docs:
   - study-medievil-performance.md
 issues:
@@ -32,9 +33,9 @@ is HUGE."
 | elf08, elf07, elf06, elf13 draw lists, visibility | 4.4 (10 %) | the command queue: stays on the CPU |
 | wws03 particle manager | 1.7 (4 %) | particle update |
 
-- **Every recorded filling of the ray-cast list came from the particle update (1.17 a frame) or from ray casts themselves
-  (2.43); none from the main thread.** Only fillings of an empty list are recorded, so a few others may be missed.
-- **Inferred:** most ray casts are particles hitting the world; particles then are 24.4 of 44.9 worker-ms (54 %).
+- **The ray casts are the particles'**: in five runs only the particle programs start their list; the "ray casts themselves"
+  (2.43 a frame) are the job manager putting a count back, not new rays (card particle-rays). Particles then are 24.4 of 44.9
+  worker-ms (54 %).
   It would fit the user's observation that the card gets close to 100 % where there is little smoke.
 
 **Read in the code** (1.29), where the main thread waits for the ray casts: it reads no result there.
@@ -78,3 +79,4 @@ is HUGE."
 
 - 2026-12-23: opened on the user's idea; shares, askers and the two waits read.
 - 2026-12-23 01:04: the user's run with the development build and `-Stacks wws04`, read: two functions, one byte-code interpreter.
+- 2026-12-23: the user: build the test. `KZ_PARTICLE_RAYS=0` built ([particle-rays](../changes/spurs/particle-rays.md)), not run yet.
