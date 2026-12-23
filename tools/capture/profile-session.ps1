@@ -14,6 +14,9 @@
 #     -Set "K=V,K=V"       K2XPC switches for this run, e.g. -Set "KZ_RING_VRAM=1" (only KZ_ names; one change per launch).
 #                         Passed on to the administrator window, which does not inherit the caller's environment; noted
 #                         in <tag>-<date-time>.times.txt
+#     -Stacks P            what the main thread and the SPU program P (wws04: ray casts) execute, sampled from 75 to 135 s after
+#                         the start (upstream's KZ_MAIN_STACKS, KZ_SPU_STACKS; tools\bench\mainstacks.py, spustacks.py in the
+#                         code): be at the spot by then. It pauses those threads some 10,000 times a second: not for frame times
 #     -DryRun             print what would be started (program, environment, Nsight commands) and start nothing
 #     -Exe P -ExeArgs A   start another program in the game's place: to test this script without the game
 #
@@ -37,7 +40,7 @@
 # build\package\K2XPC\userdata\k2xpc.log; -Dev: <captures>\logs\<tag>-<date-time>.log).
 # <captures> = K2X_CAPTURES, else <workspace>\captures. Nothing is overwritten: every name carries the date and time.
 param([string]$Tag = 'session', [switch]$Dev, [switch]$NoNsys, [switch]$NoSampling, [int]$TimelineFrames = 0,
-      [string]$Set = '', [switch]$DryRun, [string]$Exe = '', [string[]]$ExeArgs = @())
+      [string]$Set = '', [string]$Stacks = '', [switch]$DryRun, [string]$Exe = '', [string[]]$ExeArgs = @())
 $custom = $Exe   # names are not case-sensitive: $exe below is the same variable as the parameter
 $ErrorActionPreference = 'Stop'
 $work = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..'))
@@ -49,7 +52,7 @@ foreach ($d in 'nsys', 'frames', 'timeline', 'logs', 'transfers', 'waits') { New
 if (-not $NoNsys -and -not $DryRun) {
     $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-        $argList = "-NoExit -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Tag `"$Tag`" -TimelineFrames $TimelineFrames" + $(if ($Set) { " -Set `"$Set`"" } else { '' }) +
+        $argList = "-NoExit -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Tag `"$Tag`" -TimelineFrames $TimelineFrames" + $(if ($Set) { " -Set `"$Set`"" } else { '' }) + $(if ($Stacks) { " -Stacks $Stacks" } else { '' }) +
                    $(if ($Dev) { ' -Dev' } else { '' }) + $(if ($NoSampling) { ' -NoSampling' } else { '' })
         Start-Process powershell -Verb RunAs -ArgumentList $argList
         return
@@ -63,6 +66,8 @@ $env:KZ_FRAMES = Join-Path $root "frames\$name.ft"; $env:KZ_TRANSFERS = Join-Pat
 $env:KZ_LOG_TIME = '1'; $env:KZ_LOG_MEMORY = '1'   # nothing is written while the game runs (card log-memory)
 $env:KZ_WAITS = Join-Path $root "waits\$name.waits"   # every wait and transfer (card wait-audit; kb/tools/k2xwaits.py)
 $env:KZ_WAITS_JOBS = '1'; $env:KZ_WAITS_HASH = '1'   # single SPU jobs in 256 of 1024 frames, vertex hashes in 128 others (kb/tools/k2xjobs.py)
+# Names without spaces, in the game's own folder (sscanf in sampler.cpp reads up to a space); copied to <captures>\stacks at the end.
+if ($Stacks) { $env:KZ_WAITS_JOBS = '0'; $env:KZ_WAITS_HASH = '0'; $env:KZ_MAIN_STACKS = '75,60,userdata/main-stacks.txt'; $env:KZ_SPU_STACKS = "75,60,$Stacks,userdata/spu-stacks.txt" }
 $sets = @(); foreach ($kv in ($Set -split ',' | Where-Object { $_.Trim() })) {
     if ($kv.Trim() -notmatch '^(KZ_[A-Z0-9_]+)=(.*)$') { throw "-Set takes KZ_NAME=value items, not '$kv'" }
     Set-Item -Path "Env:$($Matches[1])" -Value $Matches[2]; $sets += "$($Matches[1])=$($Matches[2])" }
@@ -91,7 +96,7 @@ function Get-StartArgs([int]$N) {
 }
 if ($DryRun) {
     Write-Host "Dry run, nothing started. $(if ($Dev) { 'Development' } else { 'Player' }) build: $exe (exists)"
-    Write-Host "Environment: KZ_FRAMES=$env:KZ_FRAMES  KZ_TRANSFERS=$env:KZ_TRANSFERS  KZ_LOG_TIME=1  KZ_LOG_MEMORY=1  KZ_WAITS=$env:KZ_WAITS  KZ_TIMELINE=$env:KZ_TIMELINE  KZ_TIMELINE_FRAMES=$TimelineFrames  set: $(if ($sets) { $sets -join ' ' } else { 'nothing' })"
+    Write-Host "Environment: KZ_FRAMES=$env:KZ_FRAMES  KZ_TRANSFERS=$env:KZ_TRANSFERS  KZ_LOG_TIME=1  KZ_LOG_MEMORY=1  KZ_WAITS=$env:KZ_WAITS  KZ_TIMELINE=$env:KZ_TIMELINE  KZ_TIMELINE_FRAMES=$TimelineFrames  KZ_MAIN_STACKS=$env:KZ_MAIN_STACKS KZ_SPU_STACKS=$env:KZ_SPU_STACKS  set: $(if ($sets) { $sets -join ' ' } else { 'nothing' })"
     if ($Dev) { Write-Host "Would start: cmd.exe /c `"$runCmd`" (in $code), which runs: `"$exe`" ..\BCES00081\USRDIR\EBOOT.elf userdata 2> `"$devLog`"" }
     else { Write-Host "Would start: `"$exe`" (in $(Split-Path $exe))" }
     if (-not $NoNsys) {
@@ -157,6 +162,9 @@ try {
                 Copy-Item -LiteralPath $gameLog -Destination (Join-Path $root "logs\$name.log") -ErrorAction Stop; $why = ''; break
             } catch { $why = "$_"; Start-Sleep -Milliseconds 200 }
         }
+        if ($Stacks) { New-Item -ItemType Directory -Force (Join-Path $root 'stacks') | Out-Null; foreach ($x in 'main', 'spu') {
+            $from = Join-Path $code "build\package\K2XPC\userdata\$x-stacks.txt"
+            if ((Test-Path -LiteralPath $from) -and (Get-Item -LiteralPath $from).LastWriteTime -ge $begun) { Move-Item -LiteralPath $from -Destination (Join-Path $root "stacks\$name-$x.txt") -Force; Note "$x stacks kept" } else { Note "$x stacks: none (closed before 135 s?)" } } }
         Note $(if ($why) { "game log NOT copied: $why" } else { 'game log copied' })
     }
     if ($recording) { Invoke-Nsys @('stop', "--session=k2xpc-$stamp-$n") | Out-Null }
