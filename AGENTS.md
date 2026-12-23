@@ -22,10 +22,15 @@
 - **Nothing of the game goes into git, these docs or an upload** (upstream's rule, `docs\ARCHITECTURE.md`): no code,
   data, shaders, pictures, sound or decrypted files of the game, nothing from `generated\`, `gamedata\`, `reference\`
   or `<workspace>\Game Files`. Measurements and our own logs are fine.
+- **What the work is for** (the user, 2026-12-23): "In general, we are looking to reduce GPU time, CPU time, and to remove the frame to frame
+  interdependence of data between the two. Broadly, you could say we want to hide the latency of VRAM<->SYSRAM transfers, stop reads/writes from
+  stalling the render pipeline, and increases saturation of the GPU/CPU so their time is spent doing real work, not waiting."
 - **Every game launch needs the user's explicit go**, asked for that launch, windowless ones too: the `tools\bench\*.py`
   drivers, and the suites that run the game's code (`tests\services`, `tests\spurs`). The user, 2026-12-22: "Yes
   windowless runs need permission, because if it's a performance check or and kind of troubleshooting, background
   work could disrupt it and skew the results."
+  Exception (the user, 2026-12-23: "Yes you can."): `tools/k2xauto.py` may start the game by itself **while the user has said that the PC is
+  free**, until they say stop; ask again in a new session.
   One change per launch; no builds, exports or other heavy work while the user plays, measures or troubleshoots.
 - Two plausible readings of a request: ask, naming them. Propose a change before coding it.
 - Report what was measured and what is inferred separately. Status words: found / confirmed / built / run /

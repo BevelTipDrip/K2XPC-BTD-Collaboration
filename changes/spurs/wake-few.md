@@ -1,9 +1,9 @@
 ---
 id: wake-few
 title: "KZ_WAKE_FEW: a job added to a list wakes one SPU worker, none while one is looking for work; one worker per group watches before it sleeps"
-digest: "One worker is enough only if it may run the list: LibMP3 is closed to SPU 5 (hung the game 2026-12-23). looking drops before asking for more and before sleep."
+digest: "Rejected, code taken out: 103 threads woken a frame, not 453, and the frames no evener. Workers sleep because the geometry task runs long, not the reverse."
 area: spurs
-status: active
+status: rejected
 default: off
 origin: ours
 upstream: candidate
@@ -80,3 +80,5 @@ group to run dry watches the bell for `KZ_WAKE_WATCH` us (50; 0: never) before i
 - 2026-12-23: **the reason given for it (each thread woken costs elf08 2.75 us, 0.8 ms in long runs) does not hold**: the fit
   took for a cause what goes along with it: a long run of elf08 leaves the workers idle, and idle workers are woken. Not
   to be retried for this purpose. Stays off.
+- 2026-12-23: rejected and taken out on branch `work` (two commits reverted). Its two tests went too. Worth keeping in mind: one worker woken is not enough for a list
+  that is closed to it (LibMP3 and SPU 5), and upstream has a gap where a task waits for the one before it to end (the commit message has it).

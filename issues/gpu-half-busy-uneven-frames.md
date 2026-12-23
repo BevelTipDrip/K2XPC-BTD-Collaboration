@@ -26,6 +26,24 @@ issues:
 ---
 ## Now (2026-12-23)
 
+### Repeated by themselves: `KZ_ASIDE=1` and the ray split hold (evening, three runs each, in turns)
+
+[Data](../docs/data/auto-2026-12-23.txt), `tools/k2xauto.py`, upstream 1.0.9 with our `work`. Each number is a run:
+
+| smoky view | 1 % low, fps | 0.1 % low | frame to frame, p99 ms | frame, p50 ms |
+|---|---|---|---|---|
+| `KZ_ASIDE=2` (upstream's default) | 112 109 72 | 99 96 64 | 3.61 3.49 3.96 | **6.35 6.47 6.87** |
+| `KZ_ASIDE=1` (six runs) | 111 113 111, 114 114 116 | 100 97 98, 104 104 107 | 2.44 2.28 2.28, 2.19 2.07 2.07 | 6.87 6.83 7.01, 6.82 6.96 6.84 |
+| **and `KZ_RAY_SPLIT=32`** | **122 122 122** | **116 115 112** | **1.90 1.86 1.90** | 6.70 6.74 6.90 |
+| `KZ_ASIDE=2`, `KZ_RAY_SPLIT=32` | 118 118 118 | 109 105 112 | 3.15 3.02 3.10 | 6.36 6.45 6.58 |
+
+- Light view: `KZ_ASIDE=1` every run better than every run of the default (1 % low 173 165 170 against 95 108 143); with the ray split 169 158 157 against
+  141 161 140 without it, not every run.
+- **What it costs**: at the smoky spot the middle frame is 0.4 ms longer with `KZ_ASIDE=1`; the ray split wins back 0.1. With 2 the main thread waits more for the card's
+  side (0.4 to 0.6 ms) and less for the tasks (2.1 against 3.1 ms). Why is not known yet.
+- The default has bad runs now and then (72 fps); none of the others had one.
+- The ray split ran with its check complete (every transfer): no line of it in nine logs.
+
 ### The shadow tasks need nothing of the geometry's, the lights 8 bytes (run of 17:37)
 
 [Data](../docs/data/touch-2026-12-23.txt), card [[task-footprint]]. The user's aim: "I am hoping we can make it so the GPU and CPU are not running in
@@ -600,6 +618,7 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
 - 2026-12-23: A/B of wake-few (the user): no gain; its reason withdrawn; the main thread's part and the ray casts next.
 - 2026-12-23 01:23: the user's run with `KZ_ASIDE=1`: 0.1 % low 77 to 97 fps, frame-to-frame p99 4.2 to 2.4 ms. Ray jobs cut
   into pieces: built (ray-split).
+- 2026-12-23, evening: 1.0.9 taken into `work`; `tools/k2xauto.py` runs the game by itself (the user's go, PC free); first repeated comparisons, above.
 - 2026-12-23 17:37: the user's run with KZ_WAITS_TOUCH, read above.
 - 2026-12-23: the user on our branches: "It seems like we're making new branches for every code change, I just want to look into the sustainability of
   that." Proposed: what helps goes into `main`, experiments that brought nothing are taken out (their cards stay), one short branch at a time from

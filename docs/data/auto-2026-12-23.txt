@@ -1,0 +1,87 @@
+Automatic comparisons, 2026-12-23 evening (tools/k2xauto.py; branch work 277bb1f on upstream 1.0.9, player build, 4K, 4x MSAA, post effects 1080, screen on, RTSS at 237, muted, 25 s a view, runs taking turns). Pacing is taken where the present call returns.
+
+== KZ_ASIDE: a = 2 (upstream's default), b = 1
+run                view   frames    p50    p99 | 1% low   0.1% | change    sd |  card | main:t main:c  queue   held
+aside-a1           smoky    3855   6.35   8.91 |  112.2   99.4 |   3.61  0.96 |  3.13 |   2.06   0.57   2.34   0.10
+aside-a1           light    4335   5.29  10.56 |   94.7   84.7 |   3.13  1.54 |  3.10 |   1.21   0.04   3.43   0.09
+aside-b1           smoky    3601   6.87   9.00 |  111.2   99.7 |   2.44  0.70 |  3.09 |   3.06   0.03   2.99   0.10
+aside-b1           light    5707   4.22   5.77 |  173.2  152.8 |   1.60  0.33 |  3.01 |   1.29   0.18   1.92   0.50
+aside-a2           smoky    3803   6.47   9.18 |  108.9   96.2 |   3.49  1.01 |  3.14 |   2.12   0.46   2.44   0.10
+aside-a2           light    4632   5.01   9.22 |  108.4   96.3 |   3.04  1.22 |  3.17 |   1.19   0.08   2.99   0.09
+aside-b2           smoky    3611   6.83   8.88 |  112.6   97.5 |   2.28  0.69 |  3.09 |   3.08   0.05   2.89   0.10
+aside-b2           light    5578   4.22   6.05 |  165.2  146.2 |   1.81  0.41 |  3.08 |   1.40   0.06   2.08   0.13
+aside-a3           smoky    3362   6.87  13.94 |   71.7   64.0 |   3.96  2.01 |  3.11 |   2.11   0.38   3.26   0.10
+aside-a3           light    5294   4.39   6.97 |  143.4  132.3 |   2.25  0.69 |  3.05 |   1.23   0.09   2.32   0.11
+aside-b3           smoky    3520   7.01   9.00 |  111.1   97.9 |   2.28  0.69 |  3.09 |   3.14   0.05   2.99   0.10
+aside-b3           light    5675   4.22   5.88 |  170.2  144.5 |   1.77  0.37 |  3.05 |   1.40   0.11   1.94   0.36
+
+a: KZ_ASIDE=2
+b: KZ_ASIDE=1
+  smoky  1 % low, fps             a 112.19 108.88 71.75 | b 111.17 112.60 111.10 | +2.29
+  smoky  0.1 % low, fps           a 99.39 96.24 63.99 | b 99.73 97.47 97.94 | +1.69
+  smoky  frame to frame p99, ms   a 3.61 3.49 3.96 | b 2.44 2.28 2.28 | -1.33  every b better than every a
+  smoky  frame p50, ms            a 6.35 6.47 6.87 | b 6.87 6.83 7.01 | +0.39
+  smoky  card, ms                 a 3.13 3.14 3.11 | b 3.09 3.09 3.09 | -0.04  every b better than every a
+  light  1 % low, fps             a 94.67 108.41 143.42 | b 173.18 165.16 170.18 | +61.77  every b better than every a
+  light  0.1 % low, fps           a 84.65 96.25 132.28 | b 152.77 146.24 144.52 | +49.99  every b better than every a
+  light  frame to frame p99, ms   a 3.13 3.04 2.25 | b 1.60 1.81 1.77 | -1.27  every b better than every a
+  light  frame p50, ms            a 5.29 5.01 4.39 | b 4.22 4.22 4.22 | -0.79  every b better than every a
+  light  card, ms                 a 3.10 3.17 3.05 | b 3.01 3.08 3.05 | -0.05
+
+
+== the ray jobs
+run                view   frames    p50    p99 | 1% low   0.1% | change    sd |  card | main:t main:c  queue   held
+split-aside11      smoky    3624   6.82   8.77 |  114.0  103.7 |   2.19  0.65 |  3.03 |   3.21   0.03   2.97   0.10
+split-aside11      light    5429   4.24   7.11 |  140.6  126.8 |   1.98  0.64 |  3.06 |   1.40   0.10   2.20   0.13
+split-aside12      smoky    3564   6.96   8.76 |  114.1  103.6 |   2.07  0.64 |  3.11 |   3.04   0.03   2.99   0.10
+split-aside12      light    5486   4.31   6.22 |  160.8  141.6 |   1.81  0.48 |  3.06 |   1.40   0.08   2.17   0.12
+split-aside13      smoky    3616   6.84   8.59 |  116.4  106.9 |   2.07  0.66 |  3.06 |   3.11   0.03   2.98   0.10
+split-aside13      light    5357   4.37   7.16 |  139.7  124.8 |   2.12  0.66 |  3.09 |   1.45   0.05   2.28   0.11
+split-aside1split1 smoky    3714   6.70   8.20 |  121.9  115.8 |   1.90  0.54 |  3.06 |   3.18   0.04   2.81   0.10
+split-aside1split1 light    5618   4.22   5.91 |  169.3  149.7 |   1.72  0.36 |  3.08 |   1.48   0.07   2.06   0.13
+split-aside1split2 smoky    3692   6.74   8.18 |  122.2  114.8 |   1.86  0.54 |  3.08 |   3.14   0.03   2.88   0.10
+split-aside1split2 light    5403   4.49   6.35 |  157.5  140.4 |   1.96  0.48 |  3.11 |   1.49   0.06   2.30   0.10
+split-aside1split3 smoky    3624   6.90   8.22 |  121.7  112.2 |   1.90  0.55 |  3.08 |   3.16   0.05   2.85   0.10
+split-aside1split3 light    5362   4.55   6.37 |  157.1  144.8 |   1.99  0.49 |  3.13 |   1.52   0.03   2.27   0.10
+split-aside2split1 smoky    3895   6.36   8.46 |  118.2  109.3 |   3.15  0.77 |  3.15 |   2.28   0.60   2.20   0.11
+split-aside2split1 light    5386   4.45   6.67 |  150.0  134.3 |   2.39  0.55 |  3.01 |   1.28   0.18   2.17   0.11
+split-aside2split2 smoky    3837   6.45   8.45 |  118.3  105.1 |   3.02  0.80 |  3.10 |   2.34   0.50   2.32   0.11
+split-aside2split2 light    5655   4.22   6.28 |  159.2  141.9 |   2.10  0.43 |  3.00 |   1.28   0.08   2.00   0.32
+split-aside2split3 smoky    3764   6.58   8.49 |  117.7  111.7 |   3.10  0.77 |  3.03 |   2.28   0.59   2.35   0.11
+split-aside2split3 light    5643   4.22   6.42 |  155.8  133.3 |   2.25  0.45 |  2.97 |   1.21   0.20   1.93   0.31
+
+aside1: KZ_ASIDE=1
+aside1split: KZ_ASIDE=1,KZ_RAY_SPLIT=32
+aside2split: KZ_ASIDE=2,KZ_RAY_SPLIT=32
+each number is a run; the last column: the middle one against aside1, and whether every run is on one side of all of its
+  smoky  1 % low, fps            aside1      114.04  114.11  116.37 
+                                 aside1split  121.89  122.20  121.70   +7.78  all better
+                                 aside2split  118.17  118.34  117.73   +4.06  all better
+  smoky  0.1 % low, fps          aside1      103.73  103.64  106.86 
+                                 aside1split  115.83  114.80  112.21  +11.07  all better
+                                 aside2split  109.27  105.11  111.68   +5.53
+  smoky  frame to frame p99, ms  aside1        2.19    2.07    2.07 
+                                 aside1split    1.90    1.86    1.90   -0.17  all better
+                                 aside2split    3.15    3.02    3.10   +1.02  all worse
+  smoky  frame p50, ms           aside1        6.82    6.96    6.84 
+                                 aside1split    6.70    6.74    6.90   -0.10
+                                 aside2split    6.36    6.45    6.58   -0.39  all better
+  smoky  card, ms                aside1        3.03    3.11    3.06 
+                                 aside1split    3.06    3.08    3.08   +0.02
+                                 aside2split    3.15    3.10    3.03   +0.05
+  light  1 % low, fps            aside1      140.55  160.83  139.68 
+                                 aside1split  169.28  157.51  157.08  +16.96
+                                 aside2split  150.03  159.21  155.78  +15.23
+  light  0.1 % low, fps          aside1      126.77  141.59  124.77 
+                                 aside1split  149.75  140.35  144.77  +18.01
+                                 aside2split  134.33  141.92  133.30   +7.57
+  light  frame to frame p99, ms  aside1        1.98    1.81    2.12 
+                                 aside1split    1.72    1.96    1.99   -0.02
+                                 aside2split    2.39    2.10    2.25   +0.27
+  light  frame p50, ms           aside1        4.24    4.31    4.37 
+                                 aside1split    4.22    4.49    4.55   +0.18
+                                 aside2split    4.45    4.22    4.22   -0.09
+  light  card, ms                aside1        3.06    3.06    3.09 
+                                 aside1split    3.08    3.11    3.13   +0.05
+                                 aside2split    3.01    3.00    2.97   -0.06  all better
+

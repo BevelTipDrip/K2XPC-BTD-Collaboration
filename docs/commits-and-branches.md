@@ -41,21 +41,22 @@ Commit at each tested milestone. Ask before every push of code; `kb` is pushed w
 
 | Branch | What | Rewriting it |
 |---|---|---|
-| `main` | the fork: upstream plus our changes | never once pushed |
-| `feature/<topic>`, `fix/<topic>` | one piece of work, from `main` | fine until pushed |
+| `main` | upstream's `main`, nothing of ours | never |
+| `work` | everything we try and measure, on top of `main`; the player package is built from it. Not a version for others | never once pushed |
+| `feature/<topic>`, `fix/<topic>` | one piece of work, from `work`, merged back and deleted when it is done | fine until pushed |
 | `to-upstream/<topic>` | one change for upstream, from `upstream/main`, without our other changes | fine until a pull request uses it |
 | `kb` | the knowledge base; no code | never |
 
 Remote `origin` is the fork on GitHub, github.com/BevelTipDrip/K2XPC-BTD-Collaboration, **public** (2026-12-22): it holds
-`main` (upstream's 1.0.7 since 2026-12-22) and `kb`. Pushing a branch there publishes it. Our code branches are on this PC only
+`main` (upstream's 1.0.7 since 2026-12-22) and `kb`. Pushing a branch there publishes it. `main` and `work` are there
 (2026-12-23). Before each push, check that nothing of the game
 goes up (AGENTS.md).
 
-**As it is on 2026-12-23, against this table:** the nine `feature/` branches were not made from `main` but each from the one before, so the last one,
-`feature/task-footprint`, holds all of our changes (19 commits, 27 files, 676 lines), and none was merged into `main`. The user asked whether that lasts.
-Proposed, not decided: see [gpu-half-busy-uneven-frames](../issues/gpu-half-busy-uneven-frames.md), Timeline.
+**Since 2026-12-23** (the user's go): the user wants pull requests upstream, no version of their own ([upstream-contributions](../issues/upstream-contributions.md)). `main`
+and `work` are on the fork. The nine older `feature/` branches lie one on top of the other and are all contained in `work`; they stay on this PC until the user says to
+delete them.
 
-Merge a finished branch into `main` with a merge commit (`--no-ff`) when it has several commits, or fast-forward when it
+Merge a finished branch into `work` with a merge commit (`--no-ff`) when it has several commits, or fast-forward when it
 has one.
 
 ## Taking in an upstream release

@@ -1,0 +1,391 @@
+"""Runs the game by itself: into the level of the save, one view, turned by 180 degrees the other, out again. For comparisons.
+
+    py -3.14 kb/tools/k2xauto.py run NAME [--set KZ_A=1,KZ_B=2] [--seconds 30] [--views smoky,light] [--jobs] [--shots]
+    py -3.14 kb/tools/k2xauto.py ab NAME --a "KZ_ASIDE=2" --b "KZ_ASIDE=1" [--rounds 3] [--common "..."] [--seconds 30]
+    py -3.14 kb/tools/k2xauto.py ab NAME --arm base= --arm split=KZ_RAY_SPLIT=32 --arm "both=KZ_A=1,KZ_B=2" [--common ...]    (more than two)
+    py -3.14 kb/tools/k2xauto.py report NAME [NAME ...]
+
+**It starts the game: only with the user's go, and only while the PC is free** (AGENTS.md). ab takes turns, a b b a a b ..., so that
+warmth and what else goes on hits both alike. The steps are the user's (2026-12-23): Escape in the film, then Space until the level
+loads; the heavy and the light view lie 180 degrees apart. Keys go in through the runtime (KZ_KBM_LIVE, as upstream's
+tools/bench/sands.py does), the steps follow the game's log, which comes through a pipe and never touches the disk while frames run.
+
+The player build, with its window and the settings of <package>/userdata, but on copies: <captures>/auto/userdata holds a copy of
+the save, made anew for each run, so nothing the game writes reaches the user's. Muted. Results: <captures>/auto/NAME.json (the
+stretches, on the clock of the waits), .log, waits/auto-NAME.waits. Do not touch mouse or keyboard meanwhile.
+Written 2026-12-23. Needs numpy; Windows.
+"""
+import argparse
+import ctypes
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WORK = os.path.normpath(os.path.join(HERE, '..', '..'))
+CODE = os.path.join(WORK, 'K2XPC-BTD-Collaboration')
+PACKAGE = os.path.join(CODE, 'build', 'package', 'K2XPC')
+DISC = os.path.join(WORK, 'Game Files', 'BCUS98116-[Killzone2]')
+OUT = os.path.join(os.environ.get('K2X_CAPTURES') or os.path.join(WORK, 'captures'), 'auto')
+WAITS = os.path.join(os.path.dirname(OUT), 'waits')
+sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True
+
+
+class Stuck(Exception):
+    pass
+
+
+def settings(text):
+    out = {}
+    for item in filter(None, (x.strip() for x in (text or '').split(','))):
+        if not re.fullmatch(r'KZ_[A-Z0-9_]+=.*', item):
+            sys.exit('not KZ_NAME=value: ' + item)
+        k, v = item.split('=', 1)
+        out[k] = v
+    return out
+
+
+def running():
+    t = subprocess.run(['tasklist', '/FO', 'CSV', '/NH'], capture_output=True, text=True).stdout.lower()
+    return [n for n in ('k2xpc.exe', 'kz2.exe') if '"%s"' % n in t]
+
+
+def fresh_userdata():
+    """The save and the settings as they are now; the caches stay from run to run."""
+    src, dst = os.path.join(PACKAGE, 'userdata'), os.path.join(OUT, 'userdata')
+    os.makedirs(dst, exist_ok=True)
+    for name in ('dev_hdd1', 'gpu'):
+        if not os.path.isdir(os.path.join(dst, name)) and os.path.isdir(os.path.join(src, name)):
+            shutil.copytree(os.path.join(src, name), os.path.join(dst, name))
+    old = os.path.join(dst, 'dev_hdd0')
+    if os.path.isdir(old):
+        shutil.rmtree(old)
+    shutil.copytree(os.path.join(src, 'dev_hdd0'), old)
+    for name in ('port_settings.txt', 'controls.txt'):
+        if os.path.isfile(os.path.join(src, name)):
+            shutil.copy(os.path.join(src, name), dst)
+    return dst
+
+
+def window_of(pid):
+    u = ctypes.windll.user32
+    found = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def each(h, _):
+        p = ctypes.c_ulong()
+        u.GetWindowThreadProcessId(ctypes.c_void_p(h), ctypes.byref(p))
+        if p.value == pid and u.IsWindowVisible(ctypes.c_void_p(h)):
+            found.append(h)
+        return True
+    u.EnumWindows(each, None)
+    return found[0] if found else None
+
+
+def wake_screen():
+    """A screen that sleeps shows nothing, and Windows then treats the game's window differently: a small real mouse movement wakes
+    it, and it stays on until this program ends (the user, 2026-12-23)."""
+    ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x2 | 0x1)  # until changed: display and system needed
+    u = ctypes.windll.user32
+    for dx in (40, -40, 25, -25):
+        u.mouse_event(0x0001, dx, 0, 0, 0)
+        time.sleep(0.15)
+    u.keybd_event(0x87, 0, 0, 0)                               # F24: no program listens to it
+    u.keybd_event(0x87, 0, 2, 0)
+    for _ in range(40):                                        # the monitor takes a few seconds
+        if screen_on():
+            time.sleep(2)
+            return True
+        time.sleep(0.25)
+    return False
+
+
+def screen_on():
+    try:
+        from PIL import ImageGrab
+        ImageGrab.grab((0, 0, 64, 64))
+        return True
+    except Exception:
+        return False
+
+
+def in_front(pid):
+    p = ctypes.c_ulong()
+    u = ctypes.windll.user32
+    u.GetForegroundWindow.restype = ctypes.c_void_p
+    u.GetWindowThreadProcessId(ctypes.c_void_p(u.GetForegroundWindow()), ctypes.byref(p))
+    return p.value == pid
+
+
+def picture(path):
+    try:
+        from PIL import ImageGrab
+        im = ImageGrab.grab()
+        im.thumbnail((1280, 720))
+        im.convert('RGB').save(path, quality=80)
+    except Exception as e:  # a picture is only for looking
+        print('  no picture:', e)
+
+
+def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=False):
+    busy = running()
+    if busy:
+        sys.exit('%s is running: close it first' % ', '.join(busy))
+    os.makedirs(OUT, exist_ok=True)
+    os.makedirs(WAITS, exist_ok=True)
+    lit = wake_screen()
+    user = fresh_userdata()
+    live = os.path.join(OUT, 'keys.txt')
+    open(live, 'w').close()
+    waits = os.path.join(WAITS, 'auto-%s.waits' % name)
+    env = dict(os.environ, KZ_DISC=DISC, KZ_PROGRAMS=os.path.join(PACKAGE, 'game', 'shaders', 'programs.bin'), KZ_GPU_CACHE=os.path.join(user, 'gpu'),
+               KZ_KBM_LIVE=live, KZ_KBM_LOG='1', KZ_LOG_TIME='1', KZ_MUTE='1', KZ_WAITS=waits, KZ_WAITS_JOBS='1' if jobs else '0', KZ_WAITS_HASH='0')
+    env.update(env_set)
+    exe = os.path.join(PACKAGE, 'K2XPC.exe')
+    lines, lock = [], threading.Lock()
+    p = subprocess.Popen([exe, os.path.join(DISC, 'BCUS98116', 'USRDIR', 'EBOOT.elf'), user], cwd=PACKAGE, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+
+    def reader():
+        for raw in p.stderr:
+            with lock:
+                lines.append((time.perf_counter_ns(), raw.decode('utf-8', 'replace').rstrip()))
+    th = threading.Thread(target=reader, daemon=True)
+    th.start()
+    began = time.time()
+    result = {'name': name, 'set': env_set, 'code': subprocess.run(['git', '-C', CODE, 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True).stdout.strip(),
+              'at': time.strftime('%Y-%m-%d %H:%M:%S'), 'stretches': [], 'waits': waits, 'screen': lit}
+
+    def find(pattern, since=0):
+        with lock:
+            for k in range(since, len(lines)):
+                m = re.search(pattern, lines[k][1])
+                if m:
+                    return k, m
+        return None
+
+    def last(pattern):
+        with lock:
+            for t, s in reversed(lines):
+                m = re.search(pattern, s)
+                if m:
+                    return m
+        return None
+
+    def alive(what):
+        if p.poll() is not None:
+            f = find('FATAL')
+            raise Stuck('the game ended while %s%s' % (what, ': ' + lines[f[0]][1][:300] if f else ''))
+
+    def wait(pattern, limit, what, since=0):
+        t = time.time()
+        while time.time() - t < limit:
+            f = find(pattern, since)
+            if f:
+                return f
+            alive(what)
+            time.sleep(0.05)
+        raise Stuck('nothing for %d s while %s' % (limit, what))
+
+    def put(words):
+        for _ in range(200):
+            try:
+                with open(live, 'w') as f:
+                    f.write(words)
+                return
+            except OSError:
+                time.sleep(0.005)
+
+    def tap(key, after):
+        put(key)
+        time.sleep(0.15)
+        put('')
+        time.sleep(after)
+
+    def nap(s, what):
+        end = time.time() + s
+        while time.time() < end:
+            alive(what)
+            time.sleep(min(0.25, max(0.0, end - time.time())))
+    try:
+        wait('lets the film be skipped', 90, 'starting')
+        time.sleep(1.0)
+        tap('escape', 1.5)
+        since = 0
+        for _ in range(25):                                    # title, main menu, CAMPAIGN, CONTINUE
+            alive('in the menus')
+            if find(r'CHECKPNT\.DAT, [0-9]{6,} bytes', since):
+                break
+            tap('space', 2.0)
+        else:
+            raise Stuck('the menus: the level never loaded')
+        k, _ = wait(r'CHECKPNT\.DAT, [0-9]{6,} bytes', 5, 'loading')
+        wait(r'\] me (?!0\.00 0\.00 0\.00)', 120, 'loading the level', k)      # the player stands somewhere
+        nap(20, 'settling')
+        h = window_of(p.pid)
+        if h and not in_front(p.pid):
+            ctypes.windll.user32.SetForegroundWindow(ctypes.c_void_p(h))
+            time.sleep(1)
+        result['front'] = in_front(p.pid)
+        for n, view in enumerate(views):
+            if n:
+                m = last(r'me (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) looking (-?\d+)')
+                if not m:
+                    raise Stuck('the log has no place to turn from')
+                x, y, way = float(m[1]), float(m[2]), math.radians(float(m[4]) + 180)
+                put('face/%.2f/%.2f' % (x + 200 * math.sin(way), y + 200 * math.cos(way)))
+                nap(4, 'turning')
+                put('')
+                nap(4, 'settling')
+            m = last(r'me .* looking (-?\d+)')
+            if shots:
+                picture(os.path.join(OUT, '%s-%s.jpg' % (name, view)))
+                nap(2, 'settling')
+            a = time.perf_counter_ns()
+            nap(seconds, 'measuring')
+            result['stretches'].append({'view': view, 'from': a, 'to': time.perf_counter_ns(), 'looking': int(m[1]) if m else None})
+        result['front_at_end'] = in_front(p.pid)
+        put('quit')
+        try:
+            p.wait(60)
+        except subprocess.TimeoutExpired:
+            raise Stuck('it did not quit')
+        result['ok'] = True
+    except Stuck as e:
+        result['ok'], result['why'] = False, str(e)
+        if p.poll() is None:
+            picture(os.path.join(OUT, name + '-stuck.jpg'))
+            put('quit')
+            try:
+                p.wait(15)
+            except subprocess.TimeoutExpired:
+                p.kill()                                       # our own process
+    finally:
+        put('')
+    th.join(10)
+    result['took'] = round(time.time() - began, 1)
+    result['exit'] = p.returncode
+    with open(os.path.join(OUT, name + '.log'), 'w', encoding='utf-8') as f:
+        f.write('\n'.join(s for _, s in lines))
+    with open(os.path.join(OUT, name + '.json'), 'w', encoding='utf-8') as f:
+        json.dump(result, f, indent=1)
+    print('%s: %s, %.0f s%s' % (name, 'ok' if result['ok'] else 'STUCK: ' + result['why'], result['took'], ('' if lit else ', THE SCREEN WAS OFF') + ('' if result.get('front', True) else ', its window was not in front')))
+    return result
+
+
+def measure(name):
+    import numpy as np
+    import k2xjobs as K
+    with open(os.path.join(OUT, name + '.json'), encoding='utf-8') as f:
+        r = json.load(f)
+    if not r['ok'] or not os.path.isfile(r['waits']):
+        return r, []
+    k = K.KIND
+    _, e = K.load(r['waits'])
+    e = e[np.isin(e['kind'], [k['PRESENT'], k['MAIN_WAIT'], k['GPU_DRAWS'], k['QUEUE_JOB']])]
+    out = []
+    for s in r['stretches']:
+        z = e[(e['t0'] >= s['from']) & (e['t0'] < s['to'])]
+        ms = lambda q: (q['t1'].astype(np.int64) - q['t0'].astype(np.int64)) / 1e6
+        pr = z[z['kind'] == k['PRESENT']]
+        d = np.diff(np.sort(pr['t1'].astype(np.int64))) / 1e6
+        n = len(d)
+        q = lambda p: float(np.percentile(d, p))
+        g = z[z['kind'] == k['GPU_DRAWS']]
+        a, b = g['t0'].astype(np.int64), np.maximum.accumulate(g['t1'].astype(np.int64)) if len(g) else g['t1']
+        busy = float((np.minimum(g['t1'].astype(np.int64), 1 << 62) - np.maximum(a, np.r_[0, b[:-1]])).clip(0).sum() / 1e6 / n) if len(g) else 0.0
+        mw = z[z['kind'] == k['MAIN_WAIT']]
+        out.append({'view': s['view'], 'frames': n, 'p50': q(50), 'p99': q(99), 'low1': 1000 / q(99), 'low01': 1000 / q(99.9), 'change99': float(np.percentile(np.abs(np.diff(d)), 99)), 'sd': float(d.std()), 'longest': float(d.max()),
+                    'gpu': busy, 'main_tasks': float(ms(mw[mw['a'] == 0x627CC]).sum() / n), 'main_card': float(ms(mw[mw['a'] == 0x48B18]).sum() / n), 'queue_jobs': float(ms(z[z['kind'] == k['QUEUE_JOB']]).sum() / n), 'held': float(np.median(ms(pr)))})
+    return r, out
+
+
+HEAD = '%-18s %-6s %6s %6s %6s | %6s %6s | %6s %5s | %5s | %6s %6s %6s %6s' % ('run', 'view', 'frames', 'p50', 'p99', '1% low', '0.1%', 'change', 'sd', 'card', 'main:t', 'main:c', 'queue', 'held')
+
+
+def line(name, m):
+    return '%-18s %-6s %6d %6.2f %6.2f | %6.1f %6.1f | %6.2f %5.2f | %5.2f | %6.2f %6.2f %6.2f %6.2f' % (name, m['view'], m['frames'], m['p50'], m['p99'], m['low1'], m['low01'], m['change99'], m['sd'], m['gpu'], m['main_tasks'], m['main_card'], m['queue_jobs'], m['held'])
+
+
+def report(names):
+    print(HEAD)
+    all_ = {}
+    for n in names:
+        r, ms = measure(n)
+        if not r['ok']:
+            print('%-18s STUCK: %s' % (n, r.get('why')))
+        for m in ms:
+            print(line(n, m))
+            all_[(n, m['view'])] = m
+    return all_
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('what', choices=['run', 'ab', 'report'])
+    ap.add_argument('names', nargs='+')
+    ap.add_argument('--set', default='')
+    ap.add_argument('--common', default='')
+    ap.add_argument('--a', default='')
+    ap.add_argument('--b', default='')
+    ap.add_argument('--arm', action='append', default=[])
+    ap.add_argument('--rounds', type=int, default=3)
+    ap.add_argument('--seconds', type=float, default=30)
+    ap.add_argument('--views', default='smoky,light')
+    ap.add_argument('--jobs', action='store_true')
+    ap.add_argument('--shots', action='store_true')
+    o = ap.parse_args()
+    views = o.views.split(',')
+    if o.what == 'report':
+        report(o.names)
+        return
+    if o.what == 'run':
+        for n in o.names:
+            run(n, settings(o.set), o.seconds, views, o.jobs, o.shots)
+        report(o.names)
+        return
+    import numpy as np
+    arms = dict(x.split('=', 1) for x in o.arm) if o.arm else {'a': o.a, 'b': o.b}
+    name, done, bad, order = o.names[0], {k: [] for k in arms}, 0, list(arms)
+    for i in range(o.rounds):                                  # each round begins with another one, every second round backwards
+        turn = order[i % len(order):] + order[:i % len(order)]
+        for w in turn if i % 2 == 0 else turn[::-1]:
+            n = '%s-%s%d' % (name, w, i + 1)
+            r = run(n, dict(settings(o.common), **settings(arms[w])), o.seconds, views, o.jobs, o.shots)
+            if r['ok']:
+                done[w].append(n)
+            else:
+                bad += 1
+                if bad > 1:
+                    sys.exit('two runs stuck: stopped')
+    compare(name, arms, done, views, report([n for w in arms for n in done[w]]))
+
+
+def compare(name, arms, done, views, m):
+    import numpy as np
+    first = next(iter(arms))
+    print()
+    for w, e in arms.items():
+        print('%s: %s' % (w, e or '(nothing)'))
+    print('each number is a run; the last column: the middle one against %s, and whether every run is on one side of all of its' % first)
+    for v in views:
+        for key, label, up in (('low1', '1 % low, fps', 1), ('low01', '0.1 % low, fps', 1), ('change99', 'frame to frame p99, ms', 0), ('p50', 'frame p50, ms', 0), ('gpu', 'card, ms', 0)):
+            base = [m[(n, v)][key] for n in done[first] if (n, v) in m]
+            for w in arms:
+                x = [m[(n, v)][key] for n in done[w] if (n, v) in m]
+                if not x:
+                    continue
+                note = ''
+                if w != first and base:
+                    d = np.median(x) - np.median(base)
+                    note = '%+7.2f%s' % (d, '  all %s' % ('better' if (d > 0) == bool(up) else 'worse') if min(x) > max(base) or max(x) < min(base) else '')
+                print('  %-6s %-23s %-10s %s %s' % (v if w == first else '', label if w == first else '', w, ' '.join('%7.2f' % q for q in x), note))
+
+if __name__ == '__main__':
+    main()

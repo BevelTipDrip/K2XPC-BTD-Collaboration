@@ -102,11 +102,14 @@ RAY_PIECE (a piece: whose, by whom), counters RAY_CASTS and RAYS_HELPED; `k2xlis
   - It explains both crashes, and that `KZ_RAY_CHECK` found nothing: the cut jobs themselves were right. The first crash is
     inferred from this one (no jobs were recorded there).
   - Now put back at the job's first call (+0x34), when the program has copied its parameters (045C4) and never reads them again.
-- **Found 2026-12-23, not corrected: the copy and the refusal do not see plain transfers.** `spu_transfer` (`runtime/include/kz/spu_context.h`) makes
+- **Found and corrected 2026-12-23 (branch `work`): the copy and the refusal did not see plain transfers.** `spu_transfer` (`runtime/include/kz/spu_context.h`) makes
   those of 32 bytes to 16 KB itself, so a piece reads its rays from main memory after all and stores its results unchecked; `SpuThread::dma` gets
   the numbers of hits (4 bytes) and transfers with impossible parameters. What keeps it right is the corrected cause of the crashes: in all runs since
-  (some 165,000 frames in levels) not one ray had changed in main memory while its job ran (`were written over`: never logged). To correct it: no
-  `SpuContext::mem` for the pieces' thread, as task-footprint does; it costs them some speed.
+  (some 165,000 frames in levels) not one ray had changed in main memory while its job ran (`were written over`: never logged). Now the pieces'
+  thread has no `SpuContext::mem`, as task-footprint does; what that costs is not measured yet. SPURS suite with it: 0 failed (it does not run wws04).
+- **Repeated 2026-12-23, three runs each in turns, on 1.0.9, the check complete** ([data](../../docs/data/auto-2026-12-23.txt)): smoky view 1 % low 122 122 122 fps against 114 114 116
+  without, 0.1 % low 116 115 112 against 104 104 107, frame to frame p99 1.90 1.86 1.90 against 2.19 2.07 2.07 ms: every run better than every run. Light view: better in
+  the middle (1 % low 158 against 141), not in every run.
 - The guard alone, with stand-in data: 0 wrong, the crash's own store among the refused ones. The rule for valid transfers,
   now `spu_dma_fits`, against the old expression: 20 million cases, the same.
 - Suites pad, text and renderer: 0 failed. SPURS suite (the user's go, 2026-12-23): switch off, 32, and 32 with `KZ_ASIDE=1`:
