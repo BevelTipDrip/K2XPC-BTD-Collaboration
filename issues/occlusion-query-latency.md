@@ -13,6 +13,10 @@ issues:
 ---
 ## Now (2026-12-23)
 
+**Worth another look in light views** (run of 02:08, [data](../docs/data/fight-2026-12-23.txt)): every 66.7 ms a frame is about 2 ms longer,
+and in 64 % of these the main thread waits for a pixel count (p50 0.35 to 0.45 ms, up to 3), which it hardly does in others. The level
+2 runs below were at the smoky spot, where the ray casts hid this. Next: `KZ_OCCLUSION=2` against without, in one light view.
+
 **Measured** (one run each, [data](../docs/data/occ-2026-12-23.txt)): nothing waits for a count at level 2 (20 labels a frame
 stored at once, no waits of the main thread), yet the long frames still wait for the same thing, the ray casts
 ([gpu-half-busy-uneven-frames](gpu-half-busy-uneven-frames.md)). 1 % lows 92.7 / 94.4 / 102.9 fps at level 0 / 1 / 2, 0.1 %

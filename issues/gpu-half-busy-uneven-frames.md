@@ -10,6 +10,7 @@ cards:
   - "[[frame-transfers]]"
   - "[[ring-vram]]"
   - "[[vertex-vram]]"
+  - "[[vertex-keep]]"
   - "[[early-block-labels]]"
   - "[[wait-audit]]"
   - "[[log-memory]]"
@@ -23,6 +24,22 @@ issues:
   - "[[performance-fixes]]"
 ---
 ## Now (2026-12-23)
+
+### In light views a spike every 66.7 ms, and the main thread waits for pixel counts in it (run of 02:08, through a fight)
+
+[Data](../docs/data/fight-2026-12-23.txt). The user: "I did notice in a "light" view where the max FPS is quite high, there is a
+verry distinc pattern. possibly other things we already investigated but set aside, or maybe the uploads." And: "The framefrate
+stability was better in that run than when we first started." 55,080 frames, no crash, nothing looked wrong. **Measured:**
+- **15 times a second, to a tenth of a millisecond** (66.7 ms, three views): a frame of about 7 ms among frames of 4.5 to 4.9.
+  In the smoky view the same rhythm is there, lower (+1.2 ms).
+- **The main thread waits for a pixel count of the card in 64 % of the spikes**, 0.35 to 0.45 ms (p50), up to 3; in the frames around
+  them in 0 to 2 %. That is what `KZ_OCCLUSION=2` takes away ([occlusion-query-latency](occlusion-query-latency.md)).
+- The rest of the 2.1 ms: the main thread is busy longer (about 2 ms in no recorded wait), the queue waits for commands 2.3 ms
+  longer, the card is idle for that time. The same rhythm as the physics step (elf00, elf01).
+- Uploads do not make the spikes: the same in them and around them.
+
+**Next** (the user's runs, one light view, 60 s each, all with `KZ_ASIDE=1,KZ_RAY_SPLIT=32`): alone; with `KZ_OCCLUSION=2`; with
+`KZ_VERTEX_KEEP=2` (card [[vertex-keep]], built, not run). Then what the main thread does in a spike (`-Stacks`).
 
 ### Long ray jobs cut (`KZ_ASIDE=1,KZ_RAY_SPLIT=32`): the waits for the rays more than halved, the lows a little better (run of 02:02)
 
@@ -41,8 +58,7 @@ issues:
   which they start hold 39 % of the long frames (51 % in the `KZ_ASIDE=1` run); p99 9.18 ms against 8.86 without.
 - The number of rays hardly changes from frame to frame: no bursts of rays.
 
-**Next:** stop sending unchanged vertices again, behind a switch, and measure the queue's and the recorder's time with it. And
-a run through a fight: everything so far is one quiet spot.
+Both next steps of that evening are done: the run through a fight (above), and unchanged vertices kept ([[vertex-keep]]).
 
 ### `KZ_ASIDE=1`: the first change that makes the frames even (2026-12-23, run of 01:23)
 
@@ -451,6 +467,7 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
 - 2026-12-23: A/B of wake-few (the user): no gain; its reason withdrawn; the main thread's part and the ray casts next.
 - 2026-12-23 01:23: the user's run with `KZ_ASIDE=1`: 0.1 % low 77 to 97 fps, frame-to-frame p99 4.2 to 2.4 ms. Ray jobs cut
   into pieces: built (ray-split).
+- 2026-12-23 02:08: the user's run through a fight; the 15 Hz spikes read. `KZ_VERTEX_KEEP` built.
 - 2026-12-23 02:02: the user's run of `KZ_ASIDE=1,KZ_RAY_SPLIT=32`: held; read above. SPURS suite with it: 0 failed.
 - 2026-12-23 01:56: the user's run with the copy crashed as well; cause found (ray-split: the cut job's number of rays was written
   into the next job's parameters) and corrected.
