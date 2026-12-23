@@ -22,6 +22,18 @@ issues:
 ---
 ## Now (2026-12-22)
 
+### After the A/B of wake-few (2026-12-23)
+
+- **The wake-ups were not the cause** (card wake-few): four fifths fewer, frames and elf08 as before. What the section below
+  says of their cost is **withdrawn**; that elf08 ends the long rounds of that run stands, not why it takes longer.
+- At this view (1,660 draws, p99 9.8 ms) the longest 10 % of rounds are 2.1 ms longer than the middle ones: 0.8 ms in the main
+  thread's own part, 1.4 in part 3, where **ray casts (wws04)** hold up most (+0.43), then elf08 (+0.27). A ray cast job takes
+  0.18 ms (p50), but 2.5 to 2.9 at p99.
+- **The main thread's own part** (p50 2.6, p99 4.4 ms): same number of jobs added (97) in long and middle ones, but it stands
+  still between two of them for 0.88 instead of 0.34 ms, in none of the recorded calls (15 us and more): it computes, or it
+  waits by looking at memory. Ray casts take more of the workers' time then (5.0 against 2.5 ms). Not known: what it does there.
+- Next: where the main thread is in that gap (upstream's sampler of the main thread's stacks, by time since the round began).
+
 ### Why the jobs run long: one program, and the bells it rings (2026-12-22, run of 23:45)
 
 [Data](../docs/data/jobs-2026-12-22-234514.txt): 1,373 rounds with every job recorded; recording did not change the frame
@@ -348,3 +360,4 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
   the card's stops for conditional drawing.
 - 2026-12-22: wake-few built; the SPURS suite run with the user's go (0 failed, 19 runs).
 - 2026-12-23: wake-few hung the game (the user); found and fixed (card); the baseline run `wake-off-20261222-235957` is kept.
+- 2026-12-23: A/B of wake-few (the user): no gain; its reason withdrawn; the main thread's part and the ray casts next.

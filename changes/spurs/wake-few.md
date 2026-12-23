@@ -65,10 +65,18 @@ group to run dry watches the bell for `KZ_WAKE_WATCH` us (50; 0: never) before i
 - **2026-12-23, the user: "the second run hung at a black screen".** Stacks (`hang.ps1`): all 13 SPURS workers asleep, the
   main thread in the sound library (usleep 100 ms, return address 9C1624), the queue waiting at 0560DC. Cause as in the
   digest; reproduced by the new test `closed`: 827 of 3,000 jobs missed, 0 after the fix. Suite with the fix, one at a time:
-  6 runs on, 0 failed, 0 missed. The fix not run in the game yet.
+  6 runs on, 0 failed, 0 missed. 
+- **A/B by the user, 2026-12-23** ([data](../../docs/data/ab-2026-12-23-wake-few.txt)): it does what it says (threads woken 453
+  to 103 a frame, sleeps 314 to 88; elf08's long runs wake 5 at p99, 262 before) and **the frames are not better**: p99 9.83
+  off, 10.30 on; p99.9 11.27 / 12.15 ms; change p99 4.22 / 4.25; at 1,500-1,700 draws p90 8.25 / 8.45. p99 of 1,500 frames
+  moves by 1.3 (off) and 2.5 ms (on) within a run. elf08 is not shorter: p90 2.61 / 2.73, p99 3.07 / 3.08 ms. Never froze.
+- The net caught at least 8 lost wake-ups in 160 s, all of workload 11 (Havok's tasks): one more gap, not found yet.
 
 ## History and pitfalls
 
 - 2026-12-22: first idea, one wake for each job counted, dropped: the ready count is always 8, whatever is added.
 - 2026-12-23: 19 clean runs of the suite had not shown the hang: no test had a list closed to a worker. Upstream's claim gap
   (`run_taskset`) can delay a task until the one before it ends; closed here only with the switch on.
+- 2026-12-23: **the reason given for it (each thread woken costs elf08 2.75 us, 0.8 ms in long runs) does not hold**: the fit
+  took for a cause what goes along with it: a long run of elf08 leaves the workers idle, and idle workers are woken. Not
+  to be retried for this purpose. Stays off.
