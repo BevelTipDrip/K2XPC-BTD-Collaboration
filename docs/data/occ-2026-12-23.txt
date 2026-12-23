@@ -1,0 +1,181 @@
+KZ_OCCLUSION 0, 1, 2 at one spot, 2026-12-23 00:36-00:41 (player build of 00:27), one run each; and the main thread's stacks, 00:41.
+
+== KZ_OCCLUSION=0: frames
+occ-off-20261223-003601 9801 frames
+frame p50 6.86 p99 10.79 (92.7 fps) p99.9 12.13 (82.4 fps) max 17.68 | sd 1.34 | change p50 1.03 p90 2.70 p99 4.55 | draws p50 1664
+  p99 frame of each 1500 frames: 9.96 11.37 9.85 11.40 10.53 10.09
+  p99 change: 3.95 4.28 4.72 4.85 4.54 4.43
+  at 1500-1700 draws:  7162 frames p50 6.74 p90 8.76 p99 10.63 gpu 3.55
+  at 1700-1900 draws:  2478 frames p50 7.28 p90 9.20 p99 11.15 gpu 3.50
+elf08: length p10 1.61 p50 1.75 p90 2.63 p99 3.28 | on processor p50 1.74 p90 2.58 p99 3.02 | lost processor mean 0.029 | threads it woke p50 0 p90 63 p99 316
+a frame: 456 threads woken, 318 sleeps, 260 workload entries
+queue waits for jobs: 2.18 ms a frame
+
+-- waits
+p50 6.86, p99 10.80 (92.6 fps), p99.9 12.19 (82.0 fps), longest 17.68 ms; frame-to-frame change p50 1.03, p99 4.56 ms
+
+waits, ms per frame                         slowest    middle   grows   (slowest 2 %: 196 frames; middle: 1960)
+  the frame                                         11.003     6.864
+  queue waits for a job's commands                   6.191     1.878   +0.94
+  K2XPC waits for the card                           0.000     0.000   -0.00
+  main thread waits for a pixel count                0.074     0.007   +0.03
+  main thread waits in calls                         2.395     2.813   -0.19
+  a label is held back                               5.098     5.074   +0.06
+  a pixel count is on its way back                   5.144     5.117   +0.06
+  an SPU program polls a label                       0.009     0.002   +0.00
+  an SPU program sleeps on a line                    0.703     0.448   +0.11
+  recorder writes commands                           1.626     1.921   +0.00
+  vkQueueSubmit                                      0.280     0.340   -0.00
+  waits for a swapchain image                        0.003     0.003   -0.00
+  vkQueuePresent                                     0.097     0.108   -0.00
+
+the card, ms per frame
+  working                                            3.619     3.498   +0.01
+    of it from a batch's start to its copies' end     0.527     0.483   +0.01
+  idle                                               7.384     3.366   +0.99
+    idle, a submit under way                         0.146     0.189   +0.00
+    idle, the recorder still writing                 0.646     0.784   +0.02
+    idle, queue waits for a job's commands           4.925     0.909   +0.83
+    idle, K2XPC waits for the card                   0.000     0.000   -0.00
+    idle, none of these: the queue is translating     1.668     1.484   +0.13
+  idle gaps: 17.7 a frame, p50 10 us, p99 2915 us, longest 12092 us
+  a batch: 17.7 a frame; from submit to the card starting it p50 225, p99 1147 us; from its end to the queue noticing p50 50, p99 277 us
+
+-- the main thread and jm_havok
+##### occ-off-20261223-003601.waits | programs in jm_havok (workload 5): [('wws04', 70122)]
+  waits over 1 ms for jm_havok: 782; from one to the next: p10 6.5 p25 8.0 p50 9.8 p75 27.7 p90 57.9 ms; within 3 ms of a multiple of 33.3: 6 % (chance 18 %)
+  gaps between them, per 5 ms: 36 359 92 52 30 20 17 13 14 5 16 70 43 5 0 0 0 0 0 0
+  who raises jm_havok: [('wws04', 5616), ('wws02', 2714), ('wws03', 8)]
+  the wait p50 3.51 p90 6.96 ms | ray casts in it p50 18.00 p90 33.00 | their work in it p50 6.44 p90 13.01 worker-ms | longest one p50 3.31 p90 5.65 ms | only one ray cast running p50 1.04 p90 2.73 ms | none running p50 0.00 p90 1.10 ms
+  other programs on the 12 workers meanwhile: wws01 0.60, elf04 0.56, wws23 0.53, wws02 0.44, elf08 0.30, wws05 0.29, elf13 0.16, wws03 0.11, elf07 0.09
+
+== KZ_OCCLUSION=1: frames
+occ-1-20261223-003745 9901 frames
+frame p50 6.89 p99 10.59 (94.4 fps) p99.9 12.24 (81.7 fps) max 16.84 | sd 1.28 | change p50 1.02 p90 2.66 p99 4.17 | draws p50 1690
+  p99 frame of each 1500 frames: 9.13 9.59 10.37 9.89 9.76 11.64
+  p99 change: 3.96 4.12 4.25 4.29 4.16 4.23
+  at 1500-1700 draws:  5747 frames p50 6.70 p90 8.52 p99 10.21 gpu 3.55
+  at 1700-1900 draws:  4012 frames p50 7.18 p90 9.09 p99 10.93 gpu 3.56
+elf08: length p10 1.63 p50 1.76 p90 2.70 p99 3.10 | on processor p50 1.75 p90 2.64 p99 3.01 | lost processor mean 0.020 | threads it woke p50 0 p90 68 p99 300
+a frame: 450 threads woken, 313 sleeps, 257 workload entries
+queue waits for jobs: 2.09 ms a frame
+
+-- waits
+p50 6.89, p99 10.62 (94.2 fps), p99.9 12.25 (81.6 fps), longest 16.83 ms; frame-to-frame change p50 1.02, p99 4.18 ms
+
+waits, ms per frame                         slowest    middle   grows   (slowest 2 %: 198 frames; middle: 1980)
+  the frame                                         10.874     6.896
+  queue waits for a job's commands                   5.963     1.810   +0.91
+  K2XPC waits for the card                           0.000     0.000   -0.00
+  main thread waits for a pixel count                0.023     0.013   +0.02
+  main thread waits in calls                         2.210     2.855   -0.19
+  a label is held back                               5.112     5.081   +0.06
+  a pixel count is on its way back                   5.158     5.132   +0.06
+  an SPU program polls a label                       0.003     0.005   +0.00
+  an SPU program sleeps on a line                    0.716     0.448   +0.14
+  recorder writes commands                           1.709     1.926   +0.01
+  vkQueueSubmit                                      0.287     0.339   +0.00
+  waits for a swapchain image                        0.003     0.003   -0.00
+  vkQueuePresent                                     0.097     0.108   -0.00
+
+the card, ms per frame
+  working                                            3.600     3.513   +0.00
+    of it from a batch's start to its copies' end     0.505     0.513   +0.00
+  idle                                               7.274     3.382   +1.00
+    idle, a submit under way                         0.148     0.187   +0.01
+    idle, the recorder still writing                 0.695     0.785   +0.03
+    idle, queue waits for a job's commands           4.758     0.895   +0.82
+    idle, K2XPC waits for the card                   0.000     0.000   -0.00
+    idle, none of these: the queue is translating     1.673     1.515   +0.15
+  idle gaps: 18.0 a frame, p50 10 us, p99 2827 us, longest 11549 us
+  a batch: 18.0 a frame; from submit to the card starting it p50 220, p99 1086 us; from its end to the queue noticing p50 50, p99 280 us
+
+-- the main thread and jm_havok
+##### occ-1-20261223-003745.waits | programs in jm_havok (workload 5): [('wws04', 76506)]
+  waits over 1 ms for jm_havok: 731; from one to the next: p10 6.3 p25 7.7 p50 12.0 p75 35.8 p90 58.8 ms; within 3 ms of a multiple of 33.3: 7 % (chance 18 %)
+  gaps between them, per 5 ms: 26 294 89 45 35 24 26 13 8 12 19 76 44 9 0 0 0 0 0 0
+  who raises jm_havok: [('wws04', 6647), ('wws02', 2730), ('wws03', 7)]
+  the wait p50 3.76 p90 6.45 ms | ray casts in it p50 18.00 p90 34.00 | their work in it p50 7.51 p90 12.90 worker-ms | longest one p50 3.05 p90 4.56 ms | only one ray cast running p50 0.80 p90 1.91 ms | none running p50 0.00 p90 1.03 ms
+  other programs on the 12 workers meanwhile: wws01 0.70, wws23 0.51, elf04 0.48, wws02 0.40, elf08 0.35, wws05 0.34, elf13 0.18, elf07 0.11, wws03 0.10
+
+== KZ_OCCLUSION=2: frames
+occ-2-20261223-003926 13041 frames
+frame p50 6.59 p99 9.72 (102.9 fps) p99.9 10.87 (92.0 fps) max 16.73 | sd 1.13 | change p50 0.99 p90 2.60 p99 4.17 | draws p50 1659
+  p99 frame of each 1500 frames: 9.68 9.49 9.26 9.45 9.39 9.77 10.47 9.75
+  p99 change: 4.07 4.01 4.19 4.06 4.55 4.20 4.16 4.37
+  at 1500-1700 draws: 11170 frames p50 6.57 p90 8.20 p99 9.66 gpu 3.53
+  at 1700-1900 draws:  1588 frames p50 6.98 p90 8.61 p99 10.07 gpu 3.45
+elf08: length p10 1.63 p50 1.74 p90 2.68 p99 3.07 | on processor p50 1.73 p90 2.65 p99 2.99 | lost processor mean 0.019 | threads it woke p50 0 p90 73 p99 437
+a frame: 462 threads woken, 328 sleeps, 270 workload entries
+queue waits for jobs: 1.87 ms a frame
+
+-- waits
+p50 6.59, p99 9.73 (102.8 fps), p99.9 10.87 (92.0 fps), longest 16.73 ms; frame-to-frame change p50 0.99, p99 4.18 ms
+
+waits, ms per frame                         slowest    middle   grows   (slowest 2 %: 260 frames; middle: 2608)
+  the frame                                          9.921     6.593
+  queue waits for a job's commands                   4.675     1.634   +0.84
+  K2XPC waits for the card                           0.000     0.000   +0.00
+  main thread waits in calls                         2.474     2.949   -0.20
+  a pixel count is on its way back                   5.361     5.108   +0.10
+  an SPU program polls a label                       0.001     0.001   -0.00
+  an SPU program sleeps on a line                    0.820     0.386   +0.15
+  recorder writes commands                           1.873     1.895   +0.04
+  vkQueueSubmit                                      0.322     0.340   +0.01
+  waits for a swapchain image                        0.003     0.003   -0.00
+  vkQueuePresent                                     0.097     0.108   -0.00
+
+the card, ms per frame
+  working                                            3.515     3.505   -0.02
+    of it from a batch's start to its copies' end     0.506     0.525   +0.00
+  idle                                               6.406     3.088   +1.02
+    idle, a submit under way                         0.177     0.186   +0.01
+    idle, the recorder still writing                 0.793     0.765   +0.06
+    idle, queue waits for a job's commands           3.565     0.691   +0.74
+    idle, K2XPC waits for the card                   0.000     0.000   +0.00
+    idle, none of these: the queue is translating     1.872     1.446   +0.20
+  idle gaps: 17.7 a frame, p50 10 us, p99 2434 us, longest 11066 us
+  a batch: 17.7 a frame; from submit to the card starting it p50 228, p99 1097 us; from its end to the queue noticing p50 50, p99 275 us
+
+who waited for the card: times a frame | ms a frame in the slowest, the middle | grows | longest
+
+-- the main thread and jm_havok
+##### occ-2-20261223-003926.waits | programs in jm_havok (workload 5): [('wws04', 89653)]
+  waits over 1 ms for jm_havok: 889; from one to the next: p10 6.8 p25 8.0 p50 11.9 p75 36.0 p90 58.7 ms; within 3 ms of a multiple of 33.3: 6 % (chance 18 %)
+  gaps between them, per 5 ms: 27 360 120 53 43 31 18 21 19 10 21 84 55 11 1 0 0 0 0 0
+  who raises jm_havok: [('wws04', 8053), ('wws02', 3435), ('wws03', 8)]
+  the wait p50 3.90 p90 6.57 ms | ray casts in it p50 21.00 p90 32.00 | their work in it p50 8.30 p90 13.36 worker-ms | longest one p50 3.12 p90 4.58 ms | only one ray cast running p50 0.81 p90 1.82 ms | none running p50 0.00 p90 1.17 ms
+  other programs on the 12 workers meanwhile: wws01 0.69, wws23 0.56, elf04 0.54, wws02 0.50, wws05 0.33, elf08 0.32, elf13 0.18, wws03 0.13, elf07 0.10
+
+== The main thread, cut where it waits for all jobs (some rounds hold several frames: see the work item)
+2325 rounds: p10 6.39 p50 8.27 p90 33.31 p99 41.21 max 52.62 ms
+
+by function (with all it calls): long 5 % | middle | grows per ms of round
+== Ray casts (wws04), innermost code
+629985 samples of ray casts; innermost code: {'k2xpc_game.dll': '99.2 %', 'K2XPC.exe': '0.7 %', 'ntdll.dll': '0.1 %', 'other': '0.0 %'}
+--- round 949, 9.45 ms
+     0.54 + 1.71 ms  622C0 called at 4E07DC < 27C2A0 < 257F38
+     2.70 + 1.71 ms  in 25D780 > 27C838 > 276AB8 ... 276AB8
+     4.94 + 4.51 ms  in 25D360 > 2578D0 > 6AEB18 ... 62720
+--- round 950, 35.53 ms
+     0.63 + 1.37 ms  622C0 called at 4E07DC < 27C2A0 < 257F38
+     2.46 + 1.71 ms  in 25D780 > 27C838 > 276AB8 ... 276AB8
+     5.79 + 0.40 ms  in 4438C0 > 435600 > 4350C0 ... 3DD9B8
+     6.19 + 0.52 ms  in CEE50 < 1359C0 < 139AC0 < 165208
+     7.62 + 0.26 ms  in 67B3C0 > 6B1540 > 6B0FA8 ... 3C9CE0
+     8.52 + 0.27 ms  in 25D360 > 2578D0 > 27BE80 ... 507B60
+     9.35 + 0.88 ms  622C0 called at 4E07DC < 27C2A0 < 257F38
+    10.76 + 1.91 ms  in 25D780 > 27C838 > 276AB8 ... 276AB8
+    14.37 + 0.19 ms  in 5C7E38 > 5E4268 > 5E2FD8 ... 6202A8
+    15.54 + 3.33 ms  622C0 called at 508148 < 4E6D4C < 257E00
+    18.87 + 0.36 ms  in 25D360 > 2578D0 > 4E6CD0 ... 4FBE70
+    19.41 + 0.18 ms  in 25D360 > 2578D0 > 27BE80 ... 652328
+    20.31 + 2.25 ms  in 25D780 > 27C838 > 276AB8 ... 276AB8
+    23.37 + 5.40 ms  622C0 called at 508148 < 4E6D4C < 257E00
+    28.77 + 0.36 ms  in 25D360 > 2578D0 > 4E6CD0 ... 4FBE70
+    30.31 + 1.07 ms  in 25D780 > 27C838 > 276AB8 ... 276AB8
+    32.10 + 3.43 ms  in 25D360 > 2578D0 > 6AEB18 ... 62720
+--- round 951, 10.07 ms
+     0.71 + 3.42 ms  622C0 called at 4E07DC < 27C2A0 < 257F38
+     4.49 + 1.71 ms  in 25D780 > 27C838 > 276AB8 ... 276AB8
+     7.01 + 3.05 ms  in 25D360 > 2578D0 > 6AEB18 ... 62720

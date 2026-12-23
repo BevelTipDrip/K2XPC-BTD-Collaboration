@@ -7,8 +7,8 @@ newest update. Change a record, not this page.
 
 ## In progress (3)
 
+- [gpu-half-busy-uneven-frames](../issues/gpu-half-busy-uneven-frames.md) [high]: In a level: about 115 fps, 0.1 % lows 66 and highs over 150, with the GPU only about 50 % busy (updated 2026-12-23)
 - [build-setup](../issues/build-setup.md) [high]: Build and run K2XPC on this PC: toolchain, game files, folder layout, first runs (updated 2026-12-22)
-- [gpu-half-busy-uneven-frames](../issues/gpu-half-busy-uneven-frames.md) [high]: In a level: about 115 fps, 0.1 % lows 66 and highs over 150, with the GPU only about 50 % busy (updated 2026-12-22)
 - [medievil-tooling](../issues/medievil-tooling.md): MediEvil's skills and capture tools working on K2XPC (updated 2026-12-22)
 
 ## Open (7)

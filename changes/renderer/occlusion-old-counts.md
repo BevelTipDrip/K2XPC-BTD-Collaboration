@@ -56,7 +56,10 @@ level 2 puts reports in a queue of their own (`counts`) and never waits for them
 ## Evidence
 
 - Built 2026-12-23 on `feature/occlusion-old-counts`. rsx_tests scenes: 292 checks, 0 failures at 0; at 1 and 2 only the
-  three that demand that a hidden thing is not drawn fail, 0 validation errors. Not run in the game yet.
+  three that demand that a hidden thing is not drawn fail, 0 validation errors.
+- Run by the user 2026-12-23, one run each at one spot ([data](../../docs/data/occ-2026-12-23.txt)): both levels did what they
+  say (no stops for lights; 20 labels a frame at once). 1 % lows 92.7 / 94.4 / 102.9 fps at 0 / 1 / 2, but an earlier run
+  without it had 101.8: a gain is not shown. The user: "I believe 1/2 was better, but [...] it's not the limiting factor".
 
 ## History and pitfalls
 

@@ -5,7 +5,7 @@ title: "In a level: about 115 fps, 0.1 % lows 66 and highs over 150, with the GP
 state: in progress
 priority: high
 opened: 2026-12-22
-updated: 2026-12-22
+updated: 2026-12-23
 cards:
   - "[[frame-transfers]]"
   - "[[ring-vram]]"
@@ -14,13 +14,39 @@ cards:
   - "[[wait-audit]]"
   - "[[log-memory]]"
   - "[[wake-few]]"
+  - "[[occlusion-old-counts]]"
 docs:
   - building-and-tools.md
   - study-medievil-performance.md
 issues:
   - "[[performance-fixes]]"
 ---
-## Now (2026-12-22)
+## Now (2026-12-23)
+
+### The long frames wait for the physics ray casts (2026-12-23, runs of 00:36 to 00:41)
+
+[Data](../docs/data/occ-2026-12-23.txt), `k2xlist.py`. **Measured**, the same in three runs (`KZ_OCCLUSION` 0, 1, 2):
+- **The main thread stands and waits until the job list jm_havok is empty**: 4.83 / 3.73 / 4.17 ms in the longest 5 % of
+  frames, 0.90 to 0.94 in the middle ones. That is all of what the long frames are longer (3.3 / 2.8 / 2.9 ms); it grows
+  by 0.94 / 0.79 / 0.86 ms for each ms of frame.
+- It waits by reading the list's counters again and again (622C0 -> 3CB818), so no recorded call shows it. Two places:
+  4E07DC (every frame) and 508148 (only some frames, 3 to 5 ms). Both ask for list 6, jm_havok in the game's own table.
+- Not chance: the list runs empty in the last 25 us of 54 to 59 % of the silent waits over 2 ms; at a random moment inside
+  the same waits: 0 %. The other lists: 0 to 4 %, their chance level.
+- jm_havok holds only **ray casts (wws04)**. In a wait over 1 ms: 18 to 21 of them, 6.4 to 8.3 worker-ms of work, and
+  **the longest one alone takes 3.1 to 3.3 ms (p50), of a wait of 3.5 to 3.9**. 9 to 10 % of the ray casts take over 1 ms
+  and hold 41 to 44 % of their time (p50 0.2, p99 3.2 ms).
+- **They compute**: 99.2 % of 630,000 samples are in the game's own SPU code, 0.8 % in K2XPC and Windows.
+- They come in bursts: mostly in frames one after another, then a pause of 55 to 65 ms. Not a fixed 30 Hz.
+
+**Inferred:** one long ray cast sets the wait, so more workers or a higher priority for the list would gain little; making
+the ray-cast program faster, or cutting its long jobs, would. The code behind the 5 ms jobs is not known yet: the player
+build's game code has no symbols (the development build's has).
+
+**Ruled out here:** pixel counts as what sets the frame: all three levels alike (card occlusion-old-counts).
+
+**Pitfall:** `KZ_MAIN_STACKS` starts its clock only where the main thread waits for all jobs; a frame in which it waits at
+508148 instead is joined to the next (rounds of 33 ms that no frame has). Cut the samples elsewhere before comparing.
 
 ### After the A/B of wake-few (2026-12-23)
 
@@ -32,7 +58,7 @@ issues:
 - **The main thread's own part** (p50 2.6, p99 4.4 ms): same number of jobs added (97) in long and middle ones, but it stands
   still between two of them for 0.88 instead of 0.34 ms, in none of the recorded calls (15 us and more): it computes, or it
   waits by looking at memory. Ray casts take more of the workers' time then (5.0 against 2.5 ms). Not known: what it does there.
-- Next: where the main thread is in that gap (upstream's sampler of the main thread's stacks, by time since the round began).
+- Answered above: the main thread waits for the ray casts in that gap.
 
 ### Why the jobs run long: one program, and the bells it rings (2026-12-22, run of 23:45)
 
@@ -361,3 +387,5 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
 - 2026-12-22: wake-few built; the SPURS suite run with the user's go (0 failed, 19 runs).
 - 2026-12-23: wake-few hung the game (the user); found and fixed (card); the baseline run `wake-off-20261222-235957` is kept.
 - 2026-12-23: A/B of wake-few (the user): no gain; its reason withdrawn; the main thread's part and the ray casts next.
+- 2026-12-23 00:36: the user's runs of `KZ_OCCLUSION` 0, 1, 2 and the stacks: "I believe 1/2 was better, but assuming the
+  patches were working, it's not the limiting factor". Read: the long frames wait for the physics ray casts.

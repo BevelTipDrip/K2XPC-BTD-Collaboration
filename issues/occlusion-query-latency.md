@@ -11,7 +11,17 @@ docs:
 issues:
   - "[[gpu-half-busy-uneven-frames]]"
 ---
-## Now (2026-12-22)
+## Now (2026-12-23)
+
+**Measured** (one run each, [data](../docs/data/occ-2026-12-23.txt)): nothing waits for a count at level 2 (20 labels a frame
+stored at once, no waits of the main thread), yet the long frames still wait for the same thing, the ray casts
+([gpu-half-busy-uneven-frames](gpu-half-busy-uneven-frames.md)). 1 % lows 92.7 / 94.4 / 102.9 fps at level 0 / 1 / 2, 0.1 %
+82.4 / 81.7 / 92.0; at 1,500 to 1,700 draws p99 10.63 / 10.21 / 9.66 ms. But a run without the switch two hours before
+(`wake-off`) had 101.8 and 88.8: **a gain from level 2 is possible, not shown**. The card's working time is the same (3.5 ms).
+At this view the card stops 1.2 to 1.5 times a frame for a light, not 8. So neither HZB nor older counts is urgent here;
+a spot with more lights may differ.
+
+### Before (2026-12-22)
 
 **Read in the code** (2026-12-22, `runtime/src/gpu/state.cpp`, `report_wait`): when the engine's main thread is about to
 read a pixel count (an RSX report: an occlusion query result), it spins until the GPU's result has been delivered
