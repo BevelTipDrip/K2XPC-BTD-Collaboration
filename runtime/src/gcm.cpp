@@ -3,6 +3,7 @@
 // methods act here. Everything else goes to rsx_method(), which is where the Vulkan renderer attaches.
 #include "hle.h"
 #include "gcm.h"
+#include "audit.h"
 #include "cpus.h"
 #include "gpu/post.h"
 #include "rsx_backend.h"
@@ -208,9 +209,9 @@ static void method(u32 m, u32 v) {
     case 0x0064: sem_off = v; return;
     case 0x0068: { // acquire: wait until the label holds v
         u32 ea = label_ea(sem_dma, sem_off); auto w = std::atomic_ref<u32>(*(u32*)P(ea));
-        if (w.load() != bs(v)) timeline("wait label", ea, v);
+        const bool must_wait = w.load() != bs(v); const u64 asked = must_wait && audit::on ? audit::now() : 0; if (must_wait) timeline("wait label", ea, v);
         u64 since = 0; for (u32 i = 0; w.load(std::memory_order_acquire) != bs(v); i++) { poll_aside(); if (i >= 4000 || (i >= 256 && i % 64 == 0)) idle_tick(); queue_pause(i, since); if (static u64 told; i > 8000 && since != told && gcm_time_ns() - since > 10000000000ull) { told = since; kz_log("gpu: still waiting for label %08X to become %X (now %X)", ea, v, bs(w.load())); } }
-        timeline("label held", ea, v); rsx_tick(RSX_ACQUIRED); return; }
+        if (asked) audit::put(audit::QUEUE_LABEL, asked, audit::now(), ea, v); timeline("label held", ea, v); rsx_tick(RSX_ACQUIRED); return; }
     case 0x006C: timeline("release 6C", sem_off, v); release(label_ea(sem_dma, sem_off), v); return;
     case 0x1D6C: sem_off4097 = v; return;
     case 0x1D70: release(label_ea(0x66616661, sem_off4097), (v & 0xFF00FF00) | (v >> 16 & 0xFF) | (v & 0xFF) << 16); return; // colour pipe swaps red and blue
@@ -263,7 +264,7 @@ static void play_aside() { // the job is done
 }
 static void poll_aside() { if (aside.on && !aside.playing && !waits_here(aside.at)) play_aside(); }
 static void need_aside() { // the next frame has come to something that must not happen before
-    if (!aside.on || aside.playing) return; timeline("wait for job", aside.at); u64 since = 0;
+    if (!aside.on || aside.playing) return; timeline("wait for job", aside.at); audit::Span held(audit::QUEUE_ASIDE, aside.at); u64 since = 0;
     for (u32 n = 1; waits_here(aside.at); n++) { if (n == 1000) gcm_job_wait = true; if (n % 64 == 0 || n >= 8000) rsx_tick(RSX_IDLE); queue_pause(n, since); if (static u64 told; n > 8000 && since != told && gcm_time_ns() - since > 10000000000ull) { told = since; kz_log("gpu: waiting 10 s for the post effects at IO %08X", aside.at); } }
     gcm_job_wait = false; play_aside();
 }
@@ -271,15 +272,16 @@ static void fifo_main() {
     // The engine and the GPU both wait for this thread, so it comes before the others.
     u32 ret = ~0u, get = 0, last_put = ~0u, wait = 0; u64 since = 0; thread_critical(); { const char* e = getenv("KZ_QPRIO"); SetThreadPriority(GetCurrentThread(), e ? atoi(e) : THREAD_PRIORITY_HIGHEST); } rsx_user_signal = user_signal; rsx_need_aside = need_aside;
     auto rd = [](u32 io) { u32 e = gcm_io_to_ea(io); if (!e) kz_fatal(nullptr, "gpu: command fetch from unmapped IO offset %08X", io); return ld32(P(e)); };
+    u64 idle_from = 0, job_from = 0; u32 job_at = 0;                     // KZ_WAITS
     for (u32 idle = 0;;) {
         immediate(); poll_aside(); u32 put = bs(ctl(0).load(std::memory_order_acquire));
-        if (get == put) { if (!idle) timeline("idle", get); if (!aside.on) ctl(4).store(bs(get), std::memory_order_release); if (++idle % 64 == 0 || idle >= 8000) idle_tick(); queue_pause(idle, since); continue; }
-        if (idle) timeline("commands", get); idle = 0; if (put != last_put) { last_put = put; rsx_tick(RSX_NEW_COMMANDS); }
+        if (get == put) { if (!idle) { timeline("idle", get); if (audit::on) idle_from = audit::now(); } if (!aside.on) ctl(4).store(bs(get), std::memory_order_release); if (++idle % 64 == 0 || idle >= 8000) idle_tick(); queue_pause(idle, since); continue; }
+        if (idle) { timeline("commands", get); if (audit::on) audit::put(audit::QUEUE_IDLE, idle_from, audit::now(), get); } idle = 0; if (put != last_put) { last_put = put; rsx_tick(RSX_NEW_COMMANDS); }
         u32 c = rd(get), n = c >> 18 & 0x7FF;
         if (c == (0x20000000 | get) || c == (get | 1)) { // a jump to itself: a job has not finished the commands that follow and will replace this word
-            if (!wait) timeline("wait for job", get); if (!aside.on && wait % 64 == 0 && !rsx::post_on_gpu && set_aside(get, ret, put)) { wait = 0; gcm_job_wait = false; continue; } if (wait == 1000) gcm_job_wait = true; if (++wait % 64 == 0 || wait >= 8000) idle_tick(); queue_pause(wait, since);
+            if (!wait) { timeline("wait for job", get); if (audit::on) { job_from = audit::now(); job_at = get; } } if (!aside.on && wait % 64 == 0 && !rsx::post_on_gpu && set_aside(get, ret, put)) { wait = 0; gcm_job_wait = false; continue; } if (wait == 1000) gcm_job_wait = true; if (++wait % 64 == 0 || wait >= 8000) idle_tick(); queue_pause(wait, since);
             if (static u64 told; wait > 8000 && since != told && gcm_time_ns() - since > 10000000000ull && (told = since)) kz_log("gpu: waiting 10 s at IO %08X (%08X) for commands that a job should have written", get, gcm_io_to_ea(get)); continue; }
-        if (wait) { timeline("job done", get); gcm_job_wait = false; wait = 0; rsx_tick(RSX_ACQUIRED); }
+        if (wait) { timeline("job done", get); if (audit::on) audit::put(audit::QUEUE_JOB, job_from, audit::now(), job_at); gcm_job_wait = false; wait = 0; rsx_tick(RSX_ACQUIRED); }
         if ((c & 0xE0000003) == 0x20000000) get = c & 0x1FFFFFFC;        // jump
         else if ((c & 3) == 1) get = c & 0xFFFFFFFC;                     // jump, long form
         else if ((c & 3) == 2) { if (ret != ~0u) kz_fatal(nullptr, "gpu: nested call at %08X", get); ret = get + 4; get = c & 0xFFFFFFFC; }

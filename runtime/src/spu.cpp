@@ -14,6 +14,7 @@
 #include <map>
 #include <vector>
 #include "gcm.h"
+#include "audit.h"
 #pragma comment(lib, "synchronization.lib")
 using namespace kz;
 
@@ -117,17 +118,23 @@ static bool line_store(u32 ea, const u8* old, const u8* val) {  // the version w
 static bool res_lost(SpuThread& t) {
     return ((res_word(t.res_ea).load(std::memory_order_acquire) ^ t.res_ver) & ~kResWaiters) || !same128(g_mem + t.res_ea, t.res_data);
 }
+// KZ_WAITS: a program that fetches one of the labels (E0010000, 256 of 16 bytes) again and again waits for the queue, or for the card. One event for each row of looks at the same one.
+static void label_look(u32 ea) {
+    static thread_local struct { u32 ea = 0, n = 0; u64 first = 0, last = 0; } l; const u64 t = audit::now();
+    if (l.ea == ea && t - l.last < 200000) { l.n++; l.last = t; return; }
+    if (l.n) audit::put(audit::LABEL_POLL, l.first, l.last, l.ea, l.n); l.ea = ea; l.n = 1; l.first = l.last = t;
+}
 static void line_sleep(SpuThread& t, std::atomic<u32>& w, u32 want, u32 ms) { // want: the word as it must still be, with the waiter bit set
     auto& s = sleep_on[sleep_slot()]; s.store(t.res_ea, std::memory_order_seq_cst); FlushProcessWriteBuffers(); // announced first, then checked: a write before this is seen here, a later one wakes
     if (!res_lost(t)) {
-        u64 t0 = kz_timebase(); bool woken = WaitOnAddress(&w, &want, 4, ms);
+        audit::Span slept(audit::SPU_SLEEP, t.res_ea); u64 t0 = kz_timebase(); bool woken = WaitOnAddress(&w, &want, 4, ms);
         spu_wait_stat[0]++; spu_wait_stat[1] += woken; spu_wait_stat[3] += (u64)((kz_timebase() - t0) / 79.8);
         if (!woken && res_lost(t)) spu_wait_stat[2]++;
     }
     s.store(0, std::memory_order_release);
 }
 static void getllar(SpuThread& t, u32 lsa, u32 ea) {
-    ea &= ~127u;
+    ea &= ~127u; if (audit::on && ea - 0xE0010000u < 0x1000) label_look(ea);
     t.res_ver = line_read(ea, t.res_data); t.res_ea = ea;
     copy128(t.ls + (lsa & 0x3FF80), t.res_data);
     // A program polling a line nobody touches: slow down, then sleep in short steps until the line changes.
@@ -159,7 +166,7 @@ static void putlluc(SpuThread& t, u32 lsa, u32 ea) {
 // ---- DMA
 thread_local std::string* dbg_dma;
 static void transfer(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) {
-    if (!size) return; if (dbg_dma) { char b[64]; snprintf(b, sizeof b, " %s %X %08X %X;", put ? "P" : "G", lsa, ea, size); *dbg_dma += b; }
+    if (!size) return; if (audit::on && !put && ea - 0xE0010000u < 0x1000) label_look(ea); if (dbg_dma) { char b[64]; snprintf(b, sizeof b, " %s %X %08X %X;", put ? "P" : "G", lsa, ea, size); *dbg_dma += b; }
     lsa &= kSpuLsMask;
     if (size > 0x4000 || (size < 16 ? (size & (size - 1)) || ((lsa ^ ea) & 15) || (ea & (size - 1)) : ((size | lsa | ea) & 15)))
         spu_die(t, "invalid DMA: %s lsa %X ea %08X size %X", put ? "PUT" : "GET", lsa, ea, size);

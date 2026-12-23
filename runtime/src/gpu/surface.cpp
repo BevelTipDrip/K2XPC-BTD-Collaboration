@@ -9,6 +9,7 @@
 #include "post.h"
 #include "../runtime.h"
 #include "../gcm.h"
+#include "../audit.h"
 #include <algorithm>
 #include <map>
 #include <memory>
@@ -46,6 +47,7 @@ void convert(Util u, Image* dst, Image* src, UtilPush push, bool depth_write, u3
         vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe_layout, SET_TEX, 1, &set, 0, nullptr); vkCmdPushConstants(cb, pipe_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, &push); vkCmdDraw(cb, 3, 1, 0, 0); vkCmdEndRenderPass(cb); }, mk.name, mk.id);
 }
 static void blit(Image* s, VkRect2D a, Image* d, VkRect2D b, VkFilter f) {
+    audit::count(audit::GPU_BLIT, (u64)b.extent.width * b.extent.height);
     pass_end(); image_use(s, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, false); image_use(d, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, true); VkImage si = s->i, di = d->i; bool same = a.extent.width == b.extent.width && a.extent.height == b.extent.height; if (trace) kz_log("trace: %s near %08X into %ux%u: %ux%u to %ux%u", same ? "copy" : "blit", mark_ea, d->w, d->h, a.extent.width, a.extent.height, b.extent.width, b.extent.height); const Mark mk = mark_of(same ? "copy" : "blit", d, 0);
     cmd_fn([=](VkCommandBuffer cb) {
         if (same) { VkImageCopy c{}; c.srcSubresource = c.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }; c.srcOffset = { a.offset.x, a.offset.y, 0 }; c.dstOffset = { b.offset.x, b.offset.y, 0 }; c.extent = { a.extent.width, a.extent.height, 1 }; vkCmdCopyImage(cb, si, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, di, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c); return; } // bit copy, also between formats
@@ -133,7 +135,7 @@ static void load(Surface* s, bool around = false) {
     if (trace) kz_log("trace: load %08X %ux%u x%u pitch %u bpp %u", s->ea, s->w, s->h, s->samples(), s->pitch, s->bpp);
     u32 tw = s->w * s->ax, th = s->h * s->ay, row = tw * s->bpp; if (!around) { guest_read(s->ea, s->size()); remember(s); }
     ring_room((u64)row * th + 64, 0); RingPtr r = ring_alloc(row * th, 16); const u64 t0 = conv_log() ? gcm_time_ns() : 0; auto copy = [&] { copy_texels(r.p, row, guest(s->ea), s->pitch, tw, th, s->bpp, swap_of(*s), s->swizzled, false); }; if (around) watch_peek(s->ea, s->size(), copy); else copy(); if (t0) conv_note("surface load", s->swizzled, tw, th, s->bpp, gcm_time_ns() - t0);
-    pass_end(); Image* t = texel_storage(s), * at = t; if (s->scaled()) at = temp_image(t->fmt, tw, th);
+    audit::count(audit::UP_SURFACE, (u64)row * th); pass_end(); Image* t = texel_storage(s), * at = t; if (s->scaled()) at = temp_image(t->fmt, tw, th);
     image_use(at, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, true); VkImage i = at->i; VkBufferImageCopy c{}; c.bufferOffset = r.off; c.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }; c.imageExtent = { tw, th, 1 };
     cmd_fn([=](VkCommandBuffer cb) { vkCmdCopyBufferToImage(cb, ring.b, i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c); });
     if (at != t) { resize(s, at, t); temp_done(at); }
@@ -204,8 +206,8 @@ static Readback* readback_take(u32 size) {
     readbacks.push_back(std::make_unique<Readback>()); auto* r = readbacks.back().get(); r->b = buffer_create(std::max(size, 4u << 20), VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, true); r->busy = true; return r;
 }
 // Records the copies; what is left to do when the batch has finished is returned.
-static std::function<void()> flush_record(std::vector<Surface*> list) {
-    u32 total = 0; std::vector<u32> at; for (Surface* s : list) { at.push_back(total); total += (s->w * s->ax * s->bpp * s->h * s->ay + 63) & ~63u; }
+static std::function<void()> flush_record(std::vector<Surface*> list, const char* why) {
+    const u64 asked = audit::on ? audit::now() : 0; u32 total = 0; std::vector<u32> at; for (Surface* s : list) { at.push_back(total); total += (s->w * s->ax * s->bpp * s->h * s->ay + 63) & ~63u; }
     Readback* rb = readback_take(total);
     for (u32 k = 0; k < list.size(); k++) {
         Surface* s = list[k]; u32 tw = s->w * s->ax, th = s->h * s->ay; Image* t = texel_image(s), * from = t; if (s->scaled()) { from = temp_image(t->fmt, tw, th); resize(s, t, from); }
@@ -214,10 +216,10 @@ static std::function<void()> flush_record(std::vector<Surface*> list) {
         s->pending = cur->id;
     }
     cmd_fn([](VkCommandBuffer cb) { VkMemoryBarrier m{ VK_STRUCTURE_TYPE_MEMORY_BARRIER }; m.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; m.dstAccessMask = VK_ACCESS_HOST_READ_BIT; vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &m, 0, nullptr, 0, nullptr); });
-    return [list = std::move(list), at = std::move(at), rb] {
+    return [list = std::move(list), at = std::move(at), rb, asked, why] {
         timeline("copy starts", (u32)list.size(), list.empty() ? 0 : list[0]->ea);
         for (u32 k = 0; k < list.size(); k++) { // oldest first
-            Surface* s = list[k]; u32 tw = s->w * s->ax, th = s->h * s->ay, row = tw * s->bpp; watch_write_begin(s->ea, s->size()); const u64 t0 = conv_log() ? gcm_time_ns() : 0; copy_texels(rb->b.mem.map + at[k], row, guest(s->ea), s->pitch, tw, th, s->bpp, swap_of(*s), s->swizzled, true); if (t0) conv_note("copy to guest", s->swizzled, tw, th, s->bpp, gcm_time_ns() - t0); stat_flushes++; stat_flush_bytes += s->size();
+            Surface* s = list[k]; u32 tw = s->w * s->ax, th = s->h * s->ay, row = tw * s->bpp; watch_write_begin(s->ea, s->size()); const u64 t0 = conv_log() ? gcm_time_ns() : 0; copy_texels(rb->b.mem.map + at[k], row, guest(s->ea), s->pitch, tw, th, s->bpp, swap_of(*s), s->swizzled, true); if (t0) conv_note("copy to guest", s->swizzled, tw, th, s->bpp, gcm_time_ns() - t0); stat_flushes++; stat_flush_bytes += s->size(); if (audit::on) audit::put(audit::DOWNLOAD, asked, audit::now(), s->ea, s->w << 16 | s->h, s->size(), why);
         }
         for (Surface* s : list) { remember(s); /* protects the pages against writing, except those written all the time */ s->owned = false; s->pending = 0; if (!s->lost.empty()) { s->lost.clear(); s->valid = false; } }
         // The pages are open again. Where a surface that was not part of this shares one, it must stay closed: its newest texels are still on the GPU.
@@ -238,7 +240,7 @@ void surfaces_flush(u32 ea, u32 size, const char* why) {
     if (l.empty()) return;
     if (trace) for (Surface* s : l) kz_log("trace: flush %08X %ux%u x%u bpp %u because of %s at %08X+%X", s->ea, s->w, s->h, s->samples(), s->bpp, why, ea, size);
     grow_group(l); for (Surface* s : l) if (s->pending) { surfaces_flush(s->ea, s->size()); return surfaces_flush(ea, size); }
-    auto done = flush_record(l); batch_wait(cur->id); done();
+    auto done = flush_record(l, why); batch_wait(cur->id); done();
 }
 bool surface_holds(u32 ea) { for (auto& s : all) if (s->owned && ea >= s->ea && ea - s->ea < s->size() && (s->swizzled || (ea - s->ea) % s->pitch < s->w * s->ax * s->bpp)) return true; return false; }
 void surfaces_flush_pages(u32 ea, u32 size, const char* why) { u32 a = ea & ~0xFFFu; surfaces_flush(a, (u32)((((u64)ea + size + 4095) & ~0xFFFull) - a), why); }
@@ -246,7 +248,7 @@ void surface_flush_page(u32 ea) {
     for (auto& s : all) if (s->owned && s->overlaps(ea & ~0xFFFu, 4096)) { s->guest_reads++; static u32 n; if (++n <= 10 || n % 1000 == 0) kz_log("gpu: the guest reads surface %08X at %08X (time %u)", s->ea, ea, n); }
     // The asking thread sleeps until the copy has arrived; the queue goes on.
     std::vector<Surface*> l; for (auto& s : all) if (s->owned && !s->pending && s->overlaps(ea & ~0xFFFu, 4096)) l.push_back(s.get());
-    if (!l.empty()) { grow_group(l); bool mixed = false; for (Surface* s : l) mixed |= s->pending != 0; if (mixed) return surfaces_flush(ea & ~0xFFFu, 4096, "guest access"); if (trace) kz_log("trace: guest access at %08X", ea); cur->done.push_back(flush_record(l)); }
+    if (!l.empty()) { grow_group(l); bool mixed = false; for (Surface* s : l) mixed |= s->pending != 0; if (mixed) return surfaces_flush(ea & ~0xFFFu, 4096, "guest access"); if (trace) kz_log("trace: guest access at %08X", ea); cur->done.push_back(flush_record(l, "a game thread touched it")); }
     for (auto& s : all) if (s->pending == cur->id) { batch_submit(); break; }
 }
 std::function<void()>* surfaces_flush_auto() {
@@ -255,7 +257,7 @@ std::function<void()>* surfaces_flush_auto() {
     if (l.empty()) return nullptr;
     grow_group(l); for (Surface* s : l) if (s->pending) return nullptr; // shares memory with one that is under way: a fault will fetch it if needed
     static std::vector<std::unique_ptr<std::function<void()>>> hooks; hooks.push_back(std::make_unique<std::function<void()>>()); auto* h = hooks.back().get();
-    cur->done.push_back([done = flush_record(l), h] { done(); (*h)(); std::erase_if(hooks, [&](auto& p) { return p.get() == h; }); }); return h;
+    cur->done.push_back([done = flush_record(l, "ahead of a label, because it is read often"), h] { done(); (*h)(); std::erase_if(hooks, [&](auto& p) { return p.get() == h; }); }); return h;
 }
 
 void surfaces_reset() {
@@ -347,6 +349,7 @@ bool surface_to_buffer(u32 ea, u32 pitch, u32 h, VkBuffer b, VkDeviceSize at, u3
 
 // ---- reading images, for tests and pictures
 std::vector<u8> image_read(Image* i, u32 bpp) {
+    audit::count(audit::DOWN_OTHER, (u64)i->w * i->h * bpp);
     Buffer b = buffer_create((u64)i->w * i->h * bpp, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, true); pass_end(); image_use(i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, false); VkImage h = i->i; VkBufferImageCopy c{}; c.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }; c.imageExtent = { i->w, i->h, 1 };
     cmd_fn([=](VkCommandBuffer cb) { vkCmdCopyImageToBuffer(cb, h, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, b.b, 1, &c); VkMemoryBarrier m{ VK_STRUCTURE_TYPE_MEMORY_BARRIER }; m.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; m.dstAccessMask = VK_ACCESS_HOST_READ_BIT; vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &m, 0, nullptr, 0, nullptr); });
     batch_wait(cur->id); std::vector<u8> r(b.mem.map, b.mem.map + (size_t)i->w * i->h * bpp); buffer_destroy(b); return r;

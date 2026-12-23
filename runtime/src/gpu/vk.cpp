@@ -7,6 +7,7 @@
 #include "vk.h"
 #include <cmath>
 #include "../gcm.h"
+#include "../audit.h"
 #include "../runtime.h"
 #include "../port_settings.h"
 #include "counter.h"
@@ -153,7 +154,8 @@ void chores_settle() {
 }
 void chores_before_write(u32 ea, u32 size) { if (read_by.empty() || !size) return; for (u64 p = ea >> 12, e = ((u64)ea + size - 1) >> 12; p <= e; p++) if (read_by[p] > settled) { chores_settle(); return; } }
 void (*batch_closing)();
-void batch_submit() {
+void batch_submit(const char* who) {
+    if (audit::on) { const u64 t = audit::now(); audit::put(audit::CLOSE, t, t, (u32)cur->id, (u32)cur->draws.size(), 0, who); }
     if (batch_closing) batch_closing();
     cur->ring_end = ring_head; cur->vring_end = vring_head;
     { std::lock_guard g(work_mutex); work.push_back(cur); } work_cv.notify_one(); batch_open();
@@ -171,13 +173,24 @@ static void marks_read(Batch& b) {
     if (now < marks_from + marks_for) return; done = true; const double frames = (double)(gcm_flips() - marks_flips); std::vector<std::pair<std::array<u32, 5>, PassTime>> v(pass_times.begin(), pass_times.end()); std::sort(v.begin(), v.end(), [](auto& x, auto& y) { return x.second.ns > y.second.ns; });
     if (FILE* f = fopen(marks_file, "w")) { double all = 0; for (auto& [k, p] : v) all += p.ns; fprintf(f, "%.0f frames, %.3f ms a frame\n", frames, all / frames / 1e6); for (auto& [k, p] : v) if (!k[2] && k[0]) fprintf(f, "%7.3f ms  x%-6.2f  %s, line %u\n", p.ns / frames / 1e6, p.n / frames, names ? (*names)[k[0]] : "", k[0]); else fprintf(f, "%7.3f ms  x%-6.2f %7.1f draws  %s %08X depth %08X %ux%u, %u colour targets\n", p.ns / frames / 1e6, p.n / frames, p.draws / frames, k[2] ? "pass  " : "copies", k[0], k[1], k[2], k[3], k[4]); fclose(f); kz_log("gpu: pass times written to %s", marks_file); }
 }
+// KZ_WAITS: the card's clock against ours (VK_EXT_calibrated_timestamps), compared anew every 32 batches
+static PFN_vkGetCalibratedTimestampsEXT calibrated; static u64 clock_card, clock_ours;
+static void audit_times(Batch& b) {
+    static u32 n; if (n++ % 32 == 0) {
+        VkCalibratedTimestampInfoEXT i[2]{ { VK_STRUCTURE_TYPE_CALIBRATED_TIMESTAMP_INFO_EXT }, { VK_STRUCTURE_TYPE_CALIBRATED_TIMESTAMP_INFO_EXT } }; i[0].timeDomain = VK_TIME_DOMAIN_DEVICE_EXT; i[1].timeDomain = VK_TIME_DOMAIN_QUERY_PERFORMANCE_COUNTER_EXT;
+        u64 t[2], off; LARGE_INTEGER f; QueryPerformanceFrequency(&f); if (calibrated(vk.dev, 2, i, t, &off) == VK_SUCCESS) { clock_card = t[0]; clock_ours = t[1] / f.QuadPart * 1000000000ull + t[1] % f.QuadPart * 1000000000ull / f.QuadPart; } }
+    u64 t[3]; if (!clock_card || vkGetQueryPoolResults(vk.dev, b.times, 0, 3, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT) != VK_SUCCESS) return; audit::count(audit::DOWN_TIMES, 24, 3);
+    auto ours = [](u64 v) { return clock_ours + (u64)(s64)((double)(s64)(v - clock_card) * vk.props.limits.timestampPeriod); }; bool waits = false; for (auto& u : b.uploads) waits |= u.waits;
+    audit::put(audit::GPU_COPIES, ours(t[0]), ours(t[2]), (u32)b.id, waits | (u32)b.pre_waits << 1, vertex_direct ? 0 : b.vring_end - b.vring_begin); audit::put(audit::GPU_DRAWS, ours(t[2]), ours(t[1]), (u32)b.id); audit::put(audit::RETIRE, b.sent_ns, audit::now(), (u32)b.id);
+}
 static void retire(Batch& b) {
-    if (marks_on) marks_read(b);
+    if (marks_on) marks_read(b); else if (calibrated) audit_times(b);
     if (u64 t[2]; vkGetQueryPoolResults(vk.dev, b.times, 0, 2, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) { u64 ns = (u64)((t[1] - t[0]) * (double)vk.props.limits.timestampPeriod); stat_gpu_ns += ns; timeline("gpu batch", (u32)(ns / 1000), (u32)b.id); }
     finished = b.id; ring_tail = b.ring_end; vring_tail = b.vring_end; auto d = std::move(b.done); b.done.clear(); for (auto& f : d) f();
 }
-void batch_wait(u64 id) {
-    if (id >= cur->id) { if (id > cur->id) kz_fatal(nullptr, "waiting for a batch that does not exist"); batch_submit(); }
+void batch_wait(u64 id, const char* who) {
+    audit::Span waits(audit::GPU_WAIT, (u32)id, 0, who, 2000);
+    if (id >= cur->id) { if (id > cur->id) kz_fatal(nullptr, "waiting for a batch that does not exist"); batch_submit(who); }
     while (finished < id) {
         Batch& b = batches[(finished + 1) % BATCHES];
         { std::unique_lock g(work_mutex); sent_cv.wait(g, [&] { return b.submitted.load(); }); }
@@ -230,6 +243,7 @@ static void barrier(VkCommandBuffer cb, VkImage i, VkImageAspectFlags a, VkImage
     Use f = use_of(from), t = use_of(to); VkImageMemoryBarrier b{ VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER }; b.srcAccessMask = f.write; b.dstAccessMask = t.read | t.write; b.oldLayout = real_from; b.newLayout = real_to;
     b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED; b.image = i; b.subresourceRange = { a, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS };
     vkCmdPipelineBarrier(cb, f.stage, t.stage, 0, 0, nullptr, 0, nullptr, 1, &b);
+    if (audit::on) { const auto any = f.stage | t.stage; audit::count(any & VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT ? audit::BAR_COMPUTE : any & VK_PIPELINE_STAGE_TRANSFER_BIT ? audit::BAR_TRANSFER : f.stage == VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT ? audit::BAR_COLOR_READ : f.stage & VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT ? audit::BAR_DEPTH_READ : audit::BAR_OTHER); }
 }
 void image_use(Image* i, VkImageLayout to, bool will_write) {
     i->last_batch = cur->id; bool attachment = to == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL || to == VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL || to == VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL;
@@ -398,7 +412,7 @@ static void record_draws(VkCommandBuffer cb, Batch& b) {
 static void record(Batch& b) {
     chores_run(b); chores_wait(b);
     VKC(vkResetCommandPool(vk.dev, b.pool, 0)); VkCommandBufferBeginInfo bi{ VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    VkCommandBuffer cb = b.pre_cb; VKC(vkBeginCommandBuffer(cb, &bi)); if (b.query_count) vkCmdResetQueryPool(cb, b.queries, 0, b.query_count); vkCmdResetQueryPool(cb, b.times, 0, marks_on ? MARKS : 2); b.marks.clear(); vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, b.times, 0);
+    VkCommandBuffer cb = b.pre_cb; VKC(vkBeginCommandBuffer(cb, &bi)); if (b.query_count) vkCmdResetQueryPool(cb, b.queries, 0, b.query_count); vkCmdResetQueryPool(cb, b.times, 0, marks_on ? MARKS : 3); b.marks.clear(); vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, b.times, 0);
     // Uploads run beside the pixels of earlier batches. Waiting for those at the start of every batch, 18 times a frame, left the GPU without work for a fifth of its time; what is
     // written here is not in use any more, except where marked.
     if (!b.uploads.empty()) {
@@ -420,12 +434,13 @@ static void record(Batch& b) {
         if (!vertex_direct) for (u64 at = b.vring_begin; at < b.vring_end;) { u64 o = at % VRING_SIZE, n = std::min(b.vring_end - at, VRING_SIZE - o); VkBufferCopy c{ o, vmem_ring_base + o, n }; vkCmdCopyBuffer(cb, vstage.b, vmem.b, 1, &c); at += n; }
         m.dstAccessMask = VK_ACCESS_SHADER_READ_BIT; vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, 0, 1, &m, 0, nullptr, 0, nullptr);
     }
+    if (calibrated && !marks_on) vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, b.times, 2); if (b.pre_waits) audit::count(audit::PRE_WAITS); if (audit::on) for (auto& u : b.uploads) if (u.waits) audit::count(audit::UPLOAD_WAITS);
     VKC(vkEndCommandBuffer(cb)); cb = b.cb; VKC(vkBeginCommandBuffer(cb, &bi)); record_draws(cb, b);
     VkSubmitInfo si{ VK_STRUCTURE_TYPE_SUBMIT_INFO }; VkCommandBuffer cbs[2] = { b.pre_cb, b.cb }; si.commandBufferCount = 2; si.pCommandBuffers = cbs; u32 image = ~0u; VkSemaphore acquire = VK_NULL_HANDLE; static u32 acquire_at;
     if (b.present.src && surface) {
         static u32 shown; u32 want = win_size; if (!swap || want != shown || swap_again.exchange(false) || present_free != (port_settings().fps == -1)) { swap_create(); shown = want; }
         if (swap_w && swap_h) {
-            acquire = sem_acquire[acquire_at++ % (BATCHES + 1)]; VkResult r = vkAcquireNextImageKHR(vk.dev, swap, 1000000000, acquire, VK_NULL_HANDLE, &image);
+            acquire = sem_acquire[acquire_at++ % (BATCHES + 1)]; VkResult r; { audit::Span s(audit::ACQUIRE, (u32)b.id); r = vkAcquireNextImageKHR(vk.dev, swap, 1000000000, acquire, VK_NULL_HANDLE, &image); }
             if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) { shown = ~0u; image = ~0u; } else if (r == VK_ERROR_SURFACE_LOST_KHR) { surface_again(); image = ~0u; } else if (r == VK_TIMEOUT || r == VK_NOT_READY) image = ~0u; else if (r < 0) VKC(r);
         }
     }
@@ -453,15 +468,15 @@ static void record(Batch& b) {
     }
     vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, b.times, 1); VKC(vkEndCommandBuffer(cb)); static const VkPipelineStageFlags at = VK_PIPELINE_STAGE_TRANSFER_BIT;
     if (image != ~0u) { si.waitSemaphoreCount = si.signalSemaphoreCount = 1; si.pWaitSemaphores = &acquire; si.pWaitDstStageMask = &at; si.pSignalSemaphores = &sem_render[image]; }
-    VKC(vkResetFences(vk.dev, 1, &b.fence)); VKC(vkQueueSubmit(vk.queue, 1, &si, b.fence));
+    VKC(vkResetFences(vk.dev, 1, &b.fence)); { audit::Span s(audit::SUBMIT, (u32)b.id); VKC(vkQueueSubmit(vk.queue, 1, &si, b.fence)); } if (audit::on) b.sent_ns = audit::now();
     if (static const bool log = getenv("KZ_PRESENT_LOG") != nullptr; log && image != ~0u) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("present %lld", q.QuadPart); } // pacing measurements
-    if (image != ~0u) { VkPresentInfoKHR p{ VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; p.waitSemaphoreCount = 1; p.pWaitSemaphores = &sem_render[image]; p.swapchainCount = 1; p.pSwapchains = &swap; p.pImageIndices = &image; VkResult r = vkQueuePresentKHR(vk.queue, &p); if (static const bool lat = getenv("KZ_LATENCY") != nullptr; lat) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("lat present %lld", q.QuadPart); } /* KZ_LATENCY: when each frame went to the screen */ if (r == VK_ERROR_SURFACE_LOST_KHR) surface_again(); else if (r == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) swap_again = true; else if (r < 0 && r != VK_ERROR_OUT_OF_DATE_KHR) VKC(r); else if (r >= 0) surface_lost_in_a_row = 0; }
+    if (image != ~0u) { VkPresentInfoKHR p{ VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; p.waitSemaphoreCount = 1; p.pWaitSemaphores = &sem_render[image]; p.swapchainCount = 1; p.pSwapchains = &swap; p.pImageIndices = &image; VkResult r; { audit::Span s(audit::PRESENT, (u32)b.id); r = vkQueuePresentKHR(vk.queue, &p); } if (static const bool lat = getenv("KZ_LATENCY") != nullptr; lat) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("lat present %lld", q.QuadPart); } /* KZ_LATENCY: when each frame went to the screen */ if (r == VK_ERROR_SURFACE_LOST_KHR) surface_again(); else if (r == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) swap_again = true; else if (r < 0 && r != VK_ERROR_OUT_OF_DATE_KHR) VKC(r); else if (r >= 0) surface_lost_in_a_row = 0; }
 }
 static void recorder_main() {
     SetThreadDescription(GetCurrentThread(), L"gpu recorder"); thread_critical();
     for (;;) {
         Batch* b; { std::unique_lock g(work_mutex); work_cv.wait(g, [] { return quit || !work.empty(); }); if (work.empty()) return; b = work.front(); work.pop_front(); }
-        timeline("record", (u32)b->draws.size(), (u32)b->id); record(*b); timeline("submitted", (u32)b->passes.size(), (u32)b->id); { std::lock_guard g(work_mutex); b->submitted = true; } sent_cv.notify_all();
+        timeline("record", (u32)b->draws.size(), (u32)b->id); { audit::Span s(audit::RECORD, (u32)b->id, (u32)b->draws.size()); record(*b); } timeline("submitted", (u32)b->passes.size(), (u32)b->id); { std::lock_guard g(work_mutex); b->submitted = true; } sent_cv.notify_all();
     }
 }
 
@@ -509,13 +524,14 @@ void vk_init(const InitOptions& o) {
     if (has(VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME) && !(no && *no == '1')) { f2.pNext = &ed; vkGetPhysicalDeviceFeatures2(vk.phys, &f2); vk.eds = ed.extendedDynamicState; } if (vk.eds) ext.push_back(VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME);
     VkPhysicalDeviceConditionalRenderingFeaturesEXT cr{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CONDITIONAL_RENDERING_FEATURES_EXT }; const char* nc = getenv("KZ_NO_CONDITIONAL");
     if (has(VK_EXT_CONDITIONAL_RENDERING_EXTENSION_NAME) && !(nc && *nc == '1')) { f2.pNext = &cr; vkGetPhysicalDeviceFeatures2(vk.phys, &f2); vk.conditional = cr.conditionalRendering; cr.inheritedConditionalRendering = VK_FALSE; cr.pNext = nullptr; } if (vk.conditional) ext.push_back(VK_EXT_CONDITIONAL_RENDERING_EXTENSION_NAME);
+    if (audit::on && has(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME)) ext.push_back(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME); // KZ_WAITS
     const char* vl = getenv("KZ_VIEW_LISTS"); if ((vl ? *vl == '1' : vk.props.vendorID == 0x1002) && has(VK_KHR_IMAGE_FORMAT_LIST_EXTENSION_NAME)) { vk.view_lists = true; ext.push_back(VK_KHR_IMAGE_FORMAT_LIST_EXTENSION_NAME); } // AMD: see image_create
     const char* dg = getenv("KZ_DEPTH_GENERAL"); vk.depth_general = dg ? *dg == '1' : vk.props.vendorID == 0x1002; // AMD: see image_layout in vk.h
     VkFormatProperties fp; vkGetPhysicalDeviceFormatProperties(vk.phys, VK_FORMAT_D24_UNORM_S8_UINT, &fp); const char* d32 = getenv("KZ_D32"); bool d24 = fp.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT && fp.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT && !(d32 && *d32 == '1'); vk.depth24 = d24 ? VK_FORMAT_D24_UNORM_S8_UINT : VK_FORMAT_D32_SFLOAT_S8_UINT;
 
     float prio = 1; VkDeviceQueueCreateInfo qi{ VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO }; qi.queueFamilyIndex = vk.family; qi.queueCount = 1; qi.pQueuePriorities = &prio;
     VkDeviceCreateInfo di{ VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO }; di.queueCreateInfoCount = 1; di.pQueueCreateInfos = &qi; di.enabledExtensionCount = (u32)ext.size(); di.ppEnabledExtensionNames = ext.data(); di.pEnabledFeatures = &f; void* chain = nullptr; if (vk.eds) { ed.pNext = chain; chain = &ed; } if (vk.conditional) { cr.pNext = chain; chain = &cr; } di.pNext = chain;
-    VKC(vkCreateDevice(vk.phys, &di, nullptr, &vk.dev)); vkGetDeviceQueue(vk.dev, vk.family, 0, &vk.queue);
+    VKC(vkCreateDevice(vk.phys, &di, nullptr, &vk.dev)); vkGetDeviceQueue(vk.dev, vk.family, 0, &vk.queue); if (audit::on && has(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME)) calibrated = (PFN_vkGetCalibratedTimestampsEXT)vkGetDeviceProcAddr(vk.dev, "vkGetCalibratedTimestampsEXT"); if (audit::on && !calibrated) kz_log("waits: this driver has no calibrated clock, so when the card worked is not known");
     if (exclusive_ok) surface_caps2 = (PFN_vkGetPhysicalDeviceSurfaceCapabilities2KHR)vkGetInstanceProcAddr(vk.inst, "vkGetPhysicalDeviceSurfaceCapabilities2KHR");
     if (vk.conditional) { vk.BeginConditional = (PFN_vkCmdBeginConditionalRenderingEXT)vkGetDeviceProcAddr(vk.dev, "vkCmdBeginConditionalRenderingEXT"); vk.EndConditional = (PFN_vkCmdEndConditionalRenderingEXT)vkGetDeviceProcAddr(vk.dev, "vkCmdEndConditionalRenderingEXT"); }
 #define FN(x) vk.x = (PFN_vkCmd##x##EXT)vkGetDeviceProcAddr(vk.dev, "vkCmd" #x "EXT")
@@ -530,7 +546,7 @@ void vk_init(const InitOptions& o) {
     for (auto& b : batches) {
         VkCommandPoolCreateInfo pi{ VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO }; pi.queueFamilyIndex = vk.family; pi.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT; VKC(vkCreateCommandPool(vk.dev, &pi, nullptr, &b.pool));
         VkCommandBuffer cb[2]; VkCommandBufferAllocateInfo ci{ VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO }; ci.commandPool = b.pool; ci.commandBufferCount = 2; VKC(vkAllocateCommandBuffers(vk.dev, &ci, cb)); b.pre_cb = cb[0]; b.cb = cb[1];
-        VkFenceCreateInfo fi{ VK_STRUCTURE_TYPE_FENCE_CREATE_INFO }; VKC(vkCreateFence(vk.dev, &fi, nullptr, &b.fence)); VkQueryPoolCreateInfo qp{ VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO }; qp.queryType = VK_QUERY_TYPE_OCCLUSION; qp.queryCount = QUERIES_PER_BATCH; VKC(vkCreateQueryPool(vk.dev, &qp, nullptr, &b.queries)); { VkQueryPoolCreateInfo tq{ VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO }; tq.queryType = VK_QUERY_TYPE_TIMESTAMP; tq.queryCount = marks_on ? MARKS : 2; VKC(vkCreateQueryPool(vk.dev, &tq, nullptr, &b.times)); }
+        VkFenceCreateInfo fi{ VK_STRUCTURE_TYPE_FENCE_CREATE_INFO }; VKC(vkCreateFence(vk.dev, &fi, nullptr, &b.fence)); VkQueryPoolCreateInfo qp{ VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO }; qp.queryType = VK_QUERY_TYPE_OCCLUSION; qp.queryCount = QUERIES_PER_BATCH; VKC(vkCreateQueryPool(vk.dev, &qp, nullptr, &b.queries)); { VkQueryPoolCreateInfo tq{ VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO }; tq.queryType = VK_QUERY_TYPE_TIMESTAMP; tq.queryCount = marks_on ? MARKS : 3; VKC(vkCreateQueryPool(vk.dev, &tq, nullptr, &b.times)); }
     }
     VkSemaphoreCreateInfo si{ VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; for (auto& s : sem_acquire) VKC(vkCreateSemaphore(vk.dev, &si, nullptr, &s));
     // KZ_RING_VRAM=1: the ring (indices and constants the draws read, staging for textures, surfaces and mirror pages) in video memory through the BAR, not in system

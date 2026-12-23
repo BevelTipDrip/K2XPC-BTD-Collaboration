@@ -3,6 +3,7 @@
 #include <windows.h>
 #include "watch.h"
 #include "../runtime.h"
+#include "../audit.h"
 #include <algorithm>
 #include <condition_variable>
 #include <functional>
@@ -44,6 +45,7 @@ static LONG CALLBACK on_fault(EXCEPTION_POINTERS* x) {
             static std::atomic<u32> n; if (++n <= 12 || n % 10000 == 0) kz_log("gpu: the queue thread %s %08llX next to a surface in the same page (kz2+%llX, time %u)", write ? "writes" : "reads", a, at, n.load());
             if (opened_n == 8) kz_fatal(nullptr, "gpu: too many open pages"); protect(p, 1, PAGE_READWRITE); opened[opened_n++] = p; if (write) bump(p); SetLastError(err); return EXCEPTION_CONTINUE_EXECUTION;
         }
+        audit::Span stuck(audit::PAGE_WAIT, (u32)a, write);
         for (u32& w : wanted) if (!w) { w = p; break; }                // full: the loop below asks again
         watch_waiting++; while (state[p] == GPU) { bool late = !SleepConditionVariableSRW(&served, &lock, 100, 0); if (late && state[p] == GPU && std::find(wanted, std::end(wanted), p) == std::end(wanted)) for (u32& w : wanted) if (!w) { w = p; break; } } watch_waiting--;
         SetLastError(err); return EXCEPTION_CONTINUE_EXECUTION;        // a write faults again if the page is now write-protected

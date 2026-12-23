@@ -111,9 +111,9 @@ void chores_settle();                                                  // on ret
 void chores_before_write(u32 ea, u32 size);                            // the same, if one of them reads these pages
 extern Batch* cur;                                                     // the batch being filled; never null after vk_init
 extern u64 stat_gpu_ns;                                                // time the GPU spent in finished batches
-void batch_submit();                                                   // hands cur to the recorder and opens a new one
+void batch_submit(const char* who = __builtin_FUNCTION());             // hands cur to the recorder and opens a new one
 extern void (*batch_closing)();                                        // called before a batch is handed over, to finish its commands
-void batch_wait(u64 id);                                               // returns once batch id is finished and its done list has run
+void batch_wait(u64 id, const char* who = __builtin_FUNCTION());       // returns once batch id is finished and its done list has run
 void batch_poll();                                                     // runs done lists of finished batches without waiting
 bool batch_busy();                                                     // anything submitted and not finished?
 u64 batch_finished();                                                  // id of the last finished batch

@@ -5,6 +5,7 @@
 #include "../rsx_backend.h"
 #include "../runtime.h"
 #include "../gcm.h"
+#include "../audit.h"
 #include "watch.h"
 #include "state.h"
 #include "post_hd.h"
@@ -157,9 +158,9 @@ void post_run(const PostPlan& p, bool from_guest, float test_shape, u32 test_sca
         if (!ea) return; const u32 size = pitch * h; for (auto& r : made) if (r.hits(ea, size)) return; for (auto& r : got) if (r.a <= ea && ea + size <= r.e) return; got.push_back({ ea, ea + size });
         if (!from_guest && surface_to_buffer(ea, pitch, h, mirror.b, (VkDeviceSize)(ea - base) * k2, scale)) return; if (scale > 1 && !from_guest) kz_fatal(nullptr, "post effects: %08X is gone", ea);
         if (scale > 1) { // tests: every pixel as a square of them
-            const u32 big = size * k2; guest_read(ea, size); ring_room(big + 64, 0); RingPtr r = ring_alloc(big, 16); enlarge(ea, pitch, h, scale, (u32*)r.p);
+            const u32 big = size * k2; guest_read(ea, size); ring_room(big + 64, 0); RingPtr r = ring_alloc(big, 16); audit::count(audit::UP_POST, big); enlarge(ea, pitch, h, scale, (u32*)r.p);
             const VkDeviceSize from = r.off, to = (VkDeviceSize)(ea - base) * k2; cmd_fn([=](VkCommandBuffer cb) { VkBufferCopy c{ from, to, big }; vkCmdCopyBuffer(cb, ring.b, mirror.b, 1, &c); }); return; }
-        guest_read(ea, size); ring_room(size + 64, 0); RingPtr r = ring_alloc(size, 16); const u32* g = (const u32*)guest(ea); u32* o = (u32*)r.p; for (u32 k = 0; k < size / 4; k++) o[k] = __builtin_bswap32(g[k]);
+        guest_read(ea, size); ring_room(size + 64, 0); audit::count(audit::UP_POST, size); RingPtr r = ring_alloc(size, 16); const u32* g = (const u32*)guest(ea); u32* o = (u32*)r.p; for (u32 k = 0; k < size / 4; k++) o[k] = __builtin_bswap32(g[k]);
         const VkDeviceSize from = r.off, to = ea - base; cmd_fn([=](VkCommandBuffer cb) { VkBufferCopy c{ from, to, size }; vkCmdCopyBuffer(cb, ring.b, mirror.b, 1, &c); }); };
     for (auto& n : p.nodes) { need(n.src, n.ss, n.sh); need(n.src2, n.ss2, n.sh2); need(n.fuzz, n.ss, n.h); made.push_back({ n.dst, n.dst + n.ds * n.h }); }
     std::vector<u32> lens; for (auto& n : p.nodes) if (n.op == ILR && (lens_w != n.w || lens_h != n.h)) { lens = lens_table(lens_w = n.w, lens_h = n.h); }
@@ -186,6 +187,7 @@ void post_run(const PostPlan& p, bool from_guest, float test_shape, u32 test_sca
                 vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &m, 0, nullptr, 0, nullptr); vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0, 1, &set, 0, nullptr);
                 vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, use_pipes[t.op]); vkCmdPushConstants(cb, layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof t.c, &t.c); vkCmdDispatch(cb, (t.c.w + 7) / 8, (t.c.h + 7) / 8, 1);
                 vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &m, 0, nullptr, 0, nullptr); }, i->first.c_str(), i->second); } return; }
+    if (audit::on) { audit::count(audit::UP_PARAMS, (p.params.size() + lens.size()) * 4); u64 n = 2; for (auto& s : steps) n += s.wait; audit::count(audit::BAR_COMPUTE, 0, n); }
     cmd_fn([steps = std::move(steps), params = p.params, lens = std::move(lens), use_pipes, area = area, buf = mirror.b](VkCommandBuffer cb) {
         auto barrier = [&](VkPipelineStageFlags a, VkAccessFlags x, VkPipelineStageFlags c, VkAccessFlags y) { VkMemoryBarrier m{ VK_STRUCTURE_TYPE_MEMORY_BARRIER }; m.srcAccessMask = x; m.dstAccessMask = y; vkCmdPipelineBarrier(cb, a, c, 0, 1, &m, 0, nullptr, 0, nullptr); };
         if (!params.empty()) vkCmdUpdateBuffer(cb, buf, area, params.size() * 4, params.data()); if (!lens.empty()) vkCmdUpdateBuffer(cb, buf, area + PARAMS, lens.size() * 4, lens.data());
@@ -195,6 +197,7 @@ void post_run(const PostPlan& p, bool from_guest, float test_shape, u32 test_sca
 }
 std::vector<u8> post_read(u32 ea, u32 size) { return post_read_scaled(ea, size, 1); } // as guest memory would have it
 std::vector<u8> post_read_scaled(u32 ea, u32 size, u32 scale) { // what a run at that scale made
+    audit::count(audit::DOWN_OTHER, (u64)size * scale * scale);
     const VkDeviceSize from = (VkDeviceSize)(ea - base) * scale * scale; size *= scale * scale; Buffer b = buffer_create(size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, true); cmd_fn([=](VkCommandBuffer cb) { VkBufferCopy c{ from, 0, size }; vkCmdCopyBuffer(cb, mirror.b, b.b, 1, &c); VkMemoryBarrier m{ VK_STRUCTURE_TYPE_MEMORY_BARRIER }; m.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; m.dstAccessMask = VK_ACCESS_HOST_READ_BIT; vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &m, 0, nullptr, 0, nullptr); });
     batch_wait(cur->id); std::vector<u8> r(size); for (u32 k = 0; k < size; k += 4) { u32 v; memcpy(&v, b.mem.map + k, 4); v = __builtin_bswap32(v); memcpy(&r[k], &v, 4); } buffer_destroy(b); return r;
 }

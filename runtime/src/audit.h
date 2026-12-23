@@ -1,0 +1,48 @@
+// KZ_WAITS=file: everything the game, this program and the graphics card waited for or sent each other, as events with a beginning and an end, kept in memory and written when the
+// process ends. KZ_TRANSFERS says how much per frame; this says what, why, for whom and when. Off: one test of a bool at each place.
+#pragma once
+#include <atomic>
+#include <cstdint>
+
+namespace audit {
+enum Kind : uint32_t {
+    FLIP = 1,       // a: number
+    CLOSE,          // the queue hands a batch to the recorder. a: batch, name: who
+    RECORD,         // the recorder writes its commands. a: batch, b: draws
+    SUBMIT,         // vkQueueSubmit. a: batch
+    ACQUIRE, PRESENT, // the swapchain. a: batch
+    GPU_COPIES,     // the card's own clock: from the start of a batch to the end of the copies before its draws. a: batch, b: 1 uploads wait for earlier pixels, 2 pre_waits. bytes: vertices copied
+    GPU_DRAWS,      // from there to its end. a: batch
+    RETIRE,         // from vkQueueSubmit returning to the queue noticing that the batch is done. a: batch
+    LABEL_HELD,     // a label the queue has reached, until it is stored. a: address, b: value
+    LABEL_NOW,      // stored at once
+    LABEL_EARLY,    // stored at once although results before it are out (KZ_EARLY_LABEL, KZ_EARLY_BLOCKS)
+    REPORT,         // a pixel count, from the queue reaching the report to its number being in the game's memory: a download. a: address
+    REPORT_WAIT,    // the engine's main thread stands still for one. a: address
+    QUEUE_IDLE, QUEUE_JOB, QUEUE_LABEL, QUEUE_ASIDE, // the queue has no commands / needs a job's commands / a label's value / the post effects' end. a: place or address
+    GPU_WAIT,       // this program waits for the card. a: batch, name: who
+    PAGE_WAIT,      // a game thread touched memory whose newest content is on the card. a: address, b: 1 write
+    DOWNLOAD,       // a surface on its way to the game's memory. a: address, name: why, bytes
+    MAIN_WAIT,      // the engine's main thread in a call of more than 15 us. a: return address, b: number of the system call, 0 an import
+    SPU_SLEEP,      // an SPU program sleeps on a line of memory. a: address
+    LABEL_POLL,     // an SPU program looks at the labels again and again. a: address, b: times
+    COUNT = 64      // + counter: a frame's total, at each flip. a: times, bytes
+};
+enum Counter : uint32_t {
+    UP_TEXTURE, UP_SURFACE, UP_MIRROR, UP_VERTEX_MAIN, UP_VERTEX_HOT, UP_VERTEX_BUSY, UP_VERTEX_OTHER, UP_INDEX, UP_VS_CONST, UP_FS_CONST, UP_POST, UP_PARAMS,
+    SAME_VERTEX, SAME_INDEX, // KZ_WAITS_HASH=1: of those, sent before from the same place and unchanged
+    DOWN_COUNTS, DOWN_TIMES, DOWN_OTHER, GPU_COPY, GPU_BLIT,
+    BAR_COLOR_READ, BAR_DEPTH_READ, BAR_TRANSFER, BAR_COMPUTE, BAR_OTHER, UPLOAD_WAITS, PRE_WAITS, SETTLE_NS, SPU_RUN_NS, COUNTERS
+};
+extern const bool on, hashing;
+struct Total { std::atomic<uint64_t> n{ 0 }, bytes{ 0 }; }; extern Total totals[COUNTERS];
+uint64_t now();
+void put(uint32_t kind, uint64_t t0, uint64_t t1, uint32_t a = 0, uint32_t b = 0, uint64_t bytes = 0, const char* name = nullptr); // name: text that lives as long as the program
+void flip(uint64_t number);
+void count_now(Counter c, uint64_t bytes, uint64_t n);
+inline void count(Counter c, uint64_t bytes = 0, uint64_t n = 1) { if (on) count_now(c, bytes, n); }
+bool same(uint64_t key, const void* p, size_t n); // was this sent before from there, unchanged (by its hash)? Queue thread only
+struct Span { uint32_t kind, a, b; const char* name; uint64_t t0, least; // for a scope; shorter ones than least ns are left out
+    Span(uint32_t k, uint32_t a = 0, uint32_t b = 0, const char* name = nullptr, uint64_t least = 0) : kind(k), a(a), b(b), name(name), t0(on ? now() : 0), least(least) {}
+    ~Span() { if (on) if (const uint64_t t = now(); t - t0 >= least) put(kind, t0, t, a, b, 0, name); } };
+}

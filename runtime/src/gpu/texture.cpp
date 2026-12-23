@@ -2,6 +2,7 @@
 #include "memory.h"
 #include "watch.h"
 #include "../runtime.h"
+#include "../audit.h"
 #include "../rsx_backend.h"
 #include <algorithm>
 #include <array>
@@ -159,7 +160,7 @@ static void upload(const TexDesc& d, const Format& f, Entry& e) {
         if (small) small_ones[key].push_back(d);
     }
     if (!e.image) { ImageDesc i{ f.vk == VK_FORMAT_D24_UNORM_S8_UINT ? vk.depth24 : f.vk, d.w, d.h, d.d, levels, faces, 1, d.cube != 0, f.srgb != VK_FORMAT_UNDEFINED, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | (VkImageUsageFlags)(f.depth ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : 0) }; e.image = image_create(i); }
-    pre_upload(e.image, std::move(rg)); stat_texture_uploads++; stat_texture_bytes += total * faces;
+    pre_upload(e.image, std::move(rg)); stat_texture_uploads++; stat_texture_bytes += total * faces; audit::count(audit::UP_TEXTURE, (u64)total * faces);
 }
 Image* texture_get(const TexDesc& d) {
     Entry& e = cache[d]; e.used = cur->id; u32 ep = watch_epoch.load(std::memory_order_acquire);

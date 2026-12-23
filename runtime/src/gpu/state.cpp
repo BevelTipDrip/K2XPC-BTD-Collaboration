@@ -9,6 +9,7 @@
 #include "trophies.h"
 #include "watch.h"
 #include "../gcm.h"
+#include "../audit.h"
 #include "../rsx_backend.h"
 #include "../runtime.h"
 #include "../port_settings.h"
@@ -71,13 +72,14 @@ void guest_write(u32 ea, u32 size) { if (watch_is_gpu_owned(ea, size)) surfaces_
 
 // Mirror of video memory for static vertices, page by page.
 static constexpr u32 MIRROR_PAGES = 0x0F900000 >> 12; static u32 mirror_gen[MIRROR_PAGES]; static u64 mirror_used[MIRROR_PAGES]; static std::vector<VkBufferCopy> mirror_copies;
+static audit::Counter mirror_no;                                       // KZ_WAITS: why the mirror did not take the last range
 static bool mirror(u32 ea, u32 size) { // false: the range changes too often or is in use with older contents
-    u32 a = (ea - LOCAL_EA) >> 12, e = (ea - LOCAL_EA + size + 4095) >> 12; if (ea < LOCAL_EA || e > MIRROR_PAGES) return false;
-    if (!watch_arm(ea, size)) return false;
-    for (u32 p = a; p < e; p++) if (mirror_gen[p] != watch_gen(ea + ((p - a) << 12)) + 1 && mirror_used[p] == cur->id) return false;
+    u32 a = (ea - LOCAL_EA) >> 12, e = (ea - LOCAL_EA + size + 4095) >> 12; if (ea < LOCAL_EA || e > MIRROR_PAGES) { mirror_no = audit::UP_VERTEX_MAIN; return false; }
+    if (!watch_arm(ea, size)) { mirror_no = audit::UP_VERTEX_HOT; return false; }
+    for (u32 p = a; p < e; p++) if (mirror_gen[p] != watch_gen(ea + ((p - a) << 12)) + 1 && mirror_used[p] == cur->id) { mirror_no = audit::UP_VERTEX_BUSY; return false; }
     for (u32 p = a; p < e; p++) {
         const u64 was = mirror_used[p]; mirror_used[p] = cur->id; u32 g = watch_gen(LOCAL_EA + (p << 12)) + 1; if (mirror_gen[p] == g) continue; if (was > batch_finished()) { stat_pre_waits += !cur->pre_waits; cur->pre_waits = true; }
-        RingPtr r = ring_alloc(4096, 16); memcpy(r.p, guest(LOCAL_EA + (p << 12)), 4096); mirror_gen[p] = g; stat_mirror_pages++;
+        RingPtr r = ring_alloc(4096, 16); memcpy(r.p, guest(LOCAL_EA + (p << 12)), 4096); mirror_gen[p] = g; stat_mirror_pages++; audit::count(audit::UP_MIRROR, 4096);
         if (!mirror_copies.empty() && mirror_copies.back().srcOffset + mirror_copies.back().size == r.off && mirror_copies.back().dstOffset + mirror_copies.back().size == (u64)p << 12) mirror_copies.back().size += 4096; else mirror_copies.push_back({ r.off, (u64)p << 12, 4096 });
     }
     return true;
@@ -97,21 +99,21 @@ static void query_end() { if (query >= 0) { cur->cmds.push_back({ Cmd::QUERY_END
 static bool render_on = true; static s64 predicate = -1; static Buffer predicates; // conditional rendering: decided here, or by the GPU from a word in the predicate buffer
 void pass_end() { if (!in_pass) return; query_end(); if (predicate >= 0) cmd_fn([](VkCommandBuffer cb) { vk.EndConditional(cb); }); cur->cmds.push_back({ Cmd::END, 0 }); in_pass = false; }
 
-struct Release { u32 ea, value; std::shared_ptr<Tally> t; };           // t set: a report, otherwise a label
+struct Release { u32 ea, value; std::shared_ptr<Tally> t; u64 at = audit::on ? audit::now() : 0; };           // t set: a report, otherwise a label
 static std::deque<Release> releases; // reports and labels in the order the engine asked for them
 static void store_word(u32 ea, u32 v) { std::atomic_ref<u32>(*(u32*)guest(ea)).store(__builtin_bswap32(v), std::memory_order_seq_cst); }
 static std::atomic<u32> report_pending[4096];                        // per address: reports whose pixel count is still to come
 void report_wait(u32 ea) { // the engine's main thread is about to read one
     auto& n = report_pending[ea >> 4 & 4095]; if (!n.load(std::memory_order_acquire)) return; const u64 t0 = gcm_time_ns(); bool told = false;
     while (n.load(std::memory_order_acquire)) { for (int i = 0; i < 32; i++) _mm_pause(); if (!told && gcm_time_ns() - t0 > 2000000000ull) { told = true; kz_log("gpu: the engine has waited 2 s for the pixel count at %08X", ea); } }
-    timeline("report wait", ea, (u32)(gcm_time_ns() - t0)); stat_report_waits++; stat_report_wait_ns += gcm_time_ns() - t0;
+    if (audit::on) audit::put(audit::REPORT_WAIT, t0, audit::now(), ea); timeline("report wait", ea, (u32)(gcm_time_ns() - t0)); stat_report_waits++; stat_report_wait_ns += gcm_time_ns() - t0;
 }
 static bool deliver() { // in order, as far as the results exist
     while (!releases.empty()) {
-        Release& r = releases.front(); if (!r.t) { if (r.ea != RSX_USER_SIGNAL) timeline("late label", r.ea, r.value); if (r.ea == RSX_USER_SIGNAL) rsx_user_signal(r.value); else store_word(r.ea, r.value); releases.pop_front(); continue; }
+        Release& r = releases.front(); if (!r.t) { if (r.ea != RSX_USER_SIGNAL) timeline("late label", r.ea, r.value); if (audit::on) audit::put(audit::LABEL_HELD, r.at, audit::now(), r.ea, r.value); if (r.ea == RSX_USER_SIGNAL) rsx_user_signal(r.value); else store_word(r.ea, r.value); releases.pop_front(); continue; }
         if (!r.t->done()) return false;
         if (!r.ea) { releases.pop_front(); continue; }                 // only a barrier for the labels behind it
-        u8* p = guest(r.ea); st32(p + 8, (u32)std::min<u64>((u64)(r.t->total() * res_x.den / res_x.num * res_y.den / res_y.num), 0xFFFFFFFF)); st32(p + 12, 0); report_pending[r.ea >> 4 & 4095]--; releases.pop_front();
+        u8* p = guest(r.ea); st32(p + 8, (u32)std::min<u64>((u64)(r.t->total() * res_x.den / res_x.num * res_y.den / res_y.num), 0xFFFFFFFF)); st32(p + 12, 0); report_pending[r.ea >> 4 & 4095]--; if (audit::on) audit::put(audit::REPORT, r.at, audit::now(), r.ea, (u32)r.t->total(), 16); releases.pop_front();
     }
     return true;
 }
@@ -119,7 +121,7 @@ static void closing() { // the current batch is about to be submitted
     pass_end();
     if (!mirror_copies.empty()) { cur->pre.push_back([c = std::move(mirror_copies)](VkCommandBuffer cb) { vkCmdCopyBuffer(cb, ring.b, vmem.b, (u32)c.size(), c.data()); }); mirror_copies.clear(); }
     if (!tally_slots.empty()) {
-        cur->done.push_back([b = cur, t = std::move(tally_slots), per = std::move(tally_div)] { std::vector<u64> v(t.size()); VKC(vkGetQueryPoolResults(vk.dev, b->queries, 0, (u32)t.size(), v.size() * 8, v.data(), 8, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT)); for (size_t i = 0; i < t.size(); i++) { t[i]->sum += (v[i] * 2 + per[i] - 1) / per[i]; t[i]->open--; } deliver(); });
+        cur->done.push_back([b = cur, t = std::move(tally_slots), per = std::move(tally_div)] { audit::count(audit::DOWN_COUNTS, t.size() * 8, t.size()); std::vector<u64> v(t.size()); VKC(vkGetQueryPoolResults(vk.dev, b->queries, 0, (u32)t.size(), v.size() * 8, v.data(), 8, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT)); for (size_t i = 0; i < t.size(); i++) { t[i]->sum += (v[i] * 2 + per[i] - 1) / per[i]; t[i]->open--; } deliver(); });
         tally_slots.clear(); tally_div.clear();
     }
     frame_stats.batches++;
@@ -461,7 +463,7 @@ static void draw_now() {
         if (is_bare_blood() && at_block[0] == b && (R(VTXFMT) & 15) == VT_F && (R(VTXFMT) >> 4 & 15) >= 2 && bl[b].stride >= 8) { // a copy of our own, the outer ring moved
             static std::vector<u8> own; own.assign(guest(s), guest(s) + n); const u32 first = start[0] + ix.lo * bl[b].stride - s; widen_blood(own.data() + first, bl[b].stride, std::min(ix.hi - ix.lo + 1, (n - first - 8) / bl[b].stride + 1));
             RingPtr r = vring_alloc(n, s & 3); memcpy(r.p, own.data(), n); bl[b].off = r.off - s; continue; }
-        if (mirror(s, n)) { bl[b].off = 0u - LOCAL_EA; continue; } RingPtr r = vring_alloc(n, s & 3); if (n < 192) memcpy(r.p, guest(s), n); else chore({ [](const Chore& c) { memcpy(c.dst, c.src, c.n); }, r.p, guest(s), n }); bl[b].off = r.off - s; }
+        if (mirror(s, n)) { bl[b].off = 0u - LOCAL_EA; continue; } if (audit::on) { audit::count(mirror_no, n); if (audit::hashing && audit::same((u64)s << 32 | n, guest(s), n)) audit::count(audit::SAME_VERTEX, n); } RingPtr r = vring_alloc(n, s & 3); if (n < 192) memcpy(r.p, guest(s), n); else chore({ [](const Chore& c) { memcpy(c.dst, c.src, c.n); }, r.p, guest(s), n }); bl[b].off = r.off - s; }
     u32 imm_off = 0; if (imm) { RingPtr r = vring_alloc(imm * 256, 0); memcpy(r.p, immediate.data(), (size_t)imm * 256); imm_off = r.off; } else if (use_inline) { RingPtr r = vring_alloc((u32)inline_words.size() * 4, 0); memcpy(r.p, inline_words.data(), inline_words.size() * 4); imm_off = r.off; }
 
     // ASPECT RATIO (flat_draw above)
@@ -485,7 +487,7 @@ static void draw_now() {
     }
     // vertex uniforms. Indices are stored relative to ix.lo, so ix.lo moves into the base addresses; divided streams need the true index.
     bool rebase = ix.bytes != 0; for (u32 m = vi.in_mask; m; m &= m - 1) if (div[__builtin_ctz(m)]) rebase = false;
-    u32 vec4s = vs_block_vec4s(vi); RingPtr vu = ring_alloc(vec4s * 16, (u32)vk.props.limits.minUniformBufferOffsetAlignment); stat_vs_const_bytes += vec4s * 16; struct { float m[8]; } head; u32* out = (u32*)(vu.p + 32); u32 sx = t.w, sy = t.h;
+    u32 vec4s = vs_block_vec4s(vi); RingPtr vu = ring_alloc(vec4s * 16, (u32)vk.props.limits.minUniformBufferOffsetAlignment); stat_vs_const_bytes += vec4s * 16; audit::count(audit::UP_VS_CONST, vec4s * 16); struct { float m[8]; } head; u32* out = (u32*)(vu.p + 32); u32 sx = t.w, sy = t.h;
     float zs = F(VIEWPORT_SCALE + 8), zo = F(VIEWPORT_OFFSET + 8); head = { { 2 * F(VIEWPORT_SCALE) / sx * page_x, 2 * F(VIEWPORT_SCALE + 4) / sy * page_y, .5f, F(POINT_SIZE), (2 * F(VIEWPORT_OFFSET) / sx - 1) * page_x, (2 * F(VIEWPORT_OFFSET + 4) / sy - 1) * page_y, .5f, res_factor() * t.ss } }; memcpy(vu.p, &head, 32);
     if (t.depth && t.depth->native->fmt == VK_FORMAT_D32_SFLOAT_S8_UINT && R(POLY_OFFSET_FILL) & 1 && zs != 0) { float b = .5f + F(POLY_OFFSET_UNITS) / 16777216.f / (2 * zs); memcpy(vu.p + 24, &b, 4); } // a constant offset in steps of 2^-24, which a float format's own bias cannot express
     for (u32 m = vi.in_mask; m; m &= m - 1, out += 4) {
@@ -495,12 +497,12 @@ static void draw_now() {
     if (vi.indexed) memcpy(out, consts, sizeof consts); else for (u16 c : vi.consts) { memcpy(out, consts[c], 16); out += 4; }
 
     // indices
-    if (ix.bytes) { u32 lo = rebase ? ix.lo : 0; if (!rebase && ix.hi >= 0xFFFF) ix.bytes = 4; RingPtr r = ring_alloc(ix.count * ix.bytes, 4); ix.off = r.off; stat_index_bytes += (u64)ix.count * ix.bytes; const u32* s = scratch.data(); if (ix.bytes == 2) { u16* d = (u16*)r.p; u32 i = 0; const __m256i l = _mm256_set1_epi32((int)lo); for (; i + 16 <= ix.count; i += 16) { __m256i a = _mm256_sub_epi32(_mm256_loadu_si256((const __m256i*)(s + i)), l), b = _mm256_sub_epi32(_mm256_loadu_si256((const __m256i*)(s + i + 8)), l); _mm256_storeu_si256((__m256i*)(d + i), _mm256_permute4x64_epi64(_mm256_packus_epi32(a, b), 0xD8)); } for (; i < ix.count; i++) d[i] = (u16)(s[i] - lo); } else { u32* d = (u32*)r.p; for (u32 i = 0; i < ix.count; i++) d[i] = s[i] - lo; } }
+    if (ix.bytes) { u32 lo = rebase ? ix.lo : 0; if (!rebase && ix.hi >= 0xFFFF) ix.bytes = 4; RingPtr r = ring_alloc(ix.count * ix.bytes, 4); ix.off = r.off; stat_index_bytes += (u64)ix.count * ix.bytes; if (audit::on) { audit::count(audit::UP_INDEX, (u64)ix.count * ix.bytes); if (audit::hashing && audit::same(1ull << 63 | ((u64)R(INDEX_OFFSET) << 24 ^ ix.count ^ (u64)ix.lo << 40), scratch.data(), (size_t)ix.count * 4)) audit::count(audit::SAME_INDEX, (u64)ix.count * ix.bytes); } const u32* s = scratch.data(); if (ix.bytes == 2) { u16* d = (u16*)r.p; u32 i = 0; const __m256i l = _mm256_set1_epi32((int)lo); for (; i + 16 <= ix.count; i += 16) { __m256i a = _mm256_sub_epi32(_mm256_loadu_si256((const __m256i*)(s + i)), l), b = _mm256_sub_epi32(_mm256_loadu_si256((const __m256i*)(s + i + 8)), l); _mm256_storeu_si256((__m256i*)(d + i), _mm256_permute4x64_epi64(_mm256_packus_epi32(a, b), 0xD8)); } for (; i < ix.count; i++) d[i] = (u16)(s[i] - lo); } else { u32* d = (u32*)r.p; for (u32 i = 0; i < ix.count; i++) d[i] = s[i] - lo; } }
 
     lap(4);
     // fragment uniforms
     u32 win = R(SHADER_WINDOW); bool bottom = win >> 12 & 1; /* set: y counts up from the bottom; the engine's light programs undo it with 720 - y */ float inv = (float)t.w / t.pw, inv_y = (float)t.h / t.ph; if (win >> 13 & 7 || win >> 16 > 1) kz_fatal(nullptr, "gpu: shader window %08X", win); float centre = win >> 16 & 1 ? -.5f : 0;
-    k.stipple = R(0x147C) & 1 && ix.topo > VK_PRIMITIVE_TOPOLOGY_LINE_STRIP; const u32 fu_size = 32 + (u32)fprog->buffered.size() * 16 + un * 16 + 128; RingPtr fu = ring_alloc(fu_size, (u32)vk.props.limits.minUniformBufferOffsetAlignment); stat_fs_const_bytes += fu_size; float fh[8] = { inv, bottom ? -inv_y : inv_y, centre, (bottom ? (float)(win & 0xFFF) : 0) + centre, (bottom ? -1.f : 1.f), (R(ALPHA_REF) & 255) / 255.f, 0, 0 }; memcpy(fu.p, fh, 32);
+    k.stipple = R(0x147C) & 1 && ix.topo > VK_PRIMITIVE_TOPOLOGY_LINE_STRIP; const u32 fu_size = 32 + (u32)fprog->buffered.size() * 16 + un * 16 + 128; RingPtr fu = ring_alloc(fu_size, (u32)vk.props.limits.minUniformBufferOffsetAlignment); stat_fs_const_bytes += fu_size; audit::count(audit::UP_FS_CONST, fu_size); float fh[8] = { inv, bottom ? -inv_y : inv_y, centre, (bottom ? (float)(win & 0xFFF) : 0) + centre, (bottom ? -1.f : 1.f), (R(ALPHA_REF) & 255) / 255.f, 0, 0 }; memcpy(fu.p, fh, 32);
     fprog_constants(*fprog, fprog_code, fu.p + 32); memcpy(fu.p + 32 + fprog->buffered.size() * 16, tex_scale, un * 16); if (k.stipple) memcpy(fu.p + 32 + (fprog->buffered.size() + un) * 16, &R(0x1480), 128);
 
     // fixed state
@@ -560,7 +562,7 @@ static bool aside_on, aside_playing; static std::shared_ptr<Tally> gate, aside_t
 // queue gets to the label. So these do not wait for the GPU, only for the part of a frame that is set aside, whose draws still read the game's memory. The one other thing the engine takes from
 // the GPU, pixel counts, waits for itself (report_wait). Frames do not pile up by this: a label is early only once the GPU is done with the frame before.
 static struct { std::deque<std::pair<u32, u32>> held; std::shared_ptr<Tally> last; u64 n = 0, late = 0; } early;
-static void early_deliver() { if (gate) return; for (auto& [ea, v] : early.held) { timeline("early label", ea, v); store_word(ea, v); } early.held.clear(); }
+static void early_deliver() { if (gate) return; for (auto& [ea, v] : early.held) { timeline("early label", ea, v); if (audit::on) { const u64 a0 = audit::now(); audit::put(audit::LABEL_EARLY, a0, a0, ea, v); } store_word(ea, v); } early.held.clear(); }
 static bool early_label(u32 ea, u32 v) {
     static const bool on = [] { const char* e = getenv("KZ_EARLY_LABEL"); return !e || *e != '0'; }(); constexpr u32 FRAME_DONE = 0xE00104B0; if (!on || ea != FRAME_DONE) return false;
     if (early.last && !early.last->done()) { early.late++; return false; }
@@ -569,18 +571,18 @@ static bool early_label(u32 ea, u32 v) {
 }
 static u64 stat_early_blocks; extern u64 stat_programs_kept, stat_programs_lost; // KZ_EARLY_BLOCKS; pipeline.cpp
 static bool release(u32 ea, u32 v) { // true: the label is stored later, when the results before it exist
-    chores_settle();                                                     // after the label the game may use the memory of the draws before it again
+    const u64 settle_from = audit::on ? audit::now() : 0; chores_settle(); if (audit::on) audit::count(audit::SETTLE_NS, audit::now() - settle_from); // after the label the game may use the memory of the draws before it again
     if (ea == 0xE0010480) program_blocks++;
     guest_tick++;                                                        // ... and may have done so by the time the queue gets to the next draw
     if (early_label(ea, v)) return true;
     batch_poll(); if (auto done = surfaces_flush_auto()) { auto t = std::make_shared<Tally>(); t->open = 1; *done = [t] { t->open = 0; deliver(); }; releases.push_back({ 0, 0, t }); batch_submit(); } // the label waits for the copies
-    if (deliver()) return false;
+    if (deliver()) { if (audit::on) { const u64 a0 = audit::now(); audit::put(audit::LABEL_NOW, a0, a0, ea, v); } return false; }
     // KZ_EARLY_BLOCKS=1 (an experiment, off unless set): the label with which the engine gets a 256 KB block of its frame memory back (docs/STATUS.md, "opcode 35")
     // is stored now, as the end of a frame is (early_label), instead of after the pixel counts before it have come back from the GPU (about 1 ms each time, 22 a
     // frame): by the time the queue gets here, all of the old block has been read and copied (chores_settle above). Never past an older value of the same label
     // or past copies to the guest that labels wait for; it may pass reports, which the engine waits for by itself (report_wait).
     static const bool early_blocks = [] { const char* e = getenv("KZ_EARLY_BLOCKS"); const bool on = e && *e == '1'; if (on) kz_log("gpu: KZ_EARLY_BLOCKS: block labels are stored when the queue reaches them"); return on; }();
-    if (early_blocks && ea == 0xE0010480 && std::none_of(releases.begin(), releases.end(), [&](const Release& r) { return r.ea == ea || !r.ea; })) { timeline("early block", ea, v); stat_early_blocks++; return false; }
+    if (early_blocks && ea == 0xE0010480 && std::none_of(releases.begin(), releases.end(), [&](const Release& r) { return r.ea == ea || !r.ea; })) { timeline("early block", ea, v); if (audit::on) { const u64 a0 = audit::now(); audit::put(audit::LABEL_EARLY, a0, a0, ea, v); } stat_early_blocks++; return false; }
     releases.push_back({ ea, v, nullptr }); static const u32 least = [] { const char* e = getenv("KZ_BATCH"); return e ? atoi(e) : 256; }(); if (cur->draws.size() > least) batch_submit(); // else when the queue idles or the batch fills up
     return true;
 }
@@ -796,7 +798,7 @@ void backend_flip(u32 offset, u32 pitch, u32 w, u32 h) {
         double ms = (now - last_flip_ns) / 1e6; if (flip_count > 10 && (ms > slow || flip_count % 200 == 0)) kz_log("frame %llu: %.1f ms; %u draws, %u clears, %u passes, %u batches; hashes %llu, uploads %llu (%llu KB), write faults %llu, read faults %llu, pipelines %llu, waits %llu (%llu us), loads %llu, flushes %llu, takeovers %llu, gpu %llu us; draw() %.2f ms: indices %.2f, programs %.2f, targets %.2f, textures %.2f, vertices %.2f, state %.2f", flip_count, ms, frame_stats.draws, frame_stats.clears, frame_stats.passes, frame_stats.batches, v[0] - o[0], v[1] - o[1], v[2] - o[2], v[3] - o[3], v[4] - o[4], v[5] - o[5], v[6] - o[6], v[7] - o[7], v[8] - o[8], v[9] - o[9], v[10] - o[10], v[11] - o[11], (v[12] - o[12]) * k, (v[13] - o[13]) * k, (v[14] - o[14]) * k, (v[15] - o[15]) * k, (v[16] - o[16]) * k, (v[17] - o[17]) * k, (v[18] - o[18]) * k);
         memcpy(o, v, sizeof o); }
     static FILE* times = [] { const char* e = getenv("KZ_FRAMES"); return e ? fopen(e, "wb") : nullptr; }(); if (times) { fwrite(&now, 8, 1, times); fflush(times); } // KZ_FRAMES=file: the time of every flip in ns
-    xfer_flip(now, frame_stats.draws, frame_stats.clears, frame_stats.passes, frame_stats.batches);
+    xfer_flip(now, frame_stats.draws, frame_stats.clears, frame_stats.passes, frame_stats.batches); audit::flip(flip_count);
     if (flip_count <= 3 || flip_count % 600 == 0 || (trace && flip_count % 50 == 0)) kz_log("gpu: flip %llu, %.2f us per draw, GPU %.2f ms per frame, buffer %08X, %u draws, %u clears, %u passes, %u batches; waits %llu (%llu us), surface loads %llu, copies to guest %llu, takeovers %llu, texture checks %llu, uploads %llu (%llu KB), write faults %llu, pipelines %llu (%llu stalls, %llu us)", flip_count, us_per_draw(), [] { static u64 n, f; double v = (stat_gpu_ns - n) / 1e6 / std::max<u64>(flip_count - f, 1); n = stat_gpu_ns; f = flip_count; return v; }(), offset, frame_stats.draws, frame_stats.clears, frame_stats.passes, frame_stats.batches, stat_waits, stat_wait_us, stat_surface_loads, stat_flushes, stat_takeovers, stat_texture_hashes, stat_texture_uploads, stat_texture_bytes >> 10, stat_write_faults.load(), stat_pipelines, stat_pipeline_stalls.load(), stat_pipeline_stall_us);
     if (flip_count % 600 == 0) kz_log("gpu: the end of %llu frames was set aside, %llu times needed early", aside_count, aside_early);
     if (flip_count % 600 == 0) { static u64 b[6]; double k = ((gcm_time_ns() - ns0) / 1e3) / (double)(__rdtsc() - tsc0) / 600; kz_log("gpu: us per frame in draw(): indices %.0f, programs %.0f, targets %.0f, textures %.0f, vertices %.0f, state and pass %.0f", (part[0] - b[0]) * k, (part[1] - b[1]) * k, (part[2] - b[2]) * k, (part[3] - b[3]) * k, (part[4] - b[4]) * k, (part[5] - b[5]) * k); memcpy(b, part, sizeof b); }
