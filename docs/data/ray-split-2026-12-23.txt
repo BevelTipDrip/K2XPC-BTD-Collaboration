@@ -1,0 +1,111 @@
+KZ_ASIDE=1,KZ_RAY_SPLIT=32: run split-fixed-20261223-020215 (code df22634, player build), flips 7776 to 17700, against aside-1-20261223-012345 (KZ_ASIDE=1 alone, flips 5432 to 13850). Same spot, view turned a little more: 1684 / 1655 draws.
+
+== split-fixed
+###### split-fixed-20261223-020215 9925 frames
+frame p50 6.97 p99 8.84 (113.1 fps) p99.9 9.76 (102.5 fps) max 17.79 | sd 0.66 | change p50 0.51 p90 1.35 p99 2.39 | draws p50 1684
+  p99 frame of each 1500 frames: 8.93 8.67 8.73 8.62 8.65 8.89
+  p99 change: 2.72 2.23 2.37 2.18 2.25 2.17
+  at 1500-1700 draws:  6068 frames p50 6.89 p90 7.74 p99 8.72 gpu 3.54
+  at 1700-1900 draws:  3847 frames p50 7.08 p90 7.99 p99 8.89 gpu 3.55
+elf08: length p10 1.98 p50 2.44 p90 3.13 p99 3.88 | on processor p50 2.42 p90 3.06 p99 3.63 | lost processor mean 0.029 | threads it woke p50 449 p90 766 p99 1054
+a frame: 799 threads woken, 795 sleeps, 558 workload entries
+
+== the main thread's waits for the rays: aside-1, then split-fixed (tools/k2xlist.py)
+##### aside-1-20261223-012345.waits | programs in jm_havok (workload 5): [('wws04', 57884)]
+  silent waits of 0.3-1 ms: 2873; ends as a list runs empty (at a random moment inside): anim 0 % (4 %), gfx 2 % (2 %), particles 0 % (0 %), havok 2 % (0 %)
+  silent waits of 1.0-2 ms: 1114; ends as a list runs empty (at a random moment inside): anim 0 % (1 %), gfx 7 % (6 %), particles 2 % (1 %), havok 7 % (0 %)
+  silent waits of 2.0-99 ms:  910; ends as a list runs empty (at a random moment inside): anim 0 % (0 %), gfx 13 % (7 %), particles 0 % (1 %), havok 39 % (0 %)
+  main waits for jm_havok: 2.95 ms in the longest 5 % of frames (9.02 ms), 0.63 in the middle (6.98 ms); grows +0.78 a ms; frames with over 1 ms of it: 63 % of long, 18 % of middle
+  ray casts: 57884 jobs; 12.3 % take over 1 ms and hold 48 % of their time; on processor in those 84 %; length p50 0.19 p90 1.14 p99 3.36 max 8.70
+  waits over 1 ms for jm_havok: 428; from one to the next: p10 6.0 p25 7.6 p50 14.6 p75 59.0 p90 63.4 ms; within 3 ms of a multiple of 33.3: 11 % (chance 18 %)
+  gaps between them, per 5 ms: 20 173 19 13 7 3 4 4 3 0 19 65 62 19 4 0 0 0 0 0
+  who raises jm_havok: [('wws04', 13272), ('wws02', 9945), ('policy0', 8)]
+  the wait p50 3.68 p90 5.80 ms | ray casts in it p50 21.00 p90 35.00 | their work in it p50 10.49 p90 16.48 worker-ms | longest one p50 3.10 p90 6.59 ms | only one ray cast running p50 0.87 p90 2.44 ms | none running p50 0.00 p90 1.07 ms
+  other programs on the 12 workers meanwhile: wws01 1.13, wws23 1.07, wws02 0.69, elf04 0.47, wws05 0.40, elf08 0.40, elf13 0.22, elf07 0.17, wws03 0.16
+  rays: 57884 jobs with 15 rays each (p50; p90 87, p99 252); time against number of rays: corr +0.97; us a ray p50 13.6 p90 18.6 p99 28.0
+     jobs over 1 ms: 120 rays (p50), 13.2 us a ray; the others: 12 rays, 13.7 us a ray
+##### split-fixed-20261223-020215.waits | programs in jm_havok (workload 5): [('wws04', 75713)]
+  silent waits of 0.3-1 ms: 4065; ends as a list runs empty (at a random moment inside): anim 0 % (4 %), gfx 1 % (2 %), particles 0 % (1 %), havok 0 % (0 %)
+  silent waits of 1.0-2 ms: 1351; ends as a list runs empty (at a random moment inside): anim 0 % (0 %), gfx 3 % (3 %), particles 2 % (2 %), havok 7 % (0 %)
+  silent waits of 2.0-99 ms: 1145; ends as a list runs empty (at a random moment inside): anim 0 % (0 %), gfx 14 % (7 %), particles 0 % (1 %), havok 30 % (0 %)
+  main waits for jm_havok: 1.15 ms in the longest 5 % of frames (8.76 ms), 0.42 in the middle (7.05 ms); grows +0.42 a ms; frames with over 1 ms of it: 34 % of long, 15 % of middle
+  ray casts: 75713 jobs; 10.3 % take over 1 ms and hold 38 % of their time; on processor in those 81 %; length p50 0.25 p90 1.02 p99 2.54 max 4.54
+  waits over 1 ms for jm_havok: 446; from one to the next: p10 6.6 p25 7.5 p50 55.8 p75 61.5 p90 65.8 ms; within 3 ms of a multiple of 33.3: 13 % (chance 18 %)
+  gaps between them, per 5 ms: 6 183 1 0 1 0 1 0 0 0 18 86 89 34 12 0 0 0 0 0
+  who raises jm_havok: [('wws04', 12686), ('wws02', 8226), ('wws03', 8)]
+  the wait p50 2.84 p90 4.10 ms | ray casts in it p50 23.00 p90 33.00 | their work in it p50 10.25 p90 13.91 worker-ms | longest one p50 2.29 p90 2.98 ms | only one ray cast running p50 0.18 p90 0.41 ms | none running p50 0.00 p90 1.02 ms
+  other programs on the 12 workers meanwhile: wws01 1.78, wws23 1.52, wws02 0.80, wws05 0.45, elf04 0.35, elf08 0.33, elf13 0.31, elf07 0.26, wws03 0.17
+  rays: 75713 jobs with 19 rays each (p50; p90 95, p99 297); time against number of rays: corr +0.91; us a ray p50 12.7 p90 17.3 p99 26.7
+     jobs over 1 ms: 110 rays (p50), 12.8 us a ray; the others: 15 rays, 12.7 us a ray
+  pieces: 84630, 32 rays each (p50), us p50 362 p90 506 p99 598; 21 % of their rays cast by another worker than the job's, 6 % by workers 0 to 5
+
+== split-fixed, the longest 2 % of frames beside the middle ones (tools/k2xwaits.py)
+9924 frames (flips 7776 to 17700), 14166805 events
+p50 6.97, p99 8.84 (113.1 fps), p99.9 9.78 (102.3 fps), longest 17.79 ms; frame-to-frame change p50 0.51, p99 2.40 ms
+
+waits, ms per frame                         slowest    middle   grows   (slowest 2 %: 198 frames; middle: 1985)
+  the frame                                          8.999     6.969
+  queue waits for a job's commands                   3.633     2.311   +0.73
+  K2XPC waits for the card                           0.000     0.000   +0.00
+  main thread waits for a pixel count                0.130     0.002   +0.03
+  main thread waits in calls                         3.574     3.471   +0.05
+  a label is held back                               5.302     4.844   +0.16
+  a pixel count is on its way back                   5.361     4.884   +0.16
+  an SPU program polls a label                       0.027     0.009   +0.01
+  an SPU program sleeps on a line                    0.759     0.445   +0.11
+  recorder writes commands                           2.003     1.910   +0.03
+  vkQueueSubmit                                      0.349     0.349   +0.00
+  waits for a swapchain image                        0.003     0.003   -0.00
+  vkQueuePresent                                     0.099     0.102   -0.00
+
+the card, ms per frame
+  working                                            3.581     3.540   +0.03
+    of it from a batch's start to its copies' end     0.509     0.507   +0.01
+  idle                                               5.418     3.429   +0.97
+    idle, a submit under way                         0.198     0.186   +0.01
+    idle, the recorder still writing                 0.853     0.740   +0.05
+    idle, queue waits for a job's commands           2.389     1.248   +0.62
+    idle, K2XPC waits for the card                   0.000     0.000   +0.00
+    idle, none of these: the queue is translating     1.977     1.255   +0.29
+  idle gaps: 18.2 a frame, p50 10 us, p99 2317 us, longest 11557 us
+  a batch: 18.2 a frame; from submit to the card starting it p50 211, p99 963 us; from its end to the queue noticing p50 48, p99 253 us
+
+
+== frames in which a physics step starts (elf00 hkpIntegrate, elf01 hkpCollide), recorded frames only
+## split-fixed-20261223-020215 recorded frames 2490 long from 8.28 ms
+   a physics step starts in it   535 frames (21 %): p50 7.36 p90 8.22 p99 9.18 ms | 39 % of the long frames | kd-tree 6.8 ms
+   the frame after it            266 frames (11 %): p50 7.03 p90 7.93 p99 8.47 ms |  7 % of the long frames | kd-tree 6.1 ms
+   neither                      1689 frames (68 %): p50 6.98 p90 7.86 p99 8.86 ms | 54 % of the long frames | kd-tree 5.4 ms
+   from one step to the next: p25 7.5 p50 9.2 p75 59.1 ms
+   no step, little kd-tree work  p50 6.77 p90 7.68 p99 8.53
+   no step, middle               p50 6.91 p90 7.85 p99 8.61
+   no step, much                 p50 7.30 p90 8.07 p99 8.96
+## aside-1-20261223-012345 recorded frames 1992 long from 8.49 ms
+   a physics step starts in it   420 frames (21 %): p50 7.24 p90 8.66 p99 9.87 ms | 51 % of the long frames | kd-tree 6.8 ms
+   the frame after it            213 frames (11 %): p50 7.02 p90 7.96 p99 9.08 ms |  8 % of the long frames | kd-tree 5.9 ms
+   neither                      1359 frames (68 %): p50 6.90 p90 7.88 p99 8.97 ms | 41 % of the long frames | kd-tree 5.6 ms
+   from one step to the next: p25 7.2 p50 12.6 p75 59.0 ms
+   no step, little kd-tree work  p50 6.71 p90 7.73 p99 8.87
+   no step, middle               p50 6.87 p90 7.86 p99 9.13
+   no step, much                 p50 7.13 p90 8.11 p99 8.98
+
+== rhythm of the programs and what the long frames hold
+## split-fixed-20261223-020215 9924 frames, long ones (top 5 %) from 8.16 ms
+   ms from one long frame to the next, per 5 ms from 0: [0, 40, 5, 24, 19, 8, 13, 17, 13, 6, 17, 15, 24, 32, 16, 13, 5, 5, 6, 8, 10, 7, 8, 5, 10, 8, 14, 7, 4, 3, 3, 3, 4, 2, 0, 3, 2, 2, 1, 3]
+   strongest periods (ms: strength; noise is about 1 to 3): 54.2: 2.2 195.5: 2.1 88.8: 2.1 116.2: 2.0 216.5: 1.9 175.2: 1.9
+   recorded: 125 long frames (p50 8.61 ms), 497 middle ones (7.04)
+   program  ms begun in: frame before long | before middle | long | middle ; own strongest period (strength, ms); jobs in long | middle
+   elf04      4.06    5.41 |    8.44    5.98 ;   2.1 at  65.5 ms ;    8.4    5.4
+   wws04     13.44   12.47 |   14.24   12.48 ;   1.6 at 217.5 ms ;   31.9   29.4
+   elf08      2.71    2.57 |    3.09    2.43 ;   2.1 at 223.5 ms ;    1.0    1.0
+   wws02      5.69    5.71 |    6.65    5.93 ;   1.4 at  57.0 ms ;  674.1  618.4
+   elf01      0.38    0.47 |    1.00    0.39 ;   8.8 at  65.5 ms ;    1.6    0.7
+   wws03      1.20    1.36 |    2.08    1.60 ;   1.6 at  44.0 ms ;    1.3    1.1
+   wws01      6.20    5.95 |    6.33    6.04 ;   1.7 at 189.0 ms ;  238.6  227.6
+   wws24      0.69    0.52 |    0.87    0.59 ;   5.7 at  65.5 ms ;   15.0   10.0
+   wws05      2.46    2.37 |    2.56    2.38 ;   2.7 at  65.5 ms ;  514.5  499.4
+   elf00      0.17    0.15 |    0.33    0.13 ;   8.6 at  65.5 ms ;    1.6    0.7
+   wws23      5.79    5.84 |    6.13    5.96 ;   1.5 at 120.0 ms ;   84.3   80.7
+   wws27      0.26    0.27 |    0.36    0.27 ;   1.0 at  48.5 ms ;  114.0   87.4
+   elf07      0.79    0.79 |    0.87    0.79 ;   2.2 at 139.5 ms ;    2.0    2.0
+   elf13      1.38    1.38 |    1.44    1.38 ;   2.8 at 223.5 ms ;    2.6    2.6

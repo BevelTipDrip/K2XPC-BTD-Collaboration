@@ -24,6 +24,26 @@ issues:
 ---
 ## Now (2026-12-23)
 
+### Long ray jobs cut (`KZ_ASIDE=1,KZ_RAY_SPLIT=32`): the waits for the rays more than halved, the lows a little better (run of 02:02)
+
+[Data](../docs/data/ray-split-2026-12-23.txt), card [[ray-split]]. **Measured**, one run each at the same spot:
+
+| | default | `KZ_ASIDE=1` | and `KZ_RAY_SPLIT=32` |
+|---|---|---|---|
+| 1 % / 0.1 % low | 89.1 / 77.1 fps | 108.7 / 97.0 | **113.1 / 102.5** |
+| frame to frame, p99 | 4.20 ms | 2.41 | 2.39 |
+| waits for the rays in the longest 5 % of frames | not read again | 2.95 ms | **1.15** |
+
+- **The card is still idle half of the time** (3.43 of 6.97 ms in a middle frame, 5.42 of 9.00 in the longest 2 %). In a middle
+  frame: 1.25 ms while the queue waits for a job's commands, **1.26 while the queue translates and 0.74 while the recorder still
+  writes**. The last two are our own code; how much of them is copying vertices (11.6 MB a frame, 56 % unchanged) is not known.
+- **The physics step**: elf00 (hkpIntegrate) and elf01 (hkpCollide) run every 65.5 ms, over about two frames. The 21 % of frames in
+  which they start hold 39 % of the long frames (51 % in the `KZ_ASIDE=1` run); p99 9.18 ms against 8.86 without.
+- The number of rays hardly changes from frame to frame: no bursts of rays.
+
+**Next:** stop sending unchanged vertices again, behind a switch, and measure the queue's and the recorder's time with it. And
+a run through a fight: everything so far is one quiet spot.
+
 ### `KZ_ASIDE=1`: the first change that makes the frames even (2026-12-23, run of 01:23)
 
 [Data](../docs/data/aside-2026-12-23.txt). An upstream switch, no code of ours: skinning, particle vertices and light probes
@@ -43,8 +63,7 @@ run before it, 1637 / 1655 draws, 3.56 / 3.55 ms on the card):
 - Not free: 905 threads woken a frame (468), and a ray takes 13.6 us (10.7), probably as more workers share the eight cores.
 - **What is left are long ray jobs**: main waits 2.95 ms for the rays in the longest 5 % of frames, 0.63 in the middle ones.
 
-**Next:** the long jobs cut into pieces that idle workers of both groups help with (card [[ray-split]]: crashed the game
-at 01:37 and 01:56 by a mistake of ours, found and corrected, not run since).
+The long jobs are cut into pieces since (card [[ray-split]], above).
 Estimate from this run's jobs: the longest tenth of the waits 6.9 ms, then about 3.7. If `KZ_ASIDE=1` holds, it is a candidate
 for upstream: their default comes from when the post effects ran on the SPU workers.
 
@@ -432,6 +451,7 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
 - 2026-12-23: A/B of wake-few (the user): no gain; its reason withdrawn; the main thread's part and the ray casts next.
 - 2026-12-23 01:23: the user's run with `KZ_ASIDE=1`: 0.1 % low 77 to 97 fps, frame-to-frame p99 4.2 to 2.4 ms. Ray jobs cut
   into pieces: built (ray-split).
+- 2026-12-23 02:02: the user's run of `KZ_ASIDE=1,KZ_RAY_SPLIT=32`: held; read above. SPURS suite with it: 0 failed.
 - 2026-12-23 01:56: the user's run with the copy crashed as well; cause found (ray-split: the cut job's number of rays was written
   into the next job's parameters) and corrected.
 - 2026-12-23 01:37: the user's run with `KZ_RAY_SPLIT=32` crashed after about 3 s in the level (ray-split: a piece had a garbage ray).

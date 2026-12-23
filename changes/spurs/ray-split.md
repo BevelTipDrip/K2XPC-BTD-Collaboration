@@ -104,8 +104,16 @@ RAY_PIECE (a piece: whose, by whom), counters RAY_CASTS and RAYS_HELPED; `k2xlis
   - Now put back at the job's first call (+0x34), when the program has copied its parameters (045C4) and never reads them again.
 - The guard alone, with stand-in data: 0 wrong, the crash's own store among the refused ones. The rule for valid transfers,
   now `spu_dma_fits`, against the old expression: 20 million cases, the same.
-- Suites pad, text and renderer with the copy: 0 failed. The SPURS suite still has not been run on this branch.
-- **With the cause corrected: not run in the game yet.** Estimate, from the jobs of run aside-1 replayed: the longest tenth of the main thread's waits
+- Suites pad, text and renderer: 0 failed. SPURS suite (the user's go, 2026-12-23): switch off, 32, and 32 with `KZ_ASIDE=1`:
+  8.6 million checks each, 0 failed. It does not run wws04.
+- **Run by the user 2026-12-23 02:02** (`KZ_ASIDE=1,KZ_RAY_SPLIT=32`, cause corrected; [data](../../docs/data/ray-split-2026-12-23.txt)):
+  about 11,000 frames in the level, no crash, none of the log lines above. Beside `KZ_ASIDE=1` alone, one run each:
+  - main thread's waits for the rays: 2.95 to **1.15 ms** in the longest 5 % of frames; a wait over 1 ms: p50 / p90 3.68 / 5.80 to
+    2.84 / 4.10 ms; longest ray job 8.7 to 4.5 ms.
+  - 1 % / 0.1 % low 108.7 / 97.0 to 113.1 / 102.5 fps; by parts of 1500 frames 100.5-118.6 to 112.0-116.1. Frame to frame p99
+    2.41 to 2.39 ms. Small, and one run: within what two runs can differ by.
+  - Of the rays of the pieces 21 % were cast by another worker than the job's, 6 % by workers 0 to 5.
+- Estimate before that run, from the jobs of run aside-1 replayed: the longest tenth of the main thread's waits
   6.9 ms, about 3.7 with pieces of 32 ([data](../../docs/data/aside-2026-12-23.txt)).
 
 ## History and pitfalls
