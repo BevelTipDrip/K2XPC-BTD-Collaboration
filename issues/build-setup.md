@@ -33,10 +33,13 @@ First run (the user, 2026-12-22): `build\svc\kz2.exe` started alone opened the l
 build needs the player package beside it; with the EBOOT as its argument it skips the launcher and uses the game module
 CMake built ([Running the game](../docs/building-and-tools.md#running-the-game)).
 
-Next step, the user's choice: (a) `kb\tools\play-dev.cmd`, the development build started directly (nothing more to
-build); (b) the player package (`tools/package/get_toolchain.sh` downloads LLVM 19.1.5 and Python 3.12, then
-`make_package.sh`), so the launcher and upstream's Play scripts work; (c) first take in upstream's 1.0.7. Then a save
-at the Corinth Sands checkpoint for `tools/bench/sands.py` ([performance-fixes](performance-fixes.md)).
+Then (2026-12-22, the user: take in 1.0.7, and "We should also mantain a player build folder and a dev build folder so these can be built/run seperately."): `main` is 1.0.7, the suites as
+before; the development build (`build\svc`) and the player build (`build\package\K2XPC`, `sh kb/tools/build.sh
+package`) exist side by side ([Two builds](../docs/building-and-tools.md#two-builds-2026-12-22)).
+
+Next step: the user's first run, with either build: `kb\tools\play-dev.cmd`, or the player build's `K2XPC.exe` (CHOOSE
+FOLDER, BUILD GAME CODE, PLAY). Then a save at the Corinth Sands checkpoint for `tools/bench/sands.py`
+([performance-fixes](performance-fixes.md)).
 
 Still open: `longjmp`, looked into now or asked of upstream.
 
@@ -71,5 +74,6 @@ None yet.
 - 2026-12-22: the user's answers; toolchain installed, game files laid out, first build, suites run.
 - 2026-12-22: the user: windowless runs need a go; the user sets up the first run.
 - 2026-12-22: first run: the launcher of the development build cannot build the game code (no package).
+- 2026-12-22: 1.0.7 taken in; the player build made beside the development build; `kb/tools/build.sh package`.
 - 2026-12-22: the user moved the update into the disc folder ("the files were set up wrong, but the developers instructions are needlessly confusing lol. I just had to drag
 the BCUS98116 folder you made into BCUS98116-[Killzone2]"); junction `BCES00081` repointed to it.

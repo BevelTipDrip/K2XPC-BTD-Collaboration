@@ -13,7 +13,26 @@ The player's package: `tools/package/make_package.sh` (a `-DK2XPC_PACKAGE=ON` bu
 `build/toolchain` from `tools/package/get_toolchain.sh`). Renderer tests: `bash tests/rsx/run.sh`. Use dash-style flags
 with clang-cl from Git Bash (it rewrites `/flags` into paths).
 
-## Our build (2026-12-22)
+## Two builds (2026-12-22)
+
+The user, 2026-12-22: "We should also mantain a player build folder and a dev build folder so these can be built/run seperately." Upstream's layout already keeps them apart:
+
+| | Development build | Player build |
+|---|---|---|
+| Folder | `build\svc` (CMake) | `build\package\K2XPC` (made from `build\pkg`, profile-guided) |
+| Program | `kz2.exe`, started on the EBOOT by `kb\tools\play-dev.cmd` | `K2XPC.exe`, the launcher, as players get it |
+| Game code | `k2xpc_game.dll`, built by CMake | built by the launcher into `game\` (BUILD GAME CODE) |
+| Settings, saves, shader cache | `userdata\` in the code folder | the package's own `userdata\`, `k2xpc.cfg` |
+| Make it | `sh kb/tools/build.sh` | `sh kb/tools/build.sh package` |
+
+`package` fetches upstream's toolchain once (`tools/package/get_toolchain.sh`: LLVM 19.1.5 and Python 3.12.10, signature
+and checksums checked; 817 MB of downloads kept in `build\downloads`), runs `make_package.sh` into a new folder, and
+moves the player's own things (`userdata`, `game`, `k2xpc.cfg`, `UPDATE AND GAME DATA HERE`: what upstream's updater
+never writes) from the old package into it; the old one stays as `build\package\K2XPC.previous`. Tested 2026-12-22 with
+a marker file in `userdata`: kept. A first package takes about a minute, a repackage with nothing changed 2 s. The
+package is 176 MB. Not while K2XPC runs.
+
+### The development build's steps
 
 `sh kb/tools/build.sh` from `<workspace>` in Git Bash runs upstream's steps in order: the PPU recompiler (built, then run
 on the update's EBOOT into `generated/ppu`), `nidgen.py`, the SPU recompiler (`tools/spurecomp/run.sh`, which BUILD.md
@@ -30,9 +49,8 @@ build folder: `B=rel`. Upstream's scripts call `python`; the script puts the new
 | Shaders | 12 s | `gamedata/shaders/programs.bin`, 4.6 MB |
 | CMake and Ninja | 76 s | `build/svc/kz2.exe` 3.9 MB, `build/svc/k2xpc_game.dll` 60 MB; 481 warnings, all in upstream's code |
 
-Whole run 2 minutes; the script again, all steps, 58 s. Disk: `generated` 202 MB, `build` 244 MB, `gamedata` 11 MB.
-Not built yet: the package (`tools/package/make_package.sh`, which needs `get_toolchain.sh`'s LLVM 19.1.5 and
-Python 3.12 in `build/toolchain`) and the profile-guided exe.
+Whole run 2 minutes; the script again, all steps, 58 s (1.0.7: 61 s). Disk: `generated` 202 MB, `build\svc` and the rest
+of the development build 244 MB, `gamedata` 11 MB.
 
 ## What this PC has (found 2026-12-22)
 
@@ -68,16 +86,17 @@ Upstream's measurements are on an RTX 3080 and i7-13700KF (README), so its numbe
 
 Upstream's suites, each `tests/<suite>/run.sh`: `services`, `rsx` (renderer), `text`, `pad`, `spurs`, `ppu`, `post`,
 `longjmp`. Headless; `services` and `spurs` run the game's code in a test harness, muted. This PC's baseline, run
-2026-12-22 on `f6c7467` (summary: [suites-2026-12-22.txt](data/suites-2026-12-22.txt)):
+2026-12-22 on 1.0.6 (`f6c7467`) and again on 1.0.7 (`b3bdb39`), the same but for `spurs`, which 1.0.7 extends
+(summaries: [1.0.6](data/suites-2026-12-22.txt), [1.0.7](data/suites-2026-12-22-v1.0.7.txt)):
 
-| Suite | Upstream (STATUS.md, 2026-12-22) | Here | Time |
+| Suite | Upstream (STATUS.md, 2026-12-22) | Here | Time (first run) |
 |---|---|---|---|
 | pad | 25,928 | 25,928 checks, 0 failed | 2 s |
 | text | 230 | 230 cases, 0 wrong | 10 s |
 | rsx (renderer) | 292 | 292 checks, 0 failed; the `KZ_NO_EDS`, `KZ_D32`, `KZ_NO_CONDITIONAL` variants pass; 905 vertex and 2,724 fragment programs of our `programs.bin` run, 0 wrong; 0 validation errors | 37 s |
 | services | 23,026 | 23,026 checks, 0 failed | 39 s |
-| spurs | not reported | 4,105 checks, 0 failed | 131 s |
-| longjmp | not reported | **fails 100,000 of 100,000** (`FAIL at 0: r3 2A ...`; the recompiler reports one of the two functions "do not restore all they should"); whether it fails for upstream too: unknown | 2 s |
+| spurs | not reported | 1.0.6: 4,105 checks, 0 failed; 1.0.7: 8,760,959 checks, 0 failed (1.0.7 adds 21 lines to `tests/spurs/test.cpp`) | 131 s |
+| longjmp | not reported | **fails 100,000 of 100,000** (`FAIL at 0: r3 2A ...`; the recompiler reports one of the two functions "do not restore all they should"); whether it fails for upstream too: unknown. The same on 1.0.7 | 2 s |
 | ppu, post | | not run yet | |
 
 Upstream notes that `services`' `ring` (audio) fails 5 checks when every core is overloaded.
@@ -107,6 +126,8 @@ Two ways in (`runtime/src/main.cpp`, read 2026-12-22):
 - **Directly**: `kz2.exe <update>\USRDIR\EBOOT.elf [user folder]`, started in the code folder. No launcher; the game
   module is the one CMake built beside the exe, the shaders `gamedata\shaders\programs.bin`. Upstream's `run.sh` and
   `tools\bench` start it so; `kb\tools\play-dev.cmd` does it through the junction (not run yet).
+- **The player build**: `build\package\K2XPC\K2XPC.exe` is that launcher with everything beside it (built 2026-12-22,
+  not run yet): CHOOSE FOLDER (the disc folder), BUILD GAME CODE, PLAY.
 - **Never press the launcher's UPDATE button in a development build**: the updater installs the release zip into the
   running exe's folder (`runtime/src/updater.cpp`).
 
@@ -154,6 +175,7 @@ packs"; listed with `tools/psarc/psarc.py`, 2026-12-22).
 | `<workspace>\Game Files` | the user's game files (16 GB): [Game files](#game-files); never in git |
 | `<workspace>\BCES00081`, `<workspace>\Killzone 2  BCES00081` | junctions for upstream's scripts: [Game files](#game-files) |
 | `<workspace>\captures` | captures and traces (`tools/capture`; `K2X_CAPTURES` moves them) |
+| `...\K2XPC-BTD-Collaboration\build` | `svc` (development build), `package\K2XPC` (player build, 176 MB) and `package\K2XPC.previous`, `pkg` (67 MB), `toolchain` (170 MB), `downloads` (817 MB), the suites' builds |
 
 Build output stays where upstream puts it, `build\` in the code checkout (git-ignored). Free on 2026-12-22: C: 247 GB,
 D: 1.9 TB, H: 6.1 TB; move captures with `K2X_CAPTURES` if C: fills. `H:\Backups` belongs to the MediEvil backups: do

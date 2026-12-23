@@ -28,8 +28,8 @@ aid further optimization and features (DLSS, FSR, Frame generation, hooks for gr
 ## Current state (2026-12-22)
 
 - Code: `main` is upstream's `main` at K2XPC 1.0.6 (`f6c7467`), with no changes of ours. Remote `upstream` added the
-  same day, its push address `DISABLED`. Upstream released 1.0.7 the same evening (`b3bdb39`, 36 files): fetched,
-  not taken in.
+  same day, its push address `DISABLED`. Upstream released 1.0.7 the same evening (`b3bdb39`, 36 files); taken in
+  the same day (a fast-forward; the suites as before).
 - **Built on this PC** (2026-12-22): upstream's exact toolchain installed (VS 2022 17.14, clang-cl 19.1.5, Vulkan SDK
   1.4.363.0); `sh kb/tools/build.sh` makes `kz2.exe` and the game module in about a minute; pad, text, renderer and
   services pass with upstream's counts, `longjmp` fails ([building-and-tools](building-and-tools.md#tests)). The game
@@ -51,6 +51,8 @@ aid further optimization and features (DLSS, FSR, Frame generation, hooks for gr
   point of submitting PRs, we can figure that out"): [upstream-contributions](../issues/upstream-contributions.md).
 - 2026-12-22: performance work starts with profiling and testing; the user has "some easy wins" in mind
   ([performance-fixes](../issues/performance-fixes.md)).
+- 2026-12-22: take in 1.0.7; keep a player build and a development build apart ("We should also mantain a player build folder and a dev build folder so these can be built/run seperately."):
+  [Two builds](building-and-tools.md#two-builds-2026-12-22).
 - 2026-12-22: windowless runs need the user's go too, because background work skews a performance check or
   troubleshooting (AGENTS.md). The user sets up the first run of the game themselves.
 

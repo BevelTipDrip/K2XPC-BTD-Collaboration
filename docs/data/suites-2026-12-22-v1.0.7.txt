@@ -1,0 +1,37 @@
+# Upstream's test suites on K2XPC 1.0.7 (b3bdb39), this PC, 2026-12-22. Each: tests/<suite>/run.sh; the last four lines of its log.
+# rsx: 292 checks, 0 failures, 0 validation errors, also with KZ_NO_EDS=1, KZ_D32=1, KZ_NO_CONDITIONAL=1 (build/suites/rsx.log).
+20:09:29 pad: start
+20:09:32 pad: exit 0 in 3 s
+    valve, way  1, hands ready for -1: circles at most 5.4 s, strokes at most 4.9 s
+    valve, way -1, hands ready for  1: circles at most 5.4 s, strokes at most 4.6 s
+    valve, way -1, hands ready for -1: circles at most 5.3 s, strokes at most 4.6 s
+    pad: 25928 checks, 0 failed
+20:09:32 text: start
+20:09:35 text: exit 0 in 3 s
+    every text is in the table: 137
+    230 cases, 0 wrong
+20:09:35 rsx: start
+20:09:54 rsx: exit 0 in 19 s
+    sensitivity: 251 of 304 programs with one flipped sign were noticed
+    0 validation errors
+    bench: 4000 draws, 63.0 method words each, 300 indices, 4 texture units set, 1 sampled: 3.82 us per draw on the queue thread, 16.85 us until the GPU has finished; 0 write faults, 482 waits, 48000 
+    renderer tests: passed
+20:09:54 services: start
+20:10:19 services: exit 0 in 25 s
+    fibers
+      1200 work functions, 1300 switches in the middle, 0 registers damaged
+      ok, 0.0 s
+    23026 checks, 0 failed
+20:10:19 spurs: start
+20:11:03 spurs: exit 0 in 44 s
+    [16777222] thread ended: test, code 0
+    [16777220] thread ended: test, code 0
+      ok, 0.3 s
+    8760959 checks, 0 failed
+20:11:03 longjmp: start
+20:11:04 longjmp: exit 1 in 1 s
+    instructions 194  largest function 000103C0 (82)  files 1
+    unhandled instructions 0
+    FAIL at 0: r3 2A r5 1101D0 r6 1114592 r1 2F0000
+    FAIL: 100000
+20:11:04 suites done

@@ -13,19 +13,21 @@ From MediEvil's build-ab skill, rewritten for K2XPC on 2026-12-22. The build is 
 From Git Bash, in `<workspace>`:
 
 ```
-sh kb/tools/build.sh                      # every step: recompilers, shaders, CMake, kz2 + k2xpc_game in build/svc (~1 min)
+sh kb/tools/build.sh                      # the development build: recompilers, shaders, CMake, kz2 + k2xpc_game in build/svc (~1 min)
 sh kb/tools/build.sh build [TARGET ...]   # only Ninja: kz2 k2xpc_game, or services_tests, rsx_tests, ...
+sh kb/tools/build.sh package              # the player build, build/package/K2XPC, keeping the player's saves, settings and game code
 ```
 
-The package as players get it (not built here yet): `tools/package/make_package.sh` in the code, after
-`tools/package/get_toolchain.sh`. `run.sh` builds and then **boots the game**: not a build command.
+Two builds, each with its own settings, saves and shader cache: the development build (`build\svc\kz2.exe`, started by
+`kb\tools\play-dev.cmd`, user data in the code folder's `userdata\`) and the player build (`build\package\K2XPC\K2XPC.exe`,
+the launcher as players get it; its own `userdata\`, `game\`, `k2xpc.cfg`). Compare like with like: the player build is
+profile-guided, the development build is not. `run.sh` builds and then **boots the game**: not a build command.
 
 - Source `env.sh` first: the `ninja` on the PATH belongs to another toolchain.
 - Check the game is closed: `Get-Process K2XPC, kz2 -ErrorAction SilentlyContinue` (PowerShell tool).
 - The game code (`generated/ppu`, `k2xpc_game.dll`) is built apart from the exe. A new hook needs the recompiler and
   three lists (`docs\BUILD.md`, "New hooks need three lists"); most runtime changes rebuild only the exe ("Only
   K2XPC.exe changed" in upstream's STATUS.md entries).
-- The package exe is profile-guided (`-DKZ_PGO_RT=use`, `tools/pgo/runtime.profdata`); compare like with like.
 
 ## Snapshots
 

@@ -47,7 +47,7 @@ Commit at each tested milestone. Ask before every push.
 | `kb` | the knowledge base; no code | never |
 
 Remote `origin` is the fork on GitHub, github.com/BevelTipDrip/K2XPC-BTD-Collaboration, **public** (2026-12-22): it holds
-`main` only, equal to upstream's. Pushing `kb` or a work branch there publishes it; nothing of ours is pushed yet, and
+`main` (upstream's 1.0.7 since 2026-12-22) and `kb`. Pushing `kb` or a work branch there publishes it; nothing of ours is pushed yet, and
 where `kb` goes is open ([fork-hosting](../issues/fork-hosting.md)). Before each push, check that nothing of the game
 goes up (AGENTS.md).
 
