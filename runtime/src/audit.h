@@ -43,6 +43,7 @@ enum Counter : uint32_t {
     DOWN_COUNTS, DOWN_TIMES, DOWN_OTHER, GPU_COPY, GPU_BLIT,
     BAR_COLOR_READ, BAR_DEPTH_READ, BAR_TRANSFER, BAR_COMPUTE, BAR_OTHER, UPLOAD_WAITS, PRE_WAITS, SETTLE_NS, SPU_RUN_NS,
     COND_DRAIN, COND_WAIT, // conditional drawing: the card stops until a pixel count is there / the queue does
+    OLD_READ, OLD_WRONG, // KZ_OCCLUSION=2: the engine has read a count of an earlier frame / a count that arrived says visible where the one before it said hidden, or the other way round
     COUNTERS
 };
 extern const bool on; extern std::atomic<bool> jobs_now, hash_now; // of every 1024 frames jobs in the first 256, hashes in 128 from the 512th on: neither disturbs the other, and the rest shows the game without them

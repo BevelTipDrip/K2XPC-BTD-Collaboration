@@ -102,18 +102,31 @@ void pass_end() { if (!in_pass) return; query_end(); if (predicate >= 0) cmd_fn(
 struct Release { u32 ea, value; std::shared_ptr<Tally> t; u64 at = audit::on ? audit::now() : 0; };           // t set: a report, otherwise a label
 static std::deque<Release> releases; // reports and labels in the order the engine asked for them
 static void store_word(u32 ea, u32 v) { std::atomic_ref<u32>(*(u32*)guest(ea)).store(__builtin_bswap32(v), std::memory_order_seq_cst); }
+// KZ_OCCLUSION (an experiment, 0 unless set): what waits for pixel counts. On the console the chip that counts stands beside the memory; here a count is a trip over the bus and back, about 1 ms.
+// 1: a draw that depends on a count is always drawn, instead of the card stopping until the count is there (conditional). The engine asks for its lights: it counts the pixels of a light's volume,
+//    and draws the light if there are any. Drawn without any it should mark nothing, as the volume masks it [not shown: look for lights where none belong].
+// 2: also nothing waits for a count to arrive, neither the labels behind it nor the engine's main thread (report_wait). Each count has two places in memory, for even and odd frames, so until the new
+//    one is there the engine reads the one of two frames before.
+static const int occlusion = [] { const char* e = getenv("KZ_OCCLUSION"); const int v = e ? atoi(e) : 0; if (v) kz_log("gpu: KZ_OCCLUSION=%d: %s", v, v > 1 ? "nothing waits for pixel counts, older ones serve" : "the card does not stop for pixel counts"); return v; }();
+static std::deque<Release> counts; // 2: the reports, apart from the labels
 static std::atomic<u32> report_pending[4096];                        // per address: reports whose pixel count is still to come
 void report_wait(u32 ea) { // the engine's main thread is about to read one
+    if (occlusion > 1) { if (audit::on && report_pending[ea >> 4 & 4095].load(std::memory_order_relaxed)) audit::count(audit::OLD_READ); return; }
     auto& n = report_pending[ea >> 4 & 4095]; if (!n.load(std::memory_order_acquire)) return; const u64 t0 = gcm_time_ns(); bool told = false;
     while (n.load(std::memory_order_acquire)) { for (int i = 0; i < 32; i++) _mm_pause(); if (!told && gcm_time_ns() - t0 > 2000000000ull) { told = true; kz_log("gpu: the engine has waited 2 s for the pixel count at %08X", ea); } }
     if (audit::on) audit::put(audit::REPORT_WAIT, t0, audit::now(), ea); timeline("report wait", ea, (u32)(gcm_time_ns() - t0)); stat_report_waits++; stat_report_wait_ns += gcm_time_ns() - t0;
 }
+static void deliver_count(Release& r) {
+    u8* p = guest(r.ea); const u32 n = (u32)std::min<u64>((u64)(r.t->total() * res_x.den / res_x.num * res_y.den / res_y.num), 0xFFFFFFFF); if (occlusion > 1 && audit::on && !n != !ld32(p + 8)) audit::count(audit::OLD_WRONG);
+    st32(p + 8, n); st32(p + 12, 0); report_pending[r.ea >> 4 & 4095]--; if (audit::on) audit::put(audit::REPORT, r.at, audit::now(), r.ea, (u32)r.t->total(), 16);
+}
 static bool deliver() { // in order, as far as the results exist
+    while (!counts.empty() && counts.front().t->done()) { deliver_count(counts.front()); counts.pop_front(); }
     while (!releases.empty()) {
         Release& r = releases.front(); if (!r.t) { if (r.ea != RSX_USER_SIGNAL) timeline("late label", r.ea, r.value); if (audit::on) audit::put(audit::LABEL_HELD, r.at, audit::now(), r.ea, r.value); if (r.ea == RSX_USER_SIGNAL) rsx_user_signal(r.value); else store_word(r.ea, r.value); releases.pop_front(); continue; }
         if (!r.t->done()) return false;
         if (!r.ea) { releases.pop_front(); continue; }                 // only a barrier for the labels behind it
-        u8* p = guest(r.ea); st32(p + 8, (u32)std::min<u64>((u64)(r.t->total() * res_x.den / res_x.num * res_y.den / res_y.num), 0xFFFFFFFF)); st32(p + 12, 0); report_pending[r.ea >> 4 & 4095]--; if (audit::on) audit::put(audit::REPORT, r.at, audit::now(), r.ea, (u32)r.t->total(), 16); releases.pop_front();
+        deliver_count(r); releases.pop_front();
     }
     return true;
 }
@@ -403,7 +416,7 @@ static void black_sides(const Targets& t, float shape) { // what the page does n
 // total_draws is declared near the top
 static void draw_now() {
     if (!unexpected.empty()) kz_fatal(nullptr, "gpu: %s = %08X is not implemented (method %04X)", what_is(unexpected[0] * 4), reg[unexpected[0]], unexpected[0] * 4);
-    frame_stats.draws++; if (!render_on) return; static const bool eager = !getenv("KZ_LAZY"); if (eager && !releases.empty() && frame_stats.draws % 16 == 0) { batch_poll(); deliver(); } // jobs wait for these
+    frame_stats.draws++; if (!render_on) return; static const bool eager = !getenv("KZ_LAZY"); if (eager && !(releases.empty() && counts.empty()) && frame_stats.draws % 16 == 0) { batch_poll(); deliver(); } // jobs wait for these
     IndexOut ix; u32 imm = (u32)immediate.size(); bool use_inline = !inline_words.empty();
     if (imm || use_inline) { // vertices came with the commands: they are numbered from zero
         u32 stride = 0; if (use_inline) for (u32 n = 0; n < 16; n++) if (u32 f = R(VTXFMT + n * 4); f >> 4 & 15) stride += (attr_bytes(f & 15, f >> 4 & 15) + 3) & ~3u;
@@ -553,7 +566,7 @@ static void draw_now() {
 static std::unordered_map<u32, std::shared_ptr<Tally>> reported;       // the last report for each address
 static void report(u32 v) {
     if (v >> 24 != 1) kz_fatal(nullptr, "gpu: report type %u", v >> 24);
-    u32 ea = gcm_report_ea(R(DMA_REPORT), v & 0xFFFFFF); query_end(); releases.push_back({ ea, 0, tally }); reported[ea] = tally; report_pending[ea >> 4 & 4095]++; st64(guest(ea), gcm_time_ns()); // the time is that of the queue
+    u32 ea = gcm_report_ea(R(DMA_REPORT), v & 0xFFFFFF); query_end(); (occlusion > 1 ? counts : releases).push_back({ ea, 0, tally }); reported[ea] = tally; report_pending[ea >> 4 & 4095]++; st64(guest(ea), gcm_time_ns()); // the time is that of the queue
     auto next = std::make_shared<Tally>(); if (tally->done()) next->sum = tally->total(); else next->before = tally; tally = std::move(next); deliver();
 }
 static void reset_count() { query_end(); tally = std::make_shared<Tally>(); drew_since_reset = false; }
@@ -586,10 +599,11 @@ static bool release(u32 ea, u32 v) { // true: the label is stored later, when th
     releases.push_back({ ea, v, nullptr }); static const u32 least = [] { const char* e = getenv("KZ_BATCH"); return e ? atoi(e) : 256; }(); if (cur->draws.size() > least) batch_submit(); // else when the queue idles or the batch fills up
     return true;
 }
-void backend_sync() { if (aside_on) aside_settle("sync", 0); if (!deliver()) { batch_wait(cur->id); if (!deliver()) kz_fatal(nullptr, "gpu: a pixel count never completed"); } }
+void backend_sync() { if (aside_on) aside_settle("sync", 0); if (deliver(); !counts.empty()) { batch_wait(cur->id); deliver(); } if (!deliver()) { batch_wait(cur->id); if (!deliver()) kz_fatal(nullptr, "gpu: a pixel count never completed"); } }
 void backend_wait() { if (aside_on) aside_settle("wait", 0); batch_wait(cur->id); deliver(); }
 static void conditional(u32 v) {
     u32 mode = v >> 24; if (predicate >= 0) { pass_end(); predicate = -1; } if (mode == 1) { render_on = true; return; } if (mode != 2) kz_fatal(nullptr, "gpu: conditional rendering mode %u", mode);
+    if (occlusion) { render_on = true; return; } // KZ_OCCLUSION
     u32 ea = gcm_report_ea(R(DMA_REPORT), v & 0xFFFFFF); auto it = reported.find(ea);
     if (it != reported.end()) { // usually a report from just before, which the GPU can test by itself
         Tally& t = *it->second; if (t.done()) { render_on = t.total() != 0; return; }
@@ -740,7 +754,7 @@ void backend_aside_play(bool begin) { // around the methods themselves
 extern Image* shown_image; extern VkRect2D shown_rect; void pause_tick(); // pause_screen.cpp
 void backend_tick(int why) {
     if (why != RSX_IDLE) { guest_tick++; watch_service(); return; }
-    if ((!releases.empty() || cur->present.src) && !cur->cmds.empty()) batch_submit(); batch_poll(); deliver(); watch_service(); pause_tick();
+    if ((!releases.empty() || !counts.empty() || cur->present.src) && !cur->cmds.empty()) batch_submit(); batch_poll(); deliver(); watch_service(); pause_tick();
 }
 static double us_per_draw() { return timed_draws ? draw_cycles / (double)timed_draws * ((gcm_time_ns() - ns0) / 1e3) / (double)(__rdtsc() - tsc0) : 0; }
 u64 stat_index_bytes, stat_vs_const_bytes, stat_fs_const_bytes, stat_mirror_pages, stat_pre_waits; std::atomic<u64> stat_report_waits, stat_report_wait_ns;
