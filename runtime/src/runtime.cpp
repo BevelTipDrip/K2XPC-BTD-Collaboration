@@ -61,6 +61,7 @@ static void dump(PPUContext& c) {
     fprintf(stderr, "\nFATAL on thread %u (%s): %s\n", tl_thread ? tl_thread->id : 0, tl_thread ? tl_thread->name.c_str() : "host", b);
     if (ctx) dump(*ctx);
     if (gcm_flips()) gcm_report();
+    if (kz_at_exit) kz_at_exit();
     fflush(nullptr);
     TerminateProcess(GetCurrentProcess(), 3);
     for (;;) Sleep(INFINITE);

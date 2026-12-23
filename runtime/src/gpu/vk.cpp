@@ -192,8 +192,9 @@ void ring_room(u64 bytes, u64 vertex_bytes) {
     if (ring_head % RING_SIZE + bytes > RING_SIZE) ring_head = (ring_head / RING_SIZE + 1) * RING_SIZE;
     if (vring_head % VRING_SIZE + vertex_bytes > VRING_SIZE) vring_head = (vring_head / VRING_SIZE + 1) * VRING_SIZE;
 }
-RingPtr ring_alloc(u32 size, u32 align) { return take(ring, RING_SIZE, ring_head, ring_tail, size, align, 0); }
-RingPtr vring_alloc(u32 size, u32 phase) { RingPtr r = take(vstage, VRING_SIZE, vring_head, vring_tail, size, 4, phase); r.off += (u32)vmem_ring_base; return r; }
+u64 stat_ring_bytes, stat_vring_bytes; // everything written for the GPU through host memory: the ring (read in place or copied) and the vertex ring
+RingPtr ring_alloc(u32 size, u32 align) { stat_ring_bytes += size; return take(ring, RING_SIZE, ring_head, ring_tail, size, align, 0); }
+RingPtr vring_alloc(u32 size, u32 phase) { stat_vring_bytes += size; RingPtr r = take(vstage, VRING_SIZE, vring_head, vring_tail, size, 4, phase); r.off += (u32)vmem_ring_base; return r; }
 
 struct Use { VkPipelineStageFlags stage; VkAccessFlags read, write; };
 static Use use_of(VkImageLayout l) {
@@ -266,7 +267,7 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_SETCURSOR && LOWORD(l) == HTCLIENT && fullscreen) { SetCursor(nullptr); return TRUE; }
     if (m == WM_SIZE) { win_size = (u32)l; return 0; }
     if (m == WM_CLOSE) { // the game gets five seconds to shut down in order; a second attempt ends it at once
-        static bool asked; kz_log("window closed"); if (!asked && kz_window_close && kz_window_close()) { asked = true; std::thread([] { Sleep(5000); kz_log("the game did not quit in time"); fflush(nullptr); TerminateProcess(GetCurrentProcess(), 0); }).detach(); return 0; } fflush(nullptr); TerminateProcess(GetCurrentProcess(), 0); }
+        static bool asked; kz_log("window closed"); if (!asked && kz_window_close && kz_window_close()) { asked = true; std::thread([] { Sleep(5000); kz_log("the game did not quit in time"); if (kz_at_exit) kz_at_exit(); fflush(nullptr); TerminateProcess(GetCurrentProcess(), 0); }).detach(); return 0; } if (kz_at_exit) kz_at_exit(); fflush(nullptr); TerminateProcess(GetCurrentProcess(), 0); }
     if (m == WM_ERASEBKGND) return 1;
     return DefWindowProcW(h, m, w, l);
 }

@@ -16,6 +16,9 @@
 #include <numeric>
 #include <array>
 #include <memory>
+#include <mutex>
+#include <thread>
+#include <cstdlib>
 #include <bit>
 #include <cstdio>
 #include <deque>
@@ -73,8 +76,8 @@ static bool mirror(u32 ea, u32 size) { // false: the range changes too often or 
     if (!watch_arm(ea, size)) return false;
     for (u32 p = a; p < e; p++) if (mirror_gen[p] != watch_gen(ea + ((p - a) << 12)) + 1 && mirror_used[p] == cur->id) return false;
     for (u32 p = a; p < e; p++) {
-        const u64 was = mirror_used[p]; mirror_used[p] = cur->id; u32 g = watch_gen(LOCAL_EA + (p << 12)) + 1; if (mirror_gen[p] == g) continue; if (was > batch_finished()) cur->pre_waits = true;
-        RingPtr r = ring_alloc(4096, 16); memcpy(r.p, guest(LOCAL_EA + (p << 12)), 4096); mirror_gen[p] = g;
+        const u64 was = mirror_used[p]; mirror_used[p] = cur->id; u32 g = watch_gen(LOCAL_EA + (p << 12)) + 1; if (mirror_gen[p] == g) continue; if (was > batch_finished()) { stat_pre_waits += !cur->pre_waits; cur->pre_waits = true; }
+        RingPtr r = ring_alloc(4096, 16); memcpy(r.p, guest(LOCAL_EA + (p << 12)), 4096); mirror_gen[p] = g; stat_mirror_pages++;
         if (!mirror_copies.empty() && mirror_copies.back().srcOffset + mirror_copies.back().size == r.off && mirror_copies.back().dstOffset + mirror_copies.back().size == (u64)p << 12) mirror_copies.back().size += 4096; else mirror_copies.push_back({ r.off, (u64)p << 12, 4096 });
     }
     return true;
@@ -101,7 +104,7 @@ static std::atomic<u32> report_pending[4096];                        // per addr
 void report_wait(u32 ea) { // the engine's main thread is about to read one
     auto& n = report_pending[ea >> 4 & 4095]; if (!n.load(std::memory_order_acquire)) return; const u64 t0 = gcm_time_ns(); bool told = false;
     while (n.load(std::memory_order_acquire)) { for (int i = 0; i < 32; i++) _mm_pause(); if (!told && gcm_time_ns() - t0 > 2000000000ull) { told = true; kz_log("gpu: the engine has waited 2 s for the pixel count at %08X", ea); } }
-    timeline("report wait", ea, (u32)(gcm_time_ns() - t0));
+    timeline("report wait", ea, (u32)(gcm_time_ns() - t0)); stat_report_waits++; stat_report_wait_ns += gcm_time_ns() - t0;
 }
 static bool deliver() { // in order, as far as the results exist
     while (!releases.empty()) {
@@ -482,7 +485,7 @@ static void draw_now() {
     }
     // vertex uniforms. Indices are stored relative to ix.lo, so ix.lo moves into the base addresses; divided streams need the true index.
     bool rebase = ix.bytes != 0; for (u32 m = vi.in_mask; m; m &= m - 1) if (div[__builtin_ctz(m)]) rebase = false;
-    u32 vec4s = vs_block_vec4s(vi); RingPtr vu = ring_alloc(vec4s * 16, (u32)vk.props.limits.minUniformBufferOffsetAlignment); struct { float m[8]; } head; u32* out = (u32*)(vu.p + 32); u32 sx = t.w, sy = t.h;
+    u32 vec4s = vs_block_vec4s(vi); RingPtr vu = ring_alloc(vec4s * 16, (u32)vk.props.limits.minUniformBufferOffsetAlignment); stat_vs_const_bytes += vec4s * 16; struct { float m[8]; } head; u32* out = (u32*)(vu.p + 32); u32 sx = t.w, sy = t.h;
     float zs = F(VIEWPORT_SCALE + 8), zo = F(VIEWPORT_OFFSET + 8); head = { { 2 * F(VIEWPORT_SCALE) / sx * page_x, 2 * F(VIEWPORT_SCALE + 4) / sy * page_y, .5f, F(POINT_SIZE), (2 * F(VIEWPORT_OFFSET) / sx - 1) * page_x, (2 * F(VIEWPORT_OFFSET + 4) / sy - 1) * page_y, .5f, res_factor() * t.ss } }; memcpy(vu.p, &head, 32);
     if (t.depth && t.depth->native->fmt == VK_FORMAT_D32_SFLOAT_S8_UINT && R(POLY_OFFSET_FILL) & 1 && zs != 0) { float b = .5f + F(POLY_OFFSET_UNITS) / 16777216.f / (2 * zs); memcpy(vu.p + 24, &b, 4); } // a constant offset in steps of 2^-24, which a float format's own bias cannot express
     for (u32 m = vi.in_mask; m; m &= m - 1, out += 4) {
@@ -492,12 +495,12 @@ static void draw_now() {
     if (vi.indexed) memcpy(out, consts, sizeof consts); else for (u16 c : vi.consts) { memcpy(out, consts[c], 16); out += 4; }
 
     // indices
-    if (ix.bytes) { u32 lo = rebase ? ix.lo : 0; if (!rebase && ix.hi >= 0xFFFF) ix.bytes = 4; RingPtr r = ring_alloc(ix.count * ix.bytes, 4); ix.off = r.off; const u32* s = scratch.data(); if (ix.bytes == 2) { u16* d = (u16*)r.p; u32 i = 0; const __m256i l = _mm256_set1_epi32((int)lo); for (; i + 16 <= ix.count; i += 16) { __m256i a = _mm256_sub_epi32(_mm256_loadu_si256((const __m256i*)(s + i)), l), b = _mm256_sub_epi32(_mm256_loadu_si256((const __m256i*)(s + i + 8)), l); _mm256_storeu_si256((__m256i*)(d + i), _mm256_permute4x64_epi64(_mm256_packus_epi32(a, b), 0xD8)); } for (; i < ix.count; i++) d[i] = (u16)(s[i] - lo); } else { u32* d = (u32*)r.p; for (u32 i = 0; i < ix.count; i++) d[i] = s[i] - lo; } }
+    if (ix.bytes) { u32 lo = rebase ? ix.lo : 0; if (!rebase && ix.hi >= 0xFFFF) ix.bytes = 4; RingPtr r = ring_alloc(ix.count * ix.bytes, 4); ix.off = r.off; stat_index_bytes += (u64)ix.count * ix.bytes; const u32* s = scratch.data(); if (ix.bytes == 2) { u16* d = (u16*)r.p; u32 i = 0; const __m256i l = _mm256_set1_epi32((int)lo); for (; i + 16 <= ix.count; i += 16) { __m256i a = _mm256_sub_epi32(_mm256_loadu_si256((const __m256i*)(s + i)), l), b = _mm256_sub_epi32(_mm256_loadu_si256((const __m256i*)(s + i + 8)), l); _mm256_storeu_si256((__m256i*)(d + i), _mm256_permute4x64_epi64(_mm256_packus_epi32(a, b), 0xD8)); } for (; i < ix.count; i++) d[i] = (u16)(s[i] - lo); } else { u32* d = (u32*)r.p; for (u32 i = 0; i < ix.count; i++) d[i] = s[i] - lo; } }
 
     lap(4);
     // fragment uniforms
     u32 win = R(SHADER_WINDOW); bool bottom = win >> 12 & 1; /* set: y counts up from the bottom; the engine's light programs undo it with 720 - y */ float inv = (float)t.w / t.pw, inv_y = (float)t.h / t.ph; if (win >> 13 & 7 || win >> 16 > 1) kz_fatal(nullptr, "gpu: shader window %08X", win); float centre = win >> 16 & 1 ? -.5f : 0;
-    k.stipple = R(0x147C) & 1 && ix.topo > VK_PRIMITIVE_TOPOLOGY_LINE_STRIP; RingPtr fu = ring_alloc(32 + (u32)fprog->buffered.size() * 16 + un * 16 + 128, (u32)vk.props.limits.minUniformBufferOffsetAlignment); float fh[8] = { inv, bottom ? -inv_y : inv_y, centre, (bottom ? (float)(win & 0xFFF) : 0) + centre, (bottom ? -1.f : 1.f), (R(ALPHA_REF) & 255) / 255.f, 0, 0 }; memcpy(fu.p, fh, 32);
+    k.stipple = R(0x147C) & 1 && ix.topo > VK_PRIMITIVE_TOPOLOGY_LINE_STRIP; const u32 fu_size = 32 + (u32)fprog->buffered.size() * 16 + un * 16 + 128; RingPtr fu = ring_alloc(fu_size, (u32)vk.props.limits.minUniformBufferOffsetAlignment); stat_fs_const_bytes += fu_size; float fh[8] = { inv, bottom ? -inv_y : inv_y, centre, (bottom ? (float)(win & 0xFFF) : 0) + centre, (bottom ? -1.f : 1.f), (R(ALPHA_REF) & 255) / 255.f, 0, 0 }; memcpy(fu.p, fh, 32);
     fprog_constants(*fprog, fprog_code, fu.p + 32); memcpy(fu.p + 32 + fprog->buffered.size() * 16, tex_scale, un * 16); if (k.stipple) memcpy(fu.p + 32 + (fprog->buffered.size() + un) * 16, &R(0x1480), 128);
 
     // fixed state
@@ -731,6 +734,38 @@ void backend_tick(int why) {
     if ((!releases.empty() || cur->present.src) && !cur->cmds.empty()) batch_submit(); batch_poll(); deliver(); watch_service(); pause_tick();
 }
 static double us_per_draw() { return timed_draws ? draw_cycles / (double)timed_draws * ((gcm_time_ns() - ns0) / 1e3) / (double)(__rdtsc() - tsc0) : 0; }
+u64 stat_index_bytes, stat_vs_const_bytes, stat_fs_const_bytes, stat_mirror_pages, stat_pre_waits; std::atomic<u64> stat_report_waits, stat_report_wait_ns;
+// KZ_TRANSFERS=file: what moved between host memory and the graphics card, and what waited, one row per flip. The counters are totals
+// kept anyway; a flip copies them (28 numbers) into memory, and the file is written once, as CSV with the amounts of each frame, when
+// the process ends (kz_at_exit). KZ_TRANSFERS_FRAMES caps the rows (default 200000, about half an hour at 115 fps; 43 MB).
+static constexpr u32 XCOLS = 28; struct XRow { u64 v[XCOLS]; }; static std::mutex xfer_lock; static std::vector<std::unique_ptr<XRow[]>> xfer_blocks;
+static u64 xfer_rows, xfer_cap; static bool xfer_closed; static std::string xfer_file;
+static void xfer_write() { // any thread, once; the queue thread may still be flipping
+    std::unique_lock g(xfer_lock, std::defer_lock); for (int i = 0; i < 40 && !g.try_lock(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(50)); if (!g.owns_lock() || xfer_closed) return; xfer_closed = true;
+    FILE* f = fopen(xfer_file.c_str(), "w"); if (!f) { kz_log("transfers: cannot write %s", xfer_file.c_str()); return; }
+    const double ns_per_cycle = (gcm_time_ns() - ns0) / (double)std::max<u64>(__rdtsc() - tsc0, 1);
+    fputs("frame,t_ns,frame_ms,draws,clears,passes,batches,gpu_ms,draw_ms,waits,wait_ms,report_waits,report_wait_ms,ring_bytes,vertex_bytes,index_bytes,"
+          "vs_const_bytes,fs_const_bytes,mirror_bytes,texture_uploads,texture_bytes,surface_loads,surface_bytes,flushes,flush_bytes,write_faults,read_faults,"
+          "pipeline_stalls,stall_ms,pre_waits\n", f);
+    for (u64 i = 1; i < xfer_rows; i++) {
+        const u64* a = xfer_blocks[(i - 1) >> 12][(i - 1) & 4095].v; const u64* b = xfer_blocks[i >> 12][i & 4095].v; u64 d[XCOLS]; for (u32 k = 0; k < XCOLS; k++) d[k] = b[k] - a[k];
+        fprintf(f, "%llu,%llu,%.3f,%llu,%llu,%llu,%llu,%.3f,%.3f,%llu,%.3f,%llu,%.3f,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu,%.3f,%llu\n",
+                i, b[0], d[0] / 1e6, b[1], b[2], b[3], b[4], d[5] / 1e6, d[6] * ns_per_cycle / 1e6, d[7], d[8] / 1e3, d[9], d[10] / 1e6, d[11], d[12], d[13], d[14], d[15],
+                d[16] * 4096, d[17], d[18], d[19], d[20], d[21], d[22], d[23], d[24], d[25], d[26] / 1e3, d[27]);
+    }
+    fclose(f); kz_log("transfers: %llu frames written to %s", xfer_rows ? xfer_rows - 1 : 0, xfer_file.c_str());
+}
+static void xfer_flip(u64 now, u32 draws, u32 clears, u32 passes, u32 batches) { // on the queue thread, at each flip
+    static const bool on = [] { const char* e = getenv("KZ_TRANSFERS"); if (!e || !*e) return false; xfer_file = e; const char* c = getenv("KZ_TRANSFERS_FRAMES");
+        xfer_cap = c ? strtoull(c, nullptr, 10) : 200000; kz_at_exit = xfer_write; std::atexit([] { xfer_write(); }); /* programs that return from main: rsxreplay */ kz_log("transfers: up to %llu frames, written to %s at the end", xfer_cap, e); return true; }();
+    if (!on) return; u64 cycles = 0; for (u64 p : part) cycles += p;
+    const XRow r{ { now, draws, clears, passes, batches, stat_gpu_ns, cycles, stat_waits, stat_wait_us, stat_report_waits.load(), stat_report_wait_ns.load(), stat_ring_bytes,
+        stat_vring_bytes, stat_index_bytes, stat_vs_const_bytes, stat_fs_const_bytes, stat_mirror_pages, stat_texture_uploads, stat_texture_bytes, stat_surface_loads,
+        stat_surface_bytes, stat_flushes, stat_flush_bytes, stat_write_faults.load(), stat_read_faults.load(), stat_pipeline_stalls.load(), stat_pipeline_stall_us, stat_pre_waits } };
+    std::lock_guard g(xfer_lock); if (xfer_closed || xfer_rows >= xfer_cap) return;
+    if ((xfer_rows & 4095) == 0) xfer_blocks.push_back(std::make_unique<XRow[]>(4096));
+    xfer_blocks[xfer_rows >> 12][xfer_rows & 4095] = r; xfer_rows++;
+}
 static u64 last_flip_ns, flip_count; static u32 shot_every; static std::string shot_dir = "build/shots"; std::string kz_shot_now; /* file for the next frame */ bool kz_shot_more = false; /* with it the surfaces and a check of the textures */ // KZ_SHOT=n: every nth frame goes to KZ_SHOT_DIR
 static void set_size(u32 w, u32 h); static bool size_differs(); void backend_size(u32 w, u32 h); static void follow_options(bool first = false);
 void flip_hidden(); // pause_screen.cpp
@@ -754,6 +789,7 @@ void backend_flip(u32 offset, u32 pitch, u32 w, u32 h) {
         double ms = (now - last_flip_ns) / 1e6; if (flip_count > 10 && (ms > slow || flip_count % 200 == 0)) kz_log("frame %llu: %.1f ms; %u draws, %u clears, %u passes, %u batches; hashes %llu, uploads %llu (%llu KB), write faults %llu, read faults %llu, pipelines %llu, waits %llu (%llu us), loads %llu, flushes %llu, takeovers %llu, gpu %llu us; draw() %.2f ms: indices %.2f, programs %.2f, targets %.2f, textures %.2f, vertices %.2f, state %.2f", flip_count, ms, frame_stats.draws, frame_stats.clears, frame_stats.passes, frame_stats.batches, v[0] - o[0], v[1] - o[1], v[2] - o[2], v[3] - o[3], v[4] - o[4], v[5] - o[5], v[6] - o[6], v[7] - o[7], v[8] - o[8], v[9] - o[9], v[10] - o[10], v[11] - o[11], (v[12] - o[12]) * k, (v[13] - o[13]) * k, (v[14] - o[14]) * k, (v[15] - o[15]) * k, (v[16] - o[16]) * k, (v[17] - o[17]) * k, (v[18] - o[18]) * k);
         memcpy(o, v, sizeof o); }
     static FILE* times = [] { const char* e = getenv("KZ_FRAMES"); return e ? fopen(e, "wb") : nullptr; }(); if (times) { fwrite(&now, 8, 1, times); fflush(times); } // KZ_FRAMES=file: the time of every flip in ns
+    xfer_flip(now, frame_stats.draws, frame_stats.clears, frame_stats.passes, frame_stats.batches);
     if (flip_count <= 3 || flip_count % 600 == 0 || (trace && flip_count % 50 == 0)) kz_log("gpu: flip %llu, %.2f us per draw, GPU %.2f ms per frame, buffer %08X, %u draws, %u clears, %u passes, %u batches; waits %llu (%llu us), surface loads %llu, copies to guest %llu, takeovers %llu, texture checks %llu, uploads %llu (%llu KB), write faults %llu, pipelines %llu (%llu stalls, %llu us)", flip_count, us_per_draw(), [] { static u64 n, f; double v = (stat_gpu_ns - n) / 1e6 / std::max<u64>(flip_count - f, 1); n = stat_gpu_ns; f = flip_count; return v; }(), offset, frame_stats.draws, frame_stats.clears, frame_stats.passes, frame_stats.batches, stat_waits, stat_wait_us, stat_surface_loads, stat_flushes, stat_takeovers, stat_texture_hashes, stat_texture_uploads, stat_texture_bytes >> 10, stat_write_faults.load(), stat_pipelines, stat_pipeline_stalls.load(), stat_pipeline_stall_us);
     if (flip_count % 600 == 0) kz_log("gpu: the end of %llu frames was set aside, %llu times needed early", aside_count, aside_early);
     if (flip_count % 600 == 0) { static u64 b[6]; double k = ((gcm_time_ns() - ns0) / 1e3) / (double)(__rdtsc() - tsc0) / 600; kz_log("gpu: us per frame in draw(): indices %.0f, programs %.0f, targets %.0f, textures %.0f, vertices %.0f, state and pass %.0f", (part[0] - b[0]) * k, (part[1] - b[1]) * k, (part[2] - b[2]) * k, (part[3] - b[3]) * k, (part[4] - b[4]) * k, (part[5] - b[5]) * k); memcpy(b, part, sizeof b); }

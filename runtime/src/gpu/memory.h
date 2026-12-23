@@ -88,6 +88,7 @@ bool surface_to_buffer(u32 ea, u32 pitch, u32 h, VkBuffer b, VkDeviceSize at, u3
 void surface_mark(u32 ea, u32 size); bool surface_near(u32 ea);
 extern u32 texture_epoch;                                              // changes when images of textures are destroyed or replaced: whoever remembers one forgets it
 extern u32 surface_epoch;                                              // changes when a surface appears, disappears or changes owner
+extern u64 stat_surface_bytes; // texels loaded from guest memory into surfaces (KZ_TRANSFERS)
 extern u64 stat_flushes, stat_flush_bytes, stat_takeovers, stat_surface_loads, stat_texture_hashes, stat_texture_uploads, stat_texture_bytes;
 void pass_end();                                                       // state.cpp: closes the open render pass, if any
 u8* guest(u32 ea);

@@ -16,7 +16,7 @@
 
 namespace rsx {
 static void settle(u32 ea, u32 size); static Image* texel_storage(Surface* s); static Image* texel_image(Surface* s, bool stencil = true, u32 channels = 15); static void from_texel(Surface* s);
-Ratio res_x, res_y; u32 post_scale = 1, ms_n = 2, ms_resolve = 0, surface_epoch = 1; u64 stat_flushes, stat_flush_bytes, stat_surface_loads;
+Ratio res_x, res_y; u32 post_scale = 1, ms_n = 2, ms_resolve = 0, surface_epoch = 1; u64 stat_flushes, stat_flush_bytes, stat_surface_loads, stat_surface_bytes;
 static std::vector<std::unique_ptr<Surface>> all;
 static VkSampler nearest() { static VkSampler s = [] { SamplerKey k; k.min = k.mag = 0; return sampler_get(k); }(); return s; }
 static u32 swap_of(const Surface& s) { return s.bpp == 8 ? 2 : s.bpp == 16 ? 4 : s.bpp == 1 ? 0 : s.bpp; }
@@ -137,7 +137,7 @@ static void load(Surface* s, bool around = false) {
     image_use(at, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, true); VkImage i = at->i; VkBufferImageCopy c{}; c.bufferOffset = r.off; c.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }; c.imageExtent = { tw, th, 1 };
     cmd_fn([=](VkCommandBuffer cb) { vkCmdCopyBufferToImage(cb, ring.b, i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c); });
     if (at != t) { resize(s, at, t); temp_done(at); }
-    from_texel(s); s->version++; texel_current(s); stat_surface_loads++;
+    from_texel(s); s->version++; texel_current(s); stat_surface_loads++; stat_surface_bytes += (u64)row * th;
 }
 // Where two surfaces with the same pitch and texel size overlap, in texels of each. False when they do not line up.
 static bool common(const Surface& a, const Surface& b, Surface::Rect& ra, Surface::Rect& rb) {

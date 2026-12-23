@@ -225,7 +225,7 @@ static void sys_time_get_system_time(PPUContext& ctx, u8*) {
     ctx.r[3] = kz_guest_us();
 }
 static void sys_process_exit(PPUContext& ctx, u8*) {
-    kz_log("guest process exit, status %d", (s32)A32(0)); fflush(nullptr); TerminateProcess(GetCurrentProcess(), A32(0) ? 4 : 0);
+    kz_log("guest process exit, status %d", (s32)A32(0)); if (kz_at_exit) kz_at_exit(); fflush(nullptr); TerminateProcess(GetCurrentProcess(), A32(0) ? 4 : 0);
 }
 
 // ---- cellSync mutex: a ticket lock {u16 now serving, u16 next ticket}, also taken by SPU code through the same word

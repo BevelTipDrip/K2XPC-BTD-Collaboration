@@ -137,6 +137,8 @@ void image_use(Image* i, VkImageLayout to, bool will_write);
 void pre_upload(Image* i, std::vector<VkBufferImageCopy> regions);     // ring -> image, before the batch's draws; the image must be new to this batch
 extern VkDescriptorSetLayout set_state, set_tex, set_capture; extern VkPipelineLayout pipe_layout;
 extern VkDescriptorSet state_set;
+extern u64 stat_ring_bytes, stat_vring_bytes, stat_index_bytes, stat_vs_const_bytes, stat_fs_const_bytes, stat_mirror_pages, stat_pre_waits; // written for the GPU; batches whose copies waited for earlier vertex work (KZ_TRANSFERS)
+extern std::atomic<u64> stat_report_waits, stat_report_wait_ns; // the engine waiting for a pixel count (report_wait)
 extern u64 stat_waits, stat_wait_us;                                   // times the front end had to wait for the GPU
 void set_window_title(const char* s);
 }
