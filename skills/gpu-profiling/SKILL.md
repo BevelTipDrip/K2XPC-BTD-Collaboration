@@ -43,8 +43,11 @@ hotkey, and `nsys stop --session=<name>`.
 - GPU metrics only (`--trace=none`) runs near the real frame rate; `--trace=vulkan --vulkan-gpu-workload=individual`
   adds the API trace but halved MediEvil's frame rate: its frame times say nothing about lows.
 - Never the WDDM trace: with it `nsys stop` never finished saving (2026.5.1, elevated; 2026-10-27).
-- A K2XPC launch script for this does not exist yet: K2XPC is started directly (`kz2.exe <EBOOT.elf> <userdata>` or
-  `K2XPC.exe`), not through run.py.
+- K2XPC's script: `kb\tools\capture\profile-session.ps1 -Tag <spot> [-Dev] [-VulkanTrace] [-NoSampling]` (written
+  2026-12-22, not run yet) starts the player or development build in such a session with CPU sampling and context
+  switches; F7 starts a capture and the runtime's `KZ_TIMELINE`, F7 again stops; `KZ_FRAMES` and `KZ_LOG_TIME` all run.
+- First look, no run needed: the runtime's own 600-frame counters in the log (GPU ms per frame, waits, copies to the
+  guest, uploads, stalls), as rates per frame: `py -3.14 kb/tools/k2xlog.py <log> [--min-draws N]`.
 
 ## Nsight Graphics 2026.3.1 GPU Trace (MediEvil's defaults)
 
