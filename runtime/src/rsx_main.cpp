@@ -39,7 +39,10 @@ void rsx_capture_memory(u32 ea, u32 size) {
         auto [it, fresh] = cap_pages.emplace(p, h); if (fresh || it->second != h) { it->second = h; rec(REC_MEMORY, p, 4096, g_mem + p, 4096); }
     }
 }
+// What was set before a recording begins. The renderer knows its own registers (state, rsx_backend.h); only the others are followed here. A player's game is always ready to record (F9), and to follow
+// every register of 270,000 a frame took the queue thread 0.8 of 7 ms in a full scene.
 static void shadow_method(u32 m, u32 v) {
+    if (m < 0x2000 && be->state) return;
     shadow[m >> 2 & 0x3FFF] = v; shadow_set[m >> 2 & 0x3FFF] = true;
     if (m == 0x1E9C) vp_at = v * 4; else if (m >= 0xB80 && m < 0xC00) vp_code[vp_at++ & 2047] = v;
     else if (m == 0x1EFC) const_at = v * 4; else if (m >= 0x1F00 && m < 0x1F80) vp_const[const_at++ & 2047] = v;
@@ -48,9 +51,10 @@ static void cap_start() {
     cap = fopen(cap_path, "wb"); if (!cap) kz_fatal(nullptr, "cannot write the capture %s", cap_path);
     fwrite("KZC1", 1, 4, cap); cap_pages.clear(); memset(cap_io, 0, sizeof cap_io); cap_map();
     for (u32 i = 0; i < 0x4000; i++) if (shadow_set[i]) rec(REC_REG, i * 4, shadow[i]); // state set before the capture began
+    if (be->state) be->state([](u32 m, u32 v) { rec(REC_REG, m, v); }, vp_code, vp_at, vp_const, const_at);
     rec(REC_METHOD, 0x1E9C, 0); for (u32 w : vp_code) rec(REC_METHOD, 0xB80, w);
     rec(REC_METHOD, 0x1EFC, 0); for (u32 w : vp_const) rec(REC_METHOD, 0x1F00, w);
-    rec(REC_METHOD, 0x1E9C, vp_at / 4); rec(REC_METHOD, 0x1EFC, const_at / 4);
+    rec(REC_METHOD, 0x1E9C, vp_at / 4); rec(REC_METHOD, 0x1EFC, const_at / 4 & 511);
     kz_log("gpu: capturing %u flips to %s", cap_flips, cap_path);
 }
 // KZ_BUGS=dir: F9 writes a picture of the next frame and a capture of two frames there.
@@ -110,13 +114,19 @@ void rsx_method(u32 m, u32 v) {
 }
 void rsx_methods(u32 m, const u32* w, u32 n, bool same) {
     if (cap) { for (u32 i = 0; i < n; i++) rsx_method(same ? m : m + i * 4, __builtin_bswap32(w[i])); return; }
-    now_m.store(m, std::memory_order_relaxed); beat.store(beat.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed); if (cap_path && !replaying) for (u32 i = 0; i < n; i++) shadow_method(same ? m : m + i * 4, __builtin_bswap32(w[i]));
+    now_m.store(m, std::memory_order_relaxed); beat.store(beat.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed); if (cap_path && !replaying && !(m < 0x2000 && be->state)) for (u32 i = 0; i < n; i++) shadow_method(same ? m : m + i * 4, __builtin_bswap32(w[i])); // (a packet is on one side of 2000: gcm.cpp)
     be->methods(m, w, n, same);
 }
-bool rsx_stages_possible() { return be->plain && !cap_path; }               // gcm.cpp, KZ_QUEUE_STAGES: not while commands are recorded
+bool rsx_stages_possible() { return be->plain && (!cap_path || bug_dir); }               // gcm.cpp, KZ_QUEUE_STAGES: not while commands are recorded
 int rsx_plain(u32 m) { return be->plain(m); }
-void rsx_set(const u32* p, u32 n) { beat.store(beat.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed); be->set(p, n); }
-void rsx_constants(const u32* v, u32 n) { be->constants(v, n); }
+void rsx_set(const u32* p, u32 n) {
+    if (cap) { for (u32 i = 0; i < n; i += 2) rsx_method(p[i], p[i + 1]); return; }
+    beat.store(beat.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed); be->set(p, n);
+}
+void rsx_constants(const u32* v, u32 n) {
+    if (cap) { for (u32 i = 0; i < n; i++) rsx_method(0x1F00, v[i]); return; }
+    be->constants(v, n);
+}
 bool rsx_aside_begin(const u32* mv, u32 n) {
     if (!be->aside_begin || cap || (cap_path && !bug_dir) || rsx::kz_bug_key) return false; if (!be->aside_begin(mv, n)) return false;
     if (cap_path) for (u32 i = 0; i < n; i++) shadow_method(mv[i * 2], mv[i * 2 + 1]); return true;

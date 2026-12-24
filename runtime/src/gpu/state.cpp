@@ -679,6 +679,7 @@ static void trigger(u32 m, u32 v) {
     kz_fatal(nullptr, "gpu: method %04X = %08X has no handler", m, v);
 }
 void backend_set_register(u32 m, u32 v) { if (m >= 0xE000) return; if (m >= 0x2000) { if (!transfer_method(m, v, false)) kz_fatal(nullptr, "gpu: unknown method %04X = %08X", m, v); return; } u32 i = m >> 2; reg[i] = v; written[i] = true; if (m == VP_START) vp_dirty = true; if (kind[i] == EXPECT) expect_check(i); }
+void backend_state(void (*put)(u32, u32), u32* code, u32& code_at, u32* constants, u32& constants_at) { for (u32 k = 0; k < 0x800; k++) if (kind[k] != UNKNOWN) put(k * 4, reg[k]); memcpy(code, vp_mem, sizeof vp_mem); code_at = vp_at; memcpy(constants, consts, sizeof consts); constants_at = const_at; }
 void backend_method(u32 m, u32 v) {
     if (m < 0x2000) [[likely]] {
         u32 i = m >> 2; switch (kind[i]) {
@@ -877,5 +878,5 @@ static void start() {
     std::error_code ec; const char* own = getenv("KZ_GPU_CACHE"); std::string cd = own ? own : "userdata/gpu"; std::filesystem::create_directories(cd, ec); if (!ec) o.cache_dir = cd; backend_start(o);
 }
 }
-const RsxBackend rsx_vulkan = { rsx::start, rsx::backend_method, rsx::backend_methods, rsx::backend_sync, rsx::backend_flip, rsx::backend_tick, rsx::backend_report, rsx::watch_discard, rsx::release, rsx::backend_aside_begin, rsx::backend_aside_play, rsx::backend_plain, rsx::backend_set, rsx::backend_constants };
+const RsxBackend rsx_vulkan = { rsx::start, rsx::backend_method, rsx::backend_methods, rsx::backend_sync, rsx::backend_flip, rsx::backend_tick, rsx::backend_report, rsx::watch_discard, rsx::release, rsx::backend_aside_begin, rsx::backend_aside_play, rsx::backend_plain, rsx::backend_set, rsx::backend_constants, rsx::backend_state };
 void rsx_report_wait(u32 ea) { rsx::report_wait(ea); }

@@ -17,6 +17,7 @@ struct RsxBackend {
     int (*plain)(u32 method);                                          // 1: only sets a register, and setting it to what it holds does nothing. 2: the same after the first time. 3: a vertex constant. 0: anything else
     void (*set)(const u32* pairs, u32 words);                          // {method, value} of such ones
     void (*constants)(const u32* values, u32 count);                   // vertex constants, the next ones; values as numbers of this processor
+    void (*state)(void (*reg)(u32 method, u32 value), u32* code, u32& code_at, u32* constants, u32& constants_at); // for a recording: the registers below 2000, and what was sent through the moving windows (2048 words each)
 };
 inline void (*rsx_need_aside)();                                       // the renderer needs that part done: waits for the job and runs it
 constexpr u32 RSX_USER_SIGNAL = 1;                                      // in place of a label: the user interrupt with this value, through rsx_user_signal
