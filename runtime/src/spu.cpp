@@ -161,7 +161,8 @@ thread_local std::string* dbg_dma;
 static void transfer(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) {
     if (!size) return; if (dbg_dma) { char b[64]; snprintf(b, sizeof b, " %s %X %08X %X;", put ? "P" : "G", lsa, ea, size); *dbg_dma += b; }
     lsa &= kSpuLsMask;
-    if (size > 0x4000 || (size < 16 ? (size & (size - 1)) || ((lsa ^ ea) & 15) || (ea & (size - 1)) : ((size | lsa | ea) & 15)))
+    if (t.dma && t.dma(t, put, lsa, ea, size)) return;
+    if (!spu_dma_fits(lsa, ea, size))
         spu_die(t, "invalid DMA: %s lsa %X ea %08X size %X", put ? "PUT" : "GET", lsa, ea, size);
     u8* g = g_mem + ea; u8* l = t.ls + lsa; u8* d = put ? g : l; const u8* s = put ? l : g;
     if (put && size <= 16) { switch (size) { case 1: *(volatile u8*)d = *(volatile u8*)s; break; case 2: *(volatile u16*)d = *(volatile u16*)s; break; case 4: *(volatile u32*)d = *(volatile u32*)s; break; case 8: *(volatile u64*)d = *(volatile u64*)s; break; default: _mm_store_si128((__m128i*)d, _mm_load_si128((const __m128i*)s)); } return lines_written(ea, size); }
