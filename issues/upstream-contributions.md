@@ -44,7 +44,7 @@ Questions for the user (they may have agreed some of this with the upstream auth
 4. **Our tools.** The fork's description promises "a set of tools that will aid further optimization": which of ours
    (kb `tools/capture`, `tools/etw`, `tools/renderdoc`) are meant for upstream, and where would they live there
    (`tools\bench`)?
-5. The geometry pass by two tasks (card list-halves): the largest gain in the smoky view so far; needs a call in the translated SPU code, so players build their game code again. After a play test and other levels.
+5. The geometry pass by two tasks (card list-halves): smoky view 5.29 to 4.80 ms, 1 % low 149 to 164 fps; needs a call in the translated SPU code, so players build their game code again. After a play test and other levels.
 6. Skinning by native code (card skin-native): stands by itself, same result within rounding; helps the lows once the draw lists are shorter.
 
 ## Ruled out
