@@ -9,7 +9,7 @@ it (medians), the gaps between them and the usual orders. Seconds count from the
 import sys,os,glob,collections,numpy as np; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); sys.dont_write_bytecode=True
 import k2xjobs as K; k=K.KIND; P=np.percentile
 def go(tag,a,b,lab):
-    names,e=K.load(sorted(glob.glob('../captures/waits/%s-*.waits'%tag))[-1]); e=e[np.isin(e['kind'],[1,k['MAIN_WAIT'],k['JOB'],k['QUEUE_JOB'],k['READY']])]; e=e[np.argsort(e['t0'],kind='stable')]; fl=e[e['kind']==1]; ft=fl['t0'].astype(np.int64); t0=int(ft[0]); A,B=int(t0+a*1e9),int(t0+b*1e9)
+    names,e=K.load(sorted(glob.glob('../captures/waits/%s-*.waits'%tag)+glob.glob('../captures/waits/%s.waits'%tag))[-1]); e=e[np.isin(e['kind'],[1,k['MAIN_WAIT'],k['JOB'],k['QUEUE_JOB'],k['READY']])]; e=e[np.argsort(e['t0'],kind='stable')]; fl=e[e['kind']==1]; ft=fl['t0'].astype(np.int64); t0=int(ft[0]); A,B=int(t0+a*1e9),int(t0+b*1e9)
     M=e[e['kind']==k['MAIN_WAIT']]; main=collections.Counter(M['thread'].tolist()).most_common(1)[0][0]; W=M[(M['thread']==main)&(M['a']==0x627CC)&(M['t0']>=A)&(M['t1']<B)]; we=W['t1'].astype(np.int64); we=we[np.r_[np.diff(we)>1500000,True]]
     J=e[e['kind']==k['JOB']]; J=J[(J['a'].astype(np.int64)>>16)==8]; nm=np.array([names[i] for i in J['name']]); j0=J['t0'].astype(np.int64); j1=J['t1'].astype(np.int64)
     seqs=collections.Counter(); rows=collections.defaultdict(list); over=0; gaps=[]; chain=[]; busy=[]; tot=[]; ex=None; first=[]

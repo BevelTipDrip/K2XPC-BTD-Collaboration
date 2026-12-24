@@ -33,7 +33,7 @@ COUNTERS = ['UP_TEXTURE', 'UP_SURFACE', 'UP_MIRROR', 'UP_VERTEX_MAIN', 'UP_VERTE
             'UP_INDEX', 'UP_VS_CONST', 'UP_FS_CONST', 'UP_POST', 'UP_PARAMS', 'SAME_VERTEX', 'SAME_INDEX', 'DOWN_COUNTS',
             'DOWN_TIMES', 'DOWN_OTHER', 'GPU_COPY', 'GPU_BLIT', 'BAR_COLOR_READ', 'BAR_DEPTH_READ', 'BAR_TRANSFER', 'BAR_COMPUTE',
             'BAR_OTHER', 'UPLOAD_WAITS', 'PRE_WAITS', 'SETTLE_NS', 'SPU_RUN_NS', 'COND_DRAIN', 'COND_WAIT', 'OLD_READ', 'OLD_WRONG', 'RAY_CASTS',
-            'RAYS_HELPED', 'CHORE_NS', 'VERTEX_KEPT', 'VERTEX_AGAIN', 'TEXTURE_CHECK']  # RAYS_HELPED: in files of 2026-12-23 before 01:30 the place of RAYS_NONE (KZ_PARTICLE_RAYS=0, removed)
+            'RAYS_HELPED', 'CHORE_NS', 'VERTEX_KEPT', 'VERTEX_AGAIN', 'TEXTURE_CHECK', 'LIGHTS_EARLY']  # RAYS_HELPED: in files of 2026-12-23 before 01:30 the place of RAYS_NONE (KZ_PARTICLE_RAYS=0, removed)
 WAITS = [('QUEUE_JOB', "queue waits for a job's commands"), ('QUEUE_ASIDE', 'queue waits for the post effects'),
          ('QUEUE_LABEL', 'queue waits for a label'), ('QUEUE_IDLE', 'queue has no commands'),
          ('GPU_WAIT', 'K2XPC waits for the card'), ('REPORT_WAIT', 'main thread waits for a pixel count'),

@@ -19,6 +19,7 @@ Candidates, best first (each needs the user's go; a pull request too):
 2. `KZ_ASIDE=1` as the default: one line, the largest gain so far (0.1 % low 77 to 97 fps); needs repeats, and a look at processors with fewer cores.
 3. The log kept in memory while frames run (card log-memory).
 4. Long ray jobs shared (card ray-split), after its check is completed.
+5. Lights and shadows beside the geometry (card lights-early): after a play test, and other levels.
 
 
 **Licence** (the user, 2026-12-22): "I imagine we just need to use the same license as upstream, when we get to the point

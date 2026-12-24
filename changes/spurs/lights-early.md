@@ -1,0 +1,71 @@
+---
+id: lights-early
+title: "KZ_LIGHTS_EARLY: the lights task and the shadow map tasks run beside the geometry task, not after it"
+digest: "Store the two words before elf09 starts, and take elf08's own start of it off without a run: run twice, it draws lights and counts shadows twice."
+area: spurs
+status: active
+default: off
+origin: ours
+upstream: candidate
+files:
+  - runtime/src/spurs.cpp
+  - runtime/src/spurs.h
+  - runtime/src/audit.h
+symbols:
+  - lights_start
+  - lights_done
+  - lights_same
+  - lights_off
+  - Lights
+  - run_taskset
+settings:
+  - KZ_LIGHTS_EARLY
+tests: []
+docs: []
+issues:
+  - "[[gpu-half-busy-uneven-frames]]"
+depends_on: []
+related:
+  - "[[task-footprint]]"
+  - "[[ray-split]]"
+checked: 2026-12-23
+---
+## What it does
+
+The chain a frame waits for: elf13 (visible surfaces) -> elf11 (scheduler) -> elf08 (geometry draw lists, 2.4 ms at the smoky spot; two elf07 beside it) -> elf09
+(lights) -> elf13 (shadow maps' visible surfaces) -> elf06 (their draw lists). elf08 starts elf09 at its end. With `KZ_LIGHTS_EARLY=1` the runtime starts elf09 when
+elf11 has ended:
+
+1. `lights_start`, after elf11: stores the address and the length of the list of lights where elf08 would (elf09's structure + A0C, + A10), from the first
+   elf13's output (+ 10, + C), and puts elf09 into the taskset with the arguments it had in the frames before.
+2. That elf09 starts the shadow tasks by itself, as always.
+3. `lights_done`: when elf08 starts elf09 at its end, that task is taken off the taskset without a run.
+
+It learns the arguments by scene (elf11's own 16 bytes of arguments) from normal frames, and begins after 30 in a row in which arguments and words were as expected.
+
+## Invariants
+
+- elf09 runs once a frame: `Lights::owed` says that elf08's start is still to come, `Lights::id` which task is ours. If none came by the next elf11, it goes off.
+- In every frame, when elf08's start comes, its arguments and the two words it stored are compared with what was used. A difference: off for that scene, logged.
+- The main thread's three counters (lines 011F4380 lights, 011F4400 geometry and forward, 011F4480 shadows) are zero together only at the end of all: elf09 adds its shadow
+  tasks to theirs before it lowers its own.
+- `Taskset::lights_m` is not held while the taskset's line is changed to make the task pending: a worker may take it at once.
+
+## Interactions
+
+- `KZ_ASIDE=2` with it: the shortest middle frame (6.12 ms), but uneven (frame to frame p99 3.74 ms). 1 stays the better one.
+- wait-audit: counter LIGHTS_EARLY.
+- The recorder of task-footprint found the dependency; after a change of the game's version look again.
+
+## Evidence
+
+- What elf09 needs of elf08: [data](../../docs/data/lights-2026-12-23.txt), [data](../../docs/data/touch-2026-12-23.txt).
+- **Run 2026-12-23** by `tools/k2xauto.py`, one run each ([data](../../docs/data/auto-2026-12-23.txt), "stack"), against `KZ_ASIDE=1,KZ_RAY_SPLIT=32`: smoky view p50 6.80 to 6.22 ms, 1 % / 0.1 % low
+  119 / 109 to 127 / 117 fps, frame to frame p99 1.92 to 2.25 ms; light view p50 4.66 to 4.22 (RTSS's limit), 1 % / 0.1 % low 150 / 136 to 199 / 171, frame to frame 2.18 to 0.98. A second run with the jobs
+  recorded: 13,775 early starts in 16,421 flips, never off.
+- Picture: 12 of each view, off and on: ground and shadows the same in brightness and colour. Draws, passes and clears a frame are as steady as without it.
+- SPURS suite on and off: 0 failed (it does not run these tasks). **Not played by the user yet**; one level only.
+
+## History and pitfalls
+
+- 2026-12-23: built, run, merged into `work`.

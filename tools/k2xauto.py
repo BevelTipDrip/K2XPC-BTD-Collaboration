@@ -1,7 +1,7 @@
 """Runs the game by itself: into the level of the save, one view, turned by 180 degrees the other, out again. For comparisons.
 
-    py -3.14 kb/tools/k2xauto.py run NAME [--set KZ_A=1,KZ_B=2] [--seconds 30] [--views smoky,light] [--jobs] [--shots]
-    py -3.14 kb/tools/k2xauto.py ab NAME --a "KZ_ASIDE=2" --b "KZ_ASIDE=1" [--rounds 3] [--common "..."] [--seconds 30]
+    py -3.14 kb/tools/k2xauto.py run NAME [--set KZ_A=1,KZ_B=2] [--seconds 30] [--views smoky,light] [--jobs] [--shots 1]
+    py -3.14 kb/tools/k2xauto.py ab NAME --a "KZ_ASIDE=2" --b "KZ_ASIDE=1" [--rounds 1] [--common "..."] [--seconds 30]
     py -3.14 kb/tools/k2xauto.py ab NAME --arm base= --arm split=KZ_RAY_SPLIT=32 --arm "both=KZ_A=1,KZ_B=2" [--common ...]    (more than two)
     py -3.14 kb/tools/k2xauto.py report NAME [NAME ...]
 
@@ -161,7 +161,7 @@ def picture(path):
         print('  no picture:', e)
 
 
-def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=False):
+def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0):
     busy = running()
     if busy:
         sys.exit('%s is running: close it first' % ', '.join(busy))
@@ -174,7 +174,7 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=F
     open(live, 'w').close()
     waits = os.path.join(WAITS, 'auto-%s.waits' % name)
     env = dict(os.environ, KZ_DISC=DISC, KZ_PROGRAMS=os.path.join(PACKAGE, 'game', 'shaders', 'programs.bin'), KZ_GPU_CACHE=os.path.join(user, 'gpu'),
-               KZ_KBM_LIVE=live, KZ_KBM_LOG='1', KZ_LOG_TIME='1', KZ_MUTE='1', KZ_WAITS=waits, KZ_WAITS_JOBS='1' if jobs else '0', KZ_WAITS_HASH='0')
+               KZ_KBM_LIVE=live, KZ_KBM_LOG='1', KZ_LOG_TIME='1', KZ_MUTE='1', KZ_WAITS=waits, KZ_WAITS_JOBS='1' if jobs else '0', KZ_WAITS_HASH='0', KZ_TRANSFERS=os.path.join(OUT, name + '.csv'))
     env.update(env_set)
     exe = os.path.join(PACKAGE, 'K2XPC.exe')
     lines, lock, here = [], threading.Lock(), [time.time()]
@@ -276,8 +276,9 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=F
                 nap(4, 'settling')
             m = last(r'me .* looking (-?\d+)')
             if shots:
-                picture(os.path.join(OUT, '%s-%s.jpg' % (name, view)))
-                nap(2, 'settling')
+                for i in range(shots):                         # before the measuring; one a second
+                    picture(os.path.join(OUT, '%s-%s%s.jpg' % (name, view, i or '')))
+                    nap(1 if i + 1 < shots else 2, 'settling')
             a = time.perf_counter_ns()
             nap(seconds, 'measuring')
             result['stretches'].append({'view': view, 'from': a, 'to': time.perf_counter_ns(), 'looking': int(m[1]) if m else None})
@@ -367,11 +368,11 @@ def main():
     ap.add_argument('--a', default='')
     ap.add_argument('--b', default='')
     ap.add_argument('--arm', action='append', default=[])
-    ap.add_argument('--rounds', type=int, default=3)
+    ap.add_argument('--rounds', type=int, default=1)
     ap.add_argument('--seconds', type=float, default=30)
     ap.add_argument('--views', default='smoky,light')
     ap.add_argument('--jobs', action='store_true')
-    ap.add_argument('--shots', action='store_true')
+    ap.add_argument('--shots', type=int, default=0, help='pictures of each view, one a second, before it is measured')
     o = ap.parse_args()
     views = o.views.split(',')
     if o.what == 'report':

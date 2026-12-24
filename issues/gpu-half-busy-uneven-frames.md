@@ -7,6 +7,7 @@ priority: high
 opened: 2026-12-22
 updated: 2026-12-23
 cards:
+  - "[[lights-early]]"
   - "[[frame-transfers]]"
   - "[[ring-vram]]"
   - "[[vertex-vram]]"
@@ -26,6 +27,23 @@ issues:
 ---
 ## Now (2026-12-23)
 
+### Lights and shadows beside the geometry: the first cut in the chain (`KZ_LIGHTS_EARLY=1`, evening, one run each)
+
+Card [[lights-early]], [data](../docs/data/auto-2026-12-23.txt) ("stack"), on `KZ_ASIDE=1,KZ_RAY_SPLIT=32`:
+
+| | smoky: p50, 1 % / 0.1 % low, frame to frame p99 | light: the same |
+|---|---|---|
+| without | 6.80 ms, 119 / 109 fps, 1.92 ms | 4.66 ms, 150 / 136 fps, 2.18 ms |
+| **with** | **6.22 ms, 127 / 117 fps**, 2.25 ms | **4.22 ms (RTSS's limit), 199 / 171 fps, 0.98 ms** |
+| with, and the three data paths (`KZ_VERTEX_VRAM`, `KZ_RING_VRAM`, `KZ_VERTEX_KEEP=2`) | 6.29 ms, 128 fps (1 %), 2.20 ms | 4.22 ms, 175 fps (1 %), 1.39 ms |
+| with, `KZ_ASIDE=2` | 6.12 ms, 113 fps (1 %), 3.74 ms | 4.22 ms, 152 fps (1 %), 2.23 ms |
+
+- The main thread waits 2.43 ms for the tasks instead of 3.21 (smoky), and now 0.35 ms for the card's side instead of 0.03: a first sign that the card's side
+  becomes the next limit when the chain gets shorter.
+- **One run each**, one level, not played by the user yet. The smoky view's frame-to-frame value is a little higher; not known why.
+- **The data paths**, three runs each without the early start: card time at the smoky spot 3.09 ms, with VERTEX_VRAM 2.94, RING_VRAM 2.84, VERTEX_KEEP 2.99,
+  OCCLUSION 3.06; no clear gain in the lows. All three with the early start: 2.81 smoky, 2.72 light. They give the card room, which nothing uses yet.
+
 ### The lights wait for the geometry for nothing: what they need is there 2 ms before (evening)
 
 [Data](../docs/data/lights-2026-12-23.txt). The 8 bytes that elf09 takes from elf08 (below) are **the address of a list and the number of its entries** (26 to 36 at the
@@ -37,7 +55,7 @@ smoky spot; by what elf09 reads next, the visible lights). **Measured:**
 
 This corrects what stands below: the two words are not the push buffer's place, and nothing of elf09 has to be held back.
 
-**Proposed, not built** (a switch, off by default): when elf11 has started its tasks, the runtime copies the two words as elf08 would, starts elf09 itself, and lets elf08's own
+**Built since: [[lights-early]].** As proposed: when elf11 has started its tasks, the runtime copies the two words as elf08 would, starts elf09 itself, and lets elf08's own
 start of it pass without effect. To be proven by it: that the card takes the commands in the same order, and that the main thread's two counters (011F4400,
 011F4480) reach zero only at the end of all.
 
