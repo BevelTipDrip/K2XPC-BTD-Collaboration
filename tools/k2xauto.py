@@ -70,10 +70,18 @@ def fresh_userdata():
     old = os.path.join(dst, 'dev_hdd0')
     if os.path.isdir(old):
         shutil.rmtree(old)
-    shutil.copytree(os.path.join(src, 'dev_hdd0'), old)
+    keep = os.environ.get('K2X_SAVE')                              # K2X_SAVE=heavy-level2 or corinth-sands: a save kept in <captures>/saves, else the user's own as it is now
+    shutil.copytree(os.path.join(os.path.dirname(OUT), 'saves', keep, 'dev_hdd0') if keep else os.path.join(src, 'dev_hdd0'), old)
     for name in ('port_settings.txt', 'controls.txt'):
         if os.path.isfile(os.path.join(src, name)):
             shutil.copy(os.path.join(src, name), dst)
+    want = dict(x.split('=') for x in os.environ.get('K2X_SETTINGS', '').split(',') if x)      # K2X_SETTINGS=lod=100,msaa=4: PC SETTINGS of this run, in the copy only
+    if want:
+        f = os.path.join(dst, 'port_settings.txt')
+        lines = [x.split() for x in open(f, encoding='utf-8') if x.strip()]
+        lines = [[k, want.pop(k, v)] for k, v in lines] + [[k, v] for k, v in want.items()]
+        with open(f, 'w', encoding='utf-8', newline='\n') as o:
+            o.write(''.join('%s %s\n' % (k, v) for k, v in lines))
     return dst
 
 
@@ -236,6 +244,9 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
     if busy:
         sys.exit('%s is running: close it first' % ', '.join(busy))
     wait_until_away()
+    while running():                                       # started meanwhile, and left alone
+        time.sleep(20)
+        wait_until_away()
     if not wake_screen():
         sys.exit('the screen does not wake (locked?): not started')
     os.makedirs(OUT, exist_ok=True)

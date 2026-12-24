@@ -1,0 +1,45 @@
+A second test spot: the start of the second level, where the user's save stood on 2026-12-24 at 14:02 (kept in <captures>/saves/heavy-level2; K2X_SAVE=heavy-level2). 2026-12-24, 14:15 to 15:17. As the other runs of the day:
+Ryzen 7 7800X3D, RTX 4090, 1440p window, RTSS limit 237 fps, 35 s a view, flips from KZ_FRAMES. The user's settings of 1.1.0: LEVEL OF DETAIL 200 %, SHADOWS 4096, MSAA 2, post effects 1440. 'smoky' is the view as loaded.
+
+1.0.9 plain                  average 144.6 | 1 % low 106.1 | 0.1 % low  98.0 | frame to frame p99 3.91 ms
+1.0.9 plain                  average 141.1 | 1 % low 102.4 | 0.1 % low  93.8 | frame to frame p99 4.05 ms
+1.0.9 series                 average 185.7 | 1 % low 153.3 | 0.1 % low 143.4 | frame to frame p99 1.58 ms
+1.0.9 series                 average 187.8 | 1 % low 155.6 | 0.1 % low 144.8 | frame to frame p99 1.46 ms
+1.1.0 plain, detail 100 %    average 140.9 | 1 % low 103.0 | 0.1 % low  94.2 | frame to frame p99 4.02 ms
+1.1.0 plain, detail 100 %    average 143.7 | 1 % low 105.6 | 0.1 % low  95.9 | frame to frame p99 3.88 ms
+1.1.0 series, detail 100 %   average 185.2 | 1 % low 155.1 | 0.1 % low 146.6 | frame to frame p99 1.46 ms
+1.1.0 series, detail 100 %   average 186.2 | 1 % low 151.1 | 0.1 % low 140.8 | frame to frame p99 1.58 ms
+1.1.0 plain, detail 200 %    average 119.4 | 1 % low  91.7 | 0.1 % low  84.5 | frame to frame p99 4.20 ms
+1.1.0 plain, detail 200 %    average 119.7 | 1 % low  92.6 | 0.1 % low  88.0 | frame to frame p99 4.08 ms
+1.1.0 series, detail 200 %   average 148.8 | 1 % low 124.4 | 0.1 % low 119.3 | frame to frame p99 1.64 ms
+1.1.0 series, detail 200 %   average 149.1 | 1 % low 126.2 | 0.1 % low 119.3 | frame to frame p99 1.62 ms
+1.1.0 series, detail 200 %   average 149.8 | 1 % low 126.0 | 0.1 % low 117.3 | frame to frame p99 1.53 ms
+1.1.0 series, detail 200 %   average 149.6 | 1 % low 123.7 | 0.1 % low 115.9 | frame to frame p99 1.75 ms
+1.1.0 series, detail 200 %   average 150.3 | 1 % low 124.9 | 0.1 % low 118.5 | frame to frame p99 1.72 ms
+1.1.0 series, detail 200 %   average 149.6 | 1 % low 125.2 | 0.1 % low 119.8 | frame to frame p99 1.63 ms
+
+package of `work` (1.0.9, so detail 100 %), recorder off
+smoky | average fps | 1 % low | 0.1 % low | frame to frame p99, ms   (up, down)
+the nine steps                     182.0 186.0 | 150.4 154.3 | 138.4 147.0 |  1.62  1.56
++ decals, particles before         186.3 185.6 | 155.2 152.9 | 148.2 146.5 |  1.64  1.58
++ two-stage queue                  187.6 190.0 | 149.3 151.0 | 137.9 138.5 |  1.99  1.91
++ both                             204.9 210.4 | 155.8 160.8 | 141.2 143.1 |  2.09  1.89
++ both and the tick spread         208.2 211.2 | 160.6 166.7 | 146.5 151.5 |  1.97  1.76
+light | average fps | 1 % low | 0.1 % low | frame to frame p99, ms   (up, down)
+the nine steps                     237.0 237.0 | 214.1 214.2 | 212.6 212.2 |  0.91  0.89
++ decals, particles before         237.0 237.0 | 214.2 213.6 | 212.9 211.9 |  0.88  0.92
++ two-stage queue                  237.0 237.0 | 213.7 213.4 | 212.6 211.3 |  0.92  0.93
++ both                             237.0 237.0 | 213.3 213.7 | 212.2 212.8 |  0.93  0.92
++ both and the tick spread         237.0 237.0 | 213.5 213.0 | 212.3 211.7 |  0.93  0.95
+
+hv-rec: `work` with all switches and the recorder: the longest chain and the renderer
+== hv-rec 898 frames (ms, medians; times from the first elf13)
+  elf13 begins 0.00 | elf13 ends 1.65 | elf13 work 1.63 | elf11 begins 1.44 | elf11 ends 1.58 | elf11 work 0.14 | elf07 begins 1.58 | elf07 ends 2.55 | elf07 work 1.56
+  elf08 begins 1.46 | elf08 ends 3.54 | elf08 work 3.86 | elf09 begins 1.65 | elf09 ends 1.92 | elf09 work 0.27 | elf06 begins 1.98 | elf06 ends 2.71 | elf06 work 0.60
+  update begins -0.54 | update ends 1.54 | wws01 work 5.10 | wws02 work 5.86 | wws03 work 1.68 | wws04 work 3.57 | wws05 work 3.55 | wws23 work 2.57 | all work 26.00
+  frame 3.53
+   main waits, ms a frame: 0x627cc 1.81 0x4e0e00 0.48 0x507c9c 0.27 0x4fbeb8 0.13 0x45aa00 0.09 0x537e6c 0.04 0x4c54c 0.03
+hv-rec   smoky frame 4.89 | renderer: queue_stage 0.49, busy 4.40 | reader waits: queue_job 1.70 | of the renderer's, reader slow 0.00
+hv-rec   light frame 4.22 | renderer: queue_stage 2.94, busy 1.28 | reader waits: queue_job 3.52 queue_label 0.30 | of the renderer's, reader slow 0.00
+
+The user's play of the series on 1.1.0, 13:50 to 14:02, two levels: no FATAL, no refused transfer, one line 'one task as always: no free block' while loading; second level 130 to 150 fps, 1 % low 106 to 123.

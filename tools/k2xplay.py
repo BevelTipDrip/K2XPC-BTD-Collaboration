@@ -1,6 +1,7 @@
 """Starts a package of the series for upstream for playing, with the saves and settings of the player package; frame times and log stay in memory until the game ends.
 
     py -3.14 kb/tools/k2xplay.py [--package v110-9-address-check] [--set KZ_A=1,KZ_B=2] [--name NAME]
+    py -3.14 kb/tools/k2xplay.py --plain          upstream's 1.1.0 as it is, to compare with (its package differs only in the stamp of the game code)
 
 The packages are in <workspace>/K2XPC-upstream/build/package. Without --set: KZ_FRAMES_AHEAD=2, the one switch of the series that is off by itself. Ends with the lows of every 15 s.
 Before the first time on a day it copies the saves and settings to <captures>/userdata-<date>.
@@ -23,8 +24,11 @@ ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDe
 ap.add_argument('--package', default='v110-9-address-check')
 ap.add_argument('--set', default='KZ_FRAMES_AHEAD=2')
 ap.add_argument('--name', default='series')
+ap.add_argument('--plain', action='store_true')
 ap.add_argument('--program', nargs='+', help='another program in place of the game, to test this script')
 a = ap.parse_args()
+if a.plain:
+    a.package, a.set, a.name = 'v110-game-stamp', '', 'plain'
 if A.running():
     sys.exit('K2XPC is already running: close it first')
 root = os.path.dirname(A.OUT)
@@ -49,7 +53,7 @@ if not a.program and not os.path.isdir(keep):   # the package may be of a newer 
 flips = []
 A.listen(flips)
 time.sleep(0.2)
-print('Playing the series for upstream (%s, %s). Quit the game as usual; the numbers come then.' % (a.package, a.set or 'no switches'), flush=True)
+print('Playing %s (%s, %s). Quit the game as usual; the numbers come then.' % ('upstream 1.1.0 without our changes' if a.plain else 'the series for upstream', a.package, a.set or 'no switches'), flush=True)
 r = subprocess.run(a.program or [exe, eboot, user], cwd=pack, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 time.sleep(0.5)
 for d in ('frames', 'logs'):

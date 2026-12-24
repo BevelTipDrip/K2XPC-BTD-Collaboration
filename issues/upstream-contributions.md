@@ -19,6 +19,7 @@ docs:
   - data/upstream-first-2026-12-24.txt
   - data/series-2026-12-24.txt
   - data/series-1.1.0-2026-12-24.txt
+  - data/heavy-level2-2026-12-24.txt
   - data/ladder-2026-12-24.txt
 ---
 ## Now (2026-12-24)
@@ -53,6 +54,11 @@ Smoky view, mean of two runs, from step 6 on with `KZ_FRAMES_AHEAD=2`:
 
 - Kept to six cores: average 104 to 187 fps, 1 % low 68 to 140. Without frames ahead the whole gives 219 fps, 1 % low 148.
 - **Step 7 looks bad where it stands and is worth it at the end:** in the finished series the 1 % low is better in every run with it, 171 to 175 fps on eight cores, 163 to 181 on six (light view).
+- **A second, heavier place** (start of the second level; [data](../docs/data/heavy-level2-2026-12-24.txt)): average 142 to 186 fps, 1 % low 104 to 153, frame to frame p99 3.95 to 1.52 ms. With 1.1.0's LEVEL OF DETAIL at 200 %, as the user plays:
+  120 to 150, 92 to 125, 4.14 to 1.65 ms. Runs there repeat within 1 to 3 fps: the better place to measure. The save is kept (`K2X_SAVE=heavy-level2`).
+- **The second round is worth more there:** decals with particles before 2 fps, the two-stage queue 5, both 24 on the average (184 to 208), the tick spread the lows (1 % low 158 to 164). The renderer's thread is the limit: busy 4.4 of 4.9 ms for some
+  1,830 draws, the card 2.5 ms.
+- **Played by the user** (the series on 1.1.0, twelve minutes, two levels, 2026-12-24): no fault in the log. What it felt like: asked, not answered yet.
 - **Linux** (1.1.0 has a native version; `linux/include/winlite` stands in for the Windows functions): all compiles, the spurs suite passes there with the series off and on (`tools/linux/all.sh`). Not played there. Two things had to change: `share.h` is
   `pieces.h` (winlite has a `share.h`), and step 9 (see [[main-waits]]).
 - **Steps 6, 8 and 9 show no gain by themselves on plain 1.0.9** (two pairs each): each wait hides the next. The ladder on `work` ([data](../docs/data/ladder-2026-12-24.txt)) showed the same order, up and down. The clean series first fell behind it
