@@ -1,0 +1,74 @@
+---
+id: queue-stages
+title: "KZ_QUEUE_STAGES=1: one thread reads the commands, another draws"
+digest: "Off, not in the set to play with: 22 to 25 % less for the renderer's thread (both on one core), but the game's side sets the pace and the lows get worse."
+area: renderer
+status: active
+default: off
+origin: ours
+upstream: no
+files:
+  - runtime/src/gcm.cpp
+  - runtime/src/queue_pipe.h
+  - runtime/src/gcm.h
+  - runtime/src/rsx_main.cpp
+  - runtime/src/rsx_backend.h
+  - runtime/src/gpu/state.cpp
+symbols:
+  - stage_main
+  - stage_method
+  - stage_methods
+  - stages_start
+  - backend_plain
+settings:
+  - KZ_QUEUE_STAGES
+  - KZ_STAGES_CORE
+tests: []
+docs:
+  - data/queue-stages-2026-12-24.txt
+  - study-medievil-performance.md
+issues:
+  - "[[main-thread-waits]]"
+  - "[[gpu-half-busy-uneven-frames]]"
+depends_on: []
+related:
+  - "[[list-halves]]"
+  - "[[frames-ahead]]"
+  - "[[wait-audit]]"
+checked: 2026-12-24
+---
+## What it does
+
+After the user's hint at MediEvil's stage A and stage B. The reader ("gpu reader") goes through the command stream, waits for jobs (gates) and labels, and keeps a copy of the registers: a write that changes nothing goes no further. What is left
+goes in order through a ring (`QueuePipe`) to the renderer's thread ("gpu queue"), which does all it did before: draws, labels, flips, user signals.
+
+`KZ_STAGES_CORE=n`: the two on the two halves of core n (affinity).
+
+## Invariants
+
+- **A label is used again and again.** Before the reader waits for one, the renderer has to be past the last command that writes it (`written_label`), or the reader sees the value of the time before and goes on too early.
+- Only registers of the kinds STATE and NOTED are held back when unchanged, and a packet with any of them goes through the copy whole. Nothing else may write `reg` while the stages run (setting commands aside does: not used then).
+- The read position (control +4) equal to the written one means "all done": told only when the renderer has emptied the ring.
+- Not while commands are recorded (KZ_CAPTURE, KZ_BUGS). With the post effects on the SPUs the overlap of frames ("set aside") is off.
+- The renderer finishes an open batch when it has nothing to do only if the reader says that it is waiting itself (`waiting`); else every short gap would end a batch.
+
+## Interactions
+
+- [[frames-ahead]]: as long as the renderer is the limit, the game gets ahead and its ticks do not show. With the stages the game's side is the limit, and they show again.
+
+## Evidence
+
+[Data](../../docs/data/queue-stages-2026-12-24.txt). Smoky view, before the limiter; the set of [[list-halves]] with KZ_SKIN=1.
+
+- **The renderer's work** a frame: 4.59 ms, 3.98 with the stages, 3.44 to 3.60 with both on one core.
+- **Frames**, two pairs of 35 s in opposite order, stages on core 5 and the geometry pass in three parts against two: middle 4.61 to 4.43 and 4.50 to 4.34 ms; **1 % / 0.1 % low 178 / 165 to 169 / 147 and 178 / 162 to 175 / 159 fps**; frame
+  to frame p99 1.31 to 2.00 and 1.39 to 1.84 ms. Light view: 1 % low 216 to 213 and 222 to 212 fps.
+- **On threads of their own** the SPU work of a frame took 6 % longer (30.7 to 32.4 worker-ms), on one core not (31.0). A thread that spins costs its neighbour on the core nothing here (measured apart: 100 %; MWAITX 98 %, and it wakes after
+  419 ns, not 49), so the likely reason is where Windows puts the threads [inferred].
+- The ring alone: 90 million items in three runs, none lost, changed or out of order. SPURS suite with and without: 0 failed. Renderer suite: 577 checks in each of 5 variants and all programs, 0 failed (it does not use the reader).
+
+## History and pitfalls
+
+- 2026-12-24: built. Where the renderer's time goes, before: 27 % reading and decoding commands, some 15 % constants and indices, 2.6 % asking the driver 100 times a frame whether a batch is done (`batch_poll` in draw_now).
+- To move to the reader next, if draws become the limit: vertex constants and indices (they need only registers and the game's memory).
+- MediEvil's and Bloodborne's gain (18 to 19 %) came where that thread was the only limit.

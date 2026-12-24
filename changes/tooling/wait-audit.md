@@ -89,3 +89,6 @@ single SPU jobs, ready counts, bells and workers in 256 others. Read both with `
 - 2026-12-22: written at the user's request, after the A/B of the data-path experiments.
 - 2026-12-22 23:22, **run** by the user: 3,209,779 events (154 MB) in 86 s, written at the normal quit; frame times as in
   the runs without it (p99 11.42, p99.9 13.02 ms).
+- **2026-12-24, it cost the renderer 12 % of its draws:** every draw counted several times, each two locked additions to counters that lie beside those of the SPU workers. All runs before commit d137282 have it, the user's with
+  profile-session.ps1 too: about 0.4 ms a frame of the renderer's thread in the smoky view. Now that thread has counters of its own: 1.74 us a draw, 1.76 without any recording, 1.98 before
+  ([data](../../docs/data/queue-stages-2026-12-24.txt)). The user, same day: "On MediEvil, a lot of switches that were "off" still added overhead, sometimes a lot."

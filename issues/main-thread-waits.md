@@ -7,6 +7,7 @@ priority: high
 opened: 2026-12-23
 updated: 2026-12-24
 cards:
+  - "[[queue-stages]]"
   - "[[list-halves]]"
   - "[[skin-native]]"
   - "[[particles-before]]"
@@ -22,7 +23,19 @@ issues:
   - "[[gpu-half-busy-uneven-frames]]"
   - "[[spu-work-on-the-gpu]]"
 ---
-## Now (2026-12-24, 01:50): elf08 is split, and the command thread is the limit
+## Now (2026-12-24, 02:30): the command thread has room, and the game's own side sets the pace
+
+**[[queue-stages]]** (`KZ_QUEUE_STAGES=1`, off, in `work`), after the user: "by splitting up the work into "stage A" and "stage B" and giving them "helpers" the performance for that game and PS4 ports in general improved massively." It
+does what it should (renderer's thread 4.59 to 3.44 ms a frame) and the middle frame gets 4 % shorter, but the lows get worse: with the renderer no longer the limit the game does not get ahead any more, and its ticks show. For later.
+
+**The recording itself cost 0.4 ms a frame** on the renderer's thread, mended ([[wait-audit]]). Without it the renderer needs 4.19 ms and waits 0.25: it is not the limit any more either.
+
+**The game's side, smoky view, about 4.4 ms:** main thread 1.55 ms from the start of the particle update to the first draw-list task, the tasks 2.3 (now the shadow lists, elf06, end last), the main thread again 0.55.
+
+**Proposed, not begun:** sample the main thread in the smoky view (`KZ_MAIN_STACKS`, k2xticktree.py) for those 2.1 ms: what is the engine's, what is K2XPC's own, what could run beside the tasks. "Finishing touches" (the user): every
+switch that is off, looked at for what it still costs.
+
+## Before (2026-12-24, 01:50): elf08 is split, and the command thread is the limit
 
 **[[list-halves]]** (`KZ_LIST_HALVES=1`, in `work`): smoky view 5.29 to 4.80 ms, 1 % / 0.1 % low 149 / 137 to 164 / 147 fps, frame to frame p99 2.2 to 1.75 ms, in two pairs of long runs. With [[skin-native]] as well 4.61 ms, 172 / 159 fps,
 1.38 ms (one run): with the chain shorter, less SPU work begins to count.

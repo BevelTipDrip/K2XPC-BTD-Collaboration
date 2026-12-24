@@ -1,0 +1,99 @@
+Two stages of the command queue (KZ_QUEUE_STAGES), three parts of the geometry pass, and what recording costs. 2026-12-24, 01:57 to 02:26. K2XPC 1.0.9 + work df2575d + feature/queue-stages. Before the limiter; RTSS at 237.
+Common: KZ_ASIDE=1,KZ_RAY_SPLIT=32,KZ_LIGHTS_EARLY=1,KZ_RAY_MEMORY=33,KZ_PARTICLE_FEEDERS=2,KZ_FRAMES_AHEAD=2,KZ_SKIN=1. qa-1, qb-1: KZ_LIST_HALVES=3,KZ_QUEUE_STAGES=1,KZ_STAGES_CORE=5; qa-0, qb-0: KZ_LIST_HALVES=1. Order: qa-1 qa-0 qb-0 qb-1.
+qj-1: halves=1 and stages; qj-0: halves=1; t3-0: 3 parts; t3-1: and stages; t3-c: and one core. au-new: halves=1, recording mended.
+
+run                view   frames    p50    p99 | 1% low   0.1% | change    sd | after: change |  card | main:t main:c  queue   held
+qa-1               smoky    7804   4.43   5.93 |  168.7  146.9 |   2.00  0.50 |  171.3   1.60 |  3.13 |   1.68   0.00   2.29   0.13
+qa-1               light    8292   4.22   4.70 |  212.7  208.2 |   0.93  0.12 |  236.9   0.02 |  2.74 |   0.03   0.00   3.36   1.45
+qa-0               smoky    7565   4.61   5.62 |  178.0  165.4 |   1.31  0.40 |  178.6   1.05 |  3.00 |   0.89   0.44   0.03   0.11
+qa-0               light    8294   4.22   4.62 |  216.4  209.8 |   0.59  0.10 |  236.9   0.00 |  2.76 |   0.03   0.02   1.47   1.42
+qb-0               smoky    7705   4.50   5.61 |  178.2  162.4 |   1.39  0.39 |  179.2   1.15 |  3.08 |   1.24   0.21   0.07   0.11
+qb-0               light    8295   4.22   4.50 |  222.3  208.8 |   0.59  0.09 |  236.9   0.00 |  2.74 |   0.02   0.02   1.53   1.44
+qb-1               smoky    7959   4.34   5.71 |  175.2  158.5 |   1.84  0.46 |  179.7   1.39 |  3.07 |   1.63   0.00   2.48   0.23
+qb-1               light    8293   4.22   4.73 |  211.5  203.7 |   0.99  0.15 |  236.6   0.04 |  2.77 |   0.05   0.00   3.43   1.43
+qj-0               smoky    3006   4.58   5.86 |  170.7  153.6 |   1.66  0.46 |  170.7   1.52 |  3.01 |   1.10   0.38   0.06   0.10
+qj-1               smoky    3028   4.56   6.20 |  161.3  139.2 |   2.14  0.49 |  164.6   1.87 |  3.16 |   1.68   0.05   2.83   0.11
+t3-0               smoky    3035   4.58   5.86 |  170.7  155.5 |   1.61  0.42 |  171.0   1.44 |  3.06 |   0.78   0.44   0.02   0.11
+t3-1               smoky    3128   4.43   5.96 |  167.7  152.0 |   2.02  0.48 |  170.8   1.71 |  3.06 |   1.40   0.10   2.83   0.13
+t3-c               smoky    3142   4.37   6.08 |  164.5  146.9 |   2.08  0.52 |  170.3   1.72 |  3.12 |   1.64   0.00   2.51   0.15
+au-new             smoky    4502   4.38   5.58 |  179.3  158.8 |   1.70  0.43 |  183.8   1.24 |  3.06 |   1.41   0.14   0.25   0.13
+
+== the two threads
+qa-0     smoky frame 4.63 | renderer: queue_job 0.03, busy 4.59 | reader waits: - 
+qa-0     light frame 4.22 | renderer: queue_job 1.47, busy 2.75 | reader waits: - 
+qa-1     smoky frame 4.48 | renderer: queue_stage 0.88, busy 3.60 | reader waits: queue_job 2.29 queue_label 0.02 | of the renderer's, reader slow 0.00
+qa-1     light frame 4.22 | renderer: queue_stage 2.17, busy 2.05 | reader waits: queue_job 3.36 queue_label 0.27 | of the renderer's, reader slow 0.00
+qj-0     smoky frame 4.66 | renderer: queue_job 0.06, busy 4.59 | reader waits: - 
+qj-1     smoky frame 4.62 | renderer: queue_stage 0.64, busy 3.98 | reader waits: queue_job 2.83 queue_label 0.01 | of the renderer's, reader slow 0.00
+t3-1     smoky frame 4.47 | renderer: queue_stage 0.50, busy 3.97 | reader waits: queue_job 2.83 queue_label 0.03 | of the renderer's, reader slow 0.00
+t3-c     smoky frame 4.46 | renderer: queue_stage 1.01, busy 3.44 | reader waits: queue_job 2.51 queue_label 0.02 | of the renderer's, reader slow 0.00
+
+== tasks
+== qj-0 772 frames (ms, medians; times from the first elf13)
+  elf13 begins 0.00 | elf13 ends 1.52 | elf13 work 1.29 | elf11 begins 0.82 | elf11 ends 0.88 | elf11 work 0.06 | elf07 begins 0.89 | elf07 ends 1.32 | elf07 work 0.76
+  elf08 begins 0.83 | elf08 ends 2.32 | elf08 work 2.56 | elf09 begins 0.90 | elf09 ends 1.03 | elf09 work 0.13 | elf06 begins 1.38 | elf06 ends 1.99 | elf06 work 0.44
+  wws01 work 4.90 | wws02 work 5.02 | wws03 work 1.25 | wws04 work 3.09 | wws05 work 2.34 | wws23 work 1.73 | all work 30.68 | frame 4.52 | update begins -1.54
+  update ends 0.15
+   main waits, ms a frame: 0x627cc 1.10 0x47a68 0.47 0x48b18 0.38 0x4fbeb8 0.08 0x556af4 0.02 0x507c9c 0.01 0x652a68 0.01
+== qj-1 727 frames (ms, medians; times from the first elf13)
+  elf13 begins 0.00 | elf13 ends 1.63 | elf13 work 1.40 | elf06 begins 1.46 | elf06 ends 2.12 | elf06 work 0.48 | update begins -1.62 | update ends 0.29 | wws01 work 5.24
+  wws02 work 5.26 | wws03 work 1.31 | wws04 work 3.58 | wws05 work 2.51 | wws23 work 1.80 | all work 32.43 | frame 4.68 | elf11 begins 0.94 | elf11 ends 1.00
+  elf11 work 0.07 | elf07 begins 1.01 | elf07 ends 1.47 | elf07 work 0.82 | elf08 begins 0.95 | elf08 ends 2.46 | elf08 work 2.72 | elf09 begins 1.02 | elf09 ends 1.16
+  elf09 work 0.14
+   main waits, ms a frame: 0x627cc 1.68 0x47a68 0.09 0x4fbeb8 0.08 0x48b18 0.05 0x556af4 0.03 0x507c9c 0.01 0x2770a0 0.01
+== t3-0 753 frames (ms, medians; times from the first elf13)
+  elf13 begins 0.00 | elf13 ends 1.78 | elf13 work 1.31 | elf11 begins 0.84 | elf11 ends 0.91 | elf11 work 0.06 | elf07 begins 0.93 | elf07 ends 1.37 | elf07 work 0.80
+  elf08 begins 0.86 | elf08 ends 1.98 | elf08 work 2.85 | elf09 begins 1.30 | elf09 ends 1.44 | elf09 work 0.13 | elf06 begins 1.62 | elf06 ends 2.21 | elf06 work 0.42
+  update begins -1.59 | update ends 0.30 | wws01 work 4.86 | wws02 work 5.24 | wws03 work 1.32 | wws04 work 3.12 | wws05 work 2.54 | wws23 work 1.77 | all work 30.89
+  frame 4.42
+   main waits, ms a frame: 0x627cc 0.78 0x47a68 0.68 0x48b18 0.44 0x4fbeb8 0.12 0x556af4 0.03 0x507c9c 0.02 0x652a68 0.01
+== t3-1 848 frames (ms, medians; times from the first elf13)
+  elf13 begins 0.00 | elf13 ends 1.85 | elf13 work 1.37 | elf06 begins 1.70 | elf06 ends 2.29 | elf06 work 0.42 | update begins -1.59 | update ends 0.25 | wws01 work 4.99
+  wws02 work 5.25 | wws03 work 1.32 | wws04 work 3.34 | wws05 work 2.45 | wws23 work 1.71 | all work 31.51 | frame 4.44 | elf11 begins 0.91 | elf11 ends 0.97
+  elf11 work 0.06 | elf07 begins 1.00 | elf07 ends 1.44 | elf07 work 0.79 | elf08 begins 0.92 | elf08 ends 2.03 | elf08 work 2.88 | elf09 begins 1.39 | elf09 ends 1.51
+  elf09 work 0.13
+   main waits, ms a frame: 0x627cc 1.40 0x47a68 0.19 0x4fbeb8 0.11 0x48b18 0.10 0x556af4 0.03 0x507c9c 0.01 0x2770a0 0.01
+== t3-c 819 frames (ms, medians; times from the first elf13)
+  elf13 begins 0.00 | elf13 ends 1.82 | elf13 work 1.32 | elf11 begins 0.89 | elf11 ends 0.95 | elf11 work 0.06 | elf07 begins 0.96 | elf07 ends 1.41 | elf07 work 0.83
+  elf08 begins 0.90 | elf08 ends 2.03 | elf08 work 2.90 | elf09 begins 1.34 | elf09 ends 1.47 | elf09 work 0.13 | elf06 begins 1.74 | elf06 ends 2.28 | elf06 work 0.43
+  wws01 work 4.73 | wws02 work 5.12 | wws03 work 1.36 | wws04 work 3.24 | wws05 work 2.54 | wws23 work 1.79 | all work 30.99 | frame 4.42 | update begins -1.58
+  update ends 0.18
+   main waits, ms a frame: 0x627cc 1.64 0x4fbeb8 0.11 0x556af4 0.04 0x507c9c 0.02 0x2770a0 0.01 0x3c9cfc 0.00 0x652a68 0.00
+
+== the renderer's thread by line (KZ_GPU_PROFILE, set of qa-0), 3,699 samples
+gpu queue profile, 3699 samples
+ 11.9% `timeline'::`1'::<lambda_3>::__invoke
+  9.2% rsx::backend_methods:700
+  6.3% rsx::draw_now:525 < rsx::backend_method:686
+  5.4% rsx::draw_now:436 < rsx::backend_method:686
+  4.2% rsx::fprog_get:103 < rsx::draw_now:444 < rsx::backend_method:686
+  3.6% rsx::draw_now:462 < rsx::backend_method:686
+  3.4% rsx::draw_now:531 < rsx::backend_method:686
+  2.6% ZwWaitForMultipleObjects < rsx::draw_now:430 < rsx::backend_method:686
+  2.1% rsx::texture_get:175 < rsx::draw_now:462 < rsx::backend_method:686
+  2.1% vkGetInstanceProcAddr < rsx::texture_set:337 < rsx::draw_now:570
+  1.9% rsx::backend_method:686
+  1.7% memcpy_repmovs:50 < rsx::chores_settle:155 < rsx::release:603
+  1.6% rsx::texture_set:322 < rsx::draw_now:570 < rsx::backend_method:686
+  1.5% rsx::backend_method:682
+  1.4% rsx::hash_bytes:101 < rsx::texture_get:172 < rsx::draw_now:462
+  1.2% rsx::draw_now:515 < rsx::backend_method:686
+  1.2% rsx::image_view:111 < rsx::draw_now:462 < rsx::backend_method:686
+  0.9% rsx::backend_methods:696
+  0.9% rsx::draw_now:442 < rsx::backend_method:686
+  0.8% rsx::texture_get:166 < rsx::draw_now:462 < rsx::backend_method:686
+  0.8% rsx::draw_now:572 < rsx::backend_method:686
+  0.7% rsx::backend_methods:701
+  0.6% rsx::draw_now:547 < rsx::backend_method:686
+  0.6% rsx::draw_now:522 < rsx::backend_method:686
+
+== us a draw in draw() (log, every 600 flips), smoky view
+recording as it was: 1.96 to 2.01 (qa-0), 1.95 to 1.98 (qb-0); recording mended: 1.73 to 1.76 (au-new); no recording: 1.71 to 1.77 (au-off)
+
+== a thread beside a spinning one, and waking
+MWAITX 1, WAITPKG 0
+pause, look each time        neighbour works at 100 %
+32 pauses, then look         neighbour works at 100 %
+MWAITX                       neighbour works at 97 %
+pause                        wakes after 49 ns (p50), 59 (p99)
+MWAITX                       wakes after 419 ns (p50), 429 (p99)
