@@ -45,11 +45,17 @@ struct Sha256 {
 bool read_all(const fs::path& p, std::vector<uint8_t>& d) { std::ifstream f(p, std::ios::binary); if (!f) return false; d.assign(std::istreambuf_iterator<char>(f), {}); return true; }
 uint64_t be(const uint8_t* p, int n) { uint64_t v = 0; for (int i = 0; i < n; i++) v = v << 8 | p[i]; return v; }
 
-// What was built from what: the EBOOT's segments, this K2XPC's game link and the bytes of everything the build uses
+// What was built from what: the EBOOT's segments, this K2XPC's game link and the bytes of everything the build uses.
+// Not Python's byte code (__pycache__, .pyc): it is made from the .py files counted here, and a build that wrote it into tools/ (before -B, below) made its own stamp
+// differ from that of the same K2XPC unpacked again, so that the game was built anew for nothing.
 std::string stamp_of(const fs::path& root, const std::string& segments) {
     Sha256 s; s.add(segments.data(), segments.size()); s.add(&kGameLinkVersion, sizeof kGameLinkVersion);
     std::vector<fs::path> files;
-    for (const char* d : { "sdk", "tools" }) for (auto& e : fs::recursive_directory_iterator(root / d, fs::directory_options::skip_permission_denied)) if (e.is_regular_file()) files.push_back(e.path());
+    for (const char* d : { "sdk", "tools" })
+        for (auto e = fs::recursive_directory_iterator(root / d, fs::directory_options::skip_permission_denied); e != fs::recursive_directory_iterator(); ++e) {
+            if (e->path().filename() == "__pycache__") { e.disable_recursion_pending(); continue; }
+            if (e->is_regular_file() && e->path().extension() != ".pyc") files.push_back(e->path());
+        }
     for (const char* t : { CLANG, LINKER }) files.push_back(root / t);
     std::sort(files.begin(), files.end());
     for (auto& f : files) { std::vector<uint8_t> d; if (!read_all(f, d)) continue; auto n = fs::relative(f, root).generic_string(); s.add(n.data(), n.size()); s.add(d.data(), d.size()); }
@@ -228,7 +234,7 @@ bool game_build_run(GameBuild& b) {
     if (int r = run(q(T / RECOMPILER) + L" " + q(b.eboot) + L" " + q(ppu) + L" " + q(T / "tools/hooks.txt") + L" --jobs " + std::to_wstring(workers), work / "ppurecomp.log"); r) return fail("the PPU recompiler failed (" + std::to_string(r) + "):\n" + tail(work / "ppurecomp.log"));
     if (b.cancel) return fail("cancelled");
     b.stage = BuildStage::spu;
-    if (int r = run(q(python) + L" -E -s " + q(T / "tools/spurecomp/spurecomp.py") + L" " + q(b.eboot) + L" " + q(spu) + L" --jobs " + std::to_wstring(workers), work / "spurecomp.log"); r) return fail(r < 0 ? "Python cannot be started: " + python.string() : "the SPU recompiler failed (" + std::to_string(r) + "):\n" + tail(work / "spurecomp.log"));
+    if (int r = run(q(python) + L" -E -s -B " + q(T / "tools/spurecomp/spurecomp.py") + L" " + q(b.eboot) + L" " + q(spu) + L" --jobs " + std::to_wstring(workers), work / "spurecomp.log"); r) return fail(r < 0 ? "Python cannot be started: " + python.string() : "the SPU recompiler failed (" + std::to_string(r) + "):\n" + tail(work / "spurecomp.log"));
     if (b.cancel) return fail("cancelled");
 
     // Compile: the flags of CMakeLists.txt (Release), PPU and SPU each with their own
@@ -305,7 +311,7 @@ bool game_build_run(GameBuild& b) {
     const fs::path patches = b.eboot.parent_path() / "patch_data_ps3", programs = b.out / "shaders/programs.bin", gpu = b.gpu.empty() ? R / "userdata/gpu" : b.gpu;
     fs::create_directories(programs.parent_path(), ec); fs::create_directories(gpu, ec);
     std::wstring packs; for (int n = 1; n <= 9; n++) if (!b.dlc[n].empty()) packs += L" --pack " + std::to_wstring(n) + L" " + q(b.dlc[n]);
-    if (int r = run(q(python) + L" -E -s " + q(T / "tools/shaders/prepare.py") + L" " + q(archive) + L" " + q(b.eboot) + L" " + q(T / "sdk/shaders/pipelines.k2x") + L" " + q(programs) + L" " + q(gpu) + L" --jobs " + std::to_wstring(b.jobs ? b.jobs : std::max(1u, game_build_threads() - 1)) + (fs::is_directory(patches) ? L" --patches " + q(patches) : L"") + packs, work / "shaders.log"); r)
+    if (int r = run(q(python) + L" -E -s -B " + q(T / "tools/shaders/prepare.py") + L" " + q(archive) + L" " + q(b.eboot) + L" " + q(T / "sdk/shaders/pipelines.k2x") + L" " + q(programs) + L" " + q(gpu) + L" --jobs " + std::to_wstring(b.jobs ? b.jobs : std::max(1u, game_build_threads() - 1)) + (fs::is_directory(patches) ? L" --patches " + q(patches) : L"") + packs, work / "shaders.log"); r)
         return fail(r < 0 ? "Python cannot be started: " + python.string() : "collecting the shaders failed (" + std::to_string(r) + "):\n" + tail(work / "shaders.log"));
     if (b.cancel) return fail("cancelled");
     b.stage = BuildStage::pipelines;
