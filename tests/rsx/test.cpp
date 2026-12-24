@@ -16,7 +16,7 @@ u32 checks, failures; std::string scene;
 static const u32 FP = L + 0x3000000, T = L + 0x4000000, VB = L + 0x5000000; // programs, textures, vertices
 static FProgram constant_color(float r, float g, float b, float a) { FProgram p; p.op({ .op = 1, .a = fk(), .k = { r, g, b, a } }); p.end(); return p; }
 static FProgram pass_color() { FProgram p; p.op({ .op = 1, .a = fin(), .input = 1 }); p.end(); return p; }       // R0 = COL0
-static FProgram sample0() { FProgram p; p.op({ .op = 0x17, .a = fin(), .input = 4 }); p.end(); return p; }         // R0 = tex0(TEX0)
+static FProgram sample0(u32 unit = 0) { FProgram p; p.op({ .op = 0x17, .a = fin(), .input = 4, .tex = unit }); p.end(); return p; }         // R0 = tex0(TEX0)
 static u32 next_fp = FP; static void load(FProgram p, u32 control = 0x440) { p.put(next_fp); use_fp(next_fp, control); next_fp += ((u32)p.code.size() + 255) & ~255u; }
 static const u32 A = L + 0x1000000;
 
@@ -161,6 +161,15 @@ static void textures() {
     { // larger than what is compared at every look (texture.cpp): its pages are protected, and the write is noticed by its fault
         at = (at + 4095) & ~4095u; for (u32 i = 0; i < 64 * 64; i++) st32(g_mem + at + i * 4, 0xFFFF0000); use_tex(0, { .ea = at, .fmt = 0xA5, .w = 64, .h = 64, .pitch = 256 }); same("large texture", sampled(0, .5f, .9f), { 1, 0, 0, 1 }); const u64 before = stat_write_faults;
         for (u32 i = 0; i < 64 * 64; i++) st32(g_mem + at + i * 4, 0xFF0000FF); backend_tick(RSX_NEW_COMMANDS); use_tex(0, { .ea = at, .fmt = 0xA5, .w = 64, .h = 64, .pitch = 256 }); same("large texture rewritten by the guest", sampled(0, .5f, .9f), { 0, 0, 1, 1 }); check(stat_write_faults > before, "the write to a protected page was a fault"); at += 65536; }
+    { // light probes: thousands of 8x8 textures, each at a new address, more than are kept
+        Rt r; r.w = r.h = 64; use_rt(r); auto color = [](u32 n) { return 0xFF000000 | (n * 0x9E3779B1u >> 8); }; at = (at + 4095) & ~4095u; const u32 first = at; guest_write(at, 5 * 4096 * 256); u32 wrong = 0;
+        auto put = [&](u32 slot, u32 n) { for (u32 i = 0; i < 64; i++) st32(g_mem + first + slot * 256 + i * 4, color(n)); };
+        auto draw = [&](u32 slot, u32 k) { use_tex(0, { .ea = first + slot * 256, .fmt = 0x85, .w = 8, .h = 8 }); rect(64, 64, k % 64, k / 64, k % 64 + 1, k / 64 + 1); };
+        clear_all(0); attr(8, .5f, .5f, 0, 1); for (u32 k = 0; k < 5 * 4096; k++) put(k, k); backend_tick(RSX_NEW_COMMANDS); // all at one look at the memory: the first ones, and what another unit has held since, again after their places went to others
+        load(sample0(1)); use_tex(1, { .ea = first, .fmt = 0x85, .w = 8, .h = 8 }); rect(64, 64, 0, 0, 1, 1); load(sample0()); for (u32 k = 1; k < 5 * 4096; k++) draw(k, k % 4096); for (u32 k = 1; k < 4096; k++) draw(k, k); load(sample0(1)); rect(64, 64, 0, 0, 1, 1); load(sample0()); for (u32 k = 0; k < 4096; k++) wrong += px(A, 256, k % 64, k / 64) != color(k); check(!wrong, "small textures at one look: %u of 4096 wrong", wrong);
+        // then in rounds, a third of each the contents of the round before at other addresses, which must not lose their places to the new ones; the last round is the first again
+        for (u32 round = 5; round < 10; round++) { auto what = [&](u32 k) { const u32 q = round == 9 ? 5 : round; return (k % 3 || q == 5 ? q : q - 1) * 4096 + k; }; clear_all(0); wrong = 0; for (u32 k = 0; k < 4096; k++) put((k + round) % 4096, what(k)); backend_tick(RSX_NEW_COMMANDS);
+            for (u32 k = 0; k < 4096; k++) draw((k + round) % 4096, k); for (u32 k = 0; k < 4096; k++) wrong += px(A, 256, k % 64, k / 64) != color(what(k)); check(!wrong, "small textures, round %u: %u of 4096 wrong", round, wrong); } at += 5 * 4096 * 256; }
     { // depth comparison
         guest_write(at, 64); st32(g_mem + at, 0x80000000); static const struct { u32 f; float lo, hi; } fs[] = { { 0, 0, 0 }, { 1, 0, 1 }, { 3, 0, 1 }, { 4, 1, 0 }, { 6, 1, 0 }, { 7, 1, 1 } }; for (auto& f : fs) { use_tex(0, { .ea = at, .fmt = 0xB0, .w = 1, .h = 1, .pitch = 64, .wrap = 0x00030303 | f.f << 28 }); float a = sampled(0, .5f, .5f, .25f)[0], b = sampled(0, .5f, .5f, .75f)[0]; check(a == f.lo && b == f.hi, "depth comparison %u: %g below, %g above", f.f, a, b); } at += 4096; }
 }
