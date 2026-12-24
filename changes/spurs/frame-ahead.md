@@ -52,4 +52,6 @@ does both waits at the start of sub_51BC00, which starts the next frame's draw-l
   second chain (particle update 0.5 to 2.5 ms, ray casts 1.6 to 5.0) and the sum of all SPU work, 49 worker-ms a frame.
 - A new hook needs hooks.txt, exe_exports.txt **and** k2xpc_game.def, then CMake configured again (the export list is read only then), then the game code rebuilt.
 - `KZ_MAIN_STACKS` cuts its file name at a space.
+- 2026-12-23, 23:32, again, on [[frames-ahead]] and [[particle-feeders]] (branch `feature/frame-ahead-copy`): ends after 163 frames as before, **and now it is known by what**: elf08 reads a description of 48 bytes (first word 00F4EB78) whose last word
+  (+2C) the main thread uses for a frame number; elf08 takes it for an address and asks for 3,120 bytes at AF3 (AE2 and AE6 in other runs). So what has to be kept apart are such words of every frame, not only what is freed.
 - Try again when there is much less SPU work: the data shared is small (132 KB of 2.3 MB changes, issue).

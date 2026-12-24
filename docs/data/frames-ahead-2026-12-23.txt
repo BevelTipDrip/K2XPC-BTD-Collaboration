@@ -66,3 +66,9 @@ fc-1         smoky    1673     |     1     7    20 | 0.000 %
 fc-1         light     924     |     0     1    10 | 0.000 %
 fc-2         smoky    1604     |     1     6    19 | 0.000 %
 fc-2         light     931     |     0     1     4 | 0.000 %
+
+== what each part needs a frame (command thread: the frame less its recorded waits, so at most)
+fc-1   smoky frame 5.32 ms | command thread: waits job 0.91, so busy 4.41 ms (2.64 us a draw, 1673 draws) | card 3.06
+fc-1   light frame 4.22 ms | command thread: waits job 1.63, so busy 2.59 ms (2.80 us a draw, 924 draws) | card 2.72
+fc-2   smoky frame 5.11 ms | command thread: waits job 0.86, so busy 4.25 ms (2.65 us a draw, 1604 draws) | card 3.12
+fc-2   light frame 4.22 ms | command thread: waits job 1.51, so busy 2.71 ms (2.91 us a draw, 931 draws) | card 2.74

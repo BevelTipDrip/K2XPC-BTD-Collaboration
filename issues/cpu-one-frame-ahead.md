@@ -17,6 +17,16 @@ issues:
   - "[[gpu-half-busy-uneven-frames]]"
   - "[[occlusion-query-latency]]"
 ---
+## Now (2026-12-23, 23:45): what the copy could win, and what comes after
+
+With [[frames-ahead]] the main thread does not wait for the card any more. Smoky view, run fc-2: a frame is 5.11 ms; in it the main thread waits 2.4 ms for the draw lists and about 1.0 for the particle update, and
+**the command thread (the queue, one thread) is busy for 4.25 ms** (2.65 us a draw, 1,604 draws), the card 3.1. So:
+- The draw lists beside the main thread's next frame, or the particles of the frame before: **at best 0.86 ms of the 5.11**; then the command thread sets the pace. In the light view there is nothing to win at 237 fps but time in hand.
+- After that the command thread's own work.
+
+What must be kept apart: [[frame-ahead]], the last entry. **Proposed:** when the main thread goes on, the lines known to change are copied, and the draw-list tasks read the copy (their transfers all go through the runtime). Which lines: learned
+in the first frames, by comparing what the tasks have read before and after the main thread's part. What the game frees meanwhile is given back only when the tasks are done.
+
 **Corrected 2026-12-23, 21:00:** "the main thread at work" below holds a wait that the recorder does not see (many sleeps of a few microseconds, for the particle update, over 1 ms in every frame): [[main-thread-waits]].
 
 ## Now (2026-12-23, night): step 1 built and run, nothing won; waits for less SPU work
