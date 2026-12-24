@@ -586,13 +586,17 @@ static bool aside_on, aside_playing; static std::shared_ptr<Tally> gate, aside_t
 // Labels that only say that the engine may use memory again. On the console the chip reads commands, vertices and textures while it draws; here all of that has been copied by the time the
 // queue gets to the label. So these do not wait for the GPU, only for the part of a frame that is set aside, whose draws still read the game's memory. The one other thing the engine takes from
 // the GPU, pixel counts, waits for itself (report_wait). Frames do not pile up by this: a label is early only once the GPU is done with the frame before.
+// KZ_FRAMES_AHEAD=n (an experiment, 1 unless set; up to 4): only once fewer than n frames before are not done. With 1 the game's main thread waits for the card in nearly every frame of a heavy view, and
+// what it has to do more than usual, 15 times a second, still makes a long frame: the time it had to spare is gone. With more it works ahead and has some in hand. Each costs a frame of delay.
 static struct { std::deque<std::pair<u32, u32>> held; std::shared_ptr<Tally> last; u64 n = 0, late = 0; } early;
 static void early_deliver() { if (gate) return; for (auto& [ea, v] : early.held) { timeline("early label", ea, v); if (audit::on) { const u64 a0 = audit::now(); audit::put(audit::LABEL_EARLY, a0, a0, ea, v); } store_word(ea, v); } early.held.clear(); }
 static bool early_label(u32 ea, u32 v) {
     static const bool on = [] { const char* e = getenv("KZ_EARLY_LABEL"); return !e || *e != '0'; }(); constexpr u32 FRAME_DONE = 0xE00104B0; if (!on || ea != FRAME_DONE) return false;
-    if (early.last && !early.last->done()) { early.late++; return false; }
+    static const u32 ahead = frames_ahead(); if (static bool said; ahead > 1 && !said) { said = true; kz_log("gpu: KZ_FRAMES_AHEAD=%u", ahead); } static std::deque<std::shared_ptr<Tally>> open;
+    while (!open.empty() && open.front()->done()) open.pop_front();
+    if (ahead > 1 ? open.size() >= ahead : early.last && !early.last->done()) { early.late++; return false; }
     for (auto& r : releases) if (!r.t && r.ea == ea) { early.late++; return false; } // never past an older one
-    auto t = std::make_shared<Tally>(); t->open = 1; cur->done.push_back([t] { t->open = 0; }); early.last = t; early.n++; early.held.push_back({ ea, v }); early_deliver(); return true;
+    auto t = std::make_shared<Tally>(); t->open = 1; cur->done.push_back([t] { t->open = 0; }); early.last = t; if (ahead > 1) open.push_back(t); early.n++; early.held.push_back({ ea, v }); early_deliver(); return true;
 }
 static u64 stat_early_blocks; extern u64 stat_programs_kept, stat_programs_lost; // KZ_EARLY_BLOCKS; pipeline.cpp
 static bool release(u32 ea, u32 v) { // true: the label is stored later, when the results before it exist

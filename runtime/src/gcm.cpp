@@ -370,6 +370,14 @@ HLE(cellGcmBindTile) { RET(OK); }
 HLE(cellGcmUnbindTile) { RET(OK); }
 HLE(cellGcmBindZcull) {}
 HLE(cellGcmUnbindZcull) {}
+// The main thread waits until a label has a value (1.29: sub_48AE8: object, number of the label, value). When it has started a frame's draw lists (at 53F334) it waits until the commands of the frame before are done
+// with, which are 4 ms of work for the queue in a heavy view. Nothing after the wait needs that; it only keeps the game from getting ahead. With KZ_FRAMES_AHEAD=2 or more it waits for the frame before that one, so
+// that it has time in hand when it has more to do than usual, as in the game's logic 15 times a second. What frames take of memory comes back by labels of its own (the 256 KB blocks).
+PPU_FUNC(orig_00048AE8);
+PPU_FUNC(sub_00048AE8) {
+    if (frames_ahead() > 1 && (u32)ctx.lr == 0x53F334) { if (A32(2) > 1) ctx.r[5] = A32(2) - 1; }
+    orig_00048AE8(ctx, base);
+}
 // Reads how many pixels of an object were visible (1.29: sub_4FAA0, object and number of the query). The engine relies on the GPU's work on a frame being complete when its label is
 // there; as the label now comes earlier (gpu/state.cpp, "Labels that only say ..."), this waits for the one result it wants.
 PPU_FUNC(orig_0004FAA0);
