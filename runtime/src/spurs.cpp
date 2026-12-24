@@ -223,6 +223,11 @@ struct RayJob { Worker& me; SpuThread& s; const SpuProgram& p; u32 cx = 0, u = 0
         if (&by != &me) { audit::count(audit::RAYS_HELPED, 0, count); audit::count(audit::SPU_RUN_NS, to - from); }
     }
     void share() {
+        // KZ_PARTICLE_RAYS=0, a test of what all these rays cost and not for playing (particles fall through the ground): only the first ray of a job is cast, the others have hit nothing
+        if (static const bool none = [] { const char* e = getenv("KZ_PARTICLE_RAYS"); const bool z = e && *e == '0'; if (z) kz_log("KZ_PARTICLE_RAYS=0: the particles' rays hit nothing"); return z; }(); none && !packets && n > 1) {
+            u8* const r = P(ls32(s, u + 0x14)); for (u32 i = 1; i < n; i++) *(volatile u32*)(r + i * 64 + 60) = 0;
+            ls_w32(s, u + 0x18, 1); me.rays_at = u + 0x18; me.rays_n = n; audit::count(audit::RAYS_HELPED, 0, n - 1); return;
+        }
         if (!ray_split || packets || n < ray_split + 2) return;
         static const bool fits = [&] { const bool f = !p.pic && p.link_base == 0x4000 && p.link_base + p.mem_size <= RAY_ROOM_AT; kz_log(f ? "KZ_RAY_SPLIT=%u: jobs with more rays are shared between the workers" : "KZ_RAY_SPLIT=%u: not this wws04, jobs stay whole", ray_split); return f; }(); if (!fits) return;
         static std::atomic<int> checks{ [] { const char* e = getenv("KZ_RAY_CHECK"); return e ? atoi(e) : 0; }() };
