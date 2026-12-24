@@ -33,7 +33,8 @@ The rest, some 2 ms, is reading the commands ([[queue-stages]] takes that to ano
 - **560 light probes a frame**, 8x8 texels, 256 bytes each (wws05 writes them to new memory every frame; at 100 % detail 455; none in the light view). Each is looked up, hashed, gets an image, a copy command with barriers and a view of its own.
   Beyond what the same draws cost without them: 610 to 780 us a frame, 1.35 to 1.43 us each, in three runs [worked out from the light view's cost a draw, not measured directly]. What they cost the recorder and the card is not measured.
 - **Page protection is not it:** 419 write faults in a whole run (upstream compares small textures since 1.1.0 and does not watch them).
-- **Locks between threads**: not measured yet. In the profile nothing of the kind stands out on this thread; waits for the card are 2 to 3 % of the samples (`ring_room`, `release`).
+- **Locks:** on this thread all waiting in the kernel together (card, locks, wake-ups) is 3.5 % of the samples with plain 1.1.0 and with the series, 4.2 % in `work`: 0.25 ms a frame at most. Short spins on a lock would count as work here. The other
+  threads: not measured.
 
 **Rings, asked by the user:** there are two. `ring`: constants, indices, staging, in system memory (in VRAM it gained nothing, [[ring-vram]]); `vmem`: changing vertices, in VRAM, filled by one copy a batch. Finished draws go to a recorder thread as a list for each batch.
 

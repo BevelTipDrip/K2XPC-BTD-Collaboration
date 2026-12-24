@@ -77,3 +77,38 @@ gpu queue profile, 3719 samples
   0.5% RtlSizeHeap < rsx::texture_set:338 < rsx::draw_now:542
   0.5% rsx::draw_now:524 < rsx::backend_method:650
   0.5% NtAlertThreadByThreadId < rsx::batch_submit:149 < rsx::draw_now:546
+
+== the same for my own build (work, all switches, detail 100 %; two threads, this is the one that draws), run pr-work
+gpu queue profile, 3793 samples
+  8.1% `timeline'::`1'::<lambda_3>::__invoke
+  8.0% rsx::backend_methods:700
+  6.6% rsx::draw_now:436 < rsx::backend_method:686
+  4.7% memcpy_repmovs:50 < rsx::chores_settle:155 < rsx::release:604
+  4.4% rsx::fprog_get:103 < rsx::draw_now:444 < rsx::backend_method:686
+  4.4% rsx::draw_now:462 < rsx::backend_method:686
+  3.9% vkGetInstanceProcAddr < rsx::texture_set:337 < rsx::draw_now:570
+  3.1% rsx::draw_now:525 < rsx::backend_method:686
+  2.5% rsx::texture_get:175 < rsx::draw_now:462 < rsx::backend_method:686
+  2.3% ZwWaitForMultipleObjects < rsx::draw_now:430 < rsx::backend_method:686
+  2.1% rsx::image_view:111 < rsx::draw_now:462 < rsx::backend_method:686
+  1.9% rsx::texture_set:322 < rsx::draw_now:570 < rsx::backend_method:686
+  1.4% rsx::backend_method:686
+  1.4% rsx::hash_bytes:101 < rsx::texture_get:172 < rsx::draw_now:462
+  1.2% memcpy_repmovs:50 < rsx::chores_settle:154 < rsx::release:604
+  1.1% rsx::draw_now:572 < rsx::backend_method:686
+  1.0% ZwWaitForMultipleObjects < rsx::backend_tick:777
+  0.8% rsx::backend_set:704
+  0.8% rsx::texture_get:166 < rsx::draw_now:462 < rsx::backend_method:686
+  0.7% rsx::sampler_get:307 < rsx::draw_now:462 < rsx::backend_method:686
+  0.7% rsx::draw_now:490 < rsx::backend_method:686
+  0.7% rsx::pipeline_get:232 < rsx::draw_now:570 < rsx::backend_method:686
+  0.7% rsx::draw_now:543 < rsx::backend_method:686
+  0.7% rsx::draw_now:442 < rsx::backend_method:686
+  0.7% RtlSizeHeap < rsx::texture_set:337 < rsx::draw_now:570
+  0.6% rsx::texture_set:324 < rsx::draw_now:570 < rsx::backend_method:686
+  0.6% rsx::draw_now:522 < rsx::backend_method:686
+  0.6% rsx::draw_now:456 < rsx::backend_method:686
+  0.6% rsx::backend_methods:701
+  0.6% RtlSizeHeap < rsx::texture_get:175 < rsx::draw_now:462
+
+Waiting in the kernel (card, locks, wake-ups) on this thread, share of the samples: plain 1.1.0 3.5 %, series 3.5 %, work 4.2 %. (pr-plain has no names: the PDB is of a later build.)
