@@ -239,6 +239,19 @@ def listen(into):
     threading.Thread(target=take, daemon=True).start()
 
 
+CDB = r'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
+
+
+def stacks(pid, to):
+    """Where every thread stands, of a game that no longer answers: read only, it goes on afterwards."""
+    if os.path.exists(CDB):
+        try:
+            with open(to, 'w') as f:
+                subprocess.run([CDB, '-pv', '-p', str(pid), '-lines', '-c', '~*k 40; qd'], stdout=f, stderr=subprocess.STDOUT, timeout=90)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+
 def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0):
     busy = running()
     if busy:
@@ -261,9 +274,12 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
     exe, flips = os.path.join(EXE, 'K2XPC.exe'), []
     if EXE != PACKAGE:
         env['KZ_FRAMES'] = PIPE
+        env.setdefault('KZ_BUGS', os.path.join(OUT, 'bugs'))   # as the launcher has it for a player: the registers are followed for a recording with F9
         for k in ('KZ_WAITS', 'KZ_WAITS_JOBS', 'KZ_WAITS_HASH', 'KZ_TRANSFERS'):   # nothing of ours records
             env.pop(k, None)
         listen(flips)
+    for k in [k for k, v in env.items() if k.startswith('KZ_') and v == '-']:      # --set KZ_BUGS=-: without it
+        del env[k]
     lines, lock, here = [], threading.Lock(), [time.time()]
     p = subprocess.Popen([exe, os.path.join(DISC, 'BCUS98116', 'USRDIR', 'EBOOT.elf'), user], cwd=EXE, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 
@@ -354,7 +370,7 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
             time.sleep(1)
         result['front'] = in_front(p.pid)
         for n, view in enumerate(views):
-            if n:
+            if n and view != 'swing':
                 m = last(r'me (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) looking (-?\d+)')
                 if not m:
                     raise Stuck('the log has no place to turn from')
@@ -364,12 +380,26 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
                 put('')
                 nap(4, 'settling')
             m = last(r'me .* looking (-?\d+)')
+            for _ in range(int(os.environ.get('K2X_F9', 0)) if h else 0):     # so many recordings of two frames (game data: never into git)
+                for msg in (0x100, 0x101):
+                    ctypes.windll.user32.PostMessageW(ctypes.c_void_p(h), msg, 0x78, 0x00430001 if msg == 0x100 else 0xC0430001)
+                    time.sleep(0.1)
+                nap(3, 'recording')
             if shots:
                 for i in range(shots):                         # before the measuring; one a second
                     picture(os.path.join(OUT, '%s-%s%s.jpg' % (name, view, i or '')))
                     nap(1 if i + 1 < shots else 2, 'settling')
             a = time.perf_counter_ns()
-            nap(seconds, 'measuring')
+            if view == 'swing' and m:                          # the view goes 70 degrees to each side and back in 8 s: what is on the screen changes all the time, as in play
+                f = last(r'me (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) looking (-?\d+)')
+                x, y, mid = float(f[1]), float(f[2]), float(f[4])
+                while time.perf_counter_ns() - a < seconds * 1e9:
+                    way = math.radians(mid + 70 * math.sin((time.perf_counter_ns() - a) / 8e9 * 2 * math.pi))
+                    put('face/%.2f/%.2f' % (x + 200 * math.sin(way), y + 200 * math.cos(way)))
+                    nap(0.03, 'measuring')
+                put('')
+            else:
+                nap(seconds, 'measuring')
             result['stretches'].append({'view': view, 'from': a, 'to': time.perf_counter_ns(), 'looking': int(m[1]) if m else None})
         result['front_at_end'] = in_front(p.pid)
         put('quit')
@@ -382,6 +412,9 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
         result['ok'], result['why'] = False, str(e)
         if p.poll() is None:
             picture(os.path.join(OUT, name + '-stuck.jpg'))
+            stacks(p.pid, os.path.join(OUT, name + '-stuck.txt'))
+            with lock, open(os.path.join(OUT, name + '-stuck.log'), 'w', encoding='utf-8') as f:
+                f.write('\n'.join('%.3f %s' % ((t - time.perf_counter_ns()) / 1e9, x) for t, x in lines))
             put('quit')
             try:
                 p.wait(15)
@@ -475,7 +508,7 @@ def main():
     ap.add_argument('--arm', action='append', default=[])
     ap.add_argument('--rounds', type=int, default=1)
     ap.add_argument('--seconds', type=float, default=35.0)
-    ap.add_argument('--views', default='smoky,light')
+    ap.add_argument('--views', default='smoky,light', help='each one after the first is the other way round; swing: the view of before, swaying from side to side')
     ap.add_argument('--jobs', action='store_true')
     ap.add_argument('--shots', type=int, default=0, help='pictures of each view, one a second, before it is measured')
     o = ap.parse_args()

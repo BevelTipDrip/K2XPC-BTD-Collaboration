@@ -1,0 +1,17 @@
+What the F9 recorder costs while it stands ready (KZ_BUGS set, as the launcher does). 2026-12-24, 16:38 to 16:55. Heavy place (start of the second level), detail 200 %, standing still, 20 s each, before the limiter.
+
+run     program                                          KZ_BUGS   middle     1 % / 0.1 % low   frame to frame p99
+bg-off  1.1.0 + series + small textures (one thread)     no        6.22 ms    135.4 / 129.1     1.74 ms
+bg-on   the same                                         yes       6.98       120.5 / 113.8     1.59
+rf-11   the same + this change                           yes       6.28       128.4 / 121.9     1.75
+bp-off  plain 1.1.0                                      no        8.19        93.6 /  87.6     4.13
+bp-on   plain 1.1.0                                      yes       8.32        89.1 /  82.6     4.46
+rf-15   all 15 steps                                     yes       5.69       135.4 / 125.8     2.35
+
+Recordings, each replayed with rsxreplay; pixels that differ by more than 24 of 255 from the game's own picture, second frame (the first has no earlier pictures to work with, 65 % in all of them):
+  old way, one thread        25.3 %
+  old way, two threads        1.7 %, 47.0 %, 1.6 %, 1.6 %
+  new way, two threads       47.3 %, 46.6 %, 25.1 %, 25.9 %
+  both at once (check build)  1.7 %, 25.9 %, 25.4 %
+The check build at its three recordings: "0 registers differ, 12 never sent, 0 words of code, 0 of constants; positions 432 432, 1756 1756".
+Never sent, and not 0 in the renderer: 0368 0378 03B0 03B8 1828 182C 1DB0 1EE0 1FC4 1FC8 1FD0 1FD4.

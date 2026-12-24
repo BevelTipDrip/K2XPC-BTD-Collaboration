@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-30 card(s).
+33 card(s).
 
 ## runtime
 
@@ -43,10 +43,13 @@ _the RSX command stream to Vulkan: shaders, surfaces, textures, pipelines, MSAA,
 | ID | Status | Default | To upstream | Title |
 |---|---|---|---|---|
 | [early-block-labels](renderer/early-block-labels.md) | active | off | no | KZ_EARLY_BLOCKS: the label that gives a 256 KB block of frame memory back (E0010480) is stored when the queue reaches it, not behind pixel counts |
+| [f9-recorder](renderer/f9-recorder.md) | active | on | candidate | The F9 recorder takes the registers from the renderer when a recording starts, instead of following every command |
 | [frames-ahead](renderer/frames-ahead.md) | active | off | candidate | KZ_FRAMES_AHEAD=2: the game works two frames ahead of the card, and hides its 15 Hz tick |
 | [occlusion-old-counts](renderer/occlusion-old-counts.md) | active | off | candidate | KZ_OCCLUSION: 1 the card does not stop for conditional lights, 2 also no label and no thread waits for a pixel count; the engine reads the one of two frames before |
 | [queue-stages](renderer/queue-stages.md) | active | off | no | KZ_QUEUE_STAGES=1: one thread reads the commands, another draws |
 | [ring-vram](renderer/ring-vram.md) | active | off | no | KZ_RING_VRAM: the index and constant ring in video memory written through the PCIe BAR, so draws read VRAM, not system memory |
+| [small-textures](renderer/small-textures.md) | active | on | candidate | Small textures share images of 256 layers and are found by their contents (KZ_SMALL_TEXTURES=0: off) |
+| [textures-stay](renderer/textures-stay.md) | active | on | candidate | Textures stay on the card for 20 seconds, up to an eighth of its memory; four times as many texture sets are kept |
 | [vertex-keep](renderer/vertex-keep.md) | active | off | candidate | KZ_VERTEX_KEEP: the level's geometry stays in video memory until it changes; a range drawn twice in a batch is sent once |
 | [vertex-vram](renderer/vertex-vram.md) | active | off | no | KZ_VERTEX_VRAM: vertex memory in video memory written through the PCIe BAR; the vertex ring is written in place, with no copy or barrier per batch |
 

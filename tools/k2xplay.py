@@ -1,6 +1,6 @@
 """Starts a package of the series for upstream for playing, with the saves and settings of the player package; frame times and log stay in memory until the game ends.
 
-    py -3.14 kb/tools/k2xplay.py [--package v110-9-address-check] [--set KZ_A=1,KZ_B=2] [--name NAME]
+    py -3.14 kb/tools/k2xplay.py [--package v110-15-queue-stages] [--set KZ_A=1,KZ_B=2] [--name NAME]
     py -3.14 kb/tools/k2xplay.py --plain          upstream's 1.1.0 as it is, to compare with (its package differs only in the stamp of the game code)
 
 The packages are in <workspace>/K2XPC-upstream/build/package. Without --set: KZ_FRAMES_AHEAD=2, the one switch of the series that is off by itself. Ends with the lows of every 15 s.
@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import k2xauto as A  # noqa: E402
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-ap.add_argument('--package', default='v110-9-address-check')
+ap.add_argument('--package', default='v110-15-queue-stages')
 ap.add_argument('--set', default='KZ_FRAMES_AHEAD=2')
 ap.add_argument('--name', default='series')
 ap.add_argument('--plain', action='store_true')

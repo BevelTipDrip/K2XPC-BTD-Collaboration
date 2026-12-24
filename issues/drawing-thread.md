@@ -43,7 +43,12 @@ by the recorder +9 %, remembering render state +9 %, sets of textures +5.6 %. It
 more than it saved), one wake a copy, moving small copies to other threads. "Its stage B stayed the limit" at 1.5 to 1.7 us a draw; ours is at 1.7.
 "Batching small writes until the end of the frame" was not found there by that name: batches a chunk, 512 KB or a draw.
 
-**Proposed, in this order** (not begun):
+**"Twin writes"** (the user, 2026-12-24: "The batching is called something like "twin writes" or something along those lines."): MediEvil's GPU write twins. When the game writes to a page that holds unfinished results of the card, the port keeps a copy of the bytes and
+goes on; it neither downloads nor waits, and compares later. Each such write had waited some 2.8 ms there. Here that case does not occur at the heavy place: in the recorded frames the CPU never waits for the card (no page, report or download waits).
+**The other direction does:** the card stands idle 1.77 ms a frame, in 19 gaps, one before each batch, and spends 0.65 ms on copies before the draws. The user's rule: "any action where the CPU waits on GPU data, or the GPU waits on CPU data even if small, Can
+potentially drain the render pipeline, or at least reduce the amount of saturation." So the drawing thread is what to shorten.
+
+**In this order** (1 and 2 approved by the user 2026-12-24: "Yes, you can build those and push."):
 1. The light probes together: written into one texture (or buffer) a batch, with one copy and one barrier, drawn from there. Up to 0.7 ms of 6.65. Needs a change in how the fragment programs find that texture.
 2. [[queue-stages]] and the two others of the second round into the series for upstream: they pay here (184 to 210 fps at 100 % detail).
 3. Helpers that prepare draws ahead, a batch at a time and checked, not a hand-over for each draw.

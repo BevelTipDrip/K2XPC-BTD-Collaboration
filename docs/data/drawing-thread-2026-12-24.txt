@@ -112,3 +112,9 @@ gpu queue profile, 3793 samples
   0.6% RtlSizeHeap < rsx::texture_get:175 < rsx::draw_now:462
 
 Waiting in the kernel (card, locks, wake-ups) on this thread, share of the samples: plain 1.1.0 3.5 %, series 3.5 %, work 4.2 %. (pr-plain has no names: the PDB is of a later build.)
+
+Who waits for whom at the heavy place (recorder run hv-rec, `work`, detail 100 %, 2026-12-24), a frame:
+  the CPU for the card: GPU_WAIT 0, PAGE_WAIT 0, REPORT_WAIT 0, DOWNLOAD 0 (none in the recorded frames)
+  the card for commands: 19 gaps between the 19 batches, 1.77 ms together, p90 0.28 ms each
+  the card at work: draws 2.47 ms, copies before the draws (textures, vertices) 0.65 ms
+  the drawing side for the reading side: QUEUE_JOB 1.70 ms; the reading side for the drawing side: QUEUE_STAGE 0.49 ms

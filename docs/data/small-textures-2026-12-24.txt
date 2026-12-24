@@ -1,0 +1,32 @@
+Small textures shared and known by content; textures kept longer. 2026-12-24, 15:44 to 16:05. Upstream 1.1.0 + the nine steps of the series (cpu-series, 18da275) + 17db2a4; from 16:08 also dabb925.
+Heavy place: start of the second level (K2X_SAVE=heavy-level2), PC SETTINGS of the user (LEVEL OF DETAIL 200 %), RTSS at 237. KZ_FRAMES_AHEAD=2 in all. Frame times before the limiter (KZ_FRAMES).
+off: KZ_SMALL_TEXTURES=0, same program.
+
+run    view                     average  1 %    0.1 %  frame to frame p99
+st-0   still, 20 s        off   147.7    122.0  110.8  1.61 ms
+st-1                      on    161.0    133.8  120.9  1.92
+st-0   other way, 20 s    off   237.0    215.2  213.2  0.87
+st-1                      on    237.0    215.8  213.1  0.84
+sw-0   swinging, 24 s     off   189.2    115.1  100.9  1.49
+sw-1                      on    195.3    125.0  116.8  1.48   (1,555 kept)
+sx-0                      off   189.5    111.8  100.6  1.45
+sx-1                      on    192.7    119.4  109.8  1.68   (4,115 kept)
+Swinging: k2xauto.py --views swing, 70 degrees to each side and back in 8 s.
+
+What upstream's own lines in the log say, a frame, over 600 frames each:
+  still, on:   572 and 626 small textures looked up, 7.0 and 10.3 new
+  still, us in draw():  textures 1,047 to 1,167 off, 759 on; state and pass 950 to 1,033 off, 663 on; the others as before
+  swinging, on (1,555 kept):  502 looked up, 96.6 new; 362, 86.2; 218, 43.6
+  swinging, on (4,115 kept):  534 looked up, 116.2 new; 529, 105.6; 337, 81.5; 254, 50.3; 94, 15.4
+  Keeping more did not make fewer new ones: a probe changes when the view turns, or the object comes into view with another one.
+
+Loaded again, KB a frame beyond 256 bytes for each upload (600 frames each, from the start of the program):
+  sw-0 off:  0 0 68 211 0 0 203 11 10 9 9 8 1 24 4 4 8 1 7
+  sx-0 off:  0 0 68 205 0 0 203 9 10 9 9 7 1 23 5 4 8 1 7
+  sx-1 on:   0 0 68 211 0 7 191 1 2 0 0 0 0 15 0 0 0 0 0
+  The user's play of 12.6 minutes (nine steps, 1.1.0): 226 stretches, 0 to 13 after loading, mostly 4 to 10; 2,440 MB in all with the loading of two levels.
+
+One run of twelve did not end when it was asked to (sx-1, first try, 15:55): the picture stood still, no message. The second try and eight short runs after it ended as they should. Its log was written over. k2xauto.py now keeps the
+stacks of all threads and the log of such a run (<name>-stuck.txt, .log).
+
+Textures checked by planting mistakes (tests/rsx/test.cpp, "small textures"): copies joined without looking at the layer; gen not raised; an old key kept; a place in use given away. All four found.
