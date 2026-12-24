@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-16 card(s).
+18 card(s).
 
 ## runtime
 
@@ -12,6 +12,7 @@ _memory, guest threads, lv2 and the cell* libraries, file system, audio, saves, 
 | ID | Status | Default | To upstream | Title |
 |---|---|---|---|---|
 | [log-memory](runtime/log-memory.md) | active | on | candidate | The log, KZ_FRAMES and a KZ_TIMELINE stay in memory while the game runs and are written when it ends |
+| [main-waits](runtime/main-waits.md) | active | on | candidate | Mouse aiming remembers which memory of the game is there, and asks Windows only once a page |
 
 ## spurs
 
@@ -22,6 +23,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [frame-ahead](spurs/frame-ahead.md) | rejected | off | no | KZ_FRAME_AHEAD: the main thread begins its next frame while the draw lists of this one are written (rejected) |
 | [lights-early](spurs/lights-early.md) | active | off | candidate | KZ_LIGHTS_EARLY: the lights task and the shadow map tasks run beside the geometry task, not after it |
 | [particle-rays](spurs/particle-rays.md) | active | off | no | KZ_PARTICLE_RAYS=0: the particles' rays (wws04) hit nothing, without a look: a test of how much the frames wait for them |
+| [particles-late](spurs/particles-late.md) | rejected | off | no | KZ_PARTICLES_LATE: the draw lists begin without waiting for the particle update (rejected) |
 | [ray-memory](spurs/ray-memory.md) | active | off | candidate | KZ_RAY_MEMORY: particle rays answered from surfaces hit lately and from one long ray along a particle's way |
 | [ray-split](spurs/ray-split.md) | active | off | candidate | KZ_RAY_SPLIT: a ray job (wws04) with many rays is cut into pieces, and workers with nothing to do cast them |
 | [wake-few](spurs/wake-few.md) | rejected | off | candidate | KZ_WAKE_FEW: a job added to a list wakes one SPU worker, none while one is looking for work; one worker per group watches before it sleeps |

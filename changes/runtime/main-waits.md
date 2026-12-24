@@ -1,0 +1,53 @@
+---
+id: main-waits
+title: "Mouse aiming remembers which memory of the game is there, and asks Windows only once a page"
+digest: "mem_mapped() trusts a page until given_back rises: every way that frees or unmaps guest memory has to raise it, after the fact."
+area: runtime
+status: active
+default: on
+origin: ours
+upstream: candidate
+files:
+  - runtime/src/runtime.cpp
+  - runtime/src/runtime.h
+  - runtime/src/kbm.cpp
+  - runtime/src/spurs.cpp
+symbols:
+  - mem_mapped
+  - mapped
+  - given_back
+settings: []
+tests: []
+docs: []
+issues:
+  - "[[main-thread-waits]]"
+depends_on: []
+related:
+  - "[[task-footprint]]"
+checked: 2026-12-23
+---
+## What it does
+
+The port's mouse and keyboard code checks addresses it finds in the game's objects before it reads them (`mapped()` in kbm.cpp). It asked Windows by VirtualQuery each time: 0.45 ms of every game
+tick on the main thread (samples, [data](../../docs/data/main-thread-2026-12-23.txt)). `mem_mapped()` (runtime.cpp) keeps, per thread, 256 pages that were there, and asks only for others.
+
+The same commit lets `KZ_WAITS_TOUCH` name programs that run as jobs (wws00 to wws27), not only tasks ([[task-footprint]]).
+
+## Invariants
+
+- `given_back` goes up after memory is given back (`mem_free`, `section_unmap`), never before: a page asked about in between must not count for the new number.
+- Only "it is there" is kept, never "it is not".
+
+## Interactions
+
+- Pages the write watch has made inaccessible: a first question says no, as before; a remembered page says yes, and the read then goes through the watch as any read of the game's.
+
+## Evidence
+
+- **Run 2026-12-23** by `tools/k2xauto.py`, one run each, light view, before the limiter: 1 % / 0.1 % low 178 / 160 fps against 167 / 150, frame to frame p99 1.80 against 2.28 ms; the first frame of a tick 4.21 ms (p50)
+  against 5.19, frames more than 1 ms over the middle 0.36 a tick against 0.52. **Not surely all of it is this change:** that build also had the hook of [[particles-late]], off, which waits for the particle update in a tighter loop.
+- SPURS suite: not run since (the job path has one more object, idle unless recording).
+
+## History and pitfalls
+
+- 2026-12-23: built, run, merged into `work`.

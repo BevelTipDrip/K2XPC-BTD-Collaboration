@@ -7,6 +7,8 @@ priority: high
 opened: 2026-12-23
 updated: 2026-12-23
 cards:
+  - "[[main-waits]]"
+  - "[[particles-late]]"
   - "[[ray-memory]]"
   - "[[lights-early]]"
   - "[[task-footprint]]"
@@ -14,7 +16,18 @@ issues:
   - "[[gpu-half-busy-uneven-frames]]"
   - "[[spu-work-on-the-gpu]]"
 ---
-## Now (2026-12-23, 21:00)
+## Now (2026-12-23, 21:20): the update itself has to get shorter
+
+1. **Done:** the mouse code's questions to Windows ([[main-waits]]). The first frame of a tick 5.19 to 4.21 ms (p50), long frames a tick 0.52 to 0.36, light view 1 % / 0.1 % low 167 / 150 to 178 / 160 fps (one run each).
+2. **Tried, rejected:** the draw lists without waiting for the particle update ([[particles-late]]): particles flash, lows worse.
+3. **Measured now** (run plate-off1, where a hook recorded the wait): the main thread waits for the particle update **1.3 ms in an ordinary frame of the light view and 2.3 ms in the second frame of a tick**; its own work is 1.2 ms of 4.2.
+4. **Why the update takes so long** ([data](../docs/data/particle-update-2026-12-23.txt), the user's run, 888 frames): 435 jobs of 6 us, **handed out by one program on one worker (wws03), which takes 1.24 of the 1.56 ms**, 2.9 us a job. 2.7 of its 6 workers are busy
+   on average; the last job ends 0.32 ms after the feeder. All the work on six workers would be 0.65 ms.
+
+**Proposed, not built:** find out what wws03 does in its 2.9 us a job (`KZ_SPU_STACKS` on it, no code change), then make that cheaper in the runtime, where it is ours: adding to a job list, waking workers, locks. At best 0.6 to 0.8 ms
+of every frame's wait, ticks as well [inferred]. After that the Havok waits (0.8 and 0.9 ms in the two frames of a tick).
+
+## Before (2026-12-23, 21:00)
 
 **The user**, with RTSS's graph and its spike in every tick: "those spikes are definitely pulling the .1% lows down in the lighter views (and probably heavier ones) [...] our measurments will be skewed untill
 that's dealt with. The amount of time that tick takes seems egregious for the age of the game, so there has to be a lot going on that's not real work. Either way, we should go after it."

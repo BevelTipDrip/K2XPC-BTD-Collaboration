@@ -111,10 +111,60 @@ def close_screen_saver():
     t.join(5)
 
 
+# Who touched the PC last: a person or this program? The user, 2026-12-23, to "start the game automatically [...] when nobody has touched the PC for 10 minutes": yes.
+AWAY = 600
+
+
+def last_input():
+    class Last(ctypes.Structure):
+        _fields_ = [('size', ctypes.c_uint), ('tick', ctypes.c_uint)]
+    x = Last(ctypes.sizeof(Last), 0)
+    ctypes.windll.user32.GetLastInputInfo(ctypes.byref(x))
+    return x.tick
+
+
+def known():
+    try:
+        with open(os.path.join(OUT, 'own_input.json')) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {'own': -1, 'person': None}
+
+
+def person():
+    """The tick of a person's last input: the last of all, unless that was ours."""
+    k, x = known(), last_input()
+    return k['person'] if x == k['own'] and k['person'] is not None else x
+
+
+def away():
+    return ((ctypes.windll.kernel32.GetTickCount() - person()) & 0xFFFFFFFF) / 1000
+
+
+def by_us(send):
+    p = person()
+    send()
+    time.sleep(0.05)
+    os.makedirs(OUT, exist_ok=True)
+    with open(os.path.join(OUT, 'own_input.json'), 'w') as f:
+        json.dump({'own': last_input(), 'person': p}, f)
+
+
+def wait_until_away():
+    said = False
+    while away() < AWAY:
+        if not said:
+            print('somebody was here %.0f s ago: waiting until it is %d' % (away(), AWAY), flush=True)
+            said = True
+        time.sleep(5)
+
+
 def still_here():
     """F24, a key no program listens to: the screen saver and the monitor's sleep count from the last input."""
-    ctypes.windll.user32.keybd_event(0x87, 0, 0, 0)
-    ctypes.windll.user32.keybd_event(0x87, 0, 2, 0)
+    def key():
+        ctypes.windll.user32.keybd_event(0x87, 0, 0, 0)
+        ctypes.windll.user32.keybd_event(0x87, 0, 2, 0)
+    by_us(key)
 
 
 def wake_screen():
@@ -124,8 +174,7 @@ def wake_screen():
         if k % 8 == 0:
             close_screen_saver()
             time.sleep(0.5)
-            for dx in (40, -40):
-                ctypes.windll.user32.mouse_event(0x0001, dx, 0, 0, 0)
+            by_us(lambda: [ctypes.windll.user32.mouse_event(0x0001, dx, 0, 0, 0) for dx in (40, -40)])
             still_here()
         if screen_on():
             time.sleep(2)
@@ -165,6 +214,7 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
     busy = running()
     if busy:
         sys.exit('%s is running: close it first' % ', '.join(busy))
+    wait_until_away()
     if not wake_screen():
         sys.exit('the screen does not wake (locked?): not started')
     os.makedirs(OUT, exist_ok=True)
@@ -186,7 +236,7 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
                 lines.append((time.perf_counter_ns(), raw.decode('utf-8', 'replace').rstrip()))
     th = threading.Thread(target=reader, daemon=True)
     th.start()
-    began = time.time()
+    began, who = time.time(), person()
     result = {'name': name, 'set': env_set, 'code': subprocess.run(['git', '-C', CODE, 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True).stdout.strip(),
               'at': time.strftime('%Y-%m-%d %H:%M:%S'), 'stretches': [], 'waits': waits, 'screen': True}
 
@@ -210,6 +260,8 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
         if p.poll() is not None:
             f = find('FATAL')
             raise Stuck('the game ended while %s%s' % (what, ': ' + lines[f[0]][1][:300] if f else ''))
+        if person() != who:
+            raise Stuck('somebody is at the PC: stopped while %s' % what)
 
     def wait(pattern, limit, what, since=0):
         t = time.time()
