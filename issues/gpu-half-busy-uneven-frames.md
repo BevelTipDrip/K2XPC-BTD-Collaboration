@@ -27,7 +27,7 @@ issues:
 ---
 ## Now (2026-12-23)
 
-**The next large step has its own work item: [[cpu-one-frame-ahead]].**
+**The next large step was tried and won nothing yet ([[cpu-one-frame-ahead]]): the SPU workers are full. What fills them, half of it particles, comes first: [[spu-work-on-the-gpu]].**
 
 ### Lights and shadows beside the geometry: the first cut in the chain (`KZ_LIGHTS_EARLY=1`, evening, one run each)
 
@@ -42,7 +42,8 @@ Card [[lights-early]], [data](../docs/data/auto-2026-12-23.txt) ("stack"), on `K
 
 - The main thread waits 2.43 ms for the tasks instead of 3.21 (smoky), and now 0.35 ms for the card's side instead of 0.03: a first sign that the card's side
   becomes the next limit when the chain gets shorter.
-- **One run each**, one level, not played by the user yet. The smoky view's frame-to-frame value is a little higher; not known why.
+- **A second run was lower** (smoky 122 / 112 fps, 2.71 ms; light 171 / 139 fps, 1.76 ms): the middle frame is shorter for sure, the lows at the smoky spot are not better, and its
+  frame-to-frame value is higher in both; not known why. One level, not played by the user yet.
 - **The data paths**, three runs each without the early start: card time at the smoky spot 3.09 ms, with VERTEX_VRAM 2.94, RING_VRAM 2.84, VERTEX_KEEP 2.99,
   OCCLUSION 3.06; no clear gain in the lows. All three with the early start: 2.81 smoky, 2.72 light. They give the card room, which nothing uses yet.
 

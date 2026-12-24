@@ -13,7 +13,18 @@ docs:
 issues:
   - "[[gpu-half-busy-uneven-frames]]"
 ---
-## Now (2026-12-23)
+## Now (2026-12-23, night): this is the limit now
+
+Particles are 26.2 of 49.3 worker-ms a frame at the smoky spot and 17.2 of 35.4 in the light view, and the workers are full for most of the frame ([[cpu-one-frame-ahead]]). All of it is
+done **for every drawn frame**: at 160 fps five times as often as at the 30 the game was made for.
+
+**Proposed, not built, in this order:**
+1. A test: every particle ray answered with "nothing hit" at once (as `KZ_PARTICLE_RAYS=0`, [[particle-rays]], now without the mistake that crashed it). It says how much shorter and
+   evener the frames get with 14 worker-ms less.
+2. If it helps: particles cast their rays at a fixed rate, some of them each frame, not all in each.
+3. Then the update and the drawing of particles on the card, and skinning, as below.
+
+## Before (2026-12-23)
 
 **The user, 2026-12-23:** "For something like ray casts, could it make sense to run those calculations with GPU compute
 instead? There may be other things dome on the SPUs that would be much faster on the GPU." And 2026-12-22: "The PS3 [...]

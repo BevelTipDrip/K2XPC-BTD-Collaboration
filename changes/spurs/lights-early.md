@@ -63,6 +63,9 @@ It learns the arguments by scene (elf11's own 16 bytes of arguments) from normal
 - **Run 2026-12-23** by `tools/k2xauto.py`, one run each ([data](../../docs/data/auto-2026-12-23.txt), "stack"), against `KZ_ASIDE=1,KZ_RAY_SPLIT=32`: smoky view p50 6.80 to 6.22 ms, 1 % / 0.1 % low
   119 / 109 to 127 / 117 fps, frame to frame p99 1.92 to 2.25 ms; light view p50 4.66 to 4.22 (RTSS's limit), 1 % / 0.1 % low 150 / 136 to 199 / 171, frame to frame 2.18 to 0.98. A second run with the jobs
   recorded: 13,775 early starts in 16,421 flips, never off.
+- **A second run of the same settings** (20:01, "back-on-work"): smoky p50 6.26, 1 % / 0.1 % low 122 / 112, frame to frame 2.71; light 171 / 139, frame to frame 1.76. With the runs
+  without it (smoky 1 % low 122 122 122 and 119, frame to frame 1.90 1.86 1.90 1.92; light 1 % low 169 158 157 and 150): **sure is the shorter middle frame, about 0.5 ms at the
+  smoky spot. There the lows are the same and the change from frame to frame is larger; in the light view the lows are better, by less than the first run said.**
 - Picture: 12 of each view, off and on: ground and shadows the same in brightness and colour. Draws, passes and clears a frame are as steady as without it.
 - SPURS suite on and off: 0 failed (it does not run these tasks). **Not played by the user yet**; one level only.
 

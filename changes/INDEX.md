@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-14 card(s).
+15 card(s).
 
 ## runtime
 
@@ -19,6 +19,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 
 | ID | Status | Default | To upstream | Title |
 |---|---|---|---|---|
+| [frame-ahead](spurs/frame-ahead.md) | rejected | off | no | KZ_FRAME_AHEAD: the main thread begins its next frame while the draw lists of this one are written (rejected) |
 | [lights-early](spurs/lights-early.md) | active | off | candidate | KZ_LIGHTS_EARLY: the lights task and the shadow map tasks run beside the geometry task, not after it |
 | [particle-rays](spurs/particle-rays.md) | rejected | off | no | KZ_PARTICLE_RAYS=0: the particles' rays (wws04) hit nothing, without a look: a test of how much the frames wait for them |
 | [ray-split](spurs/ray-split.md) | active | off | candidate | KZ_RAY_SPLIT: a ray job (wws04) with many rays is cut into pieces, and workers with nothing to do cast them |

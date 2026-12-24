@@ -9,13 +9,36 @@ updated: 2026-12-23
 cards:
   - "[[lights-early]]"
   - "[[task-footprint]]"
+  - "[[frame-ahead]]"
 docs:
   - study-medievil-performance.md
 issues:
   - "[[gpu-half-busy-uneven-frames]]"
   - "[[occlusion-query-latency]]"
 ---
-## Now (2026-12-23)
+## Now (2026-12-23, night): step 1 built and run, nothing won; waits for less SPU work
+
+**Measured** (card [[frame-ahead]], [data](../docs/data/ahead-2026-12-23.txt)): with the main thread running ahead and nothing protected, the middle frame at the smoky spot stayed the
+same and the long frames got longer; then the game ended, as expected without a copy. So step 2 (the copy) was not built.
+
+**Why:** two things that the estimate below left out.
+1. **The SPU workers are full.** From 0.5 to 4.5 ms of a smoky frame of 6.8 ms, 8.5 to 11.5 of the 12 have a job, on 8 cores (16 threads): 49.3 worker-ms a frame, 35.4 in the light view.
+2. **A second chain** beside the draw lists: particle update (0.5 to 2.5 ms) and its ray casts (1.6 to 5.0), which the main thread waits for (2770A0) before it may start the next draw lists.
+
+| worker-ms a frame | smoky (6.8 ms) | light (4.4 ms) |
+|---|---|---|
+| **particles** (update wws02, ray casts wws04, wws01) | **26.2** | **17.2** |
+| draw lists (elf13, 11, 07, 08, 09, 06, wws05) | 8.1 | 4.7 |
+| skinning (wws23) | 6.3 | 4.6 |
+| kd-tree (elf04) | 5.5 | 6.7 |
+| the rest | 3.2 | 2.1 |
+
+So the SPU work comes first: [[spu-work-on-the-gpu]]. Then this again.
+
+**On the frame of latency, the user (2026-12-23):** "if this allows the game to hold higher .1% lows, it's worth it in every way. Even with a 237 FPS average, the unsteady frames and
+.1% lows make it feel stuttery, juddery, and unpleasant. [...] +4ms of latency is more than worth the trade off. We'll look into latency improvements after performance is sorted out."
+
+## Before step 1 (2026-12-23)
 
 **The user:** "In Medievil, things are set up to let the CPU run ahead, to the GPU is always one frame behind and as long as they take the same amount of time to complete
 their frame, neither waits for the other." "I am hoping we can make it so the GPU and CPU are not running in lockstep, that is probably the biggest potential win
@@ -30,7 +53,7 @@ here." "were still very far from the real architectural changes we need to get t
 | the task chain, first start to last end (another run, jobs recorded) | 4.01 | 1.90 |
 | the card | 3.10 | 2.80 |
 
-Side by side, the longest of the three sets the frame: **at best about 4.0 ms at the smoky spot instead of 6.2, about 2.8 in the light view.** An upper bound, inferred: the
+Side by side, the longest of the three sets the frame: **at best about 4.0 ms at the smoky spot instead of 6.2, about 2.8 in the light view** (wrong, see above). An upper bound, inferred: the
 p90 of the main thread (ticks) is above it, and more work at once makes each part slower.
 
 **What stands in the way, measured** (`tools/k2xchanges.py`, one run, standing still): the chain works on the game's live data.
@@ -44,7 +67,7 @@ p90 of the main thread (ticks) is above it, and more work at once makes each par
 views and calls sub_6ADCE8 with a difference of two pointers for each (a list's length?). **Not known yet:** what else the main thread reads of the chain's results after the wait, and what it gives
 back or uses again (frame memory, counters).
 
-## Proposed, not built (each step behind a switch, off by default, one automatic run)
+## The steps as proposed (each step behind a switch, off by default, one automatic run)
 
 1. **The upper limit**: let the main thread pass the wait and hold it only before the next chain's start. No copy yet: wrong pictures or a crash are possible. It says what
    there is to win, and where it breaks says what is shared.
@@ -57,4 +80,5 @@ back or uses again (frame memory, counters).
 
 ## Timeline
 
+- 2026-12-23: step 1 run, nothing won: [[frame-ahead]].
 - 2026-12-23: opened, from the footprint and the changes measured from outside the game.

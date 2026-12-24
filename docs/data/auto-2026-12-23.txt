@@ -233,3 +233,8 @@ each number is a run; the last column: the middle one against best, and whether 
                                  early         2.80   -0.32  all better
                                  early2        2.96   -0.16  all better
                                  all           2.72   -0.40  all better
+
+== back-on-work: KZ_ASIDE=1,KZ_RAY_SPLIT=32,KZ_LIGHTS_EARLY=1 again, 20:01, 10 s a view
+view    p50   p99 | 1% low 0.1% | change p99 | card
+smoky  6.26  8.18 | 122.3 112.4 | 2.71 | 3.12
+light  4.22  5.85 | 171.0 139.1 | 1.76 | 2.92
