@@ -7,6 +7,7 @@
 #include "hle.h"
 #include "runtime.h"
 #include "gcm.h"
+#include "audit.h"
 #include <bit>
 
 static const u64 gap = [] { const char* e = getenv("KZ_TICK_SPREAD"); const int ms = e ? atoi(e) : 0; return ms > 0 ? u64(std::min(ms, 20)) * 1000000 : 0; }();
@@ -45,3 +46,8 @@ PPU_FUNC(sub_002578D0) { // the scheduler; from the main loop (it is also called
     if (!gap || ctx.lr != 0x25D6A4) return orig_002578D0(ctx, base);
     const u32 game = A32(0); s.frame = true; orig_002578D0(ctx, base); s.frame = false; look(game);
 }
+
+// The tick itself. It updates every object of the game in a piece of work of its own, five of them in turns (fiber.cpp): one that needs an animation starts the job (wws24, workload jm_anim; some 25 a tick) and
+// lets the next one go on until its job has reported. 1.5 to 1.8 ms at the checkpoint of Corinth Sands.
+PPU_FUNC(orig_00253FB8);
+PPU_FUNC(sub_00253FB8) { const audit::Span span(audit::TICK); orig_00253FB8(ctx, base); }

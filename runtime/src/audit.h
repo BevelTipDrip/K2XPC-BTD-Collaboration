@@ -41,6 +41,7 @@ enum Kind : uint32_t {
     TOUCH,          // one transfer. a: address, b: run << 3 | 0 read, 1 written, 2 line read with reservation, 3 written on its condition, 4 written without; bytes, name: program
     TOUCH_RUN,      // the run itself, beginning and end. a: its number, b: workload << 8 | worker, name: program
     QUEUE_STAGE,    // KZ_QUEUE_STAGES: the renderer's thread has nothing to do. a: 1 the reader waits for something itself
+    TICK,           // a logic tick on the main thread (sub_00253FB8)
     COUNT = 64      // + counter: a frame's total, at each flip. a: times, bytes
 };
 enum Counter : uint32_t {
