@@ -120,3 +120,10 @@ main thread waits (mean ms in that frame):
   between two of them on a worker, us (p50)      p10 1.00 p50 1.20 p90 1.30
   workers (0-5 one group, 6-11 the other), share of frames: 0:1.00 1:1.00 2:1.00 3:1.00 4:1.00 5:1.00
   busy at once during the update, by program: wws02 2.7 elf04 1.8 wws23 1.0 wws03 0.7 wws04 0.7 wws01 0.6 wws05 0.1 wws00 0.0 elf22 0.0 | all 7.8 of 12
+
+== wws03 sampled, run feeder 21:22 (KZ_SPU_STACKS; the view is the first, smoky one, whatever the report calls it)
+77319 samples: game module 0.79, K2XPC.exe 0.21, Windows 0.00
+hot 64-byte places of the game module: the first 12 hold 0.07 of all samples
+   +B44C0:0.011 +B4580:0.009 +35A040:0.009 +B43C0:0.008 +B45C0:0.007 +B4500:0.006 +B4400:0.005 +B4600:0.005 +35A080:0.004 +35A000:0.003 +B4440:0.003 +22A6B80:0.003 +B4540:0.003 +32B180:0.003 +330840:0.002 +22A6940:0.002
+by 4 KB page: +B4000:0.06 +32A000:0.03 +35A000:0.03 +32E000:0.03 +32F000:0.03 +359000:0.03 +307000:0.02 +34C000:0.02 +22A6000:0.02 +330000:0.02 +34F000:0.02 +32D000:0.02
+in K2XPC.exe: kz::spu_mfc_command 0.109 | memmove 0.051 | std::vector<struct std::pair<unsigned __int64, class std::ba 0.017 | kz::spu_rdch 0.013 | rsx::ring_alloc 0.011 |  0.003 | kz::spu_lines_written 0.002 | memcpy_repmovs 0.001 | kz::spu_extern_branch 0.001 | memset_repstos 0.000

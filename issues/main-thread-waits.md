@@ -24,8 +24,14 @@ issues:
 4. **Why the update takes so long** ([data](../docs/data/particle-update-2026-12-23.txt), the user's run, 888 frames): 435 jobs of 6 us, **handed out by one program on one worker (wws03), which takes 1.24 of the 1.56 ms**, 2.9 us a job. 2.7 of its 6 workers are busy
    on average; the last job ends 0.32 ms after the feeder. All the work on six workers would be 0.65 ms.
 
-**Proposed, not built:** find out what wws03 does in its 2.9 us a job (`KZ_SPU_STACKS` on it, no code change), then make that cheaper in the runtime, where it is ours: adding to a job list, waking workers, locks. At best 0.6 to 0.8 ms
-of every frame's wait, ticks as well [inferred]. After that the Havok waits (0.8 and 0.9 ms in the two frames of a tick).
+5. **What wws03 does** (run "feeder", 21:22, 77,319 samples in the first, smoky view; [data](../docs/data/particle-update-2026-12-23.txt)): it computes. 79 % in its own translated code, the hottest twelve places of 64 bytes
+   hold 7 % together, so no loop that waits; 21 % in the runtime (transfers 11 %, copying 5 %). So cheaper transfers in the runtime would win 0.25 ms at most. (Corrected: this said 0.6 to 0.8 before the samples.)
+
+**What is left to try, not built:**
+- **Faster translated SPU code.** The recompiler reads a single number with about four instructions where one might do (seen in wws04, not measured). It would help this program, elf08 (2.4 ms on one worker, on the frame's critical
+  way) and all of the 42 worker-ms a frame. First a measurement: one program both ways, outside the game. Needs a rebuild of the game code.
+- The list that wws03 goes through cut among workers, as with [[ray-split]]: what it shares from one particle system to the next is not known.
+- Then the Havok waits (0.8 and 0.9 ms in the two frames of a tick).
 
 ## Before (2026-12-23, 21:00)
 
