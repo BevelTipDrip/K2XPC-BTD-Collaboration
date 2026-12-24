@@ -315,7 +315,7 @@ static void bind_texture(u32 n, const Targets& t, Surface* const* bound, u32 nb,
     u.image = i; VkImageViewType vt = d.cube ? VK_IMAGE_VIEW_TYPE_CUBE : d.dim == 3 ? VK_IMAGE_VIEW_TYPE_3D : VK_IMAGE_VIEW_TYPE_2D;
     if (d.dim == 3 && i->d == 1) kz_fatal(nullptr, "gpu: texture unit %u: volume texture of depth 1", n);
     if (direct && from->zfmt) u.bind = { image_view(i, vt, i->fmt, VK_IMAGE_ASPECT_DEPTH_BIT, SW_ID, 0, 1), sampler_get(sk), image_layout(i, VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL), i->uid };
-    else u.bind = { image_view(i, vt, vf, f->depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT, f->depth || (bytes && vk.depth_ordered) ? SW_ID : sw(sel[1], sel[2], sel[3], sel[0])), sampler_get(sk), f->depth ? image_layout(i, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL) : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, i->uid };
+    else u.bind = { image_view(i, vt, vf, f->depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT, f->depth || (bytes && vk.depth_ordered) ? SW_ID : sw(sel[1], sel[2], sel[3], sel[0])), sampler_get(sk), f->depth ? image_layout(i, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL) : i->piece ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, i->uid };
     u.epoch = watch_epoch.load(std::memory_order_acquire); u.surf = surface_epoch; if (u.epoch != ep) u.plain = false; if (u.plain) { u.images = texture_epoch; u.gen = i->gen; u.tick = guest_tick; seen = u; }
 }
 
