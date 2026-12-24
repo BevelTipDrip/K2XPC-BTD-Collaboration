@@ -1,0 +1,79 @@
+The drawing thread at the start of the second level (heavy) and turned round (light). 2026-12-24. The series for upstream on 1.1.0, KZ_FRAMES_AHEAD=2; h4b-9L1 with LEVEL OF DETAIL 100 %, hv-on2 with 200 %; h3b-old9 the series on 1.0.9.
+== hv-on2
+58094 [0] gpu: flip 7800, 1.79 us per draw, GPU 3.57 ms per frame, buffer 00394000, 2535 draws, 8 clears, 71 passes, 26 batches; waits 2372 (849415 us), surface loads 10, copies to guest 1, takeovers 46665, texture checks 3495745, uploads 2841716 (1046126 KB), write faults 419, pipelines 4696 (0 stalls, 0 us)
+58094 [0] gpu: us per frame in draw(): indices 496, programs 624, targets 357, textures 1105, vertices 558, state and pass 990
+62235 [0] gpu: flip 8400, 1.80 us per draw, GPU 3.54 ms per frame, buffer 00394000, 2546 draws, 7 clears, 75 passes, 26 batches; waits 2372 (849415 us), surface loads 10, copies to guest 1, takeovers 52065, texture checks 3924017, uploads 3188015 (1138373 KB), write faults 419, pipelines 4696 (0 stalls, 0 us)
+62235 [0] gpu: us per frame in draw(): indices 524, programs 657, targets 372, textures 1197, vertices 591, state and pass 1061
+106953 [0] gpu: flip 17400, 1.62 us per draw, GPU 2.72 ms per frame, buffer 00394000, 1106 draws, 6 clears, 38 passes, 12 batches; waits 2372 (849415 us), surface loads 10, copies to guest 1, takeovers 133065, texture checks 6248887, uploads 4729550 (1557498 KB), write faults 419, pipelines 4696 (0 stalls, 0 us)
+106953 [0] gpu: us per frame in draw(): indices 231, programs 112, targets 122, textures 156, vertices 209, state and pass 231
+109485 [0] gpu: flip 18000, 1.60 us per draw, GPU 2.72 ms per frame, buffer 00394000, 1106 draws, 6 clears, 38 passes, 12 batches; waits 2372 (849415 us), surface loads 10, copies to guest 1, takeovers 138465, texture checks 6291487, uploads 4732775 (1558354 KB), write faults 419, pipelines 4696 (0 stalls, 0 us)
+109485 [0] gpu: us per frame in draw(): indices 224, programs 111, targets 119, textures 156, vertices 204, state and pass 224
+112016 [0] gpu: flip 18600, 1.59 us per draw, GPU 2.73 ms per frame, buffer 00394000, 1101 draws, 6 clears, 38 passes, 12 batches; waits 2372 (849415 us), surface loads 10, copies to guest 1, takeovers 143865, texture checks 6334087, uploads 4735977 (1559205 KB), write faults 419, pipelines 4696 (0 stalls, 0 us)
+112016 [0] gpu: us per frame in draw(): indices 274, programs 128, targets 131, textures 175, vertices 236, state and pass 260
+== h4b-9L1
+57141 [0] gpu: flip 9000, 1.92 us per draw, GPU 3.32 ms per frame, buffer 00394000, 1780 draws, 7 clears, 79 passes, 18 batches; waits 2452 (868854 us), surface loads 10, copies to guest 1, takeovers 57492, texture checks 3528622, uploads 2826986 (1032023 KB), write faults 307, pipelines 4696 (0 stalls, 0 us)
+57141 [0] gpu: us per frame in draw(): indices 410, programs 472, targets 273, textures 894, vertices 441, state and pass 788
+60360 [0] gpu: flip 9600, 1.92 us per draw, GPU 3.35 ms per frame, buffer 00394000, 1823 draws, 7 clears, 76 passes, 19 batches; waits 2452 (868854 us), surface loads 10, copies to guest 1, takeovers 62892, texture checks 3865883, uploads 3085688 (1100740 KB), write faults 307, pipelines 4696 (0 stalls, 0 us)
+60360 [0] gpu: us per frame in draw(): indices 432, programs 502, targets 280, textures 899, vertices 464, state and pass 801
+105391 [0] gpu: flip 19200, 1.78 us per draw, GPU 2.63 ms per frame, buffer 00394000, 846 draws, 6 clears, 35 passes, 9 batches; waits 2452 (868854 us), surface loads 10, copies to guest 1, takeovers 149292, texture checks 6331104, uploads 4760102 (1555246 KB), write faults 307, pipelines 4696 (0 stalls, 0 us)
+105391 [0] gpu: us per frame in draw(): indices 228, programs 104, targets 101, textures 147, vertices 193, state and pass 198
+107922 [0] gpu: flip 19800, 1.77 us per draw, GPU 2.65 ms per frame, buffer 00394000, 837 draws, 6 clears, 36 passes, 11 batches; waits 2452 (868854 us), surface loads 10, copies to guest 1, takeovers 154692, texture checks 6368207, uploads 4760810 (1555434 KB), write faults 307, pipelines 4696 (0 stalls, 0 us)
+107922 [0] gpu: us per frame in draw(): indices 198, programs 96, targets 96, textures 135, vertices 169, state and pass 179
+110454 [0] gpu: flip 20400, 1.75 us per draw, GPU 2.63 ms per frame, buffer 00394000, 836 draws, 6 clears, 35 passes, 9 batches; waits 2452 (868854 us), surface loads 10, copies to guest 1, takeovers 160092, texture checks 6405331, uploads 4761481 (1555612 KB), write faults 307, pipelines 4696 (0 stalls, 0 us)
+110454 [0] gpu: us per frame in draw(): indices 194, programs 93, targets 94, textures 133, vertices 166, state and pass 178
+112985 [0] gpu: flip 21000, 1.74 us per draw, GPU 2.63 ms per frame, buffer 00394000, 836 draws, 6 clears, 35 passes, 9 batches; waits 2452 (868854 us), surface loads 10, copies to guest 1, takeovers 165492, texture checks 6442531, uploads 4762141 (1555788 KB), write faults 307, pipelines 4696 (0 stalls, 0 us)
+112985 [0] gpu: us per frame in draw(): indices 239, programs 104, targets 102, textures 147, vertices 189, state and pass 201
+== h3b-old9
+57781 [0] gpu: flip 9000, 1.95 us per draw, GPU 2.98 ms per frame, buffer 00394000, 1827 draws, 7 clears, 72 passes, 19 batches; waits 2382 (892565 us), surface loads 11, copies to guest 1, takeovers 51139, texture checks 3490520, uploads 2863099 (1041438 KB), write faults 25770, pipelines 4696 (0 stalls, 0 us)
+57781 [0] gpu: us per frame in draw(): indices 414, programs 477, targets 264, textures 954, vertices 451, state and pass 814
+60937 [0] gpu: flip 9600, 1.94 us per draw, GPU 3.05 ms per frame, buffer 00394000, 1836 draws, 7 clears, 74 passes, 19 batches; waits 2382 (892565 us), surface loads 11, copies to guest 1, takeovers 55939, texture checks 3831892, uploads 3140686 (1115257 KB), write faults 25970, pipelines 4696 (0 stalls, 0 us)
+60937 [0] gpu: us per frame in draw(): indices 406, programs 470, targets 265, textures 931, vertices 448, state and pass 806
+105531 [0] gpu: flip 19200, 1.77 us per draw, GPU 2.45 ms per frame, buffer 00394000, 848 draws, 6 clears, 35 passes, 9 batches; waits 2382 (892565 us), surface loads 11, copies to guest 1, takeovers 132739, texture checks 6274518, uploads 4849379 (1578868 KB), write faults 26686, pipelines 4696 (0 stalls, 0 us)
+105531 [0] gpu: us per frame in draw(): indices 201, programs 96, targets 96, textures 138, vertices 169, state and pass 181
+108062 [0] gpu: flip 19800, 1.75 us per draw, GPU 2.46 ms per frame, buffer 00394000, 844 draws, 6 clears, 35 passes, 9 batches; waits 2382 (892565 us), surface loads 11, copies to guest 1, takeovers 137539, texture checks 6310234, uploads 4850204 (1579087 KB), write faults 26686, pipelines 4696 (0 stalls, 0 us)
+108062 [0] gpu: us per frame in draw(): indices 194, programs 96, targets 94, textures 139, vertices 165, state and pass 180
+110593 [0] gpu: flip 20400, 1.74 us per draw, GPU 2.47 ms per frame, buffer 00394000, 836 draws, 6 clears, 35 passes, 9 batches; waits 2382 (892565 us), surface loads 11, copies to guest 1, takeovers 142339, texture checks 6346234, uploads 4850929 (1579280 KB), write faults 26686, pipelines 4696 (0 stalls, 0 us)
+110593 [0] gpu: us per frame in draw(): indices 200, programs 96, targets 96, textures 139, vertices 174, state and pass 181
+
+== where that thread is, KZ_GPU_PROFILE, 3,719 samples in 10 s, run pr-series (LEVEL OF DETAIL 200 %). The first name is wrong: small functions with the same code share one address
+gpu queue profile, 3719 samples
+ 11.8% std::_Guess_median_unchecked<double * __ptr64,std::less<void> >
+  9.3% rsx::backend_methods:664
+  5.2% rsx::draw_now:409 < rsx::backend_method:650
+  4.9% rsx::fprog_get:103 < rsx::draw_now:417 < rsx::backend_method:650
+  3.9% rsx::draw_now:435 < rsx::backend_method:650
+  3.3% vkGetInstanceProcAddr < rsx::texture_set:338 < rsx::draw_now:542
+  3.0% rsx::draw_now:497 < rsx::backend_method:650
+  2.6% rsx::texture_get:176 < rsx::draw_now:435 < rsx::backend_method:650
+  2.4% memcpy_repmovs:50 < rsx::chores_settle:142 < rsx::release:575
+  2.3% ZwWaitForMultipleObjects < rsx::draw_now:403 < rsx::backend_method:650
+  1.9% rsx::backend_method:646
+  1.7% rsx::image_view:101 < rsx::draw_now:435 < rsx::backend_method:650
+  1.6% rsx::hash_bytes:102 < rsx::texture_get:173 < rsx::draw_now:435
+  1.6% rsx::texture_set:323 < rsx::draw_now:542 < rsx::backend_method:650
+  1.2% rsx::backend_method:650
+  1.1% memcpy_repmovs:50 < rsx::chores_settle:141 < rsx::release:575
+  1.1% rsx::backend_methods:660
+  1.0% rsx::draw_now:544 < rsx::backend_method:650
+  0.9% rsx::draw_now:494 < rsx::backend_method:650
+  0.8% rsx::texture_get:164 < rsx::draw_now:435 < rsx::backend_method:650
+  0.8% rsx::draw_now:519 < rsx::backend_method:650
+  0.7% rsx::still:222 < rsx::draw_now:435 < rsx::backend_method:650
+  0.7% ZwWaitForMultipleObjects < rsx::release:578
+  0.7% rsx::texture_set:325 < rsx::draw_now:542 < rsx::backend_method:650
+  0.6% rsx::draw_now:515 < rsx::backend_method:650
+  0.6% rsx::draw_now:415 < rsx::backend_method:650
+  0.6% rsx::backend_methods:665
+  0.6% rsx::draw_now:502 < rsx::backend_method:650
+  0.6% rsx::surface_get:103 < rsx::targets:148 < rsx::draw_now:429
+  0.5% rsx::surface_written:197 < rsx::pass_drawn:174 < rsx::draw_now:544
+  0.5% rsx::pipeline_get:232 < rsx::draw_now:542 < rsx::backend_method:650
+  0.5% memcmp:135 < rsx::fprog_get:103 < rsx::draw_now:417
+  0.5% rsx::surface_get:102 < rsx::targets:148 < rsx::draw_now:429
+  0.5% rsx::sampler_get:308 < rsx::draw_now:435 < rsx::backend_method:650
+  0.5% rsx::fprog_get:106 < rsx::draw_now:417 < rsx::backend_method:650
+  0.5% rsx::draw_now:507 < rsx::backend_method:650
+  0.5% rsx::draw_now:410 < rsx::backend_method:650
+  0.5% RtlSizeHeap < rsx::texture_set:338 < rsx::draw_now:542
+  0.5% rsx::draw_now:524 < rsx::backend_method:650
+  0.5% NtAlertThreadByThreadId < rsx::batch_submit:149 < rsx::draw_now:546

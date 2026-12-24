@@ -1,0 +1,57 @@
+---
+id: drawing-thread
+kind: issue
+title: "The drawing thread sets the pace in heavy places: 2,500 draws and 560 small textures, one by one"
+state: open
+priority: high
+opened: 2026-12-24
+updated: 2026-12-24
+cards:
+  - "[[queue-stages]]"
+  - "[[ring-vram]]"
+  - "[[vertex-keep]]"
+issues:
+  - "[[main-thread-waits]]"
+  - "[[upstream-contributions]]"
+docs:
+  - data/drawing-thread-2026-12-24.txt
+---
+## Now (2026-12-24)
+
+**The user, after playing the series on 1.1.0:** "Nothing looks wrong to me. My play test was pretty good, though the frametime instability still gives a bit of a "juddery" feel. Overall the improvement is massive from the upstream repo. There's still a lot of
+performance on the table." And: "I agree looking into splitting this part of the render pipeline similar to how MediEvil is set up is a good next step." So: evenness from frame to frame first, then the lows, then the average.
+
+**Where it stands** (start of the second level, the user's settings, LEVEL OF DETAIL 200 %, the series; [data](../docs/data/drawing-thread-2026-12-24.txt)): 6.65 ms a frame, the card busy 3.5. One thread reads the commands and prepares every draw. Upstream's own
+clock of what it does in `draw()`, us a frame, 2,490 draws:
+
+| textures | state and pass | programs | vertices | indices | targets | all |
+|---|---|---|---|---|---|---|
+| 1,140 | 1,030 | 640 | 580 | 510 | 360 | 4,260 |
+
+The rest, some 2 ms, is reading the commands ([[queue-stages]] takes that to another thread) and what lies between.
+
+- **560 light probes a frame**, 8x8 texels, 256 bytes each (wws05 writes them to new memory every frame; at 100 % detail 455; none in the light view). Each is looked up, hashed, gets an image, a copy command with barriers and a view of its own.
+  Beyond what the same draws cost without them: 610 to 780 us a frame, 1.35 to 1.43 us each, in three runs [worked out from the light view's cost a draw, not measured directly]. What they cost the recorder and the card is not measured.
+- **Page protection is not it:** 419 write faults in a whole run (upstream compares small textures since 1.1.0 and does not watch them).
+- **Locks between threads**: not measured yet. In the profile nothing of the kind stands out on this thread; waits for the card are 2 to 3 % of the samples (`ring_room`, `release`).
+
+**Rings, asked by the user:** there are two. `ring`: constants, indices, staging, in system memory (in VRAM it gained nothing, [[ring-vram]]); `vmem`: changing vertices, in VRAM, filled by one copy a batch. Finished draws go to a recorder thread as a list for each batch.
+
+**MediEvil** (its kb, read 2026-12-24): its large gains came with the port it descends from (God of War III, Bloodborne; measured there): the stages with the recorder +19 to 32 %, helpers that prepare draws ahead +28 %, the ring for constants +11 %, labels written
+by the recorder +9 %, remembering render state +9 %, sets of textures +5.6 %. Its own: fewer locks in look-ups +17 %, reuse of constants within a command buffer (81 % of the bytes). What failed: a helper for the textures of each draw (waiting for it cost
+more than it saved), one wake a copy, moving small copies to other threads. "Its stage B stayed the limit" at 1.5 to 1.7 us a draw; ours is at 1.7.
+"Batching small writes until the end of the frame" was not found there by that name: batches a chunk, 512 KB or a draw.
+
+**Proposed, in this order** (not begun):
+1. The light probes together: written into one texture (or buffer) a batch, with one copy and one barrier, drawn from there. Up to 0.7 ms of 6.65. Needs a change in how the fragment programs find that texture.
+2. [[queue-stages]] and the two others of the second round into the series for upstream: they pay here (184 to 210 fps at 100 % detail).
+3. Helpers that prepare draws ahead, a batch at a time and checked, not a hand-over for each draw.
+4. Measure the locks: waits over 1 us on the drawing thread, the recorder and the main thread, by lock.
+
+## Evidence
+
+[Data](../docs/data/drawing-thread-2026-12-24.txt), [heavy place](../docs/data/heavy-level2-2026-12-24.txt).
+
+## Timeline
+
+- 2026-12-24: opened after the user's play test; the question about rings, locks and small writes came from the user.
