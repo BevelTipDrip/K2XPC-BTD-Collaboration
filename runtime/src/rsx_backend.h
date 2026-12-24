@@ -14,6 +14,7 @@ struct RsxBackend {
     bool (*release)(u32 ea, u32 value);                                // a label follows everything so far. True: the renderer stores it once results before it exist; false: store it now
     bool (*aside_begin)(const u32* pairs, u32 count);                  // the end of a frame is set aside (gcm.cpp): its methods change the registers for what follows, and run later
     void (*aside_play)(bool begin);                                    // before and after its methods run
+    void (*state)(void (*reg)(u32 method, u32 value), u32* code, u32& code_at, u32* constants, u32& constants_at); // for a recording: the registers below 2000, and what was sent through the moving windows (2048 words each)
 };
 inline void (*rsx_need_aside)();                                       // the renderer needs that part done: waits for the job and runs it
 constexpr u32 RSX_USER_SIGNAL = 1;                                      // in place of a label: the user interrupt with this value, through rsx_user_signal
