@@ -1,0 +1,83 @@
+---
+id: ray-memory
+title: "KZ_RAY_MEMORY: particle rays answered from surfaces hit lately and from one long ray along a particle's way"
+digest: "Only hits are kept as surfaces, never 'nothing there'. A job's first ray is always cast by the job itself. Check a change with KZ_RAY_MEMORY_CHECK=1 first."
+area: spurs
+status: active
+default: off
+origin: ours
+upstream: candidate
+files:
+  - runtime/src/ray_memory.h
+  - runtime/src/spurs.cpp
+  - runtime/src/spurs.h
+  - runtime/src/audit.h
+symbols:
+  - RayMemory
+  - RayJob
+  - remember
+  - doubt
+  - foresee_more
+settings:
+  - KZ_RAY_MEMORY
+  - KZ_RAY_MEMORY_CHECK
+tests: []
+docs: []
+issues:
+  - "[[spu-work-on-the-gpu]]"
+  - "[[gpu-half-busy-uneven-frames]]"
+depends_on:
+  - "[[ray-split]]"
+related:
+  - "[[particle-rays]]"
+checked: 2026-12-23
+---
+## What it does
+
+Every particle casts a ray in every drawn frame, about 1,000 a frame at 10 us each: five times as often at 160 fps as at the 30 the game was made for. `KZ_RAY_MEMORY=ms`
+(off unless set; 33, a frame of the console) casts most of them only about that often, spread over the frames (0.6 to 1.4 times the age, at random):
+
+1. **Surfaces.** Half of the rays are of particles that lie on the ground and cast the same 1.5 cm down again and again. A hit is kept as a point and a normal with its 80 bytes of
+   result. A ray that starts within 5 mm of the one that found it and meets that plane within 5 mm of the point gets that result, with its own distance.
+2. **Long rays.** A particle in the air casts from where it is to where it will be, lowered by its radius (1 to 2 cm). So its next ray starts that much above the end of the one
+   before, which gives radius and way. One ray along the way for about 33 ms then answers "nothing hit" while the particle keeps within 1 cm of it.
+3. Where the long ray hit something within the length of the short one or a radius and 1 cm behind it, the short one is cast too (second round).
+
+## Invariants
+
+- The first ray of a job is the job's own (ray-split's way, with its rule on the job's parameters).
+- Nothing is written to a ray's number of hits in main memory before all rounds are done; a refused transfer makes the job run whole, as with ray-split.
+- What a surface or a way says is geometry, not one particle's: any ray may use it.
+- By the geometry a particle does not fall through, as the long ray follows its centre; it can sink in by up to its radius, for up to 46 ms [inferred; to be seen in a play test].
+
+## Interactions
+
+- `KZ_RAY_SPLIT`: what is left to cast is cut into pieces as before; without it the job's worker casts all of it.
+- wait-audit counters RAYS_KNOWN, RAYS_FREE, RAYS_AGAIN.
+- Things that move (doors, vehicles): seen up to 46 ms late, about a frame of the console.
+
+## Evidence
+
+- **What a ray is** (from a temporary recording of 400 frames, 405,321 rays, taken out again): start at +0, end at +16, results' address +52, most hits +56 (always 1), hits +60; result: normal +0, how far
+  along the ray +16. 50 % hit; of the hits 93 % go straight down.
+- **Before it went in**, the recording run through `ray_memory.h` outside the game: 36.7 % from surfaces (0.013 % wrong), 26.6 % from long ways, 36.7 % cast; 0.27 us a ray.
+- **`KZ_RAY_MEMORY_CHECK=1`** (every ray cast and compared, both views): 5.94 million rays, 2.37 million from surfaces: 336 hit nothing when cast, 1,868 off by more than 5 mm; 1.46 million
+  said free by a long ray: 34,201 (2.3 %) hit something when cast, by the geometry mostly grazing by up to the radius [inferred].
+- **Runs 2026-12-23** ([data](../../docs/data/rays-memory-2026-12-23.txt)), one each, turns of off and on with `KZ_ASIDE=1,KZ_RAY_SPLIT=32,KZ_LIGHTS_EARLY=1`:
+
+| | light: 1 % / 0.1 % low, frame to frame p99 | smoky: p50, 1 % / 0.1 % low |
+|---|---|---|
+| off (surfaces run) | 141 / 131 fps, 2.00 ms | 6.43 ms, 124 / 111 fps |
+| surfaces only | 205 / 169 fps, 0.87 ms | 6.13 ms, 121 / 113 fps |
+| off (both run) | 171 / 141 fps, 1.67 ms | 6.26 ms, 128 / 119 fps |
+| **surfaces and long rays** | **215 / 193 fps, 0.51 ms** | **5.77 ms**, 131 / 120 fps |
+| for comparison: no rays at all ([[particle-rays]]) | 209 / 190 fps, 0.67 ms | 5.44 ms, 131 / 120 fps |
+
+- SPU work a frame at the smoky spot 49.3 to 41.7 worker-ms, the ray casts 14.0 to 6.8.
+- SPURS suite off and on: 0 failed (it does not run this program). Pictures of both views: the same. **Not played by the user yet.**
+
+## History and pitfalls
+
+- 2026-12-23: built, run, merged into `work`.
+- A check mode must not learn from the rays it only casts to compare, or every answer is one frame old and old ones are never tested.
+- `min`, `max`, `far` and `near` are macros of the Windows headers.

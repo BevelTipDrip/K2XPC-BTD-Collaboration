@@ -1,9 +1,9 @@
 ---
 id: particle-rays
 title: "KZ_PARTICLE_RAYS=0: the particles' rays (wws04) hit nothing, without a look: a test of how much the frames wait for them"
-digest: "Taken out after a crash, most likely by its own mistake (see ray-split), not because particles need the rays: that question is open. Do not cite it as a no."
+digest: "KZ_PARTICLE_RAYS=0 is a test only: particles fall through the ground. Back in since 2026-12-23, by ray-split's way; it runs without a crash."
 area: spurs
-status: rejected
+status: active
 default: off
 origin: ours
 upstream: no
@@ -67,3 +67,5 @@ number of rays is recorded (event RAYS, counters RAY_CASTS and RAYS_NONE), at bo
 - 2026-12-23, later: it put the numbers of rays back after the job, the mistake that crashed [[ray-split]] twice: the next job on that
   worker, of whatever program, got them in its parameters. Likely the cause of its crash too [inferred; that crash was on another
   worker, so through memory written wrongly]. "The particle update expects something from a ray job" is withdrawn.
+- 2026-12-23, evening: built again by ray-split's way (all but the first ray of a job answered with no hit, the number put back at the first call). **Runs through, no crash**, so the old one was its own mistake.
+  It showed what the rays cost: light view 1 % / 0.1 % low 165 / 145 to 209 / 190 fps, frame to frame p99 1.92 to 0.67 ms; smoky p50 6.44 to 5.44 ms. That led to [[ray-memory]].

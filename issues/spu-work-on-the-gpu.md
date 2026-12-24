@@ -7,13 +7,27 @@ priority: high
 opened: 2026-12-23
 updated: 2026-12-23
 cards:
+  - "[[ray-memory]]"
   - "[[particle-rays]]"
 docs:
   - study-medievil-performance.md
 issues:
   - "[[gpu-half-busy-uneven-frames]]"
 ---
-## Now (2026-12-23, night): this is the limit now
+## Now (2026-12-23, late night): fewer rays, and the light view is even
+
+Steps 1 and 2 below are done: [[particle-rays]] (the test) and **[[ray-memory]]**: 64 % of the particles' rays are not cast any more. Light view 1 % / 0.1 % low 171 / 141 to 215 / 193 fps, frame to
+frame p99 1.67 to 0.51 ms; smoky view p50 6.26 to 5.77 ms, its lows hardly.
+
+**What is left**, smoky view, worker-ms a frame (41.7, from 49.3): particles 18.7 (ray casts 6.8, update 6.1, wws01 6.1), draw lists 7.4, kd-tree 6.8, skinning 5.7, the rest 3.0. On the way that sets the frame's
+length: the main thread alone 2.6 ms, elf08 on one worker 2.4 ms.
+
+**Proposed next** (the user on step 3: "This one will likely be a big improvement."): wws01 and skinning (wws23), about 12 worker-ms, if their results are only drawn. First to find out: what they read and write, and who else reads it.
+
+**The user on running ahead, 2026-12-23:** "It's worth revisiting the run-ahead later, I was assuming when we said "run ahead" it would encompass the SPUs too. I imagine the performance is largely dictated by
+the SPU work, and waits caused by the SPU work." So [[cpu-one-frame-ahead]] again when there is room on the workers.
+
+## Before (2026-12-23, night): this is the limit now
 
 Particles are 26.2 of 49.3 worker-ms a frame at the smoky spot and 17.2 of 35.4 in the light view, and the workers are full for most of the frame ([[cpu-one-frame-ahead]]). All of it is
 done **for every drawn frame**: at 160 fps five times as often as at the 30 the game was made for.

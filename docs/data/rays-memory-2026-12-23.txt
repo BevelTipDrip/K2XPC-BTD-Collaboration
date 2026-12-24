@@ -1,0 +1,56 @@
+tools/k2xauto.py, 12 s a view, KZ_ASIDE=1,KZ_RAY_SPLIT=32,KZ_LIGHTS_EARLY=1 in all; 2026-12-23, 20:12 to 20:35
+run                view   frames    p50    p99 | 1% low   0.1% | change    sd |  card | main:t main:c  queue   held
+rays-on1           smoky    1858   6.44   8.30 |  120.4  102.6 |   2.44  0.74 |  3.06 |   2.30   0.43   1.99   0.11
+rays-on1           light    2718   4.22   6.06 |  165.0  144.9 |   1.92  0.40 |  2.99 |   1.02   0.29   1.80   0.32
+rays-none1         smoky    2177   5.44   7.62 |  131.2  120.4 |   3.00  0.67 |  3.15 |   1.94   0.45   1.45   0.10
+rays-none1         light    2834   4.22   4.78 |  209.2  190.4 |   0.67  0.09 |  2.80 |   0.25   1.13   1.58   1.41
+raymem-off1        smoky    1854   6.43   8.05 |  124.2  110.9 |   2.19  0.57 |  3.15 |   2.40   0.29   2.20   0.11
+raymem-off1        light    2567   4.22   7.11 |  140.7  131.0 |   2.00  0.81 |  2.93 |   0.89   0.37   1.99   0.50
+raymem-on1         smoky    1932   6.13   8.27 |  120.9  112.6 |   2.80  0.77 |  3.09 |   2.49   0.45   1.84   0.11
+raymem-on1         light    2828   4.22   4.87 |  205.2  168.8 |   0.87  0.14 |  2.80 |   0.58   0.77   1.62   1.42
+ways-off1          smoky    1905   6.26   7.84 |  127.5  119.0 |   2.44  0.61 |  3.00 |   2.37   0.50   1.90   0.11
+ways-off1          light    2777   4.22   5.85 |  171.0  141.1 |   1.67  0.32 |  2.86 |   0.67   0.65   1.54   1.19
+ways-on1           smoky    2070   5.77   7.62 |  131.3  119.9 |   2.75  0.62 |  3.12 |   2.02   0.51   1.52   0.11
+ways-on1           light    2836   4.22   4.66 |  214.6  192.8 |   0.51  0.08 |  2.82 |   0.36   0.99   1.36   1.40
+after-rays         smoky    1663   5.98   7.96 |  125.7  116.4 |   3.00  0.71 |  3.04 |   1.97   0.62   1.49   0.11
+after-rays         light    2342   4.22   5.25 |  190.3  160.0 |   1.24  0.20 |  2.82 |   0.49   0.81   1.48   1.41
+
+== KZ_RAY_MEMORY_CHECK=1
+KZ_RAY_MEMORY_CHECK: 160000 jobs, 5938093 rays; 2366540 known from a surface: 336 hit nothing when cast; off by more than 0.1 mm: 7103, 1 mm: 3462, 5 mm: 1868, 20 mm: 702; at most 0.0719 m
+  1459213 known to be free from a long ray: 34201 hit something when cast
+
+== SPU workers with a job after it, run after-rays
+smoky 258 frames of about 5.95 ms; workers busy (of 12) by half millisecond:
+  particles    0.1  3.1  3.1  6.3  8.1  5.1  4.0  4.3  3.0  0.3  0.0  0.0   worker-ms 18.7
+  skinning     0.0  0.6  1.4  1.1  1.5  4.3  1.9  0.5  0.2  0.0  0.0  0.0   worker-ms 5.7
+  kd-tree      3.0  4.0  3.8  2.1  0.5  0.0  0.0  0.0  0.0  0.0  0.1  0.0   worker-ms 6.8
+  draw lists   0.0  0.1  0.0  0.0  0.3  0.8  1.9  3.3  3.6  2.7  1.4  0.9   worker-ms 7.4
+  other        0.9  1.2  1.1  0.9  0.3  0.1  0.2  0.3  0.3  0.3  0.2  0.1   worker-ms 3.0
+  all          4.1  9.0  9.5 10.4 10.6 10.4  8.0  8.4  7.1  3.3  1.7  1.0   worker-ms 41.7
+light 230 frames of about 4.08 ms; workers busy (of 12) by half millisecond:
+  particles    0.3  2.8  2.9  3.7  6.5  4.8  4.0  1.9  0.2   worker-ms 13.5
+  skinning     0.0  0.4  1.3  1.9  2.3  2.4  0.8  0.2  0.0   worker-ms 4.7
+  kd-tree      2.5  3.9  4.0  2.7  0.5  0.0  0.0  0.0  0.0   worker-ms 6.8
+  draw lists   0.4  0.1  0.1  0.1  0.5  2.0  3.4  2.3  1.0   worker-ms 4.5
+  other        0.9  1.1  1.1  0.8  0.2  0.1  0.1  0.1  0.1   worker-ms 2.2
+  all          4.0  8.4  9.3  9.2 10.0  9.3  8.4  4.4  1.4   worker-ms 31.7
+
+363 frames with their jobs, p50 5.94 ms
+job        frames  first start, last end (ms after the wait; p50, p50, p90)   worker-ms  runs
+  wws24       362    0.03   0.46   5.70     0.37     7
+  elf04       362    0.11   1.92   6.36     7.03     4
+  wws03       362    0.47   2.11   2.52     1.63     1
+  wws00       362    0.48   0.63   2.15     0.14    12
+  wws02       363    0.50   2.48   3.09     6.08   592
+  wws05       363    0.51   5.95   7.50     2.28   485
+  wws01       363    0.61   4.45   5.54     6.12   230
+  wws23       363    0.76   3.46   4.94     5.79    76
+  wws04       363    1.51   3.31   4.70     6.77    34
+  elf13       363    2.62   4.19   5.28     1.54     3
+  wws27       359    2.90   3.77   6.81     0.11    33
+  elf11       363    3.58   3.68   4.47     0.07     1
+  elf08       363    3.60   5.95   7.49     2.38     1
+  elf07       363    3.65   4.14   5.22     0.82     2
+  elf09       363    3.67   3.84   4.81     0.15     1
+  elf06       363    3.96   4.70   5.79     0.51     2
+  wws22       361    4.37   4.43   5.60     0.00     1
