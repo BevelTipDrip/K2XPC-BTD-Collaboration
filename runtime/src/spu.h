@@ -35,8 +35,11 @@ struct SpuThread {
     u32 (*event)(SpuThread&, u32 port, u32 d0, u32 d1) = nullptr; // sends an event through an SPU port, returns the lv2 result
     void (*line_stored)(SpuThread&, u32 line) = nullptr;   // after a conditional store to watch_line
     u32 watch_line = 0; const u8* wrote = nullptr;          // what that store put there (null: not a conditional store); res_data is what was there before
+    bool (*dma)(SpuThread&, bool put, u32 lsa, u32 ea, u32 size) = nullptr; // sees every transfer first (not the atomic ones); true: done, nothing more to do
     void* owner = nullptr;
 };
+
+inline bool spu_dma_fits(u32 lsa, u32 ea, u32 size) { return size <= 0x4000 && !(size < 16 ? (size & (size - 1)) || ((lsa ^ ea) & 15) || (ea & (size - 1)) : ((size | lsa | ea) & 15)); }
 
 SpuThread* spu_new(const char* name);                      // allocates local store; zeroed
 void spu_delete(SpuThread* t);
