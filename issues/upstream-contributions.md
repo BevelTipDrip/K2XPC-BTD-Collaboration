@@ -15,12 +15,16 @@ cards:
   - "[[particle-feeders]]"
   - "[[skin-native]]"
   - "[[main-waits]]"
+  - "[[small-textures]]"
+  - "[[textures-stay]]"
+  - "[[f9-recorder]]"
 docs:
   - data/upstream-first-2026-12-24.txt
   - data/series-2026-12-24.txt
   - data/series-1.1.0-2026-12-24.txt
   - data/heavy-level2-2026-12-24.txt
   - data/ladder-2026-12-24.txt
+  - data/series-second-half-2026-12-24.txt
 ---
 ## Now (2026-12-24)
 
@@ -30,7 +34,19 @@ performance. The only way I'd take over developement is if it was abandoned." So
 
 **The user, 2026-12-24:** "If our patches are dependent on reach other to improve performance, we should have more of it and send them together. Even if they're separate PRs, we should maybe note of it and explain why."
 
-**Ready on this PC, not pushed, on upstream 1.1.0** (checkout `<workspace>\K2XPC-upstream`; clean code: no recorder, no checking modes, no Card lines; on by default but for step 6):
+**State on 2026-12-24, 18:00.** On the fork: `cpu-series` (the nine steps, 18da275) and `game-stamp` (a051971). On this PC only, six more commits on top, each built, through the suites and compiled for Linux at the end:
+
+| | Branch | For upstream |
+|---|---|---|
+| 10 | `v110/10-small-textures` ([[small-textures]]) | yes: every view better, nothing lost |
+| 11 | `v110/11-textures-stay` ([[textures-stay]]) | yes, with 10 |
+| 12 | `v110/12-recorder-free` ([[f9-recorder]]) | yes; best as the very first: the numbers of the nine were taken without KZ_BUGS, which a player always has |
+| 13, 14 | `v110/13-no-particle-wait`, `v110/14-tick-spread` | not now: little gain, and they reach deep |
+| 15 | `v110/15-queue-stages` (off by default) | not now: more frames, less even |
+
+[Data](../docs/data/series-second-half-2026-12-24.txt). To decide by the user: one series of twelve in a new order (the branch on the fork would have to be replaced), or the three as a second pull request.
+
+**The nine, on upstream 1.1.0** (checkout `<workspace>\K2XPC-upstream`; clean code: no recorder, no checking modes, no Card lines; on by default but for step 6):
 
 1. **The series**, branches `v110/1-aside-default` to `v110/9-address-check`, nine commits, each built and through the suites (0 failed), each with its numbers and what it needs. [Data](../docs/data/series-1.1.0-2026-12-24.txt).
 2. **`v110/game-stamp`**, by itself ([[game-stamp-pycache]]): the fault is still in 1.1.0.

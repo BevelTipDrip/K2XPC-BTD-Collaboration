@@ -63,6 +63,7 @@ In `work` since 2026-12-24, 03:05 (commit e0802d6, with [[decals-first]]). The t
 
 ## Evidence
 
+**On 1.1.0:** see [[decals-first]]. Lines kept in an update at the second level: middle 2,552, 99 % below 3,343, most 6,370 of 65,536 (22,744 frames, run hv-rec). There a full pool no longer stops the game: what does not fit is seen as it is.
 **With [[decals-first]] (2026-12-24, 03:03):** smoky view 4.5 to 4.2 ms, the main thread waits 2.3 ms a frame for the command side instead of for particles and decals; numbers there. What follows is the switch alone.
 
 All in [the data](../../docs/data/particles-before-2026-12-24.txt); 12 seconds a view, one run each, before the limiter.

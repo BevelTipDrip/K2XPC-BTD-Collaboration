@@ -1,0 +1,117 @@
+Steps 10 to 15 on top of the nine (upstream 1.1.0). 2026-12-24, 17:09 to 17:45. One run each (hb, cb), 12, 14 and 15 once more in the opposite order (hc, cc). 25 s a view, 1440p, user's settings (LEVEL OF DETAIL 200 %),
+KZ_FRAMES_AHEAD=2 but for plain, KZ_BUGS set as the launcher does, before the limiter (RTSS 237).
+h: start of the second level, "smoky" is the heavy view standing still, "swing" the same swaying 70 degrees to each side in 8 s. c: Corinth Sands, "smoky" and the way round. c6: KZ_AFFINITY=FFF, six cores.
+0: package v110-game-stamp; 9: v110-9-address-check; 12 to 15: v110-15-queue-stages with the later steps switched off.
+12 = small textures, textures stay, F9 recorder; 13 = + decals first, particles before; 14 = + tick spread; 15 = + two queue threads (both on core 5).
+long frames: 0.8 ms over the middle one.
+
+hb smoky | average, 1 %, 0.1 % low fps | frame to frame p99 ms | middle ms | stddev | long frames a second
+  0 plain 1.1.0          119.3  88.7  80.1 | 4.61 | 8.26 | 1.12 | 30.5
+  9 the nine steps       134.4 114.3 108.8 | 1.74 | 7.44 | 0.57 | 10.7
+  12 + textures, recorder 156.4 131.3 126.8 | 1.62 | 6.35 | 0.57 | 18.3
+  13 + no particle wait  156.5 131.8 124.5 | 1.95 | 6.30 | 0.55 | 21.4
+  14 + tick spread       155.4 132.8 126.3 | 1.90 | 6.41 | 0.50 |  8.8
+  15 + two queue threads 174.3 138.2 131.3 | 2.18 | 5.68 | 0.56 | 18.4
+hb swing | average, 1 %, 0.1 % low fps | frame to frame p99 ms | middle ms | stddev | long frames a second
+  0 plain 1.1.0          165.4  87.3  81.3 | 3.83 | 4.74 | 2.24 | 72.4
+  9 the nine steps       179.1 102.3  95.1 | 1.62 | 4.45 | 1.74 | 73.1
+  12 + textures, recorder 192.2 115.7 109.5 | 1.59 | 4.36 | 1.31 | 79.2
+  13 + no particle wait  190.5 115.3 107.0 | 2.04 | 4.44 | 1.38 | 75.6
+  14 + tick spread       190.0 116.2 109.0 | 1.85 | 4.45 | 1.38 | 77.2
+  15 + two queue threads 199.1 124.6 113.4 | 2.49 | 4.46 | 1.13 | 70.7
+hc smoky | average, 1 %, 0.1 % low fps | frame to frame p99 ms | middle ms | stddev | long frames a second
+  12 + textures, recorder 155.8 130.7 120.8 | 1.92 | 6.39 | 0.58 | 15.4
+  14 + tick spread       155.3 131.1 122.6 | 1.84 | 6.35 | 0.55 | 21.0
+  15 + two queue threads 173.4 136.0 128.1 | 2.29 | 5.69 | 0.58 | 20.3
+hc swing | average, 1 %, 0.1 % low fps | frame to frame p99 ms | middle ms | stddev | long frames a second
+  12 + textures, recorder 191.5 117.6 106.7 | 1.77 | 4.47 | 1.27 | 78.0
+  14 + tick spread       189.7 117.7 107.4 | 2.06 | 4.46 | 1.36 | 77.7
+  15 + two queue threads 198.6 123.9 109.9 | 2.63 | 4.46 | 1.14 | 71.5
+cb smoky | average, 1 %, 0.1 % low fps | frame to frame p99 ms | middle ms | stddev | long frames a second
+  0 plain 1.1.0          134.8  99.5  92.6 | 4.27 | 7.35 | 1.06 | 33.3
+  9 the nine steps       166.2 134.8 129.4 | 1.71 | 5.98 | 0.59 | 16.7
+  12 + textures, recorder 190.3 154.5 144.3 | 1.50 | 5.18 | 0.50 | 18.1
+  13 + no particle wait  196.4 159.9 152.5 | 1.28 | 5.06 | 0.45 | 10.6
+  14 + tick spread       195.4 157.2 151.2 | 1.42 | 5.07 | 0.48 | 16.1
+  15 + two queue threads 220.3 171.6 159.9 | 1.78 | 4.49 | 0.45 | 14.4
+cb light | average, 1 %, 0.1 % low fps | frame to frame p99 ms | middle ms | stddev | long frames a second
+  0 plain 1.1.0          181.5 125.3 113.8 | 3.39 | 5.38 | 0.87 | 35.9
+  9 the nine steps       231.4 196.0 184.9 | 1.02 | 4.25 | 0.27 |  3.4
+  12 + textures, recorder 236.9 217.4 198.5 | 0.68 | 4.22 | 0.12 |  0.3
+  13 + no particle wait  237.0 212.3 188.4 | 0.86 | 4.22 | 0.14 |  0.7
+  14 + tick spread       237.0 219.2 211.8 | 0.64 | 4.22 | 0.11 |  0.0
+  15 + two queue threads 236.8 208.9 186.6 | 1.07 | 4.22 | 0.17 |  1.3
+cc smoky | average, 1 %, 0.1 % low fps | frame to frame p99 ms | middle ms | stddev | long frames a second
+  12 + textures, recorder 194.3 156.4 148.6 | 1.49 | 5.08 | 0.49 | 17.3
+  14 + tick spread       201.1 163.9 156.3 | 1.39 | 4.95 | 0.45 | 10.6
+  15 + two queue threads 217.7 167.5 149.9 | 1.92 | 4.54 | 0.49 | 17.4
+cc light | average, 1 %, 0.1 % low fps | frame to frame p99 ms | middle ms | stddev | long frames a second
+  12 + textures, recorder 236.7 215.5 204.3 | 0.58 | 4.22 | 0.11 |  0.1
+  14 + tick spread       236.9 215.7 203.4 | 0.74 | 4.22 | 0.14 |  0.1
+  15 + two queue threads 236.4 190.6 178.4 | 1.72 | 4.22 | 0.27 |  5.6
+c6 smoky | average, 1 %, 0.1 % low fps | frame to frame p99 ms | middle ms | stddev | long frames a second
+  0 plain 1.1.0          115.0  80.8  70.7 | 5.19 | 8.52 | 1.35 | 32.6
+  9 the nine steps       160.0 131.2 123.5 | 1.60 | 6.20 | 0.53 | 14.5
+  14 + tick spread       172.0 139.8 129.0 | 1.81 | 5.79 | 0.48 |  9.2
+  15 + two queue threads 167.4 124.9 110.4 | 3.45 | 5.93 | 0.81 | 27.0
+
+All 25 runs ended by themselves, no FATAL. Earlier the same afternoon (16:22 to 16:38, runs ha, ca, order 9 11 12 13 14 of then, the F9 recorder still followed every register) the picture was the same.
+
+Patterns in the uneven frames (even.py: share of the variation that has the period of the logic tick; frames that differ from their neighbour by over 1 ms):
+hb-9     middle 7.44 sd 0.57 | neighbours +0.35 +0.40 +0.32 +0.28 | with the tick 2 % | change over 1 ms: 12.7 % of frames | strongest 1.1 1.4 1.8 2.4 2.9 15.0 Hz
+hb-12    middle 6.35 sd 0.57 | neighbours +0.57 +0.46 +0.41 +0.37 | with the tick 1 % | change over 1 ms: 5.9 % of frames | strongest 1.5 1.6 1.7 1.7 1.8 2.0 Hz
+hb-14    middle 6.41 sd 0.50 | neighbours +0.31 +0.36 +0.32 +0.29 | with the tick 1 % | change over 1 ms: 8.4 % of frames | strongest 1.0 1.2 1.2 1.3 1.4 1.4 Hz
+hb-15    middle 5.68 sd 0.56 | neighbours -0.05 +0.05 +0.05 +0.02 | with the tick 1 % | change over 1 ms: 21.3 % of frames | strongest 3.8 7.8 8.0 13.9 33.4 42.2 Hz
+hc-12    middle 6.39 sd 0.58 | neighbours +0.54 +0.43 +0.37 +0.33 | with the tick 2 % | change over 1 ms: 6.4 % of frames | strongest 1.0 1.3 1.5 2.1 4.8 15.0 Hz
+hc-14    middle 6.35 sd 0.55 | neighbours +0.42 +0.45 +0.41 +0.40 | with the tick 0 % | change over 1 ms: 9.0 % of frames | strongest 1.0 1.1 1.2 1.5 2.4 3.4 Hz
+hc-15    middle 5.69 sd 0.58 | neighbours -0.03 +0.04 +0.03 +0.00 | with the tick 1 % | change over 1 ms: 22.1 % of frames | strongest 2.0 2.5 8.1 12.0 27.3 58.4 Hz
+cb-12    middle 5.18 sd 0.50 | neighbours +0.55 +0.48 +0.44 +0.41 | with the tick 3 % | change over 1 ms: 4.8 % of frames | strongest 1.0 1.3 1.6 1.9 15.0 30.0 Hz
+cb-14    middle 5.07 sd 0.48 | neighbours +0.42 +0.44 +0.44 +0.42 | with the tick 4 % | change over 1 ms: 5.5 % of frames | strongest 1.6 1.6 1.7 2.0 2.2 2.4 Hz
+cb-15    middle 4.49 sd 0.45 | neighbours -0.04 +0.04 +0.05 +0.06 | with the tick 5 % | change over 1 ms: 11.6 % of frames | strongest 15.0 30.0 30.0 60.0 60.0 75.0 Hz
+
+A simulation, nothing built: the game makes frames in the times seen, may be 2 or 3 ahead, and each is shown no sooner than the running mean of 30 frames plus a margin after the one before (pacesim.py):
+rf-15 still
+    as it was                          average 174.2 | 1 % 135, 0.1 % 126 | change p99 2.35, over 1 ms 23.0 % | sd 0.60
+    2 ahead, margin 0.05 ms            average 172.6 | 1 % 164, 0.1 % 145 | change p99 0.22, over 1 ms 0.1 % | sd 0.14 | start of a frame to its flip 9.9 ms
+    2 ahead, margin 0.15 ms            average 169.8 | 1 % 162, 0.1 % 159 | change p99 0.06, over 1 ms 0.0 % | sd 0.13 | start of a frame to its flip 11.0 ms
+    2 ahead, margin 0.30 ms            average 165.6 | 1 % 158, 0.1 % 156 | change p99 0.06, over 1 ms 0.0 % | sd 0.12 | start of a frame to its flip 11.7 ms
+    3 ahead, margin 0.05 ms            average 172.7 | 1 % 165, 0.1 % 163 | change p99 0.06, over 1 ms 0.0 % | sd 0.12 | start of a frame to its flip 15.1 ms
+    3 ahead, margin 0.15 ms            average 169.8 | 1 % 162, 0.1 % 160 | change p99 0.06, over 1 ms 0.0 % | sd 0.12 | start of a frame to its flip 16.8 ms
+    3 ahead, margin 0.30 ms            average 165.6 | 1 % 158, 0.1 % 156 | change p99 0.06, over 1 ms 0.0 % | sd 0.12 | start of a frame to its flip 17.7 ms
+ca-14 smoky
+    as it was                          average 219.4 | 1 % 169, 0.1 % 151 | change p99 1.65, over 1 ms 7.7 % | sd 0.40
+    2 ahead, margin 0.05 ms            average 216.8 | 1 % 200, 0.1 % 176 | change p99 0.24, over 1 ms 0.2 % | sd 0.14 | start of a frame to its flip 8.2 ms
+    2 ahead, margin 0.15 ms            average 212.4 | 1 % 199, 0.1 % 188 | change p99 0.05, over 1 ms 0.0 % | sd 0.12 | start of a frame to its flip 9.0 ms
+    2 ahead, margin 0.30 ms            average 205.8 | 1 % 194, 0.1 % 189 | change p99 0.04, over 1 ms 0.0 % | sd 0.12 | start of a frame to its flip 9.5 ms
+    3 ahead, margin 0.05 ms            average 217.0 | 1 % 203, 0.1 % 187 | change p99 0.05, over 1 ms 0.0 % | sd 0.12 | start of a frame to its flip 12.4 ms
+    3 ahead, margin 0.15 ms            average 212.4 | 1 % 199, 0.1 % 195 | change p99 0.04, over 1 ms 0.0 % | sd 0.12 | start of a frame to its flip 13.6 ms
+    3 ahead, margin 0.30 ms            average 205.9 | 1 % 194, 0.1 % 189 | change p99 0.04, over 1 ms 0.0 % | sd 0.12 | start of a frame to its flip 14.4 ms
+ha-14 swinging
+    as it was                          average 194.7 | 1 % 116, 0.1 % 98 | change p99 2.50, over 1 ms 17.7 % | sd 1.28
+    2 ahead, margin 0.05 ms            average 189.6 | 1 % 121, 0.1 % 99 | change p99 1.75, over 1 ms 3.2 % | sd 1.23 | start of a frame to its flip 8.9 ms
+    2 ahead, margin 0.15 ms            average 186.8 | 1 % 121, 0.1 % 99 | change p99 1.60, over 1 ms 2.2 % | sd 1.20 | start of a frame to its flip 9.4 ms
+    2 ahead, margin 0.30 ms            average 182.5 | 1 % 120, 0.1 % 104 | change p99 1.26, over 1 ms 1.6 % | sd 1.16 | start of a frame to its flip 10.1 ms
+    3 ahead, margin 0.05 ms            average 189.8 | 1 % 121, 0.1 % 99 | change p99 1.75, over 1 ms 3.0 % | sd 1.23 | start of a frame to its flip 12.8 ms
+    3 ahead, margin 0.15 ms            average 187.1 | 1 % 121, 0.1 % 99 | change p99 1.60, over 1 ms 2.0 % | sd 1.19 | start of a frame to its flip 13.6 ms
+    3 ahead, margin 0.30 ms            average 182.7 | 1 % 121, 0.1 % 106 | change p99 1.20, over 1 ms 1.4 % | sd 1.15 | start of a frame to its flip 14.8 ms
+It takes for granted that the game's side makes its frames as fast when it is held back as when it is not, and that a frame can be held after the card has drawn it.
+
+The same for the final runs, 2 ahead, margin 0.15 ms (hb = second level, 0 still, 1 swinging; cb = Corinth Sands, smoke; 12 one queue thread, 15 two):
+hb-12 0
+    as it was                          average 156.4 | 1 % 131, 0.1 % 127 | change p99 1.62, over 1 ms 5.9 % | sd 0.57
+    2 ahead, margin 0.15 ms            average 152.4 | 1 % 137, 0.1 % 130 | change p99 0.51, over 1 ms 0.1 % | sd 0.31 | start of a frame to its flip 11.4 ms
+hb-15 0
+    as it was                          average 174.3 | 1 % 138, 0.1 % 131 | change p99 2.18, over 1 ms 21.3 % | sd 0.56
+    2 ahead, margin 0.15 ms            average 169.8 | 1 % 159, 0.1 % 157 | change p99 0.05, over 1 ms 0.0 % | sd 0.12 | start of a frame to its flip 11.2 ms
+hb-12 1
+    as it was                          average 192.2 | 1 % 116, 0.1 % 110 | change p99 1.59, over 1 ms 4.8 % | sd 1.31
+    2 ahead, margin 0.15 ms            average 184.2 | 1 % 119, 0.1 % 110 | change p99 0.89, over 1 ms 0.8 % | sd 1.26 | start of a frame to its flip 9.6 ms
+hb-15 1
+    as it was                          average 199.1 | 1 % 125, 0.1 % 113 | change p99 2.49, over 1 ms 14.3 % | sd 1.13
+    2 ahead, margin 0.15 ms            average 191.4 | 1 % 134, 0.1 % 119 | change p99 1.22, over 1 ms 1.5 % | sd 1.03 | start of a frame to its flip 9.3 ms
+cb-12 0
+    as it was                          average 190.3 | 1 % 155, 0.1 % 144 | change p99 1.50, over 1 ms 4.8 % | sd 0.50
+    2 ahead, margin 0.15 ms            average 184.5 | 1 % 163, 0.1 % 154 | change p99 0.45, over 1 ms 0.0 % | sd 0.28 | start of a frame to its flip 9.6 ms
+cb-15 0
+    as it was                          average 220.3 | 1 % 172, 0.1 % 160 | change p99 1.78, over 1 ms 11.6 % | sd 0.45
+    2 ahead, margin 0.15 ms            average 213.2 | 1 % 205, 0.1 % 203 | change p99 0.04, over 1 ms 0.0 % | sd 0.10 | start of a frame to its flip 9.0 ms

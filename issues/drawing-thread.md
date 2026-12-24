@@ -7,6 +7,9 @@ priority: high
 opened: 2026-12-24
 updated: 2026-12-24
 cards:
+  - "[[small-textures]]"
+  - "[[textures-stay]]"
+  - "[[f9-recorder]]"
   - "[[queue-stages]]"
   - "[[ring-vram]]"
   - "[[vertex-keep]]"
@@ -15,8 +18,32 @@ issues:
   - "[[upstream-contributions]]"
 docs:
   - data/drawing-thread-2026-12-24.txt
+  - data/small-textures-2026-12-24.txt
+  - data/f9-recorder-2026-12-24.txt
+  - data/series-second-half-2026-12-24.txt
 ---
-## Now (2026-12-24)
+## Now (2026-12-24, evening)
+
+**Built and measured since:** [[small-textures]], [[textures-stay]] and [[f9-recorder]], all in the series for upstream (steps 10 to 12). [Data](../docs/data/series-second-half-2026-12-24.txt).
+
+| 1.1.0, before the limiter | plain | nine steps | + these three |
+|---|---|---|---|
+| second level, still: average, 1 % / 0.1 % low | 119, 89 / 80 fps | 134, 114 / 109 | **156, 131 / 124** |
+| the same, swinging view | 165, 87 / 81 | 179, 102 / 95 | **192, 117 / 108** |
+| Corinth Sands, smoke | 135, 100 / 93 | 166, 135 / 129 | **192, 156 / 146** |
+| Corinth Sands, the way round | 182, 125 / 114 | 231, 196 / 185 | **237, 216 / 201** |
+
+- **[[queue-stages]] is not the way to even frames:** average +11 %, 1 % low +5 to 9 fps in the heavy views, but frame to frame p99 1.87 to 2.24 ms there, the light view worse (1 % low 218 to 200), six cores worse (140 to 125). Off by default.
+- [[decals-first]], [[particles-before]] and [[tick-spread]] pay little without it: 1 % low 156 to 161 at Corinth Sands, nothing at the second level.
+- **What is uneven is random:** with the two threads 23 to 25 % of the frames differ from their neighbour by over 1 ms, 7 % without; no pattern, 1 to 2 % of it has the period of the tick.
+
+**Next, proposed to the user, not built: an even pace.** The game is two frames ahead, so a frame that is ready early can wait. Shown at the running mean plus 0.15 ms, a simulation of the recorded frames gives 174 to 170 fps on the
+average, 1 % / 0.1 % low 135 / 126 to 162 / 159, frame to frame p99 2.35 to 0.06 ms; with the view swinging 2.5 to 1.6 ms, as the scene itself changes. With it the two threads might pay after all. Then helpers that prepare draws ahead.
+
+**Open:** one run, 15:55, of some 60 this afternoon did not end when asked to (sx-1; see the data of [[small-textures]]). k2xauto.py keeps the stacks if it comes back.
+
+## Before that (2026-12-24, afternoon)
+
 
 **The user, after playing the series on 1.1.0:** "Nothing looks wrong to me. My play test was pretty good, though the frametime instability still gives a bit of a "juddery" feel. Overall the improvement is massive from the upstream repo. There's still a lot of
 performance on the table." And: "I agree looking into splitting this part of the render pipeline similar to how MediEvil is set up is a good next step." So: evenness from frame to frame first, then the lows, then the average.
@@ -61,3 +88,5 @@ potentially drain the render pipeline, or at least reduce the amount of saturati
 ## Timeline
 
 - 2026-12-24: opened after the user's play test; the question about rings, locks and small writes came from the user.
+- 2026-12-24, evening: small textures, textures that stay, the F9 recorder; the second round carried over to 1.1.0 and measured: the two threads give frames, not evenness. The user on assets: "We should probably hold onto assets in VRAM
+  longer in general".

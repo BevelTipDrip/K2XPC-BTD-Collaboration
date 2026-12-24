@@ -57,6 +57,7 @@ The hook on sub_00255028 (called right before the scheduler looks at the tick) h
 
 ## Evidence
 
+**On 1.1.0 with [[decals-first]] and [[particles-before]] (two runs each, [data](../../docs/data/series-second-half-2026-12-24.txt)):** Corinth Sands towards the smoke 192 to 198 fps, 1 % / 0.1 % low 156 / 146 to 161 / 154; second level nothing.
 [Data](../../docs/data/tick-spread-2026-12-24.txt). Two pairs of runs, the second in the other order, 35 s a view, all switches of [[decals-first]]'s "all" in each.
 
 | smoky | without (two runs) | with (two runs) |

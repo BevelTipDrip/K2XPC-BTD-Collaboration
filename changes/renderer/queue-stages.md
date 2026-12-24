@@ -59,6 +59,9 @@ goes in order through a ring (`QueuePipe`) to the renderer's thread ("gpu queue"
 
 ## Evidence
 
+**On 1.1.0, with the twelve steps before it and [[decals-first]], [[particles-before]], [[tick-spread]] (2026-12-24, 17:09; two runs each, [data](../../docs/data/series-second-half-2026-12-24.txt)):** second level average 155 to 174 fps, 1 % /
+0.1 % low 132 / 124 to 137 / 130, frame to frame p99 1.87 to 2.24 ms; Corinth Sands towards the smoke 198 to 219, 161 / 154 to 170 / 155, 1.40 to 1.85; the way round 1 % low 218 to 200; six cores 1 % low 140 to 125. So off by default.
+The core is chosen by itself there (the third from the end of the fast ones), and it works while the F9 recorder stands ready ([[f9-recorder]]): before, it did not start for anyone who used the launcher.
 **With [[decals-first]] and [[particles-before]] (2026-12-24, 03:03):** the smoky view reaches 237 fps, presents 1 % low 223 and 224 fps, 195 without the stages (one run). Before the limiter the frames are less even with the stages
 (p99 2.1 ms, 1.4 without). What follows is from before those two.
 

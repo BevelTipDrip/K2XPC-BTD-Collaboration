@@ -52,6 +52,7 @@ With `KZ_DECALS_FIRST=1` jm_gfx goes before all other workloads for as long as t
 
 ## Evidence
 
+**On 1.1.0, one thread for the queue (2026-12-24, 17:09; one run, [data](../../docs/data/series-second-half-2026-12-24.txt)):** with [[particles-before]] Corinth Sands towards the smoke 190 to 196 fps, 1 % low 155 to 160; second level nothing.
 [Data](../../docs/data/decals-first-2026-12-24.txt). Smoky view, 35 s a view; "all": with KZ_PARTICLES_BEFORE=2, KZ_QUEUE_STAGES=1, KZ_STAGES_CORE=5.
 
 | smoky | before (two runs) | all (two runs) | without the stages (one run) |
