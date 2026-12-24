@@ -24,6 +24,7 @@ struct Image {
     bool listed = false; VkFormat twin{};                                     // vk.view_lists: the driver was told that only fmt and twin (its sRGB or plain counterpart, if any) are viewed
     VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED; bool written = false;   // front end's view: state after all commands so far
     u64 last_batch = 0; u32 uid = 0, gen = 0;                                 // gen: goes up when the image is taken from the texture it belonged to
+    bool piece = false; u32 layer = 0;                                        // one layer of an image that many small textures share, always in VK_IMAGE_LAYOUT_GENERAL (texture.cpp)
     std::map<u64, VkImageView> views;
 };
 struct ImageDesc { VkFormat fmt; u32 w, h, d = 1, levels = 1, layers = 1, samples = 1; bool cube = false, mutable_fmt = false; VkImageUsageFlags usage = 0; bool shared = false; }; // shared: with another queue family (depth_test.cpp)
@@ -61,6 +62,7 @@ void vk_shutdown();                                                    // waits 
 Buffer buffer_create(VkDeviceSize size, VkBufferUsageFlags usage, bool host, bool cached = false);
 void buffer_destroy(Buffer& b);
 Image* image_create(const ImageDesc& d);
+u32 image_uid();                                                        // for an Image that is a piece of another
 void image_destroy_now(Image* i);
 enum : u32 { SW_R, SW_G, SW_B, SW_A, SW_0, SW_1 };
 constexpr u32 sw(u32 r, u32 g, u32 b, u32 a) { return r | g << 3 | b << 6 | a << 9; }
@@ -95,9 +97,10 @@ struct Cmd { enum Type : u8 { DRAW, PASS, END, FN, QUERY, QUERY_END } type; u32 
 using Fn = std::function<void(VkCommandBuffer)>;
 
 struct Upload { VkImage i; VkImageAspectFlags aspect; VkImageLayout from, to; bool waits; std::vector<VkBufferImageCopy> regions; }; // waits: an earlier batch may still read the image
+struct SmallUpload { VkImage i; u32 layer, off, bytes; u16 w, h; };          // one small texture, tightly packed at off in the ring
 struct Batch {
     u64 id = 0; VkCommandPool pool = VK_NULL_HANDLE; VkCommandBuffer pre_cb, cb; VkFence fence = VK_NULL_HANDLE; std::atomic<bool> submitted{ false };
-    std::vector<Cmd> cmds; std::vector<DrawCmd> draws; std::vector<PassBegin> passes; std::vector<Fn> fns, pre; std::vector<Upload> uploads; bool pre_waits = false; /* pre overwrites vertices that an earlier batch may still read */
+    std::vector<Cmd> cmds; std::vector<DrawCmd> draws; std::vector<PassBegin> passes; std::vector<Fn> fns, pre; std::vector<Upload> uploads; std::vector<SmallUpload> pieces; std::vector<VkImage> pieces_new; bool pre_waits = false; /* pre overwrites vertices that an earlier batch may still read */
     VkQueryPool queries = VK_NULL_HANDLE, times = VK_NULL_HANDLE; u64 sent_ns = 0; u32 query_count = 0; std::vector<u64> marks; std::vector<std::pair<const char*, u32>> fn_names; /* what each time stamp behind the first two ends */
     Present present;
     std::vector<std::function<void()>> done;                           // run on the front end once the GPU has finished the batch
