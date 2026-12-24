@@ -4,32 +4,34 @@ kind: issue
 title: "How changes go to upstream K2XPC: licence, rules, form, whose words"
 state: open
 opened: 2026-12-22
-updated: 2026-12-22
-cards: []
-docs: []
+updated: 2026-12-24
+cards:
+  - "[[game-stamp-pycache]]"
+  - "[[ray-split]]"
+  - "[[frames-ahead]]"
+  - "[[list-halves]]"
+docs:
+  - data/upstream-first-2026-12-24.txt
 ---
-## Now (2026-12-22)
+## Now (2026-12-24)
 
 **The aim of all our work (the user, 2026-12-23):** "I don't plan to maintain my own version of this, I really just want to submit PRs upstream that improve
 performance. The only way I'd take over developement is if it was abandoned." So `main` stays upstream's, and what counts is a clean branch from
 `upstream/main` for each improvement, small, with its measurements.
 
-Candidates, best first (each needs the user's go; a pull request too):
-1. The stamp of the game code (`fix/game-stamp-pycache`): done, on its own already; to be tried on 1.0.9.
-2. `KZ_ASIDE=1` as the default: one line, the largest gain so far (0.1 % low 77 to 97 fps); needs repeats, and a look at processors with fewer cores.
-3. The log kept in memory while frames run (card log-memory).
-4. Long ray jobs shared (card ray-split), after its check is completed.
-5. Particle rays from memory (card ray-memory; needs 4): the largest gain in the lows of a light view; after a play test.
-6. Two frames ahead of the card (card frames-ahead): small, stands by itself, the largest gain in evenness; a setting, as it costs a frame of delay.
-7. Two programs for the particle update (card particle-feeders): stands by itself; after a play test and other levels.
-8. Lights and shadows beside the geometry (card lights-early): after a play test, and other levels.
-9. The geometry pass by two tasks (card list-halves): smoky view 5.29 to 4.80 ms, 1 % low 149 to 164 fps; needs a call in the translated SPU code, so players build their game code again. After a play test and other levels.
-10. Skinning by native code (card skin-native): stands by itself, same result within rounding; helps the lows once the draw lists are shorter.
-11. Decals first (card decals-first) with the particles of the update before (card particles-before): the second needs the first; two hooks and a copy of what the update changes. After a play test and other levels.
-12. Two stages of the command queue (card queue-stages): stands by itself, pays where draws are the limit.
-13. The parts of a logic tick apart (card tick-spread): one small file and two hooks, no other change needed; pays where the main thread has time in hand.
-14. Coroutines that end without unwinding (card plain-jump): one line in fiber.cpp; correct and small, no visible gain.
+**Ready on this PC, not pushed** (branches `to-upstream/*`, one commit each from 1.0.9, no Card lines; checkout `<workspace>\K2XPC-upstream` with a package for each in `build\package\<name>`). [Data](../docs/data/upstream-first-2026-12-24.txt):
 
+| Branch | What | On plain 1.0.9 |
+|---|---|---|
+| `game-stamp` | the stamp of the game code leaves out Python's byte code ([[game-stamp-pycache]]) | before: a fresh copy of the same package counts as stale; now the same stamp. A fix, nothing to measure |
+| `aside-default` | upstream's own switch `KZ_ASIDE`: 1 as the default while the post effects are on the GPU, which was the reason for 2 | smoky, four runs each: frame to frame p99 3.55 to 2.16 ms (every run better than any without), 1 % low 103 to 111, average 147 to 143 fps. **Kept to six cores: average 106 to 122, 1 % low 77 to 91** |
+
+**Not to be sent by themselves** (branches `frames-ahead`, `list-halves`): on plain 1.0.9 both gain nothing (two pairs each); 1 % low 88 and 114 fps without, 101 and 111 with [[frames-ahead]]; 112 and 102 without, 83 and 103 with
+[[list-halves]]. They pay once the main thread waits less. **What was measured on top of our other changes says nothing about a change by itself: each goes through plain upstream code, with those before it in the chain, first.**
+
+**The chain, in the order in which each showed its gain on top of the ones before:** `KZ_ASIDE=1`; [[ray-split]]; [[lights-early]]; [[ray-memory]] (needs ray-split); [[particle-feeders]]; [[frames-ahead]]; [[skin-native]]; [[list-halves]];
+[[queue-stages]] and [[decals-first]] with [[particles-before]]; [[tick-spread]]. Beside it, by themselves: [[log-memory]], [[plain-jump]]. All after `KZ_ASIDE` wait for the user's play test and other levels. Proposed: one at a time, the next when
+upstream has answered.
 
 **Licence** (the user, 2026-12-22): "I imagine we just need to use the same license as upstream, when we get to the point
 of submitting PRs, we can figure that out." So our changes take upstream's licence; what that licence is waits for
@@ -67,3 +69,4 @@ None yet.
 
 - 2026-12-22: opened while setting up the knowledge base.
 - 2026-12-22: the user: our changes take upstream's licence; settled when the first pull request is near.
+- 2026-12-24: the user, on the first three branches: "you can stage everything in advance". Two branches ready, two found not to stand alone.

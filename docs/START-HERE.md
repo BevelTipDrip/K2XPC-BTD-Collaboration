@@ -9,6 +9,9 @@ native x86-64 Windows code, the PPU code and every SPU program, with a Vulkan re
 Approach, conventions and layout: `docs\ARCHITECTURE.md` in the code; what upstream changed and measured, dated:
 `docs\STATUS.md`.
 
+**Changes for upstream** are made in a checkout of their own, `<workspace>\K2XPC-upstream` (a git worktree of the same repo, branches `to-upstream/*`; `CODE=K2XPC-upstream sh kb/tools/build.sh ...` builds it, `K2X_EXE=<package>` lets
+`tools/k2xauto.py` run it): [upstream-contributions](../issues/upstream-contributions.md).
+
 **This fork** (github.com/BevelTipDrip/K2XPC-BTD-Collaboration, public). Its purpose, in the user's words on GitHub:
 "Planning to make contribution to the project. I have some additional performance fixes, and a set of tools that will
 aid further optimization and features (DLSS, FSR, Frame generation, hooks for graphics mods, etc)". One work item each:

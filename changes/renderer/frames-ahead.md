@@ -67,3 +67,4 @@ The user's aim, from MediEvil: "things are set up to let the CPU run ahead, to t
 
 - 2026-12-23: found when the user's play showed the main thread waiting for the card in ordinary frames and too late in ticks. Built, run, merged into `work`.
 - Test programs that do not link leave the old exe behind: look at its time before believing the suite (twice that day).
+- **2026-12-24, by itself on plain 1.0.9: no gain** (smoky 1 % low 88 and 114 fps without, 101 and 111 with; light none; [data](../../docs/data/upstream-first-2026-12-24.txt)). It needs the main thread to wait less for jobs first.

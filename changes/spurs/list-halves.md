@@ -81,3 +81,4 @@ The second half gets a block with a gate; the first half's last command jumps to
 - spurecomp.py writes a function's entry in two places (emit_function, emit_flow); the second is the one in use.
 - 2026-12-24, 02:08: `KZ_LIST_HALVES=2, 3 or 4` is the number of parts (1 means two, as before). With three the lists end 2.03 ms after the first elf13, not 2.32, but then the shadows' (elf06) are last, at 2.28. The frame did not get
   shorter by it alone (one run: 4.61 and 4.66 ms, the lows equal). Two parts stay the choice.
+- **2026-12-24, by itself on plain 1.0.9: no gain** (smoky 1 % low 112 and 102 fps without, 83 and 103 with; [data](../../docs/data/upstream-first-2026-12-24.txt)). It pays once the main thread waits less.

@@ -16,6 +16,7 @@ stretches, on the clock of the waits), .log, waits/auto-NAME.waits. Do not touch
 Written 2026-12-23. Needs numpy; Windows.
 """
 import argparse
+import struct
 import ctypes
 import json
 import math
@@ -31,6 +32,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = os.path.normpath(os.path.join(HERE, '..', '..'))
 CODE = os.path.join(WORK, 'K2XPC-BTD-Collaboration')
 PACKAGE = os.path.join(CODE, 'build', 'package', 'K2XPC')
+EXE = os.environ.get('K2X_EXE') or PACKAGE   # another package to run, such as one of plain upstream code; the save and the settings are still PACKAGE's
+PIPE = r'\\.\pipe\k2xauto-frames'          # upstream's KZ_FRAMES, the time of every flip: into a pipe, so that nothing is written to the disk meanwhile
 DISC = os.path.join(WORK, 'Game Files', 'BCUS98116-[Killzone2]')
 OUT = os.path.join(os.environ.get('K2X_CAPTURES') or os.path.join(WORK, 'captures'), 'auto')
 WAITS = os.path.join(os.path.dirname(OUT), 'waits')
@@ -210,6 +213,24 @@ def picture(path):
         print('  no picture:', e)
 
 
+def listen(into):
+    """The other end of KZ_FRAMES."""
+    k = ctypes.WinDLL('kernel32', use_last_error=True)
+    k.CreateNamedPipeW.restype = ctypes.c_void_p
+    h = ctypes.c_void_p(k.CreateNamedPipeW(PIPE, 1, 0, 1, 0, 1 << 20, 0, None))   # inbound, bytes, blocking
+
+    def take():
+        k.ConnectNamedPipe(h, None)
+        buf, got, rest = ctypes.create_string_buffer(1 << 16), ctypes.c_ulong(), b''
+        while k.ReadFile(h, buf, len(buf), ctypes.byref(got), None) and got.value:
+            rest += buf.raw[:got.value]
+            whole = len(rest) & ~7
+            into.extend(struct.unpack('<%dQ' % (whole // 8), rest[:whole]))
+            rest = rest[whole:]
+        k.CloseHandle(h)
+    threading.Thread(target=take, daemon=True).start()
+
+
 def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0):
     busy = running()
     if busy:
@@ -223,12 +244,15 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
     live = os.path.join(OUT, 'keys.txt')
     open(live, 'w').close()
     waits = os.path.join(WAITS, 'auto-%s.waits' % name)
-    env = dict(os.environ, KZ_DISC=DISC, KZ_PROGRAMS=os.path.join(PACKAGE, 'game', 'shaders', 'programs.bin'), KZ_GPU_CACHE=os.path.join(user, 'gpu'),
+    env = dict(os.environ, KZ_DISC=DISC, KZ_PROGRAMS=os.path.join(EXE, 'game', 'shaders', 'programs.bin'), KZ_GPU_CACHE=os.path.join(user, 'gpu'),
                KZ_KBM_LIVE=live, KZ_KBM_LOG='1', KZ_LOG_TIME='1', KZ_MUTE='1', KZ_WAITS=waits, KZ_WAITS_JOBS='1' if jobs else '0', KZ_WAITS_HASH='0', KZ_TRANSFERS=os.path.join(OUT, name + '.csv'))
     env.update(env_set)
-    exe = os.path.join(PACKAGE, 'K2XPC.exe')
+    exe, flips = os.path.join(EXE, 'K2XPC.exe'), []
+    if EXE != PACKAGE:
+        env['KZ_FRAMES'] = PIPE
+        listen(flips)
     lines, lock, here = [], threading.Lock(), [time.time()]
-    p = subprocess.Popen([exe, os.path.join(DISC, 'BCUS98116', 'USRDIR', 'EBOOT.elf'), user], cwd=PACKAGE, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    p = subprocess.Popen([exe, os.path.join(DISC, 'BCUS98116', 'USRDIR', 'EBOOT.elf'), user], cwd=EXE, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 
     def reader():
         for raw in p.stderr:
@@ -356,6 +380,11 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
     result['screen_at_end'] = screen_on()
     result['took'] = round(time.time() - began, 1)
     result['exit'] = p.returncode
+    if EXE != PACKAGE:
+        time.sleep(0.5)
+        result['exe'], result['flips'] = os.path.basename(EXE), os.path.join(OUT, name + '.flips')
+        with open(result['flips'], 'wb') as f:
+            f.write(struct.pack('<%dQ' % len(flips), *flips))
     with open(os.path.join(OUT, name + '.log'), 'w', encoding='utf-8') as f:
         f.write('\n'.join(s for _, s in lines))
     with open(os.path.join(OUT, name + '.json'), 'w', encoding='utf-8') as f:
@@ -369,6 +398,16 @@ def measure(name):
     import k2xjobs as K
     with open(os.path.join(OUT, name + '.json'), encoding='utf-8') as f:
         r = json.load(f)
+    if r['ok'] and r.get('flips'):                                 # a package without our recorder: flips only, nothing about the presents or the card
+        t = np.fromfile(r['flips'], '<u8').astype(np.int64)
+        out = []
+        for s in r['stretches']:
+            d = np.diff(t[(t >= s['from']) & (t < s['to'])]) / 1e6
+            low = lambda p: 1000 / float(np.percentile(d, p))
+            none = float('nan')
+            out.append({'view': s['view'], 'frames': len(d), 'p50': float(np.median(d)), 'p99': float(np.percentile(d, 99)), 'low1': low(99), 'low01': low(99.9), 'change99': float(np.percentile(np.abs(np.diff(d)), 99)),
+                        'sd': float(d.std()), 'longest': float(d.max()), 'after_low1': none, 'after_change99': none, 'gpu': none, 'main_tasks': none, 'main_card': none, 'queue_jobs': none, 'held': none})
+        return r, out
     if not r['ok'] or not os.path.isfile(r['waits']):
         return r, []
     k = K.KIND

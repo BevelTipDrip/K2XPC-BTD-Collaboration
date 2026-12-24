@@ -60,3 +60,4 @@ none, so its stamp differed and the launcher asked to build the game again, for 
 ## History and pitfalls
 
 - 2026-12-22: found and fixed at the user's request ("do that before I run these").
+- 2026-12-24: on plain 1.0.9 the problem is still there (9 .pyc files); branch `to-upstream/game-stamp` ready, not sent ([data](../../docs/data/upstream-first-2026-12-24.txt)).

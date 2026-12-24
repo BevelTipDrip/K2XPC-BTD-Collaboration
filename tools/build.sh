@@ -25,7 +25,7 @@
 set -e
 SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 W=$(cd "$(dirname "$0")/../.." && pwd)
-cd "$W/K2XPC-BTD-Collaboration"
+cd "$W/${CODE:-K2XPC-BTD-Collaboration}"   # CODE: another checkout beside this one, such as K2XPC-upstream
 B=${B:-svc}
 PY=${PY:-$(py -3 -c "import os, sys; print(os.path.dirname(sys.executable))")}
 export PATH="$(cygpath -u "$PY"):$PATH"
