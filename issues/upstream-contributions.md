@@ -28,6 +28,7 @@ Candidates, best first (each needs the user's go; a pull request too):
 11. Decals first (card decals-first) with the particles of the update before (card particles-before): the second needs the first; two hooks and a copy of what the update changes. After a play test and other levels.
 12. Two stages of the command queue (card queue-stages): stands by itself, pays where draws are the limit.
 13. The parts of a logic tick apart (card tick-spread): one small file and two hooks, no other change needed; pays where the main thread has time in hand.
+14. Coroutines that end without unwinding (card plain-jump): one line in fiber.cpp; correct and small, no visible gain.
 
 
 **Licence** (the user, 2026-12-22): "I imagine we just need to use the same license as upstream, when we get to the point

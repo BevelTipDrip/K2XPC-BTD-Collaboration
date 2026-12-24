@@ -1,0 +1,148 @@
+The logic tick's update of the objects, and why draw lists end late. 2026-12-24, 03:55 to 04:58. PC: Ryzen 7 7800X3D, RTX 4090, 1440p window, RTSS limit 237 fps (reflex). tools/k2xauto.py, 35 s a view
+unless said, all switches of decals-first's "all" and KZ_TICK_SPREAD=16 in every run.
+
+run  view  frames  p50 p99 | 1 % low, 0.1 % low (fps, before the limiter) | change p99, sd (ms) | presents: 1 % low, change p99 | card | main: ticks, card | queue | held back
+
+A. ln-1a, ln-1b, ln-jobs: coroutines ended without unwinding and one SPU worker watching during the tick (KZ_TICK_LEAN=1 then); ln-0a, ln-0b without. ln-jobs also records jobs.
+ln-0a              smoky    8275   4.22   5.43 |  184.1  160.6 |   2.10  0.34 |  218.4   0.57 |  2.90 |   0.73   0.08   2.97   1.54
+ln-0a              light    8292   4.22   4.77 |  209.5  193.8 |   1.08  0.23 |  236.8   0.03 |  2.74 |   0.04   0.16   3.41   1.47
+ln-1a              smoky    8282   4.22   5.39 |  185.7  167.3 |   2.07  0.35 |  225.9   0.38 |  2.86 |   0.78   0.05   2.95   1.62
+ln-1a              light    8293   4.22   4.78 |  209.1  198.4 |   1.09  0.28 |  236.5   0.03 |  2.74 |   0.03   0.14   3.38   1.47
+ln-1b              smoky    8283   4.21   5.48 |  182.6  163.2 |   2.21  0.36 |  227.8   0.37 |  2.86 |   0.75   0.04   2.97   1.53
+ln-1b              light    8290   4.22   4.79 |  208.7  184.7 |   1.16  0.29 |  236.5   0.05 |  2.75 |   0.04   0.14   3.38   1.46
+ln-0b              smoky    8286   4.22   5.37 |  186.1  167.1 |   2.02  0.33 |  230.3   0.25 |  2.86 |   0.75   0.05   2.97   1.56
+ln-0b              light    8292   4.22   4.78 |  209.0  192.2 |   1.09  0.27 |  236.5   0.05 |  2.74 |   0.03   0.15   3.39   1.47
+ln-jobs            smoky    8273   4.22   5.49 |  182.1  151.4 |   2.20  0.37 |  219.1   0.64 |  2.85 |   0.64   0.08   2.98   1.55
+ln-jobs            light    8288   4.22   4.82 |  207.5  154.2 |   1.53  0.31 |  235.0   0.12 |  2.76 |   0.03   0.18   3.39   1.46
+
+run        view   ticks | tick ms p10 p50 p90 p99 | end of jobs: ms, times
+ln-0a      smoky    525 |  1.43  1.74  2.48  3.17 | 0.13  25
+ln-0a      light    525 |  1.35  1.62  2.07  2.99 | 0.16  24
+ln-1a      smoky    525 |  1.28  1.65  2.40  2.93 | 0.18  24
+ln-1a      light    525 |  1.17  1.47  1.99  2.94 | 0.24  25
+ln-1b      smoky    525 |  1.30  1.71  2.45  2.90 | 0.22  25
+ln-1b      light    525 |  1.20  1.51  2.06  3.13 | 0.25  26
+ln-0b      smoky    525 |  1.46  1.83  2.50  3.00 | 0.19  25
+ln-0b      light    525 |  1.28  1.52  2.06  2.78 | 0.12  23
+
+== ln-0a smoky 8274 flips; between flips p50 4.22 p99 5.19 p99.9 5.86; 143 frames (1.73 %) over 5.02 ms, 4.1 a second
+== ln-0b smoky 8286 flips; between flips p50 4.22 p99 5.08 p99.9 5.71; 111 frames (1.34 %) over 5.02 ms, 3.2 a second
+== ln-1a smoky 8282 flips; between flips p50 4.22 p99 5.17 p99.9 5.74; 135 frames (1.63 %) over 5.02 ms, 3.9 a second
+== ln-1b smoky 8283 flips; between flips p50 4.22 p99 5.24 p99.9 5.83; 155 frames (1.87 %) over 5.02 ms, 4.4 a second
+
+B. Ticks that made a long frame beside the others (smoky, 12 s runs tl-0, tl-1, tl-3, tl-7)
+718 ticks, 79 with a long frame; long frames in all 155
+  tick itself                                          long 2.11  others 1.74
+  frame it made                                        long 5.33  others 4.52
+  waits for flip (lead), 4.2 ms before                 long 1.28  others 1.91
+  waits for flip (lead), 4.2 ms from the tick on       long 0.12  others 0.21
+  draw lists, 4.2 ms before                            long 0.74  others 0.33
+  draw lists, 4.2 ms from the tick on                  long 0.06  others 0.17
+  particles, 4.2 ms before                             long 0.10  others 0.03
+  particles, 4.2 ms from the tick on                   long 0.09  others 0.12
+  ray queries, 4.2 ms before                           long 0.41  others 0.26
+  ray queries, 4.2 ms from the tick on                 long 0.49  others 0.61
+  decals, 4.2 ms before                                long 0.09  others 0.09
+  decals, 4.2 ms from the tick on                      long 0.11  others 0.11
+  label, 4.2 ms before                                 long 0.11  others 0.22
+  label, 4.2 ms from the tick on                       long 0.00  others 0.00
+  card at work, 4.2 ms from the tick on                long 2.85  others 2.85
+  renderer without commands, 6 ms from the tick on     long 1.56  others 1.44
+  tick starts after the last flip, ms                  long 3.48  others 3.99
+
+C. Draw lists of a frame, the longest tenth beside the middle (ln-jobs)
+ln-jobs smoky 2045 rounds; length p10 2.58 p50 2.83 p90 3.17 p99 4.10 ms
+                                              longest   middle
+round                                            3.54     2.83
+starts after a flip                              2.64     2.47
+elf13: last end                                  2.30     2.06
+elf13: sum                                       1.86     1.68
+elf13: longest                                   1.26     1.12
+elf13: runs                                      2.83     2.75
+elf11: first start                               1.24     1.13
+elf11: last end                                  1.36     1.23
+elf07: first start                               1.38     1.25
+elf07: last end                                  1.94     1.78
+elf08: first start                               1.35     1.17
+elf08: last end                                  3.46     2.79
+elf08: sum                                       3.69     3.03
+elf08: longest                                   2.08     1.61
+elf09: first start                               1.53     1.36
+elf09: last end                                  1.69     1.51
+elf06: first start                               2.04     1.80
+elf06: last end                                  3.03     2.68
+elf06: sum                                       0.72     0.64
+elf06: longest                                   0.70     0.61
+elf06: runs                                      1.83     1.75
+ms since the tick                               35.26    34.35
+other jobs at the same time, workers             6.51     7.34
+  of it physics, rays, AI                        2.06     2.14
+
+ln-jobs smoky 4096 runs; cycles a ns at p90 4.19
+2048 pairs
+longer half, ms                  longest 2.18  middle 1.64
+  of it on a processor           longest 1.86  middle 1.63
+shorter half, ms                 longest 1.62  middle 1.46
+  of it on a processor           longest 1.61  middle 1.46
+second starts after the first    longest 0.05  middle 0.03
+the first is the longer one      longest 0.68  middle 0.84
+both on one core                 longest 0.04  middle 0.09
+longest tenth: of the extra 0.54 ms, 0.23 on a processor, 0.31 without one
+pairs in which the longer half lost its processor for > 0.2 ms: 73.2 % of the longest, 0.2 % of the middle
+work of both: longest 3.47 middle 3.09; balance (longer/both, on a processor) 0.54 / 0.53
+
+ln-jobs smoky elf08 4096 runs; lost > 0.1 ms: 6.3 %
+   begun on processor (share of runs, of these lost > 0.1 ms, mean loss ms): 0:5%/95%/0.34 1:6%/1%/0.04 2:6%/2%/0.02 3:7%/1%/0.02 4:8%/1%/0.01 5:8%/2%/0.02 6:6%/2%/0.02 7:6%/2%/0.02 8:9%/0%/0.01 9:9%/0%/0.03 11:1%/0%/0.01 12:8%/2%/0.02 13:8%/1%/0.02 14:6%/1%/0.02 15:7%/1%/0.02
+   of the runs that lost it: begun on 10 or 11: 0 %, moved to another processor: 17 %; of the others moved: 14 %
+ln-jobs smoky elf13+elf07+elf06+elf09+elf11 17426 runs; lost > 0.1 ms: 1.6 %
+   begun on processor (share of runs, of these lost > 0.1 ms, mean loss ms): 0:5%/30%/0.08 1:4%/0%/0.01 2:6%/0%/0.00 3:5%/0%/0.00 4:7%/0%/0.00 5:6%/0%/0.00 6:6%/0%/0.00 7:7%/0%/0.00 8:6%/0%/0.00 9:6%/0%/0.01 11:0%/0%/0.00 12:11%/0%/0.00 13:12%/0%/0.00 14:8%/0%/0.00 15:9%/0%/0.00
+   of the runs that lost it: begun on 10 or 11: 0 %, moved to another processor: 5 %; of the others moved: 3 %
+ln-jobs light elf08 4096 runs; lost > 0.1 ms: 1.7 %
+   begun on processor (share of runs, of these lost > 0.1 ms, mean loss ms): 0:4%/44%/0.11 1:8%/0%/0.02 2:4%/0%/0.01 3:4%/0%/0.01 4:7%/0%/0.01 5:6%/0%/0.01 6:4%/1%/0.01 7:5%/0%/0.01 8:11%/0%/0.00 9:9%/0%/0.01 12:10%/0%/0.01 13:13%/0%/0.01 14:8%/0%/0.01 15:8%/0%/0.01
+   of the runs that lost it: begun on 10 or 11: 0 %, moved to another processor: 4 %; of the others moved: 1 %
+ln-jobs light elf13+elf07+elf06+elf09+elf11 18794 runs; lost > 0.1 ms: 0.4 %
+   begun on processor (share of runs, of these lost > 0.1 ms, mean loss ms): 0:4%/10%/0.04 1:5%/0%/0.01 2:6%/0%/0.00 3:5%/0%/0.00 4:7%/0%/0.00 5:5%/0%/0.00 6:6%/0%/0.00 7:7%/0%/0.00 8:7%/0%/0.00 9:6%/0%/0.00 12:13%/0%/0.00 13:12%/0%/0.00 14:8%/0%/0.00 15:8%/0%/0.00
+   of the runs that lost it: begun on 10 or 11: 0 %, moved to another processor: 5 %; of the others moved: 1 %
+
+D. The whole game kept off processors: c0-b, c0-c KZ_AFFINITY=FFFE (not 0), c0-e FFFC (neither 0 nor 1); c0-a, c0-d without
+c0-a               smoky    8279   4.22   5.38 |  185.7  163.7 |   2.06  0.33 |  225.5   0.40 |  2.85 |   0.59   0.10   2.97   1.57
+c0-a               light    8293   4.22   4.74 |  211.2  194.9 |   1.02  0.26 |  236.8   0.02 |  2.77 |   0.03   0.18   3.38   1.47
+c0-b               smoky    8273   4.21   5.42 |  184.6  163.6 |   1.80  0.36 |  217.9   0.71 |  2.86 |   0.43   0.11   3.10   1.51
+c0-b               light    8260   4.22   5.17 |  193.5  177.8 |   1.53  0.34 |  203.0   0.85 |  2.74 |   0.02   0.20   3.36   1.48
+c0-c               smoky    8265   4.21   5.55 |  180.2  159.2 |   2.04  0.39 |  210.5   0.73 |  2.89 |   0.64   0.06   3.06   1.49
+c0-c               light    8266   4.22   5.22 |  191.5  177.2 |   1.58  0.36 |  205.5   0.84 |  2.75 |   0.03   0.18   3.35   1.48
+c0-d               smoky    8283   4.22   5.37 |  186.3  166.4 |   2.06  0.33 |  228.1   0.34 |  2.85 |   0.76   0.05   3.00   1.57
+c0-d               light    8294   4.22   4.75 |  210.6  195.3 |   1.07  0.23 |  236.9   0.01 |  2.76 |   0.04   0.17   3.40   1.45
+c0-e               smoky    8141   4.22   6.09 |  164.1  141.0 |   2.73  0.56 |  183.1   1.49 |  2.95 |   0.76   0.03   3.08   1.14
+c0-e               light    8250   4.22   5.16 |  193.9  177.2 |   1.45  0.31 |  199.4   0.90 |  2.72 |   0.01   0.14   3.31   1.74
+== c0-a smoky 8279 flips; between flips p50 4.22 p99 5.20 p99.9 5.89; 134 frames (1.62 %) over 5.02 ms, 3.8 a second
+== c0-b smoky 8272 flips; between flips p50 4.21 p99 5.38 p99.9 6.01; 267 frames (3.23 %) over 5.01 ms, 7.6 a second
+== c0-c smoky 8265 flips; between flips p50 4.22 p99 5.45 p99.9 6.02; 340 frames (4.11 %) over 5.02 ms, 9.7 a second
+== c0-d smoky 8283 flips; between flips p50 4.22 p99 5.12 p99.9 5.76; 118 frames (1.42 %) over 5.02 ms, 3.4 a second
+== c0-e smoky 8141 flips; between flips p50 4.22 p99 6.08 p99.9 6.60; 779 frames (9.57 %) over 5.02 ms, 22.3 a second
+
+E. Only the main thread and the six workers of the draw lists kept off processor 0, by CPU sets from outside: pm-b, pm-c, pm-e; pm-a, pm-d, pm-f without
+pm-a               smoky    8280   4.22   5.48 |  182.6  163.4 |   2.14  0.36 |  225.0   0.44 |  2.88 |   0.73   0.07   2.98   1.55
+pm-a               light    8291   4.22   4.76 |  210.3  199.5 |   1.04  0.22 |  236.6   0.05 |  2.76 |   0.04   0.16   3.41   1.46
+pm-b               smoky    8286   4.22   5.35 |  186.9  164.7 |   1.99  0.32 |  231.2   0.19 |  2.85 |   0.43   0.11   3.01   1.52
+pm-b               light    8293   4.22   4.77 |  209.5  190.1 |   1.10  0.28 |  236.7   0.02 |  2.73 |   0.03   0.14   3.39   1.47
+pm-c               smoky    8288   4.22   5.13 |  195.1  171.9 |   1.64  0.28 |  232.6   0.15 |  2.85 |   0.55   0.08   3.02   1.56
+pm-c               light    8294   4.22   4.77 |  209.6  201.3 |   1.09  0.27 |  236.9   0.01 |  2.76 |   0.03   0.15   3.39   1.45
+pm-d               smoky    8290   4.22   5.27 |  189.9  171.3 |   1.86  0.31 |  233.7   0.15 |  2.84 |   0.54   0.10   3.02   1.55
+pm-d               light    8292   4.21   4.78 |  209.2  195.5 |   1.09  0.28 |  236.5   0.05 |  2.76 |   0.03   0.16   3.39   1.45
+pm-e               smoky    8284   4.22   5.31 |  188.3  165.8 |   1.92  0.31 |  228.6   0.26 |  2.86 |   0.67   0.06   2.99   1.54
+pm-e               light    8293   4.22   4.76 |  210.0  201.9 |   1.06  0.24 |  236.9   0.02 |  2.75 |   0.02   0.18   3.42   1.45
+pm-f               smoky    8290   4.22   5.27 |  189.8  174.5 |   1.80  0.31 |  232.9   0.13 |  2.84 |   0.56   0.10   3.05   1.53
+pm-f               light    8294   4.22   4.77 |  209.5  201.9 |   1.08  0.26 |  236.9   0.02 |  2.76 |   0.03   0.16   3.39   1.46
+== pm-a smoky 8279 flips; between flips p50 4.22 p99 5.22 p99.9 5.90; 166 frames (2.01 %) over 5.02 ms, 4.7 a second
+== pm-b smoky 8286 flips; between flips p50 4.22 p99 5.13 p99.9 5.87; 112 frames (1.35 %) over 5.02 ms, 3.2 a second
+== pm-c smoky 8288 flips; between flips p50 4.22 p99 4.96 p99.9 5.68; 64 frames (0.77 %) over 5.02 ms, 1.8 a second
+== pm-d smoky 8290 flips; between flips p50 4.22 p99 5.09 p99.9 5.63; 104 frames (1.25 %) over 5.02 ms, 3.0 a second
+== pm-e smoky 8284 flips; between flips p50 4.22 p99 5.13 p99.9 5.79; 128 frames (1.55 %) over 5.02 ms, 3.7 a second
+== pm-f smoky 8290 flips; between flips p50 4.22 p99 5.07 p99.9 5.53; 101 frames (1.22 %) over 5.02 ms, 2.9 a second
+
+F. A stack thrown away by longjmp, a few frames deep, alone (100,000 times each)
+with unwinding   : 100000 jumps, p50 761 ns, p99 1152 ns
+without unwinding: 100000 jumps, p50 20 ns, p99 20 ns
+with unwinding   : 100000 jumps, p50 781 ns, p99 832 ns
+without unwinding: 100000 jumps, p50 20 ns, p99 20 ns

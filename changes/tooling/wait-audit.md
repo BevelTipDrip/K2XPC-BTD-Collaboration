@@ -94,3 +94,4 @@ single SPU jobs, ready counts, bells and workers in 256 others. Read both with `
   ([data](../../docs/data/queue-stages-2026-12-24.txt)). The user, same day: "On MediEvil, a lot of switches that were "off" still added overhead, sometimes a lot."
 - **2026-12-24, a wait it did not see:** the main thread waits by sleeping 1 us again and again, and only waits over 15 us were recorded; 0.9 ms a frame for the decals ([[decals-first]]) was missing since the beginning, and counted as the main
   thread's work. Since commit 9c31155 sleeps that follow each other within 20 us are one wait (MAIN_WAIT, b: 141). Numbers of "main thread at work" from before are too high by that.
+- 2026-12-24: a logic tick is an event of its own (TICK, sub_00253FB8; commit 2fb7d52). The sampler (KZ_MAIN_STACKS) makes the main thread slower: it showed 2.1 to 2.35 ms for a tick of 1.7. Its shares hold, its times do not.

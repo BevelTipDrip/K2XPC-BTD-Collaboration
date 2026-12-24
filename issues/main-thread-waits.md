@@ -7,6 +7,8 @@ priority: high
 opened: 2026-12-23
 updated: 2026-12-24
 cards:
+  - "[[plain-jump]]"
+  - "[[tick-watch]]"
   - "[[tick-spread]]"
   - "[[decals-first]]"
   - "[[queue-stages]]"
@@ -25,7 +27,23 @@ issues:
   - "[[gpu-half-busy-uneven-frames]]"
   - "[[spu-work-on-the-gpu]]"
 ---
-## Now (2026-12-24, 04:00): the tick's pieces lie apart, and half of the long frames are gone
+## Now (2026-12-24, 05:00): the object update is mostly real work, and this spot has little left to give
+
+Nothing built since [[tick-spread]] made the frames better. [Data](../docs/data/object-update-2026-12-24.txt).
+
+- **The update of the objects** takes 1.5 to 1.8 ms a tick, not 2.1 (the sampler had slowed it down), and about 1.3 of it is the game's own work. Cheaper ends of its coroutines and a watching SPU worker saved 0.1 ms: [[plain-jump]] stays as a
+  tidy small thing, [[tick-watch]] is rejected.
+- **A tick makes a long frame (one in eight or nine) when two things meet:** it is longer than usual (2.1 to 2.3 ms against 1.7 to 1.9), and the draw lists of the frame before ended late, so that the main thread had less time in hand.
+- **Draw lists end late** (the longest tenth of the rounds, 3.5 against 2.8 ms) because the longer half of the geometry pass does: 2.18 against 1.64 ms, of which 0.31 without a processor. **It is processor 0:** 95 % of the halves that begin
+  there are held up, for 0.34 ms on average, 0 to 2 % elsewhere. That is where graphics interrupts land (MediEvil found the same).
+- **Staying off it does not pay.** The whole game kept off it (KZ_AFFINITY=FFFE, two pairs): long frames 3.8 and 3.4 to 7.6 and 9.7 a second, and the light view's presents lose their evenness (237 to 204 fps). Only the six workers of the draw
+  lists (one run of 8 s): the main thread gets slower. These and the main thread (CPU sets from outside, three pairs): 4.7, 3.0, 2.9 without, 3.2, 1.8, 3.7 with: no difference to stand behind.
+
+At this spot the presents now have a 1 % low of 218 to 234 fps (nine runs) under a limit of 237. **What limits heavier scenes is not known:** the user's own play in busy parts was at 134 to 149 fps (run ahead2, before the last six changes).
+
+**Proposed, not begun:** (1) the user's play test of the whole set in a heavy fight, recorded: it says what comes next; (2) the first clean branches for upstream ([[upstream-contributions]]).
+
+## Before (2026-12-24, 04:00): the tick's pieces lie apart, and half of the long frames are gone
 
 **[[tick-spread]]** (in `work`): the 15 Hz tick is four pieces that the engine does one frame after the other, at 240 fps within 8 ms. A quarter of a tick apart, long frames in the smoky view go from 7.2 to 3.9 a second, before the limiter
 1 % / 0.1 % low 178 / 156 to 188 / 167 fps, presents 218 to 228 fps (middle of two runs each).
@@ -33,8 +51,7 @@ issues:
 **What the remaining long frames are** (smoky, 137 and 135 in 35 s): about half lie at the tick itself, the update of all objects (sub_67B760: 2.10 ms in one frame, 0.35 of it standing still; the soldiers, sub_165208, 1.1 ms). The others
 have no place of their own: in them the draw lists end late and the renderer waits for commands.
 
-**Proposed, not begun:** (1) the user's play test of the whole set; (2) the update of the objects: first the 0.35 ms in which it stands (sub_732D8, sub_3C9CE0), then whether part of it can run beside the draw lists or in another frame;
-(3) why the draw lists end late in the other half.
+(Done since: the update of the objects and the late draw lists, above.)
 
 ## Before (2026-12-24, 03:10): the hidden wait found, and the smoky view reaches the limiter
 
