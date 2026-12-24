@@ -6,6 +6,7 @@
 #include "cpus.h"
 #include "gcm.h"
 #include "audit.h"
+#include "ray_memory.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -168,8 +169,13 @@ static u32 ray_ext(SpuThread& s, u32 target) {
     spu_die(s, "branch to %05X from a piece of a ray job", target);
 }
 static bool ray_dma(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size);
+// KZ_RAY_MEMORY=ms (an experiment, off unless set; 33 to begin with, the time between two frames of the game on its console): a ray that one like it has answered less than about that long ago is not
+// cast, see ray_memory.h. KZ_RAY_MEMORY_CHECK=1: it is cast all the same, and the log says how the answers compare.
+static const u64 ray_age = [] { const char* e = getenv("KZ_RAY_MEMORY"); return e ? (u64)std::clamp(atoi(e), 0, 1000) * 1000000 : 0ull; }();
+static const bool ray_doubt = [] { const char* e = getenv("KZ_RAY_MEMORY_CHECK"); return e && *e == '1'; }();
+static RayMemory& ray_memory() { static RayMemory m; return m; }
 struct RayJob; struct Piece { const RayJob& job; u32 first, count, at = 0; bool bad = false; }; // at: where the program has the rays in its local store
-struct RayJob { Worker& me; SpuThread& s; const SpuProgram& p; u32 cx = 0, u = 0, n = 0, packets = 0; u64 t0 = 0; u32 ea = 0; u8* copy = nullptr; mutable std::atomic<bool> bad{ false };
+struct RayJob { Worker& me; SpuThread& s; const SpuProgram& p; u32 cx = 0, u = 0, n = 0, packets = 0, m = 0; /* m: rays in the copy, which has only those to be cast; me.ray_order: which of the job's they are */ u64 t0 = 0; u32 ea = 0; u8* copy = nullptr; mutable std::atomic<bool> bad{ false };
     RayJob(Worker& me, SpuThread& s, const SpuProgram& p, u32 offset) : me(me), s(s), p(p) {
         if (offset != 0x30 || strcmp(p.name, "wws04")) return; // 0x30: where the job manager enters a job
         cx = spu_word0(s.c.r[3]) & kSpuLsMask; u = ls32(s, (cx + 0x20) & kSpuLsMask); if (cx & 15 || !u || u & 15 || u > 0x40000 - 0x70) { odd(); return; }
@@ -189,17 +195,19 @@ struct RayJob { Worker& me; SpuThread& s; const SpuProgram& p; u32 cx = 0, u = 0
     static std::string hex(const u8* p) { std::string s; char b[12]; for (u32 k = 0; k < 64; k += 4) { snprintf(b, sizeof b, " %08X", ld32((u8*)p + k)); s += b; } return s; }
     u32 differ(const u8* rays, u32 first, u32 count, u32& which, u32& words) const { // how many of these rays are not as in the copy (the number of hits aside), the first of them, and in which words
         u32 k = 0; words = 0; for (u32 i = 0; i < count; i++) { const u8 *a = rays + i * 64, *b = copy + (first + i) * 64; if (!memcmp(a, b, 60)) continue; if (!k++) which = first + i; for (u32 w = 0; w < 15; w++) if (memcmp(a + w * 4, b + w * 4, 4)) words |= 1u << w; } return k; }
+    u32 written_over(u32& which, u32& words) const { // the same for main memory
+        u32 k = 0; words = 0; for (u32 i = 0; i < m; i++) { u32 a = 0, w = 0; if (!differ(P(ea + me.ray_order[i] * 64), i, 1, a, w)) continue; if (!k++) which = i; words |= w; } return k; }
     void refused(Piece& p, SpuThread& t, bool put, u32 lsa, u32 to, u32 size) const {
         p.bad = true; static std::atomic<u32> seen{ 0 }; if (seen++ >= 10) return;
         kz_log("KZ_RAY_SPLIT: rays %u to %u of %u: %s lsa %05X ea %08X size %X refused, %.2f ms after the job's start; the job runs whole", p.first, p.first + p.count - 1, n, put ? "PUT" : "GET", lsa, to, size, (audit::now() - began) / 1e6);
         u32 w = 0, m = 0; const u32 l = p.at && p.count <= 256 ? differ(t.ls + p.at, p.first, p.count, w, m) : 0; kz_log("  in its local store (%05X) %u rays differ from the copy, words %04X", p.at, l, m);
         if (l) { kz_log("  ray %u there:   %s", w, hex(t.ls + p.at + (w - p.first) * 64).c_str()); kz_log("  ray %u in the copy:%s", w, hex(copy + w * 64).c_str()); }
-        const u32 g = differ(P(ea), 0, n, w, m); kz_log("  in main memory (%08X) %u of %u rays differ from the copy, words %04X", ea, g, n, m); if (g) kz_log("  ray %u there:   %s", w, hex(P(ea + w * 64)).c_str());
+        const u32 g = written_over(w, m); kz_log("  in main memory (%08X) %u of %u rays differ from the copy, words %04X", ea, g, this->m, m); if (g) kz_log("  ray %u there:   %s", w, hex(P(ea + me.ray_order[w] * 64)).c_str());
     }
     bool dma(Piece& p, SpuThread& t, bool put, u32 lsa, u32 to, u32 size) const {
         const u32 off = to - ea; if (lsa + size > kSpuLsSize) { refused(p, t, put, lsa, to, size); return true; }
         if (off < n * 64) {
-            if (!put) { if (size > 0x4000) { refused(p, t, put, lsa, to, size); return true; } memset(t.ls + lsa, 0, size); memcpy(t.ls + lsa, copy + off, std::min(size, n * 64 - off)); p.at = lsa; return true; }
+            if (!put) { if (size > 0x4000) { refused(p, t, put, lsa, to, size); return true; } memset(t.ls + lsa, 0, size); if (off < m * 64) memcpy(t.ls + lsa, copy + off, std::min(size, m * 64 - off)); p.at = lsa; return true; }
             if (size == 4 && off % 64 == 60 && off / 64 - p.first < p.count) { memcpy(copy + off, t.ls + lsa, 4); return true; }
         } else if (!put) { if (spu_dma_fits(lsa, to, size)) return false; }
         else if (size && size % 80 == 0 && spu_dma_fits(lsa, to, size)) for (u32 i = p.first; i < p.first + p.count; i++) if (at(i, 52) == to) return false;
@@ -228,28 +236,44 @@ struct RayJob { Worker& me; SpuThread& s; const SpuProgram& p; u32 cx = 0, u = 0
             u8* const r = P(ls32(s, u + 0x14)); for (u32 i = 1; i < n; i++) *(volatile u32*)(r + i * 64 + 60) = 0;
             ls_w32(s, u + 0x18, 1); me.rays_at = u + 0x18; me.rays_n = n; audit::count(audit::RAYS_HELPED, 0, n - 1); return;
         }
-        if (!ray_split || packets || n < ray_split + 2) return;
-        static const bool fits = [&] { const bool f = !p.pic && p.link_base == 0x4000 && p.link_base + p.mem_size <= RAY_ROOM_AT; kz_log(f ? "KZ_RAY_SPLIT=%u: jobs with more rays are shared between the workers" : "KZ_RAY_SPLIT=%u: not this wws04, jobs stay whole", ray_split); return f; }(); if (!fits) return;
+        if (packets || n < 2 || (!ray_age && (!ray_split || n < ray_split + 2))) return;
+        static const bool fits = [&] { const bool f = !p.pic && p.link_base == 0x4000 && p.link_base + p.mem_size <= RAY_ROOM_AT; kz_log(f ? "KZ_RAY_SPLIT=%u: jobs with more rays are shared between the workers" : "KZ_RAY_SPLIT=%u: not this wws04, jobs stay whole", ray_split); if (f && ray_age) kz_log("KZ_RAY_MEMORY=%llu%s", ray_age / 1000000, ray_doubt ? ", checked" : ""); return f; }(); if (!fits) return;
         static std::atomic<int> checks{ [] { const char* e = getenv("KZ_RAY_CHECK"); return e ? atoi(e) : 0; }() };
         began = audit::now(); ea = ls32(s, u + 0x14); me.ray_copy.resize(n * 64); copy = me.ray_copy.data(); memcpy(copy, P(ea), n * 64);
         for (u32 i = 0; i < n; i++) if (const u32 to = at(i, 52); !to || to & 15) { static std::atomic<u32> seen{ 0 }; if (seen++ < 10) kz_log("KZ_RAY_SPLIT: ray %u of %u at %08X has no place for its results when the job starts:%s", i, n, ea, hex(copy + i * 64).c_str()); return; }
-        const bool check = checks.load(std::memory_order_relaxed) > 0 && checks-- > 0; std::vector<u32> had; if (check) for (u32 i = 0; i < n; i++) had.push_back(at(i, 60));
-        { Inst& in = *me.in; Shared j(this, 1, n, ray_split); u32 more = j.pieces() - 1; in.rays.offer(j); // offered first, then the bells: a worker reads its bell before it looks for pieces
+        auto& order = me.ray_order; auto& known = me.ray_known; order.resize(n); known.clear(); order[0] = 0; m = 1; // the first ray is the job's own
+        for (u32 i = 1; i < n; i++) {
+            if (Worker::Known k; ray_age && ray_memory().ask(copy + i * 64, began, k.result)) { k.ray = i; k.to = at(i, 52); known.push_back(k); if (!ray_doubt) continue; }
+            if (m != i) memcpy(copy + m * 64, copy + i * 64, 64); order[m++] = i; }
+        const bool check = checks.load(std::memory_order_relaxed) > 0 && checks-- > 0; std::vector<u32> had; if (check) for (u32 i = 0; i < m; i++) had.push_back(at(i, 60));
+        if (!ray_split || m < ray_split + 2) { if (m > 1) cast(me, 1, m - 1); }
+        else { Inst& in = *me.in; Shared j(this, 1, m, ray_split); u32 more = j.pieces() - 1; in.rays.offer(j); // offered first, then the bells: a worker reads its bell before it looks for pieces
           for (u32 g = 0; g < GROUPS; g++) { const u32 w = std::min(more, in.bells[g].sleepers.load()); kick(in, w, 1u << g); more -= w; }
           for (u32 a, c; in.rays.take_own(j, a, c); Shares::done(j)) cast(me, a, c);
           Shares::wait(j); }
         if (check && !bad) again(had);
-        u32 w = 0, m = 0; if (const u32 k = differ(P(ea), 0, n, w, m)) { static std::atomic<u32> seen{ 0 }; const u32 t = ++seen; // would explain a piece that reads its rays too late
-            if (t <= 10 || !(t & (t - 1))) { kz_log("KZ_RAY_SPLIT: %u of %u rays at %08X were written over while their job ran (%.2f ms), words %04X; job number %u", k, n, ea, (audit::now() - began) / 1e6, m, t); kz_log("  ray %u was: %s", w, hex(copy + w * 64).c_str()); kz_log("  ray %u is:  %s", w, hex(P(ea + w * 64)).c_str()); } }
+        u32 w = 0, o = 0; if (const u32 k = written_over(w, o)) { static std::atomic<u32> seen{ 0 }; const u32 t = ++seen; // would explain a piece that reads its rays too late
+            if (t <= 10 || !(t & (t - 1))) { kz_log("KZ_RAY_SPLIT: %u of %u rays at %08X were written over while their job ran (%.2f ms), words %04X; job number %u", k, m, ea, (audit::now() - began) / 1e6, o, t); kz_log("  ray %u was: %s", w, hex(copy + w * 64).c_str()); kz_log("  ray %u is:  %s", w, hex(P(ea + order[w] * 64)).c_str()); } }
         if (bad) return; // main memory still has every number of hits as it was
-        for (u32 i = 1; i < n; i++) if (!memcmp(P(ea + i * 64), copy + i * 64, 60)) *(volatile u32*)P(ea + i * 64 + 60) = *(const u32*)(copy + i * 64 + 60);
+        if (ray_age) { size_t next = 0; for (u32 i = 1; i < m; i++) { if (ray_doubt && next < known.size() && known[next].ray == i) { next++; continue; } // cast only to compare: as if it had not been
+            if (at(i, 60) == 1) ray_memory().tell(copy + i * 64, P(at(i, 52)), began, ray_age); } }
+        if (ray_doubt) doubt(); else for (auto& k : known) { memcpy(P(k.to), k.result, 80); st32(P(ea + k.ray * 64 + 60), 1); }
+        audit::count(audit::RAYS_KNOWN, 0, known.size());
+        for (u32 i = 1; i < m; i++) if (u8* r = P(ea + order[i] * 64); !memcmp(r, copy + i * 64, 60)) *(volatile u32*)(r + 60) = *(const u32*)(copy + i * 64 + 60);
         ls_w32(s, u + 0x18, 1); me.rays_at = u + 0x18; me.rays_n = n;
     }
+    void doubt() const { // every ray was cast: in the copy each is at its own place
+        static std::mutex l; static u64 jobs, rays, all, none, off_by[4]; static double most; static constexpr double LIMIT[] = { .0001, .001, .005, .02 }; std::lock_guard g(l); jobs++; rays += n - 1; all += me.ray_known.size();
+        auto number = [](const u8* p) { return std::bit_cast<float>(ld32((u8*)p)); };
+        for (auto& k : me.ray_known) { if (!at(k.ray, 60)) { none++; continue; } double len = 0; for (u32 i = 0; i < 12; i += 4) { const double d = number(copy + k.ray * 64 + 16 + i) - number(copy + k.ray * 64 + i); len += d * d; }
+            const double off = std::abs(number(k.result + 16) - number(P(k.to) + 16)) * std::sqrt(len); most = std::max(most, off); for (u32 i = 0; i < 4; i++) off_by[i] += off > LIMIT[i]; }
+        if (!(jobs & (jobs - 1)) || jobs % 20000 == 0) kz_log("KZ_RAY_MEMORY_CHECK: %llu jobs, %llu rays, %llu known; of these %llu hit nothing when cast; off by more than 0.1 mm: %llu, 1 mm: %llu, 5 mm: %llu, 20 mm: %llu; at most %.4f m", jobs, rays, all, none, off_by[0], off_by[1], off_by[2], off_by[3], most);
+    }
     void again(const std::vector<u32>& had) const {
-        auto results = [&] { std::vector<std::vector<u8>> v(n); for (u32 i = 1; i < n; i++) { v[i].assign(copy + i * 64, copy + i * 64 + 64); if (const u32 h = at(i, 60), a = at(i, 52); h && h <= 256) v[i].insert(v[i].end(), P(a), P(a) + h * 80); } return v; };
-        const auto cut_up = results(); for (u32 i = 1; i < n; i++) st32(copy + i * 64 + 60, had[i]); cast(me, 1, n - 1); const auto whole = results();
-        static std::mutex m; static u32 jobs = 0, words = 0; static u64 all = 0, hits = 0, number = 0, other = 0; std::lock_guard l(m); jobs++;
-        for (u32 i = 1; i < n; i++) { const auto &a = cut_up[i], &b = whole[i]; all++; hits += (b.size() - 64) / 80; if (a.size() != b.size()) { number++; continue; }
+        auto results = [&] { std::vector<std::vector<u8>> v(m); for (u32 i = 1; i < m; i++) { v[i].assign(copy + i * 64, copy + i * 64 + 64); if (const u32 h = at(i, 60), a = at(i, 52); h && h <= 256) v[i].insert(v[i].end(), P(a), P(a) + h * 80); } return v; };
+        const auto cut_up = results(); for (u32 i = 1; i < m; i++) st32(copy + i * 64 + 60, had[i]); cast(me, 1, m - 1); const auto whole = results();
+        static std::mutex lock; static u32 jobs = 0, words = 0; static u64 all = 0, hits = 0, number = 0, other = 0; std::lock_guard l(lock); jobs++;
+        for (u32 i = 1; i < m; i++) { const auto &a = cut_up[i], &b = whole[i]; all++; hits += (b.size() - 64) / 80; if (a.size() != b.size()) { number++; continue; }
             bool d = false; for (size_t k = 64; k < a.size(); k += 4) if (memcmp(&a[k], &b[k], 4)) { d = true; words |= 1u << (k - 64) % 80 / 4; } other += d; }
         if (!(jobs & (jobs - 1)) || jobs % 100 == 0) kz_log("KZ_RAY_CHECK: %u jobs cast again whole, %llu rays, %llu hits: %llu rays with another number of hits, %llu with other results (words %05X of 20)", jobs, all, hits, number, other, words);
     }

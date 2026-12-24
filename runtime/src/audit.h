@@ -54,6 +54,7 @@ enum Counter : uint32_t {
     VERTEX_KEPT, VERTEX_AGAIN, // KZ_VERTEX_KEEP: vertices drawn from what the card has already / those sent earlier in the same batch
     TEXTURE_CHECK, // textures read to see whether they have changed
     LIGHTS_EARLY, // KZ_LIGHTS_EARLY: lights tasks started beside the geometry task
+    RAYS_KNOWN,   // KZ_RAY_MEMORY: rays answered from what others have hit lately
     COUNTERS
 };
 uint32_t touch_begin(const char* program); // the number of this run when its transfers are to be recorded, else 0
