@@ -37,3 +37,5 @@ C49B0 hints: the words, before they are laid out
 4E0E00 particles: finishes the update that runs on the SPUs (particles.cpp)
 50580 engine: waits for the draw lists of a frame (particles.cpp)
 45AA00 decals: waits for the jobs of a set of decals, then draws it (decals.cpp)
+255028 game: called right before the scheduler looks at the logic tick (tick.cpp)
+2578D0 game: the scheduler of the logic tick and the physics steps, once a frame (tick.cpp)
