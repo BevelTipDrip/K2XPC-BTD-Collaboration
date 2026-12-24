@@ -27,6 +27,8 @@ issues:
 ---
 ## Now (2026-12-23)
 
+**The next large step has its own work item: [[cpu-one-frame-ahead]].**
+
 ### Lights and shadows beside the geometry: the first cut in the chain (`KZ_LIGHTS_EARLY=1`, evening, one run each)
 
 Card [[lights-early]], [data](../docs/data/auto-2026-12-23.txt) ("stack"), on `KZ_ASIDE=1,KZ_RAY_SPLIT=32`:

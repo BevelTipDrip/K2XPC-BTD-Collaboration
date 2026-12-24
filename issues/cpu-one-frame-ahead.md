@@ -1,0 +1,60 @@
+---
+id: cpu-one-frame-ahead
+kind: issue
+title: "The main thread begins its next frame while the draw-list tasks of this one still run: main thread, tasks and card side by side"
+state: open
+priority: high
+opened: 2026-12-23
+updated: 2026-12-23
+cards:
+  - "[[lights-early]]"
+  - "[[task-footprint]]"
+docs:
+  - study-medievil-performance.md
+issues:
+  - "[[gpu-half-busy-uneven-frames]]"
+  - "[[occlusion-query-latency]]"
+---
+## Now (2026-12-23)
+
+**The user:** "In Medievil, things are set up to let the CPU run ahead, to the GPU is always one frame behind and as long as they take the same amount of time to complete
+their frame, neither waits for the other." "I am hoping we can make it so the GPU and CPU are not running in lockstep, that is probably the biggest potential win
+here." "were still very far from the real architectural changes we need to get the performance improv this game should have."
+
+**Now, one after the other** (`KZ_ASIDE=1,KZ_RAY_SPLIT=32,KZ_LIGHTS_EARLY=1`; medians, [data](../docs/data/ahead-2026-12-23.txt)):
+
+| | smoky, ms | light, ms |
+|---|---|---|
+| frame | 6.22 | 4.21 (RTSS's limit) |
+| the main thread at work (frame less its recorded waits) | 2.92 (p90 5.15) | 2.62 (p90 3.44) |
+| the task chain, first start to last end (another run, jobs recorded) | 4.01 | 1.90 |
+| the card | 3.10 | 2.80 |
+
+Side by side, the longest of the three sets the frame: **at best about 4.0 ms at the smoky spot instead of 6.2, about 2.8 in the light view.** An upper bound, inferred: the
+p90 of the main thread (ticks) is above it, and more work at once makes each part slower.
+
+**What stands in the way, measured** (`tools/k2xchanges.py`, one run, standing still): the chain works on the game's live data.
+- It reads 2.27 MB from outside itself a frame (light view 1.41), at the same addresses each frame: one copy, no second buffer.
+- **Of these, only 132 KB (2,119 lines of 64 bytes, 530 pages) changed at all in the smoky stretch, 57 KB in the light one.** So what has to be kept apart is small.
+- The changes are spread: some in the first third of the chain (the main thread is not at the wait yet), some from the moment the wait ends. So the wait cannot just be
+  moved to a later place; the chain needs its own copy of these lines.
+- Turning, walking and loading change more: **not measured.**
+
+**Read in the code:** sub_50580 waits for the group (sub_62720, 627CC), then for a label of the card's (sub_622C0, 48B18); its caller sub_6AEB18 then goes through the
+views and calls sub_6ADCE8 with a difference of two pointers for each (a list's length?). **Not known yet:** what else the main thread reads of the chain's results after the wait, and what it gives
+back or uses again (frame memory, counters).
+
+## Proposed, not built (each step behind a switch, off by default, one automatic run)
+
+1. **The upper limit**: let the main thread pass the wait and hold it only before the next chain's start. No copy yet: wrong pictures or a crash are possible. It says what
+   there is to win, and where it breaks says what is shared.
+2. **The chain's own copy**: at the wait, the lines known to change are copied; the chain's transfers read the copy. SPU programs reach main memory by transfers
+   only, so one place in the runtime sees them all. Every frame checks for changed lines outside the known set, adds them, and counts them in the log.
+3. **Then the ties to the card**: `KZ_OCCLUSION` (older pixel counts) and `KZ_EARLY_BLOCKS`, built already, for the waits at 48B18 and the labels.
+4. After that the chain is the longest part at the smoky spot: elf08 (2.4 ms, one thread) shared out, or faster SPU code.
+
+**Dangers:** data freed or moved while the chain still reads it (level streaming, objects that die); one frame more between input and picture, though of shorter frames.
+
+## Timeline
+
+- 2026-12-23: opened, from the footprint and the changes measured from outside the game.

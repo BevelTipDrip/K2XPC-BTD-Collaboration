@@ -1,0 +1,29 @@
+tools/k2xchanges.py, run 'changes' (KZ_ASIDE=1,KZ_RAY_SPLIT=32,KZ_LIGHTS_EARLY=1,KZ_WAITS_TOUCH=1, jobs recorded), 2026-12-23
+== smoky 288 chains recorded; lines read from outside in half of them or more: 36359 (2272 KB, 1937 pages); of these written by some chain: 0
+main waits by place: [('10BB4', 1), ('48B18', 110190), ('60644', 3), ('627CC', 27838), ('2770A0', 10308), ('397A60', 2), ('3C9CFC', 1094), ('3CA834', 3)]
+2295 frames with their jobs recorded: chain start to end p50 4.01 ms, end to the next start 2.73, frame 6.77
+lines of the chain's input that change, by phase (10 parts of the chain, 10 of the main thread alone), lines a frame:
+  chain :    319    397    250     39     27     21     19      7      6     20  sum 1104
+  alone :    122    251    526    299     84     44     98    117    164    235  sum 1939
+different lines that ever changed: 2119 of 36359; pages 530 of 1937
+by region: 23F/240/241/242:47% 348/34B/354/355:26% 23B/23C/23D/23E:14% 21F/22B/22C/22D:4% 243/244/300/301:3% 335/33C/33E/33F:2%
+== light 208 chains recorded; lines read from outside in half of them or more: 22505 (1407 KB, 1228 pages); of these written by some chain: 0
+main waits by place: [('48B18', 51725), ('60644', 4), ('627CC', 9705), ('2770A0', 5569), ('397A60', 4), ('39C290', 1), ('3C9CFC', 949), ('3CA834', 2)]
+1646 frames with their jobs recorded: chain start to end p50 1.90 ms, end to the next start 2.54, frame 4.46
+lines of the chain's input that change, by phase (10 parts of the chain, 10 of the main thread alone), lines a frame:
+  chain :    201    215    155     58      9     11     26      4      4      6  sum 688
+  alone :     42     98    130     99     46     28     22     28     71    126  sum 691
+different lines that ever changed: 910 of 22505; pages 217 of 1228
+by region: 348/34B/354/355:44% 23F/240/241/242:44% 23B/23C/23D/23E:7% 20B/20C/20D/21E:2% D/200/201/202:2% 233/234/235/236:2%
+
+the main thread's work a frame, runs stack-early1 (no jobs recorded)
+smoky early1 frame p50 6.22; all waits of the main thread 3.23; so at work 2.92 (p90 5.15, p99 6.17); present call p50 0.11
+   at 48B18: mean 0.35 ms a frame
+   at 627CC: mean 2.43 ms a frame
+   at 2770A0: mean 0.04 ms a frame
+   at 4FBEB8: mean 0.14 ms a frame
+light early1 frame p50 4.21; all waits of the main thread 1.51; so at work 2.62 (p90 3.44, p99 4.98); present call p50 1.42
+   at 48B18: mean 0.80 ms a frame
+   at 627CC: mean 0.57 ms a frame
+   at 2770A0: mean 0.03 ms a frame
+   at 4FBEB8: mean 0.10 ms a frame
