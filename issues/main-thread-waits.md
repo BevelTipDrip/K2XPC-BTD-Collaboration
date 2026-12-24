@@ -7,6 +7,7 @@ priority: high
 opened: 2026-12-23
 updated: 2026-12-24
 cards:
+  - "[[skin-native]]"
   - "[[particles-before]]"
   - "[[frames-ahead]]"
   - "[[game-arch]]"
@@ -20,7 +21,18 @@ issues:
   - "[[gpu-half-busy-uneven-frames]]"
   - "[[spu-work-on-the-gpu]]"
 ---
-## Now (2026-12-24, 00:50): waiting less does not help while the cores are full
+## Now (2026-12-24, 01:20): one chain of steps sets the frame, and elf08 is its longest
+
+**"The cores are full" (below) is withdrawn as the reason.** [[skin-native]] took 5 of 36 worker-ms off a smoky frame, and elf13 (1.40 to 1.34 ms) and elf08 (2.30 to 2.29) took as long as before, and the frame too. Upstream's STATUS.md
+says so already: "one chain per frame, main thread [...] elf13 [...] elf08 [...]. More workers do not shorten it."
+
+The chain, smoky view, frame 5.3 ms: main thread from the update's start to the lists 1.6, elf13 0.9 until elf08 begins, **elf08 2.3 on one worker**, the rest 0.5. Beside elf08, elf07 and the lights and shadows are done 1.2 ms before it.
+
+**Proposed, not begun: elf08 in two halves**, as [[particle-feeders]] did with wws03. Seen in a recording: it reads one list (3.6 KB in the run looked at), for each entry the object's 240 bytes, and writes commands in blocks of 16 KB; at the end
+two words for elf09 and its counters. **At best about 1 ms of 5.3**; then the command thread is next (4.25 ms a frame). To find out first: how the blocks of commands are linked, so that the second half's come after the first's.
+In every run elf08 also adds some 330 jobs to jm_gfx and makes 1,360 conditional stores, on lines that all workers use.
+
+## Before (2026-12-24, 00:50): waiting less does not help while the cores are full
 
 **[[particles-before]]** (the user's idea: the particles of the frame before; rejected): works, with the right picture, and wins nothing. The wait for the update is 0.20 ms a frame since [[particle-feeders]], not the 1.0 to 1.2 written
 below: that was how long the update takes, not how long the main thread waits. The lists then ran beside the update and took 0.4 ms longer.

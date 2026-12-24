@@ -1,0 +1,55 @@
+Skinning by code of ours (KZ_SKIN=1), 2026-12-24, 01:02 to 01:14. K2XPC 1.0.9 + work 55d0883 + feature/skinning. Before the limiter; RTSS at 237.
+Common: KZ_ASIDE=1,KZ_RAY_SPLIT=32,KZ_LIGHTS_EARLY=1,KZ_RAY_MEMORY=33,KZ_PARTICLE_FEEDERS=2,KZ_FRAMES_AHEAD=2. sk-0, sl-0: without; sk-1, sl-1: with. Order: sk-0 sk-1 sl-1 sl-0.
+
+run                view   frames    p50    p99 | 1% low   0.1% | change    sd | after: change |  card | main:t main:c  queue   held
+sk-0               smoky    2269   5.28   6.98 |  143.2  133.1 |   2.42  0.64 |  143.2   2.26 |  3.02 |   2.47   0.02   0.83   0.10
+sk-0               light    2842   4.22   4.88 |  204.9  173.7 |   1.32  0.22 |  236.9   0.02 |  2.74 |   0.29   0.01   1.44   1.47
+sk-1               smoky    2199   5.40   7.10 |  140.9  128.5 |   2.09  0.55 |  140.9   2.13 |  3.07 |   2.62   0.00   1.18   0.11
+sk-1               light    2843   4.22   4.70 |  212.9  196.2 |   0.93  0.13 |  236.9   0.01 |  2.75 |   0.09   0.02   1.50   1.45
+sl-1               smoky    6504   5.33   6.77 |  147.6  135.2 |   1.69  0.51 |  147.5   1.70 |  3.08 |   2.62   0.00   1.07   0.11
+sl-1               light    8294   4.22   4.67 |  214.3  207.9 |   0.64  0.10 |  236.9   0.01 |  2.76 |   0.08   0.02   1.47   1.43
+sl-0               smoky    6687   5.23   6.64 |  150.7  140.8 |   2.20  0.60 |  150.9   2.03 |  3.07 |   2.46   0.01   0.93   0.10
+sl-0               light    8295   4.22   4.71 |  212.4  205.6 |   0.81  0.14 |  236.9   0.01 |  2.74 |   0.10   0.02   1.53   1.46
+
+== compared with the program's own result
+KZ_SKIN: 400000 jobs, 1138577 meshes (3165 with moves, 936460 with two directions), 527626086 vertices compared; differ: position 0 (at most 0.000029), movement 0 (1 of 32768), normal 0 (1), directions 0 (1 of 1024)
+
+== tasks (view 0: smoky, 1: light)
+view 0
+== sk-0 655 frames (ms, medians; times from the first elf13)
+  elf13 begins 0.00 | elf13 ends 1.47 | elf13 work 1.40 | elf11 begins 0.91 | elf11 ends 0.97 | elf11 work 0.06 | elf07 begins 0.98 | elf07 ends 1.39 | elf07 work 0.73
+  elf08 begins 0.92 | elf08 ends 3.21 | elf08 work 2.30 | elf09 begins 0.99 | elf09 ends 1.12 | elf09 work 0.13 | elf06 begins 1.35 | elf06 ends 2.01 | elf06 work 0.52
+  update begins -1.59 | update ends 0.43 | wws01 work 5.19 | wws02 work 5.17 | wws03 work 1.27 | wws04 work 4.05 | wws05 work 2.36 | wws23 work 5.71 | all work 36.32
+  frame 5.31
+   main waits, ms a frame: 0x627cc 2.47 0x4fbeb8 0.08 0x47a68 0.04 0x48b18 0.02 0x556af4 0.01 0x507c9c 0.01 0x3c9cfc 0.01
+view 0
+== sk-1 511 frames (ms, medians; times from the first elf13)
+  elf13 begins 0.00 | elf13 ends 1.39 | elf13 work 1.34 | elf11 begins 0.85 | elf11 ends 0.91 | elf11 work 0.06 | elf07 begins 0.91 | elf07 ends 1.36 | elf07 work 0.77
+  elf08 begins 0.86 | elf08 ends 3.25 | elf08 work 2.29 | elf09 begins 0.92 | elf09 ends 1.06 | elf09 work 0.13 | elf06 begins 1.29 | elf06 ends 1.86 | elf06 work 0.43
+  update begins -1.60 | update ends 0.24 | wws01 work 4.94 | wws02 work 5.19 | wws03 work 1.39 | wws04 work 3.47 | wws05 work 2.26 | wws23 work 1.82 | all work 31.30
+  frame 5.41
+   main waits, ms a frame: 0x627cc 2.62 0x4fbeb8 0.12 0x556af4 0.02 0x2770a0 0.01 0x507c9c 0.00 0x3c9cfc 0.00 0x47a68 0.00
+view 1
+== sk-0 764 frames (ms, medians; times from the first elf13)
+  elf13 begins 0.00 | elf13 ends 0.94 | elf13 work 0.88 | elf11 begins 0.50 | elf11 ends 0.54 | elf11 work 0.05 | elf07 begins 0.55 | elf07 ends 0.90 | elf07 work 0.63
+  elf08 begins 0.53 | elf08 ends 1.62 | elf08 work 1.10 | elf09 begins 0.59 | elf09 ends 0.69 | elf09 work 0.10 | elf06 begins 0.78 | elf06 ends 1.26 | elf06 work 0.38
+  wws01 work 5.39 | wws02 work 4.69 | wws03 work 1.22 | wws04 work 2.17 | wws05 work 1.56 | wws23 work 4.22 | all work 31.70 | frame 4.09 | update begins -1.44
+  update ends 0.42
+   main waits, ms a frame: 0x47a68 1.10 0x627cc 0.29 0x507c9c 0.12 0x4fbeb8 0.09 0x556af4 0.04 0x48b18 0.01 0x2770a0 0.01
+view 1
+== sk-1 573 frames (ms, medians; times from the first elf13)
+  elf13 begins 0.00 | elf13 ends 0.91 | elf13 work 0.88 | elf06 begins 0.75 | elf06 ends 1.21 | elf06 work 0.34 | update begins -1.36 | update ends 0.34 | wws01 work 5.08
+  wws02 work 4.66 | wws03 work 1.34 | wws04 work 2.55 | wws05 work 1.47 | wws23 work 1.26 | all work 26.28 | frame 4.15 | elf11 begins 0.51 | elf11 ends 0.56
+  elf11 work 0.05 | elf07 begins 0.57 | elf07 ends 0.90 | elf07 work 0.63 | elf08 begins 0.52 | elf08 ends 1.58 | elf08 work 1.11 | elf09 begins 0.58 | elf09 ends 0.67
+  elf09 work 0.09
+   main waits, ms a frame: 0x47a68 1.57 0x627cc 0.09 0x4fbeb8 0.09 0x556af4 0.04 0x507c9c 0.04 0x48b18 0.02 0x652a68 0.01
+
+== what it reads and writes, who reads it (recording touch-all)
+== light 2061 runs of wws23 in the recorded frames; length of a run ms p50 0.075 p90 0.521
+  a run (mean): GET n 12.4 GET KB 47.5 PUT n 11.5 PUT KB 77.5 ll n 1.7 ll KB 0.2 sc n 1.7 sc KB 0.2
+  PUTs 23747 , of 128 bytes and more 23747 ; sizes [(8192, 17828), (448, 368), (1600, 298), (320, 297), (832, 228), (5920, 224)]
+== smoky 5293 runs of wws23 in the recorded frames; length of a run ms p50 0.045 p90 0.119
+  a run (mean): GET n 6.9 GET KB 20.6 PUT n 5.8 PUT KB 32.9 ll n 1.9 ll KB 0.2 sc n 1.8 sc KB 0.2
+  PUTs 30753 , of 128 bytes and more 30753 ; sizes [(8192, 16986), (1600, 1160), (320, 967), (448, 903), (608, 903), (7840, 903)]
+== light reads that share BYTES with a skinning output of the last 5 ms: []
+== smoky reads that share BYTES with a skinning output of the last 5 ms: []

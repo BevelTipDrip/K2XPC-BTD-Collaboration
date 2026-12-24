@@ -7,6 +7,7 @@ priority: high
 opened: 2026-12-23
 updated: 2026-12-24
 cards:
+  - "[[skin-native]]"
   - "[[particles-before]]"
   - "[[ray-memory]]"
   - "[[particle-rays]]"
@@ -15,7 +16,13 @@ docs:
 issues:
   - "[[gpu-half-busy-uneven-frames]]"
 ---
-## Now (2026-12-24, 00:50): this is next
+## Now (2026-12-24, 01:20): skinning is three times as fast on the processor, and the frame no shorter
+
+[[skin-native]] (`KZ_SKIN=1`): the format is known in full and checked over 527 million vertices. Skinning costs 1.8 worker-ms a smoky frame, not 5.7. **The frame did not get shorter**, so the card would not make it so either: skinning
+is beside the chain that sets the frame ([[main-thread-waits]]). What the card would still save: those 1.8 ms and 2.6 to 3.8 MB of vertices sent a frame. **Set aside** until the chain is shorter and the workers or the
+command thread are the limit. The kernel in skin.cpp is then the reference for the shader; `b.pre` of a batch (gpu/vk.h) is the place for the dispatch.
+
+## Before (2026-12-24, 00:50): this is next
 
 Everything that changes only the order of the work has been tried or is done; the cores are full ([[main-thread-waits]]). Smoky view now, worker-ms a frame of 35.0: update wws02 5.4 and wws03 1.3, **skinning wws23 5.4, particle
 vertices wws01 5.0**, ray casts wws04 4.0, wws05 2.2, draw lists 5.1. Skinning puts out 2.6 MB a frame and wws01 0.4 (run touch-all), which are sent to the card again as vertices.

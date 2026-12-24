@@ -22,7 +22,7 @@ issues:
 
 The copy exists ([[particles-before]], branch `feature/particles-before`): what the next particle update writes is kept byte by byte, and lines that others change can be kept with it. With it the overlap ran about 1,900 frames
 instead of 163. Measured in them: the main thread does 1.61 ms beside the lists and then **still waits 2.52 ms** for them (2.45 without the overlap); about 5.1 ms a frame, not 5.26. The 0.86 ms estimated below were
-not there: the lists get slower when more runs beside them, as the cores are full (9.9 threads busy on 8 cores).
+not there: the lists took longer. Why is not known: not the full cores, as first written here ([[main-thread-waits]], 01:20); perhaps that every transfer of theirs goes through the runtime.
 
 **Waits for less SPU work** ([[spu-work-on-the-gpu]]). Then: learn the changing lines all the time (530 to 730 a frame, 1.2 of them new), and find what elf08 still reads that is gone (address 0).
 

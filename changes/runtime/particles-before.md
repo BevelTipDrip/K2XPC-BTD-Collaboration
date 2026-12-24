@@ -1,7 +1,7 @@
 ---
 id: particles-before
 title: "KZ_PARTICLES_BEFORE: the draw lists read the particles of the update before, so nobody waits for this one (rejected: works, wins nothing)"
-digest: "Rejected: right picture, no shorter frames: the wait it removes is 0.2 ms, and the cores are full. Its copy (before.cpp) works: reuse it for frame-ahead."
+digest: "Rejected: right picture, no shorter frames: the wait it removes is 0.2 ms, and the lists get slower. Its copy (before.cpp) works: reuse it for frame-ahead."
 area: runtime
 status: rejected
 default: off
@@ -74,6 +74,7 @@ All in [the data](../../docs/data/particles-before-2026-12-24.txt); 12 seconds a
 
 ## History and pitfalls
 
+- **2026-12-24, 01:20, withdrawn:** that full cores are the reason. With 5 worker-ms less a frame ([[skin-native]]) the lists take as long as before. 9.9 busy threads is what was measured, not what it means.
 - 2026-12-24: built, run, rejected. I had taken the wait for the update to be about 1 ms a frame; that was its length, from before the main thread's own work beside it is taken off. Measure a wait before building for it.
 - **A gain that was none:** the first version that did not crash was 0.3 ms faster because all particles were missing. The user saw it as well: "From what I can see in the run that was just on screen, the effects are
   actually gone." k2xflash.py now compares the number of draws with the first run named.
