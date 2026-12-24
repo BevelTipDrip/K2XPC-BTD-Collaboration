@@ -113,6 +113,10 @@ void rsx_methods(u32 m, const u32* w, u32 n, bool same) {
     now_m.store(m, std::memory_order_relaxed); beat.store(beat.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed); if (cap_path && !replaying) for (u32 i = 0; i < n; i++) shadow_method(same ? m : m + i * 4, __builtin_bswap32(w[i]));
     be->methods(m, w, n, same);
 }
+bool rsx_stages_possible() { return be->plain && !cap_path; }               // gcm.cpp, KZ_QUEUE_STAGES: not while commands are recorded
+int rsx_plain(u32 m) { return be->plain(m); }
+void rsx_set(const u32* p, u32 n) { beat.store(beat.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed); be->set(p, n); }
+void rsx_constants(const u32* v, u32 n) { be->constants(v, n); }
 bool rsx_aside_begin(const u32* mv, u32 n) {
     if (!be->aside_begin || cap || (cap_path && !bug_dir) || rsx::kz_bug_key) return false; if (!be->aside_begin(mv, n)) return false;
     if (cap_path) for (u32 i = 0; i < n; i++) shadow_method(mv[i * 2], mv[i * 2 + 1]); return true;

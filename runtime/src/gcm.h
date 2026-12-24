@@ -25,6 +25,7 @@ void rsx_report_wait(u32 ea);                       // gpu/state.cpp: until the 
 inline std::atomic<bool> gcm_job_wait;   // the queue waits for commands that a job has to write
 void rsx_methods(u32 m, const u32* be, u32 n, bool same); // the same for a whole packet
 bool rsx_release(u32 ea, u32 value);   // false: nothing is outstanding, the caller stores the label; true: the renderer will, in order
+bool rsx_stages_possible(); int rsx_plain(u32 m); void rsx_set(const u32* pairs, u32 words); void rsx_constants(const u32* values, u32 n); // see gcm.cpp, KZ_QUEUE_STAGES, and rsx_backend.h
 bool rsx_aside_begin(const u32* pairs, u32 count); void rsx_aside_play(bool begin); // see gcm.cpp, "the end of a frame, set aside"
 void rsx_report();                     // diagnosis at exit
 void rsx_discard(u32 ea, u32 size);    // guest memory was released; any thread

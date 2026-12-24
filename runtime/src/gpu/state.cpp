@@ -700,6 +700,10 @@ void backend_methods(u32 m, const u32* w, u32 n, bool same) {
     for (u32 i = 0; i < n; i++, m += same ? 0 : 4) { u32 v = __builtin_bswap32(w[i]), k = m >> 2; if (kind[k] == STATE && m != VP_START) reg[k] = v; else backend_method(m, v); }
 }
 
+int backend_plain(u32 m) { return m >= 0x2000 || m == VP_START ? 0 : kind[m >> 2] == STATE ? 1 : kind[m >> 2] == NOTED ? 2 : m >= CONST_DATA && m < CONST_DATA + 0x80 ? 3 : 0; }
+void backend_set(const u32* p, u32 n) { for (u32 i = 0; i < n; i += 2) reg[p[i] >> 2] = p[i + 1]; }
+void backend_constants(const u32* v, u32 n) { if (const_at + n > 2048) kz_fatal(nullptr, "gpu: vertex constant upload past the end"); memcpy((u32*)&consts[0][0] + const_at, v, n * 4); const_at += n; }
+
 // ---- the end of a frame, set aside
 // The last commands of a frame blend the result of the post effects over the picture and show it. They wait for an SPU job, for some milliseconds in which the queue
 // and the GPU have nothing to do although the next frame stands in the command buffer. So the queue reader (gcm.cpp) sets these commands aside and goes on. Their registers
@@ -873,5 +877,5 @@ static void start() {
     std::error_code ec; const char* own = getenv("KZ_GPU_CACHE"); std::string cd = own ? own : "userdata/gpu"; std::filesystem::create_directories(cd, ec); if (!ec) o.cache_dir = cd; backend_start(o);
 }
 }
-const RsxBackend rsx_vulkan = { rsx::start, rsx::backend_method, rsx::backend_methods, rsx::backend_sync, rsx::backend_flip, rsx::backend_tick, rsx::backend_report, rsx::watch_discard, rsx::release, rsx::backend_aside_begin, rsx::backend_aside_play };
+const RsxBackend rsx_vulkan = { rsx::start, rsx::backend_method, rsx::backend_methods, rsx::backend_sync, rsx::backend_flip, rsx::backend_tick, rsx::backend_report, rsx::watch_discard, rsx::release, rsx::backend_aside_begin, rsx::backend_aside_play, rsx::backend_plain, rsx::backend_set, rsx::backend_constants };
 void rsx_report_wait(u32 ea) { rsx::report_wait(ea); }
