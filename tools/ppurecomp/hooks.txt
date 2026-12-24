@@ -34,3 +34,6 @@ C49B0 hints: the words, before they are laid out
 2D93B8 script: is the joystick idle (the palace courtyard starts when it is not)
 4DF560 particles: adds a job of the update (particles.cpp)
 48AE8 engine: waits until a label has a value (gcm.cpp)
+4E0E00 particles: finishes the update that runs on the SPUs (particles.cpp)
+50580 engine: waits for the draw lists of a frame (particles.cpp)
+45AA00 decals: waits for the jobs of a set of decals, then draws it (decals.cpp)

@@ -2,6 +2,7 @@
 // the recompiled originals. Guest structures that SPU programs or recompiled PPU code touch keep their layout. See docs/SPURS.md.
 #include "hle.h"
 #include "spu.h"
+#include "before.h"
 #include "spurs.h"
 #include "cpus.h"
 #include "gcm.h"
@@ -35,6 +36,9 @@ static SpuVec pref64(u64 v) { return _mm_set_epi32((s32)(v >> 32), (s32)v, 0, 0)
 struct JobSpan { const char* name; u32 who, cpu = 0; u64 t0 = 0, c0 = 0;
     JobSpan(const Worker& me, const char* name) : name(name), who((u32)me.wid << 16 | me.index) { if (audit::jobs_now.load(std::memory_order_relaxed) && me.in->nspus > 1) { cpu = GetCurrentProcessorNumber(); c0 = audit::cycles(); t0 = audit::now(); } }
     void end() { if (t0) { const u64 t = audit::now(); audit::put(audit::JOB, t0, t, who, cpu << 8 | GetCurrentProcessorNumber(), audit::cycles() - c0, name); t0 = 0; } } };
+struct BeforeRun { SpuThread& s; // before.h. Around a TouchRun; without c.mem every transfer comes to the runtime
+    BeforeRun(SpuThread& s, const char* name) : s(s) { if (before::on && (s.before = before::role(name))) { s.c.mem = nullptr; s.viewed = false; } }
+    ~BeforeRun() { if (s.before) { s.before = 0; s.c.mem = g_mem; } } };
 struct TouchRun { SpuThread& s; const char* name; u32 who; u64 t0; // audit::TOUCH_RUN. Without c.mem every transfer comes to the runtime; else spu_transfer (spu_context.h) makes the plain ones itself
     TouchRun(SpuThread& s, const Worker& me, const char* name) : s(s), name(name), who((u32)me.wid << 8 | me.index) { s.touch = audit::on ? audit::touch_begin(name) : 0; if (s.touch) s.c.mem = nullptr; t0 = s.touch ? audit::now() : 0; }
     ~TouchRun() { if (!s.touch) return; audit::put(audit::TOUCH_RUN, t0, audit::now(), s.touch, who, 0, name); s.touch = 0; s.c.mem = g_mem; } };
@@ -92,12 +96,17 @@ static bool needs_spu(Inst& in, u32 i, const Worker& me, bool& idle_only) {
     if (ready > w.cont) return true;
     idle_only = true; return ready && ready + w.idle_request > w.cont;
 }
+// KZ_DECALS_FIRST: while the main thread waits for jobs of a workload (spurs_first, decals.cpp), that one goes before all others, whatever its priority: jm_gfx has less than jm_particles, and the same workers
+// take both, so 0.1 ms of work was left lying until some 500 particle jobs were done.
+static std::atomic<bool> gfx_first{ false };
+static u32 prio_of(const Inst& in, u32 i, const Worker& me) { const u32 p = in.w[i].prio[me.num]; return p && in.w[i].is_gfx && gfx_first.load(std::memory_order_relaxed) ? 0 : p; }
+void spurs_first(bool on) { gfx_first.store(on, std::memory_order_seq_cst); if (on) for (auto& i : insts) if (Inst* in = i.load(std::memory_order_acquire)) kick(*in, 2, 1u << G_SPU); } // who sleeps looks again
 static int best_workload(Inst& in, Worker& me) {
     int best = -1; u32 best_key = ~0u;
     for (u32 k = 0; k < WKL_MAX; k++) {
         u32 i = (me.rotate + k) % WKL_MAX; bool idle;
         if (!needs_spu(in, i, me, idle)) continue;
-        u32 key = (u32)idle << 16 | in.w[i].prio[me.num] << 8 | in.w[i].cont; // real demand, priority, then the least served
+        u32 key = (u32)idle << 16 | prio_of(in, i, me) << 8 | in.w[i].cont; // real demand, priority, then the least served
         if (key < best_key) best_key = key, best = (int)i;
     }
     return best;
@@ -112,10 +121,10 @@ static u32 poll_workload(Worker& me) {
     Inst& in = *me.in; std::lock_guard l(in.m); u32 cur = (u32)me.wid;
     if (me.next >= 0) return (u32)me.next;
     if (in.quit || in.w[cur].state != ST_RUNNABLE) return WKL_SYSTEM;
-    int best = -1; u32 best_key = ~0u, mine = in.w[cur].prio[me.num] << 8 | (in.w[cur].cont - 1);
+    int best = -1; u32 best_key = ~0u, mine = prio_of(in, cur, me) << 8 | (in.w[cur].cont - 1);
     for (u32 i = 0; i < WKL_MAX; i++) {
         bool idle; if (i == cur || !needs_spu(in, i, me, idle) || idle) continue;
-        u32 key = in.w[i].prio[me.num] << 8 | in.w[i].cont;
+        u32 key = prio_of(in, i, me) << 8 | in.w[i].cont;
         // a higher priority always wins; among equals only a workload that stays behind after the move
         if (key < mine && key < best_key) best_key = key, best = (int)i;
     }
@@ -342,7 +351,7 @@ static u32 policy_ext(SpuThread& s, u32 target) {
     s.name = me.job->name; me.in->jobs++; if (trace) kz_log("SPU %08X.%u workload %d: job %s", me.in->ea, me.index, me.wid, s.name);
      static const u32 dbg_post = getenv("KZ_DBG_POST") ? atoi(getenv("KZ_DBG_POST")) : 0; extern thread_local std::string* dbg_dma; std::string dbg_text; const bool dbg = dbg_post && gcm_flips() >= dbg_post && gcm_flips() < dbg_post + 3 && me.job->name[0] == 'w' && atoi(me.job->name + 3) >= 6 && atoi(me.job->name + 3) <= 22;
      if (dbg) { char b[64]; snprintf(b, sizeof b, "POST flip %u spu %u %s r3 %X:", gcm_flips(), me.index, me.job->name, spu_word0(c.r[3])); dbg_text = b; const u32 cx = spu_word0(c.r[3]) & kSpuLsMask; for (u32 i = 0; i < 0x40; i += 4) { snprintf(b, sizeof b, " %08X", ls32(s, cx + i)); dbg_text += b; } const u32 u = ls32(s, cx + 0x20) & kSpuLsMask; dbg_text += " USER"; for (u32 i = 0; i < 0x100; i += 4) { snprintf(b, sizeof b, " %08X", ls32(s, u + i)); dbg_text += b; } dbg_text += " DMA"; c.mem = nullptr; dbg_dma = &dbg_text; }
-     const SpuProgram* ran = me.job; const u64 a0 = audit::on ? audit::now() : 0; u32 r; { RayJob rays(me, s, *ran, target - base); SkinJob skin(s, *ran, target - base); if (skin.on()) me.skin = &skin; struct Off { Worker& w; ~Off() { w.skin = nullptr; } } off{ me }; TouchRun touch(s, me, ran->name); JobSpan span(me, ran->name); rays.share(); r = spu_run(c, *me.job, base, target, ret); span.end(); } if (audit::on) audit::count(audit::SPU_RUN_NS, audit::now() - a0); if (dbg) { dbg_dma = nullptr; c.mem = g_mem; static FILE* const f = fopen("build/runs/post.txt", "w"); dbg_text += "\n"; fwrite(dbg_text.data(), 1, dbg_text.size(), f); fflush(f); } s.name = pm.name; if (jobs_on) { u64 n = gcm_time_ns() - t0; if (job_stats) job_count(ran->name, n); timeline(ran->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); } return r;
+     const SpuProgram* ran = me.job; const u64 a0 = audit::on ? audit::now() : 0; u32 r; { RayJob rays(me, s, *ran, target - base); SkinJob skin(s, *ran, target - base); if (skin.on()) me.skin = &skin; struct Off { Worker& w; ~Off() { w.skin = nullptr; } } off{ me }; BeforeRun kept(s, ran->name); TouchRun touch(s, me, ran->name); JobSpan span(me, ran->name); rays.share(); r = spu_run(c, *me.job, base, target, ret); span.end(); } if (audit::on) audit::count(audit::SPU_RUN_NS, audit::now() - a0); if (dbg) { dbg_dma = nullptr; c.mem = g_mem; static FILE* const f = fopen("build/runs/post.txt", "w"); dbg_text += "\n"; fwrite(dbg_text.data(), 1, dbg_text.size(), f); fflush(f); } s.name = pm.name; if (jobs_on) { u64 n = gcm_time_ns() - t0; if (job_stats) job_count(ran->name, n); timeline(ran->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); } return r;
 }
 static void run_policy(Worker& me, u32 wid) {
     SpuThread& s = *me.spu; Workload& w = me.in->w[wid];
@@ -470,7 +479,7 @@ static void run_taskset(Worker& me, u32 wid) {
         // the jobs, which run beside them: Windows gives a thread of higher priority a processor at once, and one of the fast ones where there are two kinds.
         static const int prio = [] { const char* e = getenv("KZ_TPRIO"); return e ? atoi(e) : THREAD_PRIORITY_HIGHEST; }(); const bool up = prio && in.nspus > 1; if (up) SetThreadPriority(GetCurrentThread(), prio);
         struct Down { bool up; ~Down() { if (up) SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL); } } down{ up };
-        const u64 t0 = jobs_on ? gcm_time_ns() : 0; JobSpan span(me, p->name); { TouchRun touch(*ran, me, p->name); spu_run(ran->c, *p, LS_IMAGE, entry, TASK_RETURN); } span.end(); if (schedules) lights_start(in, wid, ts, given); if (jobs_on) { const u64 n = gcm_time_ns() - t0; if (job_stats) job_count(p->name, n); timeline(p->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); }
+        const u64 t0 = jobs_on ? gcm_time_ns() : 0; JobSpan span(me, p->name); { BeforeRun kept(*ran, p->name); TouchRun touch(*ran, me, p->name); spu_run(ran->c, *p, LS_IMAGE, entry, TASK_RETURN); } span.end(); if (schedules) lights_start(in, wid, ts, given); if (jobs_on) { const u64 n = gcm_time_ns() - t0; if (job_stats) job_count(p->name, n); timeline(p->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); }
     } else {
         if (!slot) {
             auto* t = new Task; t->spu = spu_new("task"); task_load(*t->spu, me, wid, ts, (u32)id, t->entry, t->program);
@@ -648,6 +657,7 @@ HLE(cellSpursAddWorkloadWithAttribute) { // (spurs, id*, attribute)
     std::string what = guest_str(w.cls_ea) + " " + guest_str(w.name_ea) + " (" + p->name + ")"; u64 arg = w.arg;
     // The frame waits for the post effects: the graphics queue cannot go on until the last of them is done. On the console nothing is lost when they share
     // the SPUs with jobs of the next frame, since the frame rate is fixed; above 30 fps they go first. With one SPU more, jobs may use that one too.
+    w.is_gfx = guest_str(w.name_ea) == "jm_gfx";
     static const bool first = [] { const char* e = getenv("KZ_POST_FIRST"); return !e || *e != '0'; }(); if (first && guest_str(w.name_ea) == "jm_post") for (u8& q : w.prio) if (q) q = 1;
     if (in->nspus > 5 && w.max_cont == 5) w.max_cont = in->nspus;
     // Physics ray casts (jm_havok, 8 ms of work per frame) and skinning, particle geometry and light probes (jm_gfx, 11 ms) go to the task workers as well. They

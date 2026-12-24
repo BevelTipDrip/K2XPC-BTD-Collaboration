@@ -57,6 +57,7 @@ enum Counter : uint32_t {
     LIGHTS_EARLY, // KZ_LIGHTS_EARLY: lights tasks started beside the geometry task
     RAYS_KNOWN,   // KZ_RAY_MEMORY: rays answered from what others have hit lately
     RAYS_FREE, RAYS_AGAIN, // the same: rays answered by a long one / cast again because the long one had hit something near
+    PARTICLES_LATE, PARTICLES_FORCED, PARTICLES_KEPT, // KZ_PARTICLES_BEFORE: draw lists started beside the update / updates that somebody needed finished before the lists were done / lines kept
     LIST_HALVES, // KZ_LIST_HALVES: geometry passes written by two tasks
     COUNTERS
 };

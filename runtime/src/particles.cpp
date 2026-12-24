@@ -8,12 +8,54 @@
 #include "hle.h"
 #include "runtime.h"
 #include "spurs.h"
+#include "gcm.h"
+#include "audit.h"
+#include "before.h"
 #include <algorithm>
 
 static const u32 feeders = [] { const char* e = getenv("KZ_PARTICLE_FEEDERS"); return e ? (u32)std::clamp(atoi(e), 1, 6) : 1u; }();
 static constexpr u32 PARAMS = 0x120, APART = 0x180, HALF = 0x200000;
+
+// KZ_PARTICLES_BEFORE=1, 2 or 3 (an experiment, off unless set): the draw lists show the particles as the update before left them, so nobody waits for this one. The engine finishes the update (sub_4E0E00: waits for the
+// last job, then does what was put off meanwhile, such as deleting systems and freeing their memory) and then starts the draw lists. Here they start at once and read what before.h keeps for them, and the update is
+// finished when they are done (sub_50580): not earlier, as they read what finishing frees. Between the two is the game's logic. It asks for the end of the update at its start as well, but does not need it: while the
+// engine's own mark says that an update runs (+30174), what the logic wants of particles is put off. 1: it gets what it asks for, and so waits for the draw lists too; 2: it waits for the last job only; 3: for nothing.
+// Whoever else asks (sub_25B958, sub_2C5D08, sub_6AE478) waits for the lists, then for the update.
+// The vertices drawn are an update older, so the card needs them a frame longer. They are in blocks of 256 KB, each with a mark that says how far the card has to be before the block is free (table at +301A8: frame << 28 |
+// place in the frame). For the particles' it is the end of the frame in +301BC, which the engine sets at the start of an update; here it is the frame after.
+static const int before_mode = [] { const char* e = getenv("KZ_PARTICLES_BEFORE"); const int m = e ? std::clamp(atoi(e), 0, 3) : 0; before::on = m > 0; return m; }();
+static constexpr u32 COUNT = 0x30164, RUNS = 0x30174, AT_DRAWING = 0x2770A0, AT_LOGIC = 0x257974, FRAME = 0x301BC, NUMBER = 0x30170;
+static u32 owed, with; // main thread: the manager whose update is still to be finished, and the call's second argument
+PPU_FUNC(orig_004E0E00); PPU_FUNC(orig_00050580);
+static void last_job(u32 manager) {
+    const u64 t0 = gcm_time_ns(); while (ld32(g_mem + manager + COUNT) && gcm_time_ns() - t0 < 1000000000) for (int i = 0; i < 8; i++) _mm_pause(); // (the engine's own loop follows and waits on, if need be)
+    std::atomic_thread_fence(std::memory_order_seq_cst); if (const u64 t = gcm_time_ns(); audit::on && t - t0 > 15000) audit::put(audit::MAIN_WAIT, t0, t, 0x4E0E00);
+}
+static void update_starts(u32 manager) {
+    if (!before_mode) return; if (audit::on) audit::count(audit::PARTICLES_KEPT, 0, before::kept());
+    st32(g_mem + manager + FRAME, ld32(g_mem + manager + FRAME) + 0x10000000); before::begin(ld32(g_mem + manager + NUMBER));
+}
+PPU_FUNC(sub_004E0E00) { // (manager, renderer)
+    const u32 m = A32(0), lr = (u32)ctx.lr;
+    if (before_mode && !owed && lr == AT_DRAWING && ld8(g_mem + m + RUNS)) {
+        static bool said; if (!said) { said = true; kz_log("KZ_PARTICLES_BEFORE=%d: on", before_mode); }
+        owed = m; with = A32(1); audit::count(audit::PARTICLES_LATE); return;
+    }
+    if (m == owed && lr == AT_LOGIC && before_mode > 1) { if (before_mode == 2) last_job(m); return; }
+    if (m == owed) { // before the lists are done
+        owed = 0; audit::count(audit::PARTICLES_FORCED); static u32 times; if (times++ < 8) kz_log("KZ_PARTICLES_BEFORE: finished early for %08X", lr);
+        PPUContext c = ctx; c.r[1] -= 0x200; const u64 t = gcm_time_ns(); orig_00050580(c, base); if (const u64 n = gcm_time_ns(); audit::on && n - t > 15000) audit::put(audit::MAIN_WAIT, t, n, 0x50580);
+    }
+    last_job(m); orig_004E0E00(ctx, base); if (before_mode) before::end();
+}
+PPU_FUNC(sub_00050580) { // waits for the draw lists of the frame; returns how long, in microseconds
+    orig_00050580(ctx, base);
+    if (const u32 m = owed; m) { owed = 0; if (ld8(g_mem + m + RUNS)) { PPUContext c = ctx; c.r[1] -= 0x200; c.r[3] = m; c.r[4] = with; c.lr = 0; sub_004E0E00(c, base); } }
+}
+
 PPU_FUNC(orig_004DF560);
 PPU_FUNC(sub_004DF560) { // adds a job: (its parameters, 48 bytes into the manager when it is the update's)
+    if ((u32)ctx.lr == 0x4E0B7C) update_starts(A32(0) - 48);
     const u32 job = A32(0), list = ld32(P(job + 0x30)), n = ld32(P(job + 0x34)), part = (n / feeders + 31) & ~31u; // whole lines of the list
     static u32 alone, began[6], had; // frames to do with one program; where each began in the last frame, and what each had
     if (alone && (u32)ctx.lr == 0x4E0B7C) { alone--; had = 0; orig_004DF560(ctx, base); return; }

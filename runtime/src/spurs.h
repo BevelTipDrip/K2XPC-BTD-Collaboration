@@ -50,7 +50,7 @@ struct Task {                        // a task with a context save area: it can 
 struct Lights { u8 key[16]{}, arg[16]{}; u32 elf = 0; int state = 0, id = -1; bool owed = false; }; // id: the task the runtime has started; owed: elf08's own start of it is still to come
 struct Taskset { u32 ea = 0; Task* tasks[128] = {}; u32 exit_box[128] = {}; u32 last = 127; std::mutex lights_m; std::vector<Lights> lights; int scene = -1; /* of the last elf11 */ };
 struct Workload {
-    WklState state = ST_NONE; u8 prio[8] = {}; u32 max_cont = 8; u32 group = 0; /* the workers that take it: G_SPU, G_TASKS */ u32 module = 0, size = 0; u64 arg = 0; u32 unique = 0;
+    WklState state = ST_NONE; u8 prio[8] = {}; bool is_gfx = false; /* the workload jm_gfx */ u32 max_cont = 8; u32 group = 0; /* the workers that take it: G_SPU, G_TASKS */ u32 module = 0, size = 0; u64 arg = 0; u32 unique = 0;
     std::unique_ptr<Taskset> ts;     // null for a policy module workload
     u32 cont = 0;                    // SPUs running it or about to
     u32 claiming = 0;                // tasksets: workers on their way that have not taken a task yet
@@ -84,6 +84,7 @@ struct Inst {
     std::mutex port_lock; Port ports[64];
 };
 Inst* find_inst(u32 ea);
+void spurs_first(bool on);                              // jm_gfx before all others, while the main thread waits for one of its jobs (decals.cpp)
 Inst* taskset_inst(u32 taskset, u32& wid);      // nullptr if it is not an attached taskset
 void kick(Inst& in, u32 workers, u32 groups = ~0u); // something became runnable for these groups (a bit for each)
 void signal_task(u32 taskset, u32 id);

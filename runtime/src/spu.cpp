@@ -1,6 +1,7 @@
 // SPU channels and MFC. Contract: docs/SPU.md. Design and known races: docs/SPURS.md.
 // DMA runs synchronously inside the command, so a tag group is complete unless one of its lists is stalled.
 #include "spu.h"
+#include "before.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -138,6 +139,7 @@ static void getllar(SpuThread& t, u32 lsa, u32 ea) {
     ea &= ~127u; if (audit::on && ea - 0xE0010000u < 0x1000) label_look(ea);
     t.res_ver = line_read(ea, t.res_data); t.res_ea = ea;
     copy128(t.ls + (lsa & 0x3FF80), t.res_data);
+    if (t.before == before::READS_ALL && (t.viewed = before::any(ea, 128) && before::show_kept(t.ls + (lsa & 0x3FF80), ea, 128))) copy128(t.view, t.ls + (lsa & 0x3FF80));
     // A program polling a line nobody touches: slow down, then sleep in short steps until the line changes.
     static thread_local u64 spin_from;                               // KZ_WAITS_JOBS
     if (t.spin_ea == ea && !((t.spin_ver ^ t.res_ver) & ~kResWaiters)) {
@@ -152,14 +154,17 @@ static void getllar(SpuThread& t, u32 lsa, u32 ea) {
 static void putllc(SpuThread& t, u32 lsa, u32 ea) {
     ea &= ~127u; bool ok = false;
     if (t.res_ea == ea && ea) {
-        auto& w = res_word(ea); u32 v = t.res_ver;
-        if (res_lock_if(w, v)) { ok = line_store(ea, t.res_data, t.ls + (lsa & 0x3FF80)); res_unlock(w, v, ok); }
+        auto& w = res_word(ea); u32 v = t.res_ver; const u8* val = t.ls + (lsa & 0x3FF80); alignas(16) u8 both[128];
+        if (t.before == before::WRITES) before::keep(ea, 128, t.res_data, val);
+        const bool viewed = t.before == before::READS_ALL && t.viewed; if (viewed) { for (u32 i = 0; i < 128; i++) both[i] = val[i] == t.view[i] ? t.res_data[i] : val[i]; val = both; } // its changes, to what is there now
+        if (res_lock_if(w, v)) { ok = line_store(ea, t.res_data, val); res_unlock(w, v, ok); }
+        if (ok && t.before >= before::READS) before::add_kept(ea, t.ls + (lsa & 0x3FF80), viewed ? t.view : t.res_data, 128);
     }
     t.res_ea = 0; t.spin_count = 0; t.atomic_status = ok ? 0 : 1; t.atomic_ready = true; if (ok && t.touch) touched(t, ea, 3, 128);
     if (ok && ea == t.watch_line && t.line_stored) { t.wrote = t.ls + (lsa & 0x3FF80); t.line_stored(t, ea); t.wrote = nullptr; }
 }
 static void putlluc(SpuThread& t, u32 lsa, u32 ea) {
-    ea &= ~127u; auto& w = res_word(ea); u32 v = res_lock(w);
+    ea &= ~127u; if (t.before == before::WRITES) before::keep(ea, 128); auto& w = res_word(ea); u32 v = res_lock(w);
     copy128(g_mem + ea, t.ls + (lsa & 0x3FF80)); res_unlock(w, v, true);
     if (t.res_ea == ea) t.res_ea = 0;
     t.atomic_status = 2; t.atomic_ready = true; if (t.touch) touched(t, ea, 4, 128);
@@ -168,7 +173,18 @@ static void putlluc(SpuThread& t, u32 lsa, u32 ea) {
 
 // ---- DMA
 thread_local std::string* dbg_dma;
+static void transfer_now(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size);
 static void transfer(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) {
+    if (!t.before || !size) [[likely]] return transfer_now(t, put, lsa, ea, size);
+    if (put && t.before == before::WRITES) before::keep(ea, size);
+    transfer_now(t, put, lsa, ea, size); lsa &= kSpuLsMask;
+    if (t.before < before::READS) return;
+    if (put) { if (before::active.load(std::memory_order_relaxed)) before::add_kept(ea, t.ls + lsa, nullptr, size); return; }
+    if (lsa + size > kSpuLsSize) { if (before::any(ea, size)) spu_die(t, "KZ_PARTICLES_BEFORE: a transfer past the end of the local store"); return; }
+    if (before::any(ea, size)) before::show_kept(t.ls + lsa, ea, size);
+    if (t.before == before::READS_ALL && size == 64) before::stamp(t.ls + lsa, ea);
+}
+static void transfer_now(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) {
     if (!size) return; if (audit::on && !put && ea - 0xE0010000u < 0x1000) label_look(ea); if (dbg_dma) { char b[64]; snprintf(b, sizeof b, " %s %X %08X %X;", put ? "P" : "G", lsa, ea, size); *dbg_dma += b; }
     lsa &= kSpuLsMask;
     if (t.dma && t.dma(t, put, lsa, ea, size)) return; if (t.touch) touched(t, ea, put, size);
