@@ -8,6 +8,7 @@
 #include "services.h"
 #include "port_settings.h"
 #include "skin.h"
+#include "halves.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -382,6 +383,13 @@ static bool lights_done(Taskset& ts, u32 id, u8* info) { // an elf09 is about to
     if (!lights_same(l)) { lights_off(l, "the list of the lights is not the one of the visible surfaces"); return false; } l.state = known ? std::min(l.state + 1, 30) : 1;
     if (l.state == 30 && was < 30) { static std::atomic<u32> said{ 0 }; if (said++ < 4) kz_log("KZ_LIGHTS_EARLY: from here on the lights of the scene at %08X start beside its geometry", ld32(l.key)); } return false;
 }
+static bool task_add(Inst& in, u32 wid, Taskset& ts, const u8* args, u64 elf) { // as create_task and send_signal
+    int id = -1; line_update(ts.ea, [&](u8* s) { Set en = set_load(s + T_ENABLED); id = first(~en); if (id < 0) return false;
+        Set b = bit_of((u32)id); set_store(s + T_ENABLED, en | b); for (u32 o : { T_READY, T_PENDING, T_SIGNALLED, T_WAITING }) set_store(s + o, set_load(s + o) & ~b); return true; });
+    if (id < 0) return false;
+    u8* info = P(ts.ea + T_INFO + id * T_INFO_SIZE); memset(info, 0, T_INFO_SIZE); memcpy(info, args, 16); st64(info + 16, elf); ts.exit_box[id] = 0;
+    line_update(ts.ea, [&](u8* s) { set_store(s + T_PENDING, set_load(s + T_PENDING) | bit_of((u32)id)); return true; }); kick(in, 1, 1u << in.w[wid].group); return true;
+}
 static void run_taskset(Worker& me, u32 wid) {
     Inst& in = *me.in; Taskset& ts = *in.w[wid].ts; int id = -1; u32 last; { std::lock_guard l(in.m); last = ts.last; }
     line_update(ts.ea, [&](u8* l) {
@@ -400,6 +408,8 @@ static void run_taskset(Worker& me, u32 wid) {
         u32 entry; const SpuProgram* p; ran = me.spu; task_load(*ran, me, wid, ts, (u32)id, entry, p); detail_view(*ran, p);
         const bool is_lights = lights_early && !strcmp(p->name, "elf09"), schedules = lights_early && !strcmp(p->name, "elf11"); u8 given[16]; u32 lights_run = 0; if (schedules) { memcpy(given, info, 16); lights_run = lights_frame(ts, given); }
         if (is_lights && lights_done(ts, (u32)id, info)) { line_update(ts.ea, [&](u8* l) { for (u32 o : { T_RUNNING, T_READY, T_PENDING, T_ENABLED, T_SIGNALLED, T_WAITING }) set_store(l + o, set_load(l + o) & ~b); return true; }); return; }
+        ran->half = 0; if (halves_on && !strcmp(p->name, "elf08")) { // the geometry pass: halves.h
+            if (!(ran->half = halves_part(info))) { u8 one[16], two[16]; if (halves_make(info, one, two)) { const bool both = task_add(in, wid, ts, two, ld64(info + 16)); if (!both) halves_undo(one); memcpy(info, one, 16); ran->half = both; memcpy(ran->ls + LS_TASKSET + 0x80, one, 16); ran->c.r[3] = _mm_set_epi64x((s64)ld64(one), (s64)ld64(one + 8)); } } }
         // The engine's tasks (visible surfaces, then the lists of drawing commands) run one after the other, and the next frame cannot start before the last is done. So they come before
         // the jobs, which run beside them: Windows gives a thread of higher priority a processor at once, and one of the fast ones where there are two kinds.
         static const int prio = [] { const char* e = getenv("KZ_TPRIO"); return e ? atoi(e) : THREAD_PRIORITY_HIGHEST; }(); const bool up = prio && in.nspus > 1; if (up) SetThreadPriority(GetCurrentThread(), prio);
