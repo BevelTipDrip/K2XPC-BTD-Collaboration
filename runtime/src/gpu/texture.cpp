@@ -223,10 +223,15 @@ void textures_check(const std::string& file) {
     run(); if (out) fclose(out); kz_log("texture check: %u textures (%llu KB) read back from the card, %u differ from the game's memory, %u left out", n, (unsigned long long)(bytes >> 10), bad, skipped);
 }
 void textures_trim() {
-    if (static u32 n; small_on && ++n % 600 == 0) { static u64 a, b; kz_log("gpu: small textures, a frame: %.0f looked up, %.1f new; %zu kept", (stat_small - a) / 600., (stat_small_new - b) / 600., small_known.size()); a = stat_small; b = stat_small_new; }
     if (icon_sheet_changed()) texture_epoch++;
-    static constexpr u64 BUDGET = 640ull << 20; static size_t settled = 4096; if (cache_bytes < BUDGET && cache.size() < settled) return;
-    for (auto i = cache.begin(); i != cache.end();) if (i->second.used + 800 < cur->id) { retire_image(i->second.image); cache_bytes -= i->second.bytes; i = cache.erase(i); } else ++i;
-    settled = std::max<size_t>(4096, cache.size() + 1024);
+    // What a level uses stays on the card while there is room, so that turning round loads nothing again: 640 MB, or an eighth of the card's memory up to 2 GB. Beyond that go the textures nobody has looked at
+    // for 20 seconds; the rest, a quarter of a second old at 200 frames per second, only if that was not enough.
+    static const u64 budget = [] { u64 most = 0; for (u32 i = 0; i < vk.mem.memoryHeapCount; i++) if (vk.mem.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) most = std::max<u64>(most, vk.mem.memoryHeaps[i].size); return std::clamp<u64>(most / 8, 640ull << 20, 2048ull << 20); }();
+    static size_t settled = 8192; static std::deque<u64> seconds; static u64 last, dropped; if (const u64 now = gcm_time_ns(); now - last > 1000000000ull) { last = now; seconds.push_back(cur->id); if (seconds.size() > 20) seconds.pop_front(); }
+    if (static u32 n; ++n % 600 == 0) { static u64 a, b; kz_log("gpu: textures kept: %zu (%llu MB), %llu dropped so far; small ones, a frame: %.0f looked up, %.1f new, %zu kept", cache.size(), (unsigned long long)(cache_bytes >> 20), (unsigned long long)dropped, (stat_small - a) / 600., (stat_small_new - b) / 600., small_known.size()); a = stat_small; b = stat_small_new; }
+    if (cache_bytes < budget && cache.size() < settled) return;
+    auto drop = [&](u64 before) { for (auto i = cache.begin(); i != cache.end();) if (i->second.used < before) { retire_image(i->second.image); cache_bytes -= i->second.bytes; i = cache.erase(i); dropped++; } else ++i; };
+    const u64 recent = cur->id > 800 ? cur->id - 800 : 0; drop(std::min(seconds.front(), recent)); if (cache_bytes >= budget || cache.size() >= settled) drop(recent);
+    settled = std::max<size_t>(8192, cache.size() + 1024);
 }
 }
