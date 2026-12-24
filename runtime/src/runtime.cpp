@@ -128,6 +128,13 @@ void mem_init() {
     VirtualFree(g_mem, MAP_LO, MEM_RELEASE | MEM_PRESERVE_PLACEHOLDER); VirtualFree(g_mem + MAP_HI, all - MAP_HI, MEM_RELEASE | MEM_PRESERVE_PLACEHOLDER);
     normal(0, MAP_LO); normal(MAP_HI, all - MAP_HI); view_free[MAP_LO] = MAP_HI - MAP_LO;
 }
+// Is there memory at this address of the game? Asking Windows each time cost the port's mouse aiming 0.45 ms per game tick on the main thread. So a page that was there counts as there
+// until any memory is given back.
+static std::atomic<u32> given_back{ 1 };
+bool mem_mapped(u32 a) {
+    struct Seen { u32 page, when; }; thread_local Seen seen[256]{}; const u32 page = a >> 12, when = given_back.load(std::memory_order_acquire); Seen& s = seen[page & 255]; if (s.page == page && s.when == when) return true;
+    MEMORY_BASIC_INFORMATION m; if (!VirtualQuery(g_mem + a, &m, sizeof m) || m.State != MEM_COMMIT || m.Protect & PAGE_NOACCESS) return false; s = { page, when }; return true;
+}
 void* section_create(u32 n) { return CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, n, nullptr); } // zeroed
 void section_close(void* s) { CloseHandle((HANDLE)s); }
 struct View { void* s; u32 n; bool readonly; }; static std::map<u32, View> views; static std::atomic<u8> alone[0x10000]; void (*section_second)(u32, u32); // alone: per 64 KB
@@ -145,7 +152,7 @@ bool section_map(void* s, u32 a, u32 n, bool readonly) {
 }
 void section_unmap(u32 a, u32 n) {
     std::lock_guard g(view_lock); if (!p_unmap2(GetCurrentProcess(), g_mem + a, MEM_PRESERVE_PLACEHOLDER)) kz_fatal(nullptr, "cannot unmap shared memory at %08X (error %lu)", a, GetLastError());
-    rsx_discard(a, n);
+    given_back++; rsx_discard(a, n);
     if (auto v = views.find(a); v != views.end()) { void* const s = v->second.s; views.erase(v); for (u32 b = a >> 16; b < (a + n) >> 16; b++) alone[b] = 0; count_views(s); }
     auto i = view_free.lower_bound(a); u32 lo = a, sz = n; if (i != view_free.end() && i->first == a + n) { sz += i->second; i = view_free.erase(i); }
     if (i != view_free.begin()) { auto p = std::prev(i); if (p->first + p->second == a) { lo = p->first; sz += p->second; view_free.erase(p); } }
@@ -166,7 +173,7 @@ u32 mem_alloc(u32 n, u32 align) {
 bool mem_free(u32 a) {
     std::lock_guard g(mem_lock);
     auto it = mem_blocks.find(a); if (it == mem_blocks.end()) return false;
-    VirtualFree(g_mem + a, it->second, MEM_DECOMMIT); rsx_discard(a, it->second);
+    VirtualFree(g_mem + a, it->second, MEM_DECOMMIT); given_back++; rsx_discard(a, it->second);
     mem_used -= it->second; mem_blocks.erase(it); return true;
 }
 void mem_info(u32& total, u32& avail) { std::lock_guard g(mem_lock); total = HEAP_HI - HEAP_LO; avail = total - mem_used; }

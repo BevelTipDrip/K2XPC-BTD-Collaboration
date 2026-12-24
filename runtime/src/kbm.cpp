@@ -231,7 +231,7 @@ static u32 guest_virtual(PPUContext& ctx, u8* base, u32 object, u32 slot) { // 0
 PPU_FUNC(sub_001976A0); // a weapon's sights: {how many, list}. The first is without any; a sniper rifle has several, which one button goes through in a circle
 // The sights of what is in the player's hand: how many, and the address of the list. A grenade has none, and what the function finds in it is something else (0.5 where the list's address would
 // be: "guest read of unmapped address 3F000000" whenever one was thrown). So the list is believed only if every entry is an object.
-static bool mapped(u32 a) { MEMORY_BASIC_INFORMATION m; return mem_ok(a) && VirtualQuery(P(a), &m, sizeof m) && m.State == MEM_COMMIT && !(m.Protect & PAGE_NOACCESS); } // mem_ok only looks at the number; this asks Windows
+static bool mapped(u32 a) { return mem_ok(a) && mem_mapped(a); } // mem_ok only looks at the number
 static u32 sights(PPUContext& ctx, u8* base, u32 weapon, u32& items) {
     const u32 list = guest(ctx, base, sub_001976A0, weapon); if (!mapped(list)) return 0; const u32 n = ld32(P(list)); items = ld32(P(list + 4)); if (!n || n > 8 || !mapped(items) || !mapped(items + n * 4 - 4)) return 0;
     for (u32 i = 0; i < n; i++) { const u32 z = ld32(P(items + i * 4)); if (!mapped(z) || !mapped(z + 0xC)) return 0; } return n;
