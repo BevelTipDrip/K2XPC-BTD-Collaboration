@@ -52,3 +52,5 @@ The same commit lets `KZ_WAITS_TOUCH` name programs that run as jobs (wws00 to w
 ## History and pitfalls
 
 - 2026-12-23: built, run, merged into `work`.
+- **2026-12-24, what it is worth depends on the rest** ([data](../../docs/data/series-2026-12-24.txt)): alone on plain 1.0.9 no gain shows; at the end of the series for upstream it takes the 1 % low in the smoky view from 147 to 175 fps
+  and long frames from some 10 to 2 a second.

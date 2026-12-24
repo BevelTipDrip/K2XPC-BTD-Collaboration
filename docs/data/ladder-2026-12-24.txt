@@ -1,0 +1,32 @@
+The ladder: our changes added one after the other, each rung run twice (up, then down again). 2026-12-24, 07:09 to 08:00. Package of `work` 2fb7d52 (upstream 1.0.9 and ours), all recording off (KZ_WAITS
+and KZ_TRANSFERS not set), times of the flips from upstream's KZ_FRAMES through a pipe. Ryzen 7 7800X3D, RTX 4090, 1440p window, RTSS limit 237 fps (reflex), tools/k2xauto.py, 35 s a view.
+
+1 aside KZ_ASIDE=1; 2 split + KZ_RAY_SPLIT=32; 3 lights + KZ_LIGHTS_EARLY=1; 4 memory + KZ_RAY_MEMORY=33; 5 feeders + KZ_PARTICLE_FEEDERS=2; 6 ahead + KZ_FRAMES_AHEAD=2; 7 skin + KZ_SKIN=1; 8 halves + KZ_LIST_HALVES=1;
+9 decals + KZ_DECALS_FIRST=1 KZ_PARTICLES_BEFORE=2; 10 stages + KZ_QUEUE_STAGES=1 KZ_STAGES_CORE=5; 11 tick + KZ_TICK_SPREAD=16
+
+smoky | average fps | 1 % low | 0.1 % low | frame to frame p99, ms   (up, down)
+ 0 none     146.3 146.5 |  95.9 105.9 |  82.7  95.3 |  3.75  3.52
+ 1 aside    137.9 139.3 | 109.6 108.4 |  95.5  96.7 |  2.17  2.52
+ 2 split    145.1 141.5 | 120.2 117.9 | 113.0 110.7 |  1.90  1.91
+ 3 lights   161.0 158.6 | 130.1 126.0 | 122.6 113.3 |  1.83  2.09
+ 4 memory   172.1 167.4 | 136.7 134.6 | 124.4 125.5 |  2.24  2.00
+ 5 feeders  193.3 186.7 | 148.8 146.2 | 135.2 135.3 |  2.57  2.52
+ 6 ahead    190.0 192.9 | 148.1 152.1 | 136.7 143.4 |  2.33  2.26
+ 7 skin     188.3 185.2 | 149.9 147.1 | 141.1 133.4 |  1.70  1.79
+ 8 halves   215.8 221.2 | 168.5 172.6 | 146.3 154.6 |  1.97  1.83
+ 9 decals   229.6 226.4 | 187.7 178.0 | 171.7 153.6 |  1.28  1.66
+10 stages   236.5 236.1 | 190.1 184.0 | 167.6 164.0 |  1.60  1.76
+11 tick     236.3 236.7 | 189.3 199.0 | 167.4 177.8 |  1.65  1.41
+light | average fps | 1 % low | 0.1 % low | frame to frame p99, ms   (up, down)
+ 0 none     203.2 210.5 | 117.9 142.2 |  96.5 128.4 |  2.49  2.41
+ 1 aside    208.9 228.5 | 147.3 181.6 | 129.0 163.7 |  1.95  1.57
+ 2 split    219.3 221.0 | 177.3 175.6 | 162.8 158.5 |  1.55  1.71
+ 3 lights   232.0 235.9 | 171.5 181.6 | 158.6 163.6 |  1.87  1.70
+ 4 memory   236.5 235.7 | 191.7 181.7 | 165.3 159.1 |  1.67  1.65
+ 5 feeders  236.8 237.0 | 182.4 207.3 | 159.8 187.2 |  1.87  1.22
+ 6 ahead    237.0 237.0 | 212.4 212.3 | 208.2 192.1 |  0.76  0.92
+ 7 skin     237.0 237.0 | 214.0 216.4 | 210.8 212.0 |  0.73  0.54
+ 8 halves   237.0 237.0 | 214.2 213.9 | 211.3 210.3 |  0.74  0.66
+ 9 decals   237.0 237.0 | 212.0 212.4 | 205.1 194.8 |  0.91  0.71
+10 stages   237.0 237.0 | 210.9 210.8 | 196.0 190.5 |  1.04  1.07
+11 tick     236.9 236.8 | 211.2 203.1 | 202.0 178.2 |  1.02  1.31

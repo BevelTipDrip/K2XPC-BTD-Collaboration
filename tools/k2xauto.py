@@ -250,6 +250,8 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
     exe, flips = os.path.join(EXE, 'K2XPC.exe'), []
     if EXE != PACKAGE:
         env['KZ_FRAMES'] = PIPE
+        for k in ('KZ_WAITS', 'KZ_WAITS_JOBS', 'KZ_WAITS_HASH', 'KZ_TRANSFERS'):   # nothing of ours records
+            env.pop(k, None)
         listen(flips)
     lines, lock, here = [], threading.Lock(), [time.time()]
     p = subprocess.Popen([exe, os.path.join(DISC, 'BCUS98116', 'USRDIR', 'EBOOT.elf'), user], cwd=EXE, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)

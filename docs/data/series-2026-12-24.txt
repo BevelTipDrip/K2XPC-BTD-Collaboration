@@ -1,0 +1,62 @@
+The series for upstream: branches series/1 .. series/9 on plain upstream 1.0.9 (7d8b405), each step its own build, nothing of ours besides. 2026-12-24, 08:20 to 10:00. Ryzen 7 7800X3D, RTX 4090, 1440p
+window, RTSS limit 237 fps (reflex), tools/k2xauto.py with K2X_EXE, 35 s a view, times of the flips from upstream's KZ_FRAMES through a pipe. Rows 6 to 9 with KZ_FRAMES_AHEAD=2 where it says so.
+
+smoky | average fps | 1 % low | 0.1 % low | frame to frame p99, ms   (up, down)
+0 plain 1.0.9 (KZ_ASIDE=2)         149.5 137.7 | 109.5  82.7 |  94.7  74.0 |  3.59  3.68
+1 aside-default                    141.0 139.4 | 109.7 106.4 |  99.7  94.4 |  2.48  2.40
+2 ray-split                        143.4 143.5 | 117.8 120.5 | 111.1 109.2 |  1.94  1.81
+3 lights-early                     162.1 161.0 | 126.6 129.2 | 116.9 117.7 |  2.21  1.98
+4 ray-memory                       168.5 170.6 | 131.9 130.4 | 118.9 117.9 |  2.44  2.59
+5 particle-feeders                 188.8 187.5 | 134.1 133.3 | 119.7 121.9 |  3.22  3.36
+6 frames-ahead (on)                188.4 193.4 | 143.5 145.9 | 126.2 129.7 |  2.54  2.46
+7 skin-native                      187.7 183.7 | 146.3 143.3 | 133.3 126.5 |  1.95  1.98
+8 list-halves                      203.5 216.6 | 141.2 150.4 | 126.2 131.7 |  2.95  2.87
+8 without frames-ahead             213.0 216.8 | 125.2 129.3 | 112.5 120.1 |  4.22  3.98
+light | average fps | 1 % low | 0.1 % low | frame to frame p99, ms   (up, down)
+0 plain 1.0.9 (KZ_ASIDE=2)         220.4 214.9 | 148.0 151.0 | 133.5 139.7 |  2.53  2.39
+1 aside-default                    217.8 226.7 | 140.2 165.5 | 120.6 145.2 |  2.11  2.11
+2 ray-split                        223.2 219.0 | 157.8 158.7 | 139.7 137.9 |  2.17  2.19
+3 lights-early                     230.9 234.7 | 161.3 165.0 | 139.6 146.0 |  2.11  2.27
+4 ray-memory                       236.6 236.5 | 178.7 178.9 | 155.7 151.8 |  1.85  1.81
+5 particle-feeders                 236.8 236.8 | 192.3 188.1 | 156.6 158.6 |  1.64  1.74
+6 frames-ahead (on)                236.9 236.9 | 205.1 208.3 | 170.9 174.9 |  1.32  1.19
+7 skin-native                      237.0 237.0 | 212.7 212.0 | 178.1 184.9 |  0.85  0.90
+8 list-halves                      237.0 237.0 | 212.8 212.6 | 184.7 182.2 |  0.91  0.93
+8 without frames-ahead             236.9 236.9 | 192.0 194.4 | 162.7 165.3 |  1.63  1.78
+six cores (KZ_AFFINITY=FFF)
+smoky | average fps | 1 % low | 0.1 % low | frame to frame p99, ms   (up, down)
+0 plain 1.0.9                      107.2 103.0 |  71.6  68.7 |  62.9  62.2 |  4.63  4.43
+8 without frames-ahead             183.5 181.3 | 121.6 121.0 | 108.2 113.6 |  3.93  3.81
+8 list-halves, frames-ahead on     190.8 187.4 | 137.5 136.8 | 125.7 125.1 |  2.73  2.63
+light | average fps | 1 % low | 0.1 % low | frame to frame p99, ms   (up, down)
+0 plain 1.0.9                      167.4 161.8 | 114.8 123.3 | 100.2 110.1 |  2.87  2.31
+8 without frames-ahead             229.5 231.9 | 159.9 163.7 | 143.1 140.3 |  2.46  2.43
+8 list-halves, frames-ahead on     234.5 235.0 | 174.8 175.2 | 155.6 155.2 |  2.03  2.04
+
+step 9 (address check), and more runs of step 8: average | 1 % low | 0.1 % low | frame to frame p99
+smoky 8, ahead                 219.7 | 150.3 | 128.4 | 2.87
+smoky 8, ahead                 217.6 | 144.5 | 125.4 | 3.09
+smoky 9, ahead                 221.1 | 177.7 | 156.7 | 1.69
+smoky 9, ahead                 217.4 | 173.2 | 153.8 | 1.67
+smoky 9, not ahead             213.5 | 145.1 | 127.0 | 3.04
+smoky 9, not ahead             218.5 | 146.7 | 130.5 | 3.05
+smoky six cores, 9, ahead      187.1 | 142.3 | 128.6 | 2.24
+smoky six cores, 9, ahead      190.1 | 148.0 | 132.4 | 2.16
+smoky plain 1.0.9              148.1 | 103.7 |  93.1 | 3.35
+smoky plain 1.0.9              130.2 |  76.9 |  66.9 | 3.80
+smoky only the address check   146.6 | 106.0 |  92.9 | 3.68
+smoky only the address check   146.0 |  90.5 |  79.5 | 3.39
+light 8, ahead                 237.0 | 212.9 | 196.8 | 0.91
+light 8, ahead                 237.0 | 213.5 | 198.9 | 0.84
+light 9, ahead                 237.0 | 215.6 | 210.9 | 0.59
+light 9, ahead                 237.0 | 213.5 | 210.7 | 0.82
+light 9, not ahead             237.0 | 210.5 | 161.9 | 1.73
+light 9, not ahead             237.0 | 211.2 | 170.9 | 1.42
+light six cores, 9, ahead      233.6 | 172.9 | 153.3 | 1.99
+light six cores, 9, ahead      232.8 | 171.1 | 154.5 | 2.13
+light plain 1.0.9              214.3 | 143.4 | 124.0 | 2.44
+light plain 1.0.9              212.4 | 141.9 | 121.8 | 2.42
+light only the address check   203.9 | 119.3 | 102.6 | 2.59
+light only the address check   222.3 | 156.5 | 140.3 | 2.16
+
+Suites on every step: pad 25,928 checks, text 230 cases, rsx 532 checks x variants, spurs 8.6 to 8.8 million checks: 0 failed.

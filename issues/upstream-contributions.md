@@ -10,8 +10,15 @@ cards:
   - "[[ray-split]]"
   - "[[frames-ahead]]"
   - "[[list-halves]]"
+  - "[[lights-early]]"
+  - "[[ray-memory]]"
+  - "[[particle-feeders]]"
+  - "[[skin-native]]"
+  - "[[main-waits]]"
 docs:
   - data/upstream-first-2026-12-24.txt
+  - data/series-2026-12-24.txt
+  - data/ladder-2026-12-24.txt
 ---
 ## Now (2026-12-24)
 
@@ -19,19 +26,34 @@ docs:
 performance. The only way I'd take over developement is if it was abandoned." So `main` stays upstream's, and what counts is a clean branch from
 `upstream/main` for each improvement, small, with its measurements.
 
-**Ready on this PC, not pushed** (branches `to-upstream/*`, one commit each from 1.0.9, no Card lines; checkout `<workspace>\K2XPC-upstream` with a package for each in `build\package\<name>`). [Data](../docs/data/upstream-first-2026-12-24.txt):
+**The user, 2026-12-24:** "If our patches are dependent on reach other to improve performance, we should have more of it and send them together. Even if they're separate PRs, we should maybe note of it and explain why."
 
-| Branch | What | On plain 1.0.9 |
-|---|---|---|
-| `game-stamp` | the stamp of the game code leaves out Python's byte code ([[game-stamp-pycache]]) | before: a fresh copy of the same package counts as stale; now the same stamp. A fix, nothing to measure |
-| `aside-default` | upstream's own switch `KZ_ASIDE`: 1 as the default while the post effects are on the GPU, which was the reason for 2 | smoky, four runs each: frame to frame p99 3.55 to 2.16 ms (every run better than any without), 1 % low 103 to 111, average 147 to 143 fps. **Kept to six cores: average 106 to 122, 1 % low 77 to 91** |
+**Ready on this PC, not pushed** (checkout `<workspace>\K2XPC-upstream`; clean code: no recorder, no checking modes, no Card lines; on by default but for step 6):
 
-**Not to be sent by themselves** (branches `frames-ahead`, `list-halves`): on plain 1.0.9 both gain nothing (two pairs each); 1 % low 88 and 114 fps without, 101 and 111 with [[frames-ahead]]; 112 and 102 without, 83 and 103 with
-[[list-halves]]. They pay once the main thread waits less. **What was measured on top of our other changes says nothing about a change by itself: each goes through plain upstream code, with those before it in the chain, first.**
+1. **The series**, branches `series/1-aside-default` to `series/9-address-check`, nine commits on plain 1.0.9, each built and through the suites (0 failed), each with its numbers and what it needs. [Data](../docs/data/series-2026-12-24.txt).
+2. **`to-upstream/game-stamp`**, by itself ([[game-stamp-pycache]], [data](../docs/data/upstream-first-2026-12-24.txt)).
 
-**The chain, in the order in which each showed its gain on top of the ones before:** `KZ_ASIDE=1`; [[ray-split]]; [[lights-early]]; [[ray-memory]] (needs ray-split); [[particle-feeders]]; [[frames-ahead]]; [[skin-native]]; [[list-halves]];
-[[queue-stages]] and [[decals-first]] with [[particles-before]]; [[tick-spread]]. Beside it, by themselves: [[log-memory]], [[plain-jump]]. All after `KZ_ASIDE` wait for the user's play test and other levels. Proposed: one at a time, the next when
-upstream has answered.
+Smoky view, mean of two or more runs, from step 6 on with `KZ_FRAMES_AHEAD=2`:
+
+| | Step | Average | 1 % low | 0.1 % low | Frame to frame p99 |
+|---|---|---|---|---|---|
+| | plain 1.0.9 | 144 | 96 | 84 | 3.64 ms |
+| 1 | `KZ_ASIDE=1` as the default (upstream's own switch) | 140 | 108 | 97 | 2.44 |
+| 2 | [[ray-split]] | 143 | 119 | 110 | 1.87 |
+| 3 | [[lights-early]] | 162 | 128 | 117 | 2.09 |
+| 4 | [[ray-memory]] | 170 | 131 | 118 | 2.52 |
+| 5 | [[particle-feeders]] | 188 | 134 | 121 | 3.29 |
+| 6 | [[frames-ahead]] (off by default: a frame of delay) | 191 | 145 | 128 | 2.50 |
+| 7 | [[skin-native]] | 186 | 145 | 130 | 1.96 |
+| 8 | [[list-halves]] | 214 | 147 | 128 | 2.94 |
+| 9 | [[main-waits]], the address check | 219 | 175 | 155 | 1.68 |
+
+- Kept to six cores: average 105 to 189 fps, 1 % low 70 to 145. Without frames ahead the whole gives 216 fps, 1 % low 146.
+- **Steps 6, 8 and 9 show no gain by themselves on plain 1.0.9** (two pairs each): each wait hides the next. The ladder on `work` ([data](../docs/data/ladder-2026-12-24.txt)) showed the same order, up and down. The clean series first fell behind it
+  from step 5 on, which is how step 9, always on in `work`, was found to matter.
+- **One pull request with nine commits**, proposed: from a fork, separate ones would each show all the changes before them.
+- A second round, for later: [[decals-first]] with [[particles-before]], [[queue-stages]], [[tick-spread]] (ladder: 218 to 236 fps, the limit; 1 % low 171 to 194). They reach deepest into the transfers and the command queue.
+- Drafts of both texts, for the user to edit: `K2XPC-upstream\build\pull-requests.md` (not in git). For the user's play test of exactly this code: `tools/k2xplay.py`.
 
 **Licence** (the user, 2026-12-22): "I imagine we just need to use the same license as upstream, when we get to the point
 of submitting PRs, we can figure that out." So our changes take upstream's licence; what that licence is waits for
@@ -70,3 +92,4 @@ None yet.
 - 2026-12-22: opened while setting up the knowledge base.
 - 2026-12-22: the user: our changes take upstream's licence; settled when the first pull request is near.
 - 2026-12-24: the user, on the first three branches: "you can stage everything in advance". Two branches ready, two found not to stand alone.
+- 2026-12-24: the series of nine, measured step by step; the first plan (single branches) given up, as three of the nine do nothing alone.
