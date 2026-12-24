@@ -1,0 +1,81 @@
+---
+id: list-halves
+title: "KZ_LIST_HALVES=1: the geometry pass's draw list is written by two tasks, half each"
+digest: "Smoky view 5.29 to 4.80 ms, 1 % low 149 to 164 fps. Each half needs its own block with a gate, its own range of marks, and one more on both counters."
+area: spurs
+status: active
+default: off
+origin: ours
+upstream: no
+files:
+  - runtime/src/halves.cpp
+  - runtime/src/halves.h
+  - runtime/src/spurs.cpp
+  - runtime/include/kz/spu_context.h
+  - tools/spurecomp/spurecomp.py
+symbols:
+  - halves_make
+  - halves_undo
+  - spu_entered
+  - task_add
+settings:
+  - KZ_LIST_HALVES
+tests: []
+docs:
+  - data/list-halves-2026-12-24.txt
+issues:
+  - "[[main-thread-waits]]"
+  - "[[gpu-half-busy-uneven-frames]]"
+depends_on: []
+related:
+  - "[[lights-early]]"
+  - "[[particle-feeders]]"
+  - "[[skin-native]]"
+checked: 2026-12-24
+---
+## What it does
+
+elf08 (Gfx.PB.Geometry) writes the commands of the geometry pass: it reads the list of visible objects and a record of each and sorts them (0.12 to 0.19 ms, nothing written), then writes for 1 to 2.5 ms. It was the longest step of the
+chain that sets the frame.
+
+With `KZ_LIST_HALVES=1` the runtime adds a second task when elf08 is about to run. Both sort everything, so both have the same order; then `spu_entered` (called at the start of 0ABC8, the function that writes) cuts the queue of sorted
+objects: the first task keeps the first half, the second the rest. The order of drawing is the engine's.
+
+**How the commands hang together** (description of 144 bytes, the task's 4th argument): +30 the gate, +34 where the card goes after the last command, +44 the first command's place, +48 the end of that block, +4C, +50, +54 the mark of
+the block, lowest and highest. A gate is {a jump to itself, how many still write, the jump that replaces it, 0}. Every block (128 KB of commands) after the first begins with its own, so the queue can work on one while the next is written.
+The second half gets a block with a gate; the first half's last command jumps to it, and the second half's to where the engine wanted.
+
+## Invariants
+
+- **Marks:** a block is free when the card's label has passed its mark (frame << 28 | place). Both halves with marks from 100 on would free the second one's blocks while the card still needs them: 100 to 27F and 280 to 400.
+- **The first gate stays at 1:** only the first half counts it down. The two counters at the task's end (parameters +AD8, +308) go up by one before either runs.
+- Only one of the two starts the lights: +ADC is 0 in the second's copy of the parameters.
+- Anything unexpected (flags, a gate not at 1, other block sizes, no free block, under 128 objects): one task as always, ten log lines at most.
+- `WATCHED` in spurecomp.py puts the call into the game code: a change there needs the game code built again, and `build.sh generate` for the suites.
+
+## Interactions
+
+- Runs beside [[lights-early]]: the engine's own start of the lights, taken off there, comes from the first half.
+- The command thread (queue) is the limit now: busy 4.75 of 4.88 ms in the smoky view.
+
+## Evidence
+
+[Data](../../docs/data/list-halves-2026-12-24.txt). 35 s a view, two pairs in opposite order, before the limiter.
+
+| smoky view | one task | two halves | and [[skin-native]] (one run) |
+|---|---|---|---|
+| middle frame | 5.28, 5.30 ms | **4.82, 4.78** | 4.61 |
+| 1 % low | 149, 149 fps | **163, 165** | 172 |
+| 0.1 % low | 137, 137 fps | **146, 147** | 159 |
+| frame to frame p99 | 2.18, 2.25 ms | **1.76, 1.75** | 1.38 |
+
+- Light view (at RTSS's 237 fps): no difference with the halves; with skinning too 1 % / 0.1 % low 219 / 210 fps, 211 to 212 / 196 to 203 without either.
+- The geometry pass ends 2.38 ms after the first elf13, not 3.21 (smoky), 1.18, not 1.62 (light); its work is 2.63 worker-ms, not 2.30.
+- Draws as before (1,688 and 1,696; 1,660 and 1,673 without), no flashing, pictures the same. SPURS suite: 7 million checks in each of three variants, 0 failed; it does not run elf08.
+
+## History and pitfalls
+
+- 2026-12-24: built, in `work`. Read first: how the engine's command writer links blocks (elf08 04208, 04A28, 06C60, 08688).
+- "No free block" was logged once a run, while the level loads.
+- Seen in one place of one level. Not played by the user yet.
+- spurecomp.py writes a function's entry in two places (emit_function, emit_flow); the second is the one in use.

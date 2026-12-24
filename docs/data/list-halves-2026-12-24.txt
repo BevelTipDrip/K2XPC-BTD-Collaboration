@@ -1,0 +1,74 @@
+The geometry pass's list by two tasks (KZ_LIST_HALVES=1), 2026-12-24, 01:33 to 01:45. K2XPC 1.0.9 + work 6c71dea + feature/geometry-split. Before the limiter; RTSS at 237.
+Common: KZ_ASIDE=1,KZ_RAY_SPLIT=32,KZ_LIGHTS_EARLY=1,KZ_RAY_MEMORY=33,KZ_PARTICLE_FEEDERS=2,KZ_FRAMES_AHEAD=2. lm-1, ln-1, lh-1: with; lm-0, ln-0, sk-0: without; ls-1: with, and KZ_SKIN=1. Order: lm-1 lm-0 ln-0 ln-1 ls-1.
+
+run                view   frames    p50    p99 | 1% low   0.1% | change    sd | after: change |  card | main:t main:c  queue   held
+lm-1               smoky    7174   4.82   6.12 |  163.4  146.2 |   1.76  0.50 |  163.7   1.56 |  3.04 |   1.19   0.36   0.13   0.10
+lm-1               light    8294   4.22   4.76 |  209.9  192.9 |   1.01  0.18 |  236.9   0.01 |  2.74 |   0.18   0.02   1.44   1.45
+lm-0               smoky    6633   5.28   6.69 |  149.4  136.6 |   2.18  0.60 |  149.6   2.12 |  3.02 |   2.49   0.01   0.90   0.10
+lm-0               light    8293   4.22   4.74 |  211.1  196.3 |   0.93  0.17 |  236.9   0.01 |  2.75 |   0.16   0.02   1.50   1.44
+ln-0               smoky    6602   5.30   6.73 |  148.6  136.8 |   2.25  0.61 |  148.7   2.12 |  3.07 |   2.49   0.01   0.93   0.11
+ln-0               light    8295   4.22   4.72 |  212.1  203.3 |   0.80  0.15 |  236.9   0.01 |  2.73 |   0.10   0.03   1.52   1.46
+ln-1               smoky    7242   4.78   6.05 |  165.3  146.9 |   1.75  0.48 |  165.8   1.58 |  3.04 |   1.13   0.41   0.10   0.10
+ln-1               light    8294   4.22   4.71 |  212.1  202.6 |   0.76  0.16 |  236.9   0.01 |  2.74 |   0.14   0.03   1.49   1.46
+ls-1               smoky    7490   4.61   5.82 |  171.7  159.3 |   1.38  0.46 |  171.9   1.16 |  3.02 |   1.08   0.43   0.06   0.11
+ls-1               light    8294   4.22   4.57 |  218.7  210.0 |   0.58  0.09 |  236.9   0.01 |  2.74 |   0.03   0.02   1.55   1.45
+sk-0               smoky    2269   5.28   6.98 |  143.2  133.1 |   2.42  0.64 |  143.2   2.26 |  3.02 |   2.47   0.02   0.83   0.10
+sk-0               light    2842   4.22   4.88 |  204.9  173.7 |   1.32  0.22 |  236.9   0.02 |  2.74 |   0.29   0.01   1.44   1.47
+lh-1               smoky    2525   4.71   6.05 |  165.4  150.0 |   1.78  0.45 |  165.6   1.69 |  3.06 |   1.10   0.33   0.07   0.10
+lh-1               light    2843   4.22   4.75 |  210.5  180.2 |   1.08  0.19 |  236.9   0.01 |  2.74 |   0.17   0.02   1.47   1.45
+
+== draws
+run          view   draws p50 | change from frame to frame: p50 p90 p99 | frames with a jump of over 5 % that goes back in the next
+lm-0         smoky    1660     |     1     7    20 | 0.000 %
+lm-0         light     939     |     0     1     4 | 0.000 %
+ln-0         smoky    1673     |     1     7    20 | 0.000 %
+ln-0         light     932     |     0     1    21 | 0.000 %
+lm-1         smoky    1688     |     1     6    19 | 0.000 %
+lm-1         light     935     |     0     1     6 | 0.000 %
+ln-1         smoky    1696     |     1     7    19 | 0.000 %
+ln-1         light     935     |     0     1     4 | 0.000 %
+ls-1         smoky    1662     |     1     6    19 | 0.000 %
+ls-1         light     934     |     0     1     7 | 0.000 %
+
+== what limits the frame
+lm-0   smoky frame 5.28 ms | command thread: waits job 0.90, so busy 4.38 ms (2.64 us a draw, 1660 draws) | card 3.02
+lm-0   light frame 4.22 ms | command thread: waits job 1.50, so busy 2.72 ms (2.90 us a draw, 939 draws) | card 2.75
+lm-1   smoky frame 4.88 ms | command thread: waits job 0.13, so busy 4.75 ms (2.82 us a draw, 1688 draws) | card 3.03
+lm-1   light frame 4.22 ms | command thread: waits job 1.44, so busy 2.78 ms (2.97 us a draw, 935 draws) | card 2.74
+ls-1   smoky frame 4.67 ms | command thread: waits job 0.06, so busy 4.61 ms (2.78 us a draw, 1662 draws) | card 3.02
+ls-1   light frame 4.22 ms | command thread: waits job 1.55, so busy 2.67 ms (2.86 us a draw, 934 draws) | card 2.74
+
+== tasks (view 0: smoky, 1: light); sk-0 without, lh-1 with
+view 0
+== sk-0 655 frames (ms, medians; times from the first elf13)
+  elf13 begins 0.00 | elf13 ends 1.47 | elf13 work 1.40 | elf11 begins 0.91 | elf11 ends 0.97 | elf11 work 0.06 | elf07 begins 0.98 | elf07 ends 1.39 | elf07 work 0.73
+  elf08 begins 0.92 | elf08 ends 3.21 | elf08 work 2.30 | elf09 begins 0.99 | elf09 ends 1.12 | elf09 work 0.13 | elf06 begins 1.35 | elf06 ends 2.01 | elf06 work 0.52
+  update begins -1.59 | update ends 0.43 | wws01 work 5.19 | wws02 work 5.17 | wws03 work 1.27 | wws04 work 4.05 | wws05 work 2.36 | wws23 work 5.71 | all work 36.32
+  frame 5.31
+   main waits, ms a frame: 0x627cc 2.47 0x4fbeb8 0.08 0x47a68 0.04 0x48b18 0.02 0x556af4 0.01 0x507c9c 0.01 0x3c9cfc 0.01
+view 0
+== lh-1 704 frames (ms, medians; times from the first elf13)
+  elf13 begins 0.00 | elf13 ends 1.66 | elf13 work 1.39 | elf06 begins 1.43 | elf06 ends 2.18 | elf06 work 0.51 | update begins -1.57 | update ends 0.28 | wws01 work 4.88
+  wws02 work 5.14 | wws03 work 1.30 | wws04 work 3.44 | wws05 work 2.38 | wws23 work 5.59 | all work 35.08 | frame 4.64 | elf11 begins 0.90 | elf11 ends 0.96
+  elf11 work 0.07 | elf07 begins 0.98 | elf07 ends 1.41 | elf07 work 0.80 | elf08 begins 0.92 | elf08 ends 2.38 | elf08 work 2.63 | elf09 begins 0.99 | elf09 ends 1.15
+  elf09 work 0.15
+   main waits, ms a frame: 0x627cc 1.10 0x47a68 0.49 0x48b18 0.33 0x4fbeb8 0.10 0x556af4 0.02 0x507c9c 0.02 0x652a68 0.01
+view 1
+== sk-0 764 frames (ms, medians; times from the first elf13)
+  elf13 begins 0.00 | elf13 ends 0.94 | elf13 work 0.88 | elf11 begins 0.50 | elf11 ends 0.54 | elf11 work 0.05 | elf07 begins 0.55 | elf07 ends 0.90 | elf07 work 0.63
+  elf08 begins 0.53 | elf08 ends 1.62 | elf08 work 1.10 | elf09 begins 0.59 | elf09 ends 0.69 | elf09 work 0.10 | elf06 begins 0.78 | elf06 ends 1.26 | elf06 work 0.38
+  wws01 work 5.39 | wws02 work 4.69 | wws03 work 1.22 | wws04 work 2.17 | wws05 work 1.56 | wws23 work 4.22 | all work 31.70 | frame 4.09 | update begins -1.44
+  update ends 0.42
+   main waits, ms a frame: 0x47a68 1.10 0x627cc 0.29 0x507c9c 0.12 0x4fbeb8 0.09 0x556af4 0.04 0x48b18 0.01 0x2770a0 0.01
+view 1
+== lh-1 765 frames (ms, medians; times from the first elf13)
+  elf13 begins 0.00 | elf13 ends 1.05 | elf13 work 0.87 | elf11 begins 0.50 | elf11 ends 0.55 | elf11 work 0.05 | elf07 begins 0.56 | elf07 ends 0.90 | elf07 work 0.64
+  elf08 begins 0.52 | elf08 ends 1.18 | elf08 work 1.25 | elf09 begins 0.57 | elf09 ends 0.66 | elf09 work 0.09 | elf06 begins 0.86 | elf06 ends 1.36 | elf06 work 0.33
+  update begins -1.32 | update ends 0.38 | wws01 work 4.78 | wws02 work 4.42 | wws03 work 1.23 | wws04 work 2.36 | wws05 work 1.45 | wws23 work 4.12 | all work 28.52
+  frame 4.14
+   main waits, ms a frame: 0x47a68 1.33 0x627cc 0.17 0x4fbeb8 0.11 0x507c9c 0.05 0x556af4 0.04 0x48b18 0.02 0x652a68 0.01
+
+== one run of elf08 over time (recording touch-all, smoky)
+== smoky run at 2.57 ms, 11254 transfers
+ big PUTs: 280us:20CD5E00+3FC0 344us:20CD9DC0+4000 432us:20CDDDC0+3FD0 496us:20CE1D90+3E70 559us:20CE5C00+3FC0 611us:20CE9BC0+4000 670us:20CEDBC0+3ED0 739us:20CF1A90+3FE0 796us:20F95E10+3FE0 840us:20F99DF0+3FE0 886us:20F9DDD0+3E20 942us:20FA1BF0+3FF0 987us:20FA5BE0+3FE0 1052us:20FA9BC0+3FF0 1114us:20FADBB0+3FE0 1167us:20FB1B90+3FF0 1224us:20395E10+3FF0 1275us:20399E00+3FC0 1334us:2039DDC0+3FE0 1380us:203A1DA0+3FE0 1419us:203A5D80+3E20 1491us:203A9BA0+3E70 1572us:203ADA10+4000 1640us:203B1A10+4000 1718us:204D5E50+3F20 1798us:204D9D70+4000 1866us:204DDD70+4000 1936us:204E1D70+3FF0 1980us:204E5D60+3FF0 2016us:204E9D50+3FD0 2050us:204EDD20+3FF0 2086us:204F1D10+4000 2132us:20515E10+3FF0 2174us:20519E00+3FF0 2232us:2051DDF0+3FE0 2284us:20521DD0+3FC0 2333us:20525D90+3FD0 2385us:20529D60+3FE0 2478us:2052DD40+3FD0 2568us:20531D10+3F90
+ GETs of 200: 9us:20C1EE00 12us:20C1F000 30us:20C1F200 48us:20C1F400 64us:20C1F600 80us:20C1F800 96us:20C1FA00 1294us:30371240 2379us:30371240 2382us:30371240 2384us:30371240 2388us:30371240 2390us:30371240

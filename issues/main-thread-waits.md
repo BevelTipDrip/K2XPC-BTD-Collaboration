@@ -7,6 +7,7 @@ priority: high
 opened: 2026-12-23
 updated: 2026-12-24
 cards:
+  - "[[list-halves]]"
   - "[[skin-native]]"
   - "[[particles-before]]"
   - "[[frames-ahead]]"
@@ -21,7 +22,16 @@ issues:
   - "[[gpu-half-busy-uneven-frames]]"
   - "[[spu-work-on-the-gpu]]"
 ---
-## Now (2026-12-24, 01:20): one chain of steps sets the frame, and elf08 is its longest
+## Now (2026-12-24, 01:50): elf08 is split, and the command thread is the limit
+
+**[[list-halves]]** (`KZ_LIST_HALVES=1`, in `work`): smoky view 5.29 to 4.80 ms, 1 % / 0.1 % low 149 / 137 to 164 / 147 fps, frame to frame p99 2.2 to 1.75 ms, in two pairs of long runs. With [[skin-native]] as well 4.61 ms, 172 / 159 fps,
+1.38 ms (one run): with the chain shorter, less SPU work begins to count.
+
+**What sets the smoky frame now: K2XPC's command thread**, busy 4.75 of 4.88 ms, about 2.8 us for each of 1,690 draws. The card works 3.0 ms. The main thread waits 1.1 ms for the lists and 0.4 for the command thread's side.
+
+**Proposed, not begun:** see where those 2.8 us go (`KZ_GPU_PROFILE` samples that thread), then take work out of it or give part of it to another thread.
+
+## Before (2026-12-24, 01:20): one chain of steps sets the frame, and elf08 is its longest
 
 **"The cores are full" (below) is withdrawn as the reason.** [[skin-native]] took 5 of 36 worker-ms off a smoky frame, and elf13 (1.40 to 1.34 ms) and elf08 (2.30 to 2.29) took as long as before, and the frame too. Upstream's STATUS.md
 says so already: "one chain per frame, main thread [...] elf13 [...] elf08 [...]. More workers do not shorten it."
