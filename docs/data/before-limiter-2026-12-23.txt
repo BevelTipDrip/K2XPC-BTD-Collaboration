@@ -1,0 +1,37 @@
+Light view, frames timed before RTSS's limiter (present call begins) and after it (call returns): p50 ms, 1% low, 0.1% low fps, frame to frame p99 ms; 2026-12-23
+yours, 30-48 s       before the limiter  5.96   114    99   3.69 | after it  5.97   114    99   3.72 | frames 1 ms over the middle: 20.3 a second, by 1.46 ms; in step with 66.7 ms: 0.46
+yours, 55-75 s       before the limiter  4.21   150   133   2.90 | after it  4.22   188   154   1.47 | frames 1 ms over the middle: 10.8 a second, by 1.84 ms; in step with 66.7 ms: 0.82
+yours, 75-95 s       before the limiter  4.49   137   115   3.40 | after it  4.41   138   116   2.92 | frames 1 ms over the middle: 52.4 a second, by 1.81 ms; in step with 66.7 ms: 0.02
+yours, 100-115 s     before the limiter  4.20   140   124   3.25 | after it  4.22   171   140   1.95 | frames 1 ms over the middle: 15.5 a second, by 2.45 ms; in step with 66.7 ms: 0.91
+rays-on1             before the limiter  4.28   153   132   2.69 | after it  4.22   165   145   1.92 | frames 1 ms over the middle: 18.8 a second, by 1.49 ms; in step with 66.7 ms: 0.87
+rays-none1           before the limiter  4.21   175   156   1.95 | after it  4.22   209   190   0.67 | frames 1 ms over the middle:  7.5 a second, by 1.35 ms; in step with 66.7 ms: 0.94
+raymem-off1          before the limiter  4.29   139   131   2.66 | after it  4.22   141   131   2.00 | frames 1 ms over the middle: 45.9 a second, by 1.98 ms; in step with 66.7 ms: 0.24
+raymem-on1           before the limiter  4.21   164   146   2.39 | after it  4.22   205   169   0.87 | frames 1 ms over the middle:  9.4 a second, by 1.49 ms; in step with 66.7 ms: 0.93
+ways-off1            before the limiter  4.21   154   131   2.60 | after it  4.22   171   141   1.67 | frames 1 ms over the middle: 16.3 a second, by 1.73 ms; in step with 66.7 ms: 0.86
+ways-on1             before the limiter  4.20   167   150   2.28 | after it  4.22   215   193   0.51 | frames 1 ms over the middle:  7.8 a second, by 1.49 ms; in step with 66.7 ms: 0.95
+stack-best1          before the limiter  4.69   149   136   2.32 | after it  4.66   150   136   2.18 | frames 1 ms over the middle: 17.2 a second, by 1.46 ms; in step with 66.7 ms: 0.81
+stack-early1         before the limiter  4.21   162   145   2.37 | after it  4.22   199   171   0.98 | frames 1 ms over the middle: 10.0 a second, by 1.54 ms; in step with 66.7 ms: 0.81
+back-on-work         before the limiter  4.25   159   134   2.46 | after it  4.22   171   139   1.76 | frames 1 ms over the middle: 15.2 a second, by 1.59 ms; in step with 66.7 ms: 0.91
+aside-a1             before the limiter  5.32    95    85   3.19 | after it  5.29    95    85   3.13 | frames 1 ms over the middle: 43.7 a second, by 2.42 ms; in step with 66.7 ms: 0.13
+aside-a2             before the limiter  5.05   109    96   3.16 | after it  5.01   108    96   3.04 | frames 1 ms over the middle: 47.3 a second, by 1.83 ms; in step with 66.7 ms: 0.22
+aside-a3             before the limiter  4.54   143   132   2.50 | after it  4.39   143   132   2.25 | frames 1 ms over the middle: 32.8 a second, by 1.53 ms; in step with 66.7 ms: 0.54
+aside-b1             before the limiter  4.31   164   148   2.10 | after it  4.22   173   153   1.60 | frames 1 ms over the middle: 12.2 a second, by 1.38 ms; in step with 66.7 ms: 0.77
+aside-b2             before the limiter  4.42   160   143   2.23 | after it  4.22   165   146   1.81 | frames 1 ms over the middle: 13.1 a second, by 1.35 ms; in step with 66.7 ms: 0.71
+aside-b3             before the limiter  4.33   163   141   2.30 | after it  4.22   170   145   1.77 | frames 1 ms over the middle: 12.7 a second, by 1.40 ms; in step with 66.7 ms: 0.73
+split-aside11        before the limiter  4.45   141   127   2.12 | after it  4.24   141   127   1.98 | frames 1 ms over the middle: 23.1 a second, by 1.52 ms; in step with 66.7 ms: 0.31
+split-aside12        before the limiter  4.48   157   139   2.16 | after it  4.31   161   142   1.81 | frames 1 ms over the middle: 16.4 a second, by 1.30 ms; in step with 66.7 ms: 0.62
+split-aside13        before the limiter  4.53   140   125   2.29 | after it  4.37   140   125   2.12 | frames 1 ms over the middle: 24.4 a second, by 1.54 ms; in step with 66.7 ms: 0.30
+
+== smoky
+rays-on1             before the limiter  6.44   120   103   2.38 | after it  6.44   120   103   2.44 | frames 1 ms over the middle: 14.4 a second, by 1.34 ms; in step with 66.7 ms: 0.50
+rays-none1           before the limiter  5.44   131   120   3.05 | after it  5.44   131   120   3.00 | frames 1 ms over the middle: 14.3 a second, by 1.38 ms; in step with 66.7 ms: 0.53
+raymem-off1          before the limiter  6.43   124   111   2.23 | after it  6.43   124   111   2.19 | frames 1 ms over the middle:  7.0 a second, by 1.30 ms; in step with 66.7 ms: 0.50
+raymem-on1           before the limiter  6.13   121   113   2.82 | after it  6.13   121   113   2.80 | frames 1 ms over the middle: 19.8 a second, by 1.41 ms; in step with 66.7 ms: 0.26
+ways-off1            before the limiter  6.26   128   119   2.43 | after it  6.26   127   119   2.44 | frames 1 ms over the middle: 10.2 a second, by 1.22 ms; in step with 66.7 ms: 0.47
+ways-on1             before the limiter  5.76   132   119   2.75 | after it  5.77   131   120   2.75 | frames 1 ms over the middle:  9.9 a second, by 1.33 ms; in step with 66.7 ms: 0.58
+
+== the wait at 4FBEB8, light view, run after-rays
+4FBEB8: 299 waits in 10.0 s, length p50 0.80 p90 1.05 max 1.21 ms; system call [107]
+waits over 0.3 ms: 299, apart p50 32.0 ms
+last job to end before the wait ends: [(np.str_('elf01'), 44), (np.str_('wws05'), 14), (np.str_('wws01'), 3), (np.str_('elf08'), 2), (np.str_('wws27'), 1), (np.str_('wws22'), 1)]
+jobs during it, worker-ms: [(np.str_('elf01'), np.float64(0.51)), (np.str_('wws01'), np.float64(0.27)), (np.str_('elf00'), np.float64(0.17)), (np.str_('wws05'), np.float64(0.14)), (np.str_('elf08'), np.float64(0.13)), (np.str_('wws23'), np.float64(0.1)), (np.str_('elf06'), np.float64(0.04)), (np.str_('elf07'), np.float64(0.04))]

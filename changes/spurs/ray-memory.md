@@ -73,6 +73,11 @@ Every particle casts a ray in every drawn frame, about 1,000 a frame at 10 us ea
 | **surfaces and long rays** | **215 / 193 fps, 0.51 ms** | **5.77 ms**, 131 / 120 fps |
 | for comparison: no rays at all ([[particle-rays]]) | 209 / 190 fps, 0.67 ms | 5.44 ms, 131 / 120 fps |
 
+**Corrected 2026-12-23, 20:50** (the user: "I'm not seeing the same .1% lows you say you measured"): the light view's numbers above were taken where the present call returns, **after** RTSS's limiter at 237, which hides
+  what is shorter than the time in hand. Before it, as RTSS's own graph shows it, [data](../../docs/data/before-limiter-2026-12-23.txt): off 154 / 131 fps, 2.60 ms, 16.3 frames a second more than 1 ms over the middle;
+  **on 167 / 150 fps, 2.28 ms, 7.8 a second**; surfaces only 139 / 131 to 164 / 146 fps. A real gain, much smaller than the table says. The smoky view's numbers are the same at both places.
+- **Played by the user** 20:39 to 20:41, two minutes: ran through, no line of the ray memory in the log but the two at its start. Before the limiter 1 % / 0.1 % low 150 / 133, 137 / 115 and 140 / 124 fps in three
+  stretches of the light view. The spikes left come with the 15 Hz tick. Whether particles look right: not said.
 - SPU work a frame at the smoky spot 49.3 to 41.7 worker-ms, the ray casts 14.0 to 6.8.
 - SPURS suite off and on: 0 failed (it does not run this program). Pictures of both views: the same. **Not played by the user yet.**
 

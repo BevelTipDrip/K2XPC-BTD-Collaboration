@@ -327,23 +327,24 @@ def measure(name):
         z = e[(e['t0'] >= s['from']) & (e['t0'] < s['to'])]
         ms = lambda q: (q['t1'].astype(np.int64) - q['t0'].astype(np.int64)) / 1e6
         pr = z[z['kind'] == k['PRESENT']]
-        d = np.diff(np.sort(pr['t1'].astype(np.int64))) / 1e6
+        d = np.diff(np.sort(pr['t0'].astype(np.int64))) / 1e6      # where the game asks for the present: before RTSS's limiter holds it, as RTSS's own graph
+        after = np.diff(np.sort(pr['t1'].astype(np.int64))) / 1e6  # where the call returns: after the limiter, nearer to what the screen gets
         n = len(d)
         q = lambda p: float(np.percentile(d, p))
         g = z[z['kind'] == k['GPU_DRAWS']]
         a, b = g['t0'].astype(np.int64), np.maximum.accumulate(g['t1'].astype(np.int64)) if len(g) else g['t1']
         busy = float((np.minimum(g['t1'].astype(np.int64), 1 << 62) - np.maximum(a, np.r_[0, b[:-1]])).clip(0).sum() / 1e6 / n) if len(g) else 0.0
         mw = z[z['kind'] == k['MAIN_WAIT']]
-        out.append({'view': s['view'], 'frames': n, 'p50': q(50), 'p99': q(99), 'low1': 1000 / q(99), 'low01': 1000 / q(99.9), 'change99': float(np.percentile(np.abs(np.diff(d)), 99)), 'sd': float(d.std()), 'longest': float(d.max()),
+        out.append({'view': s['view'], 'frames': n, 'p50': q(50), 'p99': q(99), 'low1': 1000 / q(99), 'low01': 1000 / q(99.9), 'change99': float(np.percentile(np.abs(np.diff(d)), 99)), 'sd': float(d.std()), 'longest': float(d.max()), 'after_low1': 1000 / float(np.percentile(after, 99)), 'after_change99': float(np.percentile(np.abs(np.diff(after)), 99)),
                     'gpu': busy, 'main_tasks': float(ms(mw[mw['a'] == 0x627CC]).sum() / n), 'main_card': float(ms(mw[mw['a'] == 0x48B18]).sum() / n), 'queue_jobs': float(ms(z[z['kind'] == k['QUEUE_JOB']]).sum() / n), 'held': float(np.median(ms(pr)))})
     return r, out
 
 
-HEAD = '%-18s %-6s %6s %6s %6s | %6s %6s | %6s %5s | %5s | %6s %6s %6s %6s' % ('run', 'view', 'frames', 'p50', 'p99', '1% low', '0.1%', 'change', 'sd', 'card', 'main:t', 'main:c', 'queue', 'held')
+HEAD = '%-18s %-6s %6s %6s %6s | %6s %6s | %6s %5s | %6s %6s | %5s | %6s %6s %6s %6s' % ('run', 'view', 'frames', 'p50', 'p99', '1% low', '0.1%', 'change', 'sd', 'after:', 'change', 'card', 'main:t', 'main:c', 'queue', 'held')
 
 
-def line(name, m):
-    return '%-18s %-6s %6d %6.2f %6.2f | %6.1f %6.1f | %6.2f %5.2f | %5.2f | %6.2f %6.2f %6.2f %6.2f' % (name, m['view'], m['frames'], m['p50'], m['p99'], m['low1'], m['low01'], m['change99'], m['sd'], m['gpu'], m['main_tasks'], m['main_card'], m['queue_jobs'], m['held'])
+def line(name, m):  # all but "after:" (1 % low and change) before the limiter
+    return '%-18s %-6s %6d %6.2f %6.2f | %6.1f %6.1f | %6.2f %5.2f | %6.1f %6.2f | %5.2f | %6.2f %6.2f %6.2f %6.2f' % (name, m['view'], m['frames'], m['p50'], m['p99'], m['low1'], m['low01'], m['change99'], m['sd'], m['after_low1'], m['after_change99'], m['gpu'], m['main_tasks'], m['main_card'], m['queue_jobs'], m['held'])
 
 
 def report(names):

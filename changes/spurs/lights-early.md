@@ -66,6 +66,7 @@ It learns the arguments by scene (elf11's own 16 bytes of arguments) from normal
 - **A second run of the same settings** (20:01, "back-on-work"): smoky p50 6.26, 1 % / 0.1 % low 122 / 112, frame to frame 2.71; light 171 / 139, frame to frame 1.76. With the runs
   without it (smoky 1 % low 122 122 122 and 119, frame to frame 1.90 1.86 1.90 1.92; light 1 % low 169 158 157 and 150): **sure is the shorter middle frame, about 0.5 ms at the
   smoky spot. There the lows are the same and the change from frame to frame is larger; in the light view the lows are better, by less than the first run said.**
+- **Corrected 2026-12-23, 20:50** (the user: "I'm not seeing the same .1% lows you say you measured"): the light view's numbers are after RTSS's limiter. Before it: 149 / 136 fps without, 162 / 145 and 159 / 134 with, frame to frame 2.32 against 2.37 and 2.46 ms: a small gain in the lows, none in evenness.
 - Picture: 12 of each view, off and on: ground and shadows the same in brightness and colour. Draws, passes and clears a frame are as steady as without it.
 - SPURS suite on and off: 0 failed (it does not run these tasks). **Not played by the user yet**; one level only.
 
