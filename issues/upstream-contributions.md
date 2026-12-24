@@ -25,6 +25,8 @@ Candidates, best first (each needs the user's go; a pull request too):
 8. Lights and shadows beside the geometry (card lights-early): after a play test, and other levels.
 9. The geometry pass by two tasks (card list-halves): smoky view 5.29 to 4.80 ms, 1 % low 149 to 164 fps; needs a call in the translated SPU code, so players build their game code again. After a play test and other levels.
 10. Skinning by native code (card skin-native): stands by itself, same result within rounding; helps the lows once the draw lists are shorter.
+11. Decals first (card decals-first) with the particles of the update before (card particles-before): the second needs the first; two hooks and a copy of what the update changes. After a play test and other levels.
+12. Two stages of the command queue (card queue-stages): stands by itself, pays where draws are the limit.
 
 
 **Licence** (the user, 2026-12-22): "I imagine we just need to use the same license as upstream, when we get to the point

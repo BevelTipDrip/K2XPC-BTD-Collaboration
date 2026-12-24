@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-26 card(s).
+27 card(s).
 
 ## runtime
 
@@ -11,9 +11,10 @@ _memory, guest threads, lv2 and the cell* libraries, file system, audio, saves, 
 
 | ID | Status | Default | To upstream | Title |
 |---|---|---|---|---|
+| [decals-first](runtime/decals-first.md) | active | off | no | KZ_DECALS_FIRST=1: while the main thread waits for the decals' jobs, their queue goes first |
 | [log-memory](runtime/log-memory.md) | active | on | candidate | The log, KZ_FRAMES and a KZ_TIMELINE stay in memory while the game runs and are written when it ends |
 | [main-waits](runtime/main-waits.md) | active | on | candidate | Mouse aiming remembers which memory of the game is there, and asks Windows only once a page |
-| [particles-before](runtime/particles-before.md) | rejected | off | no | KZ_PARTICLES_BEFORE: the draw lists read the particles of the update before, so nobody waits for this one (rejected: works, wins nothing) |
+| [particles-before](runtime/particles-before.md) | active | off | no | KZ_PARTICLES_BEFORE: the draw lists read the particles of the update before, so nobody waits for this one |
 
 ## spurs
 

@@ -1,9 +1,9 @@
 ---
 id: particles-before
-title: "KZ_PARTICLES_BEFORE: the draw lists read the particles of the update before, so nobody waits for this one (rejected: works, wins nothing)"
-digest: "Rejected: right picture, no shorter frames: the wait it removes is 0.2 ms, and the lists get slower. Its copy (before.cpp) works: reuse it for frame-ahead."
+title: "KZ_PARTICLES_BEFORE: the draw lists read the particles of the update before, so nobody waits for this one"
+digest: "Only with KZ_DECALS_FIRST: alone it wins nothing, as the decals' wait ends at the same time. Keeps bytes, not lines; last update's systems pass as current."
 area: runtime
-status: rejected
+status: active
 default: off
 origin: ours
 upstream: no
@@ -28,6 +28,7 @@ issues:
   - "[[spu-work-on-the-gpu]]"
 depends_on: []
 related:
+  - "[[decals-first]]"
   - "[[particles-late]]"
   - "[[particle-feeders]]"
   - "[[frame-ahead]]"
@@ -36,7 +37,7 @@ checked: 2026-12-24
 ---
 ## What it does
 
-On branch `feature/particles-before` only (from `work` 55d0883): commit ff378f4 the switch, 0ffe9ae the test of the overlap. Not in `work`.
+In `work` since 2026-12-24, 03:05 (commit e0802d6, with [[decals-first]]). The test of the overlap with the next frame is on branch `feature/particles-before` only (0ffe9ae).
 
 `KZ_PARTICLES_BEFORE=1, 2 or 3`: the draw lists start without waiting for the particle update and show the particles as the update before left them. The update is finished when the lists are done
 (sub_50580), not before them (sub_4E0E00 at 2770A0). The three differ in what the game's logic waits for at its start (257974): the lists too, the last job, nothing.
@@ -62,6 +63,8 @@ On branch `feature/particles-before` only (from `work` 55d0883): commit ff378f4 
 
 ## Evidence
 
+**With [[decals-first]] (2026-12-24, 03:03):** smoky view 4.5 to 4.2 ms, the main thread waits 2.3 ms a frame for the command side instead of for particles and decals; numbers there. What follows is the switch alone.
+
 All in [the data](../../docs/data/particles-before-2026-12-24.txt); 12 seconds a view, one run each, before the limiter.
 
 - **Smoky view:** middle frame 5.40, 5.45 and 5.34 ms with it, 5.24 to 5.43 in four runs without; 1 % low 138, 139 and 143 fps, 144 to 151 without. Light view: no difference (the limiter's 237 fps, 1 % low 210 and 212).
@@ -74,6 +77,8 @@ All in [the data](../../docs/data/particles-before-2026-12-24.txt); 12 seconds a
 
 ## History and pitfalls
 
+- **2026-12-24, 03:05, no longer rejected.** "The wait it removes is 0.2 ms" was half of the truth: 0.94 ms more were spent waiting for the decals, which ended with the same particle update, and the recorder did not see that wait.
+  Two waits that end together: removing one moves the time to the other. Look for that before rejecting.
 - **2026-12-24, 01:20, withdrawn:** that full cores are the reason. With 5 worker-ms less a frame ([[skin-native]]) the lists take as long as before. 9.9 busy threads is what was measured, not what it means.
 - 2026-12-24: built, run, rejected. I had taken the wait for the update to be about 1 ms a frame; that was its length, from before the main thread's own work beside it is taken off. Measure a wait before building for it.
 - **A gain that was none:** the first version that did not crash was 0.3 ms faster because all particles were missing. The user saw it as well: "From what I can see in the run that was just on screen, the effects are

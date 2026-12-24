@@ -92,3 +92,5 @@ single SPU jobs, ready counts, bells and workers in 256 others. Read both with `
 - **2026-12-24, it cost the renderer 12 % of its draws:** every draw counted several times, each two locked additions to counters that lie beside those of the SPU workers. All runs before commit d137282 have it, the user's with
   profile-session.ps1 too: about 0.4 ms a frame of the renderer's thread in the smoky view. Now that thread has counters of its own: 1.74 us a draw, 1.76 without any recording, 1.98 before
   ([data](../../docs/data/queue-stages-2026-12-24.txt)). The user, same day: "On MediEvil, a lot of switches that were "off" still added overhead, sometimes a lot."
+- **2026-12-24, a wait it did not see:** the main thread waits by sleeping 1 us again and again, and only waits over 15 us were recorded; 0.9 ms a frame for the decals ([[decals-first]]) was missing since the beginning, and counted as the main
+  thread's work. Since commit 9c31155 sleeps that follow each other within 20 us are one wait (MAIN_WAIT, b: 141). Numbers of "main thread at work" from before are too high by that.

@@ -1,0 +1,90 @@
+Decals first, particles of the update before, and the stages of the command queue. 2026-12-24, 02:30 to 03:03. K2XPC 1.0.9 + work d137282 + feature/main-thread. Before the limiter unless said; RTSS at 237.
+Common: KZ_ASIDE=1,KZ_RAY_SPLIT=32,KZ_LIGHTS_EARLY=1,KZ_RAY_MEMORY=33,KZ_PARTICLE_FEEDERS=2,KZ_FRAMES_AHEAD=2,KZ_SKIN=1,KZ_LIST_HALVES=1 (ma-0, mb-0, mw-0). df-1: and KZ_DECALS_FIRST=1; df-2, mc-1: and KZ_PARTICLES_BEFORE=2; df-3, dg-3, ma-1, mb-1: and KZ_QUEUE_STAGES=1,KZ_STAGES_CORE=5. Order: ma-1 ma-0 mb-0 mb-1 mc-1.
+
+run                view   frames    p50    p99 | 1% low   0.1% | change    sd | after: change |  card | main:t main:c  queue   held
+ma-1               smoky    8279   4.22   5.48 |  182.6  157.7 |   2.10  0.37 |  224.0   0.44 |  2.87 |   0.60   0.13   2.92   1.55
+ma-1               light    8292   4.22   4.79 |  209.0  191.7 |   1.11  0.25 |  236.6   0.04 |  2.73 |   0.01   0.18   3.38   1.54
+ma-0               smoky    7693   4.48   5.89 |  169.7  148.1 |   1.95  0.46 |  174.3   1.58 |  3.11 |   1.46   0.16   0.28   0.12
+ma-0               light    8295   4.22   4.68 |  213.5  209.4 |   0.72  0.11 |  236.9   0.00 |  2.74 |   0.02   0.00   1.72   1.45
+mb-0               smoky    7610   4.53   5.92 |  169.0  148.7 |   1.85  0.46 |  171.7   1.61 |  3.11 |   1.44   0.19   0.20   0.11
+mb-0               light    8294   4.22   4.71 |  212.5  200.0 |   0.92  0.13 |  236.9   0.01 |  2.73 |   0.04   0.01   1.69   1.45
+mb-1               smoky    8278   4.21   5.52 |  181.2  159.2 |   2.09  0.38 |  222.9   0.50 |  2.87 |   0.66   0.13   2.93   1.55
+mb-1               light    8290   4.22   4.80 |  208.2  188.4 |   1.14  0.24 |  236.0   0.06 |  2.75 |   0.01   0.19   3.41   1.46
+mc-1               smoky    8114   4.26   5.30 |  188.6  169.2 |   1.37  0.34 |  195.1   0.82 |  2.96 |   0.16   0.97   0.08   0.57
+mc-1               light    8294   4.22   4.71 |  212.5  204.3 |   0.73  0.15 |  236.9   0.00 |  2.73 |   0.01   0.44   1.66   1.49
+mw-0               smoky    2593   4.54   6.44 |  155.3  131.7 |   2.46  0.55 |  161.2   2.12 |  3.09 |   1.50   0.12   0.33   0.11
+mw-0               light    2843   4.22   4.72 |  211.7  194.3 |   0.96  0.14 |  236.9   0.01 |  2.72 |   0.04   0.00   1.70   1.46
+df-1               smoky    2653   4.42   6.30 |  158.8  139.6 |   2.41  0.52 |  165.1   1.90 |  3.10 |   1.55   0.09   0.31   0.12
+df-2               smoky    2728   4.35   5.58 |  179.3  153.7 |   1.60  0.40 |  182.2   1.19 |  3.03 |   0.22   1.01   0.04   0.20
+df-3               smoky    2814   4.22   5.68 |  176.1  156.8 |   2.04  0.45 |  188.4   1.19 |  2.94 |   0.91   0.05   2.77   1.51
+dg-3               smoky    2839   4.21   5.46 |  183.1  164.2 |   2.10  0.37 |  228.1   0.32 |  2.87 |   0.69   0.12   2.96   1.55
+dg-3               light    2843   4.22   4.77 |  209.5  193.6 |   1.09  0.24 |  236.8   0.02 |  2.76 |   0.01   0.21   3.41   1.45
+
+== waits of the main thread, by return address (45AA00, 556AF4: decals; 4E0E00, 2770A0: particle update; 627CC: draw lists; 47A68, 48B18: the command side; 4FBEB8: physics)
+== mw-0 smoky main waits, ms a frame (times): 627CC 1.50 (1.9) 556AF4 0.94 (1.8) 2770A0 0.21 (0.3) 47A68 0.18 (5.9) 4FBEB8 0.14 (0.1) 48B18 0.12 (4.1) 507C9C 0.02 (0.1) 3C9CFC 0.01 (0.1) 652A68 0.01 (0.1)
+== df-1 smoky main waits, ms a frame (times): 627CC 1.55 (2.0) 4E0E00 0.98 (1.0) 4FBEB8 0.13 (0.1) 47A68 0.12 (4.1) 45AA00 0.12 (1.3) 48B18 0.09 (2.9) 507C9C 0.02 (0.1) 652A68 0.01 (0.1) 3C9CFC 0.00 (0.1)
+== df-2 smoky main waits, ms a frame (times): 47A68 1.28 (42.0) 48B18 1.01 (32.9) 627CC 0.22 (0.4) 507C9C 0.14 (0.4) 4FBEB8 0.10 (0.1) 45AA00 0.09 (0.9) 4E0E00 0.02 (0.1) 652A68 0.01 (0.1) 3C9CFC 0.00 (0.1)
+== df-3 smoky main waits, ms a frame (times): 627CC 0.91 (1.2) 47A68 0.67 (21.7) 507C9C 0.48 (1.0) 4E0E00 0.14 (0.4) 4FBEB8 0.11 (0.1) 45AA00 0.10 (1.0) 48B18 0.05 (1.6) 652A68 0.00 (0.0) 3C9CFC 0.00 (0.1)
+== ma-0 smoky main waits, ms a frame (times): 627CC 1.46 (1.9) 556AF4 0.95 (1.7) 47A68 0.22 (7.4) 4E0E00 0.20 (0.2) 48B18 0.16 (5.2) 4FBEB8 0.09 (0.1) 507C9C 0.01 (0.1) 652A68 0.00 (0.0) 620658 0.00 (0.1)
+== ma-1 smoky main waits, ms a frame (times): 47A68 1.24 (39.5) 627CC 0.60 (0.9) 507C9C 0.33 (0.9) 48B18 0.13 (4.0) 4FBEB8 0.10 (0.1) 45AA00 0.09 (1.3) 4E0E00 0.06 (0.2) 4FBB9C 0.04 (0.2) 652A68 0.01 (0.1)
+== mc-1 smoky main waits, ms a frame (times): 47A68 1.38 (45.1) 48B18 0.97 (31.6) 627CC 0.16 (0.3) 507C9C 0.12 (0.3) 45AA00 0.10 (1.2) 4FBEB8 0.09 (0.1) 4E0E00 0.02 (0.1) 652A68 0.01 (0.1) 620658 0.00 (0.1)
+
+== the command side
+ma-0     smoky frame 4.55 | renderer: queue_job 0.28, busy 4.26 | reader waits: - 
+ma-0     light frame 4.22 | renderer: queue_job 1.72, busy 2.50 | reader waits: - 
+ma-1     smoky frame 4.23 | renderer: queue_stage 1.04, busy 3.19 | reader waits: queue_job 2.92 queue_label 0.26 | of the renderer's, reader slow 0.00
+ma-1     light frame 4.22 | renderer: queue_stage 2.44, busy 1.78 | reader waits: queue_job 3.38 queue_label 0.30 | of the renderer's, reader slow 0.00
+mc-1     smoky frame 4.31 | renderer: queue_job 0.08, busy 4.23 | reader waits: - 
+mc-1     light frame 4.22 | renderer: queue_job 1.66, busy 2.56 | reader waits: - 
+
+== decal jobs of four frames (run mw-0; start after the update's start in us / length @ worker)
+== mw-0 smoky workload and workers of each program:
+   wws00 {3: 6476} workers [0, 1, 2, 3, 4, 5]
+   wws01 {3: 120932} workers [0, 1, 2, 3, 4, 5]
+   wws02 {4: 312132} workers [0, 1, 2, 3, 4, 5]
+   wws03 {4: 1178} workers [0, 1, 2, 3, 4, 5]
+   wws04 {5: 12765} workers [6, 7, 8, 9, 10, 11]
+   wws05 {3: 283801} workers [0, 1, 2, 3, 4, 5]
+   wws23 {3: 52475} workers [0, 1, 2, 3, 4, 5]
+   wws24 {2: 3492, 0: 1779} workers [0, 1, 2, 3, 4, 5]
+   frame: update starts at 0; the wait from 104 to 1426 us; decal jobs (start, length, worker): 7/14@0 10/19@5 10/21@1 12/14@3 32/20@5 1384/21@2 1393/6@1 1397/13@4 1398/28@3 1401/22@1 1407/13@2
+   frame: update starts at 0; the wait from 95 to 1324 us; decal jobs (start, length, worker): 15/17@0 15/21@5 17/14@2 18/13@4 36/20@0 1283/21@2 1286/21@1 1290/7@0 1290/15@3 1307/16@2 1309/26@1
+   frame: update starts at 0; the wait from 58 to 1304 us; decal jobs (start, length, worker): 8/24@4 9/18@5 12/14@2 12/18@3 29/17@5 34/19@4 1256/22@3 1275/16@4 1281/22@2 1291/13@1 1293/6@4
+   frame: update starts at 0; the wait from 87 to 1233 us; decal jobs (start, length, worker): 11/22@4 12/18@3 14/22@0 18/13@5 33/18@3 35/11@4 1184/21@4 1188/6@2 1192/13@0 1196/21@2 1207/16@4
+  487 frames; decal jobs a frame 10.6, their work 179 us (p50); the wait ends 1248 us after the update starts (p50)
+
+== the main thread by function, ms a loop (run mainprof, KZ_MAIN_STACKS, 242,000 samples; a loop here is 1.24 frames)
+242000 samples, 3714 loops, 0.091 ms a sample, 5.92 ms a loop; outside the game's code 3.91
+5.10 (3.69 out) 105E0>106F8>27F50>10230>7C1F8
+  2.90 (2.21 out) 25D360>2578D0
+    1.97 (1.91 out) 6AEB18>672F30>51BF70>53F4B0>50580>62720
+    0.70 (0.13 out) 27BE80
+      0.18 (0.01 out) 6AF3F8
+      0.14 (0.00 out) 42D478
+        0.10 (0.00 out) 42CFA8
+          0.09 (0.00 out) 42BAC8
+            0.07 (0.00 out) 42BCB8
+      0.12 (0.05 out) 662910
+        0.08 (0.05 out) 652B30
+          0.07 (0.05 out) 652328
+      0.10 (0.04 out) 649608
+        0.05 (0.00 out) 6CA020
+      0.08 (0.01 out) 453510
+        0.06 (0.01 out) 4508A0
+    0.16 (0.16 out) 4E6CD0>4FBE70
+  1.93 (1.38 out) 25D780>27C838>276AB8
+    1.24 (1.12 out) 51B7B8>556A88
+    0.19 (0.07 out) 51BC00
+      0.16 (0.07 out) 53DBB8
+        0.06 (0.06 out) 48AE8
+    0.15 (0.00 out) 27FB88>27FF20>2841C8
+      0.13 (0.00 out) 284960
+        0.09 (0.00 out) 2A4E50>7D1320
+    0.12 (0.00 out) 4E0E00>4DF230
+      0.07 (0.00 out) 4DE1A8
+  0.25 (0.10 out) 7B068
+    0.15 (0.00 out) 6B9A8>65A9A8
+      0.10 (0.00 out) 65A870>64CE38
+        0.09 (0.00 out) 65F158
+    0.11 (0.09 out) 4B368
+      0.10 (0.09 out) 48580>47A30

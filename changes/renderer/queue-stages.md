@@ -1,7 +1,7 @@
 ---
 id: queue-stages
 title: "KZ_QUEUE_STAGES=1: one thread reads the commands, another draws"
-digest: "Off, not in the set to play with: 22 to 25 % less for the renderer's thread (both on one core), but the game's side sets the pace and the lows get worse."
+digest: "22 to 25 % less for the renderer's thread (both on one core). Helps only when that thread is the limit: with decals-first and particles-before, not without."
 area: renderer
 status: active
 default: off
@@ -32,6 +32,7 @@ issues:
   - "[[gpu-half-busy-uneven-frames]]"
 depends_on: []
 related:
+  - "[[decals-first]]"
   - "[[list-halves]]"
   - "[[frames-ahead]]"
   - "[[wait-audit]]"
@@ -57,6 +58,9 @@ goes in order through a ring (`QueuePipe`) to the renderer's thread ("gpu queue"
 - [[frames-ahead]]: as long as the renderer is the limit, the game gets ahead and its ticks do not show. With the stages the game's side is the limit, and they show again.
 
 ## Evidence
+
+**With [[decals-first]] and [[particles-before]] (2026-12-24, 03:03):** the smoky view reaches 237 fps, presents 1 % low 223 and 224 fps, 195 without the stages (one run). Before the limiter the frames are less even with the stages
+(p99 2.1 ms, 1.4 without). What follows is from before those two.
 
 [Data](../../docs/data/queue-stages-2026-12-24.txt). Smoky view, before the limiter; the set of [[list-halves]] with KZ_SKIN=1.
 

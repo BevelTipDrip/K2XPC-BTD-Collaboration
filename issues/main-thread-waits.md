@@ -7,6 +7,7 @@ priority: high
 opened: 2026-12-23
 updated: 2026-12-24
 cards:
+  - "[[decals-first]]"
   - "[[queue-stages]]"
   - "[[list-halves]]"
   - "[[skin-native]]"
@@ -23,7 +24,17 @@ issues:
   - "[[gpu-half-busy-uneven-frames]]"
   - "[[spu-work-on-the-gpu]]"
 ---
-## Now (2026-12-24, 02:30): the command thread has room, and the game's own side sets the pace
+## Now (2026-12-24, 03:10): the hidden wait found, and the smoky view reaches the limiter
+
+**[[decals-first]]** with **[[particles-before]]** (both in `work`): the main thread waited 0.94 ms a frame for 0.1 ms of decal work that lay behind 500 particle jobs, and behind that wait stood the one for the particles. Both gone, and
+with [[queue-stages]] the smoky view runs at RTSS's 237 fps with 1.55 ms a frame held back: presents 1 % low 172 to 174 fps before, 223 to 224 now, frame to frame p99 1.6 to 0.5 ms (two pairs of long runs).
+
+**What is left:** before the limiter the frames are not more even with the stages (p99 2.1 ms; 1.4 without them, one run); the light view's 1 % low there is 209 fps with, 213 without. What makes those long frames now is not looked at.
+The game's 15 Hz tick is the first suspect.
+
+**Proposed, not begun:** (1) the user's play test of the whole set; (2) what the long frames consist of now, with this set, before the limiter.
+
+## Before (2026-12-24, 02:30): the command thread has room, and the game's own side sets the pace
 
 **[[queue-stages]]** (`KZ_QUEUE_STAGES=1`, off, in `work`), after the user: "by splitting up the work into "stage A" and "stage B" and giving them "helpers" the performance for that game and PS4 ports in general improved massively." It
 does what it should (renderer's thread 4.59 to 3.44 ms a frame) and the middle frame gets 4 % shorter, but the lows get worse: with the renderer no longer the limit the game does not get ahead any more, and its ticks show. For later.
