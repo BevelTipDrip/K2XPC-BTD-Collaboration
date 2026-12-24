@@ -42,7 +42,9 @@ void put(u32 kind, u64 t0, u64 t1, u32 a, u32 b, u64 bytes, const char* name) {
     if (!p) { Event* mine = new Event[BLOCK](); if (at.compare_exchange_strong(p, mine)) p = mine; else delete[] mine; }
     p[i % BLOCK] = { t0, t1, bytes, kind, a, b, name ? name_id(name) : 0, (u32)GetCurrentThreadId(), frame.load(std::memory_order_relaxed) };
 }
-void count_now(Counter c, u64 bytes, u64 n) { totals[c].n.fetch_add(n, std::memory_order_relaxed); totals[c].bytes.fetch_add(bytes, std::memory_order_relaxed); }
+// The renderer's thread counts several times in every draw, so it has counters of its own, which nobody else touches: with those of all threads each count was two locked additions, to lines the SPU workers write too.
+static thread_local bool drawing_thread; static u64 own_n[COUNTERS], own_bytes[COUNTERS];
+void count_now(Counter c, u64 bytes, u64 n) { if (drawing_thread) { own_n[c] += n; own_bytes[c] += bytes; return; } totals[c].n.fetch_add(n, std::memory_order_relaxed); totals[c].bytes.fetch_add(bytes, std::memory_order_relaxed); }
 bool same(u64 key, const void* p, size_t n) {
     static std::unordered_map<u64, u64> last; if (last.size() > 200000) last.clear();
     const u64 h = rsx::hash_bytes(p, n); auto [i, fresh] = last.try_emplace(key, h); const bool s = !fresh && i->second == h; i->second = h; return s;
@@ -60,11 +62,11 @@ static void write() {
 static const bool early = !touch_wanted.empty() && (kz_at_exit = [] { write(); }, true); // tests/spurs ends its process without a flip and without the exit handlers
 static const bool at_end = on && (std::atexit([] { write(); }), true);   // programs that return from main, or end before the first frame
 void flip(u64 number) {                                                  // on the queue thread, after KZ_TRANSFERS has set its own kz_at_exit
-    if (!on) return; static void (*before)();
+    if (!on) return; static void (*before)(); drawing_thread = true;
     static const bool once = [] { before = kz_at_exit; kz_at_exit = [] { write(); if (before) before(); }; kz_log("waits: kept in memory, written to %s at the end%s", file, hash_wanted ? "; vertices and indices are hashed in 128 of 1024 frames" : ""); return true; }(); (void)once;
     const u64 t = now(); put(FLIP, t, t, (u32)number); static u64 n0[COUNTERS], b0[COUNTERS];
     for (u32 c = 0; c < COUNTERS; c++) {
-        const u64 n = totals[c].n.load(std::memory_order_relaxed), b = totals[c].bytes.load(std::memory_order_relaxed);
+        const u64 n = totals[c].n.load(std::memory_order_relaxed) + own_n[c], b = totals[c].bytes.load(std::memory_order_relaxed) + own_bytes[c];
         if (n != n0[c] || b != b0[c]) put(COUNT + c, t, t, (u32)(n - n0[c]), 0, b - b0[c]); n0[c] = n; b0[c] = b;
     }
     frame.store((u32)number + 1, std::memory_order_relaxed); const u32 at = (u32)(number + 1) & 1023; if (jobs_wanted) jobs_now.store(at < 256, std::memory_order_relaxed); if (!touch_wanted.empty()) touch_now.store((at & 127) < 4, std::memory_order_relaxed); if (hash_wanted) hash_now.store(at >= 512 && at < 640, std::memory_order_relaxed);
