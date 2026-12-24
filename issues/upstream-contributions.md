@@ -23,6 +23,8 @@ Candidates, best first (each needs the user's go; a pull request too):
 6. Two frames ahead of the card (card frames-ahead): small, stands by itself, the largest gain in evenness; a setting, as it costs a frame of delay.
 7. Two programs for the particle update (card particle-feeders): stands by itself; after a play test and other levels.
 8. Lights and shadows beside the geometry (card lights-early): after a play test, and other levels.
+9. The geometry pass by two tasks (card list-halves): smoky view 5.29 to 4.80 ms, 1 % low 149 to 164 fps; needs a call in the translated SPU code, so players build their game code again. After a play test and other levels.
+10. Skinning by native code (card skin-native): stands by itself, same result within rounding; helps the lows once the draw lists are shorter.
 
 
 **Licence** (the user, 2026-12-22): "I imagine we just need to use the same license as upstream, when we get to the point
@@ -44,8 +46,6 @@ Questions for the user (they may have agreed some of this with the upstream auth
 4. **Our tools.** The fork's description promises "a set of tools that will aid further optimization": which of ours
    (kb `tools/capture`, `tools/etw`, `tools/renderdoc`) are meant for upstream, and where would they live there
    (`tools\bench`)?
-5. The geometry pass by two tasks (card list-halves): smoky view 5.29 to 4.80 ms, 1 % low 149 to 164 fps; needs a call in the translated SPU code, so players build their game code again. After a play test and other levels.
-6. Skinning by native code (card skin-native): stands by itself, same result within rounding; helps the lows once the draw lists are shorter.
 
 ## Ruled out
 
