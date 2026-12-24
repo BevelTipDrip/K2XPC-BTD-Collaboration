@@ -16,6 +16,8 @@ issues:
   - "[[gpu-half-busy-uneven-frames]]"
   - "[[occlusion-query-latency]]"
 ---
+**Corrected 2026-12-23, 21:00:** "the main thread at work" below holds a wait that the recorder does not see (many sleeps of a few microseconds, for the particle update, over 1 ms in every frame): [[main-thread-waits]].
+
 ## Now (2026-12-23, night): step 1 built and run, nothing won; waits for less SPU work
 
 **Measured** (card [[frame-ahead]], [data](../docs/data/ahead-2026-12-23.txt)): with the main thread running ahead and nothing protected, the middle frame at the smoky spot stayed the

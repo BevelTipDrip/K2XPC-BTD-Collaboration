@@ -29,6 +29,8 @@ issues:
 
 **The next large step was tried and won nothing yet ([[cpu-one-frame-ahead]]): the SPU workers are full. What fills them, half of it particles, comes first: [[spu-work-on-the-gpu]].**
 
+**Next: [[main-thread-waits]]**, the particle update that every frame waits for, and the logic tick.
+
 ### Where a frame is timed: before the limiter, as RTSS's graph (corrected 2026-12-23, 20:50)
 
 The user, with a picture of RTSS's graph (1 % low 125, 0.1 % low 108, a spike every tick): "I'm not seeing the same .1% lows you say you measured". Right: `tools/k2xauto.py` timed frames where the present call
@@ -36,7 +38,7 @@ The user, with a picture of RTSS's graph (1 % low 125, 0.1 % low 108, a spike ev
 before this are after the limiter.** The tool now gives both, the ones before the limiter first. Also: its 12 s right after turning are a quiet stretch; the user's minute there had some with 4.45 ms frames.
 
 Light view before the limiter ([data](../docs/data/before-limiter-2026-12-23.txt)), 1 % low: upstream's default 95 109 143, `KZ_ASIDE=1` 164 160 163, with the ray split 149 (one run), with the early lights 162 159, with the ray memory
-167. RTSS's own lows count from its start, with the loading and the smoky view: over 22 to 119 s of the user's run our data give 125.6 fps for the 1 % low too.
+167. (Withdrawn: that RTSS's lows count from its start. The user, 2026-12-23: "RTSS using a rolling calculation [...] based on the last couple seconds". The seconds before the picture give 1 % lows of 123 to 138 fps in our data, RTSS showed 125.)
 
 **What the spikes are:** in the user's run 11 to 16 a second, 1.8 to 2.5 ms over the middle, in step with 66.7 ms: the logic tick on the main thread. In these frames it hardly waits for the card or the draw lists (0.2 ms), but
 0.69 ms at 4FBEB8 (0.06 in the others). That wait comes 30 times a second, 0.80 ms each (p90 1.05), and where the jobs were recorded it mostly ends when elf01 does (44 of 65), which works 0.5 ms in it.

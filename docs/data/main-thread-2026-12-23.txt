@@ -1,0 +1,145 @@
+== the main thread by where it stands, light view, run light-stacks 16:29 (before the ray memory; samples of 0.09 ms, 29.2 s)
+share: game's code 35.7 %, wait at 2770A0 26.6 %, wait at 627CC 23.0 %, the rest 14.7 %
+
+== code that runs only in ticks
+324603 samples, 0.090 ms apart, 30.0 s
+450 ticks, apart p50 66.8 ms
+in code that runs only in ticks: 7.43 ms a tick
+of it standing (not in the game's code): 2.64 ms
+002578D0 4.30 ms (standing 1.66)
+  004E6CD0 3.30 ms (standing 1.58)
+    00508098 1.70 ms (standing 0.01)
+      000622C0 1.69 ms (standing 0.00)
+        003CB818 1.69 ms (standing 0.00)
+    004FBE70 1.57 ms (standing 1.57)
+  00326920 1.00 ms (standing 0.08)
+    005877B0 0.98 ms (standing 0.08)
+      00B8A658 0.97 ms (standing 0.08)
+        0057A7B0 0.35 ms (standing 0.07)
+          0057A5B8 0.27 ms (standing 0.01)
+            005C0D98 0.24 ms (standing 0.01)
+        00579280 0.35 ms (standing 0.01)
+          0056E150 0.33 ms (standing 0.01)
+            0056D988 0.19 ms (standing 0.00)
+        0057A8C8 0.14 ms (standing 0.00)
+          005C15E8 0.13 ms (standing 0.00)
+            005B9D18 0.13 ms (standing 0.00)
+        0057B760 0.13 ms (standing 0.00)
+          0057B680 0.13 ms (standing 0.00)
+0067B760 2.21 ms (standing 0.89)
+  0067B5C8 2.04 ms (standing 0.73)
+    00165208 1.44 ms (standing 0.64)
+      00139AC0 1.44 ms (standing 0.64)
+        00132350 0.68 ms (standing 0.19)
+          0067B3C0 0.55 ms (standing 0.19)
+            006B1540 0.55 ms (standing 0.19)
+              006B0FA8 0.52 ms (standing 0.19)
+                006485D8 0.21 ms (standing 0.19)
+                  006C9C70 0.15 ms (standing 0.14)
+                    003CBFA8 0.15 ms (standing 0.14)
+                      003C9CE0 0.15 ms (standing 0.14)
+                006A1100 0.16 ms (standing 0.00)
+        001359C0 0.38 ms (standing 0.36)
+          000CEE50 0.38 ms (standing 0.36)
+        000CCB10 0.18 ms (standing 0.09)
+    0067B3C0 0.21 ms (standing 0.06)
+      006B1540 0.20 ms (standing 0.06)
+        006B0FA8 0.19 ms (standing 0.06)
+  000732D8 0.16 ms (standing 0.15)
+005BA4D8 0.16 ms (standing 0.07)
+  005BAEA0 0.16 ms (standing 0.07)
+    005B5378 0.16 ms (standing 0.07)
+      005B1DE8 0.16 ms (standing 0.07)
+        005B1D18 0.16 ms (standing 0.07)
+
+where the main thread is outside the game's code in tick-only code, ms a tick:
+  1.56  Windows   4FBEB8 < 4E700C < 257E00 < 25D6A4 < 7C474
+  0.36  Windows   CEE9C < 135D54 < 139FF0 < 165234 < 67B650
+  0.21  Windows   3C9CFC < 3CC004 < 6C9F90 < 648764 < 6B1300
+  0.10  Windows   73444 < 67B820
+  0.05  Windows   177100 < CCBB4 < 139BA8 < 165234 < 67B650
+  0.04  K2XPC.exe 62A968 < 62A968 < 57A8A8 < B8A848 < 587854
+  0.04  K2XPC.exe 73444 < 67B820
+  0.04  Windows   72BD0 < 648780 < 6B1300 < 6B15DC < 67B410
+  0.04  K2XPC.exe 620658 < 620A58 < 62125C < 6213F0 < 622920
+  0.03  Windows   174CE8 < CCBB4 < 139BA8 < 165234 < 67B650
+  0.02  Windows   620658 < 620A58 < 62125C < 6213F0 < 622920
+  0.01  K2XPC.exe 72BD0 < 648780 < 6B1300 < 6B15DC < 67B410
+  0.01  K2XPC.exe 620658 < 620A58 < 62125C < 6213F0 < 627098
+  0.01  K2XPC.exe 3C9CFC < 3CC004 < 6C9F90 < 648764 < 6B1300
+  0.01  Windows   62A968 < 62A968 < 57A8A8 < B8A848 < 587854
+  0.01  Windows   72BD0 < 691D8C < 692294 < 85958 < 2542C8
+  0.01  K2XPC.exe 5F0F2C < 5F0F2C < 5C10AC < 57A730 < 57A85C
+  0.01  Windows   620658 < 620A58 < 62125C < 6213F0 < 627098
+  0.01  Windows   62A5AC < 62A92C < 57A838 < B8A848 < 587854
+  0.01  K2XPC.exe 56F260 < 56F430 < 56F9C4 < 5F1708 < 5CB178
+  0.00  Windows   4FC0E4 < 4E7004 < 257E00 < 25D6A4 < 7C474
+  0.00  Windows   73384 < 67B820
+in the game's code, by the innermost call:
+  1.69  3CB82C < 62348 < 508148 < 4E6D4C
+  0.20  6CA04C < 6B1300 < 6B15DC < 67B410
+  0.03  4A1338 < 43ABF4 < 43AC80 < 432B7C
+  0.02  599FBC < 60B7D8 < 569DEC < 56AE20
+  0.02  502B78 < BBC9D0 < 68916C < 6A120C
+  0.02  6142C4 < 61475C < 5652F4 < 62286C
+  0.02  5BB5D4 < 5BBA1C < 5BBA1C < 5BBA1C
+  0.02  3F98CC < 3FA2D4 < 3FB758 < 3FE084
+  0.01  5BB160 < 5BA604 < 5BB18C < 5BB75C
+  0.01  4A0974 < B41038 < B41488 < 4A1338
+  0.01  B40CEC < B41488 < 4A1338 < 43ABF4
+  0.01  599FBC < 60B7D8 < 569DD8 < 56AE20
+  0.01  B40C08 < B41488 < 4A1338 < 43ABF4
+  0.01  5C10AC < 57A730 < 57A85C < B8A848
+
+== frames around a tick, the user's run 20:39, 55 to 75 s
+299 ticks in 20 s; frame times around the first physics frame, ms p50 / share more than 1 ms over the middle:
+   frame         -3      -2      -1       0       1       2       3       4       5
+   p50         4.22    4.22    4.17    5.50    4.36    4.00    4.07    4.17    4.21
+   long        0.00    0.00    0.00    0.58    0.11    0.00    0.00    0.00    0.00
+   waits       1.85    1.89    1.37    0.99    1.43    1.31    1.54    1.76    1.75
+   at work     2.37    2.34    2.78    4.39    3.04    2.62    2.50    2.38    2.42
+main thread waits (mean ms in that frame):
+   48B18       1.70    1.75    1.23    0.02    0.40    0.73    1.11    1.40    1.46
+   4FBEB8      0.00    0.00    0.00    0.67    0.73    0.00    0.00    0.00    0.00
+   627CC       0.12    0.11    0.00    0.04    0.20    0.54    0.40    0.32    0.26
+   507C9C      0.00    0.00    0.13    0.14    0.00    0.00    0.00    0.00    0.00
+   652A68      0.00    0.00    0.00    0.09    0.08    0.00    0.00    0.00    0.00
+   2770A0      0.02    0.02    0.00    0.02    0.02    0.02    0.02    0.02    0.02
+
+== before the draw lists start, the user's run
+== light view 3560 frames with jobs: before the first draw-list task (elf13) starts
+   last wws02 ended p10 0.058 p50 0.075 p90 0.167 ms before; still running then in   0 % of frames
+   last wws03 ended p10 0.261 p50 0.421 p90 0.614 ms before; still running then in   0 % of frames
+   last wws04 ended p10 0.006 p50 0.009 p90 0.091 ms before; still running then in  96 % of frames
+   last elf04 ended p10 0.248 p50 0.932 p90 14540.632 ms before; still running then in   5 % of frames
+   last wws23 ended p10 0.005 p50 0.039 p90 0.713 ms before; still running then in  73 % of frames
+   last wws01 ended p10 0.001 p50 0.008 p90 0.118 ms before; still running then in  70 % of frames
+   last wws00 ended p10 0.736 p50 1.414 p90 1.860 ms before; still running then in   0 % of frames
+== smoky view 759 frames with jobs: before the first draw-list task (elf13) starts
+   last wws02 ended p10 0.105 p50 0.154 p90 0.257 ms before; still running then in   0 % of frames
+   last wws03 ended p10 0.368 p50 0.529 p90 0.738 ms before; still running then in   0 % of frames
+   last wws04 ended p10 0.007 p50 0.008 p90 0.029 ms before; still running then in 100 % of frames
+   last elf04 ended p10 0.421 p50 1.065 p90 1.457 ms before; still running then in   1 % of frames
+   last wws23 ended p10 0.002 p50 0.011 p90 0.033 ms before; still running then in  98 % of frames
+   last wws01 ended p10 0.008 p50 0.120 p90 1.553 ms before; still running then in  20 % of frames
+   last wws00 ended p10 1.094 p50 1.879 p90 2.221 ms before; still running then in   0 % of frames
+
+== before a physics step: the user's run, then before the ray memory
+== your run, with the ray memory steps with their jobs: first of a tick 165, second 165
+   first step : the last job of each program ends before it by (p50, p10, p90 ms): wws05 0.01 0.00 0.46 | elf14 0.18 0.08 0.38 | wws23 0.24 0.03 0.98 | elf06 0.27 0.05 0.55 | elf13 0.34 0.07 0.82 | elf07 0.34 0.09 0.82 | elf15 0.50 0.28 0.88 | elf09 0.58 0.24 1.06 | elf11 0.70 0.33 1.15
+   second step : the last job of each program ends before it by (p50, p10, p90 ms): wws05 0.01 0.00 0.27 | wws01 0.02 0.00 0.39 | wws23 0.13 0.02 0.69 | elf13 0.15 0.02 0.66 | wws04 0.19 0.01 1.10 | elf09 0.37 0.05 1.00 | elf11 0.40 0.08 1.11 | wws02 0.82 0.48 1.69 | wws03 1.14 0.79 1.93
+== before the ray memory (run changes, light view) steps with their jobs: first of a tick 115, second 113
+   first step : the last job of each program ends before it by (p50, p10, p90 ms): wws05 0.01 0.00 0.40 | wws04 0.13 0.01 1.00 | wws01 0.23 0.00 1.06 | wws23 0.31 0.04 1.11 | elf14 0.32 0.17 0.59 | elf06 0.32 0.09 0.61 | elf13 0.37 0.07 0.99 | elf07 0.53 0.17 1.21 | elf09 0.68 0.30 1.37
+   second step : the last job of each program ends before it by (p50, p10, p90 ms): wws04 0.01 0.01 0.01 | wws05 0.01 0.00 0.22 | wws01 0.03 0.00 0.44 | elf13 0.25 0.06 0.64 | elf06 0.29 0.07 0.54 | elf07 0.38 0.09 0.95 | wws22 0.40 0.07 1.69 | wws23 0.53 0.09 1.11 | elf09 0.55 0.07 1.07
+
+  second wait                                p10 0.52 p50 0.73 p90 1.01  (n 268)
+  between them                               p10 2.67 p50 3.32 p90 5.54  (n 268)
+  elf00 runs                                 p10 8.00 p50 8.00 p90 8.00  (n 268)
+  elf01 runs                                 p10 8.00 p50 8.00 p90 8.00  (n 268)
+  elf00 first start to last end              p10 3.53 p50 4.41 p90 6.33  (n 268)
+  elf01 first start to last end              p10 3.92 p50 4.80 p90 6.59  (n 268)
+  elf00 work                                 p10 0.89 p50 1.24 p90 1.72  (n 268)
+  elf01 work                                 p10 2.76 p50 3.78 p90 5.15  (n 268)
+  first wait begins after elf00 starts       p10 -0.03 p50 -0.03 p90 -0.02  (n 268)
+  last ray job ends before the step          p10 0.58 p50 1.17 p90 1.95  (n 268)
+  ray jobs running in the ms before          p10 0.00 p50 0.00 p90 1.09  (n 268)

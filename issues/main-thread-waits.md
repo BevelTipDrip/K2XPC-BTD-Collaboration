@@ -1,0 +1,55 @@
+---
+id: main-thread-waits
+kind: issue
+title: "The main thread waits: for the particle update in every frame, and in the 15 Hz logic tick"
+state: open
+priority: high
+opened: 2026-12-23
+updated: 2026-12-23
+cards:
+  - "[[ray-memory]]"
+  - "[[lights-early]]"
+  - "[[task-footprint]]"
+issues:
+  - "[[gpu-half-busy-uneven-frames]]"
+  - "[[spu-work-on-the-gpu]]"
+---
+## Now (2026-12-23, 21:00)
+
+**The user**, with RTSS's graph and its spike in every tick: "those spikes are definitely pulling the .1% lows down in the lighter views (and probably heavier ones) [...] our measurments will be skewed untill
+that's dealt with. The amount of time that tick takes seems egregious for the age of the game, so there has to be a lot going on that's not real work. Either way, we should go after it."
+
+[Data](../docs/data/main-thread-2026-12-23.txt): samples of the main thread in the light view (run light-stacks, 16:29, **before** [[ray-memory]]) and the user's run of 20:39 (with it).
+
+### Every frame: the draw lists wait for the particle update
+
+**Measured.** Of the main thread's time 36 % is the game's own code. 27 % is one wait, sub_004E0E00 (called at 27709C, right before sub_0051BC00 starts the draw lists): it sleeps 1 us at a time until the
+particle manager's count at +30164 is zero, about 1.2 ms a frame. MAIN_WAIT does not show it, because each sleep is under 15 us; so it was hidden in "at work" and in "main thread alone".
+- In the user's run, in all of 3,560 light and 759 smoky frames with their jobs, **no particle update job (wws02) runs any more when elf13 starts, and the last ended 0.08 ms (light) and 0.15 ms (smoky) before it**.
+- The update takes 2.0 ms from the first job to the last (0.5 to 2.5 ms of the frame). Its jobs come from one program on one worker, wws03, which runs 1.6 ms and ends 0.4 ms before.
+
+**Proposed, not built:** begin elf13 and elf11 (what is visible) before that wait and hold only elf08 (the draw lists) until sub_004E0E00 is done. The way of [[lights-early]]. At best the length of the two: about 1.0 ms of 5.8 at the
+smoky spot, 0.6 of 4.2 in the light view, **in every frame**, which is also time in hand for the tick. **Only if** elf13 and elf11 read nothing that the update, wws03 or the end of
+sub_004E0E00 writes. To find out: the recorder of [[task-footprint]] for wws02, wws03 (and wws01, wws23 for [[spu-work-on-the-gpu]]) too.
+
+### The tick
+
+**Measured**, code that runs only in ticks, 7.4 ms a tick, over about three frames:
+
+| | ms a tick | what |
+|---|---|---|
+| waiting for ray casts | 1.7 | sub_00508098 before each of the two physics steps, reading a job list's state in a loop. Before the ray memory a step began 0.01 ms after the last ray job (p10 to p90); **with it mostly not any more** (p50 0.19, p90 1.10) |
+| waiting for Havok | 1.6 | 4FBEB8, elf00 then elf01 on four workers each, twice |
+| our own mouse and keyboard code | 0.45 | `mapped()` in kbm.cpp asks Windows by VirtualQuery about a memory address, in looking, zooming and moving |
+| faults of the write watch, waking workers, the rest outside the game's code | about 0.6 | |
+| computing | about 3.1 | the game's objects (sub_0067B760), its logic (sub_00326920) |
+
+In the user's run the first frame of a tick has 2.0 ms more work than others and 0.7 ms of waiting for Havok; 1.7 ms of it goes where other frames wait for the limiter; the rest is the spike, 5.50 against 4.22 ms (p50). The second physics step
+is in the next frame, which is seldom long.
+
+**Proposed, in this order:** 1. `mapped()` without VirtualQuery (ours, no risk for the game). 2. The step above, for time in hand in every frame. 3. The two waits for Havok: whether the main thread can do other
+work of the tick meanwhile.
+
+## Timeline
+
+- 2026-12-23: opened.

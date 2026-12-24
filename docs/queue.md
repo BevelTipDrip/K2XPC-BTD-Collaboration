@@ -3,7 +3,7 @@
 The live work items, one record each in `issues/`. Order: the user's (`order`), then priority, then the
 newest update. Change a record, not this page.
 
-13 record(s): 3 in progress, 9 open, 0 queued, 0 parked, 1 done, 0 dropped.
+14 record(s): 3 in progress, 10 open, 0 queued, 0 parked, 1 done, 0 dropped.
 
 ## In progress (3)
 
@@ -11,9 +11,10 @@ newest update. Change a record, not this page.
 - [build-setup](../issues/build-setup.md) [high]: Build and run K2XPC on this PC: toolchain, game files, folder layout, first runs (updated 2026-12-22)
 - [medievil-tooling](../issues/medievil-tooling.md): MediEvil's skills and capture tools working on K2XPC (updated 2026-12-22)
 
-## Open (9)
+## Open (10)
 
 - [cpu-one-frame-ahead](../issues/cpu-one-frame-ahead.md) [high]: The main thread begins its next frame while the draw-list tasks of this one still run: main thread, tasks and card side by side (updated 2026-12-23)
+- [main-thread-waits](../issues/main-thread-waits.md) [high]: The main thread waits: for the particle update in every frame, and in the 15 Hz logic tick (updated 2026-12-23)
 - [spu-work-on-the-gpu](../issues/spu-work-on-the-gpu.md) [high]: Move SPU work whose results only the GPU draws to compute shaders: particles (with their ray casts), skinning (updated 2026-12-23)
 - [dev-game-paths](../issues/dev-game-paths.md): Upstream's dev scripts find the game by fixed European names beside the checkout (updated 2026-12-22)
 - [frame-generation](../issues/frame-generation.md): Frame generation for K2XPC (updated 2026-12-22)
