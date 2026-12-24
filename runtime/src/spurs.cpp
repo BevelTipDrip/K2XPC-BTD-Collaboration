@@ -314,6 +314,41 @@ static void detail_view(SpuThread& s, const SpuProgram* p) {
     memcpy(P(to), P(spu_word0(s.c.r[3])), BLOCK); u8* at = P(to + 0x110); u32 w = ld32(at); float v; memcpy(&v, &w, 4); v *= 100.f / percent; memcpy(&w, &v, 4); st32(at, w);
     s.c.r[3] = _mm_insert_epi32(s.c.r[3], (int)to, 3);
 }
+// ---- The lights beside the geometry (KZ_LIGHTS_EARLY=0: after it, as the engine starts them). A frame waits for one chain of tasks: visible surfaces (elf13), scheduler (elf11), geometry draw lists (elf08, up to 3 ms), lights
+// (elf09), visible surfaces of the shadow maps (elf13), their draw lists (elf06). elf08 starts elf09 at its very end, and all that elf09 takes from it are two words, the address of a list and its
+// length, which elf08 only copies: the first elf13 has written list, address and length, 2 ms before, in every frame looked at. So here elf09
+// starts when elf11 has ended, beside elf08, and the shadow tasks with it. The start that elf08 makes later is taken off the taskset without a run. Each of the three groups has a counter of its own
+// that the main thread waits for (in the lines 011F4380, 011F4400 and 011F4480), and elf09 adds the shadow tasks to theirs before it lowers its own: they are all zero only when all is done, in whatever order.
+// Not taken on trust: the arguments and the two words have to be as expected in 30 frames in a row first, and are compared in every frame after; once they are not, it stays off for that scene.
+static const bool lights_early = [] { const char* e = getenv("KZ_LIGHTS_EARLY"); return !e || *e != '0'; }();
+enum : u32 { LIGHTS_FROM = 0x0C, LIGHTS_TO = 0xA0C }; // {length, address} in elf13's output (elf11's second argument); {address, length} in elf09's structure (its first)
+static bool lights_same(const Lights& l) { const u8 *a = P(ld32((u8*)l.key + 4) + LIGHTS_FROM), *b = P(ld32((u8*)l.arg) + LIGHTS_TO); return ld32((u8*)a) == ld32((u8*)b + 4) && ld32((u8*)a + 4) == ld32((u8*)b); }
+static void lights_off(Lights& l, const char* why) { l.state = -1; kz_log("KZ_LIGHTS_EARLY: off for the scene at %08X: %s", ld32(l.key), why); }
+static u32 lights_frame(Taskset& ts, const u8* key) { // elf11 is about to run; returns the number of this run
+    std::lock_guard g(ts.lights_m); ts.lights_run++; ts.scene = -1; for (size_t i = 0; i < ts.lights.size(); i++) if (!memcmp(ts.lights[i].key, key, 16)) ts.scene = (int)i;
+    if (ts.scene < 0) { if (ts.lights.size() >= 16) return ts.lights_run; Lights n; memcpy(n.key, key, 16); ts.lights.push_back(n); ts.scene = (int)ts.lights.size() - 1; }
+    ts.lights[ts.scene].seen = false; return ts.lights_run;
+}
+static void lights_start(Inst& in, u32 wid, Taskset& ts, u32 run) { // elf11 has ended
+    int id = -1; { std::lock_guard g(ts.lights_m); if (ts.scene < 0 || run != ts.lights_run) return; Lights& l = ts.lights[ts.scene]; if (l.state < 0) return;
+        // seen: this worker lost its processor after elf11 had started elf08, for so long that elf08 is through and has started the lights (run, above: or even the next frame has begun). A second time would add the shadow tasks to a frame that is over.
+        if (l.seen) return; if (l.owed || l.id >= 0) return lights_off(l, "the geometry task has not started the lights"); if (l.state < 30) return;
+        const u8* from = P(ld32(l.key + 4) + LIGHTS_FROM); u8* to = P(ld32(l.arg) + LIGHTS_TO); const u32 length = ld32((u8*)from), list = ld32((u8*)from + 4); st32(to, list); st32(to + 4, length);
+        line_update(ts.ea, [&](u8* s) { // as create_task
+            Set en = set_load(s + T_ENABLED); id = first(~en); if (id < 0) return false;
+            Set b = bit_of((u32)id); set_store(s + T_ENABLED, en | b); for (u32 o : { T_READY, T_PENDING, T_SIGNALLED, T_WAITING }) set_store(s + o, set_load(s + o) & ~b); return true; });
+        if (id < 0) return; // no place: elf08 starts it as always
+        u8* info = P(ts.ea + T_INFO + id * T_INFO_SIZE); memset(info, 0, T_INFO_SIZE); memcpy(info, l.arg, 16); st64(info + 16, l.elf); ts.exit_box[id] = 0; l.id = id; l.owed = true; }
+    line_update(ts.ea, [&](u8* s) { set_store(s + T_PENDING, set_load(s + T_PENDING) | bit_of((u32)id)); return true; }); kick(in, 1, 1u << in.w[wid].group);
+}
+static bool lights_done(Taskset& ts, u32 id, u8* info) { // an elf09 is about to run. True: it has run already, this is the start that elf08 made
+    std::lock_guard g(ts.lights_m); if (ts.scene < 0) return false; Lights& l = ts.lights[ts.scene]; if (l.id == (int)id) { l.id = -2; return false; } // ours
+    if (l.owed) { // elf08 has written the two words by now
+        l.owed = false; if (l.id == -2) l.id = -1; const bool as_known = !memcmp(l.arg, info, 16) && (u32)ld64(info + 16) == l.elf; if (!as_known || !lights_same(l)) lights_off(l, "what the geometry task gave the lights was not what they had been started with"); return as_known; }
+    l.seen = true; if (l.state < 0) return false; const int was = l.state; const bool known = l.state > 0 && !memcmp(l.arg, info, 16) && l.elf == (u32)ld64(info + 16); memcpy(l.arg, info, 16); l.elf = (u32)ld64(info + 16);
+    if (!lights_same(l)) { lights_off(l, "the list of the lights is not the one of the visible surfaces"); return false; } l.state = known ? std::min(l.state + 1, 30) : 1;
+    if (l.state == 30 && was < 30) { static std::atomic<u32> said{ 0 }; if (said++ < 4) kz_log("KZ_LIGHTS_EARLY: from here on the lights of the scene at %08X start beside its geometry", ld32(l.key)); } return false;
+}
 static void run_taskset(Worker& me, u32 wid) {
     Inst& in = *me.in; Taskset& ts = *in.w[wid].ts; int id = -1; u32 last; { std::lock_guard l(in.m); last = ts.last; }
     line_update(ts.ea, [&](u8* l) {
@@ -330,11 +365,13 @@ static void run_taskset(Worker& me, u32 wid) {
     Set b = bit_of((u32)id); u8* info = P(ts.ea + T_INFO + id * T_INFO_SIZE); Task*& slot = ts.tasks[id]; SpuThread* ran;
     if (!slot && !ld64(info + 24)) {                         // runs to completion: no second stack or local store needed
         u32 entry; const SpuProgram* p; ran = me.spu; task_load(*ran, me, wid, ts, (u32)id, entry, p); detail_view(*ran, p);
+        const bool is_lights = lights_early && !strcmp(p->name, "elf09"), schedules = lights_early && !strcmp(p->name, "elf11"); u8 given[16]; u32 lights_run = 0; if (schedules) { memcpy(given, info, 16); lights_run = lights_frame(ts, given); }
+        if (is_lights && lights_done(ts, (u32)id, info)) { line_update(ts.ea, [&](u8* l) { for (u32 o : { T_RUNNING, T_READY, T_PENDING, T_ENABLED, T_SIGNALLED, T_WAITING }) set_store(l + o, set_load(l + o) & ~b); return true; }); return; }
         // The engine's tasks (visible surfaces, then the lists of drawing commands) run one after the other, and the next frame cannot start before the last is done. So they come before
         // the jobs, which run beside them: Windows gives a thread of higher priority a processor at once, and one of the fast ones where there are two kinds.
         static const int prio = [] { const char* e = getenv("KZ_TPRIO"); return e ? atoi(e) : THREAD_PRIORITY_HIGHEST; }(); const bool up = prio && in.nspus > 1; if (up) SetThreadPriority(GetCurrentThread(), prio);
         struct Down { bool up; ~Down() { if (up) SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL); } } down{ up };
-        const u64 t0 = jobs_on ? gcm_time_ns() : 0; spu_run(ran->c, *p, LS_IMAGE, entry, TASK_RETURN); if (jobs_on) { const u64 n = gcm_time_ns() - t0; if (job_stats) job_count(p->name, n); timeline(p->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); }
+        const u64 t0 = jobs_on ? gcm_time_ns() : 0; spu_run(ran->c, *p, LS_IMAGE, entry, TASK_RETURN); if (schedules) lights_start(in, wid, ts, lights_run); if (jobs_on) { const u64 n = gcm_time_ns() - t0; if (job_stats) job_count(p->name, n); timeline(p->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); }
     } else {
         if (!slot) {
             auto* t = new Task; t->spu = spu_new("task"); task_load(*t->spu, me, wid, ts, (u32)id, t->entry, t->program); detail_view(*t->spu, t->program);
