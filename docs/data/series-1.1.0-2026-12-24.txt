@@ -1,0 +1,58 @@
+The series for upstream on 1.1.0 (c54a23f): branches v110/1 .. v110/9, each step its own build. 2026-12-24, 11:25 to 13:05. Ryzen 7 7800X3D, RTX 4090, 1440p window, RTSS limit 237 fps (reflex),
+tools/k2xauto.py with K2X_EXE, 35 s a view, times of the flips from upstream's KZ_FRAMES through a pipe. Plain 1.1.0 is v110/game-stamp (only the stamp of the game code differs).
+
+smoky | average fps | 1 % low | 0.1 % low | frame to frame p99, ms   (up, down)
+0 plain 1.1.0                      146.3 134.4 | 103.0  91.2 |  79.4  83.3 |  3.88  4.05
+1 aside-default                    138.1 143.0 |  86.1 113.8 |  78.3 102.7 |  2.89  2.16
+2 ray-split                        145.1 148.0 | 120.4 122.4 | 112.8 112.3 |  1.88  1.91
+3 lights-early                     161.3 158.1 | 127.0 125.4 | 117.2 114.7 |  2.10  2.23
+4 ray-memory                       166.3 169.4 | 128.2 131.0 | 113.5 120.0 |  2.58  2.58
+5 particle-feeders                 190.8 188.2 | 132.5 135.8 | 117.5 121.6 |  3.38  3.09
+6 frames-ahead (on)                193.8 190.6 | 151.2 141.0 | 136.3 126.1 |  2.22  2.55
+7 skin-native                      177.4 187.2 | 138.9 145.1 | 125.4 129.6 |  1.97  1.98
+8 list-halves                      213.2 216.3 | 146.1 146.5 | 127.9 127.3 |  2.95  3.09
+9 address-check                    219.5 218.3 | 173.7 169.7 | 150.9 152.8 |  1.79  1.84
+9 without frames-ahead             216.8 220.9 | 145.2 150.8 | 130.2 125.8 |  3.08  2.97
+light | average fps | 1 % low | 0.1 % low | frame to frame p99, ms   (up, down)
+0 plain 1.1.0                      213.4 224.4 | 149.7 160.7 | 138.5 149.2 |  2.30  2.28
+1 aside-default                    192.6 226.7 | 128.4 169.4 | 112.6 150.4 |  2.24  1.96
+2 ray-split                        218.6 226.1 | 155.8 164.9 | 137.9 146.0 |  2.46  1.99
+3 lights-early                     227.0 233.7 | 151.7 162.9 | 135.5 139.5 |  2.27  2.28
+4 ray-memory                       235.0 234.7 | 168.0 163.8 | 143.9 136.8 |  2.07  2.14
+5 particle-feeders                 236.6 236.7 | 184.5 185.2 | 159.0 152.0 |  1.82  1.84
+6 frames-ahead (on)                236.9 236.9 | 207.7 207.7 | 168.7 171.0 |  1.09  1.33
+7 skin-native                      237.0 237.0 | 213.3 212.5 | 190.6 184.2 |  0.85  0.88
+8 list-halves                      237.0 237.0 | 212.8 212.9 | 187.9 189.8 |  0.92  0.91
+9 address-check                    237.0 237.0 | 213.5 214.4 | 211.3 211.4 |  0.73  0.62
+9 without frames-ahead             236.9 237.0 | 209.9 211.7 | 169.2 174.9 |  1.27  1.09
+
+six cores (KZ_AFFINITY=FFF)
+smoky | average fps | 1 % low | 0.1 % low | frame to frame p99, ms   (up, down)
+0 plain 1.1.0                      100.8 108.1 |  62.0  74.2 |  54.4  65.4 |  5.67  4.41
+9 without frames-ahead             183.2 183.4 | 124.6 135.9 | 109.0 125.2 |  3.39  2.75
+9, frames-ahead on                 185.4 188.5 | 136.7 142.5 | 122.8 127.6 |  2.53  2.34
+light | average fps | 1 % low | 0.1 % low | frame to frame p99, ms   (up, down)
+0 plain 1.1.0                      156.4 152.0 | 110.5  94.0 |  98.1  80.9 |  2.58  3.54
+9 without frames-ahead             230.9 232.7 | 163.4 164.2 | 143.0 148.7 |  2.61  2.60
+9, frames-ahead on                 232.1 234.8 | 167.6 177.6 | 145.4 160.2 |  2.32  1.96
+
+the finished series without and with step 7 (KZ_SKIN=0), frames ahead on: average | 1 % low | 0.1 % low | frame to frame p99
+eight cores smoky skinning off 218.8 | 172.5 | 153.9 | 1.77
+eight cores smoky skinning off 211.9 | 169.5 | 150.5 | 1.88
+eight cores smoky skinning on  219.3 | 175.0 | 148.1 | 1.77
+eight cores smoky skinning on  216.8 | 174.2 | 154.0 | 1.71
+eight cores light skinning off 237.0 | 213.0 | 205.9 | 0.85
+eight cores light skinning off 237.0 | 212.9 | 207.9 | 0.81
+eight cores light skinning on  237.0 | 214.7 | 210.0 | 0.60
+eight cores light skinning on  237.0 | 217.1 | 211.5 | 0.58
+six cores   smoky skinning off 185.4 | 142.8 | 127.5 | 2.21
+six cores   smoky skinning off 188.4 | 143.3 | 128.6 | 2.43
+six cores   smoky skinning on  189.1 | 145.5 | 133.1 | 2.20
+six cores   smoky skinning on  191.2 | 148.7 | 137.9 | 2.03
+six cores   light skinning off 230.7 | 161.8 | 144.2 | 2.36
+six cores   light skinning off 230.4 | 164.5 | 144.0 | 2.36
+six cores   light skinning on  234.7 | 179.0 | 164.1 | 1.89
+six cores   light skinning on  235.6 | 182.8 | 168.1 | 1.82
+
+Suites on every step, Windows: pad 39,269 checks, text 230 cases, rsx 535 checks x variants, spurs 8.7 to 8.9 million checks: 0 failed.
+Linux (Debian 13 under WSL, clang 19.1.7, upstream's flags): the whole runtime and the translated game code compile, 632 files; spurs suite with the series off 54,757 checks, on 54,694: 0 failed.

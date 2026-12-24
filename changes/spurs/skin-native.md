@@ -63,3 +63,5 @@ moves, one for every 256 vertices. Out: 32 bytes: position, the way moved since 
 
 - 2026-12-24: made as the reference for skinning on the card, and that was not built: this shows that a frame gets no shorter when the workers have less to do. A processor with fewer cores may gain [not tested].
 - Seen in one place of one level only. Not played by the user yet.
+- 2026-12-24: at the end of the series for upstream the 1 % low is better in every run with it (two each): eight cores 171 to 175 fps (smoky), 213 to 216 (light); six cores 143 to 147 and 163 to 181
+  ([data](../../docs/data/series-1.1.0-2026-12-24.txt)). In the middle of the series the average drops a little.

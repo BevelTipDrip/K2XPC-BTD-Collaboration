@@ -130,3 +130,4 @@ RAY_PIECE (a piece: whose, by whom), counters RAY_CASTS and RAYS_HELPED; `k2xlis
 - 2026-12-23: crashed the game (Evidence); the copy, the refusal and their log lines added, `n` at most 256.
 - 2026-12-23: crashed again with the copy; its log line gave the cause (Evidence). The copy and the refusal stay: a job reads its
   rays at its start too, and a wrong piece then costs time, not the game.
+- 2026-12-24: in the series for upstream `share.h` is called `pieces.h`: the Linux version of 1.1.0 has a system header stand-in of the first name.

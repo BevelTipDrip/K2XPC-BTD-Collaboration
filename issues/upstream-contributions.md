@@ -18,6 +18,7 @@ cards:
 docs:
   - data/upstream-first-2026-12-24.txt
   - data/series-2026-12-24.txt
+  - data/series-1.1.0-2026-12-24.txt
   - data/ladder-2026-12-24.txt
 ---
 ## Now (2026-12-24)
@@ -28,27 +29,32 @@ performance. The only way I'd take over developement is if it was abandoned." So
 
 **The user, 2026-12-24:** "If our patches are dependent on reach other to improve performance, we should have more of it and send them together. Even if they're separate PRs, we should maybe note of it and explain why."
 
-**Ready on this PC, not pushed** (checkout `<workspace>\K2XPC-upstream`; clean code: no recorder, no checking modes, no Card lines; on by default but for step 6):
+**Ready on this PC, not pushed, on upstream 1.1.0** (checkout `<workspace>\K2XPC-upstream`; clean code: no recorder, no checking modes, no Card lines; on by default but for step 6):
 
-1. **The series**, branches `series/1-aside-default` to `series/9-address-check`, nine commits on plain 1.0.9, each built and through the suites (0 failed), each with its numbers and what it needs. [Data](../docs/data/series-2026-12-24.txt).
-2. **`to-upstream/game-stamp`**, by itself ([[game-stamp-pycache]], [data](../docs/data/upstream-first-2026-12-24.txt)).
+1. **The series**, branches `v110/1-aside-default` to `v110/9-address-check`, nine commits, each built and through the suites (0 failed), each with its numbers and what it needs. [Data](../docs/data/series-1.1.0-2026-12-24.txt).
+2. **`v110/game-stamp`**, by itself ([[game-stamp-pycache]]): the fault is still in 1.1.0.
 
-Smoky view, mean of two or more runs, from step 6 on with `KZ_FRAMES_AHEAD=2`:
+(The same on 1.0.9: `series/1` to `series/9`, `to-upstream/game-stamp`, [data](../docs/data/series-2026-12-24.txt); the results agree step by step.)
+
+Smoky view, mean of two runs, from step 6 on with `KZ_FRAMES_AHEAD=2`:
 
 | | Step | Average | 1 % low | 0.1 % low | Frame to frame p99 |
 |---|---|---|---|---|---|
-| | plain 1.0.9 | 144 | 96 | 84 | 3.64 ms |
-| 1 | `KZ_ASIDE=1` as the default (upstream's own switch) | 140 | 108 | 97 | 2.44 |
-| 2 | [[ray-split]] | 143 | 119 | 110 | 1.87 |
-| 3 | [[lights-early]] | 162 | 128 | 117 | 2.09 |
-| 4 | [[ray-memory]] | 170 | 131 | 118 | 2.52 |
-| 5 | [[particle-feeders]] | 188 | 134 | 121 | 3.29 |
-| 6 | [[frames-ahead]] (off by default: a frame of delay) | 191 | 145 | 128 | 2.50 |
-| 7 | [[skin-native]] | 186 | 145 | 130 | 1.96 |
-| 8 | [[list-halves]] | 214 | 147 | 128 | 2.94 |
-| 9 | [[main-waits]], the address check | 219 | 175 | 155 | 1.68 |
+| | plain 1.1.0 | 140 | 97 | 81 | 3.97 ms |
+| 1 | `KZ_ASIDE=1` as the default (upstream's own switch) | 141 | 100 | 90 | 2.52 |
+| 2 | [[ray-split]] | 147 | 121 | 113 | 1.90 |
+| 3 | [[lights-early]] | 160 | 126 | 116 | 2.16 |
+| 4 | [[ray-memory]] | 168 | 130 | 117 | 2.58 |
+| 5 | [[particle-feeders]] | 189 | 134 | 120 | 3.24 |
+| 6 | [[frames-ahead]] (off by default: a frame of delay) | 192 | 146 | 131 | 2.39 |
+| 7 | [[skin-native]] | 182 | 142 | 127 | 1.98 |
+| 8 | [[list-halves]] | 215 | 146 | 128 | 3.02 |
+| 9 | [[main-waits]], the address check | 219 | 172 | 152 | 1.82 |
 
-- Kept to six cores: average 105 to 189 fps, 1 % low 70 to 145. Without frames ahead the whole gives 216 fps, 1 % low 146.
+- Kept to six cores: average 104 to 187 fps, 1 % low 68 to 140. Without frames ahead the whole gives 219 fps, 1 % low 148.
+- **Step 7 looks bad where it stands and is worth it at the end:** in the finished series the 1 % low is better in every run with it, 171 to 175 fps on eight cores, 163 to 181 on six (light view).
+- **Linux** (1.1.0 has a native version; `linux/include/winlite` stands in for the Windows functions): all compiles, the spurs suite passes there with the series off and on (`tools/linux/all.sh`). Not played there. Two things had to change: `share.h` is
+  `pieces.h` (winlite has a `share.h`), and step 9 (see [[main-waits]]).
 - **Steps 6, 8 and 9 show no gain by themselves on plain 1.0.9** (two pairs each): each wait hides the next. The ladder on `work` ([data](../docs/data/ladder-2026-12-24.txt)) showed the same order, up and down. The clean series first fell behind it
   from step 5 on, which is how step 9, always on in `work`, was found to matter.
 - **One pull request with nine commits**, proposed: from a fork, separate ones would each show all the changes before them.
@@ -93,3 +99,4 @@ None yet.
 - 2026-12-22: the user: our changes take upstream's licence; settled when the first pull request is near.
 - 2026-12-24: the user, on the first three branches: "you can stage everything in advance". Two branches ready, two found not to stand alone.
 - 2026-12-24: the series of nine, measured step by step; the first plan (single branches) given up, as three of the nine do nothing alone.
+- 2026-12-24: upstream 1.1.0 came out; the user: "Yes you may" (move the series and the stamp fix there, make them work on Linux, measure again). Done.

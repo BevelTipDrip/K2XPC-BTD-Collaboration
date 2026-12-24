@@ -1,13 +1,15 @@
 """Starts a package of the series for upstream for playing, with the saves and settings of the player package; frame times and log stay in memory until the game ends.
 
-    py -3.14 kb/tools/k2xplay.py [--package s-address-check] [--set KZ_A=1,KZ_B=2] [--name NAME]
+    py -3.14 kb/tools/k2xplay.py [--package v110-9-address-check] [--set KZ_A=1,KZ_B=2] [--name NAME]
 
 The packages are in <workspace>/K2XPC-upstream/build/package. Without --set: KZ_FRAMES_AHEAD=2, the one switch of the series that is off by itself. Ends with the lows of every 15 s.
+Before the first time on a day it copies the saves and settings to <captures>/userdata-<date>.
 Files: <captures>/frames/NAME-<date-time>.flips (every flip's time, ns), <captures>/logs/NAME-<date-time>.log. For the user: it starts the game.
 Written 2026-12-24 (upstream-contributions). Needs numpy.
 """
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -18,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import k2xauto as A  # noqa: E402
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-ap.add_argument('--package', default='s-address-check')
+ap.add_argument('--package', default='v110-9-address-check')
 ap.add_argument('--set', default='KZ_FRAMES_AHEAD=2')
 ap.add_argument('--name', default='series')
 ap.add_argument('--program', nargs='+', help='another program in place of the game, to test this script')
@@ -40,11 +42,15 @@ for kv in filter(None, a.set.split(',')):
     k, v = kv.split('=', 1)
     env[k.strip()] = v.strip()
 name = '%s-%s' % (a.name, time.strftime('%Y%m%d-%H%M%S'))
+user, keep = os.path.join(A.PACKAGE, 'userdata'), os.path.join(root, 'userdata-' + time.strftime('%Y%m%d'))
+if not a.program and not os.path.isdir(keep):   # the package may be of a newer K2XPC than the one the saves come from
+    shutil.copytree(user, keep, ignore=shutil.ignore_patterns('gpu', 'dev_hdd1', '*.log', '*.txt.gz'))
+    print('Saves and settings copied to ' + keep)
 flips = []
 A.listen(flips)
 time.sleep(0.2)
 print('Playing the series for upstream (%s, %s). Quit the game as usual; the numbers come then.' % (a.package, a.set or 'no switches'), flush=True)
-r = subprocess.run(a.program or [exe, eboot, os.path.join(A.PACKAGE, 'userdata')], cwd=pack, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+r = subprocess.run(a.program or [exe, eboot, user], cwd=pack, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 time.sleep(0.5)
 for d in ('frames', 'logs'):
     os.makedirs(os.path.join(root, d), exist_ok=True)

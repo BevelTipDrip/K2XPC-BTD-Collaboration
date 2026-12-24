@@ -54,3 +54,5 @@ The same commit lets `KZ_WAITS_TOUCH` name programs that run as jobs (wws00 to w
 - 2026-12-23: built, run, merged into `work`.
 - **2026-12-24, what it is worth depends on the rest** ([data](../../docs/data/series-2026-12-24.txt)): alone on plain 1.0.9 no gain shows; at the end of the series for upstream it takes the 1 % low in the smoky view from 147 to 175 fps
   and long frames from some 10 to 2 a second.
+- **2026-12-24, on upstream 1.1.0 there is a second way to give memory back:** `section_unmap` has a version of its own for Linux in `runtime.cpp`. The first port compiled the counter for Windows only (the Linux build would have failed) and did not
+  raise it there (a page that is gone would have counted as there). Both put right in branch `v110/9-address-check`; to be taken over when `work` goes to 1.1.0.
