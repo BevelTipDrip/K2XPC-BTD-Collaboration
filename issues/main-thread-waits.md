@@ -18,7 +18,17 @@ issues:
   - "[[gpu-half-busy-uneven-frames]]"
   - "[[spu-work-on-the-gpu]]"
 ---
-## Now (2026-12-23, 22:35): what holds over longer runs
+## Now (2026-12-23, 23:00): the particle update on two programs works
+
+**[[particle-feeders]]**, the user's idea, in `work`, off unless `KZ_PARTICLE_FEEDERS=2`: the update takes 1.31 ms and not 2.03 (smoky), 1.14 and not 1.73 (light). In two pairs of long runs the smoky view's middle frame is 0.6 ms shorter and its 1 % low
+7 to 8 fps higher; in the light view the 1 % low 14 to 16 fps higher and the long frames of a tick nearly halved.
+
+**What is left of the wait:** the update still ends about 1.2 to 1.3 ms after it begins; its jobs' own work, 5 ms on six workers, would be 0.9. Three programs win no more. Next:
+- **The particles of the frame before** (below): the whole rest of the wait.
+- The smoky view's frame-to-frame change got larger (2.2 to 2.65 ms p99): what makes its long frames now is not known.
+- The two waits for Havok in a tick (0.5 to 0.9 ms each).
+
+## Before (2026-12-23, 22:35): what holds over longer runs
 
 35 seconds a view, before the limiter ([data](../docs/data/long-runs-2026-12-23.txt)):
 
