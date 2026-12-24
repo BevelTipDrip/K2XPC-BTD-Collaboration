@@ -61,7 +61,7 @@ The user's aim, from MediEvil: "things are set up to let the CPU run ahead, to t
 - **Both, two pairs of 35 s a view**, the second in the other order, before the limiter: light view 1 % / 0.1 % low 185 / 161 and 188 / 155 to **212 / 192 and 213 / 206 fps**, frame to frame p99 1.92 and 1.74 to **0.88 and 0.71 ms**;
   smoky view 141 / 127 and 144 / 127 to **149 / 139 and 153 / 139 fps**, 2.60 and 2.57 to 2.23 and 2.20 ms. A third run (8 s) the same.
 - No flashing (`tools/k2xflash.py`), pictures as they should be. Renderer suite 577 checks in six variants, with 2 as well: 0 failures; SPURS suite 0 failed.
-- Not played by the user yet; one level.
+- **Played by the user** (run ahead2, 2026-12-23 23:42, KZ_FRAMES_AHEAD=2 with the switches of that evening): no crash, ended normally; 1 % lows by 12 s 134 to 149 fps in the busy parts. The user has not said how it looked or felt.
 
 ## History and pitfalls
 

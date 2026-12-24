@@ -7,6 +7,7 @@ priority: high
 opened: 2026-12-23
 updated: 2026-12-24
 cards:
+  - "[[tick-spread]]"
   - "[[decals-first]]"
   - "[[queue-stages]]"
   - "[[list-halves]]"
@@ -24,7 +25,18 @@ issues:
   - "[[gpu-half-busy-uneven-frames]]"
   - "[[spu-work-on-the-gpu]]"
 ---
-## Now (2026-12-24, 03:10): the hidden wait found, and the smoky view reaches the limiter
+## Now (2026-12-24, 04:00): the tick's pieces lie apart, and half of the long frames are gone
+
+**[[tick-spread]]** (in `work`): the 15 Hz tick is four pieces that the engine does one frame after the other, at 240 fps within 8 ms. A quarter of a tick apart, long frames in the smoky view go from 7.2 to 3.9 a second, before the limiter
+1 % / 0.1 % low 178 / 156 to 188 / 167 fps, presents 218 to 228 fps (middle of two runs each).
+
+**What the remaining long frames are** (smoky, 137 and 135 in 35 s): about half lie at the tick itself, the update of all objects (sub_67B760: 2.10 ms in one frame, 0.35 of it standing still; the soldiers, sub_165208, 1.1 ms). The others
+have no place of their own: in them the draw lists end late and the renderer waits for commands.
+
+**Proposed, not begun:** (1) the user's play test of the whole set; (2) the update of the objects: first the 0.35 ms in which it stands (sub_732D8, sub_3C9CE0), then whether part of it can run beside the draw lists or in another frame;
+(3) why the draw lists end late in the other half.
+
+## Before (2026-12-24, 03:10): the hidden wait found, and the smoky view reaches the limiter
 
 **[[decals-first]]** with **[[particles-before]]** (both in `work`): the main thread waited 0.94 ms a frame for 0.1 ms of decal work that lay behind 500 particle jobs, and behind that wait stood the one for the particles. Both gone, and
 with [[queue-stages]] the smoky view runs at RTSS's 237 fps with 1.55 ms a frame held back: presents 1 % low 172 to 174 fps before, 223 to 224 now, frame to frame p99 1.6 to 0.5 ms (two pairs of long runs).
@@ -32,7 +44,7 @@ with [[queue-stages]] the smoky view runs at RTSS's 237 fps with 1.55 ms a frame
 **What is left:** before the limiter the frames are not more even with the stages (p99 2.1 ms; 1.4 without them, one run); the light view's 1 % low there is 209 fps with, 213 without. What makes those long frames now is not looked at.
 The game's 15 Hz tick is the first suspect.
 
-**Proposed, not begun:** (1) the user's play test of the whole set; (2) what the long frames consist of now, with this set, before the limiter.
+(Done since: what the long frames consist of, above.)
 
 ## Before (2026-12-24, 02:30): the command thread has room, and the game's own side sets the pace
 

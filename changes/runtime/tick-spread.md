@@ -1,0 +1,80 @@
+---
+id: tick-spread
+title: "KZ_TICK_SPREAD=16: the parts of a logic tick a quarter of a tick apart"
+digest: "Holds back the tick's 2nd part and its physics steps by the clock. Never while F24A48 (Havok's snapshot) is 0: a world's first step has to come at once."
+area: runtime
+status: active
+default: off
+origin: ours
+upstream: no
+files:
+  - runtime/src/tick.cpp
+symbols:
+  - sub_002578D0
+  - sub_00255028
+settings:
+  - KZ_TICK_SPREAD
+tests: []
+docs:
+  - data/tick-spread-2026-12-24.txt
+issues:
+  - "[[main-thread-waits]]"
+depends_on: []
+related:
+  - "[[frames-ahead]]"
+  - "[[decals-first]]"
+  - "[[main-waits]]"
+  - "[[queue-stages]]"
+checked: 2026-12-24
+---
+## What it does
+
+The game's logic runs in ticks, 15 a second, and the scheduler (sub_002578D0, once a frame) works through each in pieces:
+
+| Piece | How the engine knows it is to do | At 30 fps | At 240 fps | With `KZ_TICK_SPREAD=16` |
+|---|---|---|---|---|
+| the tick (sub_00253FB8), with the update of all objects | the time (+176, us) has reached +296 (s) | 0 ms | 0 | 0 |
+| a second part of the logic (call at 257D8C) | the byte +288 | 33 | 4 | 16 |
+| first physics step, 1/30 s (sub_004E6CD0) | the word +336, steps done since the tick, is 0 | 33 | 4 | 32 |
+| second physics step | +336 is 1 | 67, right before the next tick | 8 | 48 |
+
+At 240 fps that was 5.9 ms of extra main-thread work in three frames in a row, then ten frames without any. When the next tick is due, the scheduler first does all that is missing, in the same order: a later piece is
+something the engine is made for.
+
+The hook on sub_00255028 (called right before the scheduler looks at the tick) hides a piece that is to wait: +288 as 0, +336 as 2. After the scheduler both hold their real values again. The time is the clock's, not the game's.
+
+## Invariants
+
+- **Nothing is held back while the word at F24A48 is 0.** It points to Havok's snapshot of the world that ray queries search. A physics step throws it away at its start (sub_00508098) and the next is made after it, so a new world has none
+  until its first step. The queries of the first tick are built one frame later (sub_00509148) and read through that pointer.
+- When the tick is due (the scheduler's own comparison, in floats), nothing is hidden: else the tick would come with a piece missing. The log says so if it ever happens.
+- Only for the call from the main loop (return address 25D6A4). sub_00258B80 calls the scheduler too and is left alone.
+
+## Interactions
+
+- It pays because the main thread has time in hand in ordinary frames ([[decals-first]], [[frames-ahead]]): each piece now meets a rested lead.
+- The second part of the logic runs up to 16 ms after the tick, not 4: later than upstream at high frame rates, earlier than on the console. Input is read in the tick itself, which has not moved.
+
+## Evidence
+
+[Data](../../docs/data/tick-spread-2026-12-24.txt). Two pairs of runs, the second in the other order, 35 s a view, all switches of [[decals-first]]'s "all" in each.
+
+| smoky | without (two runs) | with (two runs) |
+|---|---|---|
+| 1 % / 0.1 % low, before the limiter | 178 / 158, 179 / 154 fps | 187 / 162, 188 / 171 |
+| frame to frame p99, before the limiter | 2.23, 2.16 ms | 1.97, 1.92 |
+| frames 0.8 ms over the middle | 7.4, 7.0 a second | 3.9, 3.9 |
+| 1 % low, presents | 220, 217 fps | 227, 229 |
+| frame to frame p99, presents | 0.61, 0.66 ms | 0.40, 0.23 |
+
+- Light view: 209 / 191 and 208 / 190 without, 209 / 193 and 210 / 199 with: no clear difference, presents flat.
+- By place in the tick (smoky, tk-0a against tk-1a): 96 of 258 long frames started right at the first physics step without it; with it the frames of the logic part and of both steps have no more than any other.
+- 15 ticks a second as before; 4 and 5 of 900 ticks began with a piece still missing.
+- No flashing and as many draws (`tools/k2xflash.py`), pictures as they should be; SPURS suite with and without 0 failed (it does not run this).
+
+## History and pitfalls
+
+- 2026-12-24: found by sorting the long frames by their place in the tick. Built, run, merged into `work`.
+- First version: crash in the menu's scene, at the first tick of the first world (read through 0 in sub_00509148). Holding back only the logic part ran; only the steps crashed; all but the first 30 ticks ran. Then the pointer was found.
+- **A listing that drops lines misleads:** `fnr.sh` leaves out lines with xer_ca, and with them the subtraction that makes +336 "steps done" and not "steps to do".
+- Not played by the user yet. To look at: bodies and debris that physics moves, doors, lifts, vehicles.

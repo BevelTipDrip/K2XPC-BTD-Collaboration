@@ -1,0 +1,92 @@
+KZ_TICK_SPREAD (card tick-spread), 2026-12-24 03:25 to 03:50. PC: Ryzen 7 7800X3D, RTX 4090, 1440p window, RTSS limit 237 fps (reflex). tools/k2xauto.py, 35 s a view, all switches of
+decals-first's "all" in every run (KZ_ASIDE=1 KZ_RAY_SPLIT=32 KZ_LIGHTS_EARLY=1 KZ_RAY_MEMORY=33 KZ_PARTICLE_FEEDERS=2 KZ_FRAMES_AHEAD=2 KZ_SKIN=1 KZ_LIST_HALVES=1 KZ_DECALS_FIRST=1 KZ_PARTICLES_BEFORE=2
+KZ_QUEUE_STAGES=1 KZ_STAGES_CORE=5); tk-1a and tk-1b with KZ_TICK_SPREAD=16. In the order 0a 1a 1b 0b.
+
+run  view  frames  p50 p99 | 1 % low, 0.1 % low (fps, before the limiter) | change p99, sd (ms) | presents: 1 % low, change p99 | card | main: ticks, card | queue | held back
+tk-0a              smoky    8274   4.21   5.62 |  177.9  157.8 |   2.23  0.41 |  220.3   0.61 |  2.88 |   0.75   0.10   2.91   1.54
+tk-0a              light    8292   4.22   4.79 |  208.9  190.8 |   1.12  0.24 |  236.9   0.02 |  2.73 |   0.02   0.17   3.40   1.48
+tk-1a              smoky    8281   4.22   5.35 |  186.9  162.3 |   1.97  0.34 |  226.7   0.40 |  2.86 |   0.78   0.05   2.96   1.59
+tk-1a              light    8294   4.22   4.78 |  209.3  193.1 |   1.10  0.28 |  236.7   0.02 |  2.74 |   0.04   0.15   3.39   1.48
+tk-1b              smoky    8285   4.22   5.31 |  188.2  171.0 |   1.92  0.32 |  229.0   0.23 |  2.88 |   0.68   0.07   2.98   1.55
+tk-1b              light    8293   4.22   4.77 |  209.8  199.2 |   1.05  0.24 |  236.9   0.02 |  2.74 |   0.03   0.16   3.41   1.48
+tk-0b              smoky    8268   4.21   5.58 |  179.2  153.8 |   2.16  0.40 |  216.5   0.66 |  2.90 |   0.74   0.10   2.91   1.51
+tk-0b              light    8292   4.22   4.80 |  208.2  189.7 |   1.15  0.27 |  236.7   0.03 |  2.75 |   0.01   0.17   3.40   1.47
+
+Long frames (0.8 ms over the middle) by their place in the tick; 0 = the tick (its first physics step less 33 ms with the spread, less 4.2 ms without). long/all
+== tk-0a smoky 525 ticks, first steps apart p50 67.3 ms; 258 long frames of 8274
+   ms after the tick (flip that starts the long frame): -4:0/1 0:96/521 4:21/517 8:11/491 12:17/465 16:7/467 20:11/448 24:11/473 28:11/450 32:10/469 36:13/483 40:5/489 44:10/509 48:4/516 52:8/519 56:3/525 60:7/522 64:12/402
+   main thread working in the frame: 2 before 1.67, before 2.27, long 2.36, others 1.38
+   gaps in ticks: [(0, 63), (1, 93), (2, 30), (3, 33), (4, 14), (5, 8), (6, 5), (7, 1)]
+== tk-1a smoky 526 ticks, first steps apart p50 67.5 ms; 137 long frames of 8281
+   ms after the tick (flip that starts the long frame): -4:0/0 0:9/489 4:5/518 8:6/487 12:5/325 16:4/481 20:5/406 24:4/508 28:3/502 32:3/505 36:7/518 40:6/527 44:5/523 48:4/525 52:1/525 56:23/523 60:24/516 64:23/401
+   main thread working in the frame: 2 before 1.71, before 1.94, long 2.38, others 1.36
+   gaps in ticks: [(0, 30), (1, 46), (2, 17), (3, 7), (4, 12), (5, 2), (6, 4), (7, 2)]
+== tk-1b smoky 525 ticks, first steps apart p50 67.5 ms; 135 long frames of 8285
+   ms after the tick (flip that starts the long frame): -4:0/0 0:12/492 4:10/516 8:9/487 12:9/319 16:13/473 20:3/421 24:8/514 28:3/508 32:4/500 36:5/515 40:6/525 44:4/514 48:3/523 52:1/524 56:9/524 60:14/521 64:20/401
+   main thread working in the frame: 2 before 1.65, before 1.92, long 2.13, others 1.42
+   gaps in ticks: [(0, 25), (1, 42), (2, 23), (3, 8), (4, 5), (5, 3), (6, 4), (7, 6)]
+
+What the long frames wait for
+== tk-0a smoky 8274 flips; between flips p50 4.21 p99 5.37 p99.9 6.04; 258 frames (3.12 %) over 5.01 ms, 7.4 a second
+   ms a frame                 the frame before   the long frame   other frames
+   length                         4.16             5.33           4.21
+   renderer queue_stage           0.89             1.96           0.90
+   main waits 47A68               0.28             0.23           1.12
+   main waits 627CC               0.70             1.33           0.74
+   card at work                   2.83             3.37           2.86
+   other queue_job                2.65             3.30           2.92
+   main waits 4E0E00              0.11             0.31           0.07
+   other queue_label              0.36             0.49           0.26
+   main waits 507C9C              0.56             0.62           0.43
+   main waits 4FBEB8              0.06             0.26           0.06
+== tk-1a smoky 8281 flips; between flips p50 4.22 p99 5.20 p99.9 5.81; 137 frames (1.65 %) over 5.02 ms, 3.9 a second
+   ms a frame                 the frame before   the long frame   other frames
+   length                         4.22             5.32           4.21
+   renderer queue_stage           0.97             1.93           0.95
+   main waits 47A68               0.27             0.22           1.13
+   main waits 627CC               1.17             1.60           0.76
+   card at work                   2.86             3.35           2.85
+   main waits 4E0E00              0.16             0.31           0.05
+   other queue_label              0.36             0.48           0.25
+   other queue_job                2.64             3.12           2.98
+   main waits 507C9C              0.49             0.58           0.46
+   main waits 48B18               0.01             0.01           0.06
+
+One tick on the main thread by frame, ms (samples, run mainprof, before this change; frame 0 = the first physics step)
+4355 frames, 5.05 ms each
+327 ticks; frames between them p50 13
+frame of the tick              -2     -1      0      1      2      3      4      5      6      7      8      9     10     11     12
+length                       4.88   5.85   5.65   5.22   4.96   4.91   4.91   4.90   4.89   4.88   4.93   4.90   4.89   4.92   5.59
+physics step, all            0.00   0.00   0.93   0.91   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.05
+  of it waiting              0.00   0.00   0.90   0.87   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.05
+326920 (game logic)          0.00   0.00   0.94   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.05
+67B760 (objects)             0.00   2.09   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.10   1.34
+253FB8                       0.00   0.26   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.01   0.17
+5BA4D8                       0.00   0.00   0.30   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.01
+draw lists waited for        1.81   0.02   0.14   1.35   2.09   2.07   2.05   2.01   1.95   1.92   1.91   1.88   1.85   1.71   0.63
+27BE80 (next frame)          0.62   0.61   1.03   0.72   0.64   0.62   0.62   0.62   0.62   0.62   0.62   0.62   0.62   0.63   0.63
+276AB8 (drawing)             1.90   1.91   1.74   1.81   1.81   1.80   1.80   1.80   1.84   1.85   1.90   1.88   1.90   1.90   1.89
+7B068 (end of frame)         0.44   0.45   0.27   0.30   0.31   0.32   0.34   0.36   0.38   0.39   0.41   0.42   0.44   0.43   0.44
+share with a physics step    0.00   0.00   1.00   1.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.05
+share with 326920 > 0.2      0.00   0.00   1.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.05
+share with 67B760 > 0.3      0.00   1.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.05   0.64
+
+The tick's update of the objects (sub_67B760), same samples
+2.10 ms a tick, 0.35 of it standing
+first levels:
+   1.10  67B760 > 67B5C8 > 165208 > 139AC0
+   0.25  67B760 > 67B5C8 > 67B3C0 > 6B1540
+   0.16  67B760 > 67B5C8 > 103C48 > 67B3C0
+   0.16  67B760 > 732D8
+   0.05  67B760 > 67B5C8 > FE4C8 > F0130
+   0.05  67B760 > 67B5C8 > 202D98 > 202198
+   0.05  67B760 > 67B5C8 > 1F33D0 > 200B98
+   0.03  67B760 > 67B5C8 > F7A68 > DD138
+   0.02  67B760 > 67B5C8 > 212CE0 > 22FD20
+   0.02  67B760 > 67B5C8 > 103C48 > F0130
+   0.02  67B760 > 67B5C8
+   0.01  67B760 > 67B5C8 > 1DEAD0 > 1DE930
+   0.01  67B760 > 67B5C8 > 67B0F8
+   0.01  67B760 > 67B5C8 > 67B510 > 67C9B0
+by function, inclusive (ms, of it standing): 67B5C8:1.93/0.20 165208:1.11/0.15 139AC0:1.10/0.15 67B3C0:1.00/0.19 6B1540:0.99/0.19 6B0FA8:0.96/0.19 132350:0.74/0.14 6CA020:0.38/0.00 6485D8:0.28/0.19 6A1100:0.23/0.00 103C48:0.19/0.01 67B460:0.17/0.00 732D8:0.16/0.15 72BB4:0.14/0.06 6C9C70:0.13/0.13 3CBFA8:0.13/0.13 244700:0.13/0.00 3C9CE0:0.13/0.13 243FF0:0.12/0.00 CCB10:0.12/0.01 6988C0:0.11/0.00 DD138:0.11/0.00 243CD8:0.10/0.00 698740:0.10/0.00 435600:0.10/0.00 243050:0.10/0.00 4350C0:0.10/0.00 689080:0.09/0.00 BBC640:0.08/0.00 F0130:0.07/0.00
+innermost: 6CA020:0.38 732D8:0.16 72BB4:0.14 3C9CE0:0.13 4A0FD0:0.02 7D1320:0.02 67B5C8:0.02 7CF2E0:0.02 B3F700:0.02 6B0FA8:0.02 502B30:0.02 501A60:0.02 139AC0:0.02 6A1100:0.02
