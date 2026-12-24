@@ -26,7 +26,10 @@ static __declspec(noinline) void begin(Set& s) {
     PPUContext& ctx = *s.ctx; u8* base = g_mem; ctx.r[3] = s.cur->start; s.cur->start = 0; s.loading = true; s.load(ctx, base); s.loading = false; // the guest's own routine loads the registers
     u32 entry = (u32)ctx.lr; ctx.lr = 0; KZ_CALL_INDIRECT(0, entry); kz_fatal(&ctx, "a cooperative thread returned from its entry function %08X", entry);
 }
-static void __stdcall fiber_main(void*) { Set& s = *tl; (void)_setjmp(s.cur->base); begin(s); }
+// KZ_PLAIN_JUMP=1 (an experiment, off unless set): Windows' longjmp unwinds the stack frame by frame, some 0.75 us, when the buffer names a frame. A finished piece of work has nothing to clean up: without
+// the frame only the registers are set, 0.02 us. The logic tick ends one piece for each object of the game.
+static const bool plain_jump = [] { const char* e = getenv("KZ_PLAIN_JUMP"); return e && *e == '1'; }();
+static void __stdcall fiber_main(void*) { Set& s = *tl; (void)_setjmp(s.cur->base); if (plain_jump) ((_JUMP_BUFFER*)&s.cur->base)->Frame = 0; begin(s); }
 
 void kz_context_saved(PPUContext& ctx, u32 c) { Set& s = set_of(ctx); s.saved[c] = { s.cur, (u32)ctx.r[0], ctx.r[1] }; } // the return address is in r0 at this point
 static Saved* still_saved(Set& s, u32 c) { auto i = s.saved.find(c); return i != s.saved.end() && ld32(g_mem + c + 0xA0) == i->second.lr && ld64(g_mem + c + 0x90) == i->second.sp ? &i->second : nullptr; }
