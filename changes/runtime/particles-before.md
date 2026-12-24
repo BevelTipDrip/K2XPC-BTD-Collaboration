@@ -1,0 +1,81 @@
+---
+id: particles-before
+title: "KZ_PARTICLES_BEFORE: the draw lists read the particles of the update before, so nobody waits for this one (rejected: works, wins nothing)"
+digest: "Rejected: right picture, no shorter frames: the wait it removes is 0.2 ms, and the cores are full. Its copy (before.cpp) works: reuse it for frame-ahead."
+area: runtime
+status: rejected
+default: off
+origin: ours
+upstream: no
+files:
+  - runtime/src/before.cpp
+  - runtime/src/before.h
+  - runtime/src/particles.cpp
+  - runtime/src/spu.cpp
+  - runtime/src/spurs.cpp
+symbols:
+  - sub_004E0E00
+  - sub_00050580
+settings:
+  - KZ_PARTICLES_BEFORE
+  - KZ_FRAME_AHEAD
+tests: []
+docs:
+  - data/particles-before-2026-12-24.txt
+issues:
+  - "[[main-thread-waits]]"
+  - "[[cpu-one-frame-ahead]]"
+  - "[[spu-work-on-the-gpu]]"
+depends_on: []
+related:
+  - "[[particles-late]]"
+  - "[[particle-feeders]]"
+  - "[[frame-ahead]]"
+  - "[[frames-ahead]]"
+checked: 2026-12-24
+---
+## What it does
+
+On branch `feature/particles-before` only (from `work` 55d0883): commit ff378f4 the switch, 0ffe9ae the test of the overlap. Not in `work`.
+
+`KZ_PARTICLES_BEFORE=1, 2 or 3`: the draw lists start without waiting for the particle update and show the particles as the update before left them. The update is finished when the lists are done
+(sub_50580), not before them (sub_4E0E00 at 2770A0). The three differ in what the game's logic waits for at its start (257974): the lists too, the last job, nothing.
+
+**The copy** (`before.cpp`): before a program of the update (wws01, wws02, wws03) writes a byte of scene data for the first time in an update, the old byte is kept. The programs of the draw lists (elf13, 11,
+07, 08, 09, 06) read memory first, then look whether bytes of it are kept, and take those. What they write goes to memory and to what is kept.
+
+## Invariants
+
+- **Bytes, not lines.** The main thread and others write to the same lines of 128 bytes. With whole lines kept, elf07 and elf08 read old parts of new objects and died within seconds.
+- **Only from 21A00000 up.** Below are job lists, counters and the ring with each frame's vertices and commands: everybody must see those as they are.
+- Of the atomic reads only elf13's get what is kept; elf07's and elf08's are counters shared with the update.
+- **The number at +18** of a system's scene object (64 bytes, read by elf13) says which update did it last; elf13 leaves out what is not of this frame. Without `stamp()` **no particle is drawn at all**.
+- **The vertices' blocks** (90 of 256 KB, table at +301A8 of the manager) are free when the card has passed the frame in +301BC. Vertices drawn a frame later need that number one higher, or they are written over after
+  two updates while the card still draws them.
+- sub_4E0E00 frees what the lists may read: only after sub_50580's wait.
+
+## Interactions
+
+- [[particle-feeders]] had already taken most of the wait away: that is why nothing is left to win.
+- Every transfer of these programs goes through the runtime (`c.mem` null), which costs them time.
+- With [[frame-ahead]] neither the number at +18 nor the blocks' frame need a change: there the lists show their own frame's particles, and what is kept is of the next update.
+
+## Evidence
+
+All in [the data](../../docs/data/particles-before-2026-12-24.txt); 12 seconds a view, one run each, before the limiter.
+
+- **Smoky view:** middle frame 5.40, 5.45 and 5.34 ms with it, 5.24 to 5.43 in four runs without; 1 % low 138, 139 and 143 fps, 144 to 151 without. Light view: no difference (the limiter's 237 fps, 1 % low 210 and 212).
+- **Why (measured):** without it the main thread waits 0.20 ms a frame for the update (0.13 with it). The lists end later instead: 3.49 ms after their start, not 3.12 (elf08 2.48 ms, not 2.25).
+- **Picture:** particles there, draws as without it (1,623 and 1,635; 1,681 without), no flashing (k2xflash.py). Seen in one place only, by pictures; not played.
+- **The overlap with the next frame** (`KZ_FRAME_AHEAD=1` on 0ffe9ae: the lines that others change are learned for 400 frames, then kept): about 1,900 frames instead of 163, then elf08 reads address 0. The main thread did
+  1.61 ms beside the lists and **still waited 2.52 ms for them**; about 5.1 ms a frame, 5.26 without, but its long ones longer (p99 8.6 ms in the last 300 frames, 6.6 to 7.0 without).
+- **The cores are full:** the game keeps 9.9 processor threads busy on average, the same in both views, on 8 cores: two at 0.97 (by their load the main thread and the queue, which spin while they wait; the sampler
+  had no names), 13 more at 0.3 to 0.9, the SPU workers among them.
+
+## History and pitfalls
+
+- 2026-12-24: built, run, rejected. I had taken the wait for the update to be about 1 ms a frame; that was its length, from before the main thread's own work beside it is taken off. Measure a wait before building for it.
+- **A gain that was none:** the first version that did not crash was 0.3 ms faster because all particles were missing. The user saw it as well: "From what I can see in the run that was just on screen, the effects are
+  actually gone." k2xflash.py now compares the number of draws with the first run named.
+- [[particles-late]] flashed for the reason found here: elf13 saw the number at +18 of this frame or of the last, as it happened.
+- For a next try at the overlap: the lists read 12,000 to 19,000 lines a frame; others change 530 to 730 of them before the next lists start, nearly always the same ones (1.2 a frame are new). A list learned once is not enough.

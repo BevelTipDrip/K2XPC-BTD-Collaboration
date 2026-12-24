@@ -1,0 +1,143 @@
+Particles of the update before, and the frame-ahead overlap with what changes kept. 2026-12-24, 00:00 to 00:45. K2XPC 1.0.9 + work 55d0883, branch feature/particles-before.
+Numbers before the limiter (k2xauto.py). Common: KZ_ASIDE=1,KZ_RAY_SPLIT=32,KZ_LIGHTS_EARLY=1,KZ_RAY_MEMORY=33,KZ_PARTICLE_FEEDERS=2,KZ_FRAMES_AHEAD=2. RTSS at 237. pc-0, pj-0, pcpu, back6: without the new switch; pc-2, pc-3: particles missing, void; pd-2, pd-3, pj-2: KZ_PARTICLES_BEFORE=2, 3, 2.
+
+run                view   frames    p50    p99 | 1% low   0.1% | change    sd | after: change |  card | main:t main:c  queue   held
+pc-0               smoky    2278   5.25   6.61 |  151.2  138.2 |   2.13  0.58 |  151.1   1.98 |  3.08 |   2.54   0.00   0.86   0.11
+pc-0               light    2843   4.22   4.70 |  212.7  206.6 |   0.69  0.14 |  236.9   0.00 |  2.75 |   0.12   0.03   1.37   1.44
+pc-2               smoky    2397   4.97   6.45 |  155.0  143.5 |   2.10  0.54 |  155.4   2.05 |  2.89 |   2.24   0.00   1.12   0.10
+pc-2               light    2843   4.22   4.71 |  212.1  200.0 |   0.89  0.18 |  236.9   0.00 |  2.66 |   0.21   0.05   1.58   1.58
+pc-3               smoky    2343   5.10   6.58 |  151.9  143.5 |   2.05  0.54 |  151.8   1.96 |  2.91 |   2.26   0.00   1.08   0.10
+pc-3               light    2844   4.22   4.68 |  213.8  198.1 |   0.78  0.13 |  236.9   0.01 |  2.64 |   0.15   0.05   1.68   1.91
+pd-2               smoky    2210   5.40   7.25 |  137.9  127.4 |   2.40  0.67 |  138.9   2.39 |  3.09 |   2.64   0.01   0.95   0.10
+pd-2               light    2843   4.22   4.77 |  209.6  181.7 |   0.97  0.19 |  236.9   0.02 |  2.75 |   0.28   0.09   1.32   1.47
+pd-3               smoky    2191   5.45   7.21 |  138.6  128.2 |   2.38  0.63 |  138.4   2.41 |  3.17 |   2.67   0.00   1.00   0.10
+pd-3               light    2843   4.22   4.76 |  210.1  200.5 |   0.91  0.18 |  236.9   0.00 |  2.74 |   0.19   0.11   1.41   1.47
+pj-0               smoky    2283   5.24   6.89 |  145.2  126.5 |   2.46  0.65 |  145.0   2.36 |  3.12 |   2.45   0.00   0.87   0.10
+pj-2               smoky    2235   5.34   6.99 |  143.1  131.6 |   2.28  0.62 |  143.3   2.26 |  3.16 |   2.55   0.01   0.94   0.10
+pcpu               smoky    2570   5.43   6.95 |  143.8  131.4 |   2.30  0.65 |  143.7   2.22 |  3.07 |   2.59   0.00   1.10   0.10
+pcpu               light    3318   4.22   4.72 |  212.0  206.1 |   0.79  0.15 |  236.9   0.01 |  2.73 |   0.11   0.01   1.52   1.46
+back6              smoky    2268   5.28   6.69 |  149.4  139.8 |   2.26  0.62 |  149.3   2.18 |  3.01 |   2.47   0.03   0.91   0.10
+back6              light    2843   4.22   4.72 |  211.8  205.1 |   0.84  0.16 |  236.9   0.00 |  2.74 |   0.13   0.03   1.49   1.45
+
+== draws (k2xflash.py)
+run          view   draws p50 | change from frame to frame: p50 p90 p99 | frames with a jump of over 5 % that goes back in the next
+pc-0         smoky    1681     |     1     9    23 | 0.000 %
+pc-0         light     960     |     0     2    19 | 0.000 %
+pc-2         smoky    1436     |     0     1    10 | 0.000 %
+    FEWER DRAWS than in pc-0: 1436, not 1681. Is something missing in the picture?
+pc-2         light     846     |     0     1    12 | 0.000 %
+    FEWER DRAWS than in pc-0: 846, not 960. Is something missing in the picture?
+pc-3         smoky    1479     |     0     1    10 | 0.000 %
+    FEWER DRAWS than in pc-0: 1479, not 1681. Is something missing in the picture?
+pc-3         light     820     |     0     1    23 | 0.000 %
+    FEWER DRAWS than in pc-0: 820, not 960. Is something missing in the picture?
+pd-2         smoky    1623     |     1     7    20 | 0.000 %
+pd-2         light     961     |     0     1     4 | 0.000 %
+pd-3         smoky    1635     |     1     7    20 | 0.000 %
+pd-3         light     929     |     0     1     4 | 0.000 %
+back6        smoky    1675     |     1     7    20 | 0.000 %
+back6        light     935     |     0     1    19 | 0.000 %
+
+== tasks, smoky view, runs with every job recorded
+== pj-0 510 frames (ms, medians; times from the first elf13)
+  elf13 begins 0.00 | elf13 ends 1.42 | elf13 work 1.35 | elf11 begins 0.84 | elf11 ends 0.90 | elf11 work 0.06 | elf07 begins 0.91 | elf07 ends 1.33 | elf07 work 0.74
+  elf08 begins 0.86 | elf08 ends 3.12 | elf08 work 2.25 | elf09 begins 0.94 | elf09 ends 1.08 | elf09 work 0.14 | elf06 begins 1.33 | elf06 ends 1.97 | elf06 work 0.53
+  wws01 work 4.97 | wws02 work 5.42 | wws03 work 1.31 | wws04 work 3.96 | wws05 work 2.20 | wws23 work 5.37 | all work 34.97 | frame 5.26 | update begins -1.62
+  update ends 0.22
+   main waits, ms a frame: 0x627cc 2.45 0x4e0e00 0.20 0x4fbeb8 0.14 0x556af4 0.02 0x507c9c 0.01 0x47a68 0.01 0x3c9cfc 0.00
+== pj-2 512 frames (ms, medians; times from the first elf13)
+  elf13 begins 0.00 | elf13 ends 1.61 | elf13 work 1.47 | elf06 begins 1.47 | elf06 ends 2.16 | elf06 work 0.58 | wws01 work 5.25 | wws02 work 5.68 | wws03 work 1.47
+  wws04 work 3.83 | wws05 work 2.18 | wws23 work 5.40 | all work 36.24 | frame 5.55 | elf11 begins 0.95 | elf11 ends 1.03 | elf11 work 0.09 | elf07 begins 1.04
+  elf07 ends 1.52 | elf07 work 0.84 | elf08 begins 0.96 | elf08 ends 3.49 | elf08 work 2.48 | elf09 begins 1.09 | elf09 ends 1.23 | elf09 work 0.15 | update begins -1.55
+  update ends 0.37
+   main waits, ms a frame: 0x627cc 2.54 0x4e0e00 0.13 0x4fbeb8 0.10 0x507c9c 0.09 0x47a68 0.03 0x556af4 0.01 0x48b18 0.01
+
+== what the update's programs write that the draw lists read (recording touch-all, order as the engine has it)
+== smoky programs recorded: [('wws02', 36235), ('wws05', 31532), ('wws01', 14315), ('wws23', 5293), ('wws00', 704), ('wws24', 532), ('elf04', 332), ('elf13', 167), ('elf07', 128), ('elf06', 104), ('elf11', 64), ('elf08', 64), ('elf09', 64), ('wws03', 59)]
+44 frames; a frame:
+  wws01 writes    784,     367 KB,   2522 lines; writes the lists read 146.0, lines   7.9; sizes [('0x80', 145.7), ('0x4000', 0.0), ('0xa70', 0.0), ('0x560', 0.0), ('0x36e0', 0.0), ('0x11c0', 0.0), ('0x1090', 0.0), ('0x1240', 0.0)]; at [('0x200', 4876), ('0x242', 776), ('0x204', 195), ('0x23f', 136), ('0x354', 133), ('0x23a', 126)]
+  wws02 writes   8618,    1980 KB,  10884 lines; writes the lists read 1539.5, lines 836.3; sizes [('0x80', 1057.8), ('0xf0', 338.8), ('0x90', 142.8)]; at [('0x201', 30242), ('0x242', 9958), ('0x238', 7445), ('0x23f', 5805), ('0x244', 3998), ('0x243', 3008)]
+  wws03 writes   3535,     561 KB,   3360 lines; writes the lists read 318.0, lines  83.7; sizes [('0x80', 226.3), ('0x60', 91.7)]; at [('0x201', 5425), ('0x354', 4536), ('0x23f', 958), ('0x355', 840), ('0x243', 619), ('0x242', 450)]
+  wws04 writes      0,       0 KB,      0 lines; writes the lists read   0.0, lines   0.0; sizes []; at []
+  wws23 writes    592,    2570 KB,  20514 lines; writes the lists read  60.1, lines   1.1; sizes [('0x80', 60.0), ('0x620', 0.1)]; at [('0x200', 2594), ('0x204', 45), ('0x20b', 3), ('0x20c', 1), ('0x208', 1), ('0x20d', 1)]
+  wws05 writes   1208,     179 KB,    587 lines; writes the lists read 129.8, lines   3.3; sizes [('0x80', 128.5), ('0x90', 0.9), ('0x100', 0.4)]; at [('0x200', 5529), ('0x205', 49), ('0x242', 43), ('0x23f', 35), ('0x23a', 22), ('0x20c', 12)]
+  elf04 writes    376,      15 KB,    143 lines; writes the lists read   0.0, lines   0.0; sizes []; at []
+  elf00 writes      0,       0 KB,      0 lines; writes the lists read   0.0, lines   0.0; sizes []; at []
+  elf01 writes      0,       0 KB,      0 lines; writes the lists read   0.0, lines   0.0; sizes []; at []
+  elf13 reads   3297,    2072 KB; atomic 2361
+  elf11 reads    895,     200 KB; atomic 19
+  elf07 reads   1842,     591 KB; atomic 266
+  elf08 reads   7390,    2419 KB; atomic 2555
+  elf09 reads     75,      41 KB; atomic 61
+  elf06 reads   2618,     428 KB; atomic 21
+== smoky 44 frames; a frame:
+  small PUT lines                        3245.8
+  ...read by GET                          674.6
+  ...read atomically                       22.3
+  ...and the chain writes them             22.3
+  small PUT lines the chain writes         34.2
+  atomic lines                           1597.2
+  atomic lines read by GET                258.5
+  atomic lines read atomically             53.2
+  read lines written >1 times             480.6
+  PUT lines read, by 64 KB: [('0x23860000', 92.2), ('0x23870000', 52.3), ('0x23820000', 47.5), ('0x23f20000', 41.8), ('0x23f00000', 34.8), ('0x24270000', 21.9), ('0x23f10000', 21.1), ('0x354f0000', 21.1), ('0x238a0000', 20.5), ('0x24280000', 19.9), ('0x24220000', 15.3), ('0x23780000', 13.8), ('0x23ef0000', 13.0), ('0x237d0000', 12.7)]
+  atomic lines read by GET: [('0x201fdd00', 0.98), ('0x2006f380', 0.93), ('0x24272b00', 0.93), ('0x2427b780', 0.93), ('0x2427b800', 0.93), ('0x2427b880', 0.93), ('0x2427b900', 0.93), ('0x2427b980', 0.93), ('0x2427ba00', 0.93), ('0x2427ba80', 0.93), ('0x24295d80', 0.93), ('0x24295e00', 0.93)]
+  lines both write: [('0x23f02c00', 0.68), ('0x23f14d80', 0.68), ('0x2427fc80', 0.68), ('0x354ece00', 0.68), ('0x354ed280', 0.68), ('0x354ed900', 0.68), ('0x354edf80', 0.68), ('0x354ef100', 0.68), ('0x354f0700', 0.68), ('0x354f1400', 0.68), ('0x354f1880', 0.68), ('0x354f3b80', 0.68)]
+  lines put many times: [('0x202c6080', 527.7), ('0x202c6100', 527.7), ('0x23f25e80', 25.4), ('0x23f02d00', 23.5), ('0x21fdde80', 21.4), ('0x2431be00', 20.0), ('0x24331480', 16.5), ('0x2427fd80', 15.6)]
+
+== what others change of what the lists have read, from the end of the lists to the next ones (run pl-look), and the overlap (pa-1)
+LOOK 100 frames: 18814 lines read a frame, 729.1 changed by others, 10.62 of them for the first time
+LOOK 400 frames: 14249 lines read a frame, 576.1 changed by others, 1.33 of them for the first time
+LOOK 1000 frames: 11834 lines read a frame, 534.1 changed by others, 1.23 of them for the first time
+LOOK 97.72 x elf13 reads 40: +18
+LOOK 59.58 x elf06 reads 90: +64 +80
+LOOK 52.80 x elf08 reads 90: +64 +80
+LOOK 34.24 x elf07 reads 90: +64 +80
+LOOK 23.42 x elf13 reads F0:
+LOOK 20.40 x elf13 reads 40:
+LOOK 20.34 x elf13 reads 40: and more
+LOOK 18.28 x elf13 reads F0: and more
+LOOK 17.70 x elf06 reads 90: +64
+LOOK 16.73 x elf08 reads 90: +64
+LOOK 16.56 x elf06 reads 90: +80
+LOOK 15.66 x elf07 reads 90:
+LOOK 14.43 x elf09 reads 190: +20 +24 +28 +30 +34 and more
+LOOK 14.28 x elf08 reads 90: +80
+LOOK 14.22 x elf13 reads F0: +0 +4 +8 +10 +14 and more
+LOOK 13.62 x elf13 reads F0: +80 +84 +88 +8C +90 and more
+LOOK 12.87 x elf08 reads 90:
+LOOK 10.97 x elf09 reads 190: +A0 +A4 +A8 +AC +B0 and more
+LOOK 9.99 x elf07 reads 90: +64
+LOOK 9.97 x elf08 reads 90: +5C
+LOOK 9.54 x elf07 reads 90: +80
+LOOK 8.41 x elf13 reads F0: +38 +78
+LOOK 8.21 x elf13 reads F0: +A0 +A4 +A8
+LOOK 8.19 x elf13 reads F0: +88 +98 +A8
+LOOK 8.16 x elf13 reads F0: +70 +74 +78 +80 +84 and more
+LOOK 7.71 x elf13 reads F0: +30 +34 +38 +70 +74 and more
+LOOK 7.58 x elf13 reads 80: +0 +4 +8 +10 +14 and more
+LOOK 7.37 x elf13 reads F0: +80 +84 +88 +90 +94 and more
+LOOK 6.54 x elf13 reads F0: +0 +4 +10 +14 +30 and more
+LOOK 6.38 x elf09 reads 190: +170 +174 +178
+LOOK 5.86 x elf13 reads 40: +18 and more
+ 28297 [16777217] LOOK 100 frames: 18841 lines read a frame, 750.5 changed by others, 10.80 of them for the first time
+ 30140 [16777217] LOOK learned 1600 lines, 1501 of them in the scene
+ 30140 [16777217] LOOK 400 frames: 14195 lines read a frame, 583.7 changed by others, 1.30 of them for the first time
+ 35234 [16777217] KZ_FRAME_AHEAD: 1.61 ms beside the lists, 2.52 ms waited for them
+FATAL on thread 0 (host): SPU 04000006 (elf08, program elf08): DMA read of unmapped guest address 00000000
+
+== processor threads in use by the game, a second each (sum | the threads, largest first); run pcpu, both views, Ryzen 7 7800X3D, 8 cores / 16 threads
+3.98 | 0.73 0.54 0.31 0.29 0.26 0.26 0.25 0.22 0.19 0.15 0.14 0.12 0.12 0.12 0.11 0.06 0.02 0.02
+10.02 | 1.01 0.93 0.82 0.81 0.81 0.79 0.77 0.74 0.48 0.46 0.46 0.46 0.43 0.40 0.37 0.14 0.08 0.03
+11.07 | 0.96 0.91 0.88 0.85 0.83 0.83 0.82 0.82 0.63 0.62 0.56 0.54 0.51 0.49 0.45 0.26 0.03 0.03
+10.41 | 0.97 0.94 0.82 0.80 0.79 0.76 0.76 0.74 0.57 0.56 0.54 0.53 0.48 0.46 0.29 0.28 0.05 0.02
+9.86 | 0.98 0.95 0.77 0.77 0.75 0.75 0.74 0.72 0.53 0.50 0.48 0.48 0.45 0.38 0.29 0.26 0.02 0.02
+8.89 | 0.98 0.98 0.71 0.68 0.67 0.65 0.62 0.62 0.50 0.42 0.42 0.40 0.34 0.34 0.31 0.17 0.05 0.02
+9.39 | 0.96 0.90 0.79 0.74 0.73 0.71 0.70 0.68 0.48 0.46 0.43 0.43 0.40 0.37 0.34 0.14 0.03 0.03
+9.72 | 0.99 0.96 0.77 0.76 0.76 0.74 0.74 0.74 0.48 0.48 0.45 0.45 0.42 0.37 0.32 0.19 0.05 0.05
+9.54 | 0.98 0.98 0.85 0.84 0.82 0.82 0.79 0.77 0.43 0.43 0.39 0.39 0.34 0.33 0.29 0.20 0.05 0.03
+10.04 | 0.97 0.94 0.70 0.68 0.65 0.63 0.63 0.62 0.60 0.57 0.57 0.56 0.53 0.51 0.45 0.29 0.03 0.03
+9.61 | 0.93 0.91 0.73 0.71 0.70 0.68 0.65 0.63 0.54 0.51 0.50 0.50 0.48 0.43 0.42 0.14 0.06 0.05
+9.86 | 0.96 0.91 0.76 0.74 0.74 0.73 0.73 0.70 0.59 0.50 0.50 0.50 0.43 0.42 0.40 0.17 0.03 0.03
+9.33 | 1.01 0.93 0.71 0.68 0.67 0.67 0.67 0.65 0.62 0.45 0.43 0.42 0.42 0.40 0.39 0.17 0.05 0.02
+10.49 | 0.98 0.94 0.77 0.76 0.74 0.73 0.73 0.71 0.59 0.57 0.57 0.56 0.54 0.50 0.48 0.23 0.03 0.02

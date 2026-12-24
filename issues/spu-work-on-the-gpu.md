@@ -5,8 +5,9 @@ title: "Move SPU work whose results only the GPU draws to compute shaders: parti
 state: open
 priority: high
 opened: 2026-12-23
-updated: 2026-12-23
+updated: 2026-12-24
 cards:
+  - "[[particles-before]]"
   - "[[ray-memory]]"
   - "[[particle-rays]]"
 docs:
@@ -14,7 +15,14 @@ docs:
 issues:
   - "[[gpu-half-busy-uneven-frames]]"
 ---
-## Now (2026-12-23, late night): fewer rays, and the light view is even
+## Now (2026-12-24, 00:50): this is next
+
+Everything that changes only the order of the work has been tried or is done; the cores are full ([[main-thread-waits]]). Smoky view now, worker-ms a frame of 35.0: update wws02 5.4 and wws03 1.3, **skinning wws23 5.4, particle
+vertices wws01 5.0**, ray casts wws04 4.0, wws05 2.2, draw lists 5.1. Skinning puts out 2.6 MB a frame and wws01 0.4 (run touch-all), which are sent to the card again as vertices.
+
+**First step, not begun:** record what wws23 and wws01 read and who reads what they write. If only the card does, skinning first: one program, a known kind of work. The recording touch-all has both already.
+
+## Before (2026-12-23, late night): fewer rays, and the light view is even
 
 Steps 1 and 2 below are done: [[particle-rays]] (the test) and **[[ray-memory]]**: 64 % of the particles' rays are not cast any more. Light view 1 % / 0.1 % low 171 / 141 to 215 / 193 fps, frame to
 frame p99 1.67 to 0.51 ms; smoky view p50 6.26 to 5.77 ms, its lows hardly.

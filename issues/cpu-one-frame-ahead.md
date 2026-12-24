@@ -5,8 +5,9 @@ title: "The main thread begins its next frame while the draw-list tasks of this 
 state: open
 priority: high
 opened: 2026-12-23
-updated: 2026-12-23
+updated: 2026-12-24
 cards:
+  - "[[particles-before]]"
   - "[[frames-ahead]]"
   - "[[lights-early]]"
   - "[[task-footprint]]"
@@ -17,7 +18,15 @@ issues:
   - "[[gpu-half-busy-uneven-frames]]"
   - "[[occlusion-query-latency]]"
 ---
-## Now (2026-12-23, 23:45): what the copy could win, and what comes after
+## Now (2026-12-24, 00:50): a copy that works, and still little to win
+
+The copy exists ([[particles-before]], branch `feature/particles-before`): what the next particle update writes is kept byte by byte, and lines that others change can be kept with it. With it the overlap ran about 1,900 frames
+instead of 163. Measured in them: the main thread does 1.61 ms beside the lists and then **still waits 2.52 ms** for them (2.45 without the overlap); about 5.1 ms a frame, not 5.26. The 0.86 ms estimated below were
+not there: the lists get slower when more runs beside them, as the cores are full (9.9 threads busy on 8 cores).
+
+**Waits for less SPU work** ([[spu-work-on-the-gpu]]). Then: learn the changing lines all the time (530 to 730 a frame, 1.2 of them new), and find what elf08 still reads that is gone (address 0).
+
+## Before (2026-12-23, 23:45): what the copy could win, and what comes after
 
 With [[frames-ahead]] the main thread does not wait for the card any more. Smoky view, run fc-2: a frame is 5.11 ms; in it the main thread waits 2.4 ms for the draw lists and about 1.0 for the particle update, and
 **the command thread (the queue, one thread) is busy for 4.25 ms** (2.65 us a draw, 1,604 draws), the card 3.1. So:

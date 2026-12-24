@@ -5,8 +5,9 @@ title: "The main thread waits: for the particle update in every frame, and in th
 state: open
 priority: high
 opened: 2026-12-23
-updated: 2026-12-23
+updated: 2026-12-24
 cards:
+  - "[[particles-before]]"
   - "[[frames-ahead]]"
   - "[[game-arch]]"
   - "[[particle-feeders]]"
@@ -19,7 +20,15 @@ issues:
   - "[[gpu-half-busy-uneven-frames]]"
   - "[[spu-work-on-the-gpu]]"
 ---
-## Now (2026-12-23, 23:35): the tick is hidden where there is time to spare
+## Now (2026-12-24, 00:50): waiting less does not help while the cores are full
+
+**[[particles-before]]** (the user's idea: the particles of the frame before; rejected): works, with the right picture, and wins nothing. The wait for the update is 0.20 ms a frame since [[particle-feeders]], not the 1.0 to 1.2 written
+below: that was how long the update takes, not how long the main thread waits. The lists then ran beside the update and took 0.4 ms longer.
+
+**What is left is less work, not another order** ([data](../docs/data/particles-before-2026-12-24.txt)): 9.9 processor threads busy on 8 cores in both views; 35 worker-ms of SPU work in a smoky frame of 5.3 ms. Next is
+[[spu-work-on-the-gpu]]: particle vertices (wws01, 5.0 worker-ms) and skinning (wws23, 5.4). Also worth a look, cheap: two threads spin while they wait and take room from the workers (2.45 ms of the main thread a frame).
+
+## Before (2026-12-23, 23:35): the tick is hidden where there is time to spare
 
 **[[frames-ahead]]** (`KZ_FRAMES_AHEAD=2`, in `work`): light view 1 % / 0.1 % low 185 / 161 to 212 / 192 fps and better, frame to frame 1.9 to under 0.9 ms; smoky 141 / 127 to 149 / 139.
 

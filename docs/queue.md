@@ -13,9 +13,9 @@ newest update. Change a record, not this page.
 
 ## Open (10)
 
-- [cpu-one-frame-ahead](../issues/cpu-one-frame-ahead.md) [high]: The main thread begins its next frame while the draw-list tasks of this one still run: main thread, tasks and card side by side (updated 2026-12-23)
-- [main-thread-waits](../issues/main-thread-waits.md) [high]: The main thread waits: for the particle update in every frame, and in the 15 Hz logic tick (updated 2026-12-23)
-- [spu-work-on-the-gpu](../issues/spu-work-on-the-gpu.md) [high]: Move SPU work whose results only the GPU draws to compute shaders: particles (with their ray casts), skinning (updated 2026-12-23)
+- [cpu-one-frame-ahead](../issues/cpu-one-frame-ahead.md) [high]: The main thread begins its next frame while the draw-list tasks of this one still run: main thread, tasks and card side by side (updated 2026-12-24)
+- [main-thread-waits](../issues/main-thread-waits.md) [high]: The main thread waits: for the particle update in every frame, and in the 15 Hz logic tick (updated 2026-12-24)
+- [spu-work-on-the-gpu](../issues/spu-work-on-the-gpu.md) [high]: Move SPU work whose results only the GPU draws to compute shaders: particles (with their ray casts), skinning (updated 2026-12-24)
 - [dev-game-paths](../issues/dev-game-paths.md): Upstream's dev scripts find the game by fixed European names beside the checkout (updated 2026-12-22)
 - [frame-generation](../issues/frame-generation.md): Frame generation for K2XPC (updated 2026-12-22)
 - [graphics-mod-hooks](../issues/graphics-mod-hooks.md): Hooks for graphics mods: ways to change what K2XPC draws (updated 2026-12-22)
