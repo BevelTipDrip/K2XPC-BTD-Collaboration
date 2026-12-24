@@ -12,12 +12,13 @@
 #include "halves.h"
 #include "gcm.h"
 #include "audit.h"
+#include <algorithm>
 #include <atomic>
 #include <cstring>
 #include <kz/spu_ops.h>
 
-const bool halves_on = [] { const char* e = getenv("KZ_LIST_HALVES"); return e && *e == '1'; }();
-static constexpr u32 PARAMS = 0xB00, DESC = 0x90, SLOTS = 16, FIRST = 0xC00, SECOND = 0xD00; static u32 room; // a slot: the second's parameters, both descriptions
+const u32 halves_on = [] { const char* e = getenv("KZ_LIST_HALVES"); const int v = e ? atoi(e) : 0; return v < 1 ? 0u : v == 1 ? 2u : v > 4 ? 4u : (u32)v; }();
+static constexpr u32 PARAMS = 0xB00, DESC = 0x90, SLOTS = 16, SLOT = 0x2000, DESCS = 0xC00; static u32 room; // a slot: the parameters of all but the first, then a description for each part
 static u32 g32(u32 ea) { return ld32(g_mem + ea); }
 static bool in_memory(u32 ea, u32 size) { return ea >= 0x10000 && ea < 0x40000000 && size < 0x40000000 - ea && !(ea & 3); }
 
@@ -32,35 +33,39 @@ static u32 claim(u32 d, u32 mark) { // a free block, as the engine's own code fi
 }
 static void add(u32 ea, int n) { line_update(ea & ~127u, [&](u8* l) { st32(l + (ea & 127), ld32(l + (ea & 127)) + n); return true; }); }
 
-bool halves_make(const u8* args, u8* first, u8* second) {
-    static std::atomic<u32> odd{ 0 }, count{ 0 }; auto strange = [&](const char* what, u32 v) { if (odd++ < 10) kz_log("KZ_LIST_HALVES: one task as always: %s %X", what, v); return false; };
-    u32 a[4]; for (u32 k = 0; k < 4; k++) a[k] = ld32((u8*)args + k * 4);
-    if (a[1] < 128) return false; if (a[2] & 15 || a[3] & 15) return strange("flags", a[2]); if (!in_memory(a[2], PARAMS) || !in_memory(a[3], DESC)) return strange("addresses", a[2]);
+u32 halves_make(const u8* args, u8* all) {
+    static std::atomic<u32> odd{ 0 }, count{ 0 }; auto strange = [&](const char* what, u32 v) { if (odd++ < 10) kz_log("KZ_LIST_HALVES: one task as always: %s %X", what, v); return 1u; };
+    u32 a[4]; for (u32 k = 0; k < 4; k++) a[k] = ld32((u8*)args + k * 4); const u32 parts = std::min(halves_on, a[1] / 64);
+    if (parts < 2) return 1; if (a[2] & 15 || a[3] & 15) return strange("flags", a[2]); if (!in_memory(a[2], PARAMS) || !in_memory(a[3], DESC)) return strange("addresses", a[2]);
     const u32 p = a[2], d = a[3], gate = g32(d + 0x30), n = g32(d), size = g32(d + 4), base = g32(d + 0xC), start = g32(d + 0x44), low = g32(d + 0x50), high = g32(d + 0x54), ended = g32(p + 0xAD8), group = g32(p + 0x308);
     if (n > 256 || size != 0x40000 || !in_memory(base, n * size) || !in_memory(g32(d + 8), n * 4)) return strange("blocks", size);
     if (start - base >= n * size || (start - base) % size || g32(d + 0x48) != start + size) return strange("first block", start);
     if (!in_memory(gate, 16) || g32(d + 0x34) != gate + 12 || g32(gate + 4) != 1 || g32(gate + 8) != (0x20000000 | (start - base + g32(d + 0x10)))) return strange("gate", gate);
     if (g32(d + 0x4C) != low || high < low + 0x100 || high > 0x0FFFFF00) return strange("marks", high);
     if (!in_memory(ended, 4) || !in_memory(group, 4) || !g32(ended) || !g32(group)) return strange("counters", ended);
-    static const u32 mem = [] { const u32 m = mem_alloc(0x10000, 0x10000); room = m; return m; }(); if (!mem) return strange("memory", 0);
-    const u32 middle = low + (high - low) / 2, block = claim(d, (g32(d + 0x1C) & 0xF0000000) | middle); if (!block) return strange("no free block", 0);
-    const u32 s = mem + count++ % SLOTS * 0x1000, d1 = s + FIRST, d2 = s + SECOND, off = block - base + g32(d + 0x10);
-    memcpy(g_mem + s, g_mem + p, PARAMS); st32(g_mem + s + 0xADC, 0); // it does not start the lights
-    memcpy(g_mem + d1, g_mem + d, DESC); st32(g_mem + d1 + 0x34, block); st32(g_mem + d1 + 0x54, middle - 1);
-    memcpy(g_mem + d2, g_mem + d, DESC); st32(g_mem + d2 + 0x30, block); st32(g_mem + d2 + 0x44, block + 16); st32(g_mem + d2 + 0x48, block + size); st32(g_mem + d2 + 0x4C, middle); st32(g_mem + d2 + 0x50, middle);
-    st32(g_mem + block, 0x20000000 | off); st32(g_mem + block + 4, 1); st32(g_mem + block + 8, 0x20000000 | (off + 16)); st32(g_mem + block + 12, 0);
-    add(ended, 1); add(group, 1); std::atomic_thread_fence(std::memory_order_seq_cst);
-    memcpy(first, args, 16); st32(first + 12, d1); memcpy(second, args, 16); st32(second + 8, s); st32(second + 12, d2);
-    static bool said; if (!said) { said = true; kz_log("KZ_LIST_HALVES: the geometry pass in two halves (%u objects, marks %X to %X, %X to %X)", a[1], low, middle - 1, middle, high); }
-    audit::count(audit::LIST_HALVES); return true;
+    static const u32 mem = [] { const u32 m = mem_alloc(SLOTS * SLOT, 0x10000); room = m; return m; }(); if (!mem) return strange("memory", 0);
+    const u32 step = (high - low) / parts; u32 block[4] = {}, got = 1; for (; got < parts; got++) if (!(block[got] = claim(d, (g32(d + 0x1C) & 0xF0000000) | (low + got * step)))) break;
+    if (got < 2) return strange("no free block", 0); // (with fewer blocks than parts: fewer parts)
+    const u32 s = mem + count++ % SLOTS * SLOT; memcpy(g_mem + s, g_mem + p, PARAMS); st32(g_mem + s + 0xADC, 0); // they do not start the lights
+    for (u32 k = 0; k < got; k++) {
+        const u32 e = s + DESCS + k * 0x100, off = block[k] - base + g32(d + 0x10); memcpy(g_mem + e, g_mem + d, DESC); st32(g_mem + e + 0xF0, got);
+        if (k) { st32(g_mem + e + 0x30, block[k]); st32(g_mem + e + 0x44, block[k] + 16); st32(g_mem + e + 0x48, block[k] + size); st32(g_mem + e + 0x4C, low + k * step); st32(g_mem + e + 0x50, low + k * step);
+            st32(g_mem + block[k], 0x20000000 | off); st32(g_mem + block[k] + 4, 1); st32(g_mem + block[k] + 8, 0x20000000 | (off + 16)); st32(g_mem + block[k] + 12, 0); }
+        if (k + 1 < got) { st32(g_mem + e + 0x34, block[k + 1]); st32(g_mem + e + 0x54, low + (k + 1) * step - 1); }
+        memcpy(all + k * 16, args, 16); if (k) st32(all + k * 16 + 8, s); st32(all + k * 16 + 12, e);
+    }
+    add(ended, (int)got - 1); add(group, (int)got - 1); std::atomic_thread_fence(std::memory_order_seq_cst);
+    static bool said; if (!said) { said = true; kz_log("KZ_LIST_HALVES: the geometry pass in %u parts (%u objects, marks from %X to %X, %X each)", got, a[1], low, high, step); }
+    audit::count(audit::LIST_HALVES); return got;
 }
-int halves_part(const u8* args) { const u32 d = ld32((u8*)args + 12) - room; return !room || d >= SLOTS * 0x1000 ? 0 : (d & 0xFFF) == FIRST ? 1 : (d & 0xFFF) == SECOND ? 2 : 0; }
-void halves_undo(const u8* first) { // its own way out of the gate again; the block stays marked for this frame
-    const u32 d1 = ld32((u8*)first + 12), s = d1 - FIRST, gate = g32(d1 + 0x30); st32(g_mem + d1 + 0x34, gate + 12); add(g32(s + 0xAD8), -1); add(g32(s + 0x308), -1); st32(g_mem + d1 + 0x54, g32(s + SECOND + 0x54));
+int halves_part(const u8* args) { const u32 at = ld32((u8*)args + 12), d = at - room; if (!room || d >= SLOTS * SLOT) return 0; const u32 k = d % SLOT; return k < DESCS || (k - DESCS) & 0xFF ? 0 : (int)(((k - DESCS) / 0x100 + 1) << 8 | g32(at + 0xF0)); }
+void halves_undo(const u8* all, u32 made, u32 parts) { // the last one made goes where the last of all would have gone, and may use the marks of the rest; their blocks stay marked for this frame
+    const u32 e = ld32((u8*)all + (made - 1) * 16 + 12), l = ld32((u8*)all + (parts - 1) * 16 + 12), s = e & ~(SLOT - 1); st32(g_mem + e + 0x34, g32(l + 0x34)); st32(g_mem + e + 0x54, g32(l + 0x54));
+    for (u32 k = 0; k < made; k++) st32(g_mem + ld32((u8*)all + k * 16 + 12) + 0xF0, made); add(g32(s + 0xAD8), (int)made - (int)parts); add(g32(s + 0x308), (int)made - (int)parts);
 }
 
 void kz::spu_entered(SpuContext& c, uint32_t pc) { // elf08, 0abc8: (.., the queue of sorted objects {address, room, next, end}, ..)
     SpuThread& t = spu_of(c); if (!t.half || pc != 0xABC8) return;
     const u32 q = spu_word0(c.r[4]) & kSpuLsMask, next = ls32(t, q + 8), end = ls32(t, q + 12); if (end < next || end - next > 0x4000) spu_die(t, "KZ_LIST_HALVES: a queue from %u to %u", next, end);
-    const u32 middle = next + (end - next) / 2; ls_w32(t, q + (t.half == 1 ? 12 : 8), middle);
+    const u32 k = (u32)t.half >> 8, parts = (u32)t.half & 255, n = end - next; ls_w32(t, q + 8, next + n * (k - 1) / parts); ls_w32(t, q + 12, next + n * k / parts);
 }

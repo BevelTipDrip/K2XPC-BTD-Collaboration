@@ -415,6 +415,7 @@ static const bool lights_early = [] { const char* e = getenv("KZ_LIGHTS_EARLY");
 enum : u32 { LIGHTS_FROM = 0x0C, LIGHTS_TO = 0xA0C }; // {length, address} in elf13's output (elf11's second argument); {address, length} in elf09's structure (its first)
 static bool lights_same(const Lights& l) { const u8 *a = P(ld32((u8*)l.key + 4) + LIGHTS_FROM), *b = P(ld32((u8*)l.arg) + LIGHTS_TO); return ld32((u8*)a) == ld32((u8*)b + 4) && ld32((u8*)a + 4) == ld32((u8*)b); }
 static void lights_off(Lights& l, const char* why) { l.state = -1; kz_log("KZ_LIGHTS_EARLY: off for the scene at %08X: %s", ld32(l.key), why); }
+static bool task_places(Taskset& ts, u32 n) { Set en = ~set_load(P(ts.ea) + T_ENABLED); u32 k = 0; for (int id; k < n + 4 && (id = first(en)) >= 0; k++) en = en & ~bit_of((u32)id); return k >= n + 4; } // room for n more, and some to spare (others may add too)
 static bool task_add(Inst& in, u32 wid, Taskset& ts, const u8* args, u64 elf) { // as create_task and send_signal
     int id = -1; line_update(ts.ea, [&](u8* s) { Set en = set_load(s + T_ENABLED); id = first(~en); if (id < 0) return false;
         Set b = bit_of((u32)id); set_store(s + T_ENABLED, en | b); for (u32 o : { T_READY, T_PENDING, T_SIGNALLED, T_WAITING }) set_store(s + o, set_load(s + o) & ~b); return true; });
@@ -460,7 +461,9 @@ static void run_taskset(Worker& me, u32 wid) {
     if (!slot && !ld64(info + 24)) {                         // runs to completion: no second stack or local store needed
         u32 entry; const SpuProgram* p; ran = me.spu; task_load(*ran, me, wid, ts, (u32)id, entry, p);
         ran->half = 0; if (halves_on && !strcmp(p->name, "elf08")) { // the geometry pass: halves.h
-            if (!(ran->half = halves_part(info))) { u8 one[16], two[16]; if (halves_make(info, one, two)) { const bool both = task_add(in, wid, ts, two, ld64(info + 16)); if (!both) halves_undo(one); memcpy(info, one, 16); ran->half = both; memcpy(ran->ls + LS_TASKSET + 0x80, one, 16); ran->c.r[3] = _mm_set_epi64x((s64)ld64(one), (s64)ld64(one + 8)); } } }
+            if (!(ran->half = halves_part(info))) { alignas(16) u8 all[64]; if (const u32 parts = halves_make(info, all); parts > 1) { const u64 elf = ld64(info + 16); memcpy(info, all, 16);
+                if (!task_places(ts, parts - 1)) halves_undo(all, 1, parts); else for (u32 k = 1; k < parts; k++) if (!task_add(in, wid, ts, all + k * 16, elf)) kz_fatal(nullptr, "KZ_LIST_HALVES: no place for a task");
+                ran->half = halves_part(info); if ((ran->half & 255) < 2) ran->half = 0; memcpy(ran->ls + LS_TASKSET + 0x80, info, 16); ran->c.r[3] = _mm_set_epi64x((s64)ld64(info), (s64)ld64(info + 8)); } } }
         const bool is_lights = lights_early && !strcmp(p->name, "elf09"), schedules = lights_early && !strcmp(p->name, "elf11"); u8 given[16]; if (schedules) memcpy(given, info, 16);
         if (is_lights && lights_done(ts, (u32)id, info)) { line_update(ts.ea, [&](u8* l) { for (u32 o : { T_RUNNING, T_READY, T_PENDING, T_ENABLED, T_SIGNALLED, T_WAITING }) set_store(l + o, set_load(l + o) & ~b); return true; }); return; }
         // The engine's tasks (visible surfaces, then the lists of drawing commands) run one after the other, and the next frame cannot start before the last is done. So they come before

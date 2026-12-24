@@ -222,7 +222,10 @@ static void stage_methods(u32 m, const u32* w, u32 n, bool same) {
     if (registers) { for (u32 i = 0; i < n; i++) stage_method(same ? m : m + i * 4, bs(w[i])); return; }
     pipe->group = ~0ull; u32* d = pipe->room(n + 2); d[0] = (same ? Q_METHODS_SAME : Q_METHODS) << 24 | (n + 1); d[1] = m; memcpy(d + 2, w, n * 4); pipe->done(n + 2);
 }
+// KZ_STAGES_CORE=n: the two on the two halves of core n. Windows takes a thread that looks again and again for a busy one and gives it a core of its own, at the cost of those that work.
+static void stage_place(u32 half) { static const int core = [] { const char* e = getenv("KZ_STAGES_CORE"); return e ? atoi(e) : -1; }(); if (core >= 0 && core * 2 + 1 < (int)cpu_count()) SetThreadAffinityMask(GetCurrentThread(), 1ull << (core * 2 + half)); }
 static void stage_main() { // the renderer's thread
+    stage_place(0);
     thread_critical(); { const char* e = getenv("KZ_QPRIO"); SetThreadPriority(GetCurrentThread(), e ? atoi(e) : THREAD_PRIORITY_HIGHEST); } rsx_tick(RSX_ACQUIRED); u64 since = 0;
     for (u32 n = 0;;) {
         immediate();
@@ -250,7 +253,7 @@ static void stage_main() { // the renderer's thread
 static void stages_start() {
     const char* e = getenv("KZ_QUEUE_STAGES"); if (!e || *e != '1') return; if (!rsx_stages_possible()) { kz_log("KZ_QUEUE_STAGES: not with this renderer, or while commands are recorded"); return; }
     for (u32 k = 0; k < 0x800; k++) plain[k] = (u8)rsx_plain(k * 4);
-    pipe = new QueuePipe; pipe->nap = [] { SwitchToThread(); }; stages = true; SetThreadDescription(GetCurrentThread(), L"gpu reader"); std::thread(stage_main).detach(); kz_log("KZ_QUEUE_STAGES=1: one thread reads the commands, one draws");
+    pipe = new QueuePipe; pipe->nap = [] { SwitchToThread(); }; stages = true; SetThreadDescription(GetCurrentThread(), L"gpu reader"); std::thread(stage_main).detach(); stage_place(1); kz_log("KZ_QUEUE_STAGES=1: one thread reads the commands, one draws");
 }
 static void method(u32 m, u32 v) {
     method_count[m >> 2 & 0x3FFF]++;

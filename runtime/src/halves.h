@@ -2,8 +2,8 @@
 #pragma once
 #include "spu.h"
 
-extern const bool halves_on;
-// elf08 is loaded and about to run with these 16 bytes of arguments. True: there are two halves now. args: those of the first, for this run; second: those of the other, for a task to be added.
-bool halves_make(const u8* args, u8* first, u8* second);
-int halves_part(const u8* args);                      // 1, 2: a half; 0: not one of ours
-void halves_undo(const u8* first);                    // the second task could not be added: the first does it all
+extern const u32 halves_on;                           // 0, or how many tasks (2 to 4)
+// elf08 is loaded and about to run with these 16 bytes of arguments. More than 1: that many parts. all: the arguments of each, 16 bytes: the first's for this run, the others' for tasks to be added.
+u32 halves_make(const u8* args, u8* all);
+int halves_part(const u8* args);                      // part << 8 | number of parts, part from 1 on; 0: not one of ours
+void halves_undo(const u8* all, u32 made, u32 parts); // only the first `made` tasks could be added: the last of them does the rest
