@@ -437,11 +437,13 @@ HLE(cellSpursAddWorkloadWithAttribute) { // (spurs, id*, attribute)
     // the SPUs with jobs of the next frame, since the frame rate is fixed; above 30 fps they go first. With one SPU more, jobs may use that one too.
     static const bool first = [] { const char* e = getenv("KZ_POST_FIRST"); return !e || *e != '0'; }(); if (first && guest_str(w.name_ea) == "jm_post") for (u8& q : w.prio) if (q) q = 1;
     if (in->nspus > 5 && w.max_cont == 5) w.max_cont = in->nspus;
-    // Physics ray casts (jm_havok, 8 ms of work per frame) and skinning, particle geometry and light probes (jm_gfx, 11 ms) go to the task workers as well. They
-    // belong to the next frame, and would share six SPUs with the post effects of this one. The job manager wants SPU numbers that are unique within a
-    // workload, which they are since no other worker takes these jobs. None of the modules in these workloads (wws04; wws00, 01, 05, 23) reads its number;
-    // the animation jobs (wws24) do and stay.
-    const std::string name = guest_str(w.name_ea); static const int aside = [] { const char* e = getenv("KZ_ASIDE"); return e ? atoi(e) : 2; }(); if (in->task_workers && ((aside > 0 && name == "jm_havok") || (aside > 1 && name == "jm_gfx") || (aside > 2 && name == "jm_particles"))) w.group = G_TASKS;
+    // Physics ray casts (jm_havok, 8 ms of work per frame) go to the task workers as well. The job manager wants SPU numbers that are unique within a workload, which
+    // they are since no other worker takes these jobs. The module (wws04) does not read its number.
+    // Skinning, particle geometry and light probes (jm_gfx, 11 ms) went there too while the post effects ran on the SPUs: they belong to the next frame, and would have
+    // shared six SPUs with the effects of this one. With the effects on the GPU those six have little to do, and on the task workers these jobs hold up the ray casts, which
+    // the main thread waits for. So they stay, unless the effects are on the SPUs (KZ_POST_GPU=0). None of their modules (wws00, 01, 05, 23) reads its number either; the
+    // animation jobs (wws24) do. KZ_ASIDE=0, 1, 2, 3: none, jm_havok, jm_gfx as well, jm_particles as well.
+    const std::string name = guest_str(w.name_ea); static const int aside = [] { const char* e = getenv("KZ_ASIDE"), * g = getenv("KZ_POST_GPU"); return e ? atoi(e) : g && *g == '0' ? 2 : 1; }(); if (in->task_workers && ((aside > 0 && name == "jm_havok") || (aside > 1 && name == "jm_gfx") || (aside > 2 && name == "jm_particles"))) w.group = G_TASKS;
     int i = add_workload(*in, std::move(w)); if (i < 0) RET(POLICY_E | E_AGAIN);
     st32(P(A(1)), (u32)i); { auto& x = in->w[i]; kz_log("SPURS %08X: workload %d = %s, data %08X, priorities %u %u %u %u %u %u %u %u, up to %u", in->ea, i, what.c_str(), (u32)arg, x.prio[0], x.prio[1], x.prio[2], x.prio[3], x.prio[4], x.prio[5], x.prio[6], x.prio[7], x.max_cont); } RET(OK);
 }
