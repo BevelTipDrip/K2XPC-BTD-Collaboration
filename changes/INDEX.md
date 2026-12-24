@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-18 card(s).
+21 card(s).
 
 ## runtime
 
@@ -22,6 +22,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 |---|---|---|---|---|
 | [frame-ahead](spurs/frame-ahead.md) | rejected | off | no | KZ_FRAME_AHEAD: the main thread begins its next frame while the draw lists of this one are written (rejected) |
 | [lights-early](spurs/lights-early.md) | active | off | candidate | KZ_LIGHTS_EARLY: the lights task and the shadow map tasks run beside the geometry task, not after it |
+| [particle-feeders](spurs/particle-feeders.md) | rejected | off | no | KZ_PARTICLE_FEEDERS: several programs hand out the particle update's jobs (unfinished, crashes) |
 | [particle-rays](spurs/particle-rays.md) | active | off | no | KZ_PARTICLE_RAYS=0: the particles' rays (wws04) hit nothing, without a look: a test of how much the frames wait for them |
 | [particles-late](spurs/particles-late.md) | rejected | off | no | KZ_PARTICLES_LATE: the draw lists begin without waiting for the particle update (rejected) |
 | [ray-memory](spurs/ray-memory.md) | active | off | candidate | KZ_RAY_MEMORY: particle rays answered from surfaces hit lately and from one long ray along a particle's way |
@@ -46,6 +47,7 @@ _the launcher, PC settings and their menus, the package, updates_
 
 | ID | Status | Default | To upstream | Title |
 |---|---|---|---|---|
+| [game-arch](launcher/game-arch.md) | active | off | candidate | KZ_GAME_ARCH=v4: the game code built for processors with AVX-512 |
 | [game-stamp-pycache](launcher/game-stamp-pycache.md) | active | on | candidate | The game code's stamp leaves out Python byte code, and the build runs Python with -B: a new package of the same K2XPC no longer asks to build the game again |
 
 ## tooling
@@ -55,5 +57,6 @@ _diagnostics, test and capture tools and scripts that do not change the product_
 | ID | Status | Default | To upstream | Title |
 |---|---|---|---|---|
 | [frame-transfers](tooling/frame-transfers.md) | diagnostic | off | candidate | KZ_TRANSFERS: one row per frame of every transfer between host memory and the GPU, and of every wait, written at the end |
+| [spu-numbers](tooling/spu-numbers.md) | rejected | off | no | KZ_SPU_NUMBERS: addresses and flags of translated SPU code as plain numbers beside the registers (rejected) |
 | [task-footprint](tooling/task-footprint.md) | diagnostic | off | no | KZ_WAITS_TOUCH: every transfer of the engine's draw-list tasks, to see which of them need each other's data |
 | [wait-audit](tooling/wait-audit.md) | diagnostic | off | candidate | KZ_WAITS: every wait and transfer as an event with cause, thread, beginning and end, the card's on the CPU's clock |

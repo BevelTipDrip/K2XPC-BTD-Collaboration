@@ -1,0 +1,51 @@
+---
+id: game-arch
+title: "KZ_GAME_ARCH=v4: the game code built for processors with AVX-512"
+digest: "v4 game code does not start on a processor without AVX-512. It is part of the stamp: start and build with the same setting, or the launcher builds anew."
+area: launcher
+status: active
+default: off
+origin: ours
+upstream: candidate
+files:
+  - runtime/src/game_build.cpp
+symbols:
+  - for_avx512
+  - stamp_of
+settings:
+  - KZ_GAME_ARCH
+tests: []
+docs: []
+issues:
+  - "[[spu-work-on-the-gpu]]"
+depends_on: []
+related:
+  - "[[spu-numbers]]"
+  - "[[game-stamp-pycache]]"
+checked: 2026-12-23
+---
+## What it does
+
+Only on branch `feature/game-arch` so far. The launcher builds the game code on the player's own PC, for x86-64-v3 (AVX2, 16 vector registers). The SPU has 128 registers, and about a third of the instructions of some
+translated programs move values to the stack and back. With `KZ_GAME_ARCH=v4` the compiler may use AVX-512, with 32 registers.
+
+## Invariants
+
+- Without the setting the stamp is the one of before: nobody has to build anew.
+
+## Interactions
+
+- Each change of the setting costs one build of the game code (68 s here), as the stamp differs.
+
+## Evidence
+
+- Outside the game: inflate 17 ms against 18 (seven runs each); SPURS suite 0 failed. Accesses to the stack in elf08 9,816 to 6,849, elf05 16,088 to 12,382; in wws02 and wws04 a little more.
+- **Cycles a run (p50) of each program in the game** ([data](../../docs/data/game-arch-2026-12-23.txt), run arch-v3 against arch-v4, smoky and light): Havok elf01 -45 and -40 %, elf00 -46 % (smoky); skinning wws23 -15, -14; elf04 -10, -7;
+  wws01 -7, -8; elf08 -2, -10; wws04 -1, -28 (rays differ in kind); wws02 -4, -2; **wws03, which every frame waits for, +8 and +3**.
+- **Two pairs of runs** (the second in the other order), before the limiter. Light view: 1 % low 174 and 187 to 191 and 202 fps, 0.1 % low 153 and 163 to 165 and 167, frames 1 ms over the middle 6.8 and 3.3 a second to 2.5 and 1.2;
+  the wait for Havok 0.55 and 0.63 to 0.33 and 0.47 ms. Smoky view: p50 5.68 and 5.82 to 5.64 and 5.52 ms, 1 % low 139 and 138 to 135 and 142, 0.1 % low 126 and 128 to 116 and 114 (two or three frames a run decide it).
+- Not played by the user yet. Processors of Intel with AVX-512: not tried.
+
+## History and pitfalls
+
+- 2026-12-23: built and run. Open: chosen by itself where the processor can; wws03 and wws00 left at v3.

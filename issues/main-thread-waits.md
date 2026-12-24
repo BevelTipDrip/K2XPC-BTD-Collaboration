@@ -7,6 +7,8 @@ priority: high
 opened: 2026-12-23
 updated: 2026-12-23
 cards:
+  - "[[game-arch]]"
+  - "[[particle-feeders]]"
   - "[[main-waits]]"
   - "[[particles-late]]"
   - "[[ray-memory]]"
@@ -16,7 +18,16 @@ issues:
   - "[[gpu-half-busy-uneven-frames]]"
   - "[[spu-work-on-the-gpu]]"
 ---
-## Now (2026-12-23, 21:20): the update itself has to get shorter
+## Now (2026-12-23, 21:55)
+
+- **Faster SPU code:** reading numbers differently won nothing ([[spu-numbers]]); **the same code built for AVX-512 did** ([[game-arch]]): in the light view two thirds fewer long frames in both pairs of runs, the wait for Havok a third shorter.
+- **The particle update on more workers** (the user: "it might be worth seeing if the particle work could be paralellized"): the program that hands out its jobs is made to share its list, but a second one crashed
+  ([[particle-feeders]]). What it needs for itself is to be read next.
+- **The particles of the frame before** (the user: "if the particle data is causing a large wait, using [data] from the previous frame might be an option, which leans into our "frame behind" domain of fixes"): not built. What
+  [[particles-late]] showed: reading while the update writes makes them flash, so the draw lists need a whole copy, made when an update is done: the 240-byte records, the blocks of 128 bytes in larger lists (not understood
+  yet), and the scene's lists, which sub_4E0E00 changes. The vertices the card reads would be of the new frame unless kept too. At best the whole wait, 1.3 ms a frame and 2.3 in a tick.
+
+## Before (2026-12-23, 21:20): the update itself has to get shorter
 
 1. **Done:** the mouse code's questions to Windows ([[main-waits]]). The first frame of a tick 5.19 to 4.21 ms (p50), long frames a tick 0.52 to 0.36, light view 1 % / 0.1 % low 167 / 150 to 178 / 160 fps (one run each).
 2. **Tried, rejected:** the draw lists without waiting for the particle update ([[particles-late]]): particles flash, lows worse.
