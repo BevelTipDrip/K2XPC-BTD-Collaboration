@@ -78,6 +78,8 @@ Every particle casts a ray in every drawn frame, about 1,000 a frame at 10 us ea
   **on 167 / 150 fps, 2.28 ms, 7.8 a second**; surfaces only 139 / 131 to 164 / 146 fps. A real gain, much smaller than the table says. The smoky view's numbers are the same at both places.
 - **Played by the user** 20:39 to 20:41, two minutes: ran through, no line of the ray memory in the log but the two at its start. Before the limiter 1 % / 0.1 % low 150 / 133, 137 / 115 and 140 / 124 fps in three
   stretches of the light view. The spikes left come with the 15 Hz tick. Whether particles look right: not said.
+- **35 s a view, 22:14** ([data](../../docs/data/long-runs-2026-12-23.txt)), before the limiter, all else on: smoky 1 % / 0.1 % low 126 / 111 without it, **133 / 121** with it (40 s: 138 / 124), p50 6.26 to 5.7 ms. Light 184 / 156 without,
+  174 / 149 with, 3.7 and 5.2 long frames a second: **no gain in the light view**; the 12 second runs above said otherwise, and one run there differs from the next by 10 %.
 - SPU work a frame at the smoky spot 49.3 to 41.7 worker-ms, the ray casts 14.0 to 6.8.
 - SPURS suite off and on: 0 failed (it does not run this program). Pictures of both views: the same. **Not played by the user yet.**
 

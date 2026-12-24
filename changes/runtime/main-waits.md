@@ -46,7 +46,8 @@ The same commit lets `KZ_WAITS_TOUCH` name programs that run as jobs (wws00 to w
 
 - **Run 2026-12-23** by `tools/k2xauto.py`, one run each, light view, before the limiter: 1 % / 0.1 % low 178 / 160 fps against 167 / 150, frame to frame p99 1.80 against 2.28 ms; the first frame of a tick 4.21 ms (p50)
   against 5.19, frames more than 1 ms over the middle 0.36 a tick against 0.52. **Not surely all of it is this change:** that build also had the hook of [[particles-late]], off, which waits for the particle update in a tighter loop.
-- SPURS suite: not run since (the job path has one more object, idle unless recording).
+- The light view differs from run to run by 10 % over 12 seconds, so these numbers are weak; what the samples said, 0.45 ms a tick, is not.
+- SPURS suite 2026-12-23, 21:25: 0 failed.
 
 ## History and pitfalls
 

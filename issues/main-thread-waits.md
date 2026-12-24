@@ -18,7 +18,21 @@ issues:
   - "[[gpu-half-busy-uneven-frames]]"
   - "[[spu-work-on-the-gpu]]"
 ---
-## Now (2026-12-23, 21:55)
+## Now (2026-12-23, 22:35): what holds over longer runs
+
+35 seconds a view, before the limiter ([data](../docs/data/long-runs-2026-12-23.txt)):
+
+| | upstream's default (`KZ_ASIDE=2`) | all but the ray memory | all |
+|---|---|---|---|
+| smoky, 1 % / 0.1 % low, frame to frame p99 | 93 / 81 fps, 3.89 ms | 126 / 111, 2.07 | 133 / 121, 2.02 |
+| light, the same | 152 / 136 fps, 2.36 ms | 184 / 156, 1.61 | 174 / 149, 2.17 |
+| light, frames 1 ms over the middle, a second | 23.1 | 3.7 | 5.2 |
+
+- **What holds:** the switches together. **What does not:** single gains in the light view from runs of 12 to 15 s ([[ray-memory]], [[game-arch]], partly [[lights-early]] and [[main-waits]]). From here on: 35 s a view, and for the tick its own
+  frames, not the lows.
+- More programs that hand out particle jobs: still a crash ([[particle-feeders]]); the list is not shared, as first written.
+
+## Before (2026-12-23, 21:55)
 
 - **Faster SPU code:** reading numbers differently won nothing ([[spu-numbers]]); **the same code built for AVX-512 did** ([[game-arch]]): in the light view two thirds fewer long frames in both pairs of runs, the wait for Havok a third shorter.
 - **The particle update on more workers** (the user: "it might be worth seeing if the particle work could be paralellized"): the program that hands out its jobs is made to share its list, but a second one crashed

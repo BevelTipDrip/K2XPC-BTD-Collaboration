@@ -1,0 +1,25 @@
+Runs of 35 s a view (arch3: 40 s, smoky only), 2026-12-23, 22:02 to 22:19; the lows before RTSS's limiter
+run                view   frames    p50    p99 | 1% low   0.1% | change    sd | after: change |  card | main:t main:c  queue   held
+long-upstream      smoky    4963   6.87  10.75 |   93.0   81.0 |   3.89  1.23 |   92.8   3.92 |  3.11 |   2.23   0.44   2.71   0.10
+long-upstream      light    7624   4.45   6.58 |  151.9  135.8 |   2.36  0.65 |  151.8   2.11 |  3.02 |   1.18   0.17   2.12   0.12
+long-norays        smoky    5565   6.26   7.92 |  126.2  111.1 |   2.07  0.66 |  126.0   2.09 |  3.07 |   2.23   0.63   1.76   0.11
+long-norays        light    8247   4.22   5.43 |  184.2  156.4 |   1.61  0.35 |  202.3   0.83 |  2.81 |   0.63   0.87   1.54   1.40
+arch4-v3           smoky    5839   5.98   7.52 |  133.0  121.3 |   2.02  0.62 |  132.9   2.03 |  3.05 |   2.19   0.47   1.62   0.11
+arch4-v3           light    8271   4.21   5.74 |  174.1  148.9 |   2.17  0.37 |  216.2   0.63 |  2.75 |   0.33   1.08   1.63   1.46
+arch4-v4           smoky    6264   5.57   7.16 |  139.6  124.0 |   2.46  0.62 |  139.4   2.42 |  3.05 |   1.85   0.65   1.25   0.11
+arch4-v4           light    8279   4.21   5.79 |  172.6  153.6 |   2.23  0.38 |  222.3   0.50 |  2.77 |   0.19   1.28   1.62   1.41
+arch3-v3           smoky    7032   5.68   7.22 |  138.4  124.2 |   2.42  0.63 |  138.4   2.38 |  3.06 |   1.90   0.73   1.29   0.11
+arch3-v4           smoky    6932   5.74   7.29 |  137.1  124.1 |   2.30  0.61 |  137.4   2.27 |  3.03 |   1.87   0.71   1.22   0.11
+
+long-upstream smoky  physics wait p50 0.65 p90 0.86 ms; frames 1 ms over the middle: 31.7 a second; 1% low 93, 0.1% 81, change p99 3.89
+long-upstream light  physics wait p50 0.80 p90 0.96 ms; frames 1 ms over the middle: 23.1 a second; 1% low 152, 0.1% 136, change p99 2.36
+long-norays smoky  physics wait p50 0.66 p90 0.89 ms; frames 1 ms over the middle: 11.6 a second; 1% low 126, 0.1% 111, change p99 2.07
+long-norays light  physics wait p50 0.61 p90 0.91 ms; frames 1 ms over the middle: 3.7 a second; 1% low 184, 0.1% 156, change p99 1.61
+arch4-v3  smoky  physics wait p50 0.71 p90 0.91 ms; frames 1 ms over the middle: 9.1 a second; 1% low 133, 0.1% 121, change p99 2.02
+arch4-v3  light  physics wait p50 0.93 p90 1.14 ms; frames 1 ms over the middle: 5.2 a second; 1% low 174, 0.1% 149, change p99 2.17
+arch4-v4  smoky  physics wait p50 0.59 p90 1.05 ms; frames 1 ms over the middle: 10.5 a second; 1% low 140, 0.1% 124, change p99 2.46
+arch4-v4  light  physics wait p50 1.01 p90 1.21 ms; frames 1 ms over the middle: 5.5 a second; 1% low 173, 0.1% 154, change p99 2.23
+arch3-v3  smoky  physics wait p50 0.75 p90 1.05 ms; frames 1 ms over the middle: 10.4 a second; 1% low 138, 0.1% 124, change p99 2.42
+arch3-v4  smoky  physics wait p50 0.71 p90 0.97 ms; frames 1 ms over the middle: 9.9 a second; 1% low 137, 0.1% 124, change p99 2.30
+
+long-upstream: KZ_ASIDE=2 only; long-norays: KZ_ASIDE=1,KZ_RAY_SPLIT=32,KZ_LIGHTS_EARLY=1; the arch runs: these and KZ_RAY_MEMORY=33, v3 the usual game code, v4 for AVX-512

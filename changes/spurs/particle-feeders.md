@@ -1,7 +1,7 @@
 ---
 id: particle-feeders
 title: "KZ_PARTICLE_FEEDERS: several programs hand out the particle update's jobs (unfinished, crashes)"
-digest: "Not to be used: with 2 the game ends at once (wws03 reads address 100). The list is taken by an atomic counter, but something else expects one program."
+digest: "Not to be used: the game ends in the first frames, also with a part of the list for each program: they share more, likely where results go."
 area: spurs
 status: rejected
 default: off
@@ -29,7 +29,8 @@ the same job n times.
 
 ## Invariants
 
-- wws03 takes its part of the list of particle systems by an atomic counter (line 202C6080 in one run), as pointers, up to 256 at a time: 256 and then 88 in the run looked at.
+- **Corrected:** wws03 does not share its list. The parameters (288 bytes, 48 into the manager, copied when the job is added) have the list at +30 and its length at +34, and one program goes through all of it, 256 pointers at
+  a time. The atomic counter in the same line is the count of what still runs (+30164). At +18 is an address that changes between two from frame to frame, at +14 the allocator of 256 KB blocks (+301A0, with a lock).
 
 ## Interactions
 
@@ -41,6 +42,9 @@ the same job n times.
   which there are only 198 in 40 frames.
 - One feeder: 1.64 ms (smoky, 617 jobs) and 1.44 ms (light, 479), the update 2.03 and 1.73.
 - **Run 2026-12-23 with 2**: ended when the level began, "SPU 04000002 (wws03): DMA read of unmapped guest address 00000100".
+
+- **Run again with a part of the list for each** (n = 2 and 3, a list of 302): ends in the first frames as before (wws03 reads address 100; wws02 gets a number for an address). Before the parts, wws02 found the particle blocks
+  (464 bytes each, one after the other) written over.
 
 ## History and pitfalls
 

@@ -422,7 +422,7 @@ def main():
     ap.add_argument('--b', default='')
     ap.add_argument('--arm', action='append', default=[])
     ap.add_argument('--rounds', type=int, default=1)
-    ap.add_argument('--seconds', type=float, default=30)
+    ap.add_argument('--seconds', type=float, default=35.0)
     ap.add_argument('--views', default='smoky,light')
     ap.add_argument('--jobs', action='store_true')
     ap.add_argument('--shots', type=int, default=0, help='pictures of each view, one a second, before it is measured')
