@@ -170,7 +170,8 @@ static u32 ray_ext(SpuThread& s, u32 target) {
 }
 static bool ray_dma(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size);
 // KZ_RAY_MEMORY=ms (an experiment, off unless set; 33 to begin with, the time between two frames of the game on its console): a ray that one like it has answered less than about that long ago is not
-// cast, see ray_memory.h. KZ_RAY_MEMORY_CHECK=1: it is cast all the same, and the log says how the answers compare.
+// cast, see ray_memory.h. A particle in the air is answered for by one long ray along its way.
+// KZ_RAY_MEMORY_CHECK=1: every ray is cast all the same, and the log says how the answers compare.
 static const u64 ray_age = [] { const char* e = getenv("KZ_RAY_MEMORY"); return e ? (u64)std::clamp(atoi(e), 0, 1000) * 1000000 : 0ull; }();
 static const bool ray_doubt = [] { const char* e = getenv("KZ_RAY_MEMORY_CHECK"); return e && *e == '1'; }();
 static RayMemory& ray_memory() { static RayMemory m; return m; }
@@ -241,33 +242,64 @@ struct RayJob { Worker& me; SpuThread& s; const SpuProgram& p; u32 cx = 0, u = 0
         static std::atomic<int> checks{ [] { const char* e = getenv("KZ_RAY_CHECK"); return e ? atoi(e) : 0; }() };
         began = audit::now(); ea = ls32(s, u + 0x14); me.ray_copy.resize(n * 64); copy = me.ray_copy.data(); memcpy(copy, P(ea), n * 64);
         for (u32 i = 0; i < n; i++) if (const u32 to = at(i, 52); !to || to & 15) { static std::atomic<u32> seen{ 0 }; if (seen++ < 10) kz_log("KZ_RAY_SPLIT: ray %u of %u at %08X has no place for its results when the job starts:%s", i, n, ea, hex(copy + i * 64).c_str()); return; }
-        auto& order = me.ray_order; auto& known = me.ray_known; order.resize(n); known.clear(); order[0] = 0; m = 1; // the first ray is the job's own
-        for (u32 i = 1; i < n; i++) {
-            if (Worker::Known k; ray_age && ray_memory().ask(copy + i * 64, began, k.result)) { k.ray = i; k.to = at(i, 52); known.push_back(k); if (!ray_doubt) continue; }
-            if (m != i) memcpy(copy + m * 64, copy + i * 64, 64); order[m++] = i; }
-        const bool check = checks.load(std::memory_order_relaxed) > 0 && checks-- > 0; std::vector<u32> had; if (check) for (u32 i = 0; i < m; i++) had.push_back(at(i, 60));
-        if (!ray_split || m < ray_split + 2) { if (m > 1) cast(me, 1, m - 1); }
-        else { Inst& in = *me.in; Shared j(this, 1, m, ray_split); u32 more = j.pieces() - 1; in.rays.offer(j); // offered first, then the bells: a worker reads its bell before it looks for pieces
-          for (u32 g = 0; g < GROUPS; g++) { const u32 w = std::min(more, in.bells[g].sleepers.load()); kick(in, w, 1u << g); more -= w; }
-          for (u32 a, c; in.rays.take_own(j, a, c); Shares::done(j)) cast(me, a, c);
-          Shares::wait(j); }
-        if (check && !bad) again(had);
-        u32 w = 0, o = 0; if (const u32 k = written_over(w, o)) { static std::atomic<u32> seen{ 0 }; const u32 t = ++seen; // would explain a piece that reads its rays too late
-            if (t <= 10 || !(t & (t - 1))) { kz_log("KZ_RAY_SPLIT: %u of %u rays at %08X were written over while their job ran (%.2f ms), words %04X; job number %u", k, m, ea, (audit::now() - began) / 1e6, o, t); kz_log("  ray %u was: %s", w, hex(copy + w * 64).c_str()); kz_log("  ray %u is:  %s", w, hex(P(ea + order[w] * 64)).c_str()); } }
-        if (bad) return; // main memory still has every number of hits as it was
-        if (ray_age) { size_t next = 0; for (u32 i = 1; i < m; i++) { if (ray_doubt && next < known.size() && known[next].ray == i) { next++; continue; } // cast only to compare: as if it had not been
-            if (at(i, 60) == 1) ray_memory().tell(copy + i * 64, P(at(i, 52)), began, ray_age); } }
-        if (ray_doubt) doubt(); else for (auto& k : known) { memcpy(P(k.to), k.result, 80); st32(P(ea + k.ray * 64 + 60), 1); }
-        audit::count(audit::RAYS_KNOWN, 0, known.size());
-        for (u32 i = 1; i < m; i++) if (u8* r = P(ea + order[i] * 64); !memcmp(r, copy + i * 64, 60)) *(volatile u32*)(r + 60) = *(const u32*)(copy + i * 64 + 60);
+        if (ray_age) remember();
+        else { me.ray_order.resize(n); for (u32 i = 0; i < n; i++) me.ray_order[i] = i; m = n;
+            const bool check = checks.load(std::memory_order_relaxed) > 0 && checks-- > 0; std::vector<u32> had; if (check) for (u32 i = 0; i < m; i++) had.push_back(at(i, 60));
+            cast_all(); if (check && !bad) again(had); if (!bad) store(); }
+        if (bad) return; // the job runs whole and writes every number of hits and every result itself
         ls_w32(s, u + 0x18, 1); me.rays_at = u + 0x18; me.rays_n = n;
     }
-    void doubt() const { // every ray was cast: in the copy each is at its own place
-        static std::mutex l; static u64 jobs, rays, all, none, off_by[4]; static double most; static constexpr double LIMIT[] = { .0001, .001, .005, .02 }; std::lock_guard g(l); jobs++; rays += n - 1; all += me.ray_known.size();
+    void cast_all() { // the rays 1 to m - 1 of the copy
+        if (m < 2) return; if (!ray_split || m < ray_split + 2) { cast(me, 1, m - 1); return; }
+        Inst& in = *me.in; Shared j(this, 1, m, ray_split); u32 more = j.pieces() - 1; in.rays.offer(j); // offered first, then the bells: a worker reads its bell before it looks for pieces
+        for (u32 g = 0; g < GROUPS; g++) { const u32 w = std::min(more, in.bells[g].sleepers.load()); kick(in, w, 1u << g); more -= w; }
+        for (u32 a, c; in.rays.take_own(j, a, c); Shares::done(j)) cast(me, a, c);
+        Shares::wait(j);
+    }
+    void store() const { // their numbers of hits, to main memory
+        u32 w = 0, o = 0; if (const u32 k = written_over(w, o)) { static std::atomic<u32> seen{ 0 }; const u32 t = ++seen; // would explain a piece that reads its rays too late
+            if (t <= 10 || !(t & (t - 1))) { kz_log("KZ_RAY_SPLIT: %u of %u rays at %08X were written over while their job ran (%.2f ms), words %04X; job number %u", k, m, ea, (audit::now() - began) / 1e6, o, t); kz_log("  ray %u was: %s", w, hex(copy + w * 64).c_str()); kz_log("  ray %u is:  %s", w, hex(P(ea + me.ray_order[w] * 64)).c_str()); } }
+        for (u32 i = 1; i < m; i++) if (u8* r = P(ea + me.ray_order[i] * 64); !memcmp(r, copy + i * 64, 60)) *(volatile u32*)(r + 60) = *(const u32*)(copy + i * 64 + 60);
+    }
+    // KZ_RAY_MEMORY. First round: what a surface or a long ray does not answer is cast, as a long ray where the way of the particle is known. Second round: the rays themselves where the long one has
+    // hit something within their own length or just behind it. Nothing goes to main memory before all is done, but results, which mean nothing without a number of hits.
+    void remember() {
+        RayMemory& mem = ray_memory(); auto& order = me.ray_order; auto& known = me.ray_known; auto& all = me.ray_all; auto& how = me.ray_how; auto& way = me.ray_way;
+        all.assign(copy, copy + n * 64); order.resize(n); how.assign(n, CAST); way.resize(n); known.clear(); order[0] = 0; m = 1; u32 frees = 0, second = 0; // the first ray is the job's own
+        auto add = [&](u32 i, const u8* ray) { memcpy(copy + m * 64, ray, 64); order[m++] = i; };
+        for (u32 i = 1; i < n; i++) { const u8* ray = &all[i * 64]; u8 longer[64];
+            if (Worker::Known k; mem.ask(ray, began, k.result)) { k.ray = i; k.to = ld32((u8*)ray + 52); known.push_back(k); how[i] = SURFACE; }
+            else if (mem.free_way(ray, began)) { how[i] = FREE; frees++; }
+            if (how[i] != CAST) { if (ray_doubt) add(i, ray); continue; }
+            if (!ray_doubt && mem.foresee(ray, began, ray_age, longer, way[i])) { how[i] = LONG; add(i, longer); } else add(i, ray); }
+        cast_all(); if (bad) return;
+        for (u32 i = 1; i < m; i++) { const u32 r = order[i]; u8* ray = &all[r * 64]; const bool hit = at(i, 60) != 0; // the copy has what was cast, all[] what was asked
+            if (how[r] == LONG) { RayMemory::Way& w = way[r]; const float own = RayMemory::step(ray, w);
+                if (hit) { w.len *= std::clamp(std::bit_cast<float>(ld32(P(at(i, 52)) + 16)), 0.f, 1.f); w.len -= w.drop + .01f; } // free only up to there, and the particle has a size
+                if (w.len > own) { mem.found_free(w, began, ray_age); st32(ray + 60, 0); mem.ended(ray, began); } else { how[r] = AGAIN; second++; }
+            } else { memcpy(ray + 60, copy + i * 64 + 60, 4); if (how[r] == CAST) learn(ray); else if (how[r] == FREE) mem.ended(ray, began); } }
+        if (ray_doubt) { doubt(frees); foresee_more(); if (bad) return; }
+        if (second) { m = 1; for (u32 i = 1; i < n; i++) if (how[i] == AGAIN) add(i, &all[i * 64]); cast_all(); if (bad) return; for (u32 i = 1; i < m; i++) { const u32 r = order[i]; memcpy(&all[r * 64 + 60], copy + i * 64 + 60, 4); learn(&all[r * 64]); } }
+        if (!ray_doubt) { for (auto& k : known) { memcpy(P(k.to), k.result, 80); st32(&all[k.ray * 64 + 60], 1); } for (u32 i = 1; i < n; i++) if (how[i] == FREE) { st32(&all[i * 64 + 60], 0); mem.ended(&all[i * 64], began); } }
+        m = n; for (u32 i = 0; i < n; i++) order[i] = i; memcpy(copy, all.data(), n * 64); store();
+        audit::count(audit::RAYS_KNOWN, 0, known.size()); audit::count(audit::RAYS_FREE, 0, frees); audit::count(audit::RAYS_AGAIN, 0, second);
+    }
+    enum : u8 { CAST, SURFACE, FREE, LONG, AGAIN };
+    void learn(const u8* ray) const { if (const u32 h = ld32((u8*)ray + 60); h == 1) ray_memory().tell(ray, P(ld32((u8*)ray + 52)), began, ray_age); else if (!h) ray_memory().ended(ray, began); }
+    void foresee_more() { // with KZ_RAY_MEMORY_CHECK every ray was cast by itself; the long ones that would have been cast instead come after them, so that there are ways to compare. Their results go nowhere that counts
+        RayMemory& mem = ray_memory(); auto& order = me.ray_order; u8 longer[64]; m = 1; std::vector<std::pair<u32, std::vector<u8>>> kept;
+        for (u32 i = 1; i < n; i++) if (const u8* ray = &me.ray_all[i * 64]; me.ray_how[i] == CAST && !ld32((u8*)ray + 60) && mem.foresee(ray, began, ray_age, longer, me.ray_way[i])) { memcpy(copy + m * 64, longer, 64); order[m++] = i; }
+        cast_all(); if (bad) return;
+        for (u32 i = 1; i < m; i++) { RayMemory::Way& w = me.ray_way[order[i]]; if (at(i, 60)) w.len = w.len * std::clamp(std::bit_cast<float>(ld32(P(at(i, 52)) + 16)), 0.f, 1.f) - w.drop - .01f; if (w.len > RayMemory::step(&me.ray_all[order[i] * 64], w)) mem.found_free(w, began, ray_age); }
+    }
+    void doubt(u32 frees) const { // every ray was cast: how do the answers compare
+        static std::mutex l; static u64 jobs, rays, all, none, off_by[4], ways, struck; static double most; static constexpr double LIMIT[] = { .0001, .001, .005, .02 }; std::lock_guard g(l); jobs++; rays += n - 1; all += me.ray_known.size(); ways += frees;
         auto number = [](const u8* p) { return std::bit_cast<float>(ld32((u8*)p)); };
+        for (u32 i = 1; i < n; i++) struck += me.ray_how[i] == FREE && at(i, 60);
         for (auto& k : me.ray_known) { if (!at(k.ray, 60)) { none++; continue; } double len = 0; for (u32 i = 0; i < 12; i += 4) { const double d = number(copy + k.ray * 64 + 16 + i) - number(copy + k.ray * 64 + i); len += d * d; }
             const double off = std::abs(number(k.result + 16) - number(P(k.to) + 16)) * std::sqrt(len); most = std::max(most, off); for (u32 i = 0; i < 4; i++) off_by[i] += off > LIMIT[i]; }
-        if (!(jobs & (jobs - 1)) || jobs % 20000 == 0) kz_log("KZ_RAY_MEMORY_CHECK: %llu jobs, %llu rays, %llu known; of these %llu hit nothing when cast; off by more than 0.1 mm: %llu, 1 mm: %llu, 5 mm: %llu, 20 mm: %llu; at most %.4f m", jobs, rays, all, none, off_by[0], off_by[1], off_by[2], off_by[3], most);
+        if (!(jobs & (jobs - 1)) || jobs % 20000 == 0) { kz_log("KZ_RAY_MEMORY_CHECK: %llu jobs, %llu rays; %llu known from a surface: %llu hit nothing when cast; off by more than 0.1 mm: %llu, 1 mm: %llu, 5 mm: %llu, 20 mm: %llu; at most %.4f m", jobs, rays, all, none, off_by[0], off_by[1], off_by[2], off_by[3], most);
+            kz_log("  %llu known to be free from a long ray: %llu hit something when cast", ways, struck); }
     }
     void again(const std::vector<u32>& had) const {
         auto results = [&] { std::vector<std::vector<u8>> v(m); for (u32 i = 1; i < m; i++) { v[i].assign(copy + i * 64, copy + i * 64 + 64); if (const u32 h = at(i, 60), a = at(i, 52); h && h <= 256) v[i].insert(v[i].end(), P(a), P(a) + h * 80); } return v; };
