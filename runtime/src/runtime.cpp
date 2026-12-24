@@ -216,7 +216,14 @@ void sleep_us(u64 us) {
 // The engine's pause between two looks at something it waits for (sys_timer_usleep). Where the main thread waits for all jobs of a frame (1.29: sub_62720) it looks once per
 // millisecond, which costs nothing at 30 fps; here it looks at the same counters all the time and goes on when all are zero.
 extern std::atomic<u64> main_loop_start; // sampler.cpp
+// KZ_WAITS: a wait of the main thread made of many sleeps of a microsecond or ten is one wait. Each alone is too short to be recorded (MAIN_WAIT: more than 15 us), and over a millisecond a frame went unseen that way.
+struct SleepWait { u32 lr = 0; u64 from = 0, to = 0; void end() { if (to - from > 15000) audit::put(audit::MAIN_WAIT, from, to, lr, 141); from = to = 0; } void sleep(u32 at, u64 t) { if (at != lr || t - to > 20000) { end(); lr = at; from = t; } } };
+static void game_sleep_now(PPUContext& ctx);
 void game_sleep(PPUContext& ctx) {
+    if (!audit::on || ctx.r[3] > 15 || !tl_thread || tl_thread->name != "main") { game_sleep_now(ctx); return; }
+    static SleepWait w; w.sleep((u32)ctx.lr, audit::now()); game_sleep_now(ctx); w.to = audit::now(); // told when the next one begins
+}
+static void game_sleep_now(PPUContext& ctx) {
     const u64 us = ctx.r[3];
     if ((u32)ctx.lr == 0x627CC && us <= 1000 && short_poll()) {
         const u32 n = ld32(g_mem + 0x11F1460), table = ld32(g_mem + 0x11F1464); if (n && n <= 64 && table) {
