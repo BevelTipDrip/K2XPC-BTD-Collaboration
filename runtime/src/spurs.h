@@ -45,7 +45,9 @@ struct Inst; struct Worker;
 struct Task {                        // a task with a context save area: it can wait, so it owns a local store and a host stack
     SpuThread* spu = nullptr; void* fiber = nullptr; Worker* on = nullptr; u32 entry = 0; const kz::SpuProgram* program = nullptr;
 };
-struct Taskset { u32 ea = 0; Task* tasks[128] = {}; u32 exit_box[128] = {}; u32 last = 127; };
+// KZ_LIGHTS_EARLY: what is known of a scene's lights task (elf09), by the arguments of its scheduler (elf11). state: how often in a row it was as expected; -1: it once was not, so never again
+struct Lights { u8 key[16]{}, arg[16]{}; u32 elf = 0; int state = 0, id = -1; bool owed = false; }; // id: the task the runtime has started; owed: elf08's own start of it is still to come
+struct Taskset { u32 ea = 0; Task* tasks[128] = {}; u32 exit_box[128] = {}; u32 last = 127; std::mutex lights_m; std::vector<Lights> lights; int scene = -1; /* of the last elf11 */ };
 struct Workload {
     WklState state = ST_NONE; u8 prio[8] = {}; u32 max_cont = 8; u32 group = 0; /* the workers that take it: G_SPU, G_TASKS */ u32 module = 0, size = 0; u64 arg = 0; u32 unique = 0;
     std::unique_ptr<Taskset> ts;     // null for a policy module workload
