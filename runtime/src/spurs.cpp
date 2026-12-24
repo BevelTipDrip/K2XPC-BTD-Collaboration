@@ -7,6 +7,7 @@
 #include "gcm.h"
 #include "audit.h"
 #include "ray_memory.h"
+#include "halves.h"
 #include "skin.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -414,6 +415,13 @@ static const bool lights_early = [] { const char* e = getenv("KZ_LIGHTS_EARLY");
 enum : u32 { LIGHTS_FROM = 0x0C, LIGHTS_TO = 0xA0C }; // {length, address} in elf13's output (elf11's second argument); {address, length} in elf09's structure (its first)
 static bool lights_same(const Lights& l) { const u8 *a = P(ld32((u8*)l.key + 4) + LIGHTS_FROM), *b = P(ld32((u8*)l.arg) + LIGHTS_TO); return ld32((u8*)a) == ld32((u8*)b + 4) && ld32((u8*)a + 4) == ld32((u8*)b); }
 static void lights_off(Lights& l, const char* why) { l.state = -1; kz_log("KZ_LIGHTS_EARLY: off for the scene at %08X: %s", ld32(l.key), why); }
+static bool task_add(Inst& in, u32 wid, Taskset& ts, const u8* args, u64 elf) { // as create_task and send_signal
+    int id = -1; line_update(ts.ea, [&](u8* s) { Set en = set_load(s + T_ENABLED); id = first(~en); if (id < 0) return false;
+        Set b = bit_of((u32)id); set_store(s + T_ENABLED, en | b); for (u32 o : { T_READY, T_PENDING, T_SIGNALLED, T_WAITING }) set_store(s + o, set_load(s + o) & ~b); return true; });
+    if (id < 0) return false;
+    u8* info = P(ts.ea + T_INFO + id * T_INFO_SIZE); memset(info, 0, T_INFO_SIZE); memcpy(info, args, 16); st64(info + 16, elf); ts.exit_box[id] = 0;
+    line_update(ts.ea, [&](u8* s) { set_store(s + T_PENDING, set_load(s + T_PENDING) | bit_of((u32)id)); return true; }); kick(in, 1, 1u << in.w[wid].group); return true;
+}
 static void lights_start(Inst& in, u32 wid, Taskset& ts, const u8* key) { // elf11 has ended
     int id = -1; { std::lock_guard g(ts.lights_m); ts.scene = -1;
         for (size_t i = 0; i < ts.lights.size(); i++) if (!memcmp(ts.lights[i].key, key, 16)) ts.scene = (int)i;
@@ -451,6 +459,8 @@ static void run_taskset(Worker& me, u32 wid) {
     Set b = bit_of((u32)id); u8* info = P(ts.ea + T_INFO + id * T_INFO_SIZE); Task*& slot = ts.tasks[id]; SpuThread* ran;
     if (!slot && !ld64(info + 24)) {                         // runs to completion: no second stack or local store needed
         u32 entry; const SpuProgram* p; ran = me.spu; task_load(*ran, me, wid, ts, (u32)id, entry, p);
+        ran->half = 0; if (halves_on && !strcmp(p->name, "elf08")) { // the geometry pass: halves.h
+            if (!(ran->half = halves_part(info))) { u8 one[16], two[16]; if (halves_make(info, one, two)) { const bool both = task_add(in, wid, ts, two, ld64(info + 16)); if (!both) halves_undo(one); memcpy(info, one, 16); ran->half = both; memcpy(ran->ls + LS_TASKSET + 0x80, one, 16); ran->c.r[3] = _mm_set_epi64x((s64)ld64(one), (s64)ld64(one + 8)); } } }
         const bool is_lights = lights_early && !strcmp(p->name, "elf09"), schedules = lights_early && !strcmp(p->name, "elf11"); u8 given[16]; if (schedules) memcpy(given, info, 16);
         if (is_lights && lights_done(ts, (u32)id, info)) { line_update(ts.ea, [&](u8* l) { for (u32 o : { T_RUNNING, T_READY, T_PENDING, T_ENABLED, T_SIGNALLED, T_WAITING }) set_store(l + o, set_load(l + o) & ~b); return true; }); return; }
         // The engine's tasks (visible surfaces, then the lists of drawing commands) run one after the other, and the next frame cannot start before the last is done. So they come before
