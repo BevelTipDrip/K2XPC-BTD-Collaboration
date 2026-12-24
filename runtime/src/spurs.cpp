@@ -159,8 +159,12 @@ static u32 ray_ext(SpuThread& s, u32 target) {
     spu_die(s, "branch to %05X from a piece of a ray job", target);
 }
 static bool ray_dma(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size);
+// KZ_RAY_MEMORY=ms (33, the time between two frames of the game on its console; 0: every ray is cast): a ray that one like it has answered less than about that long ago is not cast, see
+// ray_memory.h. A particle in the air is answered for by one long ray along its way.
+static const u64 ray_age = [] { const char* e = getenv("KZ_RAY_MEMORY"); return (u64)(e ? std::clamp(atoi(e), 0, 1000) : 33) * 1000000; }();
+static RayMemory& ray_memory() { static RayMemory m; return m; }
 struct RayJob; struct Piece { const RayJob& job; u32 first, count, at = 0; bool bad = false; }; // at: where the program has the rays in its local store
-struct RayJob { Worker& me; SpuThread& s; const SpuProgram& p; u32 cx = 0, u = 0, n = 0, packets = 0, ea = 0; u8* copy = nullptr; mutable std::atomic<bool> bad{ false };
+struct RayJob { Worker& me; SpuThread& s; const SpuProgram& p; u32 cx = 0, u = 0, n = 0, packets = 0, ea = 0, m = 0; /* m: rays in the copy, which has only those to be cast; me.ray_order: which of the job's they are */ u64 began = 0; u8* copy = nullptr; mutable std::atomic<bool> bad{ false };
     RayJob(Worker& me, SpuThread& s, const SpuProgram& p, u32 offset) : me(me), s(s), p(p) {
         if (offset != 0x30 || strcmp(p.name, "wws04")) return; // 0x30: where the job manager enters a job
         cx = spu_word0(s.c.r[3]) & kSpuLsMask; u = ls32(s, (cx + 0x20) & kSpuLsMask); if (cx & 15 || !u || u & 15 || u > 0x40000 - 0x70) return;
@@ -181,7 +185,7 @@ struct RayJob { Worker& me; SpuThread& s; const SpuProgram& p; u32 cx = 0, u = 0
     bool dma(Piece& p, SpuThread& t, bool put, u32 lsa, u32 to, u32 size) const { // false: the transfer is made as always
         const u32 off = to - ea; if (lsa + size > kSpuLsSize) { refused(p, put, lsa, to, size); return true; }
         if (off < n * 64) {
-            if (!put) { if (size > 0x4000) { refused(p, put, lsa, to, size); return true; } memset(t.ls + lsa, 0, size); memcpy(t.ls + lsa, copy + off, std::min(size, n * 64 - off)); p.at = lsa; return true; }
+            if (!put) { if (size > 0x4000) { refused(p, put, lsa, to, size); return true; } memset(t.ls + lsa, 0, size); if (off < m * 64) memcpy(t.ls + lsa, copy + off, std::min(size, m * 64 - off)); p.at = lsa; return true; }
             if (size == 4 && off % 64 == 60 && off / 64 - p.first < p.count) { memcpy(copy + off, t.ls + lsa, 4); return true; }
         } else if (!put) { if (spu_dma_fits(lsa, to, size)) return false; }
         else if (size && size % 80 == 0 && spu_dma_fits(lsa, to, size)) for (u32 i = p.first; i < p.first + p.count; i++) if (at(i, 52) == to) return false;
@@ -199,18 +203,46 @@ struct RayJob { Worker& me; SpuThread& s; const SpuProgram& p; u32 cx = 0, u = 0
         if (piece.bad) bad = true;
     }
     void share() {
-        if (!ray_split || packets || n < ray_split + 2) return;
+        if (packets || n < 2 || (!ray_age && (!ray_split || n < ray_split + 2))) return;
         static const bool fits = [&] { const bool f = !p.pic && p.link_base == 0x4000 && p.link_base + p.mem_size <= RAY_ROOM_AT; if (!f) kz_log("ray jobs stay whole: not the program known here"); return f; }(); if (!fits) return;
-        ea = ls32(s, u + 0x14); me.ray_copy.resize(n * 64); copy = me.ray_copy.data(); memcpy(copy, P(ea), n * 64);
+        began = gcm_time_ns(); ea = ls32(s, u + 0x14); me.ray_copy.resize(n * 64); copy = me.ray_copy.data(); memcpy(copy, P(ea), n * 64);
         for (u32 i = 0; i < n; i++) if (const u32 to = at(i, 52); !to || to & 15) return; // no place for its results
-        { Inst& in = *me.in; Shared j(this, 1, n, ray_split); u32 more = j.pieces() - 1; in.rays.offer(j); // offered first, then the bells: a worker reads its bell before it looks for pieces
-          for (u32 g = 0; g < GROUPS; g++) { const u32 w = std::min(more, in.bells[g].sleepers.load()); kick(in, w, 1u << g); more -= w; }
-          for (u32 a, c; in.rays.take_own(j, a, c); Shares::done(j)) cast(me, a, c);
-          Shares::wait(j); }
+        if (ray_age) remember(); else { me.ray_order.resize(n); for (u32 i = 0; i < n; i++) me.ray_order[i] = i; m = n; cast_all(); if (!bad) store(); }
         if (bad) return; // main memory still has every number of hits as it was
-        for (u32 i = 1; i < n; i++) if (u8* r = P(ea + i * 64); !memcmp(r, copy + i * 64, 60)) *(volatile u32*)(r + 60) = *(const u32*)(copy + i * 64 + 60);
         ls_w32(s, u + 0x18, 1); me.rays_at = u + 0x18; me.rays_n = n;
     }
+    void cast_all() { // the rays 1 to m - 1 of the copy
+        if (m < 2) return; if (!ray_split || m < ray_split + 2) { cast(me, 1, m - 1); return; }
+        Inst& in = *me.in; Shared j(this, 1, m, ray_split); u32 more = j.pieces() - 1; in.rays.offer(j); // offered first, then the bells: a worker reads its bell before it looks for pieces
+        for (u32 g = 0; g < GROUPS; g++) { const u32 w = std::min(more, in.bells[g].sleepers.load()); kick(in, w, 1u << g); more -= w; }
+        for (u32 a, c; in.rays.take_own(j, a, c); Shares::done(j)) cast(me, a, c);
+        Shares::wait(j);
+    }
+    void store() const { // their numbers of hits, to main memory
+        for (u32 i = 1; i < m; i++) if (u8* r = P(ea + me.ray_order[i] * 64); !memcmp(r, copy + i * 64, 60)) *(volatile u32*)(r + 60) = *(const u32*)(copy + i * 64 + 60);
+    }
+    // First round: what a surface or a long ray does not answer is cast, as a long ray where the way of the particle is known. Second round: the rays themselves where the long one has hit something
+    // within their own length or just behind it. Nothing goes to main memory before all is done, but results, which mean nothing without a number of hits.
+    enum : u8 { CAST, SURFACE, FREE, LONG, AGAIN };
+    void remember() {
+        RayMemory& mem = ray_memory(); auto& order = me.ray_order; auto& known = me.ray_known; auto& all = me.ray_all; auto& how = me.ray_how; auto& way = me.ray_way;
+        all.assign(copy, copy + n * 64); order.resize(n); how.assign(n, CAST); way.resize(n); known.clear(); order[0] = 0; m = 1; bool second = false; // the first ray is the job's own
+        auto add = [&](u32 i, const u8* ray) { memcpy(copy + m * 64, ray, 64); order[m++] = i; };
+        for (u32 i = 1; i < n; i++) { const u8* ray = &all[i * 64]; u8 longer[64];
+            if (Worker::Known k; mem.ask(ray, began, k.result)) { k.ray = i; k.to = ld32((u8*)ray + 52); known.push_back(k); how[i] = SURFACE; }
+            else if (mem.free_way(ray, began)) how[i] = FREE;
+            else if (mem.foresee(ray, began, ray_age, longer, way[i])) { how[i] = LONG; add(i, longer); } else add(i, ray); }
+        cast_all(); if (bad) return;
+        for (u32 i = 1; i < m; i++) { const u32 r = order[i]; u8* ray = &all[r * 64]; const bool hit = at(i, 60) != 0; // the copy has what was cast, all[] what was asked
+            if (how[r] != LONG) { memcpy(ray + 60, copy + i * 64 + 60, 4); learn(ray); continue; }
+            RayMemory::Way& w = way[r]; const float own = RayMemory::step(ray, w);
+            if (hit) { w.len *= std::clamp(std::bit_cast<float>(ld32(P(at(i, 52)) + 16)), 0.f, 1.f); w.len -= w.drop + .01f; } // free only up to there, and the particle has a size
+            if (w.len > own) { mem.found_free(w, began, ray_age); st32(ray + 60, 0); mem.ended(ray, began); } else { how[r] = AGAIN; second = true; } }
+        if (second) { m = 1; for (u32 i = 1; i < n; i++) if (how[i] == AGAIN) add(i, &all[i * 64]); cast_all(); if (bad) return; for (u32 i = 1; i < m; i++) { const u32 r = order[i]; memcpy(&all[r * 64 + 60], copy + i * 64 + 60, 4); learn(&all[r * 64]); } }
+        for (auto& k : known) { memcpy(P(k.to), k.result, 80); st32(&all[k.ray * 64 + 60], 1); } for (u32 i = 1; i < n; i++) if (how[i] == FREE) { st32(&all[i * 64 + 60], 0); mem.ended(&all[i * 64], began); }
+        m = n; for (u32 i = 0; i < n; i++) order[i] = i; memcpy(copy, all.data(), n * 64); store();
+    }
+    void learn(const u8* ray) const { if (const u32 h = ld32((u8*)ray + 60); h == 1) ray_memory().tell(ray, P(ld32((u8*)ray + 52)), began, ray_age); else if (!h) ray_memory().ended(ray, began); }
 };
 static bool ray_dma(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) { Piece& p = *(Piece*)((Worker*)t.owner)->piece; return p.job.dma(p, t, put, lsa, ea, size); }
 static bool help_rays(Worker& me) { // a worker that has nothing to do: a piece of another's rays, if there is one
