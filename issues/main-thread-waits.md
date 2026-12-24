@@ -7,6 +7,7 @@ priority: high
 opened: 2026-12-23
 updated: 2026-12-23
 cards:
+  - "[[frames-ahead]]"
   - "[[game-arch]]"
   - "[[particle-feeders]]"
   - "[[main-waits]]"
@@ -18,7 +19,20 @@ issues:
   - "[[gpu-half-busy-uneven-frames]]"
   - "[[spu-work-on-the-gpu]]"
 ---
-## Now (2026-12-23, 23:00): the particle update on two programs works
+## Now (2026-12-23, 23:35): the tick is hidden where there is time to spare
+
+**[[frames-ahead]]** (`KZ_FRAMES_AHEAD=2`, in `work`): light view 1 % / 0.1 % low 185 / 161 to 212 / 192 fps and better, frame to frame 1.9 to under 0.9 ms; smoky 141 / 127 to 149 / 139.
+
+**The user, after playing with two particle programs:** "the longest frames appear to line up with the same pattern that the "light" view had. [...] We're still dragged down by that repeating long frame/tick in both views [...] Really, we want the
+work done every frame on the CPU side to be the same, right now the difference can be HUGE". Measured in that play, heavy part: ordinary frames 5.5 ms, the first of a tick 6.7.
+
+**What sets the frame now**, smoky view: the main thread waits 2.4 ms for the draw lists (627CC) and not for the card any more; the queue waits 0.9 ms for commands; the card works 3.1 of 5.1 ms. So the chain main thread, visibility, geometry (elf08) is
+the longest again. The user: "lots of other SPU actions that run long would probably benefit from using data from the previous frame." Next, in this order:
+1. The draw lists beside the main thread's next frame ([[cpu-one-frame-ahead]]), now that the card's side does not hold it: what the chain reads of the game's data needs a copy (132 KB a frame change).
+2. The particles of the frame before, for the rest of that wait (1.2 ms).
+3. The queue's own 4.3 ms a frame on one thread, and whether the card's 3.1 ms are all work (the user doubts it).
+
+## Before (2026-12-23, 23:00): the particle update on two programs works
 
 **[[particle-feeders]]**, the user's idea, in `work`, off unless `KZ_PARTICLE_FEEDERS=2`: the update takes 1.31 ms and not 2.03 (smoky), 1.14 and not 1.73 (light). In two pairs of long runs the smoky view's middle frame is 0.6 ms shorter and its 1 % low
 7 to 8 fps higher; in the light view the 1 % low 14 to 16 fps higher and the long frames of a tick nearly halved.

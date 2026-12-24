@@ -112,7 +112,7 @@ def close_screen_saver():
 
 
 # Who touched the PC last: a person or this program? The user, 2026-12-23, to "start the game automatically [...] when nobody has touched the PC for 10 minutes": yes.
-AWAY = 600
+AWAY = float(os.environ.get('K2X_AWAY', 600))                 # K2X_AWAY=5: when the user has just said that runs may start
 
 
 def last_input():

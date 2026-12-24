@@ -20,8 +20,9 @@ Candidates, best first (each needs the user's go; a pull request too):
 3. The log kept in memory while frames run (card log-memory).
 4. Long ray jobs shared (card ray-split), after its check is completed.
 5. Particle rays from memory (card ray-memory; needs 4): the largest gain in the lows of a light view; after a play test.
-6. Two programs for the particle update (card particle-feeders): stands by itself; after a play test and other levels.
-7. Lights and shadows beside the geometry (card lights-early): after a play test, and other levels.
+6. Two frames ahead of the card (card frames-ahead): small, stands by itself, the largest gain in evenness; a setting, as it costs a frame of delay.
+7. Two programs for the particle update (card particle-feeders): stands by itself; after a play test and other levels.
+8. Lights and shadows beside the geometry (card lights-early): after a play test, and other levels.
 
 
 **Licence** (the user, 2026-12-22): "I imagine we just need to use the same license as upstream, when we get to the point

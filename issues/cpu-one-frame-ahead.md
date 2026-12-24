@@ -7,6 +7,7 @@ priority: high
 opened: 2026-12-23
 updated: 2026-12-23
 cards:
+  - "[[frames-ahead]]"
   - "[[lights-early]]"
   - "[[task-footprint]]"
   - "[[frame-ahead]]"
