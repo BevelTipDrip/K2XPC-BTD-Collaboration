@@ -27,7 +27,19 @@ docs:
 **Is the engine's own culling broken in the port?** (the user: "it would make more sense if the implementation was broken") No sign of it. The visibility program has the code for hidden volumes ("Occluder"), but the levels hold none: 2 of 231
 level files on the disc name the type (mp_level_06, blood_meridian), and the program is given an empty list in the three levels looked at. Those levels are one zone each, so portals hide nothing either.
 
-**Next: shadow maps** (the user: "It could be shadows that aren't in the player's view are also being drawn"): 700 to 800 draws a frame in heavy views. Not measured yet how many of them throw a shadow that is seen.
+The user on the result: "Incredible, this was a huge leap in performance."
+
+**Next, proposed, no go yet: shadow maps** (the user: "It could be shadows that aren't in the player's view are also being drawn"): 700 to 800 draws a frame in heavy views, at the wall now most of what is left. Not measured yet how many of
+them throw a shadow that is seen.
+
+- **Not with the camera's depth directly** (the user: "I don't think shadows can use the HZB data directly, because their visibility state is a lot less clear, I think the same goes for lighting. I believe lighting in this game is done in
+  screen space. Engines usually have their own culling pass for stuff like shadows."). Right: what is hidden from the eye can throw a shadow that is seen.
+- **The game has such a pass:** elf13 runs a second time with the shadow maps' views (the sun's three steps, lamps) and leaves out what is outside each. It does not ask whether the shadow falls on anything that is seen.
+- Lighting is deferred, in screen space, as the user says (upstream's `docs\GRAPHICS.md`, passes): the sun with its steps, then spot and omni lights.
+- **What could be asked:** take the points that are seen (the 512 x 288 depth), turn them into the light's view, and mark the places of the shadow map that will be read, with the farthest point at each. An object that covers no marked place, or
+  lies behind all points there, throws no shadow that is seen. The same for a whole lamp: one that reaches no seen point needs no shadow map.
+- **Risk:** the depth is 2 to 3 frames old; what the camera has just turned to has no points yet, so its shadows would come late. Those places have to count as marked.
+- **At most:** upstream switched all shadows off: 8 % more fps at 720p, 13 % at 2160p (`docs\STATUS.md`, RTX 3080 and i7-13700KF, averages). The card needs only 0.13 ms to draw the maps, so the gain is on the processor's side.
 
 ## How it was found (2026-12-25)
 
