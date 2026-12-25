@@ -14,12 +14,14 @@
 #include <cstring>
 #include <immintrin.h>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <unordered_map>
 using namespace kz;
 
 namespace {
+constexpr u32 MOST = 512; // volumes, views or hidden volumes of one batch; with more the engine's own function does it. 192 views have been seen (lamps with shadows)
 constexpr u32 FUNCTION = 0x8FD0, INTERPRET = 0x5A50, FRAME = 1664;
 const int mode = [] { const char* e = getenv("KZ_VISIBLE"); return e ? atoi(e) : 0; }();
 const u32 check = [] { const char* e = getenv("KZ_VISIBLE_CHECK"); return e ? (u32)atoi(e) : 0u; }();
@@ -109,8 +111,8 @@ void Work::run() {
     // ---- arguments: the description of the zone, the boxes, how many, whether the view has been tested for all of them
     const u32 z = spu_word0(c.r[3]) & kSpuLsMask, boxes = spu_word0(c.r[4]), number = spu_word0(c.r[5]); const bool all_in = spu_word0(c.r[6]) & 255;
     const u32 bits = w(z), only_count = w(z + 4), volumes_n = w(z + 8), volumes_at = w(z + 12), views_n = w(z + 16), views_at = w(z + 20), way = w(z + 24), cx = w(z + 28), hidden_n = w(z + 32), hidden_at = w(z + 36);
-    constexpr u32 MOST = 64; if (volumes_n > MOST || views_n > MOST || hidden_n > MOST) spu_die(t, "KZ_VISIBLE: %u volumes, %u views, %u hidden ones", volumes_n, views_n, hidden_n);
-    Planes way_planes, volume_planes[MOST], view_planes[MOST], hidden_planes[MOST];
+    static thread_local std::unique_ptr<Planes[]> room; if (!room) room.reset(new Planes[MOST * 3]); // (no task gives its thread away in here)
+    Planes way_planes, *const volume_planes = room.get(), *const view_planes = volume_planes + MOST, *const hidden_planes = view_planes + MOST; for (u32 i = 0; i < volumes_n; i++) volume_planes[i].n = ~0u; for (u32 i = 0; i < views_n; i++) view_planes[i].n = ~0u; for (u32 i = 0; i < hidden_n; i++) hidden_planes[i].n = ~0u;
     auto planes = [&](Planes& p, u32 at, u32 count_at) -> const Planes& { if (p.n == ~0u) { const u32 n = w(count_at); if (n > 16) spu_die(t, "KZ_VISIBLE: %u planes", n); p.load(ls + (at & kSpuLsMask), n); } return p; };
     u32 volume[MOST], result[MOST], first[MOST]; s32 level[MOST];
     for (u32 i = 0; i < volumes_n; i++) { volume[i] = w(volumes_at + i * 4) & kSpuLsMask; level[i] = (s32)w(volume[i] + 128); result[i] = w(volume[i] + 136); first[i] = i; for (u32 q = 0; q < i; q++) if (volume[q] == volume[i]) { first[i] = q; break; } }
@@ -234,6 +236,7 @@ void compare(SpuContext& c, SpuThread& t) {
 
 bool kz::spu_replaced(SpuContext& c, uint32_t pc) { // elf13, 08FD0
     if (!mode || pc != FUNCTION || original) return false; SpuThread& t = spu_of(c); if (t.touch) return false;
+    { const u32 z = spu_word0(c.r[3]) & kSpuLsMask, a = ls32(t, z + 8), b = ls32(t, z + 16), d = ls32(t, z + 32), n = spu_word0(c.r[5]); if (a > MOST || b > MOST || d > MOST || n > 4096) { static std::atomic<u32> many; if (many++ < 5) kz_log("KZ_VISIBLE: left to the engine: %u volumes, %u views, %u hidden ones, %u boxes", a, b, d, n); return false; } }
     static bool said; if (!said) { said = true; kz_log("KZ_VISIBLE=%d%s", mode, check ? ", checked" : ""); }
     const SpuVec back = c.r[0]; static std::atomic<u32> n; // the calls in between leave another return address there
     if (check) occluders(t, spu_word0(c.r[3]) & kSpuLsMask); if (check && n++ % check == 0) compare(c, t); else { Work k(c, t, false); k.run(); }
