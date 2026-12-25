@@ -18,6 +18,11 @@
 #include <mutex>
 #include <thread>
 #include <unordered_map>
+#include "../audit.h"
+u64 gcm_time_ns(); // gcm.h
+// KZ_WAITS: a map that grows sorts all it holds anew, on the thread that adds to it. Each time that takes more than 0.2 ms is logged
+template <class M> struct Grows { const M& m; const char* what; size_t before = m.bucket_count(); u64 t0 = audit::on ? gcm_time_ns() : 0;
+    ~Grows() { if (t0 && m.bucket_count() != before) if (const u64 t = gcm_time_ns() - t0; t > 200000) kz_log("gpu: %s: %zu entries, %zu -> %zu places, %.2f ms", what, m.size(), before, m.bucket_count(), t / 1e6); } };
 
 namespace rsx {
 extern u32 guest_tick; // memory.h
@@ -73,7 +78,7 @@ void programs_load(const char* path) {
 const char* where_now();
 static FProg* program_at(u32 ea, u32 control) {
     // Between two looks at the same address the microcode is the same as long as the engine has sent no new commands (guest_tick) and the queue itself has written nothing there.
-    struct Last { FProg* p = nullptr; u32 tick = 0, gen = 0; }; static std::unordered_map<u64, Last> seen; bool wide = control & 0x40; Last& l = seen[(u64)wide << 32 | ea]; const u8* code = g_mem + ea; const bool now = l.p && l.tick == guest_tick && !rsx_capturing();
+    struct Last { FProg* p = nullptr; u32 tick = 0, gen = 0; }; static std::unordered_map<u64, Last> seen; bool wide = control & 0x40; auto& l = [&]() -> Last& { Grows g{ seen, "programs by address" }; return seen[(u64)wide << 32 | ea]; }(); const u8* code = g_mem + ea; const bool now = l.p && l.tick == guest_tick && !rsx_capturing();
     const u32 gen = watch_gen(ea) + (l.p ? watch_gen(ea + l.p->info.size - 1) : 0); if (now && l.gen == gen) return l.p; l.tick = guest_tick; struct Keep { Last& l; u32 ea; ~Keep() { l.gen = watch_gen(ea) + (l.p ? watch_gen(ea + l.p->info.size - 1) : 0); } } keep{ l, ea };
     FProg*& s = l.p; if (s) { if (rsx_capturing()) rsx_capture_memory(ea, s->info.size); if (same_program(*s, code)) return s; }
     // The engine writes patched copies of its programs to new addresses all the time. Candidates are found by the first instruction, which holds no constant.
@@ -100,7 +105,7 @@ static FProg* program_at(u32 ea, u32 control) {
 u32 program_blocks; u64 stat_programs_kept, stat_programs_lost;          // counts those labels; how often a kept copy was needed, and how often there was none
 FProg* fprog_get(u32 ea, u32 control, const u8** code) {
     struct Kept { FProg* p = nullptr; u32 block = 0, tick = ~0u; std::vector<u8> consts; }; static std::unordered_map<u64, Kept> kept; static std::vector<u8> image;
-    FProg* p = program_at(ea, control); if (code) *code = g_mem + ea; Kept& k = kept[(u64)(control & 0x40 ? 1 : 0) << 32 | ea];
+    FProg* p = program_at(ea, control); if (code) *code = g_mem + ea; Kept& k = [&]() -> Kept& { Grows g{ kept, "copies of programs" }; return kept[(u64)(control & 0x40 ? 1 : 0) << 32 | ea]; }();
     static const bool test = getenv("KZ_TEST_KEPT") != nullptr; if (test && p && k.p == p && k.tick == guest_tick) p = nullptr; // tests: as if the memory were lost after the first draw
     if (p) {
         if (k.p != p || k.tick != guest_tick) { k.p = p; k.tick = guest_tick; k.consts.resize(p->buffered.size() * 16); u8* o = k.consts.data(); for (u16 q : p->buffered) { memcpy(o, g_mem + ea + q * 16, 16); o += 16; } }
@@ -321,6 +326,7 @@ VkDescriptorSet texture_set(const TexBind* t, u32 mask) {
     u64 raw[49]; u32 n = 0; raw[n++] = mask; for (u32 m = mask; m; m &= m - 1) { u32 i = __builtin_ctz(m); raw[n++] = t[i].uid | (u64)t[i].layout << 32; raw[n++] = (u64)t[i].view; raw[n++] = (u64)t[i].sampler; }
     u64 k = hash_bytes(raw, n * 8); auto it = sets.find(k); if (it != sets.end()) { it->second.used = cur->id; return it->second.set; }
     if (spare.empty()) { // recycle sets that have not been used for a while before growing
+        struct Took { u64 t0; size_t had; ~Took() { if (t0) { static u32 n; const double ms = (gcm_time_ns() - t0) / 1e6; if (++n <= 40 || n % 50 == 0) kz_log("gpu: texture sets: %zu before, %zu after, %zu to give out, %.2f ms (time %u)", had, sets.size(), spare.size(), ms, n); } } } took{ audit::on ? gcm_time_ns() : 0, sets.size() };
         if (sets.size() >= 4 * PER_POOL) for (auto i = sets.begin(); i != sets.end();) if (i->second.used + 200 < cur->id && i->second.used <= batch_finished()) { spare.push_back(i->second.set); i = sets.erase(i); } else ++i;
         if (spare.empty()) {
             VkDescriptorPoolSize ps{ VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, PER_POOL * 16 }; VkDescriptorPoolCreateInfo ci{ VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; ci.maxSets = PER_POOL; ci.poolSizeCount = 1; ci.pPoolSizes = &ps; VkDescriptorPool p; VKC(vkCreateDescriptorPool(vk.dev, &ci, nullptr, &p));

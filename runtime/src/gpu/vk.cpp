@@ -46,8 +46,9 @@ static Mem mem_take(const VkMemoryRequirements& r, VkMemoryPropertyFlags want, V
     };
     for (auto* b : blocks) if (b->type == type && b->image == image) if (Mem m = fit(b); m.block) return m;
     VkMemoryAllocateInfo ai{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; ai.allocationSize = std::max<VkDeviceSize>(r.size, 64 << 20); ai.memoryTypeIndex = type;
-    auto* b = new MemBlock{ VK_NULL_HANDLE, type, image, nullptr, ai.allocationSize, {} }; VKC(vkAllocateMemory(vk.dev, &ai, nullptr, &b->m));
+    auto* b = new MemBlock{ VK_NULL_HANDLE, type, image, nullptr, ai.allocationSize, {} }; const u64 t0 = gcm_time_ns(); { audit::Span asks(audit::CARD_MEMORY, (u32)(ai.allocationSize >> 20), type); VKC(vkAllocateMemory(vk.dev, &ai, nullptr, &b->m)); }
     if (want & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) VKC(vkMapMemory(vk.dev, b->m, 0, VK_WHOLE_SIZE, 0, (void**)&b->map));
+    kz_log("gpu: %llu MB more of the card's memory (type %u%s), %.2f ms, thread %lu", (unsigned long long)(ai.allocationSize >> 20), type, image ? ", images" : "", (gcm_time_ns() - t0) / 1e6, GetCurrentThreadId());
     b->free[0] = b->size; blocks.push_back(b); return fit(b);
 }
 static void mem_give(Mem& m) {

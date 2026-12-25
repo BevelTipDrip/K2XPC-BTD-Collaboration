@@ -386,7 +386,7 @@ ranged:
     u32 lo = ~0u, hi = 0; for (u32 v : scratch) { lo = std::min(lo, v); hi = std::max(hi, v); } o.lo = lo; o.hi = hi; o.count = (u32)scratch.size(); o.bytes = hi - lo < 0xFFFF ? 2 : 4; return true; // stored relative to lo
 }
 
-static FProg* fprog; static const u8* fprog_code; static u64 part[6], part_at; static void lap(int i) { u64 t = __rdtsc(); part[i] += t - part_at; part_at = t; } // cycles of draw() by stage, printed with KZ_GPU_TRACE
+static FProg* fprog; static const u8* fprog_code; static u64 part[6], part_at; static u64 part_long, part_which; static void lap(int i) { u64 t = __rdtsc(); const u64 d = t - part_at; part[i] += d; if (d > part_long) { part_long = d; part_which = i; } part_at = t; } // cycles of draw() by stage, printed with KZ_GPU_TRACE
 // The dark corners: a picture of 256x256 laid over the whole frame right after the post effects, by the program that also draws the HUD's pictures. So it is known by what is in it, read once for each address.
 static constexpr u64 VIGNETTE_PICTURE = 0x5271D600604EA0E0ull;
 static bool is_vignette() {
@@ -637,6 +637,8 @@ static void conditional(u32 v) {
 // The engine looks main memory up in the table of mapped megabytes. For an address outside, such as one relative to a buffer that does not exist (any more), it gets FFFx xxxx, which the console's chip could not read
 // either. Seen once, seconds after RESTART SECTION; docs/RENDERER.md. Nothing sensible can be drawn then, so the draw is left out and described in the log.
 static void draw() {
+    const u64 since = audit::on ? audit::now() : 0; part_long = 0; part_which = 9; // KZ_WAITS
+    struct Slow { u64 since; ~Slow() { if (since) if (const u64 t = audit::now(); t - since >= 1000000) audit::put(audit::SLOW_DRAW, since, t, (u32)part_which, (u32)(part_long / 4200)); } } slow{ since };
     drawing = true; try { draw_now(); } catch (const BadAddress& b) {
         static u32 count; if (++count <= 12 || count % 1000 == 0) {
             kz_log("gpu: draw left out (%u so far), %s at unmapped IO offset %08X: base %08X, index base %08X, %zu batches from %u, index buffer %08X type %X, vertex program %u, fragment program %08X, target %08X format %08X", count, b.what, b.off, R(VB_BASE_OFFSET), R(VB_BASE_INDEX), batches_.size(), batches_.empty() ? 0 : batches_[0].first, R(INDEX_OFFSET), R(INDEX_FORMAT), R(VP_START), R(SHADER_PROGRAM), R(0x210), R(RT_FORMAT));

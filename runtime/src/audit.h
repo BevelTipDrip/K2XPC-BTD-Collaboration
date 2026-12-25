@@ -42,6 +42,8 @@ enum Kind : uint32_t {
     TOUCH_RUN,      // the run itself, beginning and end. a: its number, b: workload << 8 | worker, name: program
     QUEUE_STAGE,    // KZ_QUEUE_STAGES: the renderer's thread has nothing to do. a: 1 the reader waits for something itself
     TICK,           // a logic tick on the main thread (sub_00253FB8)
+    SLOW_DRAW,      // a draw that kept the renderer's thread for 1 ms or more. a: the part that took longest (lap() in gpu/state.cpp), b: its microseconds
+    CARD_MEMORY,    // the driver is asked for a block of memory. a: MB, b: memory type
     COUNT = 64      // + counter: a frame's total, at each flip. a: times, bytes
 };
 enum Counter : uint32_t {
