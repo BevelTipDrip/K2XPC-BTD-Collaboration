@@ -202,6 +202,11 @@ u32 mem_alloc(u32 n, u32 align) {
     mem_blocks[(u32)at] = n; mem_used += n; mem_commit((u32)at, n);
     return (u32)at;
 }
+bool mem_alloc_at(u32 a, u32 n) {
+    std::lock_guard g(mem_lock); if (a < HEAP_LO || a >= HEAP_HI || n > HEAP_HI - a) return false;
+    for (auto& [b, s] : mem_blocks) if (a < b + s && b < a + n) return false;
+    mem_blocks[a] = n; mem_commit(a, n); return true;
+}
 bool mem_free(u32 a) {
     std::lock_guard g(mem_lock);
     auto it = mem_blocks.find(a); if (it == mem_blocks.end()) return false;

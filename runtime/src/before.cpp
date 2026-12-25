@@ -9,7 +9,7 @@ static std::atomic<u64> slots[LINES]; // update << 32 | (1: being made, 2 + n: p
 std::atomic<u8> dirty[(LINES + 4095) / 4096]; // which 512 bytes of bits have one set
 struct alignas(64) Kept { u8 old[128]; std::atomic<u64> changed[2]; std::atomic<u32> busy; }; // changed: a bit for each byte that the update has written
 static Kept pool[MOST];
-static std::atomic<u32> used{ 0 }; static u32 now = 0, frame = 0; // ours and the engine's number of the update: they change while nobody else runs
+static std::atomic<u32> used{ 0 }; static u32 now = 0, frame = 0, before_it = 0, showing = 0; // ours and the engine's number of the update, that of the update before it, the frame of the draw lists: they change while nobody else runs
 static std::atomic<u16> stamps[LINES]; // eights of bytes where an update has stored its number
 
 u32 role(const char* p) {
@@ -21,10 +21,11 @@ u32 role(const char* p) {
     return NONE;
 }
 u32 kept() { return used.load(std::memory_order_relaxed); }
-void begin(u32 update) {
+void begin(u32 update, u32 last) {
     for (u32 i = 0; i < std::size(dirty); i++) if (dirty[i].load(std::memory_order_relaxed)) { dirty[i].store(0, std::memory_order_relaxed); memset((void*)&bits[i * 64], 0, std::min<size_t>(512, sizeof bits - i * 512)); }
-    now++; frame = update; used.store(0); active.store(true, std::memory_order_seq_cst);
+    now++; frame = showing = update; before_it = last; used.store(0); active.store(true, std::memory_order_seq_cst);
 }
+void shown_in(u32 n) { showing = n; }
 void end() { active.store(false, std::memory_order_seq_cst); }
 
 static Kept& settled(u32 l) { u64 v; while ((u32)(v = slots[l].load(std::memory_order_acquire)) == 1) _mm_pause(); return pool[(u32)v - 2]; }
@@ -44,7 +45,7 @@ static void blend(u8* to, const u8* from, u64 lo, u64 hi) { // the bytes with a 
 }
 // Only the bytes that the update writes are kept, each as it was just before the first time: others share lines with it, the main thread among them, and what they write has to be seen.
 void keep(u32 ea, u32 size, const u8* was, const u8* val) {
-    if (!active.load(std::memory_order_relaxed) || size > 256 || !size || ea - LOW >= END - LOW) return;
+    if (!active.load(std::memory_order_relaxed) || size > 256 || !size || ea - LOW >= END - LOW || ea - OWN < OWN_SIZE) return;
     for (u32 at = ea, end = ea + size; at < end;) {
         const u32 l = (at - LOW) >> 7, o = at & 127, n = std::min(end - at, 128 - o); at += n; if (l >= LINES) return;
         u64 m[2]; for (u32 h = 0; h < 2; h++) { const u32 a = std::max(o, h * 64), b = std::min(o + n, h * 64 + 64); m[h] = a < b ? (b - a == 64 ? ~0ull : ((1ull << (b - a)) - 1) << (a - h * 64)) : 0; }
@@ -72,7 +73,7 @@ template <class F> static bool each(u32 ea, u32 size, F f) { // f(kept, first by
 bool show_kept(u8* to, u32 ea, u32 size) { return each(ea, size, [&](Kept& k, int at, u64 lo, u64 hi) { for (u32 h = 0; h < 2; h++) for (u64 m = h ? hi : lo; m;) { const u32 b = (u32)_tzcnt_u64(m), c = b + (u32)_tzcnt_u64(~(m >> b)); memcpy(to + (at + (int)(h * 64 + b)), k.old + h * 64 + b, std::min(c, 64u) - b); if (c >= 64) break; m &= ~0ull << c; } }); }
 void stamp(u8* object, u32 ea) {
     const u32 at = ea + 0x18 - LOW; if (at >= END - LOW || !active.load(std::memory_order_relaxed) || !(stamps[at >> 7].load(std::memory_order_relaxed) >> (at >> 3 & 15) & 1)) return;
-    if (ld32(object + 0x18) == frame - 1) st32(object + 0x18, frame);
+    if (ld32(object + 0x18) == before_it) st32(object + 0x18, showing);
 }
 void add_kept(u32 ea, const u8* from, const u8* unchanged, u32 size) {
     std::atomic_thread_fence(std::memory_order_seq_cst); if (!any(ea, size)) return;
