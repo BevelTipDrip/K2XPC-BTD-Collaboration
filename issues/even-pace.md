@@ -52,6 +52,8 @@ At the monitor, two runs each unless said ([data](../docs/data/even-pace-2026-12
 - **Tried and dropped:** presenting through a queue of the compute family (the device is lost), without a semaphore (no difference), keeping the card quiet around the hand-over (no difference), Vulkan's "first pixel out" times (they stop in borderless).
 - `KZ_CAP=fps` caps. Never at the rate of another limiter (RTSS has 237 here).
 
+**To play it:** `py -3.14 kb/tools/k2xplay.py` (with the two queue threads, at most 230 frames a second); `--no-pace` the series without. It ends with the lows at the monitor.
+
 **Next:** the user plays it; a setting for it and for the cap in PC SETTINGS; the start of the game's frame held back at the cap, by Reflex or by ourselves; AMD and Intel (the priority and the threads are only tried on NVIDIA); MediEvil may
 gain from the driver's threads too.
 

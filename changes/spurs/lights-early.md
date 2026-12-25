@@ -79,4 +79,4 @@ It learns the arguments by scene (elf11's own 16 bytes of arguments) from normal
 - 2026-12-24, 20:00: a crash in elf06 (read of address 0), six cores, one queue thread (run y6-h1), in the same millisecond as a second "from here on the lights ..." line. Found: the race above. **Proved** by a build that holds the worker
   back for 6 ms every 400 frames: the old code froze or switched itself off within seconds, on eight cores too; a check of `seen` alone still failed (the next frame had begun); with the number of the run two runs of 40 s, eight and six
   cores, went through with the lights early all the time. The run of 15:55 that did not end when asked to is most likely the same.
-  The branch `cpu-series` on the fork (18da275, step 3 there) has the fault.
+  The branch `cpu-series` on the fork had the fault in its first form (18da275, step 3); replaced the same evening (b33f9ae, step 4). After it: eight runs of a minute, five of them kept to six cores, none stopped.

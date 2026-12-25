@@ -34,17 +34,21 @@ performance. The only way I'd take over developement is if it was abandoned." So
 
 **The user, 2026-12-24:** "If our patches are dependent on reach other to improve performance, we should have more of it and send them together. Even if they're separate PRs, we should maybe note of it and explain why."
 
-**State on 2026-12-24, 18:00.** On the fork: `cpu-series` (the nine steps, 18da275) and `game-stamp` (a051971). On this PC only, six more commits on top, each built, through the suites and compiled for Linux at the end:
+**State on 2026-12-24, 21:40.** On the fork: `cpu-series` = **twelve commits** (b33f9ae, `v110/s01` to `s12`; the user's go of the same evening) and `game-stamp` (a051971). The nine of before (18da275) had a race in the early lights
+([[lights-early]]: a crash or a freeze) and are replaced.
 
-| | Branch | For upstream |
+| | Commit | |
 |---|---|---|
-| 10 | `v110/10-small-textures` ([[small-textures]]) | yes: every view better, nothing lost |
-| 11 | `v110/11-textures-stay` ([[textures-stay]]) | yes, with 10 |
-| 12 | `v110/12-recorder-free` ([[f9-recorder]]) | yes; best as the very first: the numbers of the nine were taken without KZ_BUGS, which a player always has |
-| 13, 14 | `v110/13-no-particle-wait`, `v110/14-tick-spread` | not now: little gain, and they reach deep |
-| 15 | `v110/15-queue-stages` (off by default) | not now: more frames, less even |
+| 1 | [[f9-recorder]] | first, as every player has KZ_BUGS set: the numbers of 2 to 10 were taken without it |
+| 2 to 10 | the nine of before, with the race closed in 4 | |
+| 11, 12 | [[small-textures]], [[textures-stay]] | [data](../docs/data/series-second-half-2026-12-24.txt) |
 
-[Data](../docs/data/series-second-half-2026-12-24.txt). To decide by the user: one series of twelve in a new order (the branch on the fork would have to be replaced), or the three as a second pull request.
+Each built, through pad, text, rsx and spurs (0 failed), the last one compiled and run through the spurs suite on Linux; four runs of a minute with the view swinging, two of them kept to six cores.
+
+On top of them, on this PC only: `v110/13-no-particle-wait`, `14-tick-spread`, `15-queue-stages` (off), `16-even-pace` (off, [[even-pace]]), `17-pace-log`. Not for upstream yet: 13 and 14 gain little by themselves; 15 gives more but less even
+frames without 16; 16 costs 4 to 6 ms of delay and needs a setting, and the user's play first.
+
+The draft for the user to edit, for the twelve as one pull request: `K2XPC-upstream\build\pull-requests.md`.
 
 **The nine, on upstream 1.1.0** (checkout `<workspace>\K2XPC-upstream`; clean code: no recorder, no checking modes, no Card lines; on by default but for step 6):
 
