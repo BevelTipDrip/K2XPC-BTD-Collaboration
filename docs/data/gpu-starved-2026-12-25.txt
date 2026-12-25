@@ -158,3 +158,14 @@ cp-1:1 frames with jobs recorded: 1418
   JOB             1205.7 a frame,  28847.2 us a frame, middle 6.3 us, p99 417.6, longest 4196
   LABEL_POLL         7.1 a frame,     12.0 us a frame, middle 0.0 us, p99 0.0, longest 748
   lines looked at again and again: 202C6100 24 us x2.1 22F03980 4 us x2.0 354F6F00 2 us x0.1 35500A80 1 us x0.0 36079E00 1 us x0.0 22F38F00 1 us x1.3 354F7A00 1 us x0.0 354F6880 1 us x0.1
+
+== both fixes (feature/steady-tables), 45 s a view: with (st-new), without (st-old)
+st-new:0 9658 frames, middle 4.59, longest [6.9 6.7 6.6 6.6 6.6]; slow draws 2
+st-new:1 9832 frames, middle 4.36, longest [8.3 8.  8.  7.9 7.8]; slow draws 0
+st-old:0 9429 frames, middle 4.71, longest [7.1 6.9 6.9 6.9 6.8]; slow draws 3
+st-old:1 9692 frames, middle 4.42, longest [20.1  8.9  8.5  8.2  8.1]; slow draws 44
+st-new             smoky    9658   4.59   6.04 |  165.5  149.5 |   2.09  0.42 |  166.2   1.70 |  2.43 |   1.85   0.00   1.83   0.11
+st-new             swing    9832   4.37   6.56 |  152.4  133.8 |   2.04  0.62 |  152.4   1.90 |  2.10 |   1.02   0.01   2.94   2.18
+st-old             smoky    9430   4.71   6.04 |  165.6  149.3 |   1.83  0.42 |  165.1   1.64 |  2.44 |   1.86   0.00   1.83   0.11
+st-old             swing    9692   4.42   6.78 |  147.5  130.5 |   2.04  0.70 |  147.0   1.98 |  2.10 |   1.01   0.01   2.93   2.21
+us a frame in draw(), heavy still view, mean of 28 stretches: programs 302 with, 563 without; all parts 2370 / 2646

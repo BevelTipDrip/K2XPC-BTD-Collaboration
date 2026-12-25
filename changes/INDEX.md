@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-33 card(s).
+35 card(s).
 
 ## runtime
 
@@ -46,8 +46,10 @@ _the RSX command stream to Vulkan: shaders, surfaces, textures, pipelines, MSAA,
 | [f9-recorder](renderer/f9-recorder.md) | active | on | candidate | The F9 recorder takes the registers from the renderer when a recording starts, instead of following every command |
 | [frames-ahead](renderer/frames-ahead.md) | active | off | candidate | KZ_FRAMES_AHEAD=2: the game works two frames ahead of the card, and hides its 15 Hz tick |
 | [occlusion-old-counts](renderer/occlusion-old-counts.md) | active | off | candidate | KZ_OCCLUSION: 1 the card does not stop for conditional lights, 2 also no label and no thread waits for a pixel count; the engine reads the one of two frames before |
+| [program-table](renderer/program-table.md) | active | on | candidate | Programs by address in a table of fixed size, not in two maps that only grow (KZ_PROGRAM_TABLE=0: the maps) |
 | [queue-stages](renderer/queue-stages.md) | active | off | no | KZ_QUEUE_STAGES=1: one thread reads the commands, another draws |
 | [ring-vram](renderer/ring-vram.md) | active | off | no | KZ_RING_VRAM: the index and constant ring in video memory written through the PCIe BAR, so draws read VRAM, not system memory |
+| [sets-spread](renderer/sets-spread.md) | active | on | candidate | Texture sets are taken back a few at a time, oldest first (KZ_SETS_SPREAD=0: all at once) |
 | [small-textures](renderer/small-textures.md) | active | on | candidate | Small textures share images of 256 layers and are found by their contents (KZ_SMALL_TEXTURES=0: off) |
 | [textures-stay](renderer/textures-stay.md) | active | on | candidate | Textures stay on the card for 20 seconds, up to an eighth of its memory; four times as many texture sets are kept |
 | [vertex-keep](renderer/vertex-keep.md) | active | off | candidate | KZ_VERTEX_KEEP: the level's geometry stays in video memory until it changes; a range drawn twice in a batch is sent once |
