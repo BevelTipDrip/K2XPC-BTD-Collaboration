@@ -18,6 +18,7 @@ issues:
 docs:
   - data/hidden-draws-2026-12-25.txt
   - data/hzb-2026-12-25.txt
+  - data/second-level-2026-12-25.txt
   - study-medievil-performance.md
 ---
 ## Now (2026-12-25, 06:50)
@@ -25,11 +26,14 @@ docs:
 **Built: [[hzb]] (`KZ_HZB=1`), in `work` and in the play command.** At the wall 1 % low 169 to 216 fps, 0.1 % 145 to 208, half of all draws gone; at the start of the second level little, and nothing while swinging. The user has not played it yet.
 
 **Is the engine's own culling broken in the port?** (the user: "it would make more sense if the implementation was broken") No sign of it. The visibility program has the code for hidden volumes ("Occluder"), but the levels hold none: 2 of 231
-level files on the disc name the type (mp_level_06, blood_meridian), and the program is given an empty list in the three levels looked at. Those levels are one zone each, so portals hide nothing either.
+level files on the disc name the type (mp_level_06, blood_meridian), and the program is given an empty list in the three levels looked at. **Corrected the same day: portals do work.** At the start of the second level the camera's run has 27 views through openings between 14 volumes; "one zone each, so portals hide nothing" was wrong.
 
 The user on the result: "Incredible, this was a huge leap in performance."
 
-**Next, proposed, no go yet: shadow maps** (the user: "It could be shadows that aren't in the player's view are also being drawn"): 700 to 800 draws a frame in heavy views, at the wall now most of what is left. Not measured yet how many of
+**Shadow maps: looked at with the user's go, not built** ([data](../docs/data/second-level-2026-12-25.txt), 1). With no caster at all the wall gains nothing standing and some 19 fps (1 % low) swinging, the second level some 12; the shadow lists are 0.2 to 0.3 ms more in long frames than in others,
+and the game already leaves out casters whose shadow misses the view. What was planned:
+
+**Shadow maps** (the user: "It could be shadows that aren't in the player's view are also being drawn"): 700 to 800 draws a frame in heavy views, at the wall now most of what is left. Not measured yet how many of
 them throw a shadow that is seen.
 
 - **Not with the camera's depth directly** (the user: "I don't think shadows can use the HZB data directly, because their visibility state is a lot less clear, I think the same goes for lighting. I believe lighting in this game is done in
@@ -74,5 +78,6 @@ At most (all hidden ones found): 39 % of all draws in the wall view (791 of 2,01
 ## Timeline
 
 - 2026-12-25: asked by the user, measured, confirmed.
+- 2026-12-25, afternoon: the user: "Yes, you can do all that." Shadow maps measured and left; the culling is near the limit of what boxes can do. What holds up the second level: [[task-slots]], [[sound-rays]].
 - 2026-12-25, later: built and measured ([[hzb]]); a crash on the way was older ([[particles-before]]).
 

@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-40 card(s).
+42 card(s).
 
 ## runtime
 
@@ -17,6 +17,7 @@ _memory, guest threads, lv2 and the cell* libraries, file system, audio, saves, 
 | [main-waits](runtime/main-waits.md) | active | on | candidate | Mouse aiming remembers which memory of the game is there, and asks Windows only once a page |
 | [particles-before](runtime/particles-before.md) | active | off | no | KZ_PARTICLES_BEFORE: the draw lists read the particles of the update before, so nobody waits for this one |
 | [plain-jump](runtime/plain-jump.md) | active | off | no | KZ_PLAIN_JUMP=1: a finished coroutine leaves its stack without unwinding it |
+| [sound-rays](runtime/sound-rays.md) | active | off | candidate | KZ_SOUND_RAYS=ms: the rays that tell what muffles each sound are cast as often as on the console, not in every frame |
 | [tick-spread](runtime/tick-spread.md) | active | off | no | KZ_TICK_SPREAD=16: the parts of a logic tick a quarter of a tick apart |
 
 ## spurs
@@ -35,6 +36,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [ray-memory](spurs/ray-memory.md) | active | off | candidate | KZ_RAY_MEMORY: particle rays answered from surfaces hit lately and from one long ray along a particle's way |
 | [ray-split](spurs/ray-split.md) | active | off | candidate | KZ_RAY_SPLIT: a ray job (wws04) with many rays is cut into pieces, and workers with nothing to do cast them |
 | [skin-native](spurs/skin-native.md) | active | off | no | KZ_SKIN=1: the engine's skinning (wws23) done by code of ours on the same worker, three times as fast |
+| [task-slots](spurs/task-slots.md) | active | off | candidate | KZ_TASK_SLOTS=1: as many tasks at once as there are workers for them, six instead of five |
 | [tick-watch](spurs/tick-watch.md) | rejected | off | no | One SPU worker watching for the tick's animation jobs, and these jobs first |
 | [visible-native](spurs/visible-native.md) | active | off | candidate | KZ_VISIBLE=1: which objects of a zone are to be seen (elf13), eight planes at once, natively |
 | [wake-few](spurs/wake-few.md) | rejected | off | candidate | KZ_WAKE_FEW: a job added to a list wakes one SPU worker, none while one is looking for work; one worker per group watches before it sleeps |

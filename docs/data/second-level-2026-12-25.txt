@@ -1,0 +1,36 @@
+What holds up the second level, 2026-12-25 (afternoon). work on upstream 1.1.0, all our switches with KZ_HZB=1, level of detail 200 %. Views: still ("smoky"), swinging the camera.
+
+== 1. Would culling shadow casters pay? No.
+Ceiling: all casters left out (an experiment, not kept), 15 s a view, 1 % / 0.1 % low, fps:
+  the wall       still 215.6 / 206 -> 215.3 / 213     swinging 194.7 / 179 -> 213.4 / 196
+  second level   still 150.2 / 133 -> 171.9 / 156     swinging 152.5 / 137 -> 166.8 / 124      (other runs with casters, still: 169 / 151, 165 / 141, 158 / 137)
+On the critical path the shadow lists (elf06) are 0.07 to 0.53 ms in middle frames and 0.27 to 0.47 in the long ones; culling saves a part of that.
+The shadow run of elf13 has views whose side planes run along the sun's direction: casters whose shadow misses the view are left out already.
+
+== 2. How good is KZ_HZB against perfect knowledge (each frame's own depth, finest cells, no margin)? Of what it leaves in:
+  second level   641 objects a frame, 69 would be hidden (18 with the margin); 1,067 parts, 82 (36)
+  the wall       179 objects, 7 (4); 220 parts, 20 (14)
+Its cost, second level: object tests 724 a frame, 61 us; part tests 963, 70 us; the picture's batches 416 -> 541 us a frame. The thread that makes the depth maps: 0.10 ms a frame.
+18,000,000 boxes asked cell by cell as well as the new way: no answer differs.
+
+== 3. KZ_TASK_SLOTS (tm_general: asked for 5 tasks at once). Second level, still; ms after the start of the first elf13, medians
+                         limit 5        6 (KZ_TASK_SLOTS=1)    6 and the particles' rays with the other jobs (KZ_ASIDE=0)
+  elf07, the second      1.46           1.15                   0.85
+  elf09 (lights)         1.83           1.46                   1.35
+  elf06, the first       2.07           1.84                   1.70
+  all lists done         2.85           2.64                   2.40
+  frames, mean           4.62           4.64                   4.83
+
+== 4. KZ_SOUND_RAYS=33. SPU work, worker-ms a frame, second level still: 38.0 -> 31.0; elf04 5.84 (5 runs of 1.4 ms) -> 0.90. Middle frame while jobs are recorded: 4.65 -> 4.19 ms.
+elf04 = KdTreeSpu: 120 to 148 rays a frame asked by sub_652328, some 40 us each. Its time: 41 % in f_15860 (Havok's mopp interpreter).
+
+== 5. All of it (cheaper test, slots, sound rays) against KZ_HZB=1 with the cheaper test alone, 20 s a view, two rounds; raw 1 % / 0.1 % low, then 1 % low and p99 change at the monitor's side of the limiter
+  second level   still     175.0 / 162   176.3 / 150   182, 188 fps   1.45, 1.31 ms      ->  173.0 / 158   171.6 / 155   194, 195 fps   1.11, 1.09 ms
+                 swinging  164.3 / 150   161.0 / 143   165, 163       1.65, 1.84         ->  164.5 / 149   163.6 / 148   167, 167       1.70, 1.78
+  the wall       still     217.4 / 206                                                   ->  217.2 / 208
+                 swinging  202.5 / 185                                                   ->  208.3 / 189
+  six cores, second level   still     109.0 / 97   113.6 / 105  ->  110.0 / 102   117.8 / 111      swinging  115.8 / 107   111.3 / 102  ->  116.0 / 102   118.4 / 111
+  longest frame, second level: still 6.5 -> 6.6 ms, swinging 6.9 -> 7.0
+  (KZ_TASK_SLOTS does nothing on six cores: four workers for tasks there.)
+
+Suites on the result (005c845): renderer 593 checks, pad 39,269, text, SPURS 7.8 to 8.7 million each with all off, all on and KZ_TASK_SLOTS=1 alone: 0 failed.

@@ -1,0 +1,60 @@
+---
+id: sound-rays
+title: "KZ_SOUND_RAYS=ms: the rays that tell what muffles each sound are cast as often as on the console, not in every frame"
+digest: "18 % less SPU work. Asking (652328) and taking (653988) belong together: when not asking, +116 must be 0, or the taker reads answers that are not there."
+area: runtime
+status: active
+default: off
+origin: ours
+upstream: candidate
+files:
+  - runtime/src/tick.cpp
+  - tools/ppurecomp/hooks.txt
+symbols:
+  - sub_00652328
+  - sub_00653988
+  - rays_apart
+settings:
+  - KZ_SOUND_RAYS
+tests: []
+docs:
+  - data/second-level-2026-12-25.txt
+issues:
+  - "[[gpu-starved]]"
+  - "[[spu-work-on-the-gpu]]"
+depends_on: []
+related:
+  - "[[ray-memory]]"
+  - "[[tick-spread]]"
+checked: 2026-12-25
+---
+## What it does
+
+For its sounds the game casts rays through the level: from the ear to each sound, from both to the open, and a few that turn a little each time. 120 to 148 in the second level, some 40 us each. sub_652328 asks them once per drawn frame
+(from sub_27BE80), four tasks elf04 (KdTreeSpu) answer, sub_653988 takes the answers in the next frame and moves the sounds' values towards them. On the console 30 times a second; at 230 fps they were the second largest SPU program.
+With `KZ_SOUND_RAYS=33` they are asked when 33 ms have passed.
+
+## Invariants
+
+- In between, the word at +116 of their object (the sounds that were asked for) is set to 0. That is the engine's own sign for "nothing asked": sub_653988 then returns at once.
+- sub_653988 smooths by the time it is given: it gets the sum of the frames since the last answers (0.25 s at most).
+- The physics thread starts elf04 as well, with each physics step, and others ask rays of their own (sub_20987C, 68FA88): not touched.
+
+## Interactions
+
+- Time between calls is real time, so it goes on in a pause.
+- Hooks two functions: the game code is built anew.
+
+## Evidence
+
+[Data](../../docs/data/second-level-2026-12-25.txt), 4 and 5. Second level, still:
+
+- **SPU work 38.0 to 31.0 worker-ms a frame** (elf04 5.84 to 0.90); the middle frame 4.65 to 4.19 ms while jobs are recorded.
+- Together with [[task-slots]]: at the monitor's side of the limiter 1 % low 182 and 188 to 194 and 195 fps, frame to frame p99 1.45 and 1.31 to 1.11 and 1.09 ms. **Raw lows and the longest frame: no change beyond the noise.** Swinging: none.
+- Six cores: 1 to 6 % on the 1 % low.
+- **Not heard by anybody yet:** whether sounds behind walls are muffled as before is for the user's ear.
+
+## History and pitfalls
+
+- 2026-12-25: first version left out only the asking: the game ended in the first frame after loading (sub_653988 read answers through an empty pointer).
+- elf04 is called "kd-tree" in older notes and was taken for the building of a tree. It answers rays.

@@ -34,6 +34,7 @@ tests:
   - "tests/rsx: farthest depths"
 docs:
   - data/hzb-2026-12-25.txt
+  - data/second-level-2026-12-25.txt
 issues:
   - "[[hidden-objects]]"
   - "[[drawing-thread]]"
@@ -88,6 +89,9 @@ What is left out never reaches elf08, the command list, the drawing thread or th
 - Solid draws at the wall 847 to 112, second level 1,169 to 800. Of those left, 54 and 322 are still hidden ones.
 - **Wrongly hidden:** 0.1 objects a frame at most, 0.3 with side steps at the wall, each for some 10 ms. Not seen by the user yet: no play test.
 - Pictures of four views alike; all suites pass.
+- **Near the limit of what boxes can do** ([data](../../docs/data/second-level-2026-12-25.txt), 2): with each frame's own depth, the finest cells and no margin only 8 % more of what is left in would go (second level: 82 of 1,067 parts). The
+  other hidden draws have boxes that stick out from behind something. So neither a sharper picture nor thinner margins are worth their risk.
+- **What the test costs:** 0.13 ms a frame in the second level (1,700 boxes, 75 to 85 ns each), after 579efb2 (a coarser level first, eight cells at once; the same answers in 18 million boxes).
 
 ## History and pitfalls
 
@@ -95,5 +99,6 @@ What is left out never reaches elf08, the command list, the drawing thread or th
   or some other convenient time." Built the same day.
 - **One frame behind** is not possible while the main thread is two ahead: elf13 of frame n runs before frame n-1 is drawn. It would need KZ_FRAMES_AHEAD=1 (costs lows) or drawing the big things of the same frame first.
 - **Uneven draws while turning:** p99 133 from frame to frame, not 25: what is hidden anyway is drawn or not as the depth is 2 or 3 frames old. Perhaps why the second level gains nothing while swinging [inferred].
+- The cheaper test gained little (elf13 0.95 to 0.93 ms a frame): the cells were not what cost time. Timed only afterwards; time the pieces first.
 - A crash with it on came from [[particles-before]], not from here.
 - The check first counted what was outside the screen as wrongly hidden.

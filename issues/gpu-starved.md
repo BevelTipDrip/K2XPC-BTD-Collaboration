@@ -28,6 +28,10 @@ docs:
 ---
 ## Now (2026-12-25)
 
+**Afternoon, second level** ([data](../docs/data/second-level-2026-12-25.txt)). The wall view is at the limiter with [[hzb]]; the second level is now the harder one. There [[task-slots]] and [[sound-rays]] took 18 % off the SPU work and made the picture
+at the monitor evener, but the raw lows stayed. What is left, still view: long frames are the main thread's logic tick (2.8 to 3.0 ms on the critical path, 1.7 to 1.9 in middle frames). Swinging: the chain elf13, elf08, elf07, elf06.
+**Largest item of SPU work now: particles**, 14.6 of 31 worker-ms a frame (wws01, 02, 03, 05), done anew in each of 230 frames a second, 30 on the console. Not looked at yet: which part of it must be.
+
 The user: "the GPU still isn't fully utilized, and the delta between .1% lows is still fairly large. I probably should have pushed back on the frame pacing change, because it's kind of "covering up" the underlying frame
 to frame variance." So: no work on latency or pacing for now; raw frames only, always with the 0.1 % low and the longest frame.
 
