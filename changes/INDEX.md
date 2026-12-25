@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-42 card(s).
+44 card(s).
 
 ## runtime
 
@@ -15,6 +15,7 @@ _memory, guest threads, lv2 and the cell* libraries, file system, audio, saves, 
 | [log-memory](runtime/log-memory.md) | active | on | candidate | The log, KZ_FRAMES and a KZ_TIMELINE stay in memory while the game runs and are written when it ends |
 | [main-core](runtime/main-core.md) | rejected | off | no | KZ_MAIN_CORE=n: a core of its own for the engine's main thread |
 | [main-waits](runtime/main-waits.md) | active | on | candidate | Mouse aiming remembers which memory of the game is there, and asks Windows only once a page |
+| [particle-vertex](runtime/particle-vertex.md) | active | off | candidate | KZ_PARTICLE_VERTEX=1: the vertices of the particles (wws01, function 050F8), made natively |
 | [particles-before](runtime/particles-before.md) | active | off | no | KZ_PARTICLES_BEFORE: the draw lists read the particles of the update before, so nobody waits for this one |
 | [plain-jump](runtime/plain-jump.md) | active | off | no | KZ_PLAIN_JUMP=1: a finished coroutine leaves its stack without unwinding it |
 | [sound-rays](runtime/sound-rays.md) | active | off | candidate | KZ_SOUND_RAYS=ms: the rays that tell what muffles each sound are cast as often as on the console, not in every frame |
@@ -36,6 +37,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [ray-memory](spurs/ray-memory.md) | active | off | candidate | KZ_RAY_MEMORY: particle rays answered from surfaces hit lately and from one long ray along a particle's way |
 | [ray-split](spurs/ray-split.md) | active | off | candidate | KZ_RAY_SPLIT: a ray job (wws04) with many rays is cut into pieces, and workers with nothing to do cast them |
 | [skin-native](spurs/skin-native.md) | active | off | no | KZ_SKIN=1: the engine's skinning (wws23) done by code of ours on the same worker, three times as fast |
+| [spu-clear](spurs/spu-clear.md) | active | on | candidate | spurecomp: the loop that clears a job program's variables is done at once |
 | [task-slots](spurs/task-slots.md) | active | off | candidate | KZ_TASK_SLOTS=1: as many tasks at once as there are workers for them, six instead of five |
 | [tick-watch](spurs/tick-watch.md) | rejected | off | no | One SPU worker watching for the tick's animation jobs, and these jobs first |
 | [visible-native](spurs/visible-native.md) | active | off | candidate | KZ_VISIBLE=1: which objects of a zone are to be seen (elf13), eight planes at once, natively |

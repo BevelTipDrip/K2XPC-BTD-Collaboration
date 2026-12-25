@@ -16,6 +16,18 @@ docs:
 issues:
   - "[[gpu-half-busy-uneven-frames]]"
 ---
+
+## Particles (2026-12-25)
+
+Asked by the user ("let's look into the particles. It might be worth looking into the possibility of re-writing that function ourselves"). Built: [[particle-vertex]], [[spu-clear]]. Found on the way, not built ([data](../docs/data/particles-2026-12-25.txt)):
+
+1. **Vertices for nothing:** 19 to 34 % of the vertex jobs in heavy views are for systems that are not drawn, mostly out of view, half of them for more than 1,000 frames. The engine marks a system when it is seen (+7C) and never looks at it here.
+   Worth some 0.7 worker-ms now. Has to know in advance what comes into view: a wider view than the picture's, or smoke comes two frames late at the edge.
+2. **Every frame or every second one:** the whole update (wws02, 03, 01, rays: some 14 worker-ms) runs 230 times a second. Every second frame, spread over both, would halve it. World places stay right, as the card turns them; fast sparks would
+   move in steps of 8.7 ms. For the user's eye to decide.
+3. **Light probes** (wws05, 2.9 worker-ms, 560 runs of 5 us): nine functions, three make half of it: the easiest program to do natively as a whole.
+4. wws02 natively: no single spot; a third of it is transfers, half of those atomic.
+
 ## Now (2026-12-24, 01:20): skinning is three times as fast on the processor, and the frame no shorter
 
 [[skin-native]] (`KZ_SKIN=1`): the format is known in full and checked over 527 million vertices. Skinning costs 1.8 worker-ms a smoky frame, not 5.7. **The frame did not get shorter**, so the card would not make it so either: skinning

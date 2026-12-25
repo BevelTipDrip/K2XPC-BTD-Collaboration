@@ -1,0 +1,22 @@
+The particles' SPU programs, 2026-12-25 (afternoon). Second level, still view, all our switches, unless said. wws01 Gfx.Particles.VertexJob, wws02 UpdateJob, wws03 ManagerJob; wws04 Physics.Raycast (the particles' rays); wws05 is Gfx.LightProbes, not particles.
+
+== Worker-ms a frame (runs), before: wws02 5.90 (546), wws01 5.46 (210), wws04 3.94 (21), wws03 1.43 (2) of 32.9
+== What they do (samples of 15 s each, k2xwhere.py, k2xhot.py)
+  wws01  86 % its own code, 13 % runtime. 050F8 (one vertex) 31 %, 07F00 (copying for it) 14 %, 05A90 (the loop) 23 %, block 06918 of it 8.5 %, the loop that clears 52 KB at the start 6.9 %
+  wws02  68 % its own code in 65 functions, none above 11 % but the main one (34 %); 29 % runtime: transfers 39 a run, 20 of them atomic (GETLLAR 11, PUTLLC 9.3), GET 12.4 of 906 bytes, PUT 6.1 of 380
+  wws05  61 % its own code (04178 30 %, 044B0 12 %, 04C98 11 %), the job manager some 20 %; 9.7 transfers a run, 7.4 atomic, a run is 4.6 us
+  wws03  10,716 transfers a run (before it was split in two); 56 % of its GETs read an address it has read in the same run
+== KZ_PARTICLE_VERTEX_CHECK=1, second level, still and shooting: 180,000,000 vertices, 0 wrong, 1,245 with one byte one off
+== wws01, us a run (all runs of 20 s): 26.0 before, 17.3 with KZ_PARTICLE_VERTEX=1, 14.6 with spu_clear as well. All SPU work 32.9 -> 30.6 (vertex alone)
+== Without recording, 18 s a view, two rounds: raw 1 % / 0.1 % low; at the monitor's side of the limiter 1 % low and p99 change
+  still     off 170.8 / 156, 172.5 / 159; 184.0, 186.5 fps; 1.38, 1.38 ms      on 172.5 / 158, 171.7 / 153; 194.6, 203.3 fps; 1.10, 0.94 ms
+  swinging  off 164.4 / 153, 161.5 / 151; 166.4, 162.7; 1.64, 1.72              on 164.8 / 146, 168.4 / 149; 164.9, 169.7; 1.68, 1.57
+  six cores, still   off 114.9 / 105; 123.3; 3.98      on 121.0 / 109; 128.6; 3.69     (one run each)
+== Tried and taken out: the short way for transfers (KZ_LIST_TRANSFERS) for wws01, 02, 03 as well: wws02 11.0 -> 11.7 us a run, nothing gained
+== Vertices for nothing: systems with a vertex job in a frame, and what the visibility program did with them (record at +60 of the system)
+  the wall, still         159 jobs of 52 systems: drawn 30 (105 jobs), hidden by KZ_HZB 5 (11), out of view 16 (42)
+  the wall, turned round  155 of 57: 32 (94), 0, 24 (60)
+  second level, still     211 of 80: 62 (170), 0, 17 (40)
+  second level, turned    89 of 34: 9 (34), 2 (6), 17 (36), not in the list of a zone in view 5 (12)
+  Last drawn, of those not drawn: 45 to 60 % more than 1,000 frames ago, 5 to 25 % never (the frame number at +7C of the system).
+Suites on the result (df1d6b6): renderer, pad 39,269, text, SPURS 8.7 and 8.4 million (off, on): 0 failed.

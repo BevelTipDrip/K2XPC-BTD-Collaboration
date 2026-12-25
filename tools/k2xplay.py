@@ -26,7 +26,7 @@ import k2xscreen as K  # noqa: E402
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ALL = ('KZ_ASIDE=1,KZ_RAY_SPLIT=32,KZ_LIGHTS_EARLY=1,KZ_RAY_MEMORY=33,KZ_PARTICLE_FEEDERS=2,KZ_FRAMES_AHEAD=2,KZ_SKIN=1,KZ_LIST_HALVES=4,KZ_DECALS_FIRST=1,KZ_PARTICLES_BEFORE=2,'
-       'KZ_QUEUE_STAGES=1,KZ_STAGES_CORE=5,KZ_TICK_SPREAD=16,KZ_VISIBLE=1,KZ_HZB=1,KZ_TASK_SLOTS=1,KZ_SOUND_RAYS=33')     # all our switches, as measured (docs/data/work-1.1.0-2026-12-25.txt)
+       'KZ_QUEUE_STAGES=1,KZ_STAGES_CORE=5,KZ_TICK_SPREAD=16,KZ_VISIBLE=1,KZ_HZB=1,KZ_TASK_SLOTS=1,KZ_SOUND_RAYS=33,KZ_PARTICLE_VERTEX=1')     # all our switches, as measured (docs/data/work-1.1.0-2026-12-25.txt)
 ap.add_argument('--package', default='work')
 ap.add_argument('--set', default=ALL)
 ap.add_argument('--also', default='')
