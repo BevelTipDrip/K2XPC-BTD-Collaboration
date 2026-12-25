@@ -39,6 +39,10 @@ Two faults of the port on the drawing thread (found, measured, **not fixed**; bo
 **3. SPU programs worth rewriting?** `elf13`: 53 % of its time is one function, `f_08fd0`, boxes against the planes of a view, one at a time: made for AVX. `elf08`: flat, no function over 5 %. Neither belongs on the card: the
 processor needs the result at once to write the commands, a round trip in every frame. Particle vertices and skinning could go there, but they are not on the critical path (`k2xpath.py`): no shorter frames.
 
+**What `elf13` is** (the user, 2026-12-25: "is the "visibility" portion purely for occlusion queries?"): no. It is the engine's PortalZonesSPU: which objects lie in the camera's view, seen through the portals between zones, and which level of
+detail each gets; then again for the shadow maps. In 1,275 recorded runs with 1.47 million reads (auto-touch-all, auto-touch109) **none touches the addresses where the card's pixel counts are stored** (20314080 to 2031C190), nor does any other
+recorded SPU program. Those counts go to the main thread and to lights that are drawn on a condition. Not checked: whether the main thread turns a count into a mark that `elf13` reads.
+
 **4. What the port adds:** `elf08` 21 % runtime (copies, transfers, [[particles-before]]'s check of each transfer) + 12 % waking workers; `elf13` 23.5 % runtime; byte order 12 and 9 %. Main thread: 0.41 of 2.33 ms at work is byte
 order, the rest is the game's own code, flat (ten largest functions 26 %).
 
@@ -65,4 +69,4 @@ memory bandwidth. That needs the processor's counters (AMD uProf, as administrat
 
 ## Timeline
 
-- 2026-12-25: opened with the user's five questions; runs cp-1, sd-1, sd-2; both faults found.
+- 2026-12-25: opened with the user's five questions; runs cp-1, sd-1, sd-2; both faults found. Later: `elf13` reads no occlusion result.
