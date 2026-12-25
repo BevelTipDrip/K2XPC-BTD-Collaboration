@@ -380,6 +380,16 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
                 put('')
                 nap(4, 'settling')
             m = last(r'me .* looking (-?\d+)')
+            if os.environ.get('K2X_WINDOW') and h:                 # everything that makes the swapchain new: a window and back (F11) twice, minimised and back
+                for vk in (0x7A, 0x7A, 0x7A, 0x7A):
+                    for msg in (0x100, 0x101):
+                        ctypes.windll.user32.PostMessageW(ctypes.c_void_p(h), msg, vk, 0x00570001 if msg == 0x100 else 0xC0570001)
+                    nap(2, 'changing the window')
+                ctypes.windll.user32.ShowWindow(ctypes.c_void_p(h), 6)
+                time.sleep(2)
+                ctypes.windll.user32.ShowWindow(ctypes.c_void_p(h), 9)
+                ctypes.windll.user32.SetForegroundWindow(ctypes.c_void_p(h))
+                nap(3, 'coming back')
             for _ in range(int(os.environ.get('K2X_F9', 0)) if h else 0):     # so many recordings of two frames (game data: never into git)
                 for msg in (0x100, 0x101):
                     ctypes.windll.user32.PostMessageW(ctypes.c_void_p(h), msg, 0x78, 0x00430001 if msg == 0x100 else 0xC0430001)

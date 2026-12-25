@@ -1,7 +1,7 @@
 ---
 id: lights-early
 title: "KZ_LIGHTS_EARLY: the lights task and the shadow map tasks run beside the geometry task, not after it"
-digest: "Store the two words before elf09 starts, and take elf08's own start of it off without a run: run twice, it draws lights and counts shadows twice."
+digest: "Only for its own run of elf11, and not if elf08 has started the lights already: a second elf09 in a frame crashes elf06 or freezes the game."
 area: spurs
 status: active
 default: off
@@ -13,6 +13,7 @@ files:
   - runtime/src/audit.h
 symbols:
   - lights_start
+  - lights_frame
   - lights_done
   - lights_same
   - lights_off
@@ -45,6 +46,8 @@ It learns the arguments by scene (elf11's own 16 bytes of arguments) from normal
 
 ## Invariants
 
+- **The early start belongs to one run of elf11** (`lights_frame` gives it a number, `lights_start` compares it) and only comes if elf08 has not started the lights itself (`Lights::seen`). The worker can lose its processor between the
+  end of elf11 and `lights_start` for longer than elf08 takes, even into the next frame. A second elf09 adds shadow tasks to a frame that is over: elf06 reads address 0, or the main thread's counters never reach zero again (a freeze).
 - elf09 runs once a frame: `Lights::owed` says that elf08's start is still to come, `Lights::id` which task is ours. If none came by the next elf11, it goes off.
 - In every frame, when elf08's start comes, its arguments and the two words it stored are compared with what was used. A difference: off for that scene, logged.
 - The main thread's three counters (lines 011F4380 lights, 011F4400 geometry and forward, 011F4480 shadows) are zero together only at the end of all: elf09 adds its shadow
@@ -73,3 +76,7 @@ It learns the arguments by scene (elf11's own 16 bytes of arguments) from normal
 ## History and pitfalls
 
 - 2026-12-23: built, run, merged into `work`.
+- 2026-12-24, 20:00: a crash in elf06 (read of address 0), six cores, one queue thread (run y6-h1), in the same millisecond as a second "from here on the lights ..." line. Found: the race above. **Proved** by a build that holds the worker
+  back for 6 ms every 400 frames: the old code froze or switched itself off within seconds, on eight cores too; a check of `seen` alone still failed (the next frame had begun); with the number of the run two runs of 40 s, eight and six
+  cores, went through with the lights early all the time. The run of 15:55 that did not end when asked to is most likely the same.
+  The branch `cpu-series` on the fork (18da275, step 3 there) has the fault.

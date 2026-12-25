@@ -1,0 +1,54 @@
+An even pace, measured at the monitor. 2026-12-24, 18:00 to 21:00. Upstream 1.1.0 + the series; Ryzen 7 7800X3D, RTX 4090, 3840x2160 at 240 Hz with G-Sync, borderless, RTSS present (limit 237, overlay on).
+Refreshes: D3DKMTWaitForVerticalBlankEvent in a thread of the game (KZ_PACE_LOG); with G-Sync one comes with each frame (numbers of both agree to +-2 in every run). Read with tools/k2xscreen.py.
+
+1. By itself (a test program, 500 frames handed over exactly every 6.000 ms, PC quiet; two runs each). Unevenness of the refreshes, standard deviation:
+   borderless, card idle                                     0.043  0.040 ms
+   fullscreen (exclusive allowed), card idle                 0.040  0.160
+   borderless, the next frame's work sent right after        0.151  0.145
+   fullscreen, the same                                      0.160  0.142
+   borderless, the same, our work at low priority            0.028  0.046
+   fullscreen, the same, our work at low priority            0.033  0.031
+
+2. In the game, one thing after the other (second level, standing still, two queue threads, 12 s, one run each; share of the refreshes that differ from the one before by over 1 ms):
+   as it was 35.0 %; low priority alone 32.9 %; even pace alone 25.7 %; both 0.9 %
+
+3. Even steps of the game's clocks: what moves is shown wrong by (sd) 0.61 -> 0.13 ms standing still, 0.37 -> 0.08 swinging.
+
+4. The driver's threads raised (THREAD_PRIORITY_HIGHEST or TIME_CRITICAL, no difference), one run each; over 0.5 / over 1 ms:
+   Corinth Sands, the way round, at a cap of 230:  18.6 / 6.9 %  ->  2.1 / 0.0 %   (1 % / 0.1 % low 178 / 170 -> 213 / 205)
+   six cores, second level, still:                 46.1 / 21.1 % -> 17.2 / 2.5 %
+   six cores, the same, swinging:                  24.2 / 8.0 %  ->  9.9 / 0.6 %
+   Threads by the module they start in: nvoglv64.dll 9, nvwgf2umx.dll 7.
+   Without the low priority of our work, threads raised: 32.0 / 16.8 % at Corinth Sands, 51.0 / 25.0 % at the second level: both are needed.
+
+5. Limiters (second level, the way round, where the cap sets the pace; over 0.5 ms):
+   RTSS 237 with the even pace 0.1 %; own cap 225: 0.4 %; Reflex 225 with the even pace: 24.4 % at 216 fps; Reflex as a limiter only (no low latency mode) with it: 7.9 % at 177 fps; Reflex 210 alone: 0.3 % at 210 fps.
+
+6. Without a gain: no semaphore at the present (Corinth Sands 16.6 % against 25.3 and 18.6 % without the change: runs differ as much); a queue of the compute family (device lost, twice); the card kept quiet 0.3 or 0.6 ms before the
+   hand-over (14.7, 12.0 %).
+
+7. The clean version (branch v110/16-even-pace, with 17-pace-log), 19:42 to 20:02, 20 s a view; the pairs are two runs in turns. "twelve steps, as sent" = the series without the even pace; cap 230 with it.
+   One run (y6-h1, six cores, one queue thread) crashed in its second view: the race of lights-early, see that card. It is not of the even pace.
+
+second level, still | at the monitor: average, 1 %, 0.1 % low | change p99 ms, > 0.5, > 1 ms | motion error sd | flip to call ms
+  twelve steps, as sent            160 /   159 |   128 /   129 |   115 /   121 |  2.37 /  2.32 |  44.9 /  45.5 % |  16.7 /  16.3 % |  0.65 /  0.64 |   0.1 /   0.1
+  + even pace, one queue thread    149 |   131 |   128 |  0.73 |   7.1 % |   0.1 % |  0.15 |   3.6
+  + even pace, two threads         171 /   178 |   147 /   156 |   135 /   149 |  0.81 /  0.89 |  10.3 /  11.5 % |   0.2 /   0.5 % |  0.13 /  0.13 |   3.8 /   3.8
+second level, swinging | at the monitor: average, 1 %, 0.1 % low | change p99 ms, > 0.5, > 1 ms | motion error sd | flip to call ms
+  twelve steps, as sent            201 /   201 |   122 /   119 |   112 /   109 |  2.18 /  2.24 |  21.0 /  20.8 % |   9.6 /   9.2 % |  0.43 /  0.45 |   0.1 /   0.1
+  + even pace, one queue thread    192 |   116 |   109 |  0.68 |   3.3 % |   0.2 % |  0.12 |   6.0
+  + even pace, two threads         201 /   202 |   134 /   138 |   127 /   130 |  0.68 /  0.74 |   3.8 /   4.6 % |   0.1 /   0.2 % |  0.08 /  0.08 |   6.0 /   6.0
+Corinth Sands, swinging | at the monitor: average, 1 %, 0.1 % low | change p99 ms, > 0.5, > 1 ms | motion error sd | flip to call ms
+  twelve steps, as sent            216 /   215 |   138 /   140 |   124 /   126 |  2.65 /  2.66 |  24.8 /  26.6 % |  12.6 /  13.4 % |  0.41 /  0.43 |   0.1 /   0.1
+  + even pace, two threads         225 /   226 |   188 /   190 |   175 /   178 |  0.69 /  0.63 |   4.1 /   3.1 % |   0.1 /   0.0 % |  0.05 /  0.06 |   6.0 /   6.0
+Corinth Sands, the way round | at the monitor: average, 1 %, 0.1 % low | change p99 ms, > 0.5, > 1 ms | motion error sd | flip to call ms
+  twelve steps, as sent            236 /   234 |   196 /   187 |   168 /   162 |  1.01 /  1.24 |   5.3 /   7.7 % |   1.0 /   2.0 % |  0.24 /  0.27 |   0.1 /   0.1
+  + even pace, two threads         230 /   230 |   218 /   217 |   212 /   210 |  0.47 /  0.48 |   0.5 /   0.7 % |   0.0 /   0.0 % |  0.02 /  0.02 |   5.6 /   5.7
+six cores: second level, still | at the monitor: average, 1 %, 0.1 % low | change p99 ms, > 0.5, > 1 ms | motion error sd | flip to call ms
+  twelve steps, as sent            139 |   100 |    90 |  4.67 |  70.5 % |  47.1 % |  0.83 |   0.2
+  + even pace, one queue thread    142 |   128 |   123 |  0.78 |   9.1 % |   0.2 % |  0.13 |   4.2
+  + even pace, two threads         140 |   125 |   117 |  1.04 |  15.9 % |   1.1 % |  0.16 |   4.4
+six cores: second level, swinging | at the monitor: average, 1 %, 0.1 % low | change p99 ms, > 0.5, > 1 ms | motion error sd | flip to call ms
+  twelve steps, as sent            192 |   107 |    96 |  3.03 |  26.5 % |  14.4 % |  0.56 |   0.1
+  + even pace, one queue thread   |  |  |  |  % |  % |  | 
+  + even pace, two threads         189 |   122 |   116 |  0.88 |   8.5 % |   0.6 % |  0.10 |   6.0
