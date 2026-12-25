@@ -449,6 +449,8 @@ static Flat flat_draw(const Targets& t, const VpInfo& vi, const IndexOut& ix, co
         const float x = q[0] / q[3], y = q[1] / q[3]; r.x0 = std::min(r.x0, x); r.x1 = std::max(r.x1, x); r.y0 = std::min(r.y0, y); r.y1 = std::max(r.y1, y); }
     return r;
 }
+void farthest_make(Image* depth); void farthest_frame(u32 number); extern u32 farthest_waiting; extern bool farthest_made; // farthest.cpp
+static Surface *solid_depth, *solid_color; // KZ_HZB: the solid scene of this frame, while it is drawn; its picture is made once a frame
 static bool stencil_or_depth(const Targets& t) { return t.depth && t.writes_depth; }
 static void black_sides(const Targets& t, float shape) { // what the page does not cover, or above and below it
     pass_begin(t); query_end(); VkClearAttachment at{}; at.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; at.clearValue.color.float32[3] = 1; VkClearRect r[2]{}; r[0].layerCount = r[1].layerCount = 1;
@@ -459,7 +461,7 @@ static void black_sides(const Targets& t, float shape) { // what the page does n
 // total_draws is declared near the top
 static void draw_now() {
     if (!unexpected.empty()) kz_fatal(nullptr, "gpu: %s = %08X is not implemented (method %04X)", what_is(unexpected[0] * 4), reg[unexpected[0]], unexpected[0] * 4);
-    frame_stats.draws++; if (!render_on) return; static const bool eager = !getenv("KZ_LAZY"); if (eager && !(releases.empty() && counts.empty()) && frame_stats.draws % 16 == 0) { batch_poll(); deliver(); } // jobs wait for these
+    frame_stats.draws++; if (!render_on) return; static const bool eager = !getenv("KZ_LAZY"); if (((eager && !(releases.empty() && counts.empty())) || farthest_waiting) && frame_stats.draws % 16 == 0) { batch_poll(); deliver(); } // jobs wait for these
     IndexOut ix; u32 imm = (u32)immediate.size(); bool use_inline = !inline_words.empty();
     if (imm || use_inline) { // vertices came with the commands: they are numbered from zero
         u32 stride = 0; if (use_inline) for (u32 n = 0; n < 16; n++) if (u32 f = R(VTXFMT + n * 4); f >> 4 & 15) stride += (attr_bytes(f & 15, f >> 4 & 15) + 3) & ~3u;
@@ -487,6 +489,7 @@ static void draw_now() {
     bool z_test = R(DEPTH_TEST) & 1, z_write = z_test && R(DEPTH_WRITE) & 1, st_test = R(STENCIL_TEST) & 1, bounds = R(BOUNDS_TEST) & 1; u32 zfmt = R(RT_FORMAT) >> 5 & 7; if (zfmt == 1) st_test = false;
     Targets t = targets(slots, z_test || st_test || bounds); t.writes_depth = z_write; DrawCmd dc{}; region(t, true, dc.s.scissor); if (!dc.s.scissor.extent.width) return;
     for (Surface* s : t.color) if (s) surface_prepare(s, false); if (t.depth) surface_prepare(t.depth, false);
+    if (rsx_depth_ready) { if (t.depth && z_write && t.w == 1280 && std::popcount(slots) >= 3) { solid_depth = t.depth; solid_color = t.color[0]; } else if (solid_depth && t.color[0] != solid_color) { if (!farthest_made && predicate < 0) farthest_make(solid_depth->native); solid_depth = nullptr; } }
 
     lap(2);
     // textures
@@ -635,7 +638,7 @@ static bool early_label(u32 ea, u32 v) {
 static u64 stat_early_blocks; extern u64 stat_programs_kept, stat_programs_lost; // KZ_EARLY_BLOCKS; pipeline.cpp
 static bool release(u32 ea, u32 v) { // true: the label is stored later, when the results before it exist
     const u64 settle_from = audit::on ? audit::now() : 0; chores_settle(); if (audit::on) audit::count(audit::SETTLE_NS, audit::now() - settle_from); // after the label the game may use the memory of the draws before it again
-    if (ea == 0xE0010480) program_blocks++;
+    if (ea == 0xE0010480) program_blocks++; else if (ea == 0xE0000048 && rsx_depth_ready) { farthest_frame(v); solid_depth = nullptr; } // the end of the frame's commands: its number
     guest_tick++;                                                        // ... and may have done so by the time the queue gets to the next draw
     if (early_label(ea, v)) return true;
     batch_poll(); if (auto done = surfaces_flush_auto()) { auto t = std::make_shared<Tally>(); t->open = 1; *done = [t] { t->open = 0; deliver(); }; releases.push_back({ 0, 0, t }); batch_submit(); } // the label waits for the copies

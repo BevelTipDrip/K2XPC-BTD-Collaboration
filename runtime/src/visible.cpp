@@ -8,9 +8,14 @@
 #include "before.h"
 #include "runtime.h"
 #include "gcm.h"
+#include "hzb.h"
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <immintrin.h>
+#include <map>
+#include <mutex>
+#include <string>
 #include <unordered_map>
 using namespace kz;
 
@@ -124,9 +129,11 @@ void Work::run() {
         if (!all_in && way_in.n) { Box b; b.set(lo, hi); if (outside(way_in, b)) continue; }
         if (const u32 r = ld32(p + 12)) _mm_prefetch((const char*)g_mem + (r - 4), _MM_HINT_T0); left[n_left++] = (u16)i;
     }
-    in_view = n_left;
+    in_view = n_left; const hzb::Hide* hide = hzb::on && !check && bits == 0x100 && !w(way) ? hzb::find(w(cx + 20)) : nullptr; u32 behind_something = 0, parts_behind = 0; // for the picture only, not for shadow maps
     for (u32 q = 0; q < n_left; q++) {
         u8* const p = ls + (boxes + left[q] * 32 & kSpuLsMask); const __m128 lo = quad(p), hi = quad(p + 16); Box box; box.set(lo, hi); const u32 kind = ld32(p + 28), record = ld32(p + 12) ? ld32(p + 12) - 4 : 0;
+
+        if (hide && !(kind >> 28) && hide->hidden(lo, hi)) { behind_something++; hzb::gone(*hide, lo, hi); continue; } // KZ_HZB
 
         // ---- wholly inside something hidden?
         bool gone = false; for (u32 i = 0; i < hidden_n && !gone; i++) { const Planes& h = planes(hidden_planes[i], hidden_at + i * 208, hidden_at + i * 208 + 192); gone = !h.n || !cut(h, box); }
@@ -180,14 +187,18 @@ void Work::run() {
             for (s32 e = 0; e < entries; e++) {
                 const u32 at = list + (u32)e * 12, mesh = w(at); if (!(w(at + 8) & wanted)) continue;
                 if (remember) { const u32 old = look(mesh + 180); exchange(mesh + 180, (old & 0x00FFFFFF) | ((old >> 24 & 7) | (detail & 31) << 3) << 24); if (detail == 15) continue; }
-                if (!inside) { // its own box, turned into the world
+                if (!inside || hide) { // its own box, turned into the world
                     alignas(64) u8 m[0xF0]; get(m, mesh, 0xF0); const __m128 a = quad(m + 128), b = quad(m + 144); __m128 l = a, h = b;
                     if (!upside_down(a, b)) {
                         const __m128 r0 = quad(m), r1 = quad(m + 16), r2 = quad(m + 32), o = quad(m + 48);
                         const __m128 x0 = _mm_mul_ps(r0, _mm_shuffle_ps(a, a, 0)), x1 = _mm_mul_ps(r0, _mm_shuffle_ps(b, b, 0)), y0 = _mm_mul_ps(r1, _mm_shuffle_ps(a, a, 0x55)), y1 = _mm_mul_ps(r1, _mm_shuffle_ps(b, b, 0x55)), z0 = _mm_mul_ps(r2, _mm_shuffle_ps(a, a, 0xAA)), z1 = _mm_mul_ps(r2, _mm_shuffle_ps(b, b, 0xAA));
                         h = _mm_add_ps(_mm_add_ps(_mm_add_ps(o, _mm_max_ps(x0, x1)), _mm_max_ps(y0, y1)), _mm_max_ps(z0, z1)); l = _mm_add_ps(_mm_add_ps(_mm_add_ps(o, _mm_min_ps(x0, x1)), _mm_min_ps(y0, y1)), _mm_min_ps(z0, z1));
                     }
-                    Box own; own.set(l, h); bool in = false; for (u32 k = 0; k < n && !in; k++) { const Planes& v = view(seen[k]); in = !v.n || !outside(v, own); } if (!in) continue;
+                    if (!inside) { Box own; own.set(l, h); bool in = false; for (u32 k = 0; k < n && !in; k++) { const Planes& v = view(seen[k]); in = !v.n || !outside(v, own); } if (!in) continue; }
+                    if (hide) { float x[4][3]; if (upside_down(a, b)) goto drawn; { alignas(16) float q[7][4]; for (int i = 0; i < 4; i++) _mm_store_ps(q[i], quad(m + i * 16)); _mm_store_ps(q[4], a); _mm_store_ps(q[5], b); // as it lies: middle and half sides, turned
+                        for (int i = 0; i < 3; i++) { x[0][i] = q[3][i]; for (int k = 0; k < 3; k++) { x[0][i] += q[k][i] * (q[4][k] + q[5][k]) / 2; x[k + 1][i] = q[k][i] * (q[5][k] - q[4][k]) / 2; } } }
+                        if (hide->hidden(x)) { parts_behind++; hzb::gone(*hide, x); continue; } }
+                    drawn:; // an object that can be seen may have parts that cannot
                 }
                 meshes.add(mesh);
             }
@@ -195,10 +206,16 @@ void Work::run() {
         }
     }
     for (u32 i = 0; i < volumes_n; i++) w(volume[i] + 136, result[first[i]]);
-    objects.done(); others.done(); meshes.done(); c.r[1] = caller;
+    objects.done(); others.done(); meshes.done(); c.r[1] = caller; if (hide) hzb::tested(n_left, behind_something, parts_behind);
     if (dry) { drawn = meshes.count - meshes_before; tally.boxes += number; tally.in_view += in_view; tally.hidden += in_hidden; tally.records += records; tally.meshes += drawn; }
 }
 
+// The occluders that the scene has: the words at 27718 and 2771C of the local store are the address and the size of their block (0: none), which 08110 turns into the hidden volumes of the arguments, as many as are in view.
+void occluders(SpuThread& t, u32 z) {
+    static std::mutex m; struct Scene { u32 size = 0, most = 0; u64 calls = 0, with = 0; }; static std::map<std::pair<u32, u32>, Scene> scenes; static u64 calls; const u32 block = ls32(t, 0x27718), n = ls32(t, z + 32);
+    std::lock_guard g(m); Scene& q = scenes[{ block, ls32(t, z) }]; q.calls++; q.size = std::max(q.size, ls32(t, 0x2771C)); q.most = std::max(q.most, n); q.with += n != 0;
+    if (++calls % 50000 == 0) { std::string l; for (auto& [k, v] : scenes) { char b[120]; snprintf(b, sizeof b, " {block %08X of %u bytes, bits %X: %llu batches, at most %u hidden volumes, any in %.0f %%}", k.first, v.size, k.second, (unsigned long long)v.calls, v.most, 100. * v.with / v.calls); if (l.size() < 1200) l += b; } kz_log("occluders:%s", l.c_str()); }
+}
 void compare(SpuContext& c, SpuThread& t) {
     static thread_local std::vector<u8> was(kSpuLsSize), mine(kSpuLsSize); SpuVec r[128]; memcpy(r, c.r, sizeof r); memcpy(was.data(), t.ls, kSpuLsSize); const u32 ret = spu_word0(c.r[0]) & kSpuLsMask & ~3u;
     std::vector<std::pair<u32, std::array<u8, 256>>> undo; t.undo = &undo; u64 a = __rdtsc(); Work k(c, t, true); k.run(); u64 b = __rdtsc(); t.undo = nullptr; tally.undone += undo.size();
@@ -219,6 +236,6 @@ bool kz::spu_replaced(SpuContext& c, uint32_t pc) { // elf13, 08FD0
     if (!mode || pc != FUNCTION || original) return false; SpuThread& t = spu_of(c); if (t.touch) return false;
     static bool said; if (!said) { said = true; kz_log("KZ_VISIBLE=%d%s", mode, check ? ", checked" : ""); }
     const SpuVec back = c.r[0]; static std::atomic<u32> n; // the calls in between leave another return address there
-    if (check && n++ % check == 0) compare(c, t); else { Work k(c, t, false); k.run(); }
+    if (check) occluders(t, spu_word0(c.r[3]) & kSpuLsMask); if (check && n++ % check == 0) compare(c, t); else { Work k(c, t, false); k.run(); }
     c.r[0] = back; return true;
 }
