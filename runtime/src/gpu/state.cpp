@@ -206,6 +206,36 @@ static void count_pixels() { // a query around the following draw
     query = (int)cur->query_count++; tally->open++; tally->queries.push_back({ cur->queries, (u32)query, cur->id }); tally_slots.push_back(tally); tally_div.push_back(pass.samples == 2 ? ms_n : 2); cur->cmds.push_back({ Cmd::QUERY, (u32)query });
 }
 
+// KZ_DRAW_SEEN=n (a measurement, off unless set): how many of the draws that make the solid scene can be seen at all? In every n-th frame each of them is drawn once more when the scene is complete, against the finished
+// depth and without changing it, with its pixels counted: what comes out with none was hidden behind something else, and could have been left out. The pixels it does pass get the colours they have already.
+// Also what kinds of draws the frame is made of. One line in the log for each such frame.
+struct SeenFrame { u64 flip = 0; u32 kinds[5]{}; u64 corners[5]{}; std::vector<std::pair<std::shared_ptr<Tally>, u32>> solid; };
+static const u32 seen_every = [] { const char* e = getenv("KZ_DRAW_SEEN"); return e ? (u32)atoi(e) : 0u; }(); static bool seen_now = seen_every == 1; static SeenFrame seen; static std::deque<SeenFrame> seen_out;
+static std::vector<std::pair<DrawCmd, u32>> seen_list; static Targets seen_on; u64 stat_seen, stat_seen_hidden;
+static void seen_flush() { // the solid scene is complete, or something else comes in between
+    auto list = std::move(seen_list); seen_list.clear(); if (list.empty() || predicate >= 0) return; query_end(); u32 n = 0;
+    for (auto& [dc, corners] : list) {
+        if (n++ % 256 == 0) { pass_end(); if (cur->query_count + 300 > QUERIES_PER_BATCH || n > 1) batch_submit(); } pass_begin(seen_on);
+        auto t = std::make_shared<Tally>(); const u32 q = cur->query_count++; t->open++; t->queries.push_back({ cur->queries, q, cur->id }); tally_slots.push_back(t); tally_div.push_back(2); seen.solid.push_back({ t, corners });
+        DrawCmd d = dc; d.s.depth_write = 0; d.s.stencil_test = 0; d.s.depth_func = d.s.depth_func == 1 ? 3 : d.s.depth_func == 4 ? 6 : d.s.depth_func; // less: or equal
+        cur->cmds.push_back({ Cmd::QUERY, q }); cur->cmds.push_back({ Cmd::DRAW, (u32)cur->draws.size() }); cur->draws.push_back(d); cur->cmds.push_back({ Cmd::QUERY_END, q });
+    }
+    pass_end();
+}
+static void seen_draw(const Targets& t, u32 slots, bool z_write, bool blends, const DrawCmd& dc) { // after the draw itself
+    const bool solid = t.depth && z_write && std::popcount(slots) >= 3; const u32 kind = solid ? 2 : !t.depth ? 4 : slots ? 3 : t.w == 1280 ? 1 : 0; seen.kinds[kind]++; seen.corners[kind] += dc.count;
+    if (solid && !blends) { seen_on = t; seen_list.push_back({ dc, dc.count }); }
+}
+extern u64 stat_flips; // pipeline.cpp
+void seen_collect(bool flip) {
+    if (flip) { if (seen_now) { seen_flush(); seen.flip = stat_flips; seen_out.push_back(std::move(seen)); seen = {}; } seen_now = stat_flips % seen_every == 0; }
+    while (!seen_out.empty()) {
+        SeenFrame& f = seen_out.front(); for (auto& [t, n] : f.solid) if (!t->done()) return;
+        u32 none = 0, few = 0; u64 all = 0, lost = 0; for (auto& [t, n] : f.solid) { const u64 p = t->total(); all += n; if (!p) { none++; lost += n; } else if (p < 64) few++; } stat_seen += f.solid.size(); stat_seen_hidden += none;
+        kz_log("draws seen: flip %llu: shadow maps %u, depth alone %u, solid %u, over it %u, whole pictures %u; of %zu solid ones %u hidden (%.0f %%), %u more under 64 pixels; corners: shadow maps %llu, solid %llu, hidden %llu", (unsigned long long)f.flip, f.kinds[0], f.kinds[1], f.kinds[2], f.kinds[3], f.kinds[4], f.solid.size(), none, f.solid.empty() ? 0. : 100. * none / f.solid.size(), few, (unsigned long long)f.corners[0], (unsigned long long)all, (unsigned long long)lost);
+        seen_out.pop_front();
+    }
+}
 static u32 write_mask(int slot) { // VkColorComponentFlags of one fragment output
     if (!slot) { u32 m = R(COLOR_MASK); return (m >> 16 & 1) | (m >> 8 & 1) << 1 | (m & 1) << 2 | (m >> 24 & 1) << 3; }
     u32 m = R(COLOR_MASK_MRT) >> (slot * 4) & 15; return (m >> 1 & 1) | (m >> 2 & 1) << 1 | (m >> 3 & 1) << 2 | (m & 1) << 3;
@@ -571,7 +601,9 @@ static void draw_now() {
         kz_log("  unit %u: %08X format %02X %ux%u remap %08X filter %08X, kind %02X, image %ux%u x%u fmt %d", n, u.r[0], u.r[1] >> 8 & 0xFF, u.r[6] >> 16, u.r[6] & 0xFFFF, u.r[4], u.r[5], u.kind, u.image ? u.image->w : 0, u.image ? u.image->h : 0, u.image ? u.image->samples : 0, u.image ? (int)u.image->fmt : 0); }
     dc.pipe = pipeline_get(k); dc.tex = texture_set(tb, fi.tex_mask); dc.vs_off = vu.off; dc.fs_off = fu.off; dc.count = ix.count; dc.index = ix.bytes; dc.index_off = ix.off; dc.first = ix.bytes ? 0 : ix.lo;
     if (cur->query_count >= QUERIES_PER_BATCH) kz_fatal(nullptr, "gpu: more than %u pixel counts in one batch", QUERIES_PER_BATCH);
+    if (seen_now && !seen_list.empty() && t.color[0] != seen_on.color[0]) [[unlikely]] seen_flush();
     pass_begin(t); count_pixels(); cur->cmds.push_back({ Cmd::DRAW, (u32)cur->draws.size() }); cur->draws.push_back(dc); pass_drawn(t, slots, z_write || (st_test && (s.st_write_mask[0] | s.st_write_mask[1])), s.scissor, !z_write); lap(5);
+    if (seen_now) [[unlikely]] seen_draw(t, slots, z_write, (k.blend[0] | k.blend[1] | k.blend[2] | k.blend[3]) & 1, dc);
     // The GPU works on a frame while the rest of it is still being read: the engine's post effects wait for its first pictures.
     static const u32 piece = [] { const char* e = getenv("KZ_PIECE"); return e ? (u32)atoi(e) : 100u; }(); if (cur->draws.size() >= piece && predicate < 0) batch_submit();
 }
@@ -819,7 +851,7 @@ static void set_size(u32 w, u32 h); static bool size_differs(); void backend_siz
 void flip_hidden(); /* pause_screen.cpp */ void saturation_present(Present& p); // saturation.cpp
 bool conv_log(); void conv_report(u64 frames); // texture.cpp
 void backend_flip(u32 offset, u32 pitch, u32 w, u32 h) {
-    u32 ea = LOCAL_EA + offset; pass_end(); Image* i = nullptr; bool drawn = false; flip_count++; extern u64 stat_flips; stat_flips = flip_count;
+    u32 ea = LOCAL_EA + offset; pass_end(); Image* i = nullptr; bool drawn = false; flip_count++; extern u64 stat_flips; stat_flips = flip_count; if (seen_every) seen_collect(true);
     if (Surface* s = surface_find(ea, pitch * (h - 1) + w * 4); s && s->samples() == 1 && !s->zfmt && s->pitch == pitch && s->bpp == 4) { surface_prepare(s, false); i = s->native; drawn = true; }
     else { TexDesc d; d.ea = ea; d.pitch = pitch; d.w = (u16)w; d.h = (u16)h; d.fmt = 0x85; d.linear = 1; i = texture_get(d); }
     if (!kz_shot_now.empty()) { image_to_bmp(i, kz_shot_now.c_str()); if (kz_shot_more) { const std::string b = kz_shot_now.substr(0, kz_shot_now.rfind('.')); surfaces_to_files(b); textures_check(b + "_textures.bin"); } kz_shot_now.clear(); }

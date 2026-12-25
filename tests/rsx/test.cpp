@@ -203,6 +203,14 @@ static void constants() { // the engine overwrites inline constants between draw
     M(CONST_LOAD, 5); for (float v : { .5f, 0.f, 0.f, 1.f }) MF(CONST_DATA, v); M(VP_LOAD, 0); M(VP_UPLOAD, 0x401F9C6C); M(VP_UPLOAD, 0x0040000D); M(VP_UPLOAD, 0x8106C083); M(VP_UPLOAD, 0x6041FF80); M(VP_UPLOAD, 0x401F9C6C); M(VP_UPLOAD, 0x0040500D); M(VP_UPLOAD, 0x8186C083); M(VP_UPLOAD, 0x6041FF85); load(pass_color()); rect(64, 64, 0, 0, 64, 64); check(near8(px(A, 256, 3, 3), 0xFF800000, 1), "vertex constant: %08X", px(A, 256, 3, 3)); // o[COL0] = c[5]
 }
 
+namespace rsx { extern u64 stat_seen, stat_seen_hidden; void seen_collect(bool); }
+static void draws_seen() { // KZ_DRAW_SEEN=1: a wall, a larger and a smaller sheet behind it, one drawn before the wall that hides it: two of the four cannot be seen
+    if (const char* e = getenv("KZ_DRAW_SEEN"); !e || *e != '1') return; Rt r; r.n = 4; use_rt(r); use_pass_vp({ { 0, 0 } }); FProgram p; static const u32 h[] = { 0, 4, 6, 8 }; for (int i = 0; i < 4; i++) p.op({ .op = 1, .dst = h[i], .half = 1, .a = fk(), .k = { 1, 0, 1, 1 } }); p.end(); load(p, 0x400);
+    backend_sync(); const u64 n = stat_seen, none = stat_seen_hidden; M(CLEAR_DEPTH, 0xFFFFFF00); M(CLEAR_BUFFERS, 0xF3); M(DEPTH_TEST, 1); M(DEPTH_WRITE, 1); M(DEPTH_FUNC, 0x201);
+    rect(64, 64, 20, 20, 30, 30, .7f); rect(64, 64, 10, 10, 40, 40, .3f); rect(64, 64, 0, 0, 64, 64, .8f); rect(64, 64, 12, 12, 38, 38, .5f); M(DEPTH_TEST, 0); M(DEPTH_WRITE, 0);
+    Rt o; o.ea[0] = L + 0x2900000; use_rt(o); load(constant_color(1, 1, 1, 1)); rect(64, 64, 0, 0, 64, 64); const u32 a = px(r.ea[0], 256, 25, 25), b = px(r.ea[0], 256, 5, 5); backend_flip(0x1000000, 256, 64, 64); backend_sync(); seen_collect(false);
+    check(stat_seen - n == 4 && stat_seen_hidden - none == 2, "draws that can be seen: %llu looked at, %llu hidden, expected 4 and 2", (unsigned long long)(stat_seen - n), (unsigned long long)(stat_seen_hidden - none)); check(a == b && a == 0xFFFF00FF, "the picture is as it was: %08X %08X", a, b);
+}
 static void program_places() { // twelve programs of different lengths, each at its own address, in turn: with KZ_PROGRAM_TABLE=4 every one takes the place of another. The last constant is the colour
     Rt r; use_rt(r); clear_all(); use_pass_vp({ { 0, 0 } }); u32 ea[12], wrong = 0; auto level = [](u32 i, u32 c) { return (float)((i * 5 + c * 7) % 16) / 15; };
     for (u32 i = 0; i < 12; i++) { FProgram p; for (u32 k = 0; k <= i; k++) p.op({ .op = 1, .a = fk(), .k = { level(k, 0), level(k, 1), level(k, 2), 1 } }); p.end(); ea[i] = next_fp; load(p); }
@@ -322,7 +330,7 @@ int main(int argc, char** argv) {
     }
     if (mode == "programs") { int bad = program_tests(argc > 2 ? argv[2] : "gamedata/shaders/programs.bin", argc > 3 && argv[3][0] != '-' ? atoi(argv[3]) : ~0u); backend_wait(); vk_shutdown(); printf("%u validation errors\n", vk_errors.load()); return bad || vk_errors; }
     if (mode == "bench") { bench(); vk_shutdown(); return 0; }
-    static const std::pair<const char*, void (*)()> all[] = { { "clears", clears }, { "depth bytes", depth_bytes }, { "interpolation", interpolation }, { "kept vertices", kept_vertices }, { "vertex formats", vertex_formats }, { "bad addresses", bad_addresses }, { "primitives", primitives }, { "blending", blending }, { "stencil", stencil }, { "depth state", depth_state }, { "textures", textures }, { "constants", constants }, { "program places", program_places }, { "operand limits", operand_limits }, { "targets", targets_ }, { "antialiasing", antialiasing }, { "surfaces", surfaces }, { "shared memory", shared_memory }, { "transfers", transfers } };
+    static const std::pair<const char*, void (*)()> all[] = { { "clears", clears }, { "depth bytes", depth_bytes }, { "interpolation", interpolation }, { "kept vertices", kept_vertices }, { "vertex formats", vertex_formats }, { "bad addresses", bad_addresses }, { "primitives", primitives }, { "blending", blending }, { "stencil", stencil }, { "depth state", depth_state }, { "textures", textures }, { "constants", constants }, { "program places", program_places }, { "draws seen", draws_seen }, { "operand limits", operand_limits }, { "targets", targets_ }, { "antialiasing", antialiasing }, { "surfaces", surfaces }, { "shared memory", shared_memory }, { "transfers", transfers } };
     for (auto [n, f] : all) { scene = n; u32 c = checks, b = failures; reset_state(); f(); printf("%-16s %3u checks, %u failed\n", n, checks - c, failures - b); }
     backend_wait(); vk_shutdown(); printf("%u checks, %u failures, %u validation errors\n", checks, failures, vk_errors.load());
 #ifndef _WIN32
