@@ -8,6 +8,7 @@
 #include "runtime.h"
 #include "gcm.h"
 #include "audit.h"
+#include <algorithm>
 #include <bit>
 
 static const u64 gap = [] { const char* e = getenv("KZ_TICK_SPREAD"); const int ms = e ? atoi(e) : 0; return ms > 0 ? u64(std::min(ms, 20)) * 1000000 : 0; }();
@@ -62,3 +63,22 @@ PPU_FUNC(sub_002578D0) { // the scheduler; from the main loop (it is also called
 // lets the next one go on until its job has reported. 1.5 to 1.8 ms at the checkpoint of Corinth Sands.
 PPU_FUNC(orig_00253FB8);
 PPU_FUNC(sub_00253FB8) { const audit::Span span(audit::TICK); orig_00253FB8(ctx, base); }
+
+// KZ_SOUND_RAYS=ms (an experiment, off unless set; 33: a frame of the console). For every sound the game casts rays through the level, from the ear to the sound and from both to the open, to know what muffles it: some 145
+// rays in the second level, 40 us each. sub_652328 asks them once per drawn frame, and four SPU tasks (elf04) take 1.4 ms each to answer: 5.5 of the 37 ms that all SPU work of a frame takes. In the next frame sub_653988 waits
+// for the answers and moves the sounds' values towards them. With this it asks when so much time has passed since the last time.
+// In between the word at +116 of their object is 0, the engine's own sign that nothing has been asked: then sub_653988 does nothing. When there are answers again it gets the time of all frames since the last ones.
+static constexpr u32 ASKED = 116;
+static const u64 rays_apart = [] { const char* e = getenv("KZ_SOUND_RAYS"); return e ? (u64)std::clamp(atoi(e), 0, 200) * 1000000 : 0; }();
+PPU_FUNC(orig_00652328); PPU_FUNC(orig_00653988);
+PPU_FUNC(sub_00652328) { // (their object, the sounds, the ear)
+    if (rays_apart) {
+        static u64 last; const u64 now = gcm_time_ns(); if (static bool said; !said) { said = true; kz_log("KZ_SOUND_RAYS: the rays for the sounds every %llu ms", (unsigned long long)(rays_apart / 1000000)); }
+        if (now - last < rays_apart) { st32(g_mem + A32(0) + ASKED, 0); return; } last = now;
+    }
+    orig_00652328(ctx, base);
+}
+PPU_FUNC(sub_00653988) { // (their object; the time since the last frame, in seconds)
+    static double since; if (rays_apart) { since += ctx.f[1].d; if (!ld32(g_mem + A32(0) + ASKED)) return; ctx.f[1].d = std::min(since, .25); since = 0; }
+    orig_00653988(ctx, base);
+}
