@@ -233,8 +233,19 @@ static void resume(SpuThread& t, u32 tag) {
     }
     t.c.busy = t.stalled || !t.held.empty();
 }
+// The programs that make the draw lists have no short way of their own while KZ_PARTICLES_BEFORE is on (spu_transfer, spu_context.h: c.mem is null), and they make thousands of small transfers a frame. So their
+// plain ones are done here at once: what transfer() would do, without the way there.
+static bool list_transfer(SpuThread& t, u32 op, const SpuMfcParams& p) {
+    const u32 n = p.size, kind = op & 0xFC, lsa = p.lsa & kSpuLsMask;
+    if ((kind != MFC_GET && kind != MFC_PUT) || (op & 3) == 3 || p.tag > 31 || ((lsa | p.eal | n) & 15) || n < 16 || n > 0x4000 || lsa + n > kSpuLsSize || t.c.busy || t.touch || t.dma || dbg_dma || p.eal >= 0xE0000000) return false;
+    u8 *g = g_mem + p.eal, *l = t.ls + lsa; const bool put = kind == MFC_PUT; u8* d = put ? g : l; const u8* s = put ? l : g;
+    if (n > 1024) memcpy(d, s, n); else { u32 i = 0; for (; i + 32 <= n; i += 32) _mm256_storeu_si256((__m256i*)(d + i), _mm256_loadu_si256((const __m256i*)(s + i))); if (i < n) _mm_storeu_si128((__m128i*)(d + i), _mm_loadu_si128((const __m128i*)(s + i))); }
+    if (put) { lines_written(p.eal, n); if (before::active.load(std::memory_order_relaxed)) before::add_kept(p.eal, l, nullptr, n); return true; }
+    if (before::any(p.eal, n)) before::show_kept(l, p.eal, n); if (t.before == before::READS_ALL && n == 64) before::stamp(l, p.eal); return true;
+}
 void kz::spu_mfc_command(SpuContext& c, uint32_t word) {
-    SpuThread& t = spu_of(c); u32 op = word & 0xFF; SpuMfcParams p = c.mfc;
+    SpuThread& t = spu_of(c); u32 op = word & 0xFF; if (t.before >= before::READS) { static const bool quick = [] { const char* e = getenv("KZ_LIST_TRANSFERS"); return !e || *e != '0'; }(); if (quick && !c.mfc.eah && list_transfer(t, op, c.mfc)) return; }
+    SpuMfcParams p = c.mfc;
     if (p.eah) spu_die(t, "MFC command %02X with a 64-bit address", op);
     switch (op) {
     case MFC_GETLLAR: return getllar(t, p.lsa, p.eal);

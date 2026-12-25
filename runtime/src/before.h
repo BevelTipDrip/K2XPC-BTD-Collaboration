@@ -15,6 +15,7 @@ enum : u32 { NONE, WRITES, READS, READS_ALL }; // READS_ALL: its atomic reads to
 extern bool on;                        // KZ_PARTICLES_BEFORE
 extern std::atomic<bool> active;       // from the start of an update until it is finished
 extern std::atomic<u64> bits[(LINES + 63) / 64]; // the lines kept
+extern std::atomic<u8> dirty[(LINES + 4095) / 4096]; // for each 512 KB of memory: is any of its lines kept? Set before the line's own bit. 1 KB to look at, where the bits are 500
 u32 role(const char* program);
 void begin(u32 update); void end();    // main thread; neither an update nor draw lists run at begin. update: its number, +30170 of the manager
 void keep(u32 ea, u32 size, const u8* was = nullptr, const u8* val = nullptr); // before the write; was, val: a conditional store of a line: only what differs
@@ -25,7 +26,8 @@ u32 kept();                            // lines, in this update
 inline bool any(u32 ea, u32 size) {
     if (!active.load(std::memory_order_relaxed) || ea - LOW >= END - LOW) return false;
     std::atomic_signal_fence(std::memory_order_seq_cst); // the bits are read after the data
-    for (u32 l = (ea - LOW) >> 7, e = (ea + size - 1 - LOW) >> 7; l <= e; l++) if (bits[l >> 6].load(std::memory_order_acquire) >> (l & 63) & 1) return true;
+    const u32 from = (ea - LOW) >> 7, to = (ea + size - 1 - LOW) >> 7; if (!dirty[from >> 12].load(std::memory_order_acquire) && !dirty[to >> 12].load(std::memory_order_acquire)) return false; // (no transfer is larger than 16 KB)
+    for (u32 l = from, e = to; l <= e; l++) if (bits[l >> 6].load(std::memory_order_acquire) >> (l & 63) & 1) return true;
     return false;
 }
 }

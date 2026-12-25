@@ -6,7 +6,7 @@
 namespace before {
 bool on; std::atomic<bool> active{ false }; std::atomic<u64> bits[(LINES + 63) / 64];
 static std::atomic<u64> slots[LINES]; // update << 32 | (1: being made, 2 + n: pool[n])
-static std::atomic<u8> dirty[(LINES + 4095) / 4096]; // which 512 bytes of bits have one set
+std::atomic<u8> dirty[(LINES + 4095) / 4096]; // which 512 bytes of bits have one set
 struct alignas(64) Kept { u8 old[128]; std::atomic<u64> changed[2]; std::atomic<u32> busy; }; // changed: a bit for each byte that the update has written
 static Kept pool[MOST];
 static std::atomic<u32> used{ 0 }; static u32 now = 0, frame = 0; // ours and the engine's number of the update: they change while nobody else runs
