@@ -394,12 +394,12 @@ void kz_import(PPUContext& ctx, u8* base, u32 i) {
             auto str = [](u32 a) -> std::string { if (a < 0x10000 || a >= 0xF0000000u || !g_mem || !readable(a) || !readable(a + 79)) return {}; const char* c = (const char*)(g_mem + a); std::string r; for (int k = 0; k < 80 && c[k] >= 32 && c[k] < 127; k++) r += c[k]; return r.size() >= 3 ? " \"" + r + "\"" : std::string(); };
             kz_log("call %s.%s (%08X, %08X%s%s) lr %08X", kz_imports[i].lib, nm ? nm : "?", a0, a1, str(a0).c_str(), str(a1).c_str(), (u32)ctx.lr); } }
     freeze_gate();
-    if (main_timeline()) { const u64 t0 = gcm_time_ns(); const u32 lr = (u32)ctx.lr; import_fn[i](ctx, base); if (const u64 d = gcm_time_ns() - t0; d > 15000) { timeline("main import", lr, (u32)d); audit::put(audit::MAIN_WAIT, t0, t0 + d, lr, 0); } return; }
+    if (main_timeline()) { if (audit::jobs_now.load(std::memory_order_relaxed)) { const u64 n = audit::now(); audit::put(audit::MAIN_AT, n, n, GetCurrentProcessorNumber(), (u32)ctx.lr, audit::cycles()); } const u64 t0 = gcm_time_ns(); const u32 lr = (u32)ctx.lr; import_fn[i](ctx, base); if (const u64 d = gcm_time_ns() - t0; d > 15000) { timeline("main import", lr, (u32)d); audit::put(audit::MAIN_WAIT, t0, t0 + d, lr, 0); } return; }
     import_fn[i](ctx, base);
 }
 void kz_syscall(PPUContext& ctx, u8* base) {
     freeze_gate();
-    struct Note { u64 t0; u32 lr, n; bool on; ~Note() { if (on) if (const u64 d = gcm_time_ns() - t0; d > 15000) { timeline("main call", n << 24 ^ (lr & 0xFFFFFF), (u32)d); audit::put(audit::MAIN_WAIT, t0, t0 + d, lr, n); } } } note{ 0, (u32)ctx.lr, (u32)ctx.r[11], main_timeline() }; if (note.on) note.t0 = gcm_time_ns();
+    struct Note { u64 t0; u32 lr, n; bool on; ~Note() { if (on) if (const u64 d = gcm_time_ns() - t0; d > 15000) { timeline("main call", n << 24 ^ (lr & 0xFFFFFF), (u32)d); audit::put(audit::MAIN_WAIT, t0, t0 + d, lr, n); } } } note{ 0, (u32)ctx.lr, (u32)ctx.r[11], main_timeline() }; if (note.on) { if (audit::jobs_now.load(std::memory_order_relaxed)) { const u64 n = audit::now(); audit::put(audit::MAIN_AT, n, n, GetCurrentProcessorNumber(), (u32)ctx.lr, audit::cycles()); } note.t0 = gcm_time_ns(); }
     u32 n = (u32)ctx.r[11]; static const bool slow_log = getenv("KZ_SLOW_CALLS") != nullptr; const u64 t0 = slow_log ? GetTickCount64() : 0; const u64 a3 = ctx.r[3], a4 = ctx.r[4], lr = ctx.lr;
     if (slow_log) { struct Done { u64 t0, a3, a4, lr; u32 n; ~Done() { u64 d = GetTickCount64() - t0; if (d >= 300) kz_log("slow call %u (%llX, %llX) from %08llX: %llu ms", n, a3, a4, lr, d); } } done{ t0, a3, a4, lr, n }; if (!syscall_dispatch(ctx, base, n)) kz_fatal(&ctx, "syscall not implemented: %u", n); return; }
     if (!syscall_dispatch(ctx, base, n)) kz_fatal(&ctx, "syscall not implemented: %u, args %llX %llX %llX %llX", n, ctx.r[3], ctx.r[4], ctx.r[5], ctx.r[6]);

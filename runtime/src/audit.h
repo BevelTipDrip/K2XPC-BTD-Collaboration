@@ -44,6 +44,7 @@ enum Kind : uint32_t {
     TICK,           // a logic tick on the main thread (sub_00253FB8)
     SLOW_DRAW,      // a draw that kept the renderer's thread for 1 ms or more. a: the part that took longest (lap() in gpu/state.cpp), b: its microseconds
     CARD_MEMORY,    // the driver is asked for a block of memory. a: MB, b: memory type
+    MAIN_AT,        // the engine's main thread calls out, while jobs are recorded: where it runs. a: processor, b: return address, bytes: cycles it has had a processor for
     COUNT = 64      // + counter: a frame's total, at each flip. a: times, bytes
 };
 enum Counter : uint32_t {
