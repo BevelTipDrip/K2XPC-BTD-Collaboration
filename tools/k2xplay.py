@@ -54,7 +54,8 @@ eboot = os.path.join(A.DISC, 'BCUS98116', 'USRDIR', 'EBOOT.elf')
 for f in (exe, eboot, os.path.join(pack, 'game', 'k2xpc_game.dll')):
     if not os.path.isfile(f):
         sys.exit('not there: ' + f)
-cache = os.path.join(up, 'play-gpu' if a.package != 'work' else 'play-gpu-work')
+# our build: the shaders that the launcher has prepared for it. (Its first run here, 2026-12-25 03:21, had an empty cache of its own: 737 pipelines made in play, 423 stalls, 0.6 s)
+cache = os.path.join(A.PACKAGE, 'userdata', 'gpu') if a.package == 'work' else os.path.join(up, 'play-gpu')
 os.makedirs(cache, exist_ok=True)
 env = dict(os.environ, KZ_DISC=A.DISC, KZ_PROGRAMS=os.path.join(pack, 'game', 'shaders', 'programs.bin'), KZ_GPU_CACHE=cache, KZ_FOCUS='1', KZ_LOG_TIME='1', KZ_FRAMES=A.PIPE)
 for kv in filter(None, a.set.split(',')):
@@ -63,6 +64,8 @@ for kv in filter(None, a.set.split(',')):
 name = '%s-%s' % (a.name, time.strftime('%Y%m%d-%H%M%S'))
 os.makedirs(os.path.join(root, 'frames'), exist_ok=True)
 pace = env['KZ_PACE_LOG'] = os.path.join(root, 'frames', name + '.pace')      # only packages with the even pace write it
+env.setdefault('KZ_BUGS', os.path.join(root, 'bugs'))   # F9: a picture and a recording of two frames
+os.makedirs(env['KZ_BUGS'], exist_ok=True)
 user, keep = os.path.join(A.PACKAGE, 'userdata'), os.path.join(root, 'userdata-' + time.strftime('%Y%m%d'))
 if not a.program and not os.path.isdir(keep):   # the package may be of a newer K2XPC than the one the saves come from
     shutil.copytree(user, keep, ignore=shutil.ignore_patterns('gpu', 'dev_hdd1', '*.log', '*.txt.gz'))

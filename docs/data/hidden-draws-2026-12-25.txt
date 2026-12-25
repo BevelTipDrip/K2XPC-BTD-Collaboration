@@ -1,0 +1,73 @@
+Hidden draws, 2026-12-25. work on upstream 1.1.0 with all our switches, level of detail 200 %. KZ_DRAW_SEEN=200: in every 200th frame each draw of the solid scene once more against the finished depth.
+ds-now: the last checkpoint of the user's play test (a wall in front, the level behind it; 'light' is turned round, open sea). ds-l2: start of the second level.
+
+ds-now  smoky  13 frames | shadow maps  795, depth alone  42, solid  847, over it  315, whole pictures  20 | of  847 solid:  791 hidden (93 %),   1 under 64 pixels | corners: shadows  770k, solid   708k, hidden   617k (87 %)
+ds-now  light  14 frames | shadow maps  361, depth alone   9, solid  222, over it   96, whole pictures  15 | of  222 solid:  125 hidden (56 %),   4 under 64 pixels | corners: shadows  575k, solid   284k, hidden    90k (32 %)
+ds-l2   smoky  11 frames | shadow maps  772, depth alone  68, solid 1169, over it  428, whole pictures  32 | of 1169 solid:  697 hidden (60 %),  82 under 64 pixels | corners: shadows  912k, solid   844k, hidden   393k (47 %)
+ds-l2   light  14 frames | shadow maps  712, depth alone   7, solid  311, over it   53, whole pictures  15 | of  311 solid:  126 hidden (41 %),   5 under 64 pixels | corners: shadows  644k, solid   282k, hidden    67k (24 %)
+
+== the same checkpoint, critical path (dp-now): facing the wall, then turned round
+dp-now:0: 1236 frames with jobs recorded, mean 4.43 ms, middle 4.32; the path covers 100 %
+  ms a frame:                                                      middle   long   more
+              main thread                                            1.90   2.90  +1.00
+              jobs: physics                                          0.24   0.34  +0.09
+              hand-over: jobs to main thread                         0.01   0.07  +0.05
+              SPU elf07, draw lists: forward                         0.17   0.22  +0.05
+              SPU elf08, draw lists: geometry                        0.66   0.71  +0.05
+              jobs: decals                                           0.09   0.13  +0.03
+              reading thread                                         0.00   0.03  +0.03
+  in reserve, busy ms a frame: main thread 2.18, drawing thread 3.72, recorder 4.28, card 3.06
+dp-now:1: 1482 frames with jobs recorded, mean 4.22 ms, middle 4.22; the path covers 100 %
+  ms a frame:                                                      middle   long   more
+              main thread                                            1.68   2.04  +0.36
+              main thread waits, short ones                          1.59   1.75  +0.16
+              jobs: physics                                          0.73   0.82  +0.09
+              SPU elf06, draw lists: shadow maps                     0.00   0.01  +0.01
+              SPU elf08, draw lists: geometry                        0.00   0.00  +0.00
+              SPU elf07, draw lists: forward                         0.00   0.00  +0.00
+              SPU elf13, visibility (portal zones)                   0.00   0.00  +0.00
+  in reserve, busy ms a frame: main thread 1.42, drawing thread 1.36, recorder 5.10, card 2.48
+dp-now:0 elf13 3.33 runs a frame, 0.88 ms a frame, middle 0.
+dp-now:0 elf08 3.93 runs a frame, 4.67 ms a frame, middle 1.
+dp-now:1 elf13 2.00 runs a frame, 0.42 ms a frame, middle 0.
+dp-now:1 elf08 3.99 runs a frame, 1.23 ms a frame, middle 0.
+
+== boxes inside the engine's own hiding volumes there (dc-now)
+KZ_VISIBLE_CHECK: 440000 batches, 0 differ; each: 72.1 boxes, 11.5 in view, 0.00 of them hidden, 9.2 objects, 23.9 meshes, 0.01 levels remembered; 10.40 us, the program 19.63; sums 04050607 08090A0B
+
+== the user's run (work-20261225-032109), seconds: average, 1 %, 0.1 % low, longest
+     0    178   24     5   224.1 | 21
+    95    237  220   212     4.8 | 0
+   100    237  221   214     5.8 | 0
+   105    203  132   113     9.1 | 7
+   110    211  142    74    14.7 | 5
+   115    181   69    54    18.9 | 86
+   120    202  147   134     8.1 | 1
+   125    203  138   132     7.6 | 0
+   130    207  142   121     8.8 | 2
+   135    232  172   136     7.7 | 0
+   140    220  168   137     8.1 | 1
+   145    223  132   117     9.6 | 5
+   150    206  149   128     9.6 | 1
+   155    235  161   142     7.1 | 0
+   160    233  155   143     7.3 | 0
+   165    226  151   139     7.3 | 0
+   170    225  143   134     7.5 | 0
+   175    234  165   119    11.1 | 2
+   180    220  155   135     7.5 | 0
+   185    202  142   121     8.9 | 3
+   190    214  150   131     8.3 | 1
+   195    225  163   150     6.9 | 0
+   200    219  153   134     7.5 | 0
+   205    221  149   132     8.8 | 1
+   210    220  155   125     8.2 | 2
+   215    216  147   135     7.5 | 0
+   220    230  186   170     6.1 | 0
+   225    235  182   136     8.0 | 0
+   230    237  222   210     4.8 | 0
+   235    235  190   153     7.0 | 0
+   240    237  221   216     4.7 | 0
+   245    237  216   192     5.2 | 0
+   250    230  164   135    16.5 | 1
+   255    227  161   145     7.4 | 0
+   260    217  165    27   166.0 | 1

@@ -3,7 +3,7 @@
 The live work items, one record each in `issues/`. Order: the user's (`order`), then priority, then the
 newest update. Change a record, not this page.
 
-17 record(s): 3 in progress, 13 open, 0 queued, 0 parked, 1 done, 0 dropped.
+18 record(s): 3 in progress, 14 open, 0 queued, 0 parked, 1 done, 0 dropped.
 
 ## In progress (3)
 
@@ -11,9 +11,10 @@ newest update. Change a record, not this page.
 - [build-setup](../issues/build-setup.md) [high]: Build and run K2XPC on this PC: toolchain, game files, folder layout, first runs (updated 2026-12-22)
 - [medievil-tooling](../issues/medievil-tooling.md): MediEvil's skills and capture tools working on K2XPC (updated 2026-12-22)
 
-## Open (13)
+## Open (14)
 
 - [gpu-starved](../issues/gpu-starved.md) [high]: The card is a third idle and the 0.1 % lows are far below the average: what starves it, piece by piece (updated 2026-12-25)
+- [hidden-objects](../issues/hidden-objects.md) [high]: Up to 93 % of the solid scene is drawn behind something else: the game hides nothing by what stands in front (updated 2026-12-25)
 - [cpu-one-frame-ahead](../issues/cpu-one-frame-ahead.md) [high]: The main thread begins its next frame while the draw-list tasks of this one still run: main thread, tasks and card side by side (updated 2026-12-24)
 - [drawing-thread](../issues/drawing-thread.md) [high]: The drawing thread sets the pace in heavy places: 2,500 draws and 560 small textures, one by one (updated 2026-12-24)
 - [even-pace](../issues/even-pace.md) [high]: Even frames on the screen: when each is shown, what the driver does with it, and the game's own steps of time (updated 2026-12-24)

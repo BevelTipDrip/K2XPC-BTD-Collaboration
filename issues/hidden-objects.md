@@ -1,0 +1,54 @@
+---
+id: hidden-objects
+kind: issue
+title: "Up to 93 % of the solid scene is drawn behind something else: the game hides nothing by what stands in front"
+state: open
+priority: high
+opened: 2026-12-25
+updated: 2026-12-25
+cards:
+  - "[[draws-seen]]"
+  - "[[visible-native]]"
+  - "[[occlusion-old-counts]]"
+issues:
+  - "[[gpu-starved]]"
+  - "[[drawing-thread]]"
+  - "[[occlusion-query-latency]]"
+docs:
+  - data/hidden-draws-2026-12-25.txt
+  - study-medievil-performance.md
+---
+## Now (2026-12-25)
+
+The user, after a play test: "It seemed like looking in a particular direction was much much much heavier, while not having substantially more going on. I think there's a larger area of the level behind the direction I was looking, I am
+wondering if Occlusion culling isn't actually working? that could potentially add hundreds on hundreds of draws in this game."
+
+**Measured: so it is** ([data](../docs/data/hidden-draws-2026-12-25.txt), [[draws-seen]]), level of detail 200 %:
+
+| View | solid draws | hidden | of all corners | other draws: shadow maps, over the scene |
+|---|---|---|---|---|
+| last checkpoint of the play test, a wall in front | 847 | **791 (93 %)** | 87 % | 795, 315 |
+| the same, turned round | 222 | 125 (56 %) | 32 % | 361, 96 |
+| start of the second level | 1,169 | 697 (60 %) | 47 % | 772, 428 |
+| the same, turned round | 311 | 126 (41 %) | 24 % | 712, 53 |
+
+- **The engine can hide only by volumes placed in the level** (elf13, [[visible-native]]): none held a single object in 440,000 batches there. Pixel counts (occlusion queries) serve lights and glows, not objects.
+- **What it costs** (wall against turned round): drawing thread 3.72 against 1.36 ms a frame, elf08 4.67 against 1.23 ms, card 3.06 against 2.48.
+- **The long frames of that view**: the main thread's work +1.0 ms against its middle frames (the logic tick, [inferred] from its size and [[main-thread-waits]]), on a frame that the hidden scene has filled already. Turned round the
+  same tick stays inside the frame: 1 % low 203 fps, not 162.
+- LEVEL OF DETAIL 200 % makes it worse: 1,826 against 2,477 draws in the same view.
+
+## Proposed (needs the user's go)
+
+Hide by the picture of a few frames ago, as MediEvil does (HZB, results 3 to 4 frames old, matched by object):
+1. The renderer makes a small picture of the farthest depth (some 160 x 90) from the finished depth of each frame and sends it to main memory without waiting; it arrives 1 to 3 frames later, with that frame's camera.
+2. `visible.cpp` tests each object's box, and each mesh's, against it: hidden if it lies behind in the whole of its rectangle. Anything outside that older view, or near its edge, counts as visible.
+3. Only for the picture, not for shadow maps (their own 700 to 800 draws a frame are the next question: many throw shadows that nobody sees).
+
+Risk: something that comes out from behind a corner is there 1 to 3 frames late (4 to 13 ms). To be kept off with a margin from the camera's own movement.
+At most (all hidden ones found): 39 % of all draws in the wall view (791 of 2,019), 28 % at the start of the second level (697 of 2,469).
+
+## Timeline
+
+- 2026-12-25: asked by the user, measured, confirmed.
+

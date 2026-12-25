@@ -20,6 +20,7 @@ issues:
   - "[[drawing-thread]]"
   - "[[main-thread-waits]]"
   - "[[even-pace]]"
+  - "[[hidden-objects]]"
 docs:
   - data/gpu-starved-2026-12-25.txt
   - data/visible-2026-12-25.txt
@@ -74,6 +75,7 @@ A core of its own for the main thread was tried and rejected ([[main-core]]): th
 
 ## Next (each needs the user's go)
 
+0. **First: [[hidden-objects]]**: 41 to 93 % of the solid draws cannot be seen. It shortens the drawing thread, elf08 and the card at once.
 1. **The drawing thread**: still view, busy 4.84 of 4.92 ms a frame, so nothing else shortens a frame there now. 2,460 draws; textures, state and vertices are its largest parts.
 2. Swinging, the longest tenth: `elf08` still +1.2 ms, the main thread +0.4, `elf13` +0.5, shadow lists +0.3. No single one stands out any more.
 3. A second recorder (4.4 ms a frame in the swinging view with the limiter's wait in it, 3.2 still).

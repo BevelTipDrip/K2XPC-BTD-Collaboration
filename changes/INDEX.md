@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-38 card(s).
+39 card(s).
 
 ## runtime
 
@@ -73,6 +73,7 @@ _diagnostics, test and capture tools and scripts that do not change the product_
 
 | ID | Status | Default | To upstream | Title |
 |---|---|---|---|---|
+| [draws-seen](tooling/draws-seen.md) | diagnostic | off | no | KZ_DRAW_SEEN=n: how many draws of the solid scene can be seen at all |
 | [frame-transfers](tooling/frame-transfers.md) | diagnostic | off | candidate | KZ_TRANSFERS: one row per frame of every transfer between host memory and the GPU, and of every wait, written at the end |
 | [spu-numbers](tooling/spu-numbers.md) | rejected | off | no | KZ_SPU_NUMBERS: addresses and flags of translated SPU code as plain numbers beside the registers (rejected) |
 | [task-footprint](tooling/task-footprint.md) | diagnostic | off | no | KZ_WAITS_TOUCH: every transfer of the engine's draw-list tasks, to see which of them need each other's data |
