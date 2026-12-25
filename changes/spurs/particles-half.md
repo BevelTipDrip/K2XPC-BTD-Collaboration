@@ -1,0 +1,100 @@
+---
+id: particles-half
+title: "KZ_PARTICLES_HALF=1: the particles are worked out in every second frame, spread over two"
+digest: "26 % less SPU work. The vertices need own memory and marks. A system taken out must end the update, or old bytes show through in memory used again."
+area: spurs
+status: active
+default: off
+origin: ours
+upstream: no
+files:
+  - runtime/src/particles.cpp
+  - runtime/src/before.cpp
+  - runtime/src/before.h
+  - runtime/src/gcm.cpp
+  - runtime/src/runtime.cpp
+symbols:
+  - sub_004E0750
+  - own_blocks
+  - own_advance
+  - let_go
+  - lock_of_ours
+  - gcm_map_extra
+  - mem_alloc_at
+settings:
+  - KZ_PARTICLES_HALF
+tests: []
+docs: []
+issues:
+  - spu-work-on-the-gpu
+  - main-thread-waits
+depends_on:
+  - particles-before
+  - list-halves
+related:
+  - particle-feeders
+  - ray-memory
+  - frames-ahead
+checked: 2026-12-25
+---
+## What it does
+
+The console worked the particles out 30 times a second, this port once a frame: 230 times. With the switch an update starts in every second frame (sub_4E0750), gets the time of both, and may take two frames. Meanwhile the lists show the
+update before, for two frames ([[particles-before]], which it needs). World positions stay right: only the particles' own movement comes at half the rate, some 115 steps a second.
+
+**Three things were in the way:**
+
+1. **Vertices live longer.** All vertices and commands lie in 90 shared blocks of 256 KB. A mark on each says when it is free (frame << 28 | place): 5 frames ahead at most, and what lies ahead of the current frame is thrown away at the start of
+   each frame (sub_44D10). So the update gets 16 MB of its own (2E000000, seen by the card at the engine's own distance, 20300000 less), with a table and a label of ours that count updates.
+2. **The card stopped at the update.** A frame's commands hold a jump to itself that only goes when everybody who writes for that frame is done; the update has a share in that lock (+30168 of the manager: the jump, a count, what replaces it).
+   The frame draws an earlier update, so the share is given back when the lists start. The jobs get a lock of ours. **This also holds for [[particles-before]] alone** and is on there.
+3. **elf13 leaves out systems not of this frame.** What it reads of the update shown gets the number of the frame shown (`before::shown_in`).
+
+## Invariants
+
+- **A system taken out (sub_4DFDF0) ends the update with this frame** (`half.cut`). Its memory is used again at once, and the bytes kept of it would show through in what lies there then. Seen as one wrong byte in a texture: `format 000785EE`, 64 x 64
+  with 7 levels, all right but the last byte.
+- The lock is given back when the lists start and not before: others may take a share until then, as the engine has it.
+- An update is drawn from the start of the next one until the start of the one after: `own.last`. Never free its blocks sooner.
+- Not more than 5 updates between the card and the newest: marks cannot say more.
+- 2E000000 to 2F000000 is not scene data: `before::keep` must leave it out.
+- The engine's count of blocks must not be changed: 60 to 76 of the 90 are in use, and it hangs with 50.
+
+## Interactions
+
+- [[frames-ahead]]: the card is up to 3 frames behind, which is why the marks do not reach.
+- **[[list-halves]] needs its own blocks (`KZ_LIST_BLOCKS`, on):** with this mode the game gets further ahead, more shared blocks are in use, and the geometry pass was left in one part more often. Shooting then was **worse** with this mode
+  in three of three pairs (1 % low 162 to 167 down to 152 to 158 fps). With own blocks it is not.
+- Something that throws particles and moves fast (the weapon's muzzle, a rocket) has them 2 to 3 frames behind it, not 1. To be judged by eye.
+
+## Evidence
+
+[Data](../../docs/data/particles-half-2026-12-25.txt). Second level, standing, our other switches on:
+
+| | Without | With |
+|---|---|---|
+| SPU work a frame, all workers | 27.2 ms | 20.2 ms |
+| 1 % low of the presents, all cores | 181, 182, 193 fps | 219, 229, 235 fps |
+| before the limiter, 1 % / 0.1 % low | 168 to 175 / 145 to 152 | 175, 176, 197 / 150, 155, 168 |
+| **six cores:** middle frame | 4.95, 5.58 ms | 4.46 to 4.48 ms (three runs) |
+| **six cores:** 1 % / 0.1 % low before the limiter | 118, 122 / 108, 117 | 149, 151, 149 / 136, 139, 134 |
+
+**With [[list-halves]]' own blocks, everything as played** (KZ_LIST_HALVES=4; before the limiter 1 % / 0.1 % low, frame to frame p99, presents 1 %):
+
+| | Before | Own blocks | Own blocks and this |
+|---|---|---|---|
+| standing | 176 / 157, 2.17 ms, 201 | 185 / 169, 1.94, 220 | **199 / 176, 1.23, 236** |
+| swinging | 173 / 146, 1.84, 176 | 177 / 164, 1.65, 179 | **179 / 162, 1.00, 179** |
+| shooting, two runs | 167, 170 / 151, 157, 1.64, 1.38 | 173, 168 / 151, 147, 1.27, 1.21 | **174, 173 / 160, 160, 0.90, 1.05** |
+| six cores, standing | 118 / 108, 5.21, 121 | | **157 / 143, 3.15, 172** |
+| six cores, swinging | 131 / 118, 4.17, 132 | | **153 / 140, 3.17, 158** |
+
+The most there is to win (no updates at all, but a fifth of the draws missing too): 211 / 183 fps, on six cores 217 / 204. At the wall of the first level nothing changes, that view is at the limiter. No flashing, the same number of draws.
+
+## History and pitfalls
+
+- 2026-12-25: built. First without 1 (the card read vertices as commands), then with fewer blocks for the others (hung), then without 2 (every second frame 2.5 ms longer: the main thread waited for the card, the card for the update).
+- **One crash in the first 8 runs, before `half.cut`** (run pz6-3, in the same ms as a system taken out). The cause is inferred from the one wrong byte, not forced: a test that takes systems out has to hold a reference, or the game itself uses freed
+  memory, and then nothing is used again. That lists read a system's memory after it is gone was my first idea and is wrong: measured, 0 of 700 pieces.
+- **One frame of 298 ms** (run py6-1, six cores): the card did nothing for 295 ms and its own work was normal. Not seen again in 28 runs (longest frame there 9.7 ms). Not explained.
+- With `half.cut`: 22 loads of both levels, standing, walking, shooting, on eight and six cores, none ended early (12 of them before [[list-halves]] had its own blocks).

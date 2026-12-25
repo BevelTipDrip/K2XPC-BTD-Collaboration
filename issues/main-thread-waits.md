@@ -5,8 +5,10 @@ title: "The main thread waits: for the particle update in every frame, and in th
 state: open
 priority: high
 opened: 2026-12-23
-updated: 2026-12-24
+updated: 2026-12-25
 cards:
+  - "[[particles-half]]"
+  - "[[coroutine-wait]]"
   - "[[plain-jump]]"
   - "[[tick-watch]]"
   - "[[tick-spread]]"
@@ -27,7 +29,13 @@ issues:
   - "[[gpu-half-busy-uneven-frames]]"
   - "[[spu-work-on-the-gpu]]"
 ---
-## Now (2026-12-25, 15:20): the tick in the second level
+## Now (2026-12-25, 18:30): what the object update consists of, and more time in hand
+
+[Data](../docs/data/particles-half-2026-12-25.txt), B. Sampled with a build that knows its lines: 86 % of the update of all objects (sub_67B760) is the game's own code, 10 % Windows, 4 % our runtime. A quarter looked like one function and was a wait for the
+soldiers' animations on the SPUs ([[coroutine-wait]]); it is 0.19 ms a tick now, 0.62 the night before. The rest lies in some 880 functions, none with more than 3 %: nothing there to write anew. Upstream has tried a profile-guided build of
+the game code (docs\STATUS.md: about 1 %). So the way is time in hand when the tick comes: [[particles-half]] and the blocks of [[list-halves]] gave that, 1 % low standing 176 to 199 fps before the limiter, 236 at the monitor.
+
+## Before (2026-12-25, 15:20): the tick in the second level
 
 [Data](../docs/data/tick-2026-12-25.txt), [[physics-first]]. A tick is 7.2 ms of the main thread in four pieces, 2.6 of them waiting in the physics steps. The wait for the ray casts is mostly gone. What makes the longest frames now is the update of
 all objects (sub_67B760, 2.2 ms in one frame), which has to stay whole (the card says why). Left to do: make it smaller (0.2 ms waking workers, 0.2 changing contexts: [[plain-jump]]; the soldiers, sub_165208, 1.15), or make ordinary frames

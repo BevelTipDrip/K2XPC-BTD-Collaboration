@@ -28,6 +28,9 @@ docs:
 ---
 ## Now (2026-12-25)
 
+**Evening** ([data](../docs/data/particles-half-2026-12-25.txt)): [[particles-half]] takes another 26 % off the SPU work, and the geometry pass is no longer left in one part ([[list-halves]]). Second level 1 % low before the limiter: standing 176 to 199,
+swinging 173 to 179, shooting 168 to 174 fps; on six cores 118 to 157 and 131 to 153. The largest items now: elf08 4.3, wws02 2.5, wws23 2.5, wws04 1.9 of 20 worker-ms.
+
 **Afternoon, second level** ([data](../docs/data/second-level-2026-12-25.txt)). The wall view is at the limiter with [[hzb]]; the second level is now the harder one. There [[task-slots]] and [[sound-rays]] took 18 % off the SPU work and made the picture
 at the monitor evener, but the raw lows stayed. What is left, still view: long frames are the main thread's logic tick (2.8 to 3.0 ms on the critical path, 1.7 to 1.9 in middle frames). Swinging: the chain elf13, elf08, elf07, elf06.
 **Largest item of SPU work: particles** ([data](../docs/data/particles-2026-12-25.txt)): wws01, 02, 03 and their rays (wws04), 16 of 31 worker-ms a frame (wws05, counted with them here before, is the light probes). [[particle-vertex]] and [[spu-clear]]

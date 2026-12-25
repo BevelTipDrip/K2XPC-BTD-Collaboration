@@ -9,17 +9,14 @@ origin: ours
 upstream: candidate
 files:
   - runtime/src/vertex.cpp
-  - runtime/src/vertex.h
   - runtime/src/visible.cpp
   - tools/spurecomp/spurecomp.py
 symbols:
   - particle_vertex
   - PARTICLE_VERTEX
-  - spu_replaced
   - REPLACED
 settings:
   - KZ_PARTICLE_VERTEX
-  - KZ_PARTICLE_VERTEX_CHECK
 tests: []
 docs:
   - data/particles-2026-12-25.txt
@@ -36,7 +33,7 @@ checked: 2026-12-25
 ## What it does
 
 wws01 builds the vertices of the particles, some 17,000 a frame in the second level. For each it calls 050F8, which lights it, packs what the format asks for and copies it into one of two buffers of 16 KB; a full one goes to memory. With the
-copying function that was 45 % of the program. `vertex.cpp` does the same; the translated function asks first (`spu_replaced`, as for [[visible-native]]).
+copying function that was 45 % of the program. `vertex.cpp` does the same, through [[native-functions]]; `KZ_NATIVE_CHECK=n` compares.
 
 - **Format** (third word at r3): position always; 200 a direction and 20 the normal, 11/11/10 bits; 10 the colour, 4 bytes; 400 four bytes as they are; 7 = 1 the place in the texture, 2 bytes. In this order.
 - **Light** (byte at 1B26C): nine coefficients at 1BA00 with the normal turned by 8800; more from above (1B288); the lamp 8890 with a half-turned cosine towards 1BB60, dimmed by a grid of 8 x 8 x 8 (19B00, kind 2 at 1B270) or by the place in

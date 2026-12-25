@@ -109,6 +109,8 @@ Questions for the user (they may have agreed some of this with the upstream auth
    (`tools\bench`)?
 
 
+- **2026-12-25:** the geometry split of the series takes its parts' blocks from the engine's shared ones, and falls back to one task when there is none ([[list-halves]]). Bring b024a2d over before it is offered; it needs `gcm_map_extra` and
+  `mem_alloc_at` from 268eb53.
 - **2026-12-25:** the steps after the twelve (`v110/13-no-particle-wait` and on, this PC only) have KZ_PARTICLES_BEFORE on and lack the fix of 3649cfb ([[particles-before]]): bring it over before they are used or offered. The twelve on the fork do not have that change.
 ## Ruled out
 

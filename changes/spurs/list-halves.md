@@ -1,7 +1,7 @@
 ---
 id: list-halves
 title: "KZ_LIST_HALVES=1: the geometry pass's draw list is written by two tasks, half each"
-digest: "Smoky view 5.29 to 4.80 ms, 1 % low 149 to 164 fps. Each half needs its own block with a gate, its own range of marks, and one more on both counters."
+digest: "Each part needs a block with a gate, a range of marks, one more on both counters. The blocks are its own (16 MB): shared ones ran out, then one task did it all."
 area: spurs
 status: active
 default: off
@@ -17,9 +17,11 @@ symbols:
   - halves_make
   - halves_undo
   - spu_entered
+  - our_blocks
   - task_add
 settings:
   - KZ_LIST_HALVES
+  - KZ_LIST_BLOCKS
 tests: []
 docs:
   - data/list-halves-2026-12-24.txt
@@ -31,7 +33,7 @@ related:
   - "[[lights-early]]"
   - "[[particle-feeders]]"
   - "[[skin-native]]"
-checked: 2026-12-24
+checked: 2026-12-25
 ---
 ## What it does
 
@@ -48,6 +50,8 @@ The second half gets a block with a gate; the first half's last command jumps to
 ## Invariants
 
 - **Marks:** a block is free when the card's label has passed its mark (frame << 28 | place). Both halves with marks from 100 on would free the second one's blocks while the card still needs them: 100 to 27F and 280 to 400.
+- **Blocks of their own** (2D000000 to 2E000000, since b024a2d): all parts but the first get a description with other memory, another table of marks and the card's own label. Marks older than the label are made free at each start, as the
+  engine does for its table; one that grew more than ten frames old would count as taken.
 - **The first gate stays at 1:** only the first half counts it down. The two counters at the task's end (parameters +AD8, +308) go up by one before either runs.
 - Only one of the two starts the lights: +ADC is 0 in the second's copy of the parameters.
 - Anything unexpected (flags, a gate not at 1, other block sizes, no free block, under 128 objects): one task as always, ten log lines at most.
@@ -76,7 +80,9 @@ The second half gets a block with a gate; the first half's last command jumps to
 ## History and pitfalls
 
 - 2026-12-24: built, in `work`. Read first: how the engine's command writer links blocks (elf08 04208, 04A28, 06C60, 08688).
-- "No free block" was logged once a run, while the level loads.
+- **"No free block" was not only at loading**, as this card said until 2026-12-25: the log stopped after ten lines. The 90 shared blocks hold 60 to 76 in use, and more when the game gets further ahead of the card. Then one task did all, 3.7 to
+  4.8 ms instead of 1.8. While shooting: 8 of 1,313 rounds; with [[particles-half]] 67 of 1,280, and standing half of the rounds had fewer than four parts. With blocks of their own: none of 2,168
+  ([data](../../docs/data/particles-half-2026-12-25.txt), F). **A fallback has to be counted, not logged a few times.**
 - Seen in one place of one level. Not played by the user yet.
 - spurecomp.py writes a function's entry in two places (emit_function, emit_flow); the second is the one in use.
 - 2026-12-24, 02:08: `KZ_LIST_HALVES=2, 3 or 4` is the number of parts (1 means two, as before). With three the lists end 2.03 ms after the first elf13, not 2.32, but then the shadows' (elf06) are last, at 2.28. The frame did not get

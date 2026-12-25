@@ -14,7 +14,6 @@ files:
   - runtime/include/kz/spu_context.h
   - tools/spurecomp/spurecomp.py
 symbols:
-  - spu_replaced
   - REPLACED
   - Work
 settings:
