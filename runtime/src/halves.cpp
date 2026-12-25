@@ -8,6 +8,8 @@
 // A gate: {a jump to itself, how many still write, the jump that replaces it, 0}. Each block that follows the first begins with one, so the card's queue can work on a block while the next is written.
 // So the second task gets a block with a gate of its own; the first one's last command jumps there, and the second one's to where the first's would have. Each has its part of the marks: with the same ones, the card
 // passing the first half's would free the second half's blocks.
+// The blocks are shared by all that is made for a frame, and at a card some frames behind 60 to 76 of the 90 are in use: often there was none left for the second task, and one did it all, in frames that were long already. So all
+// but the first task get a description of other blocks: memory at the top of the game's heap, which the card sees with the same distance between the two addresses, and a table of marks of its own. The label is the card's.
 // At its end a task counts down two counters (parameters +AD8 and +308), so they go up by one. The first also starts the lights (+ADC not 0), as it would alone.
 #include "halves.h"
 #include "gcm.h"
@@ -31,6 +33,15 @@ static u32 claim(u32 d, u32 mark) { // a free block, as the engine's own code fi
     }
     return 0;
 }
+static constexpr u32 OURS = 0x2D000000, OURS_SIZE = 0x1000000, BLOCK = 0x40000; static u32 ours; // our table of marks
+static bool our_blocks(u32 d) { // before a frame's tasks; d: the engine's description. false: there are none
+    static bool tried; const u32 apart = g32(d + 0xC) - g32(d + 0x10); if (!tried) { tried = true; const bool on = [] { const char* e = getenv("KZ_LIST_BLOCKS"); return !e || *e != '0'; }();
+        if (on && gcm_map_extra(OURS, OURS - apart, OURS_SIZE)) ours = mem_alloc(0x10000, 0x10000); if (on) kz_log(ours ? "KZ_LIST_HALVES: blocks of their own for the parts, %08X for the card" : "KZ_LIST_HALVES: no memory of their own for the parts", OURS - apart); }
+    if (!ours) return false; const u32 now = g32(d + 0x1C) >> 28, card = g32(g32(d + 0x18)) >> 28, behind = (now - card) & 15; // the engine does this for its own table at the start of a frame: a mark that grows old would count as ahead
+    for (u32 i = 0; i < OURS_SIZE / BLOCK; i++) if (const u32 e = ours + i * 4; ((now - (g32(e) >> 28)) & 15) > behind) st32(g_mem + e, card << 28);
+    return true;
+}
+static void to_ours(u32 d) { const u32 apart = g32(d + 0xC) - g32(d + 0x10); st32(g_mem + d, OURS_SIZE / BLOCK); st32(g_mem + d + 8, ours); st32(g_mem + d + 0xC, OURS); st32(g_mem + d + 0x10, OURS - apart); }
 static void add(u32 ea, int n) { line_update(ea & ~127u, [&](u8* l) { st32(l + (ea & 127), ld32(l + (ea & 127)) + n); return true; }); }
 
 u32 halves_make(const u8* args, u8* all) {
@@ -44,11 +55,12 @@ u32 halves_make(const u8* args, u8* all) {
     if (g32(d + 0x4C) != low || high < low + 0x100 || high > 0x0FFFFF00) return strange("marks", high);
     if (!in_memory(ended, 4) || !in_memory(group, 4) || !g32(ended) || !g32(group)) return strange("counters", ended);
     static const u32 mem = [] { const u32 m = mem_alloc(SLOTS * SLOT, 0x10000); room = m; return m; }(); if (!mem) return strange("memory", 0);
-    const u32 step = (high - low) / parts; u32 block[4] = {}, got = 1; for (; got < parts; got++) if (!(block[got] = claim(d, (g32(d + 0x1C) & 0xF0000000) | (low + got * step)))) break;
+    static u32 other; if (!other && !(other = mem_alloc(0x10000, 0x10000))) return strange("memory", 1); memcpy(g_mem + other, g_mem + d, DESC); if (our_blocks(d)) to_ours(other); // where the blocks of the others come from
+    const u32 step = (high - low) / parts; u32 block[4] = {}, got = 1; for (; got < parts; got++) if (!(block[got] = claim(other, (g32(d + 0x1C) & 0xF0000000) | (low + got * step)))) break;
     if (got < 2) return strange("no free block", 0); // (with fewer blocks than parts: fewer parts)
     const u32 s = mem + count++ % SLOTS * SLOT; memcpy(g_mem + s, g_mem + p, PARAMS); st32(g_mem + s + 0xADC, 0); // they do not start the lights
     for (u32 k = 0; k < got; k++) {
-        const u32 e = s + DESCS + k * 0x100, off = block[k] - base + g32(d + 0x10); memcpy(g_mem + e, g_mem + d, DESC); st32(g_mem + e + 0xF0, got);
+        const u32 e = s + DESCS + k * 0x100, off = block[k] - base + g32(d + 0x10); memcpy(g_mem + e, g_mem + (k ? other : d), DESC); st32(g_mem + e + 0xF0, got);
         if (k) { st32(g_mem + e + 0x30, block[k]); st32(g_mem + e + 0x44, block[k] + 16); st32(g_mem + e + 0x48, block[k] + size); st32(g_mem + e + 0x4C, low + k * step); st32(g_mem + e + 0x50, low + k * step);
             st32(g_mem + block[k], 0x20000000 | off); st32(g_mem + block[k] + 4, 1); st32(g_mem + block[k] + 8, 0x20000000 | (off + 16)); st32(g_mem + block[k] + 12, 0); }
         if (k + 1 < got) { st32(g_mem + e + 0x34, block[k + 1]); st32(g_mem + e + 0x54, low + (k + 1) * step - 1); }
