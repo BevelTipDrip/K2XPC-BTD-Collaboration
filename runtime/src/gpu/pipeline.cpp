@@ -334,13 +334,18 @@ VkSampler sampler_get(const SamplerKey& k) {
 }
 VkDescriptorSet texture_set(const TexBind* t, u32 mask) {
     if (!mask) return VK_NULL_HANDLE;
-    static constexpr u32 PER_POOL = 4096; struct Entry { VkDescriptorSet set; u64 used; };
-    static std::unordered_map<u64, Entry> sets; static std::vector<VkDescriptorSet> spare;
+    // Sets that no draw has used for a while are given out again. All 16,384 were looked through for them at once, 1.0 to 1.2 ms about once a second while the view turns. Now each new set looks at the
+    // oldest few, in the order they were made (one still in use goes to the end). KZ_SETS_SPREAD=0: as before.
+    static const bool spread = [] { const char* e = getenv("KZ_SETS_SPREAD"); return !e || *e != '0'; }();
+    static const u32 PER_POOL = spread ? 512 : 4096; static constexpr u32 KEPT = 16384; struct Entry { VkDescriptorSet set; u64 used; };
+    static std::unordered_map<u64, Entry> sets; static std::vector<VkDescriptorSet> spare; static std::deque<u64> made; // made: the sets' keys, oldest first (spread)
     u64 raw[49]; u32 n = 0; raw[n++] = mask; for (u32 m = mask; m; m &= m - 1) { u32 i = __builtin_ctz(m); raw[n++] = t[i].uid | (u64)t[i].layout << 32; raw[n++] = (u64)t[i].view; raw[n++] = (u64)t[i].sampler; }
     u64 k = hash_bytes(raw, n * 8); auto it = sets.find(k); if (it != sets.end()) { it->second.used = cur->id; return it->second.set; }
     if (spare.empty()) { // recycle sets that have not been used for a while before growing
-        struct Took { u64 t0; size_t had; ~Took() { if (t0) { static u32 n; const double ms = (gcm_time_ns() - t0) / 1e6; if (++n <= 40 || n % 50 == 0) kz_log("gpu: texture sets: %zu before, %zu after, %zu to give out, %.2f ms (time %u)", had, sets.size(), spare.size(), ms, n); } } } took{ audit::on ? gcm_time_ns() : 0, sets.size() };
-        if (sets.size() >= 4 * PER_POOL) for (auto i = sets.begin(); i != sets.end();) if (i->second.used + 200 < cur->id && i->second.used <= batch_finished()) { spare.push_back(i->second.set); i = sets.erase(i); } else ++i;
+        struct Took { u64 t0; size_t had; ~Took() { if (t0) { static u32 n; const double ms = (gcm_time_ns() - t0) / 1e6; if (ms > .2 && (++n <= 40 || n % 50 == 0)) kz_log("gpu: texture sets: %zu before, %zu after, %zu to give out, %.2f ms (time %u)", had, sets.size(), spare.size(), ms, n); } } } took{ audit::on ? gcm_time_ns() : 0, sets.size() };
+        auto idle = [](const Entry& e) { return e.used + 200 < cur->id && e.used <= batch_finished(); };
+        if (spread) { if (sets.size() >= KEPT) for (u32 n = 0; n < 32 && spare.empty(); n++) { const u64 q = made.front(); made.pop_front(); auto i = sets.find(q); if (idle(i->second)) { spare.push_back(i->second.set); sets.erase(i); } else made.push_back(q); } }
+        else if (sets.size() >= KEPT) for (auto i = sets.begin(); i != sets.end();) if (idle(i->second)) { spare.push_back(i->second.set); i = sets.erase(i); } else ++i;
         if (spare.empty()) {
             VkDescriptorPoolSize ps{ VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, PER_POOL * 16 }; VkDescriptorPoolCreateInfo ci{ VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; ci.maxSets = PER_POOL; ci.poolSizeCount = 1; ci.pPoolSizes = &ps; VkDescriptorPool p; VKC(vkCreateDescriptorPool(vk.dev, &ci, nullptr, &p));
             std::vector<VkDescriptorSetLayout> l(PER_POOL, set_tex); spare.resize(PER_POOL); VkDescriptorSetAllocateInfo ai{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO }; ai.descriptorPool = p; ai.descriptorSetCount = PER_POOL; ai.pSetLayouts = l.data(); VKC(vkAllocateDescriptorSets(vk.dev, &ai, spare.data()));
@@ -353,7 +358,7 @@ VkDescriptorSet texture_set(const TexBind* t, u32 mask) {
     VkDescriptorSet s = spare.back(); spare.pop_back(); VkDescriptorImageInfo ii[16]; u32 c = 0;
     // Every binding is written, the unused ones with a view this set needs anyway: a recycled set must not keep views that were destroyed since.
     for (u32 any = __builtin_ctz(mask); c < 16; c++) { const TexBind& b = t[mask >> c & 1 ? c : any]; ii[c] = { b.sampler, b.view, b.layout }; }
-    vkUpdateDescriptorSetWithTemplate(vk.dev, s, all16, ii); sets[k] = { s, cur->id }; return s;
+    vkUpdateDescriptorSetWithTemplate(vk.dev, s, all16, ii); sets[k] = { s, cur->id }; if (spread) made.push_back(k); return s;
 }
 
 // ---- helper pipelines
