@@ -28,19 +28,12 @@ aid further optimization and features (DLSS, FSR, Frame generation, hooks for gr
    (`skills/`: build-ab, frame-jitter-capture, gpu-profiling, hang-crash-capture, native-diagnostics, renderdoc-replay).
 5. Before anything goes to upstream: the skill `send-upstream`.
 
-## Current state (2026-12-22)
+## Current state (2026-12-25)
 
-- Code: `main` is upstream's `main` at K2XPC 1.0.6 (`f6c7467`), with no changes of ours. Remote `upstream` added the
-  same day, its push address `DISABLED`. Upstream released 1.0.7 the same evening (`b3bdb39`, 36 files); taken in
-  the same day (a fast-forward; the suites as before).
-- **Built on this PC** (2026-12-22): upstream's exact toolchain installed (VS 2022 17.14, clang-cl 19.1.5, Vulkan SDK
-  1.4.363.0); `sh kb/tools/build.sh` makes `kz2.exe` and the game module in about a minute; pad, text, renderer and
-  services pass with upstream's counts, `longjmp` fails ([building-and-tools](building-and-tools.md#tests)). The game
-  files are the Trilogy's USA disc and both updates, laid out as the port wants; no map packs. Not yet: the first
-  launch (the user sets it up) and a benchmark: [build-setup](../issues/build-setup.md).
-- Knowledge base set up the same day, a copy of another of the user's (tools tested: 15 of 15). MediEvil's six skills and its
-  capture and ETW tools are carried over, not yet run on K2XPC:
-  [study-medievil-tools](study-medievil-tools.md), [medievil-tooling](../issues/medievil-tooling.md).
+- **Code:** branch `work` is upstream's 1.1.0 with all our changes, each behind a switch; what is tested and played is built from it (`sh kb/tools/build.sh package`). `main` follows upstream. The series for pull requests is branch
+  `cpu-series` on the fork, from the checkout `<workspace>\K2XPC-upstream`: [upstream-contributions](../issues/upstream-contributions.md).
+- **To play it:** `py -3.14 kb/tools/k2xplay.py` (all our switches; `--plain`: upstream's own). To measure it: `tools/k2xauto.py`, raw frames, 1 % and 0.1 % lows and the longest frame.
+- **Where the work stands:** [gpu-starved](../issues/gpu-starved.md) (what holds the card up), [drawing-thread](../issues/drawing-thread.md) (the next limit). No work on latency or pacing for now (the user, 2026-12-25).
 
 ## Decisions (the user)
 
@@ -62,6 +55,8 @@ aid further optimization and features (DLSS, FSR, Frame generation, hooks for gr
   average, especially in these early stages, is deceptive. We want to look at .1% lows, and general frame stability, not
   averages."): per-frame data first (`KZ_TRANSFERS`, `KZ_FRAMES`, `kb/tools/k2xframes.py`), the slowest frames against
   typical ones; 600-frame log lines are context only ([gpu-half-busy-uneven-frames](../issues/gpu-half-busy-uneven-frames.md)).
+- 2026-12-25: build and test on the newest upstream version, 1.1.0 ("We should be using 1.1.0 for our builds/testing. You can revert my settings if you'd like, but it'd probably be good to use the newest version."). The user's
+  settings are kept: level of detail 200 % is the harder case and what they play.
 
 ## Not decided yet
 

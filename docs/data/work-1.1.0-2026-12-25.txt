@@ -1,0 +1,80 @@
+work on upstream 1.1.0 (de4a0b1 and after), 2026-12-25. Second level right after loading, the user's settings (level of detail 200 %, 1440p, MSAA 2), 7800X3D, RTX 4090. Raw frames, before the limiter (237). All our switches in every run; 40 s a view with jobs recorded unless said.
+
+run                view   frames    p50    p99 | 1% low   0.1% | change    sd | after: change |  card | main:t main:c  queue   held
+n1-0               smoky    6808   5.80   7.65 |  130.7  118.8 |   2.57  0.63 |  130.6   2.62 |  2.70 |   2.77   0.00   2.13   0.13   two parts, without KZ_VISIBLE
+n1-0               swing    7830   4.46   8.41 |  118.9  105.7 |   2.77  1.21 |  118.7   2.75 |  2.37 |   1.45   0.01   2.95   1.98   two parts, without KZ_VISIBLE
+n1-1               smoky    7566   5.17   7.07 |  141.5  127.1 |   2.80  0.60 |  142.8   2.52 |  2.73 |   1.94   0.00   1.67   0.12   two parts, KZ_VISIBLE=1
+n1-1               swing    8295   4.44   7.59 |  131.7  117.1 |   2.65  0.92 |  131.8   2.58 |  2.39 |   1.10   0.02   2.80   1.89   two parts, KZ_VISIBLE=1
+n2-h3              smoky    8031   4.88   6.68 |  149.7  127.2 |   3.02  0.57 |  150.4   2.38 |  2.77 |   1.43   0.00   1.56   0.12   three parts
+n2-h3              swing    8490   4.43   7.25 |  137.9  121.6 |   2.73  0.79 |  138.6   2.59 |  2.40 |   0.83   0.02   2.72   1.86   three parts
+n3-cno             smoky    7888   4.97   6.83 |  146.4  132.2 |   2.98  0.57 |  148.3   2.47 |  2.72 |   1.39   0.00   1.58   0.12   three parts, again
+n3-cno             swing    8444   4.43   7.06 |  141.7  127.4 |   2.50  0.79 |  141.9   2.23 |  2.40 |   0.81   0.02   2.69   1.85   three parts, again
+n3-c4              smoky    7857   5.01   7.01 |  142.7  120.3 |   3.29  0.62 |  143.9   2.71 |  2.77 |   1.47   0.00   1.99   0.12   three parts, KZ_MAIN_CORE=4
+n3-c4              swing    8477   4.44   7.07 |  141.3  115.8 |   2.64  0.78 |  142.3   2.42 |  2.40 |   0.90   0.02   2.75   1.84   three parts, KZ_MAIN_CORE=4
+n4-t1              smoky    7939   4.93   6.75 |  148.1  132.1 |   2.83  0.56 |  148.4   2.42 |  2.73 |   1.38   0.00   1.57   0.12   three parts, short transfers
+n4-t1              swing    8465   4.43   7.03 |  142.2  123.0 |   2.53  0.78 |  143.7   2.23 |  2.40 |   0.81   0.01   2.67   1.85   three parts, short transfers
+n4-h4              smoky    7985   4.92   6.56 |  152.4  140.0 |   2.74  0.49 |  153.0   2.13 |  2.76 |   1.55   0.00   1.53   0.12   four parts, short transfers
+n4-h4              swing    8439   4.43   7.07 |  141.5  125.1 |   2.63  0.79 |  141.9   2.34 |  2.40 |   0.82   0.01   2.65   1.83   four parts, short transfers
+six cores (KZ_AFFINITY=FFF), 25 s a view, no jobs recorded:
+n5-six2            smoky    3894   6.45  10.34 |   96.7   90.0 |   6.94  1.73 | two parts
+n5-six2            swing    4761   4.46   9.57 |  104.5   91.2 |   5.50  1.54 | two parts
+n5-six3            smoky    3929   6.54  10.14 |   98.6   87.6 |   6.89  2.06 | three parts
+n5-six3            swing    4868   4.43   9.40 |  106.3   97.0 |   5.39  1.48 | three parts
+n5-six             smoky    3952   6.53   9.99 |  100.1   92.8 |   6.81  1.94 | four parts
+n5-six             swing    4924   4.41   9.10 |  109.9   97.9 |   5.36  1.45 | four parts
+
+== critical path: two parts (n1-1), four parts (n4-h4); swinging view, middle frames against the longest tenth
+n1-1:1: 2031 frames with jobs recorded, mean 4.84 ms, middle 4.44; the path covers 100 %
+  ms a frame:                                                      middle   long   more
+              SPU elf08, draw lists: geometry                        0.40   4.12  +3.71
+              SPU elf13, visibility (portal zones)                   0.16   0.72  +0.57
+              main thread                                            1.44   1.51  +0.07
+              jobs: particles                                        0.00   0.06  +0.06
+              drawing thread                                         0.01   0.06  +0.05
+              hand-over: task to task                                0.01   0.04  +0.03
+              reading thread                                         0.00   0.03  +0.02
+  in reserve, busy ms a frame: main thread 1.72, drawing thread 3.24, recorder 4.44, card 2.91
+n4-h4:1: 1977 frames with jobs recorded, mean 4.88 ms, middle 4.46; the path covers 100 %
+  ms a frame:                                                      middle   long   more
+              SPU elf08, draw lists: geometry                        0.26   1.43  +1.17
+              SPU elf13, visibility (portal zones)                   0.25   0.79  +0.54
+              main thread                                            1.96   2.39  +0.44
+              SPU elf06, draw lists: shadow maps                     0.19   0.52  +0.33
+              drawing thread                                         0.01   0.30  +0.30
+              SPU elf07, draw lists: forward                         0.05   0.34  +0.29
+              SPU elf09, draw lists: lights                          0.01   0.08  +0.07
+  in reserve, busy ms a frame: main thread 1.99, drawing thread 3.28, recorder 4.42, card 2.94
+still view, n4-h4:
+              main thread                                            1.95   2.89  +0.94
+              SPU elf07, draw lists: forward                         0.16   0.32  +0.16
+              SPU elf08, draw lists: geometry                        1.00   1.09  +0.09
+              jobs: physics                                          0.05   0.10  +0.05
+              reading thread                                         0.08   0.12  +0.04
+  in reserve, busy ms a frame: main thread 2.31, drawing thread 4.84, recorder 3.19, card 3.54
+
+== the draw-list programs, ms a frame over all their runs
+n1-1 two parts
+n1-1:0 elf08 1.99 runs a frame, 5.37 ms a frame, middle 2.66, 90 % 3.13; runs that overlap
+n1-1:1 elf08 1.99 runs a frame, 3.26 ms a frame, middle 1.56, 90 % 3.15; runs that overlap
+n3-cno three
+n3-cno:0 elf08 2.97 runs a frame, 5.87 ms a frame, middle 1.97, 90 % 2.19; runs that overl
+n3-cno:1 elf08 2.85 runs a frame, 3.84 ms a frame, middle 1.41, 90 % 2.33; runs that overl
+n4-t1 three, short transfers
+n4-t1:0 elf08 2.94 runs a frame, 5.69 ms a frame, middle 1.93, 90 % 2.14; runs that overla
+n4-t1:1 elf08 2.79 runs a frame, 3.80 ms a frame, middle 1.53, 90 % 2.36; runs that overla
+n4-h4 four
+n4-h4:0 elf08 3.98 runs a frame, 5.93 ms a frame, middle 1.53, 90 % 1.69; runs that overla
+n4-h4:1 elf08 3.51 runs a frame, 3.90 ms a frame, middle 1.22, 90 % 1.86; runs that overla
+
+== the main thread between its calls (MAIN_AT): beside a job, alone, with a core of its own
+n3-cno:0 2056 frames; at work between calls 2.44 ms a frame, without a processor 5.8 % of it; a job on the other half 46 % of it; moves to another processor 1.9 a frame
+  70 stretches seen often both ways, 1.20 ms a frame of the work: 22.8 % longer with a job on the other half
+n3-cno:1 2054 frames; at work between calls 2.27 ms a frame, without a processor 6.3 % of it; a job on the other half 41 % of it; moves to another processor 2.3 a frame
+  75 stretches seen often both ways, 1.30 ms a frame of the work: 19.1 % longer with a job on the other half
+n3-c4:0 2056 frames; at work between calls 2.22 ms a frame, without a processor 3.1 % of it; a job on the other half 0 % of it; moves to another processor 0.6 a frame
+  0 stretches seen often both ways, 0.00 ms a frame of the work: 0.0 % longer with a job on the other half
+n3-c4:1 2052 frames; at work between calls 2.00 ms a frame, without a processor 3.8 % of it; a job on the other half 0 % of it; moves to another processor 0.6 a frame
+  0 stretches seen often both ways, 0.00 ms a frame of the work: 0.0 % longer with a job on the other half
+
+== compared with the original on 1.1.0 (n-chk)
+KZ_VISIBLE_CHECK: 700000 batches, 0 differ; each: 76.2 boxes, 11.8 in view, 0.00 of them hidden, 10.8 objects, 19.9 meshes, 0.00 levels remembered; 8.52 us, the program 16.98; sums 04050607 08090A0B

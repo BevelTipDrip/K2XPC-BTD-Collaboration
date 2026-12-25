@@ -97,3 +97,4 @@ single SPU jobs, ready counts, bells and workers in 256 others. Read both with `
 - 2026-12-24: a logic tick is an event of its own (TICK, sub_00253FB8; commit 2fb7d52). The sampler (KZ_MAIN_STACKS) makes the main thread slower: it showed 2.1 to 2.35 ms for a tick of 1.7. Its shares hold, its times do not.
 - 2026-12-25 (commit bcf478e, branch feature/slow-draws): draws of 1 ms and more (SLOW_DRAW, with the part that took longest), blocks of card memory (CARD_MEMORY); the log says how long the maps of programs take to grow and the
   texture sets to be searched. Found the one long frame of every minute with it: [[gpu-starved]].
+- 2026-12-25 (commit cc463e0): MAIN_AT, where the main thread runs, at every call it makes while jobs are recorded: processor and cycles. With the jobs' own processors: what a job on the other half of its core costs it ([[main-core]]).

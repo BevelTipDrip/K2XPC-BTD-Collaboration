@@ -30,6 +30,7 @@ related:
   - "[[list-halves]]"
   - "[[particles-before]]"
   - "[[skin-native]]"
+  - "[[main-core]]"
 checked: 2026-12-25
 ---
 ## What it does
@@ -65,9 +66,11 @@ prefetched; records and meshes are read where they are, not through transfers.
 - **Same result:** 820,000 batches compared (76 boxes each, 12 in view, 14 meshes), none different; no box was hidden by a volume there, so that branch is not proven.
 - **elf13:** 1.94 to 0.93 ms a frame (still), 1.52 to 0.73 (swinging). On the critical path of the longest tenth of the frames, swinging: 1.85 to 0.65 ms.
 - **Frames, swinging:** 1 % low 152.6 to 163.0 fps, 0.1 % 132.8 to 140.8, middle 4.40 to 4.25 ms (the limiter's length).
-- **Still:** middle 4.70 to 4.50 ms, 1 % low 159.7 to 160.0, 0.1 % 137.2 to 142.1; **frame to frame p99 worse, 2.27 to 2.93 ms** (at the screen 1.93 to 2.00). The main thread is busy 2.33 ms a frame, not 1.94, and eats most of the gain.
-  Why is not known; perhaps it now runs beside more jobs, on halves of the same cores [inferred].
+- **Still:** middle 4.70 to 4.50 ms, 1 % low 159.7 to 160.0, 0.1 % 137.2 to 142.1; **frame to frame p99 worse, 2.27 to 2.93 ms** (at the screen 1.93 to 2.00). The main thread is busy 2.33 ms a frame, not 1.94, and eats most of the gain:
+  it shares its core with a job almost half of the time and is 13 to 23 % slower then ([[main-core]]).
 - Without our other switches: elf13 1.48 to 0.70 and 0.96 to 0.44 ms; swinging 1 % low 107 to 113, still 103 to 104.
+- **Upstream 1.1.0, level of detail 200 %** ([data](../../docs/data/work-1.1.0-2026-12-25.txt)): elf13 2.21 to 1.04 ms (still), 1.52 to 0.77 (swinging); 1 % / 0.1 % low 131 / 119 to 142 / 127 fps and 119 / 106 to 132 / 117. 700,000 batches
+  compared there, none different.
 - Suites: SPURS 6.6 million checks each with it off and on, 0 failed (it does not run elf13). Pictures alike, nothing flashes.
 
 ## History and pitfalls

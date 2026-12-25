@@ -11,6 +11,8 @@ cards:
   - "[[program-table]]"
   - "[[sets-spread]]"
   - "[[visible-native]]"
+  - "[[list-transfers]]"
+  - "[[main-core]]"
   - "[[textures-stay]]"
   - "[[list-halves]]"
   - "[[particles-before]]"
@@ -21,6 +23,7 @@ issues:
 docs:
   - data/gpu-starved-2026-12-25.txt
   - data/visible-2026-12-25.txt
+  - data/work-1.1.0-2026-12-25.txt
 ---
 ## Now (2026-12-25)
 
@@ -59,12 +62,22 @@ memory bandwidth. That needs the processor's counters (AMD uProf, as administrat
 
 1. The two faults: [[program-table]], [[sets-spread]]. 2. `elf13`'s function: [[visible-native]] halves the program: swinging view 1 % low 153 to 163 fps, 0.1 % 133 to 141.
 
+**`work` is on upstream 1.1.0 since 2026-12-25** (the user: "We should be using 1.1.0 for our builds/testing."), and measured at the user's settings, level of detail 200 % ([data](../docs/data/work-1.1.0-2026-12-25.txt)):
+
+| Raw frames, 1 % / 0.1 % low | still | swinging |
+|---|---|---|
+| our switches of the day before | 131 / 119 | 119 / 106 |
+| + [[visible-native]] | 142 / 127 | 132 / 117 |
+| + elf08 in four parts, [[list-transfers]] | 152 / 140 | 142 / 125 |
+
+A core of its own for the main thread was tried and rejected ([[main-core]]): the processor is full, so less work helps, moving threads does not.
+
 ## Next (each needs the user's go)
 
-1. **The main thread grew by 0.4 ms a frame** when `elf13` got shorter (still view): does it share its core with a job? Give it one of its own, or fewer workers beside it.
-2. `elf08` (now the longest step in motion): its runtime share (a third), then splitting or a native part.
-3. A second recorder; the drawing thread.
-4. The recorder (KZ_WAITS) and these changes on the 1.1.0 line, at the user's level of detail (200 %).
+1. **The drawing thread**: still view, busy 4.84 of 4.92 ms a frame, so nothing else shortens a frame there now. 2,460 draws; textures, state and vertices are its largest parts.
+2. Swinging, the longest tenth: `elf08` still +1.2 ms, the main thread +0.4, `elf13` +0.5, shadow lists +0.3. No single one stands out any more.
+3. A second recorder (4.4 ms a frame in the swinging view with the limiter's wait in it, 3.2 still).
+4. Particles and skinning as less SPU work in all, now that it is known to slow the main thread.
 
 ## Tools
 
@@ -78,3 +91,4 @@ memory bandwidth. That needs the processor's counters (AMD uProf, as administrat
 ## Timeline
 
 - 2026-12-25: opened with the user's five questions; runs cp-1, sd-1, sd-2; both faults found. Later: `elf13` reads no occlusion result; both faults corrected; `elf13` native.
+- 2026-12-25, night: `work` on 1.1.0; elf08 in four parts; an own core for the main thread rejected.

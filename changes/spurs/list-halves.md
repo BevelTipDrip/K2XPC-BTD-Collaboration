@@ -82,3 +82,5 @@ The second half gets a block with a gate; the first half's last command jumps to
 - 2026-12-24, 02:08: `KZ_LIST_HALVES=2, 3 or 4` is the number of parts (1 means two, as before). With three the lists end 2.03 ms after the first elf13, not 2.32, but then the shadows' (elf06) are last, at 2.28. The frame did not get
   shorter by it alone (one run: 4.61 and 4.66 ms, the lows equal). Two parts stay the choice.
 - **2026-12-24, by itself on plain 1.0.9: no gain** (smoky 1 % low 112 and 102 fps without, 83 and 103 with; [data](../../docs/data/upstream-first-2026-12-24.txt)). It pays once the main thread waits less.
+- **2026-12-25, four parts** (`KZ_LIST_HALVES=4`) on upstream 1.1.0 at level of detail 200 %, where elf08 is half again as long ([data](../../docs/data/work-1.1.0-2026-12-25.txt)): two, three, four parts give 1 % low 142, 146 to 150, 152 fps
+  and 0.1 % low 127, 127 to 132, 140 (still); 132, 138 to 142, 142 and 117, 122 to 127, 125 (swinging). On six cores four are no worse than two. From here on four is what we play and measure with.

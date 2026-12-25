@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-36 card(s).
+38 card(s).
 
 ## runtime
 
@@ -13,6 +13,7 @@ _memory, guest threads, lv2 and the cell* libraries, file system, audio, saves, 
 |---|---|---|---|---|
 | [decals-first](runtime/decals-first.md) | active | off | no | KZ_DECALS_FIRST=1: while the main thread waits for the decals' jobs, their queue goes first |
 | [log-memory](runtime/log-memory.md) | active | on | candidate | The log, KZ_FRAMES and a KZ_TIMELINE stay in memory while the game runs and are written when it ends |
+| [main-core](runtime/main-core.md) | rejected | off | no | KZ_MAIN_CORE=n: a core of its own for the engine's main thread |
 | [main-waits](runtime/main-waits.md) | active | on | candidate | Mouse aiming remembers which memory of the game is there, and asks Windows only once a page |
 | [particles-before](runtime/particles-before.md) | active | off | no | KZ_PARTICLES_BEFORE: the draw lists read the particles of the update before, so nobody waits for this one |
 | [plain-jump](runtime/plain-jump.md) | active | off | no | KZ_PLAIN_JUMP=1: a finished coroutine leaves its stack without unwinding it |
@@ -27,6 +28,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [frame-ahead](spurs/frame-ahead.md) | rejected | off | no | KZ_FRAME_AHEAD: the main thread begins its next frame while the draw lists of this one are written (rejected) |
 | [lights-early](spurs/lights-early.md) | active | off | candidate | KZ_LIGHTS_EARLY: the lights task and the shadow map tasks run beside the geometry task, not after it |
 | [list-halves](spurs/list-halves.md) | active | off | no | KZ_LIST_HALVES=1: the geometry pass's draw list is written by two tasks, half each |
+| [list-transfers](spurs/list-transfers.md) | active | on | no | Transfers of the draw-list programs without the long way (KZ_LIST_TRANSFERS=0: as before) |
 | [particle-feeders](spurs/particle-feeders.md) | active | off | candidate | KZ_PARTICLE_FEEDERS: two programs hand out the particle update's jobs, each from its own part of the list |
 | [particle-rays](spurs/particle-rays.md) | active | off | no | KZ_PARTICLE_RAYS=0: the particles' rays (wws04) hit nothing, without a look: a test of how much the frames wait for them |
 | [particles-late](spurs/particles-late.md) | rejected | off | no | KZ_PARTICLES_LATE: the draw lists begin without waiting for the particle update (rejected) |

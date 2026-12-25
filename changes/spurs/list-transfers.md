@@ -1,0 +1,54 @@
+---
+id: list-transfers
+title: "Transfers of the draw-list programs without the long way (KZ_LIST_TRANSFERS=0: as before)"
+digest: "elf08 3 % less: most of its transfer time is data coming from memory. A transfer must still do what transfer() does: add_kept, show_kept, stamp for 64 bytes."
+area: spurs
+status: active
+default: on
+origin: ours
+upstream: no
+files:
+  - runtime/src/spu.cpp
+  - runtime/src/before.h
+  - runtime/src/before.cpp
+symbols:
+  - list_transfer
+  - spu_mfc_command
+  - any
+  - dirty
+settings:
+  - KZ_LIST_TRANSFERS
+tests: []
+docs:
+  - data/work-1.1.0-2026-12-25.txt
+issues:
+  - "[[gpu-starved]]"
+depends_on: []
+related:
+  - "[[particles-before]]"
+  - "[[list-halves]]"
+checked: 2026-12-25
+---
+## What it does
+
+With [[particles-before]] on, the programs that make the draw lists get no `c.mem`, so that every transfer comes to the runtime, where it went through the command switch, `execute`, `transfer` and `transfer_now`. `list_transfer` does the
+plain ones at once (whole quadwords, no list, no recorder, not the labels). `before::any` asks `dirty` first: 1 KB for all scene memory, where the bits themselves are 500 KB.
+
+## Invariants
+
+- The order in `any`: the data is read first, then `dirty`, then the bits. A keeper sets `dirty` before the bit, and the bit before the new data is written.
+- Same effect as `transfer()`: after a write `lines_written` and `add_kept`, after a read `show_kept`, and `stamp` for 64 bytes read by elf13.
+- Left to the long way while the memory recorder, a DMA hook or a stalled list is there.
+
+## Interactions
+
+- Does something only with [[particles-before]] on: without it `spu_transfer` in the game code has a short way of its own.
+- [[visible-native]] reads its records and meshes by itself and needs few transfers.
+
+## Evidence
+
+[Data](../../docs/data/work-1.1.0-2026-12-25.txt). Three parts of elf08: 5.87 to 5.69 ms a frame together (still), 3.84 to 3.80 (swinging). Frames as before. Samples had shown 21 % of elf08 in the runtime; the most of that is waiting for memory.
+
+## History and pitfalls
+
+- 2026-12-25: meant as the first step on elf08's runtime share. The next would have to fetch the data earlier (prefetch), not call less.
