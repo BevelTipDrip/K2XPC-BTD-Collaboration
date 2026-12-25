@@ -1,6 +1,7 @@
 // One SPU as the recompiled code sees it: local store, channels, MFC. Which programs run on it is decided elsewhere (spurs.cpp).
 #pragma once
 #include "runtime.h"
+#include <array>
 #include <kz/reservation.h>
 #include <kz/spu_context.h>
 #include <vector>
@@ -39,6 +40,7 @@ struct SpuThread {
     int half = 0;                                           // halves.h
     u32 before = 0; bool viewed = false; alignas(16) u8 view[128]; // before.h: what this program is there; its last atomic read gave it something kept, and what it was given
     u32 touch = 0;                                          // audit::TOUCH: the run whose transfers are recorded; 0: none
+    std::vector<std::pair<u32, std::array<u8, 256>>>* undo = nullptr; // what each conditional store found in its line, and what it put there (tests: a trial run that must leave no trace)
     void* owner = nullptr;
 };
 inline bool spu_dma_fits(u32 lsa, u32 ea, u32 size) { return size <= 0x4000 && !(size < 16 ? (size & (size - 1)) || ((lsa ^ ea) & 15) || (ea & (size - 1)) : ((size | lsa | ea) & 15)); }

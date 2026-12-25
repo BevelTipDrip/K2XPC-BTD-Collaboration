@@ -158,6 +158,7 @@ static void putllc(SpuThread& t, u32 lsa, u32 ea) {
         if (t.before == before::WRITES) before::keep(ea, 128, t.res_data, val);
         const bool viewed = t.before == before::READS_ALL && t.viewed; if (viewed) { for (u32 i = 0; i < 128; i++) both[i] = val[i] == t.view[i] ? t.res_data[i] : val[i]; val = both; } // its changes, to what is there now
         if (res_lock_if(w, v)) { ok = line_store(ea, t.res_data, val); res_unlock(w, v, ok); }
+        if (ok && t.undo) [[unlikely]] { auto& u = t.undo->emplace_back(); u.first = ea; memcpy(u.second.data(), t.res_data, 128); memcpy(u.second.data() + 128, val, 128); }
         if (ok && t.before >= before::READS) before::add_kept(ea, t.ls + (lsa & 0x3FF80), viewed ? t.view : t.res_data, 128);
     }
     t.res_ea = 0; t.spin_count = 0; t.atomic_status = ok ? 0 : 1; t.atomic_ready = true; if (ok && t.touch) touched(t, ea, 3, 128);
