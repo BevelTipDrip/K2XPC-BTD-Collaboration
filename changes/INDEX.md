@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-44 card(s).
+45 card(s).
 
 ## runtime
 
@@ -34,6 +34,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [particle-feeders](spurs/particle-feeders.md) | active | off | candidate | KZ_PARTICLE_FEEDERS: two programs hand out the particle update's jobs, each from its own part of the list |
 | [particle-rays](spurs/particle-rays.md) | active | off | no | KZ_PARTICLE_RAYS=0: the particles' rays (wws04) hit nothing, without a look: a test of how much the frames wait for them |
 | [particles-late](spurs/particles-late.md) | rejected | off | no | KZ_PARTICLES_LATE: the draw lists begin without waiting for the particle update (rejected) |
+| [physics-first](spurs/physics-first.md) | active | off | candidate | KZ_PHYSICS_FIRST=1: Havok's tasks and the ray casts before all other jobs, as the main thread waits for them |
 | [ray-memory](spurs/ray-memory.md) | active | off | candidate | KZ_RAY_MEMORY: particle rays answered from surfaces hit lately and from one long ray along a particle's way |
 | [ray-split](spurs/ray-split.md) | active | off | candidate | KZ_RAY_SPLIT: a ray job (wws04) with many rays is cut into pieces, and workers with nothing to do cast them |
 | [skin-native](spurs/skin-native.md) | active | off | no | KZ_SKIN=1: the engine's skinning (wws23) done by code of ours on the same worker, three times as fast |

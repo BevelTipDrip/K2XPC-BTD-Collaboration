@@ -1,0 +1,21 @@
+What the SPU programs' transfers cost, 2026-12-25 (evening). Second level, still view, all our switches; each command to the MFC timed with rdtsc in spu_mfc_command (a test, not kept; c.mem null for all, so that the plain ones of the
+other programs came there too; the timer itself is some 7 ns of each). These are copies in main memory: nothing of it goes over PCIe.
+
+83,700 transfers and 38.5 MB a frame, 3.4 ms of worker time: 11 % of all SPU work. By program, us a frame (transfers): wws02 1,068 (23,200), elf08 593 (17,600), wws03 473 (12,900), policy0 304 (4,800), wws04 230 (6,300),
+wws01 226 (4,500), elf07 115, wws05 113, elf13 110, elf06 70.
+ns each:
+           GET <=128  GET more  PUT <=128  PUT more  GETLLAR  PUTLLC
+  wws02        22        51         88        107       29       48      writes keep the old bytes (KZ_PARTICLES_BEFORE)
+  wws03        19        48         64         46       20       47      "
+  wws01        33        55          -        157       24       59      "
+  wws04        30        34         51          -       21       79
+  elf08        21        29          -        126       18       55
+  policy0      29       299          -          -       20       32      whole programs, 16 KB a piece
+  wws05        29        28          -         62       19       29
+Slow ones (over 0.36 us) are rare but for the job manager's loads (31 %). Lost PUTLLC: 3 to 8 %.
+The atomic lines with the most time: 202C6100 3,200 x 60 ns, 20064C00 (the SPURS instance) 3,300 x 53, 2006F380 4,150 x 28, 2008F500 2,700 x 23, 23B1C300 2,350 x 26. So fighting over a line costs some 35 ns, 0.25 ms a frame in all.
+The job manager loads 7.3 MB a frame: programs whole, in our version mostly console code that nobody reads. wws02 146 KB (its image is 49 KB, the rest is scratch room) 9 times a frame.
+MB a frame: wws02 8.8, policy0 7.3, elf08 6.0, wws03 5.0, wws01 2.5, elf13 2.0, wws04 1.9, elf07 1.0.
+
+Tried: the short way for the particle programs (docs/data/particles-2026-12-25.txt): nothing. `dirty` in before.cpp set only when it is not set yet: nothing (it is set some 2,500 times a frame).
+What it would bring at most: the keeping of old bytes some 0.25 ms, the programs' loads some 0.1, contended lines 0.25, of 30 ms. What takes transfers away is a program done natively: it reads memory where it is.

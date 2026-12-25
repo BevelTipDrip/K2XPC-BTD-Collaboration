@@ -51,4 +51,7 @@ plain ones at once (whole quadwords, no list, no recorder, not the labels). `bef
 
 ## History and pitfalls
 
+- **2026-12-25, all transfers timed** ([data](../../docs/data/transfers-2026-12-25.txt)), as the user asked why they are expensive: they are not, each is 20 to 100 ns; there are 83,700 a frame (38.5 MB), 11 % of all SPU work. No single fault
+  in it is worth more than 1 %. The short way for the particle programs and setting `dirty` only once gained nothing and were taken out. A program done natively has none.
+
 - 2026-12-25: meant as the first step on elf08's runtime share. The next would have to fetch the data earlier (prefetch), not call less.

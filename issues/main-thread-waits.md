@@ -27,7 +27,13 @@ issues:
   - "[[gpu-half-busy-uneven-frames]]"
   - "[[spu-work-on-the-gpu]]"
 ---
-## Now (2026-12-24, 05:00): the object update is mostly real work, and this spot has little left to give
+## Now (2026-12-25, 15:20): the tick in the second level
+
+[Data](../docs/data/tick-2026-12-25.txt), [[physics-first]]. A tick is 7.2 ms of the main thread in four pieces, 2.6 of them waiting in the physics steps. The wait for the ray casts is mostly gone. What makes the longest frames now is the update of
+all objects (sub_67B760, 2.2 ms in one frame), which has to stay whole (the card says why). Left to do: make it smaller (0.2 ms waking workers, 0.2 changing contexts: [[plain-jump]]; the soldiers, sub_165208, 1.15), or make ordinary frames
+shorter, so that the lead of [[frames-ahead]] can take it.
+
+## Before (2026-12-24, 05:00): the object update is mostly real work, and this spot has little left to give
 
 Nothing built since [[tick-spread]] made the frames better. [Data](../docs/data/object-update-2026-12-24.txt).
 

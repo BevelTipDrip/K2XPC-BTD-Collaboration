@@ -1,0 +1,20 @@
+The logic tick in the second level, still view, 2026-12-25 (afternoon). work df1d6b6 with all our switches, then with KZ_PHYSICS_FIRST=1 (5eb4993).
+
+== One tick on the main thread (run ms5-1, 330 ticks, sampled; k2xticktree.py): 7.19 ms, in four pieces 16 ms apart
+  2.65  two physics steps (sub_4E6CD0): 1.40 standing at 4FBEB8 (the steps' tasks), 1.21 in 622C0 (waits until the ray casts' list is empty: a loop that reads memory, which the tool counts as computing)
+  2.24  every object of the game (sub_67B760), 0.50 of it standing: waking workers 0.2, changing between the objects' contexts 0.2
+  1.47  the second part of the logic (sub_326920)
+  the rest 0.8
+== The waits, ms (count a second, p50, p90, most). off: runs rfo-1, pfb-1, sgb-1; on: pfa-1
+  the ray casts before a step   off 15.6: 1.13 1.56 2.07 | 21.3: 0.55 1.49 1.83 | 19.6: 0.92 1.47 1.82      on 16.4: 0.19 0.47 1.01
+  a step's tasks (4FBEB8)       off 30: 0.80 1.29 1.66 | 0.90 1.49 2.61 | 0.67 1.20 1.69                    on 30: 0.74 1.09 1.85
+  jm_gfx empty (list 4)         off 53: 0.23 0.60 1.38 | 44: 0.20 0.57 1.24 | 59: 0.22 0.59 1.08            on 123: 0.46 1.05 1.97   (more often and longer: the rays are among its workers now)
+  Beside the wait for the rays ran on average 2.0 workers elf08, 2.0 wws01, 1.4 wws04 (the rays), 1.4 wws05, 1.1 wws23.
+== Raw 1 % / 0.1 % low (fps), p99 of the change from frame to frame (ms), 20 to 25 s each
+  off  169.8/156 2.60   169.3/150 2.72   168.8/147 2.57   168.4/152 2.39   170.2/151 2.52   164.8/147 2.70   168.0/149 2.59   169.2/154 2.58      mean 168.6 / 150.7, 2.58
+  on   173.7/152 2.26   157.7/142 2.89   174.9/148 2.13   171.2/156 2.21   171.6/154 2.36   174.9/157 2.17   180.6/165 1.98                      mean 172.1 / 153.3, 2.29
+  swinging: off 168.5/150, 166.3/146, on 169.0/153, 168.4/155. The wall: no difference (216, 216; 216, 217). Six cores: 118.1/109 off, 116.6/109 on (one run each).
+  At the monitor's side of the limiter: no difference (1 % low 182 to 195 both).
+== Where in the tick the long frames are (k2xphase.py), share of the longest 1 %: the frame in which the tick comes: off 10 and 15 %, on 43 and 49 %. p99 of the frames 24 to 60 ms after a tick: off 5.4 to 6.0 ms, on 5.0 to 5.5.
+== Tried and taken out: KZ_SHARED_LISTS (jm_gfx for both groups of workers, each SPU number held by one worker at a time): list 4's wait halved, but raw 0.1 % low 99, 119 fps, and 125, 111 with the thread's priority raised as for a
+  task; without it 147 to 156. SPURS suite 0 failed. Not found out what stalls.
