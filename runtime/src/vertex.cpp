@@ -1,27 +1,22 @@
 // The vertices of the particles: wws01 (Gfx.Particles.VertexJob, 200 runs and 5 ms of worker time a frame in the second level) calls its function 050F8 for each of them, four to a particle, and spends 45 % of its time there and in
 // the copying that it calls. The function lights the vertex if the job says so, packs what the vertex format asks for behind the position, and puts the vertex into a buffer of 16 KB that goes to memory when it is full. This does the
-// same (KZ_PARTICLE_VERTEX=1; kb, particle-vertex). spurecomp.py's REPLACED makes the translated function ask here first (spu_replaced).
+// same (KZ_PARTICLE_VERTEX=1, native.h; kb, particle-vertex).
 //
 // The arguments: r3 the format (its third word: 200 a direction, 20 the normal, 10 the colour, 400 four bytes as they are, 7 how many places in a texture), r6 position, r7 normal, r8 colour, r9 place in the texture, r10 where the four
 // bytes are, r11 the direction. Directions are packed into 11, 11 and 10 bits, everything else into bytes.
 // The light: nine coefficients (spherical harmonics) with the normal turned by a matrix, more of them for what faces up, and a lamp or the sun with a soft edge, dimmed by a grid of 8 x 8 x 8 values around the effect (kind 2) or by the
 // place in its box (kind 1). The program works with squares of colours and takes the root at the end, which for one light is the product itself; its root is a little too small, so a byte can be one higher here.
-#include "vertex.h"
+#include "native.h"
 #include "hle.h"
 #include <algorithm>
-#include <atomic>
 #include <bit>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <immintrin.h>
-#include <string>
 using namespace kz;
 
 namespace {
-const int mode = [] { const char* e = getenv("KZ_PARTICLE_VERTEX"); return e ? atoi(e) : 0; }();
-const bool check = [] { const char* e = getenv("KZ_PARTICLE_VERTEX_CHECK"); return e && *e == '1'; }();
-thread_local bool original; // the program's own function runs, for a comparison
 enum : u32 { MATRIX = 0x8800, LAMP = 0x8890, TOWARDS = 0x8880, HARMONICS = 0x1BA00, SUN = 0x1BB60, GRID_FROM = 0x1BB40, GRID_BY = 0x1BB50, GRID = 0x19B00, BOX = 0x1A730, LIT = 0x1B26C, SHADE = 0x1B270, TONE = 0x1B280,
              BUFFERS = 0x1FB80, BUFFER = 0x4000, STATE = 0x27B80 }; // in the local store; STATE: which buffer, bytes in it, where it goes, and the tag of each
 
@@ -86,17 +81,6 @@ void put(SpuContext& c, u8* ls, const u8* from, u32 size) {
         st32(ls + STATE, which ^ 1); st32(ls + STATE + 4, 0); st32(ls + STATE + 8, ea + BUFFER);
     }
 }
-std::atomic<u64> made, one_off, wrong;
-}
-
-bool particle_vertex(SpuContext& c, SpuThread& t) {
-    if (!mode || original) return false; static bool said; if (!said) { said = true; kz_log("KZ_PARTICLE_VERTEX=%d%s", mode, check ? ", checked" : ""); }
-    alignas(16) u8 v[48]; const u32 size = make(t.ls, c.r, v); if (!check) { put(c, t.ls, v, size); return true; }
-    // The program's own function makes the vertex at +32 of a frame 272 bytes below its caller's, where it still is afterwards.
-    const u32 at = (spu_word0(c.r[1]) - 272 + 32) & kSpuLsMask, format = ld32(t.ls + (spu_word0(c.r[3]) & kSpuLsMask & ~15u) + 8); const SpuVec back = c.r[0]; const bool is_lit = t.ls[LIT]; const u32 kind = ld32(t.ls + SHADE);
-    original = true; const u32 pc = spu_call_flow(c, t.ls, c.program->fns[c.program->index[(PARTICLE_VERTEX - c.program->text_base) / 4] - 1], PARTICLE_VERTEX, spu_word0(back) & kSpuLsMask & ~3u); original = false; (void)pc; c.r[0] = back;
-    int most = 0; for (u32 i = 0; i < size; i++) most = std::max(most, std::abs((int)v[i] - (int)t.ls[at + i])); const u64 n = ++made; if (most == 1) one_off++; else if (most) {
-        if (static std::atomic<u32> told; ++wrong, told++ < 12) { std::string a, b; char h[4]; for (u32 i = 0; i < size; i++) { snprintf(h, sizeof h, "%02X", v[i]); a += h; snprintf(h, sizeof h, "%02X", t.ls[at + i]); b += h; } kz_log("KZ_PARTICLE_VERTEX_CHECK: format %X, lit %d, shade %u: %s, not %s", format, is_lit, kind, a.c_str(), b.c_str()); } }
-    if (n % 2000000 == 0) kz_log("KZ_PARTICLE_VERTEX_CHECK: %llu vertices, %llu with a byte one off, %llu wrong", (unsigned long long)n, (unsigned long long)one_off.load(), (unsigned long long)wrong.load());
-    return true;
+bool vertex(native::Call& a) { alignas(16) u8 v[48]; const u32 size = make(a.ls, a.c.r, v); put(a.c, a.ls, v, size); return true; }
+const native::Add mine({ "wws01", 0x50F8, "KZ_PARTICLE_VERTEX", "particle vertex", vertex, [](native::Call&, native::Parts& p) { p.push_back({ native::Part::BYTES, BUFFERS, 2 * BUFFER, 1 }); p.push_back({ native::Part::EXACT, STATE, 32 }); } });
 }

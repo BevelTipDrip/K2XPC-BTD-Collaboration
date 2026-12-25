@@ -1,5 +1,5 @@
 // What the engine's PortalZonesSPU (elf13) does with a batch of up to 256 objects of one zone, done natively. KZ_VISIBLE=1. It is half of that program's time, and the program is a quarter of the chain that sets the
-// length of a frame (kb, gpu-starved). spurecomp.py's REPLACED makes the translated function ask here first.
+// length of a frame (kb, gpu-starved). See native.h.
 // An object is a box of 32 bytes: lowest corner and address of its record + 4, highest corner and bits. It is left out if a bit is missing, if it lies outside one of the planes that bound the view into its zone, or
 // if it lies wholly inside a volume that is hidden. Then come the views that look into the zone (the picture, or the steps of the sun's shadow), each belonging to a volume. What is left goes into one of three lists.
 // An object of type 0 has a small program that chooses its level of detail (the interpreter at 05A50, which stays the engine's) and names the meshes to draw.
@@ -9,7 +9,7 @@
 #include "runtime.h"
 #include "gcm.h"
 #include "hzb.h"
-#include "vertex.h"
+#include "native.h"
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -237,12 +237,12 @@ void compare(SpuContext& c, SpuThread& t) {
 }
 }
 
-bool kz::spu_replaced(SpuContext& c, uint32_t pc) { // elf13, 08FD0; wws01, 050F8
-    if (pc == PARTICLE_VERTEX) return particle_vertex(c, spu_of(c));
-    if (!mode || pc != FUNCTION || original) return false; SpuThread& t = spu_of(c); if (t.touch) return false;
+static bool visible(native::Call& call) {
+    if (original) return false; SpuContext& c = call.c; SpuThread& t = call.t;
     { const u32 z = spu_word0(c.r[3]) & kSpuLsMask, a = ls32(t, z + 8), b = ls32(t, z + 16), d = ls32(t, z + 32), n = spu_word0(c.r[5]); if (a > MOST || b > MOST || d > MOST || n > 4096) { static std::atomic<u32> many; if (many++ < 5) kz_log("KZ_VISIBLE: left to the engine: %u volumes, %u views, %u hidden ones, %u boxes", a, b, d, n); return false; } }
     static bool said; if (!said) { said = true; kz_log("KZ_VISIBLE=%d%s", mode, check ? ", checked" : ""); }
     const SpuVec back = c.r[0]; static std::atomic<u32> n; // the calls in between leave another return address there
     if (check) occluders(t, spu_word0(c.r[3]) & kSpuLsMask); if (check && n++ % check == 0) compare(c, t); else { Work k(c, t, false); k.run(); }
     c.r[0] = back; return true;
 }
+static const native::Add mine({ "elf13", FUNCTION, "KZ_VISIBLE", "which objects are to be seen", visible }); // (its check compares lists, and what it swaps in the game's memory: KZ_VISIBLE_CHECK)
