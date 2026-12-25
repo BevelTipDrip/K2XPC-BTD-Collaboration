@@ -1,5 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+#include <chrono>
+#include <thread>
 #include <windows.h>
 #include "host.h"
 #include "../../runtime/src/gcm.h"
@@ -32,6 +34,7 @@ bool trophy_wait_notice(TrophyNotice&, unsigned) { Sleep(INFINITE); return false
 int trophy_count() { return 0; } bool trophy_complete(int) { return false; } std::vector<unsigned char> trophy_icon(int) { return {}; }
 void timeline(const char*, u32, u32) {}
 void thread_critical() {}
+void sleep_us(u64 us) { std::this_thread::sleep_for(std::chrono::microseconds(us)); }
 int pad_prompts() { return 0; }
 u64 gcm_flips() { return 0; }
 void display_window(void*) {}

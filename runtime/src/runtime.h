@@ -61,7 +61,7 @@ u32 tls_create();                               // guest r13 for a new thread
 
 // Waits for a short time with far better precision than Sleep(), whose 1 us lasts 1 to 2 ms. The engine's physics code polls with sleeps of 1 us.
 void thread_critical();                                                // the calling thread decides the frame rate: it should run on the fastest cores
-void sleep_us(u64 us); void game_sleep(PPUContext& ctx); bool mem_mapped(u32 a);
+void sleep_us(u64 us); inline std::atomic<u32> kz_pace_us{ 0 }; /* with an even pace (gpu/vk.cpp): the time from one frame to the next on the screen; 0: none */ void game_sleep(PPUContext& ctx); bool mem_mapped(u32 a);
 
 // Calls a guest function through its descriptor on the current thread.
 void guest_call(PPUContext& ctx, u32 opd);
