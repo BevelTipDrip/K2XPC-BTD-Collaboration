@@ -1,0 +1,160 @@
+The five questions of 2026-12-25 (issue gpu-starved). Second level, right after loading; still and swinging view; K2XPC work 0da1a2f with all switches, level of detail 100 %; 7800X3D, RTX 4090.
+
+== 1. why the card stands idle (k2xidle.py cp-1)
+cp-1:0: 5149 frames, middle 4.59 ms; card busy 3.05 ms a frame, 19 batches a frame
+idle: 1.61 ms a frame in 19.0 gaps over 5 us (middle 0.01, 90 % 0.23, longest 2.34 ms)
+   0.74 ms a frame  45.0 %  recorder writes it
+   0.39 ms a frame  23.6 %  queue draws
+   0.25 ms a frame  15.0 %  handed over, not started
+   0.10 ms a frame   6.1 %  queue waits: the reading thread has nothing for it
+         0.09  while none of the draw-list tasks
+         0.01  while elf08
+         0.00  while elf06
+         0.00  while elf08 + elf06
+   0.09 ms a frame   5.2 %  recorder busy or asleep
+   0.09 ms a frame   5.2 %  queue waits: an SPU job has not written its commands
+         0.07  while none of the draw-list tasks
+         0.01  while elf08
+         0.00  while elf06
+         0.00  while elf13 + elf08 + elf07
+         0.00  while elf08 + elf06
+         0.00  while elf08 + elf07
+
+cp-1:1: 5283 frames, middle 4.36 ms; card busy 2.62 ms a frame, 13 batches a frame
+idle: 1.92 ms a frame in 13.2 gaps over 5 us (middle 0.01, 90 % 0.26, longest 16.97 ms)
+   1.05 ms a frame  54.2 %  recorder busy or asleep
+   0.39 ms a frame  20.1 %  recorder writes it
+   0.22 ms a frame  11.3 %  queue draws
+   0.18 ms a frame   9.5 %  handed over, not started
+   0.05 ms a frame   2.5 %  queue waits: an SPU job has not written its commands
+         0.03  while none of the draw-list tasks
+         0.01  while elf08
+         0.00  while elf08 + elf06
+         0.00  while elf06
+         0.00  while elf13
+         0.00  while elf13 + elf08 + elf07
+   0.05 ms a frame   2.4 %  queue waits: the reading thread has nothing for it
+         0.03  while none of the draw-list tasks
+         0.01  while elf08
+         0.00  while elf08 + elf06
+         0.00  while elf06
+         0.00  while elf13 + elf08 + elf07
+
+== 2. the critical path (k2xpath.py cp-1 --long)
+cp-1:0: 1256 frames with jobs recorded, mean 4.79 ms, middle 4.70; the path covers 100 %
+  ms a frame:                                                      middle   long   more
+              main thread                                            1.34   1.98  +0.64
+              SPU elf08, draw lists: geometry                        1.72   1.95  +0.22
+              jobs: particles                                        0.06   0.17  +0.11
+              jobs: physics                                          0.06   0.13  +0.06
+              main thread waits, short ones                          0.01   0.06  +0.06
+              waits for commands, cause not seen                     0.00   0.02  +0.02
+              drawing thread                                         0.03   0.05  +0.02
+              SPU elf13, visibility (portal zones)                   1.24   1.26  +0.02
+              hand-over: task to main thread                         0.00   0.01  +0.01
+              reading thread                                         0.00   0.00  +0.00
+              hand-over: jobs to main thread                         0.00   0.00  -0.00
+              hand-over: task to queue                               0.00   0.00  -0.00
+              hand-over: task to task                                0.03   0.03  -0.00
+              SPU elf09, draw lists: lights                          0.01   0.00  -0.01
+              SPU elf11, draw list scheduler                         0.02   0.01  -0.01
+              jobs: decals                                           0.08   0.07  -0.01
+              SPU elf06, draw lists: shadow maps                     0.05   0.01  -0.04
+              SPU elf07, draw lists: forward                         0.06   0.01  -0.05
+  in reserve, busy ms a frame: main thread 1.79, drawing thread 3.66, recorder 2.53, card 3.05
+
+cp-1:1: 1362 frames with jobs recorded, mean 4.57 ms, middle 4.39; the path covers 100 %
+  ms a frame:                                                      middle   long   more
+              SPU elf08, draw lists: geometry                        0.61   2.26  +1.65
+              SPU elf13, visibility (portal zones)                   0.47   1.82  +1.36
+              drawing thread                                         0.00   0.08  +0.08
+              main thread                                            1.36   1.41  +0.06
+              jobs: particles                                        0.01   0.06  +0.05
+              SPU elf07, draw lists: forward                         0.01   0.05  +0.03
+              jobs: decals                                           0.08   0.10  +0.02
+              SPU elf11, draw list scheduler                         0.00   0.03  +0.02
+              hand-over: task to task                                0.01   0.03  +0.02
+              SPU elf06, draw lists: shadow maps                     0.02   0.03  +0.01
+              main thread waits, cause not seen (627CC)              0.00   0.01  +0.01
+              hand-over: task to queue                               0.00   0.00  +0.00
+              hand-over: task to main thread                         0.00   0.00  -0.00
+              reading thread                                         0.00   0.00  -0.00
+              SPU elf09, draw lists: lights                          0.00   0.00  -0.00
+              hand-over: jobs to main thread                         0.01   0.00  -0.01
+              waits for commands, cause not seen                     0.02   0.00  -0.02
+              jobs: physics                                          0.38   0.08  -0.30
+              main thread waits, short ones                          1.39   0.05  -1.34
+  in reserve, busy ms a frame: main thread 1.59, drawing thread 2.53, recorder 4.23, card 2.62
+
+== the one long frame a minute: draws of 1 ms and more (run sd-2, feature/slow-draws)
+sd-2:0 9748 frames, middle 4.56, longest [7.1 6.7 6.7 6.6 6.4]; slow draws 1
+     1.23 ms at  38.0 s in a frame of 5.6 ms: longest part pass and record 1.23 ms; inside it: {}
+sd-2:1 9797 frames, middle 4.39, longest [22.2  9.   8.9  8.4  8.2]; slow draws 44
+    17.52 ms at  13.7 s in a frame of 22.2 ms: longest part programs 17.48 ms; inside it: {}
+     1.23 ms at  30.2 s in a frame of 6.4 ms: longest part pass and record 1.23 ms; inside it: {}
+     1.18 ms at  40.2 s in a frame of 7.3 ms: longest part pass and record 1.18 ms; inside it: {}
+     1.17 ms at   0.5 s in a frame of 4.2 ms: longest part pass and record 1.17 ms; inside it: {}
+     1.16 ms at  40.8 s in a frame of 3.9 ms: longest part pass and record 1.16 ms; inside it: {}
+     1.16 ms at  39.2 s in a frame of 7.0 ms: longest part pass and record 1.15 ms; inside it: {}
+  1375 [0] gpu: texture sets: 0 before, 0 after, 4096 to give out, 0.73 ms (time 1)
+ 23922 [0] gpu: programs by address: 8193 entries, 8192 -> 16384 places, 0.31 ms
+ 23922 [0] gpu: copies of programs: 8193 entries, 8192 -> 16384 places, 0.48 ms
+ 24156 [0] gpu: programs by address: 16385 entries, 16384 -> 32768 places, 0.47 ms
+ 24156 [0] gpu: copies of programs: 16385 entries, 16384 -> 32768 places, 0.77 ms
+ 24625 [0] gpu: programs by address: 32769 entries, 32768 -> 65536 places, 1.39 ms
+ 24640 [0] gpu: copies of programs: 32769 entries, 32768 -> 65536 places, 1.94 ms
+ 25187 [0] gpu: texture sets: 4096 before, 4096 after, 4096 to give out, 0.88 ms (time 2)
+ 25281 [0] gpu: texture sets: 8192 before, 8192 after, 4096 to give out, 0.82 ms (time 3)
+ 25375 [0] gpu: texture sets: 12288 before, 12288 after, 4096 to give out, 0.89 ms (time 4)
+ 25484 [0] gpu: texture sets: 16384 before, 2912 after, 13472 to give out, 1.03 ms (time 5)
+ 26359 [0] gpu: programs by address: 65537 entries, 65536 -> 131072 places, 3.54 ms
+ 26359 [0] gpu: copies of programs: 65537 entries, 65536 -> 131072 places, 4.64 ms
+ 27797 [0] gpu: texture sets: 16384 before, 782 after, 15602 to give out, 1.23 ms (time 6)
+ 30875 [0] gpu: texture sets: 16384 before, 848 after, 15536 to give out, 1.20 ms (time 7)
+ 41359 [0] gpu: texture sets: 16384 before, 689 after, 15695 to give out, 1.22 ms (time 8)
+ 82765 [0] gpu: texture sets: 16384 before, 686 after, 15698 to give out, 1.21 ms (time 9)
+ 90328 [0] gpu: texture sets: 16384 before, 1300 after, 15084 to give out, 1.15 ms (time 10)
+ 93578 [0] gpu: texture sets: 16384 before, 1026 after, 15358 to give out, 1.12 ms (time 11)
+ 94515 [0] gpu: texture sets: 16384 before, 1519 after, 14865 to give out, 1.11 ms (time 12)
+ 95125 [0] gpu: texture sets: 16384 before, 1406 after, 14978 to give out, 1.08 ms (time 13)
+ 95859 [0] gpu: texture sets: 16384 before, 1490 after, 14894 to give out, 1.07 ms (time 14)
+104140 [0] gpu: texture sets: 16384 before, 1274 after, 15110 to give out, 1.11 ms (time 22)
+105047 [0] gpu: texture sets: 16384 before, 1944 after, 14440 to give out, 1.07 ms (time 23)
+105609 [0] gpu: texture sets: 16384 before, 1993 after, 14391 to give out, 1.02 ms (time 24)
+106078 [0] gpu: texture sets: 16384 before, 2223 after, 14161 to give out, 1.07 ms (time 25)
+107062 [0] gpu: texture sets: 16384 before, 920 after, 15464 to give out, 1.10 ms (time 26)
+
+== what draw() costs, us per frame, every 600 flips of sd-1
+indices 379, programs 441, targets 252, textures 557, vertices 413, state and pass 427
+indices 381, programs 443, targets 259, textures 571, vertices 423, state and pass 440
+indices 386, programs 450, targets 259, textures 576, vertices 425, state and pass 438
+indices 380, programs 433, targets 253, textures 558, vertices 415, state and pass 428
+indices 392, programs 455, targets 264, textures 585, vertices 435, state and pass 452
+indices 164, programs 115, targets 79, textures 156, vertices 139, state and pass 144
+indices 272, programs 333, targets 169, textures 385, vertices 280, state and pass 338
+indices 388, programs 477, targets 257, textures 605, vertices 423, state and pass 519
+indices 221, programs 213, targets 129, textures 280, vertices 218, state and pass 251
+indices 200, programs 184, targets 113, textures 241, vertices 192, state and pass 218
+indices 395, programs 469, targets 257, textures 599, vertices 424, state and pass 516
+indices 281, programs 313, targets 177, textures 402, vertices 291, state and pass 346
+indices 151, programs 97, targets 71, textures 134, vertices 125, state and pass 129
+
+== 5. waits for locks (cp-1, frames with jobs recorded)
+cp-1:0 frames with jobs recorded: 1315
+  WORKER_LOCK       18.5 a frame,     32.7 us a frame, middle 1.3 us, p99 5.9, longest 166
+  SPU_SPIN           6.9 a frame,     49.2 us a frame, middle 0.6 us, p99 96.8, longest 1282
+  SPU_SLEEP          6.9 a frame,   1556.6 us a frame, middle 158.6 us, p99 906.6, longest 1182
+  WORKER_SLEEP     210.7 a frame,  14071.7 us a frame, middle 1.8 us, p99 1214.6, longest 3253
+  KICK             119.8 a frame,      0.0 us a frame, middle 0.0 us, p99 0.0, longest 0
+  JOB             1771.2 a frame,  38329.2 us a frame, middle 6.1 us, p99 332.3, longest 3911
+  LABEL_POLL        10.9 a frame,      2.2 us a frame, middle 0.0 us, p99 0.0, longest 783
+  lines looked at again and again: 202C6100 18 us x2.8 22F03980 5 us x1.4 24338980 3 us x0.1 354F6F00 2 us x0.1 354FC680 2 us x0.1 354F3F00 1 us x0.1 354F9880 1 us x0.0 354F6880 1 us x0.1
+cp-1:1 frames with jobs recorded: 1418
+  WORKER_LOCK       26.6 a frame,     53.3 us a frame, middle 1.3 us, p99 12.9, longest 372
+  SPU_SPIN           6.2 a frame,     43.8 us a frame, middle 0.5 us, p99 120.1, longest 777
+  SPU_SLEEP          6.9 a frame,   1368.5 us a frame, middle 139.7 us, p99 882.3, longest 1408
+  WORKER_SLEEP     323.2 a frame,  21650.5 us a frame, middle 1.7 us, p99 1566.9, longest 5667
+  KICK             190.7 a frame,      0.0 us a frame, middle 0.0 us, p99 0.0, longest 0
+  JOB             1205.7 a frame,  28847.2 us a frame, middle 6.3 us, p99 417.6, longest 4196
+  LABEL_POLL         7.1 a frame,     12.0 us a frame, middle 0.0 us, p99 0.0, longest 748
+  lines looked at again and again: 202C6100 24 us x2.1 22F03980 4 us x2.0 354F6F00 2 us x0.1 35500A80 1 us x0.0 36079E00 1 us x0.0 22F38F00 1 us x1.3 354F7A00 1 us x0.0 354F6880 1 us x0.1

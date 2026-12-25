@@ -1,0 +1,68 @@
+---
+id: gpu-starved
+kind: issue
+title: "The card is a third idle and the 0.1 % lows are far below the average: what starves it, piece by piece"
+state: open
+priority: high
+opened: 2026-12-25
+updated: 2026-12-25
+cards:
+  - "[[wait-audit]]"
+  - "[[textures-stay]]"
+  - "[[list-halves]]"
+  - "[[particles-before]]"
+issues:
+  - "[[drawing-thread]]"
+  - "[[main-thread-waits]]"
+  - "[[even-pace]]"
+docs:
+  - data/gpu-starved-2026-12-25.txt
+---
+## Now (2026-12-25)
+
+The user: "the GPU still isn't fully utilized, and the delta between .1% lows is still fairly large. I probably should have pushed back on the frame pacing change, because it's kind of "covering up" the underlying frame
+to frame variance." So: no work on latency or pacing for now; raw frames only, always with the 0.1 % low and the longest frame.
+
+Place: second level, right after loading, view still / swinging from side to side; `work` 0da1a2f with all switches. [Data](../docs/data/gpu-starved-2026-12-25.txt).
+
+**1. Is the pipeline drained?** Yes, by the processor being late, not by the card being waited for. Of 4.59 / 4.36 ms the card is idle 1.61 / 1.92. Still: the recorder is writing the batch 45 %, the queue is drawing it 24 %,
+handed over but not begun 15 %, waiting for commands 11 %. Swinging: 54 % is the recorder busy or held in the present by the limit of 237. The processor never waits for the card.
+
+**2. What is late, and what takes exceptionally long?** The critical path (ms a frame, still, middle frames): `elf08` geometry lists 1.72, main thread 1.34, `elf13` visibility 1.24. Swinging, the longest tenth of the frames against
+the middle ones: `elf08` +1.65, `elf13` +1.36, everything else together under +0.3. These two are nearly all of the variation in motion.
+Two faults of the port on the drawing thread (found, measured, **not fixed**; both in upstream 1.1.0 too):
+- **The one frame of 18 to 24 ms in every minute**: `program_at` (`seen`) and `fprog_get` (`kept`), pipeline.cpp, are maps by memory address. The engine writes its programs to new addresses all the time, so they only grow; at
+  131,073 entries both doubled in the same draw, 7.60 + 9.89 ms (that draw: 17.52 ms). Each doubling takes twice as long as the last, so the next would be some 35 ms [inferred]. Every draw looks both up: "programs" is 0.44 of
+  2.5 ms a frame of draw().
+- **1.0 to 1.2 ms about once a second in motion**: `texture_set` looks through all 16,384 sets when none is left to give out. Upstream does it from 4,096 sets on: shorter and more often ([[textures-stay]] changed that).
+
+**3. SPU programs worth rewriting?** `elf13`: 53 % of its time is one function, `f_08fd0`, boxes against the planes of a view, one at a time: made for AVX. `elf08`: flat, no function over 5 %. Neither belongs on the card: the
+processor needs the result at once to write the commands, a round trip in every frame. Particle vertices and skinning could go there, but they are not on the critical path (`k2xpath.py`): no shorter frames.
+
+**4. What the port adds:** `elf08` 21 % runtime (copies, transfers, [[particles-before]]'s check of each transfer) + 12 % waking workers; `elf13` 23.5 % runtime; byte order 12 and 9 %. Main thread: 0.41 of 2.33 ms at work is byte
+order, the rest is the game's own code, flat (ten largest functions 26 %).
+
+**5. Contended memory?** Locks: no. All workers together wait 33 / 53 us a frame for the job system's lock (of ~38 / 29 ms of jobs), spin 49 / 44 us on shared lines. **Not measured:** cache lines passed between cores, and
+memory bandwidth. That needs the processor's counters (AMD uProf, as administrator).
+
+**In reserve** (busy ms a frame, still): drawing thread 3.66, card 3.05, recorder 2.53. So shortening the path pays down to about 3.7 ms, then the drawing thread is the limit.
+
+## Next (each needs the user's go)
+
+1. The two faults: a table of fixed size for programs (an entry is of no use after three blocks), the texture sets' search in small pieces.
+2. `f_08fd0` native with AVX, compared with the original in the game; then the runtime's share of `elf13` and `elf08`.
+3. Drawing thread; a second recorder, so that batches are recorded side by side.
+4. The recorder (KZ_WAITS) on the 1.1.0 line, so that the tools see the user's settings (level of detail 200 %).
+
+## Tools
+
+`k2xidle.py` (why the card stands idle), `k2xpath.py` (critical path, `--long`), `k2xwhere.py` (owners of samples), slow draws and growing maps in the recording (branch `feature/slow-draws`), all 2026-12-25.
+
+## Dead ends
+
+- The hitch is not the driver handing out memory: 0.16 to 0.36 ms a block of 64 MB, and none during play (run sd-1).
+- It is not a circle of waits between a job, a block label and the queue either, as it first looked (cp-1): job and reader wait, but for the drawing thread, which is stuck in one draw.
+
+## Timeline
+
+- 2026-12-25: opened with the user's five questions; runs cp-1, sd-1, sd-2; both faults found.

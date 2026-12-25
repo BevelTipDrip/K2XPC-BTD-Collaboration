@@ -271,7 +271,7 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
     env = dict(os.environ, KZ_DISC=DISC, KZ_PROGRAMS=os.path.join(EXE, 'game', 'shaders', 'programs.bin'), KZ_GPU_CACHE=os.path.join(user, 'gpu'),
                KZ_KBM_LIVE=live, KZ_KBM_LOG='1', KZ_LOG_TIME='1', KZ_MUTE='1', KZ_WAITS=waits, KZ_WAITS_JOBS='1' if jobs else '0', KZ_WAITS_HASH='0', KZ_TRANSFERS=os.path.join(OUT, name + '.csv'))
     env.update(env_set)
-    exe, flips = os.path.join(EXE, 'K2XPC.exe'), []
+    exe, flips = os.path.join(EXE, os.environ.get('K2X_PROGRAM', 'K2XPC.exe')), []      # K2X_PROGRAM=kz2.exe: a development build, with function names
     if EXE != PACKAGE:
         env['KZ_FRAMES'] = PIPE
         env.setdefault('KZ_BUGS', os.path.join(OUT, 'bugs'))   # as the launcher has it for a player: the registers are followed for a recording with F9
