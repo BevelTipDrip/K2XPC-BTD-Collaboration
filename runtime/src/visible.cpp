@@ -83,6 +83,7 @@ struct Work {
         memcpy(to, g_mem + ea, size); if (t.before < before::READS) return;
         if (before::any(ea, size)) before::show_kept(to, ea, size); if (t.before == before::READS_ALL && size == 64) before::stamp(to, ea);
     }
+    void read(u8* to, u32 ea, u32 size) { memcpy(to, g_mem + ea, size); if (t.before >= before::READS && before::any(ea, size)) before::show_kept(to, ea, size); } // part of something that the program gets as a whole
     bool kept(u32 ea) const { return (t.before >= before::READS && before::any(ea & ~127u, 128)) || (ea & ~127u) == t.watch_line; } // its line needs the long way
     u32 look(u32 ea) { // atomic read
         if (dry) if (auto i = swapped.find(ea); i != swapped.end()) return i->second;
@@ -186,11 +187,12 @@ void Work::run() {
         const u32 wanted = w(cx + 16);
         while (node) { // a node that draws: entries of 12 bytes {mesh, .., bits}
             const s32 entries = (s16)(ls[node + 4 & kSpuLsMask] << 8 | ls[node + 5 & kSpuLsMask]); const u32 list = w(node + 32) ? node + 32 + w(node + 32) : 0, detail = w(f + 176); const bool remember = ls[node + 7 & kSpuLsMask] & 1 && w(f + 172) & 1;
+            if (!inside || hide) for (s32 e = 0; e < entries; e++) if (w(list + (u32)e * 12 + 8) & wanted) { const char* const mesh = (const char*)g_mem + w(list + (u32)e * 12); _mm_prefetch(mesh, _MM_HINT_T0); _mm_prefetch(mesh + 128, _MM_HINT_T0); }
             for (s32 e = 0; e < entries; e++) {
                 const u32 at = list + (u32)e * 12, mesh = w(at); if (!(w(at + 8) & wanted)) continue;
                 if (remember) { const u32 old = look(mesh + 180); exchange(mesh + 180, (old & 0x00FFFFFF) | ((old >> 24 & 7) | (detail & 31) << 3) << 24); if (detail == 15) continue; }
                 if (!inside || hide) { // its own box, turned into the world
-                    alignas(64) u8 m[0xF0]; get(m, mesh, 0xF0); const __m128 a = quad(m + 128), b = quad(m + 144); __m128 l = a, h = b;
+                    alignas(64) u8 m[160]; read(m, mesh, 64); read(m + 128, mesh + 128, 32); const __m128 a = quad(m + 128), b = quad(m + 144); __m128 l = a, h = b;
                     if (!upside_down(a, b)) {
                         const __m128 r0 = quad(m), r1 = quad(m + 16), r2 = quad(m + 32), o = quad(m + 48);
                         const __m128 x0 = _mm_mul_ps(r0, _mm_shuffle_ps(a, a, 0)), x1 = _mm_mul_ps(r0, _mm_shuffle_ps(b, b, 0)), y0 = _mm_mul_ps(r1, _mm_shuffle_ps(a, a, 0x55)), y1 = _mm_mul_ps(r1, _mm_shuffle_ps(b, b, 0x55)), z0 = _mm_mul_ps(r2, _mm_shuffle_ps(a, a, 0xAA)), z1 = _mm_mul_ps(r2, _mm_shuffle_ps(b, b, 0xAA));

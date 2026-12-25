@@ -3,6 +3,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include "rsx_backend.h"
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
@@ -14,7 +15,7 @@ namespace hzb {
 const bool on = [] { const char* e = getenv("KZ_HZB"); return e && *e == '1'; }();
 static const bool check = [] { const char* e = getenv("KZ_HZB_CHECK"); return e && *e == '1'; }();
 static const int least = [] { const char* e = getenv("KZ_HZB_MARGIN"); return e ? atoi(e) : 1; }(); // cells of 1/512 of the picture's width around each box
-static const int side = [] { const char* e = getenv("KZ_HZB_CELLS"); return e ? atoi(e) : 32; }(); // so many cells across at most are looked at, else a coarser level
+static const int side = [] { const char* e = getenv("KZ_HZB_CELLS"); return e ? std::clamp(atoi(e), 1, 32) : 32; }(); // so many cells across at most are looked at, else a coarser level
 constexpr u32 KEEP = 16, OLDEST = 5; // the renderer has eight pictures in turn
 static std::atomic<u32> newest{ 0 };
 static Camera cameras[KEEP]; static Hide ready[KEEP]; struct Map { std::atomic<u32> frame{ 0 }; std::vector<float> level[5], front[5]; int arms[4]; }; static Map maps[KEEP];
@@ -43,6 +44,15 @@ static bool there(u32 frame) { return frame && maps[frame % KEEP].frame.load(std
 static float dot(const float* a, const float* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 
 static void upright(__m128 lo, __m128 hi, float (&x)[4][3]) { alignas(16) float a[4], b[4]; _mm_store_ps(a, lo); _mm_store_ps(b, hi); for (int i = 0; i < 3; i++) for (int k = 0; k < 4; k++) x[k][i] = !k ? (a[i] + b[i]) / 2 : k == i + 1 ? (b[i] - a[i]) / 2 : 0; }
+alignas(32) static const s32 FIRST[16] = { -1, -1, -1, -1, -1, -1, -1, -1 }; static __m256i first(int n) { return _mm256_loadu_si256((const __m256i*)(FIRST + 8 - n)); } // the first n of eight
+static u32 open_cells(const float* g, int n, __m256 z) { // a bit for each of n <= 32 cells through which one can see as far as z or farther
+    u32 bits = 0; int i = 0; for (; i + 8 <= n; i += 8) bits |= (u32)_mm256_movemask_ps(_mm256_cmp_ps(_mm256_loadu_ps(g + i), z, _CMP_LE_OQ)) << i;
+    if (i < n) bits |= ((u32)_mm256_movemask_ps(_mm256_cmp_ps(_mm256_maskload_ps(g + i, first(n - i)), z, _CMP_LE_OQ)) & ((1u << (n - i)) - 1)) << i; return bits;
+}
+static float largest(const float* f, int n) {
+    __m256 most = _mm256_setzero_ps(); int i = 0; for (; i + 8 <= n; i += 8) most = _mm256_max_ps(most, _mm256_loadu_ps(f + i)); if (i < n) most = _mm256_max_ps(most, _mm256_maskload_ps(f + i, first(n - i)));
+    __m128 h = _mm_max_ps(_mm256_castps256_ps128(most), _mm256_extractf128_ps(most, 1)); h = _mm_max_ps(h, _mm_movehl_ps(h, h)); return _mm_cvtss_f32(_mm_max_ss(h, _mm_shuffle_ps(h, h, 1)));
+}
 bool Hide::hidden(__m128 lo, __m128 hi, int* cells) const { float x[4][3]; upright(lo, hi, x); return hidden(x, cells); }
 bool Hide::hidden(const float (&box)[4][3], int* cells) const {
     float m[3]; for (int i = 0; i < 3; i++) m[i] = box[0][i] - c.pos[i]; const float z = dot(m, c.f), ze = std::fabs(dot(box[1], c.f)) + std::fabs(dot(box[2], c.f)) + std::fabs(dot(box[3], c.f)); if (!(z - ze > c.nearest * 1.01f)) return false; // around or behind the eye
@@ -54,13 +64,25 @@ bool Hide::hidden(const float (&box)[4][3], int* cells) const {
     if ((x0 < -1 && left) || (x1 > 1 && right) || (y0 < -1 && bottom) || (y1 > 1 && top) || x1 < -1 || x0 > 1 || y1 < -1 || y0 > 1) return false; // where the old picture shows nothing of it
     const int l0 = (int)std::floor((std::max(x0, -1.f) + 1) / 2 * FAR_W), r0 = (int)std::floor((std::min(x1, 1.f) + 1) / 2 * FAR_W), t0 = (int)std::floor((1 - std::min(y1, 1.f)) / 2 * FAR_H), d0 = (int)std::floor((1 - std::max(y0, -1.f)) / 2 * FAR_H);
     const float nearest_of_it = c.nearest / (z - ze) * 1.002f; float before_it = 0; // how near is the nearest of what stands before it
-    auto covered = [&](int m) {
-        int l = std::max(l0 - m, 0), r = std::min(r0 + m, (int)FAR_W - 1), t = std::max(t0 - m, 0), d = std::min(d0 + m, (int)FAR_H - 1); if (cells) *cells = (r - l + 1) * (d - t + 1); u32 n = 0; while (n < 4 && (r - l >= side || d - t >= side)) { n++; l >>= 1; r >>= 1; t >>= 1; d >>= 1; }
-        const u32 w = FAR_W >> n; for (int v = t; v <= d; v++) { const float *g = level[n] + v * w, *f = front[n] + v * w; for (int u = l; u <= r; u++) { if (g[u] <= nearest_of_it) return false; before_it = std::max(before_it, f[u]); } } return true; };
-    if (!covered(margin)) return false;
+    struct Cells { int l, r, t, d; u32 n; }; // on level n
+    auto around = [&](int m) { Cells a{ std::max(l0 - m, 0), std::min(r0 + m, (int)FAR_W - 1), std::max(t0 - m, 0), std::min(d0 + m, (int)FAR_H - 1), 0 }; if (cells) *cells = (a.r - a.l + 1) * (a.d - a.t + 1);
+        while (a.n < 4 && (a.r - a.l >= side || a.d - a.t >= side)) { a.n++; a.l >>= 1; a.r >>= 1; a.t >>= 1; a.d >>= 1; } return a; };
+    // Is everything there nearer than the box? A coarser level is asked first, eight cells across at most: what is covered there is covered. Only below its other cells the finer one is.
+    auto covered = [&](const Cells& a) {
+        const __m256 z = _mm256_set1_ps(nearest_of_it); u32 k = 0; while (a.n + k < 4 && ((a.r >> k) - (a.l >> k) >= 8 || (a.d >> k) - (a.t >> k) >= 8)) k++; const u32 w = FAR_W >> a.n;
+        if (!k) { for (int v = a.t; v <= a.d; v++) if (open_cells(level[a.n] + v * w + a.l, a.r - a.l + 1, z)) return false; return true; }
+        const int l = a.l >> k, wide = (a.r >> k) - l + 1; for (int v = a.t >> k; v <= a.d >> k; v++) for (int at = 0; at < wide; at += 32) {
+            for (u32 bits = open_cells(level[a.n + k] + v * (w >> k) + l + at, std::min(wide - at, 32), z); bits; bits &= bits - 1) {
+                const int u = l + at + (int)_tzcnt_u32(bits), x0 = std::max(a.l, u << k), x1 = std::min(a.r, (u + 1 << k) - 1);
+                for (int y = std::max(a.t, v << k), y1 = std::min(a.d, (v + 1 << k) - 1); y <= y1; y++) if (open_cells(level[a.n] + y * w + x0, x1 - x0 + 1, z)) return false; } }
+        return true; };
+    if (check) { static std::atomic<u64> asked, other; const Cells a = around(margin); bool plain = true; const u32 w = FAR_W >> a.n; for (int v = a.t; v <= a.d; v++) for (int u = a.l; u <= a.r; u++) plain &= level[a.n][v * w + u] > nearest_of_it;
+        if (plain != covered(a)) other++; if (++asked % 2000000 == 0) kz_log("KZ_HZB_CHECK: %llu boxes asked cell by cell as well, %llu answers differ", (unsigned long long)asked.load(), (unsigned long long)other.load()); }
+    const Cells own = around(margin); if (!covered(own)) return false;
+    if (moved > 0) for (int v = own.t; v <= own.d; v++) before_it = std::max(before_it, largest(front[own.n] + v * (FAR_W >> own.n) + own.l, own.r - own.l + 1));
     // The eye has moved since. What stands before the object has shifted against it by so many cells, more the nearer it is: so far around the object nothing may be open either.
     // The weapon goes with the view: what it covered lies beside it once the view has turned. It also sways.
-    float shift = moved * (before_it / c.nearest - 1 / (z + ze)); if (turned >= 0 && r0 >= arms[0] && l0 <= arms[1] && d0 >= arms[2] && t0 <= arms[3]) shift = std::max(shift, turned + 4); if (const int more = (int)std::ceil(shift); more > 0) return covered(margin + more);
+    float shift = moved * (before_it / c.nearest - 1 / (z + ze)); if (turned >= 0 && r0 >= arms[0] && l0 <= arms[1] && d0 >= arms[2] && t0 <= arms[3]) shift = std::max(shift, turned + 4); if (const int more = (int)std::ceil(shift); more > 0) return covered(around(margin + more));
     return true;
 }
 
