@@ -53,6 +53,7 @@ PPU_FUNC(sub_0066D468) {
 }
 PPU_FUNC(orig_002578D0);
 PPU_FUNC(sub_002578D0) { // the scheduler; from the main loop (it is also called from elsewhere, and left alone there)
+    if (kz_step_note && ctx.lr == 0x25D6A4) kz_step_note(ld64(g_mem + A32(0) + TIME));
     if (!gap || ctx.lr != 0x25D6A4) return orig_002578D0(ctx, base);
     const u32 game = A32(0); s.frame = true; orig_002578D0(ctx, base); s.frame = false; look(game);
 }
