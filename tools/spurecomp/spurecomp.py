@@ -23,6 +23,14 @@ WATCHED = {('elf08', 0x0abc8)}                                         # writes 
 # Functions that the runtime may do itself (spu_replaced: true, it has).
 REPLACED = {('elf13', 0x08fd0)}                                        # which objects of a zone are to be seen; runtime/src/visible.cpp
 
+def clears(ins, kind, s, b):
+    """The start of every job program clears its variables 16 bytes at a time: stqx v, at, base; ai at, at, 16; clgt more, end, at; brnz more. wws01 does 3,315 rounds of it in each of its 200 runs a frame.
+    spu_clear does all rounds but the last."""
+    if kind != 'cond' or s[0] != b or [i.name for i in ins] != ['stqx', 'ai', 'clgt', 'brnz']: return ""
+    st, ai, gt, br = ins; at = ai.rt
+    if not (ai.ra == at and ai.imm == 16 and st.ra == at and gt.rb == at and br.rt == gt.rt and len({at, st.rb, st.rt, gt.ra, gt.rt}) == 5): return ""
+    return f" r{at} = spu_clear(ls, r{at}, r{st.rb}, r{gt.ra}, r{st.rt});"
+
 def generated_words(p, template):
     """Mirrors the loop at policy0:0xa60: word = template - n * 0x804, stored downwards from 0x3ffe0."""
     out = {}
@@ -392,7 +400,7 @@ class Gen:
         for e in entries: stub(e)
         for b in blocks:
             ins, kind, s, cont = B[b]
-            w(f"L_{b:05x}:;")
+            w(f"L_{b:05x}:;" + clears(ins, kind, s, b))
             m = dirty[b] | df[b]
             plain = set(); g.est = {}; g.facts = dict(know.get(b, {}))
             last = ins[-1] if ins else None
@@ -501,7 +509,7 @@ class Gen:
         for e in entries: stub(e)
         for b in blocks:
             ins, kind, s, cont = B[b]; m = g.dirty[b] | F.df[b]; pre = g.pre[b]; plain = set(); g.est = {}; g.facts = dict(know.get(b, {}))
-            w(f"L_{b:05x}:;"); g.emit_body(ins if kind in ('fall', 'bad') else ins[:-1], plain, w)
+            w(f"L_{b:05x}:;" + clears(ins, kind, s, b)); g.emit_body(ins if kind in ('fall', 'bad') else ins[:-1], plain, w)
             def jump(t):
                 if t in own: return f"goto L_{t:05x};"
                 fl = flush(m & (F.live.get(t, ALL) | 2))

@@ -547,4 +547,9 @@ SPUOP void wrch(SpuContext& c, uint32_t ch, V v) {
     default: spu_wrch(c, ch, x);
     }
 }
+// The loop "store v at (at + off); at += 16; again while end > at" (spurecomp.py, clears): all its rounds but the last, at once. Nothing if it is short, goes round the end of the local store or v is not 0: then the loop itself does it.
+SPUOP V spu_clear(uint8_t* ls, V at, V off, V end, V v) {
+    const uint32_t a = w0(at), e = w0(end), n = e > a ? (e - a - 1) / 16 : 0, to = (a + w0(off)) & 0x3fff0; if (n < 4 || n > 0x4000 || to + n * 16 > 0x40000 || !_mm_testz_si128(v, v)) return at;
+    __builtin_memset(ls + to, 0, n * 16); return _mm_add_epi32(at, _mm_set1_epi32((int)(n * 16)));
+}
 }  // namespace kz::spu
