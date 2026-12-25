@@ -85,6 +85,7 @@ struct Inst {
 };
 Inst* find_inst(u32 ea);
 void spurs_first(bool on);                              // jm_gfx before all others, while the main thread waits for one of its jobs (decals.cpp)
+extern const bool physics_first;                         // KZ_PHYSICS_FIRST
 Inst* taskset_inst(u32 taskset, u32& wid);      // nullptr if it is not an attached taskset
 void kick(Inst& in, u32 workers, u32 groups = ~0u); // something became runnable for these groups (a bit for each)
 void signal_task(u32 taskset, u32 id);

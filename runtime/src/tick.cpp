@@ -8,6 +8,7 @@
 #include "runtime.h"
 #include "gcm.h"
 #include "audit.h"
+#include "spurs.h"
 #include <algorithm>
 #include <bit>
 
@@ -63,6 +64,14 @@ PPU_FUNC(sub_002578D0) { // the scheduler; from the main loop (it is also called
 // lets the next one go on until its job has reported. 1.5 to 1.8 ms at the checkpoint of Corinth Sands.
 PPU_FUNC(orig_00253FB8);
 PPU_FUNC(sub_00253FB8) { const audit::Span span(audit::TICK); orig_00253FB8(ctx, base); }
+
+// The engine empties a job list once all its jobs are done. It finds out by reading how far each worker has come, again and again, with no system call: a wait that a sampler takes for work (kb, main-thread-waits).
+PPU_FUNC(orig_000622C0);
+PPU_FUNC(sub_000622C0) { // (which list: 4 jm_gfx, 5 jm_particles, 6 jm_havok)
+    const u32 list = A32(0); const bool first = physics_first && list == 4; if (!audit::on && !first) return orig_000622C0(ctx, base);
+    if (first) spurs_first(true); const u64 t0 = gcm_time_ns(); orig_000622C0(ctx, base); if (first) spurs_first(false); // KZ_PHYSICS_FIRST: the graphics jobs before the particles', while somebody waits for them
+    if (const u64 t = gcm_time_ns(); audit::on && t - t0 > 15000) audit::put(audit::MAIN_WAIT, t0, t, 0x622C0, list);
+}
 
 // KZ_SOUND_RAYS=ms (an experiment, off unless set; 33: a frame of the console). For every sound the game casts rays through the level, from the ear to the sound and from both to the open, to know what muffles it: some 145
 // rays in the second level, 40 us each. sub_652328 asks them once per drawn frame, and four SPU tasks (elf04) take 1.4 ms each to answer: 5.5 of the 37 ms that all SPU work of a frame takes. In the next frame sub_653988 waits

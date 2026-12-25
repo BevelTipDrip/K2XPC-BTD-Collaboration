@@ -102,6 +102,9 @@ static bool needs_spu(Inst& in, u32 i, const Worker& me, bool& idle_only) {
 // KZ_DECALS_FIRST: while the main thread waits for jobs of a workload (spurs_first, decals.cpp), that one goes before all others, whatever its priority: jm_gfx has less than jm_particles, and the same workers
 // take both, so 0.1 ms of work was left lying until some 500 particle jobs were done.
 static std::atomic<bool> gfx_first{ false };
+// KZ_PHYSICS_FIRST=1: what the main thread waits for goes before what it does not. Havok's tasks and the ray casts (jm_havok) had their places among the task workers, behind the tasks that make the draw lists, a millisecond and more each. But
+// twice in a logic tick the main thread waits for a physics step, which is four short tasks, and before it for the ray casts, as the world may not change under them (sub_00508098). Here both are with the short jobs, and first.
+const bool physics_first = [] { const char* e = getenv("KZ_PHYSICS_FIRST"); return e && *e == '1'; }();
 static u32 prio_of(const Inst& in, u32 i, const Worker& me) { const u32 p = in.w[i].prio[me.num]; return p && in.w[i].is_gfx && gfx_first.load(std::memory_order_relaxed) ? 0 : p; }
 void spurs_first(bool on) { gfx_first.store(on, std::memory_order_seq_cst); if (on) for (auto& i : insts) if (Inst* in = i.load(std::memory_order_acquire)) kick(*in, 2, 1u << G_SPU); } // who sleeps looks again
 static int best_workload(Inst& in, Worker& me) {
@@ -682,6 +685,7 @@ HLE(cellSpursAddWorkloadWithAttribute) { // (spurs, id*, attribute)
     // workload, which they are since no other worker takes these jobs. None of the modules in these workloads (wws04; wws00, 01, 05, 23) reads its number;
     // the animation jobs (wws24) do and stay.
     const std::string name = guest_str(w.name_ea); static const int aside = [] { const char* e = getenv("KZ_ASIDE"); return e ? atoi(e) : 2; }(); if (in->task_workers && ((aside > 0 && name == "jm_havok") || (aside > 1 && name == "jm_gfx") || (aside > 2 && name == "jm_particles"))) w.group = G_TASKS;
+    if (physics_first && in->task_workers && name == "jm_havok") { w.group = G_SPU; for (u8& q : w.prio) if (q) q = 2; }
     int i = add_workload(*in, std::move(w)); if (i < 0) RET(POLICY_E | E_AGAIN);
     st32(P(A(1)), (u32)i); { auto& x = in->w[i]; kz_log("SPURS %08X: workload %d = %s, data %08X, priorities %u %u %u %u %u %u %u %u, up to %u", in->ea, i, what.c_str(), (u32)arg, x.prio[0], x.prio[1], x.prio[2], x.prio[3], x.prio[4], x.prio[5], x.prio[6], x.prio[7], x.max_cont); } RET(OK);
 }
@@ -760,6 +764,7 @@ HLE(cellSpursCreateTasksetWithAttribute) { // (spurs, taskset, attribute)
     Workload w; w.ts = std::make_unique<Taskset>(); if (in->task_workers) w.group = G_TASKS; w.ts->ea = t; w.arg = t; memcpy(w.prio, P(a + 16), 8); w.max_cont = ld32(P(a + 24)); std::string n = guest_str(ld32(P(a + 28)));
     // KZ_TASK_SLOTS=1: as for the job lists above: the engine's 5 are all SPUs that it asked for, and here there are 6 workers for tasks. With KZ_LIST_HALVES=4 five tasks run for a millisecond and more, and the lights and the
     // shadow maps' lists (KZ_LIGHTS_EARLY) had to wait for one of them, with a worker free.
+    if (physics_first && n == "HavokSpursTaskSet") { w.group = G_SPU; for (u8& q : w.prio) if (q) q = 1; }
     static const bool all = [] { const char* e = getenv("KZ_TASK_SLOTS"); return e && *e == '1'; }(); const u32 asked = w.max_cont; if (all && in->task_workers > 5 && asked == 5) w.max_cont = in->task_workers;
     const u32 most = w.max_cont; int i = add_workload(*in, std::move(w)); if (i < 0) RET(TASK_E | E_AGAIN);
     kz_log("SPURS %08X: workload %d = taskset %08X %s, up to %u at once (asked for %u)", in->ea, i, t, n.c_str(), most, asked); RET(OK);
