@@ -758,8 +758,11 @@ HLE(cellSpursCreateTasksetWithAttribute) { // (spurs, taskset, attribute)
     INST(in, A(0)); u32 t = A32(1), a = A32(2); NEED(t, 128, TASK_E); NEED(a, 8, TASK_E);
     memset(P(t), 0, ld32(P(a + 32))); st64(P(t + T_SPURS), in->ea); st64(P(t + T_ARGS), ld64(P(a + 8))); st32(P(t + 0x70), 0x00008080); // no task waits for the workload flag, none ran yet
     Workload w; w.ts = std::make_unique<Taskset>(); if (in->task_workers) w.group = G_TASKS; w.ts->ea = t; w.arg = t; memcpy(w.prio, P(a + 16), 8); w.max_cont = ld32(P(a + 24)); std::string n = guest_str(ld32(P(a + 28)));
-    int i = add_workload(*in, std::move(w)); if (i < 0) RET(TASK_E | E_AGAIN);
-    kz_log("SPURS %08X: workload %d = taskset %08X %s", in->ea, i, t, n.c_str()); RET(OK);
+    // KZ_TASK_SLOTS=1: as for the job lists above: the engine's 5 are all SPUs that it asked for, and here there are 6 workers for tasks. With KZ_LIST_HALVES=4 five tasks run for a millisecond and more, and the lights and the
+    // shadow maps' lists (KZ_LIGHTS_EARLY) had to wait for one of them, with a worker free.
+    static const bool all = [] { const char* e = getenv("KZ_TASK_SLOTS"); return e && *e == '1'; }(); const u32 asked = w.max_cont; if (all && in->task_workers > 5 && asked == 5) w.max_cont = in->task_workers;
+    const u32 most = w.max_cont; int i = add_workload(*in, std::move(w)); if (i < 0) RET(TASK_E | E_AGAIN);
+    kz_log("SPURS %08X: workload %d = taskset %08X %s, up to %u at once (asked for %u)", in->ea, i, t, n.c_str(), most, asked); RET(OK);
 }
 Inst* taskset_inst(u32 t, u32& wid) {
     Inst* in = find_inst((u32)ld64(P(t + T_SPURS))); if (!in) return nullptr;
