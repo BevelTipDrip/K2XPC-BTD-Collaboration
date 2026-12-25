@@ -1,0 +1,40 @@
+KZ_HZB=1 (card hzb), 2026-12-25. feature/hzb 3649cfb on upstream 1.1.0, all our switches, 3840x2160 with the user's settings (level of detail 200 %), raw frames (before the limiter), 20 s a view, one run each.
+Views: still ("smoky"), swinging the camera 70 degrees each way in 8 s, "walk": 40 degrees and side steps of 1.5 s.
+
+                                     middle ms   p99 ms   1 % low  0.1 % low   longest ms   frame to frame p99, ms   draws
+last checkpoint of the user's play test: a wall, the level behind it
+  still      without                    4.17      5.93     168.5     144.9        7.1              2.74              1991
+             with                       4.22      4.64     215.7     208.0        5.2              0.82              1056
+  swinging   without                    4.22      6.24     160.2     132.7        8.2              2.93              1877
+             with                       4.22      4.84     206.5     183.9        5.8              1.29              1242
+  walk       without                    4.25      6.37     157.1     136.3        7.6              2.74              1728
+             with                       4.22      4.87     205.3     182.4        5.7              1.38              1190
+start of the second level
+  still      without                    4.79      6.19     161.4     150.8        6.8              2.49              2437
+             with                       4.30      5.91     169.1     151.3        6.8              2.70              2033
+  swinging   without                    4.29      6.34     157.6     145.3        7.6              1.89              1355
+             with                       4.25      6.36     157.2     138.5        7.1              2.59              1210
+  walk       without                    4.22      4.58     218.1     201.1        5.0              0.77               620
+             with                       4.22      4.57     218.8     214.5        5.1              0.67               548
+the wall, six cores (KZ_AFFINITY=FFF), 15 s
+  still      without                    5.11      8.89     112.5     101.1                         5.74
+             with                       4.21      5.93     168.7     148.4                         2.61
+  swinging   without                    4.93      9.07     110.2     102.2                         5.90
+             with                       4.21      7.24     138.2     116.4                         4.28
+(4.22 ms is the limiter's length: where the middle stands there, the lows and the change tell the difference.)
+
+How much is hidden (KZ_DRAW_SEEN, KZ_HZB_CHECK, earlier the same day, 141d97c): the wall: solid draws 847 -> 112, of them hidden 791 -> 54. Second level: 1,169 -> 800, hidden 697 -> 322.
+Wrongly hidden, held against the depth of the same frame: at most 0.1 objects a frame standing or turning, 0.3 with side steps at the wall, of some 650 hidden; each for 2 to 3 frames (some 10 ms).
+Age of the depth used: 2.55 frames (wall), 2.17 (second level).
+Draws from frame to frame (k2xflash.py), swinging: p50 11, p99 133 with it, 1 and 25 without: objects that are hidden either way are drawn in one frame and not in the next, as the age changes between 2 and 3 frames.
+Pictures of four views with and without: alike but for smoke and fire.
+
+Suites (3649cfb): renderer 593 checks, scenes once more with KZ_HZB=1 591, pad 39,269, text, SPURS 8.74 million each with all switches off and on: 0 failed.
+
+THE CRASH (card particles-before). hp-now-1, 04:53: "guest read of unmapped address 056F05C0", main thread, in sub_4DE7D8 <- 4DF230 <- 4E0E00 <- our sub_50580. Once in 27 runs with KZ_HZB, never in 111 without (2.0 million frames).
+Two wrong explanations, both tested: jm_gfx emptied while particle jobs add to it (the moment between "idle" and the clearing made 300 us long, four runs: nothing); systems taken out by the logic in ordinary play (400 taken out while
+shooting, none before the end of an update).
+Forced (KZ_TEST_TAKE, not kept: a system with a request in the queue taken out every third or fifth logic tick):
+  without the fix  5 runs: ended after 2 to 8 systems, three of them with the call stack of the crash (53F4CC 51BFA8 672F68 6AEB48 257F14 25D6A4)
+  first version    2 runs: one ended after 150 (kind 5 names a block, not a system), one went through
+  final version    3 runs of 15 s: 150 to 200 systems each, none ended

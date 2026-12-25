@@ -75,6 +75,7 @@ prefetched; records and meshes are read where they are, not through transfers.
 
 ## History and pitfalls
 
+- 2026-12-25: allowed only 64 volumes, views or hidden volumes at once and ended the game at 192 views (seen once). Now 512; a batch with more goes to the engine's function (log: "left to the engine").
 - 2026-12-25: proposed as "test the boxes natively"; read closely, that loop is 12 % of the function and all plane loops a third: so all of it.
 - First version crashed: `c.r[0]` (above). Then 8 of 580,000 batches differed in the first seconds after loading: the trial run's interpreter had remembered new levels of detail, which the original then saw. Undone since: none.
 - Shell variables do not live from one command to the next: runs vc-1 to vc-3 and vn-0, vn-1 had none of the other switches on.

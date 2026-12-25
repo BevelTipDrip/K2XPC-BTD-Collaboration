@@ -7,6 +7,7 @@ priority: high
 opened: 2026-12-25
 updated: 2026-12-25
 cards:
+  - "[[hzb]]"
   - "[[draws-seen]]"
   - "[[visible-native]]"
   - "[[occlusion-old-counts]]"
@@ -16,9 +17,19 @@ issues:
   - "[[occlusion-query-latency]]"
 docs:
   - data/hidden-draws-2026-12-25.txt
+  - data/hzb-2026-12-25.txt
   - study-medievil-performance.md
 ---
-## Now (2026-12-25)
+## Now (2026-12-25, 06:50)
+
+**Built: [[hzb]] (`KZ_HZB=1`), in `work` and in the play command.** At the wall 1 % low 169 to 216 fps, 0.1 % 145 to 208, half of all draws gone; at the start of the second level little, and nothing while swinging. The user has not played it yet.
+
+**Is the engine's own culling broken in the port?** (the user: "it would make more sense if the implementation was broken") No sign of it. The visibility program has the code for hidden volumes ("Occluder"), but the levels hold none: 2 of 231
+level files on the disc name the type (mp_level_06, blood_meridian), and the program is given an empty list in the three levels looked at. Those levels are one zone each, so portals hide nothing either.
+
+**Next: shadow maps** (the user: "It could be shadows that aren't in the player's view are also being drawn"): 700 to 800 draws a frame in heavy views. Not measured yet how many of them throw a shadow that is seen.
+
+## How it was found (2026-12-25)
 
 The user, after a play test: "It seemed like looking in a particular direction was much much much heavier, while not having substantially more going on. I think there's a larger area of the level behind the direction I was looking, I am
 wondering if Occlusion culling isn't actually working? that could potentially add hundreds on hundreds of draws in this game."
@@ -38,7 +49,7 @@ wondering if Occlusion culling isn't actually working? that could potentially ad
   same tick stays inside the frame: 1 % low 203 fps, not 162.
 - LEVEL OF DETAIL 200 % makes it worse: 1,826 against 2,477 draws in the same view.
 
-## Proposed (needs the user's go)
+## What was proposed (the user said go, 2026-12-25)
 
 Hide by the picture of a few frames ago, as MediEvil does (HZB, results 3 to 4 frames old, matched by object):
 1. The renderer makes a small picture of the farthest depth (some 160 x 90) from the finished depth of each frame and sends it to main memory without waiting; it arrives 1 to 3 frames later, with that frame's camera.
@@ -51,4 +62,5 @@ At most (all hidden ones found): 39 % of all draws in the wall view (791 of 2,01
 ## Timeline
 
 - 2026-12-25: asked by the user, measured, confirmed.
+- 2026-12-25, later: built and measured ([[hzb]]); a crash on the way was older ([[particles-before]]).
 

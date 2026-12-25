@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-39 card(s).
+40 card(s).
 
 ## runtime
 
@@ -48,6 +48,7 @@ _the RSX command stream to Vulkan: shaders, surfaces, textures, pipelines, MSAA,
 | [early-block-labels](renderer/early-block-labels.md) | active | off | no | KZ_EARLY_BLOCKS: the label that gives a 256 KB block of frame memory back (E0010480) is stored when the queue reaches it, not behind pixel counts |
 | [f9-recorder](renderer/f9-recorder.md) | active | on | candidate | The F9 recorder takes the registers from the renderer when a recording starts, instead of following every command |
 | [frames-ahead](renderer/frames-ahead.md) | active | off | candidate | KZ_FRAMES_AHEAD=2: the game works two frames ahead of the card, and hides its 15 Hz tick |
+| [hzb](renderer/hzb.md) | active | off | candidate | KZ_HZB=1: what lies behind something else is not drawn (our own HZB culling, on the depth of 2 to 3 frames ago) |
 | [occlusion-old-counts](renderer/occlusion-old-counts.md) | active | off | candidate | KZ_OCCLUSION: 1 the card does not stop for conditional lights, 2 also no label and no thread waits for a pixel count; the engine reads the one of two frames before |
 | [program-table](renderer/program-table.md) | active | on | candidate | Programs by address in a table of fixed size, not in two maps that only grow (KZ_PROGRAM_TABLE=0: the maps) |
 | [queue-stages](renderer/queue-stages.md) | active | off | no | KZ_QUEUE_STAGES=1: one thread reads the commands, another draws |

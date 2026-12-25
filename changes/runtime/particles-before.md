@@ -14,6 +14,8 @@ files:
   - runtime/src/spu.cpp
   - runtime/src/spurs.cpp
 symbols:
+  - strike_out
+  - sub_004DFDF0
   - sub_004E0E00
   - sub_00050580
 settings:
@@ -21,6 +23,7 @@ settings:
   - KZ_FRAME_AHEAD
 tests: []
 docs:
+  - data/hzb-2026-12-25.txt
   - data/particles-before-2026-12-24.txt
 issues:
   - "[[main-thread-waits]]"
@@ -33,7 +36,7 @@ related:
   - "[[particle-feeders]]"
   - "[[frame-ahead]]"
   - "[[frames-ahead]]"
-checked: 2026-12-24
+checked: 2026-12-25
 ---
 ## What it does
 
@@ -54,6 +57,9 @@ In `work` since 2026-12-24, 03:05 (commit e0802d6, with [[decals-first]]). The t
 - **The vertices' blocks** (90 of 256 KB, table at +301A8 of the manager) are free when the card has passed the frame in +301BC. Vertices drawn a frame later need that number one higher, or they are written over after
   two updates while the card still draws them.
 - sub_4E0E00 frees what the lists may read: only after sub_50580's wait.
+- **The queue of requests** (96 bytes each from +160 of the manager, number at +30160): the update's jobs fill it, sub_4E0E00 works through it, and with this switch the logic runs in between. A system taken out then (sub_4DFDF0) is
+  freed at once, so `strike_out` first voids what is asked about it. Kinds: 0, 1, 4, 6, 8 name the system at +16; **5 names a block**, whose +20 is the system; 7 a child at +20 leaving the system at +16 (then the parent's list, +548,
+  has to lose it too); 2 frees something and 3 gives back a reference, so those must stay.
 
 ## Interactions
 
@@ -78,6 +84,9 @@ All in [the data](../../docs/data/particles-before-2026-12-24.txt); 12 seconds a
 
 ## History and pitfalls
 
+- **2026-12-25: a crash since the first day of this switch, found and closed** (3649cfb). The game ended in sub_4DE7D8 once in 138 runs: a request about a system that was gone. Forced on purpose the game ends after 2 to 8 systems,
+  with the fix 150 to 200 go through ([data](../../docs/data/hzb-2026-12-25.txt)). In ordinary play the logic hardly ever does it (0 of 400 while shooting); the log says so when it does ("the game took out particle system").
+  **A rare crash is proven by forcing its cause, not by runs without it:** two explanations before this one fitted the stack as well.
 - **2026-12-24, 03:05, no longer rejected.** "The wait it removes is 0.2 ms" was half of the truth: 0.94 ms more were spent waiting for the decals, which ended with the same particle update, and the recorder did not see that wait.
   Two waits that end together: removing one moves the time to the other. Look for that before rejecting.
 - **2026-12-24, 01:20, withdrawn:** that full cores are the reason. With 5 worker-ms less a frame ([[skin-native]]) the lists take as long as before. 9.9 busy threads is what was measured, not what it means.

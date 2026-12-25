@@ -33,7 +33,7 @@ aid further optimization and features (DLSS, FSR, Frame generation, hooks for gr
 - **Code:** branch `work` is upstream's 1.1.0 with all our changes, each behind a switch; what is tested and played is built from it (`sh kb/tools/build.sh package`). `main` follows upstream. The series for pull requests is branch
   `cpu-series` on the fork, from the checkout `<workspace>\K2XPC-upstream`: [upstream-contributions](../issues/upstream-contributions.md).
 - **To play it:** `py -3.14 kb/tools/k2xplay.py` (all our switches; `--plain`: upstream's own). To measure it: `tools/k2xauto.py`, raw frames, 1 % and 0.1 % lows and the longest frame.
-- **Where the work stands:** [gpu-starved](../issues/gpu-starved.md) (what holds the card up), [drawing-thread](../issues/drawing-thread.md) (the next limit). No work on latency or pacing for now (the user, 2026-12-25).
+- **Where the work stands:** [gpu-starved](../issues/gpu-starved.md) (what holds the card up), [hidden-objects](../issues/hidden-objects.md) (what is drawn for nothing; shadow maps next), [drawing-thread](../issues/drawing-thread.md) (the next limit). No work on latency or pacing for now (the user, 2026-12-25).
 
 ## Decisions (the user)
 

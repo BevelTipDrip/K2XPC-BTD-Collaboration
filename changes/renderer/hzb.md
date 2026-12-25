@@ -1,0 +1,99 @@
+---
+id: hzb
+title: "KZ_HZB=1: what lies behind something else is not drawn (our own HZB culling, on the depth of 2 to 3 frames ago)"
+digest: "Hides in the camera's own view only, before elf08. Older depth needs its own camera and three margins: a cell, the eye's way, the weapon. Needs KZ_VISIBLE=1."
+area: renderer
+status: active
+default: off
+origin: ours
+upstream: candidate
+files:
+  - runtime/src/hzb.cpp
+  - runtime/src/hzb.h
+  - runtime/src/gpu/farthest.cpp
+  - runtime/src/gpu/glsl/farthest.frag
+  - runtime/src/gpu/glsl/ms_farthest.frag
+  - runtime/src/gpu/state.cpp
+  - runtime/src/rsx_backend.h
+  - runtime/src/visible.cpp
+  - runtime/src/spurs.cpp
+symbols:
+  - Hide
+  - camera_of
+  - look_back
+  - farthest_make
+  - farthest_frame
+  - rsx_depth_ready
+  - detail_view
+settings:
+  - KZ_HZB
+  - KZ_HZB_CHECK
+  - KZ_HZB_MARGIN
+  - KZ_HZB_CELLS
+tests:
+  - "tests/rsx: farthest depths"
+docs:
+  - data/hzb-2026-12-25.txt
+issues:
+  - "[[hidden-objects]]"
+  - "[[drawing-thread]]"
+depends_on:
+  - "[[visible-native]]"
+related:
+  - "[[draws-seen]]"
+  - "[[occlusion-old-counts]]"
+  - "[[particles-before]]"
+checked: 2026-12-25
+---
+## What it does
+
+The engine can hide only by volumes placed in a level, and the levels have none ([[hidden-objects]]). So the renderer makes a picture of the **farthest** depth of every frame and the visibility program tests each object against it.
+
+1. **Picture** (`farthest.cpp`, `farthest.frag`): at the first draw into something else after the solid scene, the depth goes into 512 x 288, each cell the farthest of all samples under it. The card writes it to one of eight buffers in
+   main memory; **nobody waits**. Its frame number is that of label E0000048, the same as in the block elf13 gets.
+2. **Maps** (`hzb.cpp`, thread "depth maps"): two pyramids of five levels as near / distance: the farthest (what hides), and the nearest without the weapon (how far things in front have shifted).
+3. **Camera** (`view`, called when an elf13 starts): from its six planes, only for the run that is for the picture (bits 100, no way through zones). The newest map is used with **its own** camera: 2.0 to 2.6 frames old, as the main
+   thread is two frames ahead ([[frame-ahead]]).
+4. **Test** (`visible.cpp`): each object of type 0 before its record is read, then each part of those left. Hidden only if every cell of its rectangle is nearer than its nearest point.
+
+What is left out never reaches elf08, the command list, the drawing thread or the card. Shadow maps and lamps are not touched.
+
+## Invariants
+
+- **Margins**, each found by a fault: one cell all round (0 lets thin edges be missed); the eye's way since then times the nearness of what stands in front; where the weapon was, how far the view has turned (it goes with the view) + 4 cells.
+- The weapon is drawn first with a depth range of 0 to 0.1 of its own, up to 0.28 m: it is no measure for the shift, and its rectangle is handled on its own.
+- A box partly outside the old view on a side to which the view has turned counts as visible. So does everything after a jump of the camera (2 m, 45 degrees, another zoom), and with a map older than five frames.
+- The planes must be a camera (through the eye, symmetric), else nothing is hidden that frame (log: "a view that is no camera").
+- Only with `KZ_VISIBLE=1`: the test sits in the native function.
+
+## Interactions
+
+- KZ_HZB_CHECK=1: everything left out is held against the depth of **its own** frame when that arrives, and counted if it could be seen there. It costs time: not for measuring.
+- KZ_VISIBLE_CHECK compares with the engine's own function: only without KZ_HZB.
+- [[draws-seen]] tells how many solid draws are still hidden.
+
+## Evidence
+
+[Data](../../docs/data/hzb-2026-12-25.txt). 3649cfb on 1.1.0, all our switches, level of detail 200 %, raw frames, 20 s a view, one run each.
+
+| 1 % / 0.1 % low, longest frame | without | with |
+|---|---|---|
+| wall, still | 169 / 145 fps, 7.1 ms | **216 / 208, 5.2** |
+| wall, swinging | 160 / 133, 8.2 | **207 / 184, 5.8** |
+| wall, side steps | 157 / 136, 7.6 | **205 / 182, 5.7** |
+| second level, still | 161 / 151, 6.8 | 169 / 151, 6.8 (middle 4.79 to 4.30 ms) |
+| second level, swinging | 158 / 145, 7.6 | 157 / 139, 7.1: **no gain** |
+| wall, still, six cores | 113 / 101 | **169 / 148** |
+
+- Solid draws at the wall 847 to 112, second level 1,169 to 800. Of those left, 54 and 322 are still hidden ones.
+- **Wrongly hidden:** 0.1 objects a frame at most, 0.3 with side steps at the wall, each for some 10 ms. Not seen by the user yet: no play test.
+- Pictures of four views alike; all suites pass.
+
+## History and pitfalls
+
+- 2026-12-25: proposed after [[hidden-objects]], the user: "We should be able to implement our own HZBocclusion using depth buffers. Ideally we only need to run a single frame behind, and the GPU just hands it over at the end of the frame
+  or some other convenient time." Built the same day.
+- **One frame behind** is not possible while the main thread is two ahead: elf13 of frame n runs before frame n-1 is drawn. It would need KZ_FRAMES_AHEAD=1 (costs lows) or drawing the big things of the same frame first.
+- **Uneven draws while turning:** p99 133 from frame to frame, not 25: what is hidden anyway is drawn or not as the depth is 2 or 3 frames old. Perhaps why the second level gains nothing while swinging [inferred].
+- A crash with it on came from [[particles-before]], not from here.
+- The check first counted what was outside the screen as wrongly hidden.

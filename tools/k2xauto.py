@@ -370,7 +370,7 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
             time.sleep(1)
         result['front'] = in_front(p.pid)
         for n, view in enumerate(views):
-            if n and view != 'swing':
+            if n and view not in ('swing', 'walk', 'fire'):
                 m = last(r'me (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) looking (-?\d+)')
                 if not m:
                     raise Stuck('the log has no place to turn from')
@@ -400,12 +400,13 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
                     picture(os.path.join(OUT, '%s-%s%s.jpg' % (name, view, i or '')))
                     nap(1 if i + 1 < shots else 2, 'settling')
             a = time.perf_counter_ns()
-            if view == 'swing' and m:                          # the view goes 70 degrees to each side and back in 8 s: what is on the screen changes all the time, as in play
+            if view in ('swing', 'walk', 'fire') and m:        # fire: turns like walk and shoots, 2.5 of 3 s (hits make and delete particle systems). walk: also a second and a half to one side and as long to the other: things come out from behind corners. the view goes 70 degrees to each side and back in 8 s: what is on the screen changes all the time, as in play
                 f = last(r'me (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) looking (-?\d+)')
                 x, y, mid = float(f[1]), float(f[2]), float(f[4])
                 while time.perf_counter_ns() - a < seconds * 1e9:
-                    way = math.radians(mid + 70 * math.sin((time.perf_counter_ns() - a) / 8e9 * 2 * math.pi))
-                    put('face/%.2f/%.2f' % (x + 200 * math.sin(way), y + 200 * math.cos(way)))
+                    turned = (time.perf_counter_ns() - a) / 1e9
+                    way = math.radians(mid + (70 if view == 'swing' else 40) * math.sin((time.perf_counter_ns() - a) / 8e9 * 2 * math.pi))
+                    put('face/%.2f/%.2f' % (x + 200 * math.sin(way), y + 200 * math.cos(way)) + ('' if view == 'swing' else (' mouse1' if turned % 3 < 2.5 else ' r' if turned % 12 > 11 else '') if view == 'fire' else ' a' if turned % 3 < 1.5 else ' d'))
                     nap(0.03, 'measuring')
                 put('')
             else:
@@ -518,7 +519,7 @@ def main():
     ap.add_argument('--arm', action='append', default=[])
     ap.add_argument('--rounds', type=int, default=1)
     ap.add_argument('--seconds', type=float, default=35.0)
-    ap.add_argument('--views', default='smoky,light', help='each one after the first is the other way round; swing: the view of before, swaying from side to side')
+    ap.add_argument('--views', default='smoky,light', help='each one after the first is the other way round; swing: the view of before, swaying from side to side; walk: the same less far, and sidestepping')
     ap.add_argument('--jobs', action='store_true')
     ap.add_argument('--shots', type=int, default=0, help='pictures of each view, one a second, before it is measured')
     o = ap.parse_args()

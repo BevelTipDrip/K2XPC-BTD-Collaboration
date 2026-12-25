@@ -108,6 +108,8 @@ Questions for the user (they may have agreed some of this with the upstream auth
    (kb `tools/capture`, `tools/etw`, `tools/renderdoc`) are meant for upstream, and where would they live there
    (`tools\bench`)?
 
+
+- **2026-12-25:** the steps after the twelve (`v110/13-no-particle-wait` and on, this PC only) have KZ_PARTICLES_BEFORE on and lack the fix of 3649cfb ([[particles-before]]): bring it over before they are used or offered. The twelve on the fork do not have that change.
 ## Ruled out
 
 None yet.
