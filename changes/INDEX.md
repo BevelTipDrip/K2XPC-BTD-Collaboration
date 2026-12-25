@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-35 card(s).
+36 card(s).
 
 ## runtime
 
@@ -34,6 +34,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [ray-split](spurs/ray-split.md) | active | off | candidate | KZ_RAY_SPLIT: a ray job (wws04) with many rays is cut into pieces, and workers with nothing to do cast them |
 | [skin-native](spurs/skin-native.md) | active | off | no | KZ_SKIN=1: the engine's skinning (wws23) done by code of ours on the same worker, three times as fast |
 | [tick-watch](spurs/tick-watch.md) | rejected | off | no | One SPU worker watching for the tick's animation jobs, and these jobs first |
+| [visible-native](spurs/visible-native.md) | active | off | candidate | KZ_VISIBLE=1: which objects of a zone are to be seen (elf13), eight planes at once, natively |
 | [wake-few](spurs/wake-few.md) | rejected | off | candidate | KZ_WAKE_FEW: a job added to a list wakes one SPU worker, none while one is looking for work; one worker per group watches before it sleeps |
 
 ## renderer

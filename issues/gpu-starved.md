@@ -8,6 +8,9 @@ opened: 2026-12-25
 updated: 2026-12-25
 cards:
   - "[[wait-audit]]"
+  - "[[program-table]]"
+  - "[[sets-spread]]"
+  - "[[visible-native]]"
   - "[[textures-stay]]"
   - "[[list-halves]]"
   - "[[particles-before]]"
@@ -17,6 +20,7 @@ issues:
   - "[[even-pace]]"
 docs:
   - data/gpu-starved-2026-12-25.txt
+  - data/visible-2026-12-25.txt
 ---
 ## Now (2026-12-25)
 
@@ -30,7 +34,7 @@ handed over but not begun 15 %, waiting for commands 11 %. Swinging: 54 % is the
 
 **2. What is late, and what takes exceptionally long?** The critical path (ms a frame, still, middle frames): `elf08` geometry lists 1.72, main thread 1.34, `elf13` visibility 1.24. Swinging, the longest tenth of the frames against
 the middle ones: `elf08` +1.65, `elf13` +1.36, everything else together under +0.3. These two are nearly all of the variation in motion.
-Two faults of the port on the drawing thread (found, measured, **not fixed**; both in upstream 1.1.0 too):
+Two faults of the port on the drawing thread (**both corrected the same day**, [[program-table]] and [[sets-spread]]: longest frame 20.1 to 8.3 ms; upstream 1.1.0 has them):
 - **The one frame of 18 to 24 ms in every minute**: `program_at` (`seen`) and `fprog_get` (`kept`), pipeline.cpp, are maps by memory address. The engine writes its programs to new addresses all the time, so they only grow; at
   131,073 entries both doubled in the same draw, 7.60 + 9.89 ms (that draw: 17.52 ms). Each doubling takes twice as long as the last, so the next would be some 35 ms [inferred]. Every draw looks both up: "programs" is 0.44 of
   2.5 ms a frame of draw().
@@ -40,7 +44,7 @@ Two faults of the port on the drawing thread (found, measured, **not fixed**; bo
 processor needs the result at once to write the commands, a round trip in every frame. Particle vertices and skinning could go there, but they are not on the critical path (`k2xpath.py`): no shorter frames.
 
 **What `elf13` is** (the user, 2026-12-25: "is the "visibility" portion purely for occlusion queries?"): no. It is the engine's PortalZonesSPU: which objects lie in the camera's view, seen through the portals between zones, and which level of
-detail each gets; then again for the shadow maps. In 1,275 recorded runs with 1.47 million reads (auto-touch-all, auto-touch109) **none touches the addresses where the card's pixel counts are stored** (20314080 to 2031C190), nor does any other
+detail each gets; then again for the shadow maps. It also leaves out what lies wholly inside a hidden volume, which is occlusion culling by geometry (none used at the start of the second level). In 1,275 recorded runs with 1.47 million reads (auto-touch-all, auto-touch109) **none touches the addresses where the card's pixel counts are stored** (20314080 to 2031C190), nor does any other
 recorded SPU program. Those counts go to the main thread and to lights that are drawn on a condition. Not checked: whether the main thread turns a count into a mark that `elf13` reads.
 
 **4. What the port adds:** `elf08` 21 % runtime (copies, transfers, [[particles-before]]'s check of each transfer) + 12 % waking workers; `elf13` 23.5 % runtime; byte order 12 and 9 %. Main thread: 0.41 of 2.33 ms at work is byte
@@ -51,12 +55,16 @@ memory bandwidth. That needs the processor's counters (AMD uProf, as administrat
 
 **In reserve** (busy ms a frame, still): drawing thread 3.66, card 3.05, recorder 2.53. So shortening the path pays down to about 3.7 ms, then the drawing thread is the limit.
 
+## Done since
+
+1. The two faults: [[program-table]], [[sets-spread]]. 2. `elf13`'s function: [[visible-native]] halves the program: swinging view 1 % low 153 to 163 fps, 0.1 % 133 to 141.
+
 ## Next (each needs the user's go)
 
-1. The two faults: a table of fixed size for programs (an entry is of no use after three blocks), the texture sets' search in small pieces.
-2. `f_08fd0` native with AVX, compared with the original in the game; then the runtime's share of `elf13` and `elf08`.
-3. Drawing thread; a second recorder, so that batches are recorded side by side.
-4. The recorder (KZ_WAITS) on the 1.1.0 line, so that the tools see the user's settings (level of detail 200 %).
+1. **The main thread grew by 0.4 ms a frame** when `elf13` got shorter (still view): does it share its core with a job? Give it one of its own, or fewer workers beside it.
+2. `elf08` (now the longest step in motion): its runtime share (a third), then splitting or a native part.
+3. A second recorder; the drawing thread.
+4. The recorder (KZ_WAITS) and these changes on the 1.1.0 line, at the user's level of detail (200 %).
 
 ## Tools
 
@@ -69,4 +77,4 @@ memory bandwidth. That needs the processor's counters (AMD uProf, as administrat
 
 ## Timeline
 
-- 2026-12-25: opened with the user's five questions; runs cp-1, sd-1, sd-2; both faults found. Later: `elf13` reads no occlusion result.
+- 2026-12-25: opened with the user's five questions; runs cp-1, sd-1, sd-2; both faults found. Later: `elf13` reads no occlusion result; both faults corrected; `elf13` native.

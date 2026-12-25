@@ -1,0 +1,86 @@
+KZ_VISIBLE (card visible-native), 2026-12-25. Second level right after loading, still and swinging view, level of detail 100 %, 7800X3D, RTX 4090. Raw frames, before the limiter (237).
+
+== with all our switches, 40 s a view, jobs recorded (vo-1 on, vo-0 off)
+run                view   frames    p50    p99 | 1% low   0.1% | change    sd | after: change |  card | main:t main:c  queue   held
+vo-1               smoky    8807   4.50   6.25 |  160.0  142.1 |   2.93  0.58 |  162.1   2.00 |  2.38 |   1.18   0.00   1.56   0.13
+vo-1               swing    9097   4.25   6.13 |  163.0  140.8 |   2.53  0.53 |  166.3   1.85 |  2.11 |   0.75   0.01   2.68   2.02
+vo-0               smoky    8370   4.70   6.26 |  159.7  137.2 |   2.27  0.46 |  159.6   1.93 |  2.44 |   1.75   0.00   1.87   0.11
+vo-0               swing    8703   4.40   6.55 |  152.6  132.8 |   2.02  0.63 |  152.4   1.89 |  2.12 |   1.09   0.01   2.86   2.10
+vo-1:0 elf13 4.30 runs a frame, 0.93 ms a frame, middle 0.08, 90 % 0.62; runs that overlap the one before 0.31 a frame; 
+vo-1:1 elf13 3.72 runs a frame, 0.73 ms a frame, middle 0.10, 90 % 0.60; runs that overlap the one before 0.71 a frame; 
+vo-0:0 elf13 4.44 runs a frame, 1.94 ms a frame, middle 0.12, 90 % 1.41; runs that overlap the one before 0.78 a frame; 
+vo-0:1 elf13 3.84 runs a frame, 1.52 ms a frame, middle 0.16, 90 % 1.39; runs that overlap the one before 0.94 a frame; 
+
+critical path, KZ_VISIBLE=1
+vo-1:0: 2047 frames with jobs recorded, mean 4.73 ms, middle 4.68; the path covers 100 %
+  ms a frame:                                                      middle   long   more
+              main thread                                            1.91   2.88  +0.97
+              jobs: particles                                        0.12   0.22  +0.10
+              SPU elf13, visibility (portal zones)                   0.40   0.50  +0.10
+              main thread waits, short ones                          0.03   0.10  +0.07
+              jobs: physics                                          0.15   0.21  +0.06
+              hand-over: task to task                                0.03   0.04  +0.01
+              jobs: decals                                           0.11   0.12  +0.01
+              main thread waits, cause not seen (627CC)              0.00   0.00  +0.00
+              hand-over: task to main thread                         0.00   0.00  +0.00
+              SPU elf06, draw lists: shadow maps                     0.00   0.01  +0.00
+  in reserve, busy ms a frame: main thread 2.33, drawing thread 3.77, recorder 2.83, card 2.99
+
+critical path, KZ_VISIBLE=1
+vo-1:1: 2225 frames with jobs recorded, mean 4.45 ms, middle 4.28; the path covers 100 %
+  ms a frame:                                                      middle   long   more
+              SPU elf08, draw lists: geometry                        0.56   1.86  +1.30
+              main thread                                            1.59   2.36  +0.77
+              SPU elf13, visibility (portal zones)                   0.18   0.65  +0.47
+              jobs: particles                                        0.02   0.10  +0.08
+              reading thread                                         0.00   0.04  +0.03
+              hand-over: task to task                                0.01   0.04  +0.03
+              drawing thread                                         0.00   0.02  +0.02
+              jobs: decals                                           0.10   0.11  +0.02
+              SPU elf07, draw lists: forward                         0.01   0.02  +0.01
+              waits for commands, cause not seen                     0.00   0.01  +0.01
+  in reserve, busy ms a frame: main thread 1.82, drawing thread 2.66, recorder 4.41, card 2.61
+
+critical path, KZ_VISIBLE=0
+vo-0:0: 2129 frames with jobs recorded, mean 4.93 ms, middle 4.87; the path covers 100 %
+  ms a frame:                                                      middle   long   more
+              main thread                                            1.48   2.38  +0.90
+              jobs: particles                                        0.09   0.22  +0.14
+              jobs: physics                                          0.06   0.14  +0.08
+              main thread waits, short ones                          0.01   0.07  +0.06
+              reading thread                                         0.01   0.05  +0.04
+              waits for commands, cause not seen                     0.02   0.05  +0.03
+              jobs: decals                                           0.09   0.11  +0.02
+              main thread waits, cause not seen (627CC)              0.00   0.01  +0.01
+              hand-over: task to main thread                         0.00   0.01  +0.00
+              SPU elf11, draw list scheduler                         0.02   0.02  +0.00
+  in reserve, busy ms a frame: main thread 1.94, drawing thread 3.68, recorder 2.58, card 3.05
+
+critical path, KZ_VISIBLE=0
+vo-0:1: 2065 frames with jobs recorded, mean 4.59 ms, middle 4.40; the path covers 100 %
+  ms a frame:                                                      middle   long   more
+              SPU elf08, draw lists: geometry                        0.51   2.13  +1.61
+              SPU elf13, visibility (portal zones)                   0.37   1.85  +1.48
+              main thread                                            1.43   1.59  +0.16
+              jobs: particles                                        0.02   0.06  +0.04
+              hand-over: task to task                                0.01   0.03  +0.02
+              jobs: decals                                           0.08   0.10  +0.02
+              SPU elf07, draw lists: forward                         0.01   0.02  +0.02
+              drawing thread                                         0.00   0.02  +0.01
+              hand-over: task to main thread                         0.00   0.01  +0.01
+              SPU elf11, draw list scheduler                         0.00   0.01  +0.00
+  in reserve, busy ms a frame: main thread 1.73, drawing thread 2.55, recorder 4.24, card 2.63
+
+== without any of our other switches (their list was lost: a shell variable), 35 s a view (vn-1 on, vn-0 off)
+vn-1               smoky    5115   6.70   9.59 |  104.2   95.3 |   3.67  1.01 |  104.3   3.68 |  2.31 |   1.73   0.80   2.29   0.11
+vn-1               swing    6819   4.46   8.88 |  112.6   98.2 |   3.89  1.30 |  112.7   3.72 |  2.07 |   0.84   1.24   2.24   1.46
+vn-0               smoky    4918   7.04   9.66 |  103.5   93.4 |   3.66  0.97 |  103.4   3.69 |  2.32 |   2.50   0.59   2.62   0.11
+vn-0               swing    6514   4.46   9.32 |  107.3   98.3 |   3.30  1.55 |  107.2   3.23 |  2.06 |   1.37   1.07   2.62   2.12
+vn-1:0 elf13 4.36 runs a frame, 0.70 ms a frame, middle 0.06, 90 % 0.44; runs that overlap the one before 1.66 a frame; 
+vn-1:1 elf13 3.52 runs a frame, 0.44 ms a frame, middle 0.07, 90 % 0.28; runs that overlap the one before 1.29 a frame; 
+vn-0:0 elf13 4.29 runs a frame, 1.48 ms a frame, middle 0.09, 90 % 1.00; runs that overlap the one before 1.91 a frame; 
+vn-0:1 elf13 3.55 runs a frame, 0.96 ms a frame, middle 0.12, 90 % 0.69; runs that overlap the one before 1.38 a frame; 
+
+== compared with the original, every batch, all switches (vc-4)
+KZ_VISIBLE_CHECK: 820000 batches, 0 differ; each: 76.3 boxes, 11.8 in view, 0.00 of them hidden, 10.9 objects, 14.3 meshes, 0.00 levels remembered; 7.20 us, the program 14.93; sums 04050607 08090A0B
+(its times: ours first, with cold memory; the original after it, with the same memory warm)
