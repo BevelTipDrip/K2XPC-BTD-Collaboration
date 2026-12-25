@@ -32,6 +32,7 @@ C49B0 hints: the words, before they are laid out
 66F688 a view: matrices and planes of a frustum (aspect.cpp)
 27FB88 HUD: draws it (aspect.cpp)
 2D93B8 script: is the joystick idle (the palace courtyard starts when it is not)
+4DFDF0 particles: takes a system out of the manager (particles.cpp)
 4DF560 particles: adds a job of the update (particles.cpp)
 48AE8 engine: waits until a label has a value (gcm.cpp)
 4E0E00 particles: finishes the update that runs on the SPUs (particles.cpp)

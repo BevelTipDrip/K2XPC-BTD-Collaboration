@@ -35,6 +35,24 @@ static void update_starts(u32 manager) {
     if (!before_mode) return; if (audit::on) audit::count(audit::PARTICLES_KEPT, 0, before::kept());
     st32(g_mem + manager + FRAME, ld32(g_mem + manager + FRAME) + 0x10000000); before::begin(ld32(g_mem + manager + NUMBER));
 }
+// The jobs of an update leave requests in a queue of the manager (96 bytes each from +160 on, their number at +30160). The engine carries them out in sub_4E0E00, before the game's logic. Here the logic comes first, and when it
+// takes a system out, the system's blocks are freed at once, mostly the system too: a request about it would follow freed memory (seen as a crash in sub_4DE7D8, 2026-12-25). So they are struck out before it goes.
+// Kinds, by sub_4DF230: +16 is the system for 0 (throw away empty blocks), 1 (its box from those of its blocks), 4 (its time), 6 (a mark), 8 (its place); 5 (start systems from particles): +16 is a block, whose +20 is the
+// system; 7: a child, +20, leaves the system at +16. 2 frees something and 3 gives back a reference: those stay.
+static constexpr u32 QUEUE = 0x160, REQUEST = 96, QUEUED = 0x30160, NOTHING = 99; // NOTHING: a kind the engine passes over
+static void strike_out(u32 manager, u32 system) {
+    const u32 n = std::min(ld32(P(manager + QUEUED)), 2048u);
+    for (u32 i = 0; i < n; i++) {
+        const u32 e = manager + QUEUE + i * REQUEST, kind = ld32(P(e)), of = ld32(P(e + 16)); if (kind > 8 || kind == 2 || kind == 3 || !of) continue; const bool child = kind == 7 && ld32(P(e + 20)) == system;
+        if (!child && (kind == 5 ? ld32(P(of + 20)) : of) != system) continue; st32(P(e), NOTHING); if (!child) continue;
+        const u32 count = ld32(P(of + 548)), list = ld32(P(of + 552)); for (u32 k = 0; k < count; k++) if (ld32(P(list + k * 4)) == system) { memmove(P(list + k * 4), P(list + k * 4 + 4), (count - 1 - k) * 4); st32(P(of + 548), count - 1); break; } // out of the parent's list
+    }
+}
+PPU_FUNC(orig_004DFDF0);
+PPU_FUNC(sub_004DFDF0) { // (manager, system): takes a system out of the manager
+    if (const u32 m = A32(0), system = A32(1); m && m == owed && system && ld8(g_mem + m + RUNS)) { static u32 times; if (times++ < 3) kz_log("KZ_PARTICLES_BEFORE: the game took out particle system %08X before the end of the update", system); last_job(m); strike_out(m, system); }
+    orig_004DFDF0(ctx, base);
+}
 PPU_FUNC(sub_004E0E00) { // (manager, renderer)
     const u32 m = A32(0), lr = (u32)ctx.lr;
     if (before_mode && !owed && lr == AT_DRAWING && ld8(g_mem + m + RUNS)) {
