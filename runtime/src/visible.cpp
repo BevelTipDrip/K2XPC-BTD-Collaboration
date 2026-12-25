@@ -9,6 +9,7 @@
 #include "runtime.h"
 #include "gcm.h"
 #include "hzb.h"
+#include "vertex.h"
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -236,7 +237,8 @@ void compare(SpuContext& c, SpuThread& t) {
 }
 }
 
-bool kz::spu_replaced(SpuContext& c, uint32_t pc) { // elf13, 08FD0
+bool kz::spu_replaced(SpuContext& c, uint32_t pc) { // elf13, 08FD0; wws01, 050F8
+    if (pc == PARTICLE_VERTEX) return particle_vertex(c, spu_of(c));
     if (!mode || pc != FUNCTION || original) return false; SpuThread& t = spu_of(c); if (t.touch) return false;
     { const u32 z = spu_word0(c.r[3]) & kSpuLsMask, a = ls32(t, z + 8), b = ls32(t, z + 16), d = ls32(t, z + 32), n = spu_word0(c.r[5]); if (a > MOST || b > MOST || d > MOST || n > 4096) { static std::atomic<u32> many; if (many++ < 5) kz_log("KZ_VISIBLE: left to the engine: %u volumes, %u views, %u hidden ones, %u boxes", a, b, d, n); return false; } }
     static bool said; if (!said) { said = true; kz_log("KZ_VISIBLE=%d%s", mode, check ? ", checked" : ""); }

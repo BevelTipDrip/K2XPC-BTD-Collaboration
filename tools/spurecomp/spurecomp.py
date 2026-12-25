@@ -21,7 +21,8 @@ GENERATED_CALLS = {'policy0': {0xa80: 0xa40, 0xacc: 0xad0}}
 # Functions that tell the runtime when they are called (spu_entered).
 WATCHED = {('elf08', 0x0abc8)}                                         # writes the commands of the geometry pass; runtime/src/halves.cpp
 # Functions that the runtime may do itself (spu_replaced: true, it has).
-REPLACED = {('elf13', 0x08fd0)}                                        # which objects of a zone are to be seen; runtime/src/visible.cpp
+REPLACED = {('elf13', 0x08fd0),                                        # which objects of a zone are to be seen; runtime/src/visible.cpp
+            ('wws01', 0x050f8)}                                        # a vertex of a particle; runtime/src/vertex.cpp
 
 def clears(ins, kind, s, b):
     """The start of every job program clears its variables 16 bytes at a time: stqx v, at, base; ai at, at, 16; clgt more, end, at; brnz more. wws01 does 3,315 rounds of it in each of its 200 runs a frame.
