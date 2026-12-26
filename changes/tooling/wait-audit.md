@@ -90,6 +90,9 @@ single SPU jobs, ready counts, bells and workers in 256 others. Read both with `
 
 ## History and pitfalls
 
+- 2026-12-26: **F8 with `KZ_WAITS_LAST`** (cba1dec; the user's idea): the minute before the key and five seconds after it go into NAME-f8-1.waits while the game runs, from where they lie in memory; the event MARK (42) says when. Tried outside the game (going round, two presses, quitting at once: no gap, the
+  same events as in the whole file) and in it: 188 MB in 0.6 s, longest frame meanwhile 6.0 ms. `K2X_F8=1` lets k2xauto.py press it.
+
 - 2026-12-26: `KZ_WAITS_LAST=MB` (87ae2a9): only the last events are kept, round and round, oldest first in the file. 60 MB are 18 s of the second level, 900 MB some four and a half minutes. For play: `k2xplay.py` sets it and keeps the last three files ([[drop-in-long-play]]).
 
 - **2026-12-26: with the jobs recorded (`KZ_WAITS_JOBS=1`, `k2xauto.py --jobs`) the recorder makes stalls of its own**: the drawing and the recording thread stand still together for 1 to 4 ms, about twice a second, 1 % low 178 instead of 200 to

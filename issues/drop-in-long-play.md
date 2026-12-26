@@ -39,7 +39,10 @@ docs: []
 **Ruled out: time alone.** One run of 12.5 minutes at the start of the second level (soak-1, four minutes each shooting, swinging, standing): no half minute worse than the first. Standing at the end 1 % / 0.1 % low 223 / 221 to 222 fps for four minutes. Particle systems 346 to 356 all through, at most 368. Other programs 0.42 threads on average; Windows Defender
 (MsMpEng) took 0.7 to 0.8 for some seconds in the first minute, without a trace in the frames. So it needs a place or an event of the game.
 
-**What records now:** `k2xplay.py` keeps the last four to five minutes of all waits (`KZ_WAITS_LAST=900`, [[wait-audit]]), the log has the number of particle systems and what their blocks take, and `k2xcpu.py` watches what other programs take of the processor. So: quit while it is slow, or soon after.
+**What records now:** `k2xplay.py` keeps the last four to five minutes of all waits (`KZ_WAITS_LAST=900`, [[wait-audit]]), the log has the number of particle systems and what their blocks take, and `k2xcpu.py` watches what other programs take of the processor. **F8 in the game saves the last minute at once** (the user's idea), so there is no need to quit. The user, 2026-12-26: "Let's test with the recording before we make changes to either side."
+
+**Switches of the session that had it:** all as played, among them [[queue-stages]], [[tick-spread]], [[particles-half]] with what belongs to it, [[vertex-vram]]. The ten minutes of the night before had no such drop, at another place, and differed in four things: vertex-vram off, [[physics-first]] on, the shared area of [[particle-feeders]], four places in [[program-table]].
+During the drop the renderer waited 0 times for the card, made 0 pipelines, had 149 write faults in 90 s, and dropped no texture. The user's guess: "something running out of memory/overflowing, a fault of some kind stalling the render pipeline, or a system we haven't tuned".
 
 ## To look at when it comes back
 

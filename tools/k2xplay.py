@@ -80,8 +80,10 @@ time.sleep(0.2)
 print('Playing %s (%s, %s). Quit the game as usual; the numbers come then.' % ('upstream 1.1.0 without our changes' if a.plain else 'our build on 1.1.0' if a.package == 'work' else 'the series for upstream', a.package, a.set or 'no switches'), flush=True)
 if a.package == 'work' and not a.no_record:                   # the last minutes, with everything that anybody waited for: read with k2xwaits.py, k2xpath.py
     old = sorted(glob.glob(os.path.join(root, 'waits', 'play-*.waits')), key=os.path.getmtime)
-    for f in old[:-2]:                                         # made by this script, 900 MB each (four to five minutes): the last three stay
+    marked = [f for f in old if '-f8-' in f]
+    for f in [f for f in old if f not in marked][:-2] + marked[:-15]:      # made by this script: whole recordings, 900 MB each (four to five minutes), the last three stay; those of F8, some 200 MB each, the last fifteen
         os.remove(f)
+    print('F8 in the game: saves the last minute at once (a beep, then a higher one when it is saved). The last four to five minutes are saved when you quit.')
     env['KZ_WAITS'], env['KZ_WAITS_LAST'] = os.path.join(root, 'waits', 'play-%s.waits' % name), '900'
 watch = C.Watch(os.path.basename((a.program or [exe])[0]))
 r = subprocess.run(a.program or [exe, eboot, user], cwd=pack, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
@@ -114,3 +116,5 @@ for what, t in shown:
         if len(d) > 100:
             print('  %6d:%02d %14.0f %9.0f %11.0f %12.1f %12.1f %%' % (s // 60, s % 60, 1000 / d.mean(), 1000 / np.percentile(d, 99), 1000 / np.percentile(d, 99.9), d.max(), 100 * (np.abs(np.diff(d)) > 1).mean()))
 watch.report()
+for l in [l for l in log.splitlines() if 'waits: F8' in l]:
+    print('  ' + l.split('] ', 1)[-1])

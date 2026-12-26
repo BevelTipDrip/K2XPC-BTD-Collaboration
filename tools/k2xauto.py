@@ -410,7 +410,12 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
                     nap(0.03, 'measuring')
                 put('')
             else:
-                nap(seconds, 'measuring')
+                if os.environ.get('K2X_F8') and n == len(views) - 1:         # K2X_F8=1: the recorder's key is pressed in the middle of the last view (KZ_WAITS_LAST)
+                    nap(seconds / 2, 'measuring')
+                    by_us(lambda: (ctypes.windll.user32.keybd_event(0x77, 0x42, 0, 0), time.sleep(0.12), ctypes.windll.user32.keybd_event(0x77, 0x42, 2, 0)))
+                    nap(seconds / 2, 'measuring')
+                else:
+                    nap(seconds, 'measuring')
             result['stretches'].append({'view': view, 'from': a, 'to': time.perf_counter_ns(), 'looking': int(m[1]) if m else None})
         result['front_at_end'] = in_front(p.pid)
         put('quit')
