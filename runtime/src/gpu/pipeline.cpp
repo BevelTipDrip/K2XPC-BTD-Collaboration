@@ -71,9 +71,22 @@ void programs_load(const char* path) {
     kz_log("gpu: %u known fragment programs, %zu after removing patched constants", kept, fprogs.size());
 }
 const char* where_now();
-static FProg* program_at(u32 ea, u32 control) {
+// What is known of the programs at each address: which one was there at the last look (program_at), and what it held at its last use (fprog_get). The engine writes its copies to new addresses all the
+// time and never comes back to most of them. Two maps that kept them all doubled together after a minute: one draw of 17 ms at 131,073 addresses, twice that at the next. Here an address has eight
+// places it can be in (with four, once in a while all of them were still young), and takes the one that was used longest ago. Nothing is lost by that: a copy is of use for three blocks (some 250 addresses), the rest is only looked up anew.
+struct Last { FProg* p = nullptr; u32 tick = 0, gen = 0; }; struct Kept { FProg* p = nullptr; u32 block = 0, tick = ~0u; std::vector<u8> consts; };
+struct Place { u64 key = 0; u32 used = 0; Last last; Kept kept; }; static constexpr u32 WAYS = 8;
+static const u32 PLACES = [] { const char* e = getenv("KZ_PROGRAM_TABLE"); const u32 n = e ? (u32)atoi(e) : 0; return n >= WAYS ? n / WAYS * WAYS : 8192u; }(); // (tests: 8, so that places change hands all the time)
+u32 program_blocks; u64 stat_programs_kept, stat_programs_lost;          // counts the labels that give a block back (below); how often a kept copy was needed, and how often there was none
+static Place& place_of(u32 ea, bool wide) {
+    static std::vector<Place> table(PLACES); static u32 now; now++; const u64 key = 1ull << 63 | (u64)wide << 32 | ea; Place* set = &table[(u32)((key * 0x9E3779B97F4A7C15ull) >> 32) % (PLACES / WAYS) * WAYS]; Place* old = set;
+    for (u32 i = 0; i < WAYS; i++) { Place& e = set[i]; if (e.key == key) { e.used = now; return e; } if (old->key && (!e.key || now - e.used > now - old->used)) old = &e; }
+    if (old->key && old->kept.p && program_blocks - old->kept.block <= 2) { static u64 crowded; if (const u64 n = ++crowded; !(n & n - 1)) kz_log("gpu: a program's place was taken while its copy could still be needed (%llu times so far)", n); }
+    old->key = key; old->used = now; old->last = {}; old->kept.p = nullptr; old->kept.tick = ~0u; return *old;
+}
+static FProg* program_at(u32 ea, u32 control, Last& l) {
     // Between two looks at the same address the microcode is the same as long as the engine has sent no new commands (guest_tick) and the queue itself has written nothing there.
-    struct Last { FProg* p = nullptr; u32 tick = 0, gen = 0; }; static std::unordered_map<u64, Last> seen; bool wide = control & 0x40; Last& l = seen[(u64)wide << 32 | ea]; const u8* code = g_mem + ea; const bool now = l.p && l.tick == guest_tick && !rsx_capturing();
+    const bool wide = control & 0x40; const u8* code = g_mem + ea; const bool now = l.p && l.tick == guest_tick && !rsx_capturing();
     const u32 gen = watch_gen(ea) + (l.p ? watch_gen(ea + l.p->info.size - 1) : 0); if (now && l.gen == gen) return l.p; l.tick = guest_tick; struct Keep { Last& l; u32 ea; ~Keep() { l.gen = watch_gen(ea) + (l.p ? watch_gen(ea + l.p->info.size - 1) : 0); } } keep{ l, ea };
     FProg*& s = l.p; if (s) { if (rsx_capturing()) rsx_capture_memory(ea, s->info.size); if (same_program(*s, code)) return s; }
     // The engine writes patched copies of its programs to new addresses all the time. Candidates are found by the first instruction, which holds no constant.
@@ -97,10 +110,8 @@ static FProg* program_at(u32 ea, u32 control) {
 // draws before them are finished. Here the queue can stand at that place waiting for the job, while another job already fills the old block; the first draw of the new one then found
 // something else in place of its program (Corinth River, the building in front of the mounted gun; docs/STATUS.md 21 December 2026). So a copy is kept of what each address held when it was
 // last used, and a draw that finds no program there gets it.
-u32 program_blocks; u64 stat_programs_kept, stat_programs_lost;          // counts those labels; how often a kept copy was needed, and how often there was none
 FProg* fprog_get(u32 ea, u32 control, const u8** code) {
-    struct Kept { FProg* p = nullptr; u32 block = 0, tick = ~0u; std::vector<u8> consts; }; static std::unordered_map<u64, Kept> kept; static std::vector<u8> image;
-    FProg* p = program_at(ea, control); if (code) *code = g_mem + ea; Kept& k = kept[(u64)(control & 0x40 ? 1 : 0) << 32 | ea];
+    static std::vector<u8> image; Place& at = place_of(ea, control & 0x40); FProg* p = program_at(ea, control, at.last); if (code) *code = g_mem + ea; Kept& k = at.kept;
     static const bool test = getenv("KZ_TEST_KEPT") != nullptr; if (test && p && k.p == p && k.tick == guest_tick) p = nullptr; // tests: as if the memory were lost after the first draw
     if (p) {
         if (k.p != p || k.tick != guest_tick) { k.p = p; k.tick = guest_tick; k.consts.resize(p->buffered.size() * 16); u8* o = k.consts.data(); for (u16 q : p->buffered) { memcpy(o, g_mem + ea + q * 16, 16); o += 16; } }
@@ -317,12 +328,14 @@ VkSampler sampler_get(const SamplerKey& k) {
 }
 VkDescriptorSet texture_set(const TexBind* t, u32 mask) {
     if (!mask) return VK_NULL_HANDLE;
-    static constexpr u32 PER_POOL = 4096; struct Entry { VkDescriptorSet set; u64 used; };
-    static std::unordered_map<u64, Entry> sets; static std::vector<VkDescriptorSet> spare;
+    // Sets that no draw has used for a while are given out again. To look through all of them for those took 1 ms, about once a second while the view turns. So each new set looks at the oldest few, in the
+    // order they were made; one still in use goes to the end.
+    static const u32 KEPT = [] { const char* e = getenv("KZ_SETS_KEPT"); const int n = e ? atoi(e) : 0; return n > 0 ? (u32)n : 16384u; }(); static constexpr u32 PER_POOL = 512; struct Entry { VkDescriptorSet set; u64 used; }; // (tests: 64)
+    static std::unordered_map<u64, Entry> sets; static std::vector<VkDescriptorSet> spare; static std::deque<u64> made; // made: the sets' keys, oldest first
     u64 raw[49]; u32 n = 0; raw[n++] = mask; for (u32 m = mask; m; m &= m - 1) { u32 i = __builtin_ctz(m); raw[n++] = t[i].uid | (u64)t[i].layout << 32; raw[n++] = (u64)t[i].view; raw[n++] = (u64)t[i].sampler; }
     u64 k = hash_bytes(raw, n * 8); auto it = sets.find(k); if (it != sets.end()) { it->second.used = cur->id; return it->second.set; }
     if (spare.empty()) { // recycle sets that have not been used for a while before growing
-        if (sets.size() >= 4 * PER_POOL) for (auto i = sets.begin(); i != sets.end();) if (i->second.used + 200 < cur->id && i->second.used <= batch_finished()) { spare.push_back(i->second.set); i = sets.erase(i); } else ++i;
+        if (sets.size() >= KEPT) for (u32 n = 0; n < 32 && spare.empty(); n++) { const u64 q = made.front(); made.pop_front(); auto i = sets.find(q); if (i->second.used + 200 < cur->id && i->second.used <= batch_finished()) { spare.push_back(i->second.set); sets.erase(i); } else made.push_back(q); }
         if (spare.empty()) {
             VkDescriptorPoolSize ps{ VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, PER_POOL * 16 }; VkDescriptorPoolCreateInfo ci{ VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; ci.maxSets = PER_POOL; ci.poolSizeCount = 1; ci.pPoolSizes = &ps; VkDescriptorPool p; VKC(vkCreateDescriptorPool(vk.dev, &ci, nullptr, &p));
             std::vector<VkDescriptorSetLayout> l(PER_POOL, set_tex); spare.resize(PER_POOL); VkDescriptorSetAllocateInfo ai{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO }; ai.descriptorPool = p; ai.descriptorSetCount = PER_POOL; ai.pSetLayouts = l.data(); VKC(vkAllocateDescriptorSets(vk.dev, &ai, spare.data()));
@@ -335,7 +348,7 @@ VkDescriptorSet texture_set(const TexBind* t, u32 mask) {
     VkDescriptorSet s = spare.back(); spare.pop_back(); VkDescriptorImageInfo ii[16]; u32 c = 0;
     // Every binding is written, the unused ones with a view this set needs anyway: a recycled set must not keep views that were destroyed since.
     for (u32 any = __builtin_ctz(mask); c < 16; c++) { const TexBind& b = t[mask >> c & 1 ? c : any]; ii[c] = { b.sampler, b.view, b.layout }; }
-    vkUpdateDescriptorSetWithTemplate(vk.dev, s, all16, ii); sets[k] = { s, cur->id }; return s;
+    vkUpdateDescriptorSetWithTemplate(vk.dev, s, all16, ii); sets[k] = { s, cur->id }; made.push_back(k); return s;
 }
 
 // ---- helper pipelines
