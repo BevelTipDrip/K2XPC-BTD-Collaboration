@@ -74,20 +74,26 @@ PPU_FUNC(sub_000622C0) { // (which list: 4 jm_gfx, 5 jm_particles, 6 jm_havok)
 }
 
 // KZ_SOUND_RAYS=ms (an experiment, off unless set; 33: a frame of the console). For every sound the game casts rays through the level, from the ear to the sound and from both to the open, to know what muffles it: some 145
-// rays in the second level, 40 us each. sub_652328 asks them once per drawn frame, and four SPU tasks (elf04) take 1.4 ms each to answer: 5.5 of the 37 ms that all SPU work of a frame takes. In the next frame sub_653988 waits
-// for the answers and moves the sounds' values towards them. With this it asks when so much time has passed since the last time.
-// In between the word at +116 of their object is 0, the engine's own sign that nothing has been asked: then sub_653988 does nothing. When there are answers again it gets the time of all frames since the last ones.
-static constexpr u32 ASKED = 116;
+// rays in the second level, 40 us each. Four SPU tasks (elf04) take 1.4 ms each to answer, 5.5 of the 37 ms that all SPU work of a frame takes. Three steps, once per drawn frame each:
+//   sub_652B30 at the end of a frame lists the ways that each sound can take, all without an answer, and asks the rays along them;
+//   sub_653988 at the start of the next one waits for the answers, writes them into that list and moves the values of the whole towards them;
+//   sub_9E3780 then goes through the list and opens, closes or ends the ways.
+// With this all three happen when so much time has passed since the last time, and none of them in between. The first and the second get the time of all frames since the last.
+// All rays of the game go through one queue: sub_507B60 waits for those under way and gives out their answers, sub_507FA8 sends what has gathered since, but only when the last answers have been given out. Others ask as well, and
+// they rely on the sounds, who do both in every frame: something that hovers looks whether its ray to the ground has an answer, and stops its dust and its sound when it has none. Without the two calls it began anew 25 times a
+// second (2026-12-26: 800 finished effects in two minutes). So they stay, also when the sounds ask nothing.
+static constexpr u32 ASKED = 116; // of their object: the list that was asked for; 0: nothing
 static const u64 rays_apart = [] { const char* e = getenv("KZ_SOUND_RAYS"); return e ? (u64)std::clamp(atoi(e), 0, 200) * 1000000 : 0; }();
-PPU_FUNC(orig_00652328); PPU_FUNC(orig_00653988);
-PPU_FUNC(sub_00652328) { // (their object, the sounds, the ear)
-    if (rays_apart) {
-        static u64 last; const u64 now = gcm_time_ns(); if (static bool said; !said) { said = true; kz_log("KZ_SOUND_RAYS: the rays for the sounds every %llu ms", (unsigned long long)(rays_apart / 1000000)); }
-        if (now - last < rays_apart) { st32(g_mem + A32(0) + ASKED, 0); return; } last = now;
-    }
-    orig_00652328(ctx, base);
+static struct { u64 last; double listing, taking; bool left_out; } sound_rays; // (main thread)
+PPU_FUNC(sub_00507B60); PPU_FUNC(sub_00507FA8); PPU_FUNC(orig_00652B30); PPU_FUNC(orig_00653988); PPU_FUNC(orig_009E3780);
+PPU_FUNC(sub_00652B30) { // (their object, the ear, where it looks; the time since the last frame, in seconds)
+    auto& r = sound_rays; if (!rays_apart) return orig_00652B30(ctx, base);
+    const u64 now = gcm_time_ns(); if (static bool said; !said) { said = true; kz_log("KZ_SOUND_RAYS: the rays for the sounds every %llu ms", (unsigned long long)(rays_apart / 1000000)); }
+    r.listing += ctx.f[1].d; if ((r.left_out = now - r.last < rays_apart)) { st32(g_mem + A32(0) + ASKED, 0); PPUContext c = ctx; c.r[1] -= 0x200; sub_00507B60(c, base); c = ctx; c.r[1] -= 0x200; c.r[3] = 0; sub_00507FA8(c, base); return; }
+    r.last = now; ctx.f[1].d = std::min(r.listing, .25); r.listing = 0; orig_00652B30(ctx, base);
 }
-PPU_FUNC(sub_00653988) { // (their object; the time since the last frame, in seconds)
-    static double since; if (rays_apart) { since += ctx.f[1].d; if (!ld32(g_mem + A32(0) + ASKED)) return; ctx.f[1].d = std::min(since, .25); since = 0; }
+PPU_FUNC(sub_00653988) { // (their object; the time since the last frame)
+    auto& r = sound_rays; if (rays_apart) { r.taking += ctx.f[1].d; if (r.left_out) { PPUContext c = ctx; c.r[1] -= 0x200; sub_00507B60(c, base); return; } ctx.f[1].d = std::min(r.taking, .25); r.taking = 0; }
     orig_00653988(ctx, base);
 }
+PPU_FUNC(sub_009E3780) { if (rays_apart && sound_rays.left_out) return; orig_009E3780(ctx, base); } // (the ways of the sounds)
