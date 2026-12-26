@@ -20,6 +20,8 @@ EXTRA_ENTRIES = {'spursjob': range(0x114, 0x134, 4)}
 GENERATED_CALLS = {'policy0': {0xa80: 0xa40, 0xacc: 0xad0}}
 # Functions that tell the runtime when they are called (spu_entered).
 WATCHED = {('elf08', 0x0abc8)}                                         # writes the commands of the geometry pass; runtime/src/halves.cpp
+# Functions that the runtime may do itself (spu_replaced: true, it has).
+REPLACED = {('elf13', 0x08fd0)}                                        # which objects of a zone are to be seen; runtime/src/visible.cpp
 
 def generated_words(p, template):
     """Mirrors the loop at policy0:0xa60: word = template - n * 0x804, stored downwards from 0x3ffe0."""
@@ -385,6 +387,7 @@ class Gen:
             if cont in own: w(f"  goto E_{cont:05x};")
             else: w(f"  return {g.addr(cont)};")
         if (p.name, f) in WATCHED: w(f"  spu_entered(c, {h(f)});")
+        if (p.name, f) in REPLACED: w(f"  if (pc == {h(f)} && spu_replaced(c, {h(f)})) return spu_word0(c.r[0]) & kSpuLsMask & ~3u;")
         w(f"  goto E_{f:05x};")
         for e in entries: stub(e)
         for b in blocks:
@@ -493,6 +496,7 @@ class Gen:
             if POISON and e != f and e not in resumed and (e in F.refused or e in conts and e not in F.outside): w(f"E_{e:05x}: spu_fatal(c, {g.addr(e)}, \"entered in the middle of a function\");"); return
             w(f"E_{e:05x}: {load(g.lv[e])} goto L_{e:05x};")
         if (p.name, f) in WATCHED: w(f"  spu_entered(c, {h(f)});")
+        if (p.name, f) in REPLACED: w(f"  if (pc == {h(f)} && spu_replaced(c, {h(f)})) return spu_word0(c.r[0]) & kSpuLsMask & ~3u;")
         w(f"  goto E_{f:05x};")
         for e in entries: stub(e)
         for b in blocks:
