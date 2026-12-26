@@ -26,6 +26,7 @@ static constexpr u32 PARAMS = 0x120, APART = 0x180, HALF = 0x200000, AREAS = 0x2
 // place in the frame). For the particles' it is the end of the frame in +301BC, which the engine sets at the start of an update; here it is the frame after.
 static const int before_mode = [] { const char* e = getenv("KZ_PARTICLES_BEFORE"); const int m = e ? std::clamp(atoi(e), 0, 3) : 0; before::on = m > 0; return m; }();
 static constexpr u32 COUNT = 0x30164, RUNS = 0x30174, AT_DRAWING = 0x2770A0, AT_LOGIC = 0x257974, FRAME = 0x301BC, NUMBER = 0x30170;
+static u32 first_record; // of the first program, if there are two (KZ_PARTICLE_FEEDERS)
 static u32 owed, with; // main thread: the manager whose update is still to be finished, and the call's second argument
 // KZ_PARTICLES_HALF=1 (an experiment, off unless set; needs KZ_PARTICLES_BEFORE): an update in every second frame, with the time of both, and two frames for it. The one before is shown for two frames, then.
 // So the work of an update is spread over two frames instead of coming in every other one. An update that has to be finished sooner (forced) is followed by the next at once, and nothing is shown that is not whole.
@@ -98,6 +99,11 @@ PPU_FUNC(sub_004DFDF0) { // (manager, system): takes a system out of the manager
     if (const u32 m = A32(0), system = A32(1); m && m == owed && system && ld8(g_mem + m + RUNS)) { static u32 times; if (times++ < 3) kz_log("KZ_PARTICLES_BEFORE: the game took out particle system %08X before the end of the update", system); last_job(m); strike_out(m, system); half.cut = true; } // (its memory is used again at once, and old bytes of it must not show through in what lies there then: the kept ones go before the next lists)
     orig_004DFDF0(ctx, base);
 }
+static void note_size(u32 m) { // every quarter of a minute or so: how many systems there are, how much their blocks take of 2 MB, and how many requests an update leaves; the most of each since the last line
+    static u32 n, systems, first, last, asked; const u32 now = ld32(P(m + 0x30190)), rec = ld32(P(m + 336)); systems = std::max(systems, now); asked = std::max(asked, ld32(P(m + QUEUED))); if (rec) last = std::max(last, ld32(P(rec + 12)) - ld32(P(rec + 8)));
+    if (first_record) first = std::max(first, ld32(P(first_record + 12)) - ld32(P(first_record + 8)));
+    if (++n % 2048 == 0) { kz_log("particles: up to %u systems, %u KB and %u KB of 2048 used, %u requests in an update; %u systems now", systems, first >> 10, last >> 10, asked, now); systems = first = last = asked = 0; }
+}
 PPU_FUNC(sub_004E0E00) { // (manager, renderer)
     const u32 m = A32(0), lr = (u32)ctx.lr;
     if (before_mode && !owed && lr == AT_DRAWING && ld8(g_mem + m + RUNS)) {
@@ -110,7 +116,7 @@ PPU_FUNC(sub_004E0E00) { // (manager, renderer)
         owed = 0; audit::count(audit::PARTICLES_FORCED); static u32 times; if (times++ < 8) kz_log("KZ_PARTICLES_BEFORE: finished early for %08X", lr);
         PPUContext c = ctx; c.r[1] -= 0x200; const u64 t = gcm_time_ns(); orig_00050580(c, base); if (const u64 n = gcm_time_ns(); audit::on && n - t > 15000) audit::put(audit::MAIN_WAIT, t, n, 0x50580);
     }
-    last_job(m); orig_004E0E00(ctx, base); if (before_mode) before::end(); half.second = half.cut = false; half.left = 0;
+    last_job(m); note_size(m); orig_004E0E00(ctx, base); if (before_mode) before::end(); half.second = half.cut = false; half.left = 0;
 }
 PPU_FUNC(sub_00050580) { // waits for the draw lists of the frame; returns how long, in microseconds
     orig_00050580(ctx, base);
@@ -136,7 +142,7 @@ PPU_FUNC(sub_004DF560) { // adds a job: (its parameters, 48 bytes into the manag
     static const u32 copies = mem_alloc_at(AREAS, (feeders - 1) * 2 * HALF) ? mem_alloc(0x10000, 0x10000) : 0; static u32 turn; // the main thread waits for all of an update before it starts the next
     static bool said; if (!said) { said = true; if (copies) kz_log("KZ_PARTICLE_FEEDERS=%u: a list of %u in parts of %u", feeders, n, part); else kz_log("KZ_PARTICLE_FEEDERS=%u: no memory for it, one program as ever", feeders); }
     if (!copies) { orig_004DF560(ctx, base); return; }
-    const u32 count = job - 48 + 0x30164, record = ld32(P(job + 4)); u32 k = 0; turn ^= 1;
+    first_record = copies + PARAMS; const u32 count = job - 48 + 0x30164, record = ld32(P(job + 4)); u32 k = 0; turn ^= 1;
     for (u32 at = 0; at < n; at += part, k++) {
         const bool last = at + part >= n; const u32 own = copies + k * APART, area = AREAS + k * 2 * HALF; memcpy(P(own), P(job), PARAMS); st32(P(own + 0x30), list + at * 4); st32(P(own + 0x34), last ? n - at : part);
         if (!last) { u8* const r = P(own + PARAMS); st32(P(own + 4), own + PARAMS); memcpy(r, P(record), 32); st32(r, area + (turn ^ 1) * HALF); st32(r + 8, area + turn * HALF); st32(r + 12, area + turn * HALF); }

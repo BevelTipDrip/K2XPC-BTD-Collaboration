@@ -23,6 +23,8 @@ u32 touch_begin(const char* program) { static std::atomic<u32> run{ 0 }; return 
 // The file: "KZWAITS1", the size of an event, the number of names, the number of events; the names (length, text); the events.
 struct Event { u64 t0, t1, bytes; u32 kind, a, b, name, thread, frame; }; static_assert(sizeof(Event) == 48);
 static constexpr u32 BLOCK = 1u << 16, BLOCKS = 512; // 33 million events, 1.6 GB at the very most; 3 MB at a time
+// KZ_WAITS_LAST=MB: only the last so many are kept, round and round: for a long session of play, of which the end is wanted.
+static const u64 ROOM = [] { const char* e = getenv("KZ_WAITS_LAST"); const int mb = e ? atoi(e) : 0; return (u64)BLOCK * (mb > 0 ? (u64)std::clamp(mb / 3, 2, (int)BLOCKS) : (u64)BLOCKS); }(); static const bool rounds = getenv("KZ_WAITS_LAST") != nullptr;
 static std::atomic<Event*> blocks[BLOCKS]; static std::atomic<u64> used{ 0 }; static std::atomic<u32> frame{ 0 }; static std::atomic<bool> closed{ false };
 static std::mutex names_lock; static std::vector<std::string> names{ "" }; static std::unordered_map<const void*, u32> name_of;
 u64 now() { return gcm_time_ns(); }
@@ -37,7 +39,7 @@ static u32 name_id(const char* s) {                                      // most
 }
 void put(u32 kind, u64 t0, u64 t1, u32 a, u32 b, u64 bytes, const char* name) {
     if (!on || closed.load(std::memory_order_relaxed)) return;
-    const u64 i = used.fetch_add(1, std::memory_order_relaxed); if (i >= (u64)BLOCK * BLOCKS) return;
+    u64 i = used.fetch_add(1, std::memory_order_relaxed); if (i >= ROOM) { if (!rounds) return; i %= ROOM; }
     auto& at = blocks[i / BLOCK]; Event* p = at.load(std::memory_order_acquire);
     if (!p) { Event* mine = new Event[BLOCK](); if (at.compare_exchange_strong(p, mine)) p = mine; else delete[] mine; }
     p[i % BLOCK] = { t0, t1, bytes, kind, a, b, name ? name_id(name) : 0, (u32)GetCurrentThreadId(), frame.load(std::memory_order_relaxed) };
@@ -52,12 +54,12 @@ bool same(u64 key, const void* p, size_t n) {
 static void write() {
     if (closed.exchange(true)) return; Sleep(20);                        // whoever is in put() now gets to its end
     FILE* f = fopen(file, "wb"); if (!f) { kz_log("waits: cannot write %s", file); return; }
-    const u64 all = used.load(), n = std::min<u64>(all, (u64)BLOCK * BLOCKS); std::lock_guard g(names_lock);
+    const u64 all = used.load(), n = std::min<u64>(all, ROOM), first = rounds && all > n ? all % ROOM : 0; std::lock_guard g(names_lock); // first: the oldest one kept
     const u32 head[2] = { sizeof(Event), (u32)names.size() }; fwrite("KZWAITS1", 1, 8, f); fwrite(head, 4, 2, f); fwrite(&n, 8, 1, f);
     for (auto& s : names) { const u32 k = (u32)s.size(); fwrite(&k, 4, 1, f); fwrite(s.data(), 1, k, f); }
     const std::vector<Event> none(BLOCK);
-    for (u64 i = 0; i < n; i += BLOCK) { const Event* p = blocks[i / BLOCK].load(); fwrite(p ? p : none.data(), sizeof(Event), (size_t)std::min<u64>(BLOCK, n - i), f); }
-    fclose(f); kz_log("waits: %llu events written to %s%s", (unsigned long long)n, file, all > n ? " (more happened: full)" : "");
+    auto part = [&](u64 from, u64 to) { while (from < to) { const Event* p = blocks[from / BLOCK].load(); const u64 k = std::min<u64>(BLOCK - from % BLOCK, to - from); fwrite(p ? p + from % BLOCK : none.data(), sizeof(Event), (size_t)k, f); from += k; } }; part(first, n); part(0, first);
+    fclose(f); kz_log("waits: %llu events written to %s%s", (unsigned long long)n, file, all > n ? rounds ? " (the last ones)" : " (more happened: full)" : "");
 }
 static const bool early = !touch_wanted.empty() && (kz_at_exit = [] { write(); }, true); // tests/spurs ends its process without a flip and without the exit handlers
 static const bool at_end = on && (std::atexit([] { write(); }), true);   // programs that return from main, or end before the first frame
