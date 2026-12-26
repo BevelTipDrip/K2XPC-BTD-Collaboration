@@ -24,6 +24,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import k2xauto as A
 import k2xcpu as C
+import k2xroute as R
 import k2xscreen as K  # noqa: E402
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -34,6 +35,7 @@ ap.add_argument('--package', default='work')
 ap.add_argument('--set', default=ALL)
 ap.add_argument('--also', default='')
 ap.add_argument('--name', default='work')
+ap.add_argument('--route', default='')                 # a name: the way, view and keys are kept for the test script (k2xroute.py); only test versions
 ap.add_argument('--pace', action='store_true')
 ap.add_argument('--no-pace', action='store_true', help='as without anything: the pace is off unless asked for')
 ap.add_argument('--series', action='store_true')
@@ -85,6 +87,16 @@ if (a.package == 'work' or a.package.startswith('test-')) and not a.no_record:  
         os.remove(f)
     print('F8 in the game: saves the last minute at once (a beep, then a higher one when it is saved). The last four to five minutes are saved when you quit.')
     env['KZ_WAITS'], env['KZ_WAITS_LAST'] = os.path.join(root, 'waits', 'play-%s.waits' % name), '900'
+if a.route:
+    os.makedirs(R.ROUTES, exist_ok=True)
+    env['KZ_ROUTE_SAVE'] = os.path.join(R.ROUTES, a.route + '.raw')
+    save = os.path.join(root, 'saves', 'route-' + a.route)            # the checkpoint it starts from: K2X_SAVE=route-NAME for the test script
+    if os.path.isdir(save):
+        shutil.rmtree(save)
+    shutil.copytree(os.path.join(user, 'dev_hdd0'), os.path.join(save, 'dev_hdd0'))
+    env.setdefault('KZ_TEST_STOCK', '256')
+    env.setdefault('KZ_TEST_STOCK_DUMP', os.path.join(root, 'auto', name + '.part'))
+    print('Your way, view and shots are kept as route "%s", from the first step on.' % a.route)
 watch = C.Watch(os.path.basename((a.program or [exe])[0]))
 r = subprocess.run(a.program or [exe, eboot, user], cwd=pack, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 watch.stop()
@@ -116,5 +128,7 @@ for what, t in shown:
         if len(d) > 100:
             print('  %6d:%02d %14.0f %9.0f %11.0f %12.1f %12.1f %%' % (s // 60, s % 60, 1000 / d.mean(), 1000 / np.percentile(d, 99), 1000 / np.percentile(d, 99.9), d.max(), 100 * (np.abs(np.diff(d)) > 1).mean()))
 watch.report()
+if a.route:
+    print('  ' + R.trim(a.route))
 for l in [l for l in log.splitlines() if 'waits: F8' in l]:
     print('  ' + l.split('] ', 1)[-1])

@@ -23,8 +23,12 @@ docs: []
 - In the spikes the main thread waits 2.5 to 2.8 ms a frame for job lists to empty (622C0, 627CC), 0.1 when it is good; SPU work 15 ms a frame, not 10; the card 2.1 to 2.3 as ever.
 - At the canisters (57 to 71 s) the area of the last particle program was full: 2,047 of 2,048 KB.
 - **Standing at the checkpoint nothing grows** (sk-all, sk-half, sk-none, two minutes each, shooting too): 331 to 348 systems, as played, without half rate, and without any of our particle changes. So it needs the way on or the explosions.
-- **Open: which systems stay, and whether one of our changes keeps them.** Test version `feature/particle-stock` (package test-stock, `KZ_TEST_STOCK=512`): every 512 updates the kinds (description at +304), their state and age, what was put in and taken out of each, and the same kind at the same place to a centimetre (the user: "Do we hash the effects so we can see if we have duplicate ones in the buffer?").
-  Normal here: 32 at 0, 0, 0, a reserve, and 2 to 4 pairs. To be played by the user through the canisters.
+- **It is one kind of effect, at four places round the canisters** (stock-20261226-135107, played by the user): 30BBA270 at 65.67 102.89, 72.36 89.23, 68.07 104.26 and 74.56 90.90. 134 of them four seconds after the first, 736 after 35 s, 640 to 775 from then on, 700 of about 1,000
+  systems. Nearly all are ended (+289), one reference left, and **all still hold particle blocks**: the engine takes a system out when its blocks are empty, and these never are. At one place no new one came after 160 s and the 116 there stayed to the end, 30,000 updates old.
+- **Why it comes and goes, the picture being the same**: the jobs of the update just fit into 4.2 ms, or just not. Flat (214 to 228 s) against spikes (138 to 146 s): the main thread waits 0.7 against 2.8 ms a frame in 622C0 and 627CC, 4,474 against 6,418 particle blocks a frame; the pile is about the same.
+  What makes the blocks go up and down is not known.
+- **Open: who keeps the particles alive, the game or one of our changes.** The canisters cannot be seen from the checkpoint, so the test script plays a route that the user has played (`tools/k2xroute.py`; test version `feature/particle-stock`), with and without our particle changes.
+  That version also writes stuck systems byte by byte (`KZ_TEST_STOCK_DUMP`) and who made them.
 
 ## Before (2026-12-26, noon): cause not known, the next session records it
 

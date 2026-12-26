@@ -272,6 +272,9 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
                KZ_KBM_LIVE=live, KZ_KBM_LOG='1', KZ_LOG_TIME='1', KZ_MUTE='1', KZ_WAITS=waits, KZ_WAITS_JOBS='1' if jobs else '0', KZ_WAITS_HASH='0', KZ_TRANSFERS=os.path.join(OUT, name + '.csv'))
     env.update(env_set)
     exe, flips = os.path.join(EXE, os.environ.get('K2X_PROGRAM', 'K2XPC.exe')), []      # K2X_PROGRAM=kz2.exe: a development build, with function names
+    for v in views:
+        if v.startswith('route/'):
+            env['KZ_ROUTE'] = os.path.join(os.path.dirname(OUT), 'routes', v[6:] + '.route')
     if EXE != PACKAGE:
         env['KZ_FRAMES'] = PIPE
         env.setdefault('KZ_BUGS', os.path.join(OUT, 'bugs'))   # as the launcher has it for a player: the registers are followed for a recording with F9
@@ -370,7 +373,7 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
             time.sleep(1)
         result['front'] = in_front(p.pid)
         for n, view in enumerate(views):
-            if n and view not in ('swing', 'walk', 'fire'):
+            if n and view not in ('swing', 'walk', 'fire') and not view.startswith(('at/', 'hold', 'route/')):
                 m = last(r'me (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) looking (-?\d+)')
                 if not m:
                     raise Stuck('the log has no place to turn from')
@@ -409,6 +412,54 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
                     put('face/%.2f/%.2f' % (x + 200 * math.sin(way), y + 200 * math.cos(way)) + ('' if view == 'swing' else (' mouse1' if turned % 3 < 2.5 else ' r' if turned % 12 > 11 else '') if view == 'fire' else ' a' if turned % 3 < 1.5 else ' d'))
                     nap(0.03, 'measuring')
                 put('')
+            elif view.startswith('route/'):                   # route/NAME: what somebody played (k2xroute.py), then still for the seconds; only what comes after the route is measured
+                k = len(lines)
+                put('route')
+                wait(r'route: done', 60 + os.path.getsize(env['KZ_ROUTE']) / 4000, 'playing the route', k)
+                m = last(r'me .* looking (-?\d+)')
+                if shots:
+                    picture(os.path.join(OUT, '%s-route.jpg' % name))
+                a = time.perf_counter_ns()
+                nap(seconds, 'measuring')
+                put('')
+            elif view == 'hold':                              # finds a way: does what captures/auto/hold.txt says (lines "words|seconds"), takes a picture, waits for the next; "end" ends it
+                todo, step = os.path.join(OUT, 'hold.txt'), 0
+                while time.perf_counter_ns() - a < seconds * 1e9:
+                    nap(0.2, 'held')
+                    if not os.path.exists(todo):
+                        continue
+                    text = open(todo, encoding='utf-8').read()
+                    os.remove(todo)
+                    if text.strip() == 'end':
+                        break
+                    for line in text.split('\n'):
+                        if '|' in line:
+                            put(line.split('|')[0])
+                            nap(float(line.split('|')[1]), 'steered')
+                    put('')
+                    nap(0.4, 'settling')
+                    step += 1
+                    picture(os.path.join(OUT, '%s-hold-%02d.jpg' % (name, step)))
+                    here_now = last(r'me (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) looking (-?\d+)')
+                    open(os.path.join(OUT, 'hold.done'), 'w').write('%d: %s' % (step, here_now[0] if here_now else '?'))
+            elif view.startswith('at/'):                      # at/X/Y/X/Y..: shoots at these places of the map one after the other, up and down over them, for half of the time; then looks at the first one and stands still
+                spots = [float(v) for v in view.split('/')[1:]]
+                spots = list(zip(spots[::2], spots[1::2]))
+                for i in range(shots):                         # what stands there, before the first shot
+                    put('face/%.2f/%.2f' % spots[i % len(spots)])
+                    nap(3, 'turning')
+                    picture(os.path.join(OUT, '%s-at-%d.jpg' % (name, i)))
+                while time.perf_counter_ns() - a < seconds * 5e8:
+                    t = (time.perf_counter_ns() - a) / 1e9
+                    x, y = spots[int(t / 3) % len(spots)]
+                    put('face/%.2f/%.2f look/0/%d' % (x, y, 60 if t % 6 < 3 else -60) + (' mouse1' if t % 1.5 < 1.1 and t > 2 else ' r' if t % 12 > 11.6 else ''))
+                    nap(0.03, 'shooting')
+                put('face/%.2f/%.2f' % spots[0])
+                if shots:
+                    nap(2, 'turning')
+                    picture(os.path.join(OUT, '%s-at-after.jpg' % name))
+                nap(seconds / 2, 'measuring')
+                put('')
             else:
                 if os.environ.get('K2X_F8') and n == len(views) - 1:         # K2X_F8=1: the recorder's key is pressed in the middle of the last view (KZ_WAITS_LAST)
                     nap(seconds / 2, 'measuring')
@@ -437,6 +488,12 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
             except subprocess.TimeoutExpired:
                 p.kill()                                       # our own process
     finally:
+        if p.poll() is None and not isinstance(sys.exc_info()[1], Stuck):       # an error of this script must not leave our game open (2026-12-26: it stood there for ten minutes)
+            put('quit')
+            try:
+                p.wait(20)
+            except subprocess.TimeoutExpired:
+                p.kill()                                       # our own process
         put('')
     th.join(10)
     result['screen_at_end'] = screen_on()
