@@ -56,6 +56,16 @@ static void bad_addresses() { // a vertex array, an index buffer and a texture i
     clear_all(0xFF102030); quad(((pg - IO) - 200000 * 12) | 0x80000000, 200000); check(px(A, 256, 9, 9) == 0xFF00FF00, "an array that starts below address 0 gave %08X", px(A, 256, 9, 9));
 }
 static bool one_address = true;
+namespace rsx { void farthest_frame(u32); }
+static void farthest() { // farthest.cpp's picture: a wall at .3 over the left half with a hole one pixel wide in it, another at .6 over the upper right quarter, nothing below; 1 and 2 samples
+    static std::vector<float> got; static u32 number, came; for (u32 aa : { 0u, 3u }) {
+        rsx_depth_ready = [](u32 n, const float* p) { number = n; came++; got.assign(p, p + FAR_W * FAR_H); }; came = 0;
+        Rt r; r.n = 4; r.w = 1280; r.h = 720; r.aa = aa; for (int i = 0; i < 4; i++) r.ea[i] = L + 0x8000000 + i * 0x800000; r.zeta = L + 0xA000000; use_rt(r); use_pass_vp({ { 0, 0 } }); FProgram p; static const u32 h[] = { 0, 4, 6, 8 }; for (int i = 0; i < 4; i++) p.op({ .op = 1, .dst = h[i], .half = 1, .a = fk(), .k = { 1, 0, 1, 1 } }); p.end(); load(p, 0x400);
+        M(CLEAR_DEPTH, 0xFFFFFF00); M(CLEAR_BUFFERS, 0xF3); M(DEPTH_TEST, 1); M(DEPTH_WRITE, 1); M(DEPTH_FUNC, 0x201); rect(1280, 720, 0, 0, 301, 720, .3f); rect(1280, 720, 302, 0, 640, 720, .3f); rect(1280, 720, 640, 0, 1280, 360, .6f); M(DEPTH_TEST, 0); M(DEPTH_WRITE, 0);
+        Rt o; o.ea[0] = L + 0x2900000; use_rt(o); load(constant_color(1, 1, 1, 1)); rect(64, 64, 0, 0, 64, 64); farthest_frame(7); backend_wait(); check(came == 1 && number == 7, "the farthest depths came %u times, frame %u", came, number); if (got.empty()) { rsx_depth_ready = nullptr; return; }
+        u32 wrong = 0; for (u32 y = 0; y < FAR_H; y++) for (u32 x = 0; x < FAR_W; x++) { const u32 x0 = x * 1280 / FAR_W, x1 = ((x + 1) * 1280 + FAR_W - 1) / FAR_W; const float want = x < FAR_W / 2 ? (x0 <= 301 && x1 > 301 ? 1 : .3f) : y < FAR_H / 2 ? .6f : 1; wrong += std::fabs(got[y * FAR_W + x] - want) > 1e-4f; } check(!wrong, "farthest depths, %u samples: %u cells wrong", aa ? 2 : 1, wrong); rsx_depth_ready = nullptr;
+    }
+}
 namespace rsx { extern u64 stat_mirror_pages, stat_flips; }
 static void kept_vertices() { // vertices in shared memory (30000000 on) are kept in video memory until they change; with KZ_VERTEX_KEEP=0 these must come out the same
     const u32 S = 0x30000000, io = 64u << 20; static bool once; if (!once) { mem_commit(S, 1 << 20); host_io[64] = 0x300; once = true; } if (vertex_keep) watch_alone = [](u32) { return one_address; }; one_address = true;
@@ -334,7 +344,7 @@ int main(int argc, char** argv) {
     }
     if (mode == "programs") { int bad = program_tests(argc > 2 ? argv[2] : "gamedata/shaders/programs.bin", argc > 3 && argv[3][0] != '-' ? atoi(argv[3]) : ~0u); backend_wait(); vk_shutdown(); printf("%u validation errors\n", vk_errors.load()); return bad || vk_errors; }
     if (mode == "bench") { bench(); vk_shutdown(); return 0; }
-    static const std::pair<const char*, void (*)()> all[] = { { "clears", clears }, { "depth bytes", depth_bytes }, { "interpolation", interpolation }, { "kept vertices", kept_vertices }, { "kept lists", kept_lists }, { "vertex formats", vertex_formats }, { "bad addresses", bad_addresses }, { "primitives", primitives }, { "blending", blending }, { "stencil", stencil }, { "depth state", depth_state }, { "textures", textures }, { "constants", constants }, { "operand limits", operand_limits }, { "targets", targets_ }, { "antialiasing", antialiasing }, { "surfaces", surfaces }, { "shared memory", shared_memory }, { "transfers", transfers } };
+    static const std::pair<const char*, void (*)()> all[] = { { "clears", clears }, { "depth bytes", depth_bytes }, { "interpolation", interpolation }, { "kept vertices", kept_vertices }, { "kept lists", kept_lists }, { "farthest depths", farthest }, { "vertex formats", vertex_formats }, { "bad addresses", bad_addresses }, { "primitives", primitives }, { "blending", blending }, { "stencil", stencil }, { "depth state", depth_state }, { "textures", textures }, { "constants", constants }, { "operand limits", operand_limits }, { "targets", targets_ }, { "antialiasing", antialiasing }, { "surfaces", surfaces }, { "shared memory", shared_memory }, { "transfers", transfers } };
     for (auto [n, f] : all) { scene = n; u32 c = checks, b = failures; reset_state(); f(); printf("%-16s %3u checks, %u failed\n", n, checks - c, failures - b); }
     backend_wait(); vk_shutdown(); printf("%u checks, %u failures, %u validation errors\n", checks, failures, vk_errors.load());
 #ifndef _WIN32
