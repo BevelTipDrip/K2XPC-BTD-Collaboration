@@ -14,7 +14,17 @@ issues:
   - "[[main-thread-waits]]"
 docs: []
 ---
-## Now (2026-12-26): cause not known, the next session records it
+## Now (2026-12-26, afternoon): particle systems pile up
+
+**The next session caught it** (work-20261226-131823, 2.3 minutes from the last checkpoint). The log counts the particle systems: 543 after 57 s, 530, 769, 884, 1,097, **1,148** at 131 s. At the start of the second level there are 350, for twelve minutes. Every update goes through all of them, seen or not.
+
+- **The user:** "After 10-15 minutes of play, I blew up some explosive cannisters in a guard tower, then a large amount of high amplitute spikes populated the frametime graph, and they persisted." and, of this session: "blew up the cannsisters and the spikes showed up. This time, they went away after a few seconds [..] I looked to my right towards a small gun-rack, and a persistent wave of
+  spikes showed up. Oddly, the second set of spikes is in an area without.. really much of anything happening." "The correlation between the heavy particle effects and the waves showing up makes me thing that system os going out of whack in a way we aren't currently measuring".
+- In the spikes the main thread waits 2.5 to 2.8 ms a frame for job lists to empty (622C0, 627CC), 0.1 when it is good; SPU work 15 ms a frame, not 10; the card 2.1 to 2.3 as ever.
+- At the canisters (57 to 71 s) the area of the last particle program was full: 2,047 of 2,048 KB.
+- **Open: which systems stay, and whether one of our changes keeps them.** `feature/particle-stock` (KZ_TEST_STOCK) takes stock by kind, age and state; three runs at that checkpoint are queued: as played, without half rate, without any of our particle changes.
+
+## Before (2026-12-26, noon): cause not known, the next session records it
 
 **The user, 2026-12-26:** "I played for a long time, the game ran fairly well outside of one or two instances where the FPS just completely tanked. It was happeneing when I quit the game, not entirely sure why."
 
