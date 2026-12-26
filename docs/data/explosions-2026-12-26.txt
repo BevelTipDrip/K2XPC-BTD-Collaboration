@@ -1,0 +1,22 @@
+Explosions (2026-12-26). The user's session work-20261226-165901: work b9a06c1, the play build, all switches, 12 minutes, 237 fps limit (RTSS). Times from the first flip.
+
+A. THE PILE IS GONE: at most 413 particle systems in 12 minutes (1,148 on the same day before).
+
+B. WHERE THE LONG FRAMES ARE (over 6.2 ms, raw): bursts of 0.5 to 1.5 s at 94.4 (34 frames, up to 10.3 ms), 458.1 (13, 7.8), 570.7 (13, 9.3), 709.1 (51, 10.3). Those are the canisters and other explosions; the picture need not show them.
+
+C. A FRAME BEFORE AND IN AN EXPLOSION (the recording holds the last three)
+                      rays in the ray jobs   of them known + free   SPU work, worker-ms   main thread waits in 622C0 + 627CC   card ms
+  452 to 458 s              108                 47 + 23                    6.9                  under 0.1                         2.4
+  458.05 to 458.65         1227                217 + 186                  30.0                  2.66                              2.9
+  565 to 570.6               65                 16 + 19                    5.8                  under 0.1                         2.4
+  570.7 to 571.95          1221                350 + 145                  26.6                  0.81                              2.3
+  704 to 709.05             128                 43 + 33                    7.4                  0.06                              2.3
+  709.05 to 710.6          1223                323 + 152                  31.7                  1.85                              2.3
+  The same number of rays in all three: some limit of the engine's [inferred], 2,450 an update at half rate. The ray memory saves 33 to 41 % of them, 60 % in quiet play.
+  The particles' buffer half was full or nearly (2,048, 2,026, 2,047 of 2,048 KB) in the stretches of the log round 94, 458 and 571 s.
+
+D. SMALL SPIKES THAT NOBODY SEES: +0.66 ms and -0.66 ms in the next frame, up to 49 a second (52 to 69 s, 412 to 428 s), with little to do. In those frames the main thread waits longer for the card's signal of an earlier frame (48B18), and the card has no
+  more work. Share of frames more than 0.4 ms off the middle, 412 to 428 s: 41.7 % of the game's flips, 0.2 % at the monitor; ends of the present calls more than 4.7 ms apart: 0.0 %. RTSS's graph shows them, as it measures before its limiter.
+
+E. A CORRECTION to pile-of-effects-2026-12-26.txt: in rc-nosound the canisters blew up (39 long frames at 27.1 to 27.6 s of the route), in rc-queue they did not (the shots missed). So "2 frames over 7 ms against 27" says nothing about the two versions. The pile, and the
+  last 40 s, do not depend on it.

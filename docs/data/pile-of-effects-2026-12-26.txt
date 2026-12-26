@@ -38,6 +38,7 @@ E. WHY THE SOUND RAYS (evening; the answer to what B left open)
     a new sound asked for at once (72f9cf1)                            148 to 225: no help
     507B60 and 507FA8 also in the frames left out (e53efd2)            0 to 49, no heaps: as without the switch
   The whole route with e53efd2 (one run): stuck fewer than 8 at any time. Whole route 1 % / 0.1 % low 220 / 210 fps, over 7 ms 2 of 28,914 frames (without the switch 220 / 145 and 27; with the old one 148 / 110 and 215); last 40 s 221 / 219.
+  (The long frames of the whole route are no comparison: in the run without the switch the canisters blew up, here they did not; explosions-2026-12-26.txt, E.)
   Six cores (KZ_AFFINITY=FFF), second level, 20 s, one run each, average, 1 % / 0.1 % low, longest:
     without         still 201, 151 / 140, 7.9 ms     swinging 217, 144 / 125, 10.1 ms
     with e53efd2    still 220, 154 / 135, 7.8 ms     swinging 227, 159 / 137, 7.8 ms

@@ -27,7 +27,7 @@ docs:
 - Off in the play command and in the published list since then (the user: "Yes").
 - **Why, and closed on its branch** (`feature/sound-rays-together`, e53efd2): all rays share one queue, the sounds serve it in every frame, and in the frames left out nobody did. Something that asks for the ground below then had no answer, stopped its effect and began anew.
   With the queue served in every frame: fewer than 8 stuck effects at any time on the user's route, 2 of 28,914 frames over 7 ms (215 before). In `work` as b9a06c1, in the play build and on again since the evening (the user: "Yes"); all four suites pass.
-- **Open:** a long session by the user, also through the scene with the tanks.
+- **Played by the user, 12 minutes, 2026-12-26, 16:59: at most 413 systems, no pile.** "The tanks section was fairly clean". What is left are the explosions themselves: [[explosion-rays]].
 - `feature/particle-put-off`: not needed for this.
 
 ## Before (2026-12-26, afternoon): particle systems pile up
