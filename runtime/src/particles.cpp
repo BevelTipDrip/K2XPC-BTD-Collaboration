@@ -30,7 +30,7 @@ static u32 owed, with; // main thread: the manager whose update is still to be f
 // KZ_PARTICLES_HALF=1 (an experiment, off unless set; needs KZ_PARTICLES_BEFORE): an update in every second frame, with the time of both, and two frames for it. The one before is shown for two frames, then.
 // So the work of an update is spread over two frames instead of coming in every other one. An update that has to be finished sooner (forced) is followed by the next at once, and nothing is shown that is not whole.
 static const bool half_rate = [] { const char* e = getenv("KZ_PARTICLES_HALF"); return e && *e == '1' && before_mode; }();
-static struct { bool second, cut; u32 left, last; float behind; u32 starts, skips; } half; // second: this is the running update's second frame. cut: it gets none. left: how often its end was put off. behind: time that no update has had yet (s)
+static struct { bool second; u32 left, last; float behind; u32 starts, skips; } half; // second: this is the running update's second frame. left: how often its end was put off. behind: time that no update has had yet (s)
 PPU_FUNC(orig_004E0E00); PPU_FUNC(orig_00050580);
 // The particles' own vertex memory. All vertices and commands of a frame go into 90 blocks of 256 KB that everybody shares (a pointer at ED1340, there +960: how many, +16; their size, a table with a mark for each, their
 // address, their place for the card; +40 the address of the card's label; +44 this frame's mark). A mark is frame << 28 | place, a block is free when the label has passed it. At the start of a frame (sub_44D10) marks ahead
@@ -80,23 +80,24 @@ static void update_starts(u32 manager) {
     if (!before_mode) return; lock_of_ours(manager); if (audit::on) audit::count(audit::PARTICLES_KEPT, 0, before::kept());
     const u32 n = ld32(g_mem + manager + NUMBER); if (!half_rate || !own_blocks(manager, n)) st32(g_mem + manager + FRAME, ld32(g_mem + manager + FRAME) + 0x10000000); before::begin(n, half_rate ? half.last : n - 1); half.last = n;
 }
-// The jobs of an update leave requests in a queue of the manager (96 bytes each from +160 on, their number at +30160). The engine carries them out in sub_4E0E00, before the game's logic. Here the logic comes first, and when it
-// takes a system out, the system's blocks are freed at once, mostly the system too: a request about it would follow freed memory (seen as a crash in sub_4DE7D8, 2026-12-25). So they are struck out before it goes.
-// Kinds, by sub_4DF230: +16 is the system for 0 (throw away empty blocks), 1 (its box from those of its blocks), 4 (its time), 6 (a mark), 8 (its place); 5 (start systems from particles): +16 is a block, whose +20 is the
-// system; 7: a child, +20, leaves the system at +16. 2 frees something and 3 gives back a reference: those stay.
-static constexpr u32 QUEUE = 0x160, REQUEST = 96, QUEUED = 0x30160, NOTHING = 99; // NOTHING: a kind the engine passes over
-static void strike_out(u32 manager, u32 system) {
-    const u32 n = std::min(ld32(P(manager + QUEUED)), 2048u);
-    for (u32 i = 0; i < n; i++) {
-        const u32 e = manager + QUEUE + i * REQUEST, kind = ld32(P(e)), of = ld32(P(e + 16)); if (kind > 8 || kind == 2 || kind == 3 || !of) continue; const bool child = kind == 7 && ld32(P(e + 20)) == system;
-        if (!child && (kind == 5 ? ld32(P(of + 20)) : of) != system) continue; st32(P(e), NOTHING); if (!child) continue;
-        const u32 count = ld32(P(of + 548)), list = ld32(P(of + 552)); for (u32 k = 0; k < count; k++) if (ld32(P(list + k * 4)) == system) { memmove(P(list + k * 4), P(list + k * 4 + 4), (count - 1 - k) * 4); st32(P(of + 548), count - 1); break; } // out of the parent's list
-    }
-}
+// The jobs of an update leave requests in a queue of the manager (96 bytes each from +160 on, their number at +30160). The engine carries them out in sub_4E0E00, before the game's logic. Here the logic comes first, and when it takes a
+// system out, the system's blocks are freed at once, mostly the system too: a request about it would follow freed memory (seen as a crash in sub_4DE7D8, 2026-12-25). The engine has a way for that: while it works through the queue, the
+// byte at +30175 is 1, and what is put in or taken out meanwhile goes into two lists (+30178 and +30184: how many, where, room for how many) with a reference held, and is done when the queue is empty. So the byte is 1 here too while the
+// logic takes a system out before the end of the update. It is drawn for a frame or two more. (Until 2026-12-26 the main thread waited for the update's jobs then, struck out the requests and ended the update with that frame. In a
+// fight that was every fourth update or more: the next one began at once, and there was as much work as without KZ_PARTICLES_HALF.)
+static constexpr u32 PUT_OFF = 0x30175, TO_GO = 0x30184; static u32 put_off, taken_back, cut_short;
 PPU_FUNC(orig_004DFDF0);
 PPU_FUNC(sub_004DFDF0) { // (manager, system): takes a system out of the manager
-    if (const u32 m = A32(0), system = A32(1); m && m == owed && system && ld8(g_mem + m + RUNS)) { static u32 times; if (times++ < 3) kz_log("KZ_PARTICLES_BEFORE: the game took out particle system %08X before the end of the update", system); last_job(m); strike_out(m, system); half.cut = true; } // (its memory is used again at once, and old bytes of it must not show through in what lies there then: the kept ones go before the next lists)
-    orig_004DFDF0(ctx, base);
+    const u32 m = A32(0); if (!m || m != owed || !ld8(g_mem + m + RUNS)) return orig_004DFDF0(ctx, base);
+    u8* const now = g_mem + m + PUT_OFF; const u8 was = ld8(now); st8(now, 1); orig_004DFDF0(ctx, base); st8(now, was); put_off++;
+}
+PPU_FUNC(orig_004DFC78);
+PPU_FUNC(sub_004DFC78) { // (manager, system): puts a system in. One that was taken out since the update began is still there: then it stays
+    if (const u32 m = A32(0), system = A32(1); m && m == owed && system && ld32(P(system + 300)) == m) {
+        const u32 n = ld32(P(m + TO_GO)), list = ld32(P(m + TO_GO + 4));
+        for (u32 i = 0; i < n; i++) if (ld32(P(list + i * 4)) == system) { memmove(P(list + i * 4), P(list + i * 4 + 4), (n - 1 - i) * 4); st32(P(m + TO_GO), n - 1); st32(P(system + 4), ld32(P(system + 4)) - 1); taken_back++; return; }
+    }
+    orig_004DFC78(ctx, base);
 }
 PPU_FUNC(sub_004E0E00) { // (manager, renderer)
     const u32 m = A32(0), lr = (u32)ctx.lr;
@@ -107,14 +108,14 @@ PPU_FUNC(sub_004E0E00) { // (manager, renderer)
     if (own.on && m == owed && (lr == AT_DRAWING || (lr == AT_LOGIC && !half.second))) return; // it has another frame
     if (m == owed && lr == AT_LOGIC && before_mode > 1) { if (before_mode == 2) last_job(m); return; }
     if (m == owed) { // before the lists are done
-        owed = 0; audit::count(audit::PARTICLES_FORCED); static u32 times; if (times++ < 8) kz_log("KZ_PARTICLES_BEFORE: finished early for %08X", lr);
+        owed = 0; cut_short++; audit::count(audit::PARTICLES_FORCED); static u32 times; if (times++ < 8) kz_log("KZ_PARTICLES_BEFORE: finished early for %08X", lr);
         PPUContext c = ctx; c.r[1] -= 0x200; const u64 t = gcm_time_ns(); orig_00050580(c, base); if (const u64 n = gcm_time_ns(); audit::on && n - t > 15000) audit::put(audit::MAIN_WAIT, t, n, 0x50580);
     }
-    last_job(m); orig_004E0E00(ctx, base); if (before_mode) before::end(); half.second = half.cut = false; half.left = 0;
+    last_job(m); orig_004E0E00(ctx, base); if (before_mode) before::end(); half.second = false; half.left = 0;
 }
 PPU_FUNC(sub_00050580) { // waits for the draw lists of the frame; returns how long, in microseconds
     orig_00050580(ctx, base);
-    if (own.on && owed && !half.second && !half.cut && half.left++ < 2) return; // (the third time: no frame has begun since, so there is nothing to wait for)
+    if (own.on && owed && !half.second && half.left++ < 2) return; // (the third time: no frame has begun since, so there is nothing to wait for)
     if (const u32 m = owed; m) { owed = 0; if (ld8(g_mem + m + RUNS)) { PPUContext c = ctx; c.r[1] -= 0x200; c.r[3] = m; c.r[4] = with; c.lr = 0; sub_004E0E00(c, base); } }
 }
 
@@ -122,9 +123,9 @@ PPU_FUNC(orig_004E0750);
 PPU_FUNC(sub_004E0750) { // starts an update: (manager, about the frame: +4 its number, +20 the time since the last one)
     if (!half_rate) return orig_004E0750(ctx, base);
     const u32 m = A32(0), about = A32(1), n = ld32(P(about + 4)); const float step = ldf32(P(about + 20));
-    frame_now = n; if (own.on && owed == m && !half.second && !half.cut && ctx.lr == 0x27C2A0) { half.second = true; half.behind += step; half.skips++; before::shown_in(n); return; }
+    frame_now = n; if (own.on && owed == m && !half.second && ctx.lr == 0x27C2A0) { half.second = true; half.behind += step; half.skips++; before::shown_in(n); return; }
     if (owed) { PPUContext c = ctx; c.r[1] -= 0x200; c.r[3] = owed; c.r[4] = with; c.lr = 0; sub_004E0E00(c, base); }
-    if (half.starts++ % 4096 == 0) kz_log("KZ_PARTICLES_HALF: %u updates, %u frames without a start", half.starts, half.skips);
+    if (half.starts++ % 4096 == 0) kz_log("KZ_PARTICLES_HALF: %u updates, %u frames without a start; %u ended early for others; %u systems taken out before the end of one, %u of them put in again", half.starts, half.skips, cut_short, put_off, taken_back);
     stf32(P(about + 20), step + half.behind); half.behind = 0; orig_004E0750(ctx, base); stf32(P(about + 20), step);
 }
 
