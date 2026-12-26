@@ -28,6 +28,10 @@ docs:
 ---
 ## Now (2026-12-25)
 
+**2026-12-26: the drawing thread is the limit while the camera moves** ([data](../docs/data/drawing-thread-2026-12-26.txt)). All of the longest 1 % of the frames have some 2,750 draws; there it is idle for 0.01 to 0.13 of 5.6 ms, 3.8 of them inside draw()
+(1.4 us a draw), the card 3.7. Standing: the logic tick on the main thread. **The geometry program (elf08) is off the critical path** (0.1 to 0.3 ms) since its parts always run side by side, and its time is spread over 26 functions: not worth writing anew now.
+Plain upstream against all of ours: [data](../docs/data/result-2026-12-26.txt), [PERFORMANCE.md](../docs/PERFORMANCE.md). **Proposed, not begun:** draw() cheaper, or on two threads.
+
 **Evening** ([data](../docs/data/particles-half-2026-12-25.txt)): [[particles-half]] takes another 26 % off the SPU work, and the geometry pass is no longer left in one part ([[list-halves]]). Second level 1 % low before the limiter: standing 176 to 199,
 swinging 173 to 179, shooting 168 to 174 fps; on six cores 118 to 157 and 131 to 153. The largest items now: elf08 4.3, wws02 2.5, wws23 2.5, wws04 1.9 of 20 worker-ms.
 

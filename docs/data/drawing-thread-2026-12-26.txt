@@ -1,0 +1,21 @@
+What limits the frame now, second level, everything on (b024a2d, ALL in tools/k2xplay.py). 2026-12-26, all cores.
+
+A. THE GEOMETRY PROGRAM (elf08) IS NOT IT ANY MORE. Critical path with jobs recorded (run gp-1), ms a frame, middle and longest frames
+   standing: elf08 0.09 and 0.28, main thread 1.85 and 2.57; swinging: elf08 0.05 and 0.10, drawing thread 0.09 and 2.85
+   Its time (samples of 2026-12-25, run ln-08): 67 % translated code in 26 functions, none over 5.4 %; 21 % runtime (transfers); 12 % Windows waking threads. No single function to write anew.
+
+B. STALLS THAT THE RECORDER MADE. With jobs recorded (gp-1) the drawing and the recording thread stood still together for 1.2 to 4.2 ms, 2.0 and 1.7 times a second (standing, swinging), while 13 other threads went on.
+   Without (four runs of 20 s a view): 0 to 2 in a whole view. Raw 1 % / 0.1 % low standing: 178 / 144 with jobs recorded, 200 / 182 and 204 / 191 without.
+   KZ_PRIO=2 (upstream's switch: the recording thread and the workers at the highest priority), without job recording: standing 204 / 187 and 204 / 181 against 200 / 182 and 204 / 191; swinging 180 / 167 and 177 / 165 against 184 / 173 and 181 / 171. Nothing.
+
+C. SWINGING, without job recording (tools/k2xheavy.py; the drawing thread's idle time is QUEUE_STAGE of KZ_WAITS)
+== rp-p0: 4619 frames; over 1,900 draws: 1901 (p50 4.34 p99 5.52 ms), under: 2718 (p50 4.22 p99 4.55)
+   the longest 1 %: 46 of 46 with over 1,900 draws; a piece of the logic within 9 ms before: 20 %, of all frames 17 %
+   the longest 1 %    frame 5.56, draws 2757, inside draw() 3.80, card 3.73 ms |  drawing thread has nothing to do 0.01; reader waits for a job's commands 2.16; main waits for the draw lists 0.26; main waits for the card's side 2.34
+   over 1,900 draws   frame 4.50, draws 2345, inside draw() 2.86, card 3.48 ms |  drawing thread has nothing to do 0.15; reader waits for a job's commands 2.44; main waits for the draw lists 0.50; main waits for the card's side 0.87
+   the rest           frame 4.22, draws 817, inside draw() 0.96, card 2.39 ms |  drawing thread has nothing to do 2.64; reader waits for a job's commands 3.40; main waits for the draw lists 0.01; main waits for the card's side 2.54
+== rp-p0b: 4603 frames; over 1,900 draws: 1886 (p50 4.42 p99 5.60 ms), under: 2717 (p50 4.22 p99 4.55)
+   the longest 1 %: 46 of 46 with over 1,900 draws; a piece of the logic within 9 ms before: 11 %, of all frames 17 %
+   the longest 1 %    frame 5.66, draws 2734, inside draw() 3.78, card 3.83 ms |  drawing thread has nothing to do 0.13; reader waits for a job's commands 2.02; main waits for the draw lists 1.03; main waits for the card's side 0.71
+   over 1,900 draws   frame 4.53, draws 2390, inside draw() 2.90, card 3.52 ms |  drawing thread has nothing to do 0.13; reader waits for a job's commands 2.44; main waits for the draw lists 0.51; main waits for the card's side 0.86
+   the rest           frame 4.22, draws 817, inside draw() 0.95, card 2.38 ms |  drawing thread has nothing to do 2.65; reader waits for a job's commands 3.42; main waits for the draw lists 0.01; main waits for the card's side 2.56

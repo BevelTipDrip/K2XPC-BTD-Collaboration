@@ -5,7 +5,7 @@ title: "The drawing thread sets the pace in heavy places: 2,500 draws and 560 sm
 state: open
 priority: high
 opened: 2026-12-24
-updated: 2026-12-24
+updated: 2026-12-26
 cards:
   - "[[small-textures]]"
   - "[[textures-stay]]"
@@ -22,7 +22,12 @@ docs:
   - data/f9-recorder-2026-12-24.txt
   - data/series-second-half-2026-12-24.txt
 ---
-## Now (2026-12-24, evening)
+## Now (2026-12-26): this is the limit while the camera moves
+
+[Data](../docs/data/drawing-thread-2026-12-26.txt), C. All of the longest 1 % of the frames have some 2,750 draws; the thread is idle for 0.01 to 0.13 of their 5.6 ms, 3.8 of them inside draw() (1.4 us a draw). Views with 800 draws: idle for 2.6 of 4.2 ms.
+**Proposed, not begun:** see below for what was thought of before; what each part of draw() costs has to be measured anew, without job recording.
+
+## Before (2026-12-24, evening)
 
 **Built and measured since:** [[small-textures]], [[textures-stay]] and [[f9-recorder]], all in the series for upstream (steps 10 to 12). [Data](../docs/data/series-second-half-2026-12-24.txt).
 

@@ -89,6 +89,9 @@ single SPU jobs, ready counts, bells and workers in 256 others. Read both with `
 
 ## History and pitfalls
 
+- **2026-12-26: with the jobs recorded (`KZ_WAITS_JOBS=1`, `k2xauto.py --jobs`) the recorder makes stalls of its own**: the drawing and the recording thread stand still together for 1 to 4 ms, about twice a second, 1 % low 178 instead of 200 to
+  204 fps ([data](../../docs/data/drawing-thread-2026-12-26.txt), B). Why is not known. Use it to see what runs when, never for lows, and check a long frame's cause in a run without it.
+
 - 2026-12-22: written at the user's request, after the A/B of the data-path experiments.
 - 2026-12-22 23:22, **run** by the user: 3,209,779 events (154 MB) in 86 s, written at the normal quit; frame times as in
   the runs without it (p99 11.42, p99.9 13.02 ms).

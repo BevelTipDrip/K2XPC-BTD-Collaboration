@@ -15,6 +15,7 @@ change pages, so they are always current; the text around them is written by han
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
 [the changes](#the-changes) · [what did not work](#what-did-not-work) · [how to repeat this](#how-to-repeat-this) ·
 [writing an SPU function in C++](#writing-an-spu-function-in-c) · [mistakes worth knowing](#mistakes-worth-knowing) ·
+[what limits it now](#what-limits-it-now) ·
 [try it](#try-it) · [taking pieces of it](#taking-pieces-of-it)
 
 ## The result
@@ -233,6 +234,7 @@ The tools, all in [`tools/`](../tools) of this branch. Each explains itself at t
 | `k2xpath.py`, `k2xchain.py` | Which step the frame was waiting for, all the way through a frame |
 | `k2xhot.py`, `k2xwhere.py` | Where one SPU program or the main thread spends its time: the game's own work, or what the translation adds |
 | `k2xphase.py` | Do the long frames come with the game's logic? |
+| `k2xheavy.py` | While the camera moves: what do the longest frames wait for? |
 | `k2xflash.py` | Is something flashing or missing? Compares the number of draws from frame to frame |
 
 <!-- cards: tools -->
@@ -283,8 +285,18 @@ on fewer cores.
 - **A fallback nobody counted.** When memory was short, the geometry went back to one worker. The log said so ten times
   and then stopped, so we took it for a detail of loading. It made the longest frames while shooting
   ([list-halves](../changes/spurs/list-halves.md)).
+- **The measuring tool made the problem.** Two threads stood still together, twice a second, and we had a fine theory for
+  it. It only happened while our own recorder wrote down every job. Check a finding with the recorder off
+  ([wait-audit](../changes/tooling/wait-audit.md)).
 - **Runs that were too short.** Two pairs of runs of 12 seconds showed a clear gain from AVX-512. At 35 seconds it was
   gone: the physics had just been busier in some of them ([game-arch](../changes/launcher/game-arch.md)).
+
+## What limits it now
+
+While the camera moves over a wide view, the longest frames have some 2,750 draws, and K2XPC's drawing thread is busy for
+all of their 5.6 ms. The card needs 3.7. So the next step is that thread: less work for each draw, or two threads for it.
+Standing still, the longest frames are those in which the game's own logic runs
+([data](data/drawing-thread-2026-12-26.txt)).
 
 ## Try it
 

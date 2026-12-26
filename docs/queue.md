@@ -13,11 +13,11 @@ newest update. Change a record, not this page.
 
 ## Open (14)
 
+- [drawing-thread](../issues/drawing-thread.md) [high]: The drawing thread sets the pace in heavy places: 2,500 draws and 560 small textures, one by one (updated 2026-12-26)
 - [gpu-starved](../issues/gpu-starved.md) [high]: The card is a third idle and the 0.1 % lows are far below the average: what starves it, piece by piece (updated 2026-12-25)
 - [hidden-objects](../issues/hidden-objects.md) [high]: Up to 93 % of the solid scene is drawn behind something else: the game hides nothing by what stands in front (updated 2026-12-25)
 - [main-thread-waits](../issues/main-thread-waits.md) [high]: The main thread waits: for the particle update in every frame, and in the 15 Hz logic tick (updated 2026-12-25)
 - [cpu-one-frame-ahead](../issues/cpu-one-frame-ahead.md) [high]: The main thread begins its next frame while the draw-list tasks of this one still run: main thread, tasks and card side by side (updated 2026-12-24)
-- [drawing-thread](../issues/drawing-thread.md) [high]: The drawing thread sets the pace in heavy places: 2,500 draws and 560 small textures, one by one (updated 2026-12-24)
 - [even-pace](../issues/even-pace.md) [high]: Even frames on the screen: when each is shown, what the driver does with it, and the game's own steps of time (updated 2026-12-24)
 - [spu-work-on-the-gpu](../issues/spu-work-on-the-gpu.md) [high]: Move SPU work whose results only the GPU draws to compute shaders: particles (with their ray casts), skinning (updated 2026-12-24)
 - [upstream-contributions](../issues/upstream-contributions.md): How changes go to upstream K2XPC: licence, rules, form, whose words (updated 2026-12-24)
