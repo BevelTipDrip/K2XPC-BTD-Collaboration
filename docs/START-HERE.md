@@ -33,8 +33,8 @@ aid further optimization and features (DLSS, FSR, Frame generation, hooks for gr
 - **Code:** branch `work` is upstream's 1.1.0 with all our changes, each behind a switch; what is tested and played is built from it (`sh kb/tools/build.sh package`). `main` follows upstream. The series for pull requests is branch
   `cpu-series` on the fork, from the checkout `<workspace>\K2XPC-upstream`: [upstream-contributions](../issues/upstream-contributions.md).
 - **To play it:** `py -3.14 kb/tools/k2xplay.py` (all our switches; `--plain`: upstream's own). To measure it: `tools/k2xauto.py`, raw frames, 1 % and 0.1 % lows and the longest frame.
-- **For people outside:** [PERFORMANCE.md](PERFORMANCE.md), the whole work in plain words; its tables come from the cards. Plain upstream against ours, second level: 1 % low 86 to 200 fps.
-- **Where the work stands:** [gpu-starved](../issues/gpu-starved.md) (what limits the frame), [drawing-thread](../issues/drawing-thread.md) (**the limit now**, while the camera moves), [main-thread-waits](../issues/main-thread-waits.md) (the logic tick, the limit when standing). elf08 is off the list.
+- **For people outside:** [PERFORMANCE.md](PERFORMANCE.md), the whole work in plain words; its tables come from the cards. Plain upstream against ours, second level: 1 % low 86 to 203 fps.
+- **Where the work stands:** [gpu-starved](../issues/gpu-starved.md) (what limits the frame), [drawing-thread](../issues/drawing-thread.md) (the index lists were most of it; now shared between that thread and the draw lists), [main-thread-waits](../issues/main-thread-waits.md) (the logic tick, the limit when standing). elf08 is off the list.
 
 ## Decisions (the user)
 

@@ -22,7 +22,12 @@ docs:
   - data/f9-recorder-2026-12-24.txt
   - data/series-second-half-2026-12-24.txt
 ---
-## Now (2026-12-26): this is the limit while the camera moves
+## Now (2026-12-26, night): the index lists were it
+
+**[[index-keep]]** with **[[vertex-keep]]**: 1 % low while the camera moves 179 to 205 fps, shooting 174 to 195 (before the limiter). The plan had been helpers that prepare draws ahead; counting what changes from one draw to the next showed that 99.7 % of the
+indices were converted and sent anew for nothing. What is left of draw(): 1.0 us each. Not worth helpers now. On six cores the workers set the pace: shooting gains 5 %, moving loses 5 %.
+
+## Before (2026-12-26): this is the limit while the camera moves
 
 [Data](../docs/data/drawing-thread-2026-12-26.txt), C. All of the longest 1 % of the frames have some 2,750 draws; the thread is idle for 0.01 to 0.13 of their 5.6 ms, 3.8 of them inside draw() (1.4 us a draw). Views with 800 draws: idle for 2.6 of 4.2 ms.
 **Proposed, not begun:** see below for what was thought of before; what each part of draw() costs has to be measured anew, without job recording.

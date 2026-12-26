@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**31 changes in use**, 7 built but not used, 6 tried and dropped, 6 for measuring. Last card changed: 2026-12-26.
+**33 changes in use**, 6 built but not used, 6 tried and dropped, 6 for measuring. Last card changed: 2026-12-26.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -24,12 +24,12 @@ Upstream 1.1.0 as it is → the same with our changes, in frames per second:
 
 | | Average | 1 % low | 0.1 % low | Frame-to-frame change |
 |---|---|---|---|---|
-| Second level, standing | 115 → **237** | 86 → **200** | 80 → **177** | 4.5 → **1.3 ms** |
-| Second level, moving the camera | 172 → **230** | 85 → **183** | 75 → **173** | 3.5 → **0.9 ms** |
-| A little later at the same place, shooting | 226 → **237** | 152 → **212** | 133 → **202** | 2.6 → **1.0 ms** |
-| **Six cores**, standing | 101 → **223** | 74 → **155** | 66 → **139** | 5.2 → **3.0 ms** |
-| **Six cores**, moving the camera | 164 → **227** | 78 → **162** | 67 → **142** | 5.0 → **2.3 ms** |
-| First level, towards the smoke | 131 → **237** | 97 → **219** | 90 → **206** | 4.2 → **0.7 ms** |
+| Second level, standing | 115 → **237** | 86 → **203** | 80 → **186** | 4.5 → **1.4 ms** |
+| Second level, moving the camera | 172 → **237** | 85 → **206** | 75 → **183** | 3.5 → **1.1 ms** |
+| A little later at the same place, shooting | 226 → **237** | 152 → **216** | 133 → **205** | 2.6 → **0.8 ms** |
+| **Six cores**, standing | 101 → **228** | 74 → **153** | 66 → **140** | 5.2 → **3.5 ms** |
+| **Six cores**, moving the camera | 164 → **227** | 78 → **148** | 67 → **135** | 5.0 → **3.2 ms** |
+| First level, towards the smoke | 131 → **237** | 97 → **217** | 90 → **197** | 4.2 → **0.8 ms** |
 
 Ryzen 7 7800X3D, RTX 4090, 3840x2160, level of detail 200 %, 20 seconds a view, two runs each on eight cores and one on six ([data](data/result-2026-12-26.txt)).
 
@@ -147,10 +147,12 @@ translated code still does. C++ can read the game's memory where it is, and use 
 <!-- cards: renderer -->
 | Change | What was wrong, and what we did | Measured | Switch |
 |---|---|---|---|
+| [index-keep](../changes/renderer/index-keep.md) | The lists that say which corners make which triangle never change, but in every frame all 1.8 million of them were read, converted and sent to the card again. Now the finished lists stay on the card. | with vertex-keep, moving the camera: 1 % low 179 → 205 fps; shooting: 174 → 195 fps; on six cores better while shooting, 5 % worse while moving | `KZ_INDEX_KEEP=1` |
 | [program-table](../changes/renderer/program-table.md) | Two hash maps of shader programs doubled in size in the middle of a draw. Now a table of fixed size. | the longest frame 20 → 8 ms (with sets-spread) | always on |
 | [sets-spread](../changes/renderer/sets-spread.md) | When texture sets ran out, all 16,384 were searched at once. Now a few at a time, oldest first. | no more stalls of 1.1 ms while the camera moves | always on |
 | [small-textures](../changes/renderer/small-textures.md) | Hundreds of tiny textures (light probes) were made anew in every frame. They now share large images and are recognised by their contents. | average 148 → 161 fps, 1 % low 122 → 134 in a heavy view | always on |
 | [textures-stay](../changes/renderer/textures-stay.md) | Textures were dropped after 800 batches, which is 0.2 s at 200 fps, and loaded again soon after. Now they stay for 20 seconds. | not measured alone | always on |
+| [vertex-keep](../changes/renderer/vertex-keep.md) | The level's geometry never changes but was sent to the card in every frame. With this it stays there. | nothing in light views; in heavy ones, on top of index-keep: 1 % low 196 → 205 fps, the card 3.4 → 3.1 ms a frame | `KZ_VERTEX_KEEP=2` |
 <!-- end -->
 
 ### What the port itself cost
@@ -196,7 +198,6 @@ These work, but are not in the set we use, because the gain was too small or was
 | [occlusion-old-counts](../changes/renderer/occlusion-old-counts.md) | The card stopped about eight times a frame to decide by a pixel count whether a light is drawn. With this it uses the counts of two frames ago, or draws the light anyway. | none shown |
 | [plain-jump](../changes/runtime/plain-jump.md) | Switching from one game object to the next unwound the whole stack. Now it only sets the registers. | 0.1 ms of a logic tick at most |
 | [ring-vram](../changes/renderer/ring-vram.md) | Index and constant data written straight into video memory. | not measured in the game |
-| [vertex-keep](../changes/renderer/vertex-keep.md) | The level's geometry never changes but was sent to the card in every frame. With this it stays there. | next to nothing in a light view |
 | [vertex-vram](../changes/renderer/vertex-vram.md) | Vertices written straight into video memory. | not measured in the game |
 <!-- end -->
 
@@ -277,6 +278,9 @@ on fewer cores.
 - **Two waits that end together hide each other.** We removed one, saw no gain, and threw the change away. The second
   one took its place. With both gone, the frame was 0.3 ms shorter
   ([particles-before](../changes/runtime/particles-before.md)).
+- **Building before counting.** We were about to give the drawing thread helpers. A simple count first: 99.7 % of the
+  indices it converted were the same as a frame before. Leaving that out was simpler, and enough
+  ([index-keep](../changes/renderer/index-keep.md)).
 - **A gain that was too good.** Frames got faster because all the smoke was missing. Compare the number of draws, and
   look at the picture.
 - **Cause and effect, the wrong way round.** Workers were woken 390 times in long frames and 16 times in short ones, so
@@ -293,10 +297,11 @@ on fewer cores.
 
 ## What limits it now
 
-While the camera moves over a wide view, the longest frames have some 2,750 draws, and K2XPC's drawing thread is busy for
-all of their 5.6 ms. The card needs 3.7. So the next step is that thread: less work for each draw, or two threads for it.
-Standing still, the longest frames are those in which the game's own logic runs
-([data](data/drawing-thread-2026-12-26.txt)).
+Standing still, the longest frames are those in which the game's own logic runs. While the camera moves over a wide view,
+they are the ones with some 2,500 draws, and no single part is to blame any more: the drawing thread has 0.9 of 5.3 ms to
+spare, and the main thread waits 1.8 ms for the draw lists. The average is at the limiter in every view we measure on
+eight cores. On six cores the SPU workers set the pace, so everything that saves SPU work counts there
+([data](data/index-keep-2026-12-26.txt)).
 
 ## Try it
 
@@ -327,6 +332,8 @@ KZ_PARTICLE_VERTEX=1
 KZ_PHYSICS_FIRST=1
 KZ_LIGHT_PROBES=1
 KZ_PARTICLES_HALF=1
+KZ_INDEX_KEEP=1
+KZ_VERTEX_KEEP=2
 ```
 <!-- end -->
 

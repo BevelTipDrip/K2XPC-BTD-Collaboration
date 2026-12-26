@@ -1,0 +1,29 @@
+Index lists (KZ_INDEX_KEEP=1) and the level's vertices (KZ_VERTEX_KEEP=2) in video memory. 2026-12-26, 904ec96, all our other switches, second level, no job recording. 18 s a view.
+
+A. WHAT CHANGES FROM ONE DRAW TO THE NEXT (KZ_TEST_REPEAT, not kept; standing, 2,115 draws a frame)
+   unchanged since the draw before: textures 51.6 %, program 51.5 %, render targets 96.7 %, vertex arrays 14 %, vertex constants 30.3 % (else 9.7 of 512 change)
+   index lists: 1,879 a frame, 1,834,559 indices; asked for in the last frames as well: 97.8 % of the lists, 99.7 % of the indices
+   the parts of draw(), us a frame at 2,050 draws, before: indices 437, programs 331, targets 266, textures 561, vertices 438, state and pass 529
+
+B. CHECKED (KZ_INDEX_CHECK=1, run ik-check): 18,000,000 lists compared, 0 wrong; 95.7 % found again; 22,968 stored, 7 MB
+
+C. MOVING THE CAMERA, THEN STANDING IN A LIGHTER VIEW      p50   p99 | 1% low  0.1% | change p99 | after: 1% low
+   ik-0   without            swing  4.24  5.66 | 176.5 161.1 | 0.96 | 176.4      smoky 207.0 205.5
+   ik-0b                     swing  4.24  5.53 | 180.9 167.1 | 0.98 | 180.1      smoky 206.9 204.9
+   ik-1   lists              swing  4.22  5.18 | 193.2 173.6 | 1.65 | 204.8      smoky 206.8 200.1
+   ik-1b                     swing  4.22  5.03 | 198.8 174.2 | 1.22 | 202.4      smoky 210.1 207.6
+   ik-v   lists and vertices swing  4.22  4.86 | 205.7 179.2 | 1.24 | 233.4      smoky 210.8 208.9
+   ik-vb                     swing  4.22  4.88 | 205.0 186.0 | 0.94 | 212.9      smoky 206.6 204.4
+   frames of over 2,300 draws: draw() 3.28, 3.20 -> 2.53, 2.59 -> 2.41, 2.55 ms; card 3.71, 3.72 -> 3.44, 3.40 -> 2.99, 3.12 ms; indices 3,962 -> 95 KB, vertices 12,509 -> 8,069 KB a frame
+
+D. SHOOTING, THEN WALKING (all cores), AND SIX CORES; b, d: lists and vertices
+   iv-fa  without   fire 4.26 5.76 | 173.5 154.6 | 0.91 | 172.9      walk 216.7 199.3 | after 225.3
+   iv-fb            fire 4.23 5.12 | 195.3 179.0 | 1.17 | 197.7      walk 217.4 208.1 | after 236.9
+   iv-6a, 6c six cores, without   still 150.8, 160.8  133.7, 148.8 | swing 149.1, 147.9  128.7, 132.4
+   iv-6b, 6d                      still 148.3, 150.0  139.6, 138.1 | swing 140.6, 154.2  123.7, 137.8
+   six cores again, in turns (s6-a to f), swing then shooting; a, c, e without: swing 159.7 138.0, 156.9 139.5, 157.0 139.1; fire 200.5 176.0, 200.7 174.9, 210.1 190.8
+                                                               b, d, f with:    swing 152.6 132.5, 147.9 133.5, 145.2 130.2; fire 214.2 203.7, 212.6 198.4, 212.9 196.2
+
+E. WHAT THE LONGEST FRAMES WAIT FOR NOW (tools/k2xheavy.py, run lm-1, all on, all cores)
+   the longest 1 %: 5.33 ms, 2,553 draws, inside draw() 2.72, card 3.40; the drawing thread idle 0.88; the reader waits 2.21 for jobs' commands; the main thread waits 1.79 for the draw lists
+   eight more loads of both levels: none ended early; KZ_INDEX_CHECK in the first level: 9,000,000 lists, 0 wrong

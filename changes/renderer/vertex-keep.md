@@ -4,7 +4,7 @@ title: "KZ_VERTEX_KEEP: the level's geometry stays in video memory until it chan
 digest: "Works, saves next to nothing in a light view. Shared memory may be protected only while it has one address; a second mapping must end that first."
 chapter: renderer
 plain: "The level's geometry never changes but was sent to the card in every frame. With this it stays there."
-gain: "next to nothing in a light view"
+gain: "nothing in light views; in heavy ones, on top of index-keep: 1 % low 196 → 205 fps, the card 3.4 → 3.1 ms a frame"
 area: renderer
 status: active
 default: off
@@ -80,6 +80,8 @@ Upstream never protected shared memory, because one object can be mapped at seve
   still sent. The game's log has the time of the vertex stage every 600 frames (`us per frame in draw()`).
 
 ## Evidence
+
+- **2026-12-26, in a heavy view it pays** (2,500 draws; [data](../../docs/data/index-keep-2026-12-26.txt)): with [[index-keep]] 1 % low 193 and 199 to 206 and 205 fps while the camera moves, vertices 12.5 to 8.0 MB a frame, the card 3.4 to 3.1 ms. In the set we play since.
 
 - **Before**, from the logs of split-fixed and fight: draw() takes 2.7 to 3.1 ms a frame in the smoky view (vertices 0.50 to
   0.75, textures 0.55 to 0.63), 1.7 to 2.0 in light ones (vertices 0.30 to 0.37).
