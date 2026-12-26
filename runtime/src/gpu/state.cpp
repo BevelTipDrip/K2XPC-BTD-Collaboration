@@ -1,5 +1,6 @@
 // The front end: RSX registers, draws, clears, reports and flips. Runs on the command-queue thread and never waits for the GPU except
 // where the engine asks for a result.
+#include "indices.h"
 #include "state.h"
 #include <set>
 #include <immintrin.h>
@@ -66,18 +67,29 @@ u32 dma_ea(u32 dma, u32 off, const char* what) {
 }
 void guest_write(u32 ea, u32 size) { if (watch_is_gpu_owned(ea, size)) surfaces_flush_pages(ea, size, "write"); watch_write_begin(ea, size); }
 
-// Mirror of video memory for static vertices, page by page.
-static constexpr u32 MIRROR_PAGES = 0x0F900000 >> 12; static u32 mirror_gen[MIRROR_PAGES]; static u64 mirror_used[MIRROR_PAGES]; static std::vector<VkBufferCopy> mirror_copies;
-static bool mirror(u32 ea, u32 size) { // false: the range changes too often or is in use with older contents
-    u32 a = (ea - LOCAL_EA) >> 12, e = (ea - LOCAL_EA + size + 4095) >> 12; if (ea < LOCAL_EA || e > MIRROR_PAGES) return false;
+// Mirror of video memory for static vertices, page by page; behind it one of shared memory (30000000 to 40000000).
+static constexpr u32 MIRROR_PAGES = 0x0F900000 >> 12, MIRROR_ALL = MIRROR_PAGES + (VMEM_MAIN_SIZE >> 12); static u32 mirror_gens[MIRROR_ALL]; static u64 mirror_useds[MIRROR_ALL], mirror_sums[VMEM_MAIN_SIZE >> 12]; static std::vector<VkBufferCopy> mirror_copies;
+u64 stat_mirror_pages;                                                 // pages sent (tests)
+static bool mirror(u32 ea, u32 size, u32& place) { // false: the range changes too often or is in use with older contents. place: added to an address, its place in vertex memory
+    const bool main = vmem_main_base && ea - VMEM_MAIN_EA < VMEM_MAIN_SIZE; const u32 from = main ? VMEM_MAIN_EA : LOCAL_EA, pages = main ? VMEM_MAIN_SIZE >> 12 : MIRROR_PAGES; const u64 to = main ? vmem_main_base : 0;
+    u32* const mirror_gen = mirror_gens + (main ? MIRROR_PAGES : 0); u64* const mirror_used = mirror_useds + (main ? MIRROR_PAGES : 0); place = (u32)to - from;
+    u32 a = (ea - from) >> 12, e = (ea - from + size + 4095) >> 12; if (ea < from || e > pages) return false;
     if (!watch_arm(ea, size)) return false;
+    // A write opens 64 KB at once, and often it is no vertex that changed: a page that still holds what the card has is not sent again.
+    if (main) for (u32 p = a; p < e; p++) if (const u32 g = watch_gen(from + (p << 12)) + 1; mirror_gen[p] && mirror_gen[p] != g && hash_bytes(guest(from + (p << 12)), 4096) == mirror_sums[p]) mirror_gen[p] = g;
     for (u32 p = a; p < e; p++) if (mirror_gen[p] != watch_gen(ea + ((p - a) << 12)) + 1 && mirror_used[p] == cur->id) return false;
     for (u32 p = a; p < e; p++) {
-        const u64 was = mirror_used[p]; mirror_used[p] = cur->id; u32 g = watch_gen(LOCAL_EA + (p << 12)) + 1; if (mirror_gen[p] == g) continue; if (was > batch_finished()) cur->pre_waits = true;
-        RingPtr r = ring_alloc(4096, 16); memcpy(r.p, guest(LOCAL_EA + (p << 12)), 4096); mirror_gen[p] = g;
-        if (!mirror_copies.empty() && mirror_copies.back().srcOffset + mirror_copies.back().size == r.off && mirror_copies.back().dstOffset + mirror_copies.back().size == (u64)p << 12) mirror_copies.back().size += 4096; else mirror_copies.push_back({ r.off, (u64)p << 12, 4096 });
+        const u64 was = mirror_used[p]; mirror_used[p] = cur->id; u32 g = watch_gen(from + (p << 12)) + 1; if (mirror_gen[p] == g) continue; if (was > batch_finished()) cur->pre_waits = true;
+        RingPtr r = ring_alloc(4096, 16); if (main) { alignas(64) static u8 page[4096]; memcpy(page, guest(from + (p << 12)), 4096); mirror_sums[p] = hash_bytes(page, 4096); memcpy(r.p, page, 4096); } /* the sum of what is sent: the page may be written meanwhile */ else memcpy(r.p, guest(from + (p << 12)), 4096); mirror_gen[p] = g; stat_mirror_pages++;
+        if (!mirror_copies.empty() && mirror_copies.back().srcOffset + mirror_copies.back().size == r.off && mirror_copies.back().dstOffset + mirror_copies.back().size == to + ((u64)p << 12)) mirror_copies.back().size += 4096; else mirror_copies.push_back({ r.off, to + ((u64)p << 12), 4096 });
     }
     return true;
+}
+// KZ_VERTEX_KEEP=2: ranges sent in this batch. Their copies are made together when it is handed over (chore, vk.cpp), so a second copy would hold the same: unless a chores_settle came between.
+struct Sent { u32 s, n, off, settled; u64 batch; }; static Sent sent[1024];
+static Sent* sent_find(u32 s, u32 n, bool& there) {
+    if (vertex_keep < 2 || n < 192 || !chores_late()) return nullptr;
+    Sent& x = sent[(s * 0x9E3779B1u ^ n * 0x85EBCA77u) >> 22]; there = x.batch == cur->id && x.settled == chores_settled && x.s == s && x.n == n; return &x;
 }
 
 // ---- render passes
@@ -113,7 +125,7 @@ static bool deliver() { // in order, as far as the results exist
     return true;
 }
 static void closing() { // the current batch is about to be submitted
-    pass_end();
+    pass_end(); if (index_keep) indices_closing();
     if (!mirror_copies.empty()) { cur->pre.push_back([c = std::move(mirror_copies)](VkCommandBuffer cb) { vkCmdCopyBuffer(cb, ring.b, vmem.b, (u32)c.size(), c.data()); }); mirror_copies.clear(); }
     if (!tally_slots.empty()) {
         cur->done.push_back([b = cur, t = std::move(tally_slots), per = std::move(tally_div)] { std::vector<u64> v(t.size()); VKC(vkGetQueryPoolResults(vk.dev, b->queries, 0, (u32)t.size(), v.size() * 8, v.data(), 8, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT)); for (size_t i = 0; i < t.size(); i++) { t[i]->sum += (v[i] * 2 + per[i] - 1) / per[i]; t[i]->open--; } deliver(); });
@@ -406,7 +418,13 @@ static void draw_now() {
         u32 stride = 0; if (use_inline) for (u32 n = 0; n < 16; n++) if (u32 f = R(VTXFMT + n * 4); f >> 4 & 15) stride += (attr_bytes(f & 15, f >> 4 & 15) + 3) & ~3u;
         u32 count = imm ? imm : stride ? (u32)inline_words.size() * 4 / stride : 0; if (!count) return; batches_.assign(1, { 0, count }); indexed_batches = false; inline_index.clear();
     }
-    part_at = __rdtsc(); if (!gather(ix)) return;
+    part_at = __rdtsc(); const IndexKept* kept = nullptr; bool keeps = index_keep && !imm && !use_inline && indexed_batches && batches_.size() == 1 && inline_index.empty() && (R(INDEX_FORMAT) >> 4 & 15) <= 1;
+    if (keeps) {
+        const bool wide = !(R(INDEX_FORMAT) >> 4 & 15); const u32 sz = wide ? 4 : 2, n = batches_[0].count, ea = dma_ea(R(INDEX_FORMAT) & 15 ? 0xFEED0001 : 0xFEED0000, R(INDEX_OFFSET) + batches_[0].first * sz, "index buffer");
+        kept = indices_kept({ ea, n, R(RESTART_INDEX), R(VB_BASE_INDEX), prim, wide, R(RESTART_ENABLE) & 1 });
+        if (kept) { guest_read(ea, n * sz); ix.lo = kept->lo; ix.hi = kept->hi; ix.count = kept->count; ix.bytes = kept->bytes; ix.topo = (VkPrimitiveTopology)kept->topo; }
+    }
+    if (!kept && !gather(ix)) return;
     lap(0);
 
     // programs
@@ -460,7 +478,8 @@ static void draw_now() {
         if (is_bare_blood() && at_block[0] == b && (R(VTXFMT) & 15) == VT_F && (R(VTXFMT) >> 4 & 15) >= 2 && bl[b].stride >= 8) { // a copy of our own, the outer ring moved
             static std::vector<u8> own; own.assign(guest(s), guest(s) + n); const u32 first = start[0] + ix.lo * bl[b].stride - s; widen_blood(own.data() + first, bl[b].stride, std::min(ix.hi - ix.lo + 1, (n - first - 8) / bl[b].stride + 1));
             RingPtr r = vring_alloc(n, s & 3); memcpy(r.p, own.data(), n); bl[b].off = r.off - s; continue; }
-        if (mirror(s, n)) { bl[b].off = 0u - LOCAL_EA; continue; } RingPtr r = vring_alloc(n, s & 3); if (n < 192) memcpy(r.p, guest(s), n); else chore({ [](const Chore& c) { memcpy(c.dst, c.src, c.n); }, r.p, guest(s), n }); bl[b].off = r.off - s; }
+        if (u32 place; mirror(s, n, place)) { bl[b].off = place; continue; }
+        bool there = false; Sent* const again = sent_find(s, n, there); if (there) { bl[b].off = again->off; continue; } RingPtr r = vring_alloc(n, s & 3); if (n < 192) memcpy(r.p, guest(s), n); else chore({ [](const Chore& c) { memcpy(c.dst, c.src, c.n); }, r.p, guest(s), n }); bl[b].off = r.off - s; if (again) *again = { s, n, bl[b].off, chores_settled, cur->id }; }
     u32 imm_off = 0; if (imm) { RingPtr r = vring_alloc(imm * 256, 0); memcpy(r.p, immediate.data(), (size_t)imm * 256); imm_off = r.off; } else if (use_inline) { RingPtr r = vring_alloc((u32)inline_words.size() * 4, 0); memcpy(r.p, inline_words.data(), inline_words.size() * 4); imm_off = r.off; }
 
     // ASPECT RATIO (flat_draw above)
@@ -484,6 +503,7 @@ static void draw_now() {
     }
     // vertex uniforms. Indices are stored relative to ix.lo, so ix.lo moves into the base addresses; divided streams need the true index.
     bool rebase = ix.bytes != 0; for (u32 m = vi.in_mask; m; m &= m - 1) if (div[__builtin_ctz(m)]) rebase = false;
+    if (kept && !rebase) { kept = nullptr; keeps = false; if (!gather(ix)) return; } // (stored relative to the lowest: not for these)
     u32 vec4s = vs_block_vec4s(vi); RingPtr vu = ring_alloc(vec4s * 16, (u32)vk.props.limits.minUniformBufferOffsetAlignment); struct { float m[8]; } head; u32* out = (u32*)(vu.p + 32); u32 sx = t.w, sy = t.h;
     float zs = F(VIEWPORT_SCALE + 8), zo = F(VIEWPORT_OFFSET + 8); head = { { 2 * F(VIEWPORT_SCALE) / sx * page_x, 2 * F(VIEWPORT_SCALE + 4) / sy * page_y, .5f, F(POINT_SIZE), (2 * F(VIEWPORT_OFFSET) / sx - 1) * page_x, (2 * F(VIEWPORT_OFFSET + 4) / sy - 1) * page_y, .5f, t.factor() } }; memcpy(vu.p, &head, 32);
     if (t.depth && t.depth->native->fmt == VK_FORMAT_D32_SFLOAT_S8_UINT && R(POLY_OFFSET_FILL) & 1 && zs != 0) { float b = .5f + F(POLY_OFFSET_UNITS) / 16777216.f / (2 * zs); memcpy(vu.p + 24, &b, 4); } // a constant offset in steps of 2^-24, which a float format's own bias cannot express
@@ -494,7 +514,8 @@ static void draw_now() {
     if (vi.indexed) memcpy(out, consts, sizeof consts); else for (u16 c : vi.consts) { memcpy(out, consts[c], 16); out += 4; }
 
     // indices
-    if (ix.bytes) { u32 lo = rebase ? ix.lo : 0; if (!rebase && ix.hi >= 0xFFFF) ix.bytes = 4; RingPtr r = ring_alloc(ix.count * ix.bytes, 4); ix.off = r.off; const u32* s = scratch.data(); if (ix.bytes == 2) { u16* d = (u16*)r.p; u32 i = 0; const __m256i l = _mm256_set1_epi32((int)lo); for (; i + 16 <= ix.count; i += 16) { __m256i a = _mm256_sub_epi32(_mm256_loadu_si256((const __m256i*)(s + i)), l), b = _mm256_sub_epi32(_mm256_loadu_si256((const __m256i*)(s + i + 8)), l); _mm256_storeu_si256((__m256i*)(d + i), _mm256_permute4x64_epi64(_mm256_packus_epi32(a, b), 0xD8)); } for (; i < ix.count; i++) d[i] = (u16)(s[i] - lo); } else { u32* d = (u32*)r.p; for (u32 i = 0; i < ix.count; i++) d[i] = s[i] - lo; } }
+    if (ix.bytes && !kept) { u32 lo = rebase ? ix.lo : 0; if (!rebase && ix.hi >= 0xFFFF) ix.bytes = 4; RingPtr r = ring_alloc(ix.count * ix.bytes, 4); ix.off = r.off; const u32* s = scratch.data(); if (ix.bytes == 2) { u16* d = (u16*)r.p; u32 i = 0; const __m256i l = _mm256_set1_epi32((int)lo); for (; i + 16 <= ix.count; i += 16) { __m256i a = _mm256_sub_epi32(_mm256_loadu_si256((const __m256i*)(s + i)), l), b = _mm256_sub_epi32(_mm256_loadu_si256((const __m256i*)(s + i + 8)), l); _mm256_storeu_si256((__m256i*)(d + i), _mm256_permute4x64_epi64(_mm256_packus_epi32(a, b), 0xD8)); } for (; i < ix.count; i++) d[i] = (u16)(s[i] - lo); } else { u32* d = (u32*)r.p; for (u32 i = 0; i < ix.count; i++) d[i] = s[i] - lo; }
+        if (keeps && rebase) indices_keep(r.off, { ix.lo, ix.hi, ix.count, 0, ix.bytes, (u8)ix.topo }); }
 
     lap(4);
     // fragment uniforms
@@ -539,7 +560,7 @@ static void draw_now() {
         char name[512]; snprintf(name, sizeof name, "%s/%016llX.fp", dir, (unsigned long long)fprog->hash); if (FILE* f = fopen(name, "wb")) { fwrite(guest(fp_ea), 1, fi.size, f); fclose(f); } }
     if (range.second && total_draws + frame_stats.draws >= range.first && total_draws + frame_stats.draws <= range.second) for (u32 m = fi.tex_mask; m; m &= m - 1) { const u32 n = __builtin_ctz(m); const Unit& u = units[n]; // and what each unit reads
         kz_log("  unit %u: %08X format %02X %ux%u remap %08X filter %08X, kind %02X, image %ux%u x%u fmt %d", n, u.r[0], u.r[1] >> 8 & 0xFF, u.r[6] >> 16, u.r[6] & 0xFFFF, u.r[4], u.r[5], u.kind, u.image ? u.image->w : 0, u.image ? u.image->h : 0, u.image ? u.image->samples : 0, u.image ? (int)u.image->fmt : 0); }
-    dc.pipe = pipeline_get(k); dc.tex = texture_set(tb, fi.tex_mask); dc.vs_off = vu.off; dc.fs_off = fu.off; dc.count = ix.count; dc.index = ix.bytes; dc.index_off = ix.off; dc.first = ix.bytes ? 0 : ix.lo;
+    dc.pipe = pipeline_get(k); dc.tex = texture_set(tb, fi.tex_mask); dc.vs_off = vu.off; dc.fs_off = fu.off; dc.count = ix.count; dc.index = ix.bytes; dc.kept = kept != nullptr; dc.index_off = kept ? kept->off : ix.off; dc.first = ix.bytes ? 0 : ix.lo;
     if (cur->query_count >= QUERIES_PER_BATCH) kz_fatal(nullptr, "gpu: more than %u pixel counts in one batch", QUERIES_PER_BATCH);
     pass_begin(t); count_pixels(); cur->cmds.push_back({ Cmd::DRAW, (u32)cur->draws.size() }); cur->draws.push_back(dc); pass_drawn(t, slots, z_write || (st_test && (s.st_write_mask[0] | s.st_write_mask[1])), s.scissor, !z_write); lap(5);
     // The GPU works on a frame while the rest of it is still being read: the engine's post effects wait for its first pictures.
