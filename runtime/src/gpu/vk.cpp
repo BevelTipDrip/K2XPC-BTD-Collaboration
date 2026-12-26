@@ -10,6 +10,7 @@
 #define VK_USE_PLATFORM_WIN32_KHR
 #endif
 #include "vk.h"
+#include "indices.h"
 #include <cmath>
 #include "../gcm.h"
 #include "../audit.h"
@@ -515,7 +516,7 @@ static void record_draws(VkCommandBuffer cb, Batch& b) {
         }
         s = n; if (fresh) ix_kind = 0; fresh = false;
         if (!d.index) vkCmdDraw(cb, d.count, 1, d.first, 0);
-        else { if (ix_kind != d.index) { vkCmdBindIndexBuffer(cb, ring.b, 0, d.index == 2 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32); ix_kind = d.index; } vkCmdDrawIndexed(cb, d.count, 1, d.index_off / d.index, 0, 0); }
+        else { if (const u32 kind = d.index | d.kept << 4; ix_kind != kind) { vkCmdBindIndexBuffer(cb, d.kept ? kept_indices.b : ring.b, 0, d.index == 2 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32); ix_kind = kind; } vkCmdDrawIndexed(cb, d.count, 1, d.index_off / d.index, 0, 0); }
         break; }
     }
     if (in_pass) kz_fatal(nullptr, "gpu: batch ends inside a render pass");
@@ -703,6 +704,7 @@ void vk_init(const InitOptions& o) {
     if (env_on("KZ_VERTEX_VRAM") && buffer_create_bar(vmem, vmem_size, vmem_use, "vertex memory, its ring written in place (KZ_VERTEX_VRAM)")) {
         vertex_direct = true; vstage = vmem; vstage.mem.map = vmem.mem.map + vmem_ring_base; vstage.size = VRING_SIZE; } // take() writes at map + offset: the ring part of vmem
     else { vstage = buffer_create(VRING_SIZE, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true); vmem = buffer_create(vmem_size, vmem_use, false); }
+    indices_init();
 
     auto layout = [](std::vector<VkDescriptorSetLayoutBinding> b) { VkDescriptorSetLayoutCreateInfo ci{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO }; ci.bindingCount = (u32)b.size(); ci.pBindings = b.data(); VkDescriptorSetLayout l; VKC(vkCreateDescriptorSetLayout(vk.dev, &ci, nullptr, &l)); return l; };
     set_state = layout({ { B_VERTEX, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT }, { B_VS, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT }, { B_FS, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_FRAGMENT_BIT } });

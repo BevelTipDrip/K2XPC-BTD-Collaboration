@@ -82,7 +82,7 @@ struct DrawState {                                                     // everyt
 };
 struct DrawCmd {
     Pipeline* pipe; VkDescriptorSet tex; u32 vs_off, fs_off, vs_set;   // vs_set: which vertex/uniform descriptor set (always 0 for now)
-    u32 count, first, index_off; u8 index;                             // index: 0 none, 2 or 4 bytes
+    u32 count, first, index_off; u8 index, kept;                       // index: 0 none, 2 or 4 bytes; kept: they lie in kept_indices, not in the ring (indices.h)
     DrawState s;
 };
 struct PassBegin { VkRenderPass rp; VkFramebuffer fb; u32 w, h; u32 target, depth, formats; }; // the last three: addresses and number of colour targets, for KZ_GPU_PASSES

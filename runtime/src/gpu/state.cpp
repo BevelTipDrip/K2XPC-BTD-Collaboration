@@ -1,5 +1,6 @@
 // The front end: RSX registers, draws, clears, reports and flips. Runs on the command-queue thread and never waits for the GPU except
 // where the engine asks for a result.
+#include "indices.h"
 #include "state.h"
 #include <set>
 #include <immintrin.h>
@@ -142,7 +143,7 @@ static bool deliver() { // in order, as far as the results exist
     return true;
 }
 static void closing() { // the current batch is about to be submitted
-    pass_end();
+    pass_end(); if (index_keep) indices_closing();
     if (!mirror_copies.empty()) { cur->pre.push_back([c = std::move(mirror_copies)](VkCommandBuffer cb) { vkCmdCopyBuffer(cb, ring.b, vmem.b, (u32)c.size(), c.data()); }); mirror_copies.clear(); }
     if (!tally_slots.empty()) {
         cur->done.push_back([b = cur, t = std::move(tally_slots), per = std::move(tally_div)] { audit::count(audit::DOWN_COUNTS, t.size() * 8, t.size()); std::vector<u64> v(t.size()); VKC(vkGetQueryPoolResults(vk.dev, b->queries, 0, (u32)t.size(), v.size() * 8, v.data(), 8, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT)); for (size_t i = 0; i < t.size(); i++) { t[i]->sum += (v[i] * 2 + per[i] - 1) / per[i]; t[i]->open--; } deliver(); });
@@ -467,7 +468,14 @@ static void draw_now() {
         u32 stride = 0; if (use_inline) for (u32 n = 0; n < 16; n++) if (u32 f = R(VTXFMT + n * 4); f >> 4 & 15) stride += (attr_bytes(f & 15, f >> 4 & 15) + 3) & ~3u;
         u32 count = imm ? imm : stride ? (u32)inline_words.size() * 4 / stride : 0; if (!count) return; batches_.assign(1, { 0, count }); indexed_batches = false; inline_index.clear();
     }
-    part_at = __rdtsc(); if (!gather(ix)) return;
+    part_at = __rdtsc(); const IndexKept* kept = nullptr; bool keeps = index_keep && !imm && !use_inline && indexed_batches && batches_.size() == 1 && inline_index.empty() && (R(INDEX_FORMAT) >> 4 & 15) <= 1; // KZ_INDEX_KEEP
+    if (keeps) {
+        const bool wide = !(R(INDEX_FORMAT) >> 4 & 15); const u32 sz = wide ? 4 : 2, n = batches_[0].count, ea = dma_ea(R(INDEX_FORMAT) & 15 ? 0xFEED0001 : 0xFEED0000, R(INDEX_OFFSET) + batches_[0].first * sz, "index buffer");
+        kept = indices_kept({ ea, n, R(RESTART_INDEX), R(VB_BASE_INDEX), prim, wide, R(RESTART_ENABLE) & 1 });
+        if (kept) { guest_read(ea, n * sz); ix.lo = kept->lo; ix.hi = kept->hi; ix.count = kept->count; ix.bytes = kept->bytes; ix.topo = (VkPrimitiveTopology)kept->topo;
+            if (index_check) [[unlikely]] { IndexOut again; indices_checked(gather(again) && again.lo == ix.lo && again.hi == ix.hi && again.count == ix.count && again.bytes == ix.bytes && again.topo == ix.topo && hash_bytes(scratch.data(), (size_t)again.count * 4) == kept->sum); } }
+    }
+    if (!kept && !gather(ix)) return;
     lap(0);
 
     // programs
@@ -547,6 +555,7 @@ static void draw_now() {
     }
     // vertex uniforms. Indices are stored relative to ix.lo, so ix.lo moves into the base addresses; divided streams need the true index.
     bool rebase = ix.bytes != 0; for (u32 m = vi.in_mask; m; m &= m - 1) if (div[__builtin_ctz(m)]) rebase = false;
+    if (kept && !rebase) { kept = nullptr; keeps = false; if (!gather(ix)) return; } // (stored relative to the lowest: not for these)
     u32 vec4s = vs_block_vec4s(vi); RingPtr vu = ring_alloc(vec4s * 16, (u32)vk.props.limits.minUniformBufferOffsetAlignment); stat_vs_const_bytes += vec4s * 16; audit::count(audit::UP_VS_CONST, vec4s * 16); struct { float m[8]; } head; u32* out = (u32*)(vu.p + 32); u32 sx = t.w, sy = t.h;
     float zs = F(VIEWPORT_SCALE + 8), zo = F(VIEWPORT_OFFSET + 8); head = { { 2 * F(VIEWPORT_SCALE) / sx * page_x, 2 * F(VIEWPORT_SCALE + 4) / sy * page_y, .5f, F(POINT_SIZE), (2 * F(VIEWPORT_OFFSET) / sx - 1) * page_x, (2 * F(VIEWPORT_OFFSET + 4) / sy - 1) * page_y, .5f, t.factor() } }; memcpy(vu.p, &head, 32);
     if (t.depth && t.depth->native->fmt == VK_FORMAT_D32_SFLOAT_S8_UINT && R(POLY_OFFSET_FILL) & 1 && zs != 0) { float b = .5f + F(POLY_OFFSET_UNITS) / 16777216.f / (2 * zs); memcpy(vu.p + 24, &b, 4); } // a constant offset in steps of 2^-24, which a float format's own bias cannot express
@@ -557,7 +566,8 @@ static void draw_now() {
     if (vi.indexed) memcpy(out, consts, sizeof consts); else for (u16 c : vi.consts) { memcpy(out, consts[c], 16); out += 4; }
 
     // indices
-    if (ix.bytes) { u32 lo = rebase ? ix.lo : 0; if (!rebase && ix.hi >= 0xFFFF) ix.bytes = 4; RingPtr r = ring_alloc(ix.count * ix.bytes, 4); ix.off = r.off; stat_index_bytes += (u64)ix.count * ix.bytes; if (audit::on) { audit::count(audit::UP_INDEX, (u64)ix.count * ix.bytes); if (audit::hash_now.load(std::memory_order_relaxed) && audit::same(1ull << 63 | ((u64)R(INDEX_OFFSET) << 24 ^ ix.count ^ (u64)ix.lo << 40), scratch.data(), (size_t)ix.count * 4)) audit::count(audit::SAME_INDEX, (u64)ix.count * ix.bytes); } const u32* s = scratch.data(); if (ix.bytes == 2) { u16* d = (u16*)r.p; u32 i = 0; const __m256i l = _mm256_set1_epi32((int)lo); for (; i + 16 <= ix.count; i += 16) { __m256i a = _mm256_sub_epi32(_mm256_loadu_si256((const __m256i*)(s + i)), l), b = _mm256_sub_epi32(_mm256_loadu_si256((const __m256i*)(s + i + 8)), l); _mm256_storeu_si256((__m256i*)(d + i), _mm256_permute4x64_epi64(_mm256_packus_epi32(a, b), 0xD8)); } for (; i < ix.count; i++) d[i] = (u16)(s[i] - lo); } else { u32* d = (u32*)r.p; for (u32 i = 0; i < ix.count; i++) d[i] = s[i] - lo; } }
+    if (ix.bytes && !kept) { u32 lo = rebase ? ix.lo : 0; if (!rebase && ix.hi >= 0xFFFF) ix.bytes = 4; RingPtr r = ring_alloc(ix.count * ix.bytes, 4); ix.off = r.off; stat_index_bytes += (u64)ix.count * ix.bytes; if (audit::on) { audit::count(audit::UP_INDEX, (u64)ix.count * ix.bytes); if (audit::hash_now.load(std::memory_order_relaxed) && audit::same(1ull << 63 | ((u64)R(INDEX_OFFSET) << 24 ^ ix.count ^ (u64)ix.lo << 40), scratch.data(), (size_t)ix.count * 4)) audit::count(audit::SAME_INDEX, (u64)ix.count * ix.bytes); } const u32* s = scratch.data(); if (ix.bytes == 2) { u16* d = (u16*)r.p; u32 i = 0; const __m256i l = _mm256_set1_epi32((int)lo); for (; i + 16 <= ix.count; i += 16) { __m256i a = _mm256_sub_epi32(_mm256_loadu_si256((const __m256i*)(s + i)), l), b = _mm256_sub_epi32(_mm256_loadu_si256((const __m256i*)(s + i + 8)), l); _mm256_storeu_si256((__m256i*)(d + i), _mm256_permute4x64_epi64(_mm256_packus_epi32(a, b), 0xD8)); } for (; i < ix.count; i++) d[i] = (u16)(s[i] - lo); } else { u32* d = (u32*)r.p; for (u32 i = 0; i < ix.count; i++) d[i] = s[i] - lo; }
+        if (keeps && rebase) indices_keep(r.off, { ix.lo, ix.hi, ix.count, 0, ix.bytes, (u8)ix.topo, index_check ? hash_bytes(scratch.data(), (size_t)ix.count * 4) : 0 }); }
 
     lap(4);
     // fragment uniforms
@@ -602,7 +612,7 @@ static void draw_now() {
         char name[512]; snprintf(name, sizeof name, "%s/%016llX.fp", dir, (unsigned long long)fprog->hash); if (FILE* f = fopen(name, "wb")) { fwrite(guest(fp_ea), 1, fi.size, f); fclose(f); } }
     if (range.second && total_draws + frame_stats.draws >= range.first && total_draws + frame_stats.draws <= range.second) for (u32 m = fi.tex_mask; m; m &= m - 1) { const u32 n = __builtin_ctz(m); const Unit& u = units[n]; // and what each unit reads
         kz_log("  unit %u: %08X format %02X %ux%u remap %08X filter %08X, kind %02X, image %ux%u x%u fmt %d", n, u.r[0], u.r[1] >> 8 & 0xFF, u.r[6] >> 16, u.r[6] & 0xFFFF, u.r[4], u.r[5], u.kind, u.image ? u.image->w : 0, u.image ? u.image->h : 0, u.image ? u.image->samples : 0, u.image ? (int)u.image->fmt : 0); }
-    dc.pipe = pipeline_get(k); dc.tex = texture_set(tb, fi.tex_mask); dc.vs_off = vu.off; dc.fs_off = fu.off; dc.count = ix.count; dc.index = ix.bytes; dc.index_off = ix.off; dc.first = ix.bytes ? 0 : ix.lo;
+    dc.pipe = pipeline_get(k); dc.tex = texture_set(tb, fi.tex_mask); dc.vs_off = vu.off; dc.fs_off = fu.off; dc.count = ix.count; dc.index = ix.bytes; dc.kept = kept != nullptr; dc.index_off = kept ? kept->off : ix.off; dc.first = ix.bytes ? 0 : ix.lo;
     if (cur->query_count >= QUERIES_PER_BATCH) kz_fatal(nullptr, "gpu: more than %u pixel counts in one batch", QUERIES_PER_BATCH);
     if (seen_now && !seen_list.empty() && t.color[0] != seen_on.color[0]) [[unlikely]] seen_flush();
     pass_begin(t); count_pixels(); cur->cmds.push_back({ Cmd::DRAW, (u32)cur->draws.size() }); cur->draws.push_back(dc); pass_drawn(t, slots, z_write || (st_test && (s.st_write_mask[0] | s.st_write_mask[1])), s.scissor, !z_write); lap(5);

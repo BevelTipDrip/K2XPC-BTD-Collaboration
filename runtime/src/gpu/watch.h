@@ -27,7 +27,7 @@ void watch_service();                                                  // queue 
 // KZ_VERTEX_KEEP=1 (an experiment, off unless set): vertices in shared memory (30000000 on: the level's own geometry) stay in video memory until they change, instead of being sent for every
 // draw. For that their pages are write-protected, where the runtime says that the memory has no second address (watch_alone; null: never). 2: also a range that is drawn again in the same
 // batch is sent once.
-extern const int vertex_keep; extern bool (*watch_alone)(u32 ea);
+extern const int vertex_keep, index_keep; extern bool (*watch_alone)(u32 ea); // index_keep: KZ_INDEX_KEEP=1, the same for index lists (indices.h)
 void watch_open(u32 ea, u32 size);                                     // any thread: this memory gets a second address, so its protection ends
 extern std::atomic<u32> watch_waiting;                                 // guest threads waiting for watch_service
 extern std::atomic<u64> stat_write_faults, stat_read_faults;

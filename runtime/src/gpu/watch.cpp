@@ -27,7 +27,7 @@ static void protect(u32 p, u32 n, DWORD how) {
 }
 // Shared memory objects (runtime.cpp, section_map) can be mapped at several addresses, and protection covers only one of them. Their
 // pages are never write-protected; the content is compared instead.
-const int vertex_keep = [] { const char* e = getenv("KZ_VERTEX_KEEP"); return e ? atoi(e) : 0; }(); bool (*watch_alone)(u32); // KZ_VERTEX_KEEP: those with one address are
+const int vertex_keep = [] { const char* e = getenv("KZ_VERTEX_KEEP"); return e ? atoi(e) : 0; }(); const int index_keep = [] { const char* e = getenv("KZ_INDEX_KEEP"); return e ? atoi(e) : 0; }(); bool (*watch_alone)(u32); // KZ_VERTEX_KEEP, KZ_INDEX_KEEP: those with one address are
 static bool shared(u32 p) { return p >= 0x30000000u >> 12 && p < 0xC0000000u >> 12 && !(watch_alone && watch_alone(p << 12)); }
 // Applies f(first, count) to each run of pages for which want(page) holds.
 template <class W, class F> static void runs(u32 a, u32 e, W want, F f) { for (u32 p = a; p < e;) { if (!want(p)) { p++; continue; } u32 q = p; while (q < e && want(q)) q++; f(p, q - p); p = q; } }
