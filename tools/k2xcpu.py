@@ -1,18 +1,80 @@
-"""On which processors the draw-list tasks lose their processor to something else.
+"""What the other programs take of the processor while the game runs: every two seconds, all processes in one call (NtQuerySystemInformation; 8 ms with the names).
+    watch = Watch('K2XPC.exe'); ... ; watch.stop(); watch.report(); watch.save(path)
+Alone: py -3.14 kb/tools/k2xcpu.py [seconds]"""
+import ctypes, sys, threading, time
 
-    py -3.14 kb/tools/k2xcpu.py <run of k2xauto.py>          (from kb; the run needs KZ_WAITS_JOBS=1)
+nt = ctypes.windll.ntdll
 
-For each view: runs by the processor they began on, how many lost it for more than 0.1 ms, and the mean loss (wall time less cycles at 4.22 GHz,
-this PC's clock). 2026-12-24: processor 0 takes the graphics interrupts, 95 % of elf08's runs there were held up, 0 to 2 % elsewhere.
-Written 2026-12-24 (main-thread-waits). Needs numpy.
-"""
-import sys,json,collections,numpy as np; sys.path.insert(0,__import__('os').path.dirname(__import__('os').path.abspath(__file__))); sys.dont_write_bytecode=True
-import k2xjobs as K
-r=sys.argv[1]; j=json.load(open('../captures/auto/%s.json'%r)); n,E0=K.load('../captures/waits/auto-%s.waits'%r); k=K.KIND
-for v,s in enumerate(j['stretches']):
-    e=E0[(E0['t0']>=s['from'])&(E0['t0']<=s['to'])]; J=e[e['kind']==k['JOB']]; nm=np.array(n+[''])[np.minimum(J['name'],len(n))]
-    for ps in (('elf08',),('elf13','elf07','elf06','elf09','elf11')):
-        q=J[np.isin(nm,ps)]; d=(q['t1'].astype(np.int64)-q['t0'].astype(np.int64))/1e6; c=q['bytes'].astype(float); lost=np.clip(d-c/4.22e6,0,None); a=q['b']>>8; b=q['b']&255
-        print(r,s['view'],'+'.join(ps),len(q),'runs; lost > 0.1 ms: %.1f %%'%(100*(lost>.1).mean())); 
-        print('   begun on processor (share of runs, of these lost > 0.1 ms, mean loss ms):',' '.join('%d:%.0f%%/%.0f%%/%.2f'%(x,100*(a==x).mean(),100*(lost[a==x]>.1).mean(),lost[a==x].mean()) for x in range(16) if (a==x).sum()>10))
-        w=lost>.1; print('   of the runs that lost it: begun on 10 or 11: %.0f %%, moved to another processor: %.0f %%; of the others moved: %.0f %%'%(100*np.isin(a[w],(10,11)).mean(),100*(a[w]!=b[w]).mean(),100*(a[~w]!=b[~w]).mean()))
+
+def processes():
+    """{pid: (name, seconds of processor time)}; the idle time is that of pid 0"""
+    size = 1 << 20
+    while True:
+        b, need = ctypes.create_string_buffer(size), ctypes.c_ulong()
+        r = nt.NtQuerySystemInformation(5, b, size, ctypes.byref(need)) & 0xFFFFFFFF
+        if r == 0xC0000004:
+            size = need.value + 65536
+            continue
+        if r:
+            return {}
+        break
+    out, at, base = {}, 0, ctypes.addressof(b)
+    u32 = lambda o: int.from_bytes(b[at + o:at + o + 4], 'little')
+    u64 = lambda o: int.from_bytes(b[at + o:at + o + 8], 'little')
+    while True:
+        n, p = int.from_bytes(b[at + 56:at + 58], 'little'), u64(64)
+        name = ctypes.string_at(p, n).decode('utf-16-le', 'replace') if n and p else 'idle' if not u64(80) else 'system'
+        out[u64(80)] = (name, (u64(40) + u64(48)) / 1e7)
+        if not u32(0):
+            return out
+        at += u32(0)
+
+
+class Watch:
+    def __init__(self, game, every=2.0):
+        self.game, self.every, self.rows, self.end = game.lower(), every, [], threading.Event()
+        self.t0 = time.perf_counter()
+        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread.start()
+
+    def run(self):
+        last, t = processes(), time.perf_counter()
+        while not self.end.wait(self.every):
+            now, u = processes(), time.perf_counter()
+            used = [((c - last.get(p, (n, c))[1]) / (u - t), n) for p, (n, c) in now.items() if p and n == last.get(p, (n,))[0]]
+            ours = sum(x for x, n in used if n.lower() == self.game)
+            rest = {}
+            for x, n in used:
+                if n.lower() != self.game and x > .005:
+                    rest[n] = rest.get(n, 0) + x
+            self.rows.append((u - self.t0, ours, sum(rest.values()), sorted(((x, n) for n, x in rest.items()), reverse=True)[:4]))
+            last, t = now, u
+
+    def stop(self):
+        self.end.set()
+        self.thread.join(3)
+
+    def report(self, least=1.0):
+        """when others took more than `least` threads, in stretches"""
+        busy = [r for r in self.rows if r[2] > least]
+        print('  other programs: %.2f threads on average, over %.1f in %d of %d looks%s' % (sum(r[2] for r in self.rows) / max(len(self.rows), 1), least, len(busy), len(self.rows), ':' if busy else ''))
+        shown = 0
+        for i, r in enumerate(busy):
+            if i and r[0] - busy[i - 1][0] < 5 or shown >= 12:
+                continue
+            shown += 1
+            print('    %3d:%02d  %.1f threads: %s' % (r[0] // 60, r[0] % 60, r[2], ', '.join('%s %.1f' % (n, x) for x, n in r[3])))
+
+    def save(self, path):
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write('second,game,others,names\n' + ''.join('%.1f,%.2f,%.2f,%s\n' % (a, b, c, ' '.join('%s:%.2f' % (n.replace(' ', '_'), x) for x, n in d)) for a, b, c, d in self.rows))
+
+
+if __name__ == '__main__':
+    w = Watch('K2XPC.exe')
+    time.sleep(float(sys.argv[1]) if len(sys.argv) > 1 else 5)
+    w.stop()
+    w.report(.3)
+    t = time.perf_counter()
+    processes()
+    print('  one look takes %.1f ms' % ((time.perf_counter() - t) * 1e3))

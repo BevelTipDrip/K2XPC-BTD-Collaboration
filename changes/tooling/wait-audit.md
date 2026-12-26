@@ -34,6 +34,7 @@ settings:
   - KZ_WAITS
   - KZ_WAITS_HASH
   - KZ_WAITS_JOBS
+  - KZ_WAITS_LAST
 tests:
   - rsx_tests scenes
 docs: []
@@ -88,6 +89,8 @@ single SPU jobs, ready counts, bells and workers in 256 others. Read both with `
   recorded 7.23 / 12.65 ms, hashing 7.58 / 13.25, neither 7.28 / 12.29.
 
 ## History and pitfalls
+
+- 2026-12-26: `KZ_WAITS_LAST=MB` (87ae2a9): only the last events are kept, round and round, oldest first in the file. 60 MB are 18 s of the second level, 900 MB some four and a half minutes. For play: `k2xplay.py` sets it and keeps the last three files ([[drop-in-long-play]]).
 
 - **2026-12-26: with the jobs recorded (`KZ_WAITS_JOBS=1`, `k2xauto.py --jobs`) the recorder makes stalls of its own**: the drawing and the recording thread stand still together for 1 to 4 ms, about twice a second, 1 % low 178 instead of 200 to
   204 fps ([data](../../docs/data/drawing-thread-2026-12-26.txt), B). Why is not known. Use it to see what runs when, never for lows, and check a long frame's cause in a run without it.

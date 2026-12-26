@@ -12,6 +12,7 @@ Files: <captures>/frames/NAME-<date-time>.flips (every flip's time, ns), <captur
 Written 2026-12-24 (upstream-contributions), our build since 2026-12-25. Needs numpy.
 """
 import argparse
+import glob
 import os
 import shutil
 import subprocess
@@ -22,6 +23,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import k2xauto as A
+import k2xcpu as C
 import k2xscreen as K  # noqa: E402
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -36,6 +38,7 @@ ap.add_argument('--pace', action='store_true')
 ap.add_argument('--no-pace', action='store_true', help='as without anything: the pace is off unless asked for')
 ap.add_argument('--series', action='store_true')
 ap.add_argument('--plain', action='store_true')
+ap.add_argument('--no-record', action='store_true', help='without the recording of the last minutes')
 ap.add_argument('--program', nargs='+', help='another program in place of the game, to test this script')
 a = ap.parse_args()
 if a.series:
@@ -75,7 +78,14 @@ flips = []
 A.listen(flips)
 time.sleep(0.2)
 print('Playing %s (%s, %s). Quit the game as usual; the numbers come then.' % ('upstream 1.1.0 without our changes' if a.plain else 'our build on 1.1.0' if a.package == 'work' else 'the series for upstream', a.package, a.set or 'no switches'), flush=True)
+if a.package == 'work' and not a.no_record:                   # the last minutes, with everything that anybody waited for: read with k2xwaits.py, k2xpath.py
+    old = sorted(glob.glob(os.path.join(root, 'waits', 'play-*.waits')), key=os.path.getmtime)
+    for f in old[:-2]:                                         # made by this script, 900 MB each (four to five minutes): the last three stay
+        os.remove(f)
+    env['KZ_WAITS'], env['KZ_WAITS_LAST'] = os.path.join(root, 'waits', 'play-%s.waits' % name), '900'
+watch = C.Watch(os.path.basename((a.program or [exe])[0]))
 r = subprocess.run(a.program or [exe, eboot, user], cwd=pack, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+watch.stop()
 time.sleep(0.5)
 for d in ('frames', 'logs'):
     os.makedirs(os.path.join(root, d), exist_ok=True)
@@ -85,6 +95,7 @@ with open(os.path.join(root, 'logs', name + '.log'), 'w', encoding='utf-8') as f
 t = np.array(flips, '<u8')
 t.tofile(os.path.join(root, 'frames', name + '.flips'))
 t = t.astype(np.int64)
+watch.save(os.path.join(root, 'frames', name + '.cpu.csv'))
 bad = [s for s in log.splitlines() if 'FATAL' in s]
 print('ended with code %d%s; %d frames; %s' % (r.returncode, ', ' + bad[0][:200] if bad else '', len(t), name))
 shown = [('as the game makes them, before any limiter or pace', t)]
@@ -102,3 +113,4 @@ for what, t in shown:
         d = np.diff(t[(t >= t[0] + s * 10**9) & (t < t[0] + (s + 15) * 10**9)]) / 1e6
         if len(d) > 100:
             print('  %6d:%02d %14.0f %9.0f %11.0f %12.1f %12.1f %%' % (s // 60, s % 60, 1000 / d.mean(), 1000 / np.percentile(d, 99), 1000 / np.percentile(d, 99.9), d.max(), 100 * (np.abs(np.diff(d)) > 1).mean()))
+watch.report()
