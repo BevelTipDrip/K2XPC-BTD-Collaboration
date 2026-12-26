@@ -36,6 +36,9 @@ docs: []
 
 **Ruled out: updates of the particles that end early** ([[particles-half]]). They go together with the bad stretches (correlation -0.62; 29 to 41 % of the updates in the last one). But with effects taken out and put in all the time, some 60 a second, the same view gives 1 % / 0.1 % low 222 / 197 fps with the way it is now, 223 / 202 with the engine's own list, 221 / 186 without any.
 
+**Ruled out: time alone.** One run of 12.5 minutes at the start of the second level (soak-1, four minutes each shooting, swinging, standing): no half minute worse than the first. Standing at the end 1 % / 0.1 % low 223 / 221 to 222 fps for four minutes. Particle systems 346 to 356 all through, at most 368. Other programs 0.42 threads on average; Windows Defender
+(MsMpEng) took 0.7 to 0.8 for some seconds in the first minute, without a trace in the frames. So it needs a place or an event of the game.
+
 **What records now:** `k2xplay.py` keeps the last four to five minutes of all waits (`KZ_WAITS_LAST=900`, [[wait-audit]]), the log has the number of particle systems and what their blocks take, and `k2xcpu.py` watches what other programs take of the processor. So: quit while it is slow, or soon after.
 
 ## To look at when it comes back
