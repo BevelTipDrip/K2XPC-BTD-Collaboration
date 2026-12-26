@@ -1,0 +1,25 @@
+A crash after ten minutes of play, and where it came from (2026-12-26; card particle-feeders)
+
+THE CRASH. The user's play test of work 10e2cc5, all switches, 134,280 frames in 9.7 minutes at 237 fps, then: "FATAL on thread 16777217 (main): guest read of unmapped address 98160020 (host code k2xpc_game.dll+23D2B94)".
+Guest stack 0053F4CC 0051BFA8 00672F68 006AEB48 00257F14 0025D6A4: the logic waits for the draw lists (sub_50580), our hook then finishes the particle update (sub_4E0E00), and the queue's request of kind 0 for a system follows its
+list of blocks (sub_4DE1A8, +240 of the system, next at +28). Host address to guest function: the return addresses that the native function sets (4DE230, 4DE258 ..) name it.
+
+THE CAUSE. The two programs that hand out the jobs (wws03) shared the engine's half of 2 MB. From the transfers of the update in which it broke (run op-1, KZ_TEST_OFF=8):
+  15961110: written 224B21C0, 384 bytes, by wws03 (thread 60608)     the first block of the newest system, number 384 of 385, by the program with the last part, right at the start
+  15961157: written 224B21C0, 384 bytes, by wws02                    its job is done
+  15962233: written 224B21E0, 384 bytes, by wws03 (thread 7452)      the program before it has come to the same place
+With 385 systems parts of 192 make three (192, 192, 1), each with a third of the half: 680 KB. The second needed more. With two parts of 1,024 KB it had just fitted. So the newest system breaks, always at the same place in the half.
+
+HOW MUCH IS USED at this spot (start of the second level): the first program 316 to 352 KB, the last 891 to 1,052 KB, one program alone 1,084 KB, of 2,048.
+
+FORCED (branch feature/particles-off, not merged). KZ_TEST_OFF=8: about 14 times a second a system is switched off, as sub_4DC870 does it, kept and switched on again: more systems than usual, 377 to 431 instead of some 350.
+  shared half    25 runs of 20 to 30 s: 20 ended. Four others, without that: none
+  own areas      12 runs: none ended; in four of them more than 385 systems (402, 410, 412, 431)
+Systems that go from one program to the other (KZ_TEST_PART: the border moved by 64 systems in every update): 35,345, of them 9 without blocks afterwards; of 66,399 that stayed 563.
+
+WRONG ON THE WAY, each fitted the stack:
+  1. A system switched off while a job has it in hand. Never happens: 0 of some 6,300 times with jobs running once the lists are done, also with jobs of 12 ms (sub_50580's own wait covers them).
+  2. Updates ended a frame early (half.cut): 1,365 of them forced, nothing.
+  3. The test's own faults: child systems switched off; a system switched on again whose address already was another's; done before the lists were finished.
+  4. A job lost, then a ray's result written over the block: the log of transfers had been cut off after twelve lines.
+What found it: every transfer into the half with its program and thread, for the broken block, whole.

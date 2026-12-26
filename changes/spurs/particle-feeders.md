@@ -1,7 +1,7 @@
 ---
 id: particle-feeders
 title: "KZ_PARTICLE_FEEDERS: two programs hand out the particle update's jobs, each from its own part of the list"
-digest: "Each needs of its own: the parameters (read from their address when the job starts), a part of the list, a place record. Check flashing with k2xflash."
+digest: "Each needs its own parameters, part of the list, place record and an area of full size. Sharing the engine's half ended the game after 10 minutes."
 chapter: split
 plain: "One program went through all particle systems and handed out their jobs. It became the slowest link, so now two do it, half each."
 gain: "frame 5.9 → 5.3 ms, 1 % low 135 → 142 fps"
@@ -24,7 +24,7 @@ depends_on: []
 related:
   - "[[particles-late]]"
   - "[[ray-memory]]"
-checked: 2026-12-23
+checked: 2026-12-26
 ---
 ## What it does
 
@@ -36,14 +36,15 @@ for a part of the list of particle systems.
 
 - **Parameters:** 288 bytes, 48 into the manager; +30 the list, +34 its length. A job reads them from the address it was added with **when it starts**, not when it is added. So each has a copy (guest memory of ours).
 - **The place record:** +4 of the parameters, 32 bytes, set by the main thread each frame: +0 the last frame's half of the buffer, +8 this frame's, +C where the next block goes. The program reads it at the start, writes blocks of
-  464 bytes one after the other, and writes it back at the end. Two with one record write over each other from the second frame on. Each has its own, and begins in its own part of the half (2 MB); the last has the engine's.
+  464 bytes one after the other, and writes it back at the end. Two with one record write over each other from the second frame on. Each has its own; the last has the engine's.
+- **The area:** nothing stops a program at the end of a half, and one uses up to 1,052 of its 2,048 KB. So each program but the last has two halves of its own (2C000000, 4 MB each, `mem_alloc_at`), used in turns. Never a part of the engine's half.
+- **Never more parts than programs:** the size of a part is rounded up, not down.
 - The count goes up before a job is added that could end first.
 - Parts are whole lines of the list (32 systems).
 
 ## Interactions
 
-- A frame with very many particles: each program has 2 MB / n for its blocks, and nothing stops it at the end. So when one has filled more than half of its part, the engine's single program does the next 200 frames (one log line, five
-  times at most). Seen: 154 to 316 KB of 1,024. Tried with a limit of 64 KB: goes back and forth without a fault. The last program is not looked at, only the others.
+- [[list-halves]] has 2D000000 to 2E000000, [[particles-half]] 2E000000 to 2F000000. More than five programs would not fit below them.
 - Hooks sub_4DF560: the game code is built anew.
 
 ## Evidence
@@ -57,9 +58,14 @@ for a part of the list of particle systems.
   0.1 % low 124 and 118 to 129 and 128, but frame to frame p99 2.20 and 2.29 to 2.65 and 2.65 ms. Light view 1 % low 179 and 171 to **193 and 187**, 0.1 % low 149 and 156 to 160 and 152, frame to frame 2.18 and 2.20 to 1.70 and 1.80,
   frames 1 ms over the middle 4.0 and 5.3 to 2.3 and 3.2 a second; long frames a tick 0.27 and 0.36 to 0.15 and 0.21.
 - SPURS suite off and on: 0 failed (it does not run this program).
-- Not played by the user yet; one level.
+- Played by the user on 2026-12-26, ten minutes, before the areas: ended as above.
 
 ## History and pitfalls
+
+- **2026-12-26: the shared half ended the game** (the user: "the game eventually crashed after maybe 15 minutes of play"; [data](../../docs/data/particle-areas-2026-12-26.txt)). From 385 systems on the list went into three parts, not two; a third of the half was too
+  small for the second program, and its blocks lay over the newest system's. sub_4DE1A8 then followed that system's list. The check for "more than half full" had looked at the first program only. Own areas since 884b3d5; also in the clean
+  series (its sixth step had the same fault, `cpu-series`, `cpu-series-15` and `cpu-series-16` on the fork still have it).
+- Forced it ended in 20 of 25 runs, with own areas in none of 12. **Four explanations before this one fitted the stack as well.** What decided it was a log of every transfer into the half, with program and thread, for the broken block.
 
 - 2026-12-23: the user's idea ("it might be worth seeing if the particle work could be paralellized", "let's continue try to figure out how to paralellize the particle work"). Four crashes on the way: the whole list for each; the
   parameters put back before the jobs had read them; one place record.
