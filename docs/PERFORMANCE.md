@@ -346,11 +346,11 @@ of delay. Without any of the switches the game runs as upstream made it, but for
   [decals-first](../changes/runtime/decals-first.md) and [particles-before](../changes/runtime/particles-before.md)
   gain nothing alone.
 - **A cleaned-up series exists.** The branch
-  [`cpu-series-15`](https://github.com/BevelTipDrip/K2XPC-BTD-Collaboration/tree/cpu-series-15) has fifteen of the changes as
+  [`cpu-series-16`](https://github.com/BevelTipDrip/K2XPC-BTD-Collaboration/tree/cpu-series-16) has sixteen steps of the work as
   separate commits on 1.1.0, each with its measurement: from the waits and the split jobs to the kept vertices and index lists and the test for
   hidden objects. Every commit passes the project's four test suites, and the whole compiles on Linux and passes the SPURS tests there. It has less
-  than the build this page describes: no particles in every second frame, no sound rays at the console's rate, and one frame of some 20 ms about
-  once a minute, for which a sixteenth commit is ready. (`cpu-series` is an older form with twelve.)
+  than the build this page describes: for example no particles in every second frame and no sound rays at the console's rate.
+  (`cpu-series` and `cpu-series-15` are older forms.)
 - **`work` itself has only been built and run on Windows**, on an NVIDIA card.
 - Nothing of the game is in this repository: no code, no data, no pictures. The addresses in the pages are of the
   game's update 1.29.

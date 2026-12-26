@@ -137,3 +137,11 @@ light                   avg    1%  0.1% longest change
        c-15-1           237   220   213     6.2   0.65
        tc-16            237   220   205     6.0   0.65
        tc-17            237   220   219     4.7   0.64
+
+H. Our build (work 10e2cc5, all switches), second level (15), beside the series' step 16 (20 s, t-16b above)
+smoky                   avg    1%  0.1% longest change
+       work-8           237   203   182     6.3   1.43
+swing                   avg    1%  0.1% longest change
+       work-8           237   204   181     6.2   1.32
+fire                    avg    1%  0.1% longest change
+       work-8           236   189   168     6.4   1.56
