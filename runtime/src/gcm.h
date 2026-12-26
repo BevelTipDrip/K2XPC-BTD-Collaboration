@@ -4,6 +4,7 @@
 #include <atomic>
 #include "runtime.h"
 u32 gcm_io_to_ea(u32 io_offset);       // 0 when unmapped
+bool gcm_map_extra(u32 ea, u32 io, u32 size); // memory of ours, at a place in the game's heap that is not in use, that the card is to see; false: something is there
 u32 gcm_local(u32 offset);             // video memory offset -> guest address
 u32 gcm_report_ea(u32 dma, u32 offset); // where a GPU report goes
 u64 gcm_time_ns();                     // GPU timestamp clock
