@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-51 card(s).
+52 card(s).
 
 ## runtime
 
@@ -42,6 +42,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [physics-first](spurs/physics-first.md) | active | off | candidate | KZ_PHYSICS_FIRST=1: Havok's tasks and the ray casts before all other jobs, as the main thread waits for them |
 | [ray-memory](spurs/ray-memory.md) | active | off | candidate | KZ_RAY_MEMORY: particle rays answered from surfaces hit lately and from one long ray along a particle's way |
 | [ray-split](spurs/ray-split.md) | active | off | candidate | KZ_RAY_SPLIT: a ray job (wws04) with many rays is cut into pieces, and workers with nothing to do cast them |
+| [rays-native](spurs/rays-native.md) | active | off | candidate | KZ_RAYS_NATIVE=1: the two large functions of the particles' ray casts (wws04), natively |
 | [skin-native](spurs/skin-native.md) | active | off | no | KZ_SKIN=1: the engine's skinning (wws23) done by code of ours on the same worker, three times as fast |
 | [spu-clear](spurs/spu-clear.md) | active | on | candidate | spurecomp: the loop that clears a job program's variables is done at once |
 | [task-slots](spurs/task-slots.md) | active | off | candidate | KZ_TASK_SLOTS=1: as many tasks at once as there are workers for them, six instead of five |

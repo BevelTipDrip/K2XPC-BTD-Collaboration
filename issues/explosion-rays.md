@@ -10,6 +10,7 @@ cards:
   - "[[ray-memory]]"
   - "[[ray-split]]"
   - "[[particles-half]]"
+  - "[[rays-native]]"
 issues:
   - "[[drop-in-long-play]]"
   - "[[spu-work-on-the-gpu]]"
@@ -22,13 +23,16 @@ The user, after 12 minutes with the pile gone: "When blowing the canisters, the 
 
 - **Found** ([data](../docs/data/explosions-2026-12-26.txt)): in all three explosions of the recording the ray jobs go from some 100 to **1,220 rays a frame** and the SPU work from 6 to 7 to **27 to 32 worker-ms**; the main thread waits up to 2.7 ms a frame for the jobs. The card has no more to do.
 - Each piece of debris looks for collisions with a ray of its own, seen or not. [[ray-memory]] answers 33 to 41 % of them, 60 % in quiet play. Why less: not looked at (new particles have no way yet; fast ones leave the centimetre round it).
-- Not known: how the added 20 to 24 worker-ms divide between the rays (wws04), the update (wws02) and the vertices (wws01).
+- Of what an explosion adds 71 % are the ray casts (wws04 0.7 to 9.1 worker-ms), 16 % the particles' update, 10 % their vertices.
+- **[[rays-native]]: a ray in 8 us, not 20.** The canisters: 30 and 22 frames over 6.2 ms without it, none with it; six cores 98 to 29. On a branch, not in `work` yet: the user decides.
 
 ## Next
 
-1. An explosion that comes every time: the user's route up to the canisters, with a longer burst (`tools/k2xroute.py`), about a minute a run. Then the jobs of each program in it.
-2. The larger part first. If it is the rays: the ray cast (an interpreter of byte code, two functions, some 10 us a ray) written natively and held against the engine's own, as with [[visible-native]] and [[skin-native]].
+1. The user plays with it: canisters, tanks.
+2. Six cores still have 29 long frames: what is left in a ray (the triangle, the thing's frame, the job round it), then the update (wws02).
 
-## The small spikes of the same session
+## The small spikes of the same session: open
 
-+0.66 and -0.66 ms, up to 49 a second, with nothing going on: in the game's frame times only. 0.2 % of the frames at the monitor are off, no present comes late. Nothing to do.
+The user: "Where do you get "did not reach the screen" from? RTSS as I have it set up is measuring present". Right: **the present calls are uneven**, 4.9 and 3.5 ms among 4.2. Each still makes its time (called at least 1.7 ms early, released evenly, one refresh a frame, even).
+But the game's own step of time is as uneven as the calls (42 % off by some 0.66 ms), and everything that moves goes by it: up to 0.8 ms wrong in an evenly shown picture. ([Data](../docs/data/explosions-2026-12-26.txt), I.) To find: what makes the main thread begin a frame 0.66 ms early or late
+when there is little to do. [[even-pace]] gives the game an even step, as far as known.

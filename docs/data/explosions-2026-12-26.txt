@@ -20,3 +20,21 @@ D. SMALL SPIKES THAT NOBODY SEES: +0.66 ms and -0.66 ms in the next frame, up to
 
 E. A CORRECTION to pile-of-effects-2026-12-26.txt: in rc-nosound the canisters blew up (39 long frames at 27.1 to 27.6 s of the route), in rc-queue they did not (the shots missed). So "2 frames over 7 ms against 27" says nothing about the two versions. The pile, and the
   last 40 s, do not depend on it.
+
+F. BY PROGRAM (bl-jobs5, evening; feature/particle-stock 9de2b96, jobs of every frame recorded): quiet to explosion, worker-ms a frame: all 11.9 to 23.8; wws04 0.66 to 9.07, wws02 1.37 to 3.22, wws01 0.62 to 1.85. The ray casts are 71 % of what is added.
+
+G. THE NATIVE RAY CAST (KZ_RAYS_NATIVE, feature/rays-native 8e59c59 in the test build). The user's walk to the canisters (tools/k2xroute.py), ten short bursts at them through the sights, life and ammunition by the cheats of the test's own settings.
+  10 s from the first shot, no recorder: average, 1 % low, 0.1 % low, longest, frames over 6.2 ms
+    eight cores   without  235 145 107  9.9 30     236 167 107 10.6 22
+                  with     237 219 184  5.6  0     237 218 190  5.7  0
+    six cores     without  227 101  78 13.3 98
+                  with     236 157 115  9.5 29
+  Recorded (tools/k2xblast.py): without 776 rays a frame, wws04 8.89 worker-ms, all 23.4, 1 % low 125, longest 10.6; with 887 rays, 5.25, 19.4, 183, 6.0. The explosion lasts 2.7 and 2.9 s.
+  Second level, 20 s a view: average, 1 %, 0.1 %, longest, change p99
+    without  still 237 210 178 7.2 1.17   swinging 237 212 192 6.2 0.82   shooting 237 215 203 5.4 0.87
+    with           237 223 197 7.0 0.65            237 211 190 6.2 0.86            237 218 195 5.3 0.80
+
+H. COMPARED WITH THE ORIGINAL (KZ_NATIVE_CHECK=1): the walk alone 131,072 rays, none different, 14.4 us against 19.5. Both: 65,536 rays, none wrong, 5 near (the normal's last bit), 8.3 us against 20.6. The other differences found on the way were two words that hold the rest of a register.
+
+I. CORRECTION TO D ("small spikes that nobody sees"): the present calls are uneven (19 % at 4.88 ms, 19 % at 3.55), and so is the game's own step of time (41.7 % more than 0.4 ms off); RTSS lets each go at its time (its return 0.0 % off) and the refreshes follow. What moves in the
+  picture goes by the uneven step: against the refresh that shows it 0.42 ms standard deviation, 0.78 at 99 % (0.10 and 0.29 in an even stretch). Every call came at least 1.7 ms before its time.

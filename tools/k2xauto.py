@@ -278,7 +278,7 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
     if EXE != PACKAGE:
         env['KZ_FRAMES'] = PIPE
         env.setdefault('KZ_BUGS', os.path.join(OUT, 'bugs'))   # as the launcher has it for a player: the registers are followed for a recording with F9
-        for k in ('KZ_WAITS', 'KZ_WAITS_JOBS', 'KZ_WAITS_HASH', 'KZ_TRANSFERS'):   # nothing of ours records
+        for k in ('KZ_WAITS', 'KZ_WAITS_JOBS', 'KZ_WAITS_HASH', 'KZ_TRANSFERS') if not os.environ.get('K2X_RECORD') else ():   # nothing of ours records (K2X_RECORD=1: a test version of our build does)
             env.pop(k, None)
         listen(flips)
     for k in [k for k, v in env.items() if k.startswith('KZ_') and v == '-']:      # --set KZ_BUGS=-: without it
@@ -415,6 +415,10 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
             elif view.startswith('route/'):                   # route/NAME: what somebody played (k2xroute.py), then still for the seconds; only what comes after the route is measured
                 k = len(lines)
                 put('route')
+                if shots:                                     # before its end: with the keys that are still held
+                    for i in range(shots):
+                        wait(r'route: %d\.' % int(os.environ.get('K2X_SHOT_AT', 27 + i)), 90, 'playing the route', k)
+                        picture(os.path.join(OUT, '%s-route-%d.jpg' % (name, i)))
                 wait(r'route: done', 60 + os.path.getsize(env['KZ_ROUTE']) / 4000, 'playing the route', k)
                 m = last(r'me .* looking (-?\d+)')
                 if shots:
