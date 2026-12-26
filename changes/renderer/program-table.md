@@ -55,5 +55,7 @@ Second level, swinging view, 45 s, one run each ([data](../../docs/data/gpu-star
 
 ## History and pitfalls
 
+- **2026-12-26: four places for an address are too few.** 84 of 866 logs have "a program's place was taken while its copy could still be needed", one to four times each. No draw was ever left out by it (0 of the logs). In the clean series an address has eight places in the
+  same table: no such line in the first run, and looking up costs no more. **`work` still has four.**
 - 2026-12-25: found with SLOW_DRAW ([[wait-audit]]). First suspected: a new block of card memory (0.2 ms, none during play), then a circle of waits.
 - Code of upstream's (1.1.0 has it too).

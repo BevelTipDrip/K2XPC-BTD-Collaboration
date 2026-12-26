@@ -4,7 +4,7 @@ kind: issue
 title: "How changes go to upstream K2XPC: licence, rules, form, whose words"
 state: open
 opened: 2026-12-22
-updated: 2026-12-25
+updated: 2026-12-26
 cards:
   - "[[game-stamp-pycache]]"
   - "[[ray-split]]"
@@ -34,7 +34,7 @@ performance. The only way I'd take over developement is if it was abandoned." So
 
 **The user, 2026-12-24:** "If our patches are dependent on reach other to improve performance, we should have more of it and send them together. Even if they're separate PRs, we should maybe note of it and explain why."
 
-**State on 2026-12-25, 23:40: fifteen steps, on this PC only** (branch `next/cpu-series-15` = 80447e9 in `K2XPC-upstream`, on 1.1.0 = still the newest; the user's go of 2026-12-25 was for this PC, not for a push). [Data](../docs/data/series-15-2026-12-25.txt).
+**State on 2026-12-26: sixteen steps** on 1.1.0 (still the newest). The first fifteen are on the fork, `cpu-series-15` = 80447e9 (the user's go of 2026-12-26). With the sixteenth: `next/cpu-series-16` = 9f14624 in `K2XPC-upstream`, on this PC only. [Data](../docs/data/series-15-2026-12-25.txt).
 
 | | Commit | Second level, standing: average, 1 % / 0.1 % low |
 |---|---|---|
@@ -43,16 +43,19 @@ performance. The only way I'd take over developement is if it was abandoned." So
 | 13 | [[vertex-keep]] and [[index-keep]] | 174, 141 / 133 |
 | 14 | [[visible-native]] | no gain alone |
 | 15 | [[hzb]] | **221, 180 / 163** |
+| 16 | [[program-table]] and [[sets-spread]] | as before; **view swinging, longest frame 20.4 to 8.2 ms** |
 
 - Plain 1.1.0 there: 115, 86 / 80. First level 91 / 80 to 223 / 218. Six cores, second level: 71 / 64 to 152 / 142.
 - Every step through pad, text, rsx and spurs, 0 failed; the last one compiled and through the spurs suite on Linux.
-- New in the rsx suite: "kept lists". Before, the suite never went on to a second frame, so no list was ever used again in it. **`work` still lacks this test.**
-- Draft of the text for the user: `K2XPC-upstream\build\pull-requests-15.md` (the one of the twelve stays beside it).
+- New in the rsx suite: "kept lists". Before, the suite never went on to a second frame, so no list was ever used again in it. It is in `work` too since 4e6b41c (local).
+- Draft of the text for the user: `K2XPC-upstream\build\pull-requests-16.md` (the older ones, of twelve and of fifteen, stay beside it).
 
 **Left out, though built** (`next/16-no-particle-wait`, `next/17-half-rate`): [[decals-first]] with [[particles-before]], and [[particles-half]]. In this series they give 4 % standing and nothing in motion; on six cores the average goes from 186 to 204 fps, but the lows stay (152 / 142
 and 155 / 142) and the change from frame to frame gets worse, 1.74 to 2.5 ms. They pay in our build, where more has been taken away around them.
 
-**In our build but not in the series yet:** [[program-table]] and [[sets-spread]] (next: one frame of some 20 ms is left in most runs with the view swinging, most likely the table), [[tick-spread]], [[sound-rays]] (the user has to listen first), [[particle-vertex]], [[spu-clear]],
+[[tick-spread]] (`next/17-tick`) is left out as well: on top of the sixteen one run in each level shows nothing clear (1 % low standing 175 to 179 fps, moving 156 to 150, first level the same).
+
+**In our build but not in the series yet:** [[sound-rays]] (the user has to listen first), [[particle-vertex]], [[spu-clear]],
 [[physics-first]], [[task-slots]], [[light-probes]], [[queue-stages]], [[log-memory]], [[plain-jump]].
 
 **For the next measurement:** one run per setup (the user, 2026-12-25, about 35 queued runs: "Are we retesting changes we already tested? Is there a reason for this set of tests to be so long?"). And compare `fire` only between runs of the same length: it begins where the swinging ends.
