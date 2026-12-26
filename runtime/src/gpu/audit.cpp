@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -51,12 +52,29 @@ bool same(u64 key, const void* p, size_t n) {
     static std::unordered_map<u64, u64> last; if (last.size() > 200000) last.clear();
     const u64 h = rsx::hash_bytes(p, n); auto [i, fresh] = last.try_emplace(key, h); const bool s = !fresh && i->second == h; i->second = h; return s;
 }
+static void head_and_names(FILE* f, u64 n) { std::vector<std::string> all; { std::lock_guard g(names_lock); all = names; } const u32 head[2] = { sizeof(Event), (u32)all.size() }; fwrite("KZWAITS1", 1, 8, f); fwrite(head, 4, 2, f); fwrite(&n, 8, 1, f); for (auto& s : all) { const u32 k = (u32)s.size(); fwrite(&k, 4, 1, f); fwrite(s.data(), 1, k, f); } }
+// F8, with KZ_WAITS_LAST: the minute before the key was pressed and five seconds after it go into a file of their own (NAME-f8-1.waits ..) while the game runs on. Nothing is copied: the thread below reads them where they lie, which is
+// minutes before their place is used again. It is a thread of the lowest priority, for the processor and for the disk. A beep when the key is taken, a higher one when the file is there.
+static std::atomic<u32> marks{ 0 }; static std::atomic<bool> saving{ false };
+static void save_moment(u32 number, u64 pressed) {
+    static constexpr u64 BEFORE = 60000000000, AFTER = 5000000000; SetThreadDescription(GetCurrentThread(), L"last minute"); SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST); Beep(880, 90);
+    while (now() < pressed + AFTER && !closed.load()) Sleep(50); Sleep(20);
+    auto at = [&](u64 i) -> const Event* { const Event* p = blocks[i % ROOM / BLOCK].load(std::memory_order_acquire); return p ? p + i % BLOCK : nullptr; };
+    const u64 kept = ROOM - std::min<u64>(BLOCK * 4, ROOM / 4), end = used.load(), oldest = end > kept ? end - kept : 0; // the oldest places are the next to be used again
+    u64 from = end; while (from > oldest) { from = from - oldest > 4096 ? from - 4096 : oldest; if (const Event* e = at(from); e && e->t0 && e->t0 + BEFORE < pressed) break; }
+    std::string name = file; const size_t dot = name.rfind('.'); name.insert(dot == std::string::npos ? name.size() : dot, "-f8-" + std::to_string(number)); FILE* f = fopen(name.c_str(), "wb"); if (!f) { kz_log("waits: cannot write %s", name.c_str()); saving = false; return; }
+    head_and_names(f, end - from); static const std::vector<Event> none(BLOCK); SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);
+    for (u64 i = from; i < end;) { const Event* e = at(i); const u64 k = std::min<u64>({ (u64)BLOCK - i % BLOCK, end - i, 16384 }); fwrite(e ? e : none.data(), sizeof(Event), (size_t)k, f); i += k; }
+    fclose(f); SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_END); kz_log("waits: F8, number %u: %llu events written to %s in %.1f s", number, (unsigned long long)(end - from), name.c_str(), (double)(s64)(now() - pressed - AFTER) / 1e9); if (!closed.load()) Beep(1320, 90); saving = false;
+}
+static void look_at_key() { // on the queue thread, once a frame
+    static bool was; const bool down = GetAsyncKeyState(VK_F8) & 0x8000; if (down == was) return; was = down; if (!down || saving.load()) return; DWORD who = 0; GetWindowThreadProcessId(GetForegroundWindow(), &who); if (who != GetCurrentProcessId()) return;
+    const u32 n = ++marks; const u64 t = now(); put(MARK, t, t, n); if (n > 20) { kz_log("waits: F8: twenty are enough"); return; } saving = true; std::thread(save_moment, n, t).detach();
+}
 static void write() {
-    if (closed.exchange(true)) return; Sleep(20);                        // whoever is in put() now gets to its end
+    if (closed.exchange(true)) return; for (int i = 0; i < 1000 && saving.load(); i++) Sleep(20); Sleep(20);                        // whoever is in put() now gets to its end
     FILE* f = fopen(file, "wb"); if (!f) { kz_log("waits: cannot write %s", file); return; }
-    const u64 all = used.load(), n = std::min<u64>(all, ROOM), first = rounds && all > n ? all % ROOM : 0; std::lock_guard g(names_lock); // first: the oldest one kept
-    const u32 head[2] = { sizeof(Event), (u32)names.size() }; fwrite("KZWAITS1", 1, 8, f); fwrite(head, 4, 2, f); fwrite(&n, 8, 1, f);
-    for (auto& s : names) { const u32 k = (u32)s.size(); fwrite(&k, 4, 1, f); fwrite(s.data(), 1, k, f); }
+    const u64 all = used.load(), n = std::min<u64>(all, ROOM), first = rounds && all > n ? all % ROOM : 0; head_and_names(f, n); // first: the oldest one kept
     const std::vector<Event> none(BLOCK);
     auto part = [&](u64 from, u64 to) { while (from < to) { const Event* p = blocks[from / BLOCK].load(); const u64 k = std::min<u64>(BLOCK - from % BLOCK, to - from); fwrite(p ? p + from % BLOCK : none.data(), sizeof(Event), (size_t)k, f); from += k; } }; part(first, n); part(0, first);
     fclose(f); kz_log("waits: %llu events written to %s%s", (unsigned long long)n, file, all > n ? rounds ? " (the last ones)" : " (more happened: full)" : "");
@@ -64,8 +82,8 @@ static void write() {
 static const bool early = !touch_wanted.empty() && (kz_at_exit = [] { write(); }, true); // tests/spurs ends its process without a flip and without the exit handlers
 static const bool at_end = on && (std::atexit([] { write(); }), true);   // programs that return from main, or end before the first frame
 void flip(u64 number) {                                                  // on the queue thread, after KZ_TRANSFERS has set its own kz_at_exit
-    if (!on) return; static void (*before)(); drawing_thread = true;
-    static const bool once = [] { before = kz_at_exit; kz_at_exit = [] { write(); if (before) before(); }; kz_log("waits: kept in memory, written to %s at the end%s", file, hash_wanted ? "; vertices and indices are hashed in 128 of 1024 frames" : ""); return true; }(); (void)once;
+    if (!on) return; static void (*before)(); drawing_thread = true; if (rounds) look_at_key();
+    static const bool once = [] { before = kz_at_exit; kz_at_exit = [] { write(); if (before) before(); }; kz_log("waits: kept in memory, written to %s at the end%s", file, hash_wanted ? "; vertices and indices are hashed in 128 of 1024 frames" : rounds ? "; F8 saves the last minute at once" : ""); return true; }(); (void)once;
     const u64 t = now(); put(FLIP, t, t, (u32)number); static u64 n0[COUNTERS], b0[COUNTERS];
     for (u32 c = 0; c < COUNTERS; c++) {
         const u64 n = totals[c].n.load(std::memory_order_relaxed) + own_n[c], b = totals[c].bytes.load(std::memory_order_relaxed) + own_bytes[c];
