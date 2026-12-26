@@ -24,7 +24,7 @@ docs:
 - **The engine never ends an effect that is near but out of sight** (rule of wws03, 04EA0). So each of them stays, with its particle blocks, and every update carries all of them along. That alone is the engine's own and harmless.
 - **Without the switch, all else on: 8 instead of 825, and no spike.** Last 40 s of the route: 1 % / 0.1 % low 221 / 219 fps instead of 134 / 111, longest frame 4.8 instead of 10.6 ms. One run each; the counter-test (the switch added to a clean set) agrees.
 - Not the cause: [[hzb]], [[tick-spread]], [[particle-feeders]] and the other particle changes (without them the pile is less than half as big, but there).
-- **To do:** off in the play command (asked); then what in the game waits for the answer (sub_653988 gives the sounds their values; who starts the bundles: caller of the maker of 45F258's object), to have the rays cheap without this. The user plays long again: is that all of it?
+- Off in the play command and in the published list since then (the user: "Yes"). **To do:** what in the game waits for the answer (sub_653988 gives the sounds their values; who starts the bundles: caller of the maker of 45F258's object), to have the rays cheap without this. The user plays long again: is that all of it?
 - `feature/particle-put-off`: not needed for this.
 
 ## Before (2026-12-26, afternoon): particle systems pile up

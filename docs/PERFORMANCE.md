@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**33 changes in use**, 6 built but not used, 6 tried and dropped, 6 for measuring. Last card changed: 2026-12-26.
+**32 changes in use**, 7 built but not used, 6 tried and dropped, 6 for measuring. Last card changed: 2026-12-26.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -92,7 +92,6 @@ to move in every frame, so this only fits work behind the picture, or work that 
 |---|---|---|---|
 | [particles-half](../changes/spurs/particles-half.md) | The particles were worked out in every frame. Now an update starts in every second one, with the time of both, and has two frames to finish, so the work is spread evenly. | SPU work 27 → 20 ms a frame; on six cores 1 % low 118 → 149 fps | `KZ_PARTICLES_HALF=1` |
 | [ray-memory](../changes/spurs/ray-memory.md) | Every particle asked the world what it hits in every frame: 230 times a second instead of the console's 30. Now it asks about every 33 ms; in between, the surface it hit last or one longer ray answers. | about 64 % fewer rays; SPU work 49 → 42 ms a frame, 1 % low 126 → 133 fps in a heavy view, none in a light one | `KZ_RAY_MEMORY=33` |
-| [sound-rays](../changes/runtime/sound-rays.md) | To know what muffles each sound, the game casts some 145 rays through the level in every frame. Now as often as on the console, 30 times a second. | SPU work 38 → 31 ms a frame, but off again: above some 150 fps it makes an effect start over and over | `KZ_SOUND_RAYS=33` |
 | [tick-spread](../changes/runtime/tick-spread.md) | The game's logic runs 15 times a second, in four pieces that were spread over 67 ms on the console. At 240 fps they fell into frames right after one another. Now they come a quarter of a tick apart. | long frames 7.2 → 3.9 a second, 1 % low 178 → 188 fps | `KZ_TICK_SPREAD=16` |
 <!-- end -->
 
@@ -199,6 +198,7 @@ These work, but are not in the set we use, because the gain was too small or was
 | [physics-first](../changes/spurs/physics-first.md) | In the physics step the main thread waits for Havok's jobs and ray casts while other jobs are ahead of them in line. Now they go first. | 3 fps when it was built; with everything else in it costs 11 to 15 fps of the 1 % low, so it is off again |
 | [plain-jump](../changes/runtime/plain-jump.md) | Switching from one game object to the next unwound the whole stack. Now it only sets the registers. | 0.1 ms of a logic tick at most |
 | [ring-vram](../changes/renderer/ring-vram.md) | Index and constant data written straight into video memory. | not measured in the game |
+| [sound-rays](../changes/runtime/sound-rays.md) | To know what muffles each sound, the game casts some 145 rays through the level in every frame. Now as often as on the console, 30 times a second. | SPU work 38 → 31 ms a frame, but off again: above some 150 fps it makes an effect start over and over |
 <!-- end -->
 
 ## How to repeat this
@@ -306,8 +306,10 @@ eight cores. On six cores the SPU workers set the pace, so everything that saves
 ## Try it
 
 Build the branch `work` as upstream's `docs/BUILD.md` says, and build the game code from your own copy of the game once.
-Then set these as environment variables before you start `K2XPC.exe`. It is the set that all of "The result" was
-measured with:
+Then set these as environment variables before you start `K2XPC.exe`. It is the set we play with.
+"The result" was measured with an earlier state of it: with `KZ_SOUND_RAYS=33`, with `KZ_PHYSICS_FIRST` still on, and
+without `KZ_VERTEX_VRAM`. **Leave `KZ_SOUND_RAYS` out:** it looked fine in every short test, but in longer play it made
+hundreds of finished effects pile up ([what happened](data/pile-of-effects-2026-12-26.txt)):
 
 <!-- cards: switches -->
 ```
@@ -327,7 +329,6 @@ KZ_TICK_SPREAD=16
 KZ_VISIBLE=1
 KZ_HZB=1
 KZ_TASK_SLOTS=1
-KZ_SOUND_RAYS=33
 KZ_PARTICLE_VERTEX=1
 KZ_PHYSICS_FIRST=0
 KZ_LIGHT_PROBES=1
