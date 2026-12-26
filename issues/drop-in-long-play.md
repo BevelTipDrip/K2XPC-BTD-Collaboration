@@ -24,7 +24,10 @@ docs:
 - **The engine never ends an effect that is near but out of sight** (rule of wws03, 04EA0). So each of them stays, with its particle blocks, and every update carries all of them along. That alone is the engine's own and harmless.
 - **Without the switch, all else on: 8 instead of 825, and no spike.** Last 40 s of the route: 1 % / 0.1 % low 221 / 219 fps instead of 134 / 111, longest frame 4.8 instead of 10.6 ms. One run each; the counter-test (the switch added to a clean set) agrees.
 - Not the cause: [[hzb]], [[tick-spread]], [[particle-feeders]] and the other particle changes (without them the pile is less than half as big, but there).
-- Off in the play command and in the published list since then (the user: "Yes"). **To do:** what in the game waits for the answer (sub_653988 gives the sounds their values; who starts the bundles: caller of the maker of 45F258's object), to have the rays cheap without this. The user plays long again: is that all of it?
+- Off in the play command and in the published list since then (the user: "Yes").
+- **Why, and closed on its branch** (`feature/sound-rays-together`, e53efd2): all rays share one queue, the sounds serve it in every frame, and in the frames left out nobody did. Something that asks for the ground below then had no answer, stopped its effect and began anew.
+  With the queue served in every frame: fewer than 8 stuck effects at any time on the user's route, 2 of 28,914 frames over 7 ms (215 before). Not in `work` nor in the play build yet: the user decides.
+- **Open:** a long session by the user, also through the scene with the tanks.
 - `feature/particle-put-off`: not needed for this.
 
 ## Before (2026-12-26, afternoon): particle systems pile up

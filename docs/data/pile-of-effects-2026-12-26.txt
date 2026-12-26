@@ -7,7 +7,7 @@ A. THE WHOLE ROUTE, 126 s. Ended systems of kind 30BBA270 that still hold partic
   ... without all of our particle changes     117   141   261   285   354   367 |   196      152      132      8.2       25 of 7826
   ... without KZ_SOUND_RAYS                     8     8     8     8     8     8 |   237      221      219      4.8        0 of 9480
   nothing of ours                               0     0     0     0     0     0 |   (some 140 fps)
-  One run each.
+  One run each. 0: fewer than 8, the log begins at 8.
 
 B. THE WAY THERE ONLY, 16 s, no shot fired: systems created per 256 updates once it has begun, and heaps of 30BBA270 at the end
   everything on                                     160 to 230   three heaps, 25 to 28
@@ -27,3 +27,17 @@ C. WHAT PILES UP. Four places in two pairs 2.8 m apart (65.67 102.89 + 68.07 104
 D. THE ENGINE'S RULE (wws03, 04EA0: system, description, frame, camera; 0 leave, 1 carry along, 2 update)
   seen in the frame before, or young (count at +F8 > 0), or without a box: 2. Not seen: further than +D40: 0; nearer: 1 if +D38 is set.
   So a system near the player that nobody sees neither ages nor ends. That is the engine's own, and harmless as long as nothing makes 100 a second.
+
+E. WHY THE SOUND RAYS (evening; the answer to what B left open)
+  All rays go through one queue: sub_5083A8 puts a batch in, sub_507FA8 sends what has gathered if no run is open, sub_507B60 waits for the run and closes it: only then do the batches have their answers.
+  The sounds call 507B60 in sub_653988 and 507B60, 5083A8, 507FA8 in sub_652328, in every frame. In the frames left out nobody closed the run.
+  sub_14EF28 (an object with several places, +552 of it: a mark +20, two bundles +24 +28) asks for each place whether its ray has an answer (sub_4EE460); without one it stops both bundles (sub_4608F0), with one it makes them anew (sub_4604A0).
+  One of the two is a sound that goes on, the other makes 30BBA270 once. In the log of the bundles: made from 14F6A4 and 14F6C0, over after 4 to 14 frames.
+  Tried on the way, the short way of B each:
+    list, answers and use of the answers left out together (e49f3c2)   160 to 260 made per look: no help. The whole route: 92 to 184 stuck, none any more after 85 s
+    a new sound asked for at once (72f9cf1)                            148 to 225: no help
+    507B60 and 507FA8 also in the frames left out (e53efd2)            0 to 49, no heaps: as without the switch
+  The whole route with e53efd2 (one run): stuck fewer than 8 at any time. Whole route 1 % / 0.1 % low 220 / 210 fps, over 7 ms 2 of 28,914 frames (without the switch 220 / 145 and 27; with the old one 148 / 110 and 215); last 40 s 221 / 219.
+  Six cores (KZ_AFFINITY=FFF), second level, 20 s, one run each, average, 1 % / 0.1 % low, longest:
+    without         still 201, 151 / 140, 7.9 ms     swinging 217, 144 / 125, 10.1 ms
+    with e53efd2    still 220, 154 / 135, 7.8 ms     swinging 227, 159 / 137, 7.8 ms

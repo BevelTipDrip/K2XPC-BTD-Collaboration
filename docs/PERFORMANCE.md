@@ -198,7 +198,7 @@ These work, but are not in the set we use, because the gain was too small or was
 | [physics-first](../changes/spurs/physics-first.md) | In the physics step the main thread waits for Havok's jobs and ray casts while other jobs are ahead of them in line. Now they go first. | 3 fps when it was built; with everything else in it costs 11 to 15 fps of the 1 % low, so it is off again |
 | [plain-jump](../changes/runtime/plain-jump.md) | Switching from one game object to the next unwound the whole stack. Now it only sets the registers. | 0.1 ms of a logic tick at most |
 | [ring-vram](../changes/renderer/ring-vram.md) | Index and constant data written straight into video memory. | not measured in the game |
-| [sound-rays](../changes/runtime/sound-rays.md) | To know what muffles each sound, the game casts some 145 rays through the level in every frame. Now as often as on the console, 30 times a second. | SPU work 38 → 31 ms a frame, but off again: above some 150 fps it makes an effect start over and over |
+| [sound-rays](../changes/runtime/sound-rays.md) | To know what muffles each sound, the game casts some 145 rays through the level in every frame. Now as often as on the console, 30 times a second. | SPU work 38 → 31 ms a frame; six cores, moving the camera: 1 % low 144 → 159 fps |
 <!-- end -->
 
 ## How to repeat this
@@ -309,7 +309,7 @@ Build the branch `work` as upstream's `docs/BUILD.md` says, and build the game c
 Then set these as environment variables before you start `K2XPC.exe`. It is the set we play with.
 "The result" was measured with an earlier state of it: with `KZ_SOUND_RAYS=33`, with `KZ_PHYSICS_FIRST` still on, and
 without `KZ_VERTEX_VRAM`. **Leave `KZ_SOUND_RAYS` out:** it looked fine in every short test, but in longer play it made
-hundreds of finished effects pile up ([what happened](data/pile-of-effects-2026-12-26.txt)):
+hundreds of finished effects pile up ([what happened](data/pile-of-effects-2026-12-26.txt)). It is corrected on a branch, not in `work` yet:
 
 <!-- cards: switches -->
 ```

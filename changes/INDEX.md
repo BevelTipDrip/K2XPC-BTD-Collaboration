@@ -19,7 +19,7 @@ _memory, guest threads, lv2 and the cell* libraries, file system, audio, saves, 
 | [particle-vertex](runtime/particle-vertex.md) | active | off | candidate | KZ_PARTICLE_VERTEX=1: the vertices of the particles (wws01, function 050F8), made natively |
 | [particles-before](runtime/particles-before.md) | active | off | no | KZ_PARTICLES_BEFORE: the draw lists read the particles of the update before, so nobody waits for this one |
 | [plain-jump](runtime/plain-jump.md) | active | off | no | KZ_PLAIN_JUMP=1: a finished coroutine leaves its stack without unwinding it |
-| [sound-rays](runtime/sound-rays.md) | active | off | no | KZ_SOUND_RAYS=ms: the rays that tell what muffles each sound are cast as often as on the console, not in every frame |
+| [sound-rays](runtime/sound-rays.md) | active | off | candidate | KZ_SOUND_RAYS=ms: the rays that tell what muffles each sound are cast as often as on the console, not in every frame |
 | [tick-spread](runtime/tick-spread.md) | active | off | no | KZ_TICK_SPREAD=16: the parts of a logic tick a quarter of a tick apart |
 
 ## spurs
