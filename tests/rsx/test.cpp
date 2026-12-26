@@ -4,6 +4,7 @@
 #include <unistd.h>
 #endif
 #include "rig.h"
+#include "../../runtime/src/gpu/vk.h"
 #include <atomic>
 #include <algorithm>
 #include <chrono>
@@ -53,6 +54,44 @@ static void bad_addresses() { // a vertex array, an index buffer and a texture i
     M(INDEX_OFFSET, 0x7FF00000); M(INDEX_FORMAT, 0x11); M(VTXBUF, good); M(BEGIN_END, 8); M(INDEX_BATCH, 3 << 24); M(BEGIN_END, 0); check(px(A, 256, 9, 9) == 0xFF102030, "indices that are not mapped drew %08X", px(A, 256, 9, 9));
     quad(good, 0); check(px(A, 256, 9, 9) == 0xFF00FF00, "the draw after it gave %08X", px(A, 256, 9, 9));
     clear_all(0xFF102030); quad(((pg - IO) - 200000 * 12) | 0x80000000, 200000); check(px(A, 256, 9, 9) == 0xFF00FF00, "an array that starts below address 0 gave %08X", px(A, 256, 9, 9));
+}
+static bool one_address = true;
+namespace rsx { extern u64 stat_mirror_pages, stat_flips; }
+static void kept_vertices() { // vertices in shared memory (30000000 on) are kept in video memory until they change; with KZ_VERTEX_KEEP=0 these must come out the same
+    const u32 S = 0x30000000, io = 64u << 20; static bool once; if (!once) { mem_commit(S, 1 << 20); host_io[64] = 0x300; once = true; } if (vertex_keep) watch_alone = [](u32) { return one_address; }; one_address = true;
+    Rt r; use_rt(r); load(constant_color(1, 1, 1, 1)); use_pass_vp({ { 0, 0 } });
+    auto put = [&](u32 ea, u32 stride, float x0, float x1) { for (u32 i = 0; i < 4; i++) { put_f32(ea + i * stride, i == 1 || i == 2 ? x1 : x0); put_f32(ea + i * stride + 4, i < 2 ? 1.f : -1.f); put_f32(ea + i * stride + 8, 0); } }; // plain stores, as the game's
+    auto quad = [&](u32 ea, u32 stride) { M(VTXBUF, (ea >= S && ea < L ? ea - S + io : ea - IO) | 0x80000000); M(VTXFMT, 2 | 3 << 4 | stride << 8); M(BEGIN_END, 8); M(VERTEX_BATCH, 3 << 24); M(BEGIN_END, 0); };
+    auto halves = [&](const char* what, bool left, bool right) { const u32 a = px(A, 256, 10, 30), b = px(A, 256, 50, 30); check(a == (left ? ~0u : 0u) && b == (right ? ~0u : 0u), "%s: %08X %08X", what, a, b); };
+    for (u32 at : { S + 0x4000, S + 0x9000 - 20, S + 0xC005 }) { // inside a page, across two, at an odd address
+        put(at, 12, -1, 0); clear_all(); quad(at, 12); halves("first", true, false); const u64 pages = stat_mirror_pages; clear_all(); quad(at, 12); halves("unchanged", true, false); check(!vertex_keep || stat_mirror_pages == pages, "sent again: %llu pages", stat_mirror_pages - pages);
+        put(at, 12, -1, 0); clear_all(); quad(at, 12); halves("written with the same", true, false); check(!vertex_keep || stat_mirror_pages == pages, "the same sent again: %llu pages", stat_mirror_pages - pages);
+        put(at, 12, 0, 1); clear_all(); quad(at, 12); halves("changed", false, true); check(!vertex_keep || stat_mirror_pages > pages, "a change was not sent");
+        put(at, 12, -1, 0); clear_all(); quad(at, 12); put(at, 12, 0, 1); quad(at, 12); halves("changed between two draws of a batch", true, true); }
+    for (u32 i = 0; i < 12; i++) { put(S + 0x20000, 12, i & 1 ? 0.f : -1.f, i & 1 ? 1.f : 0.f); clear_all(); quad(S + 0x20000, 12); halves("written again and again", !(i & 1), i & 1); } // more often than a page is protected
+    put(S + 0x40000, 12, -1, 0); clear_all(); quad(S + 0x40000, 12); halves("one address", true, false); one_address = false; watch_open(S, 1 << 20); const u64 faults = stat_write_faults; put(S + 0x40000, 12, 0, 1); check(stat_write_faults == faults, "still protected with a second address"); // as section_map does
+    clear_all(); quad(S + 0x40000, 12); halves("a second address", false, true); put(S + 0x40000, 12, -1, 0); check(stat_write_faults == faults, "protected with a second address"); clear_all(); quad(S + 0x40000, 12); halves("a second address, changed", true, false); one_address = true;
+    // the same range twice in a batch, in memory that is not kept
+    const u32 V = IO + 0x1C0000; guest_write(V, 256); put(V, 64, -1, 0); clear_all(); quad(V, 64); quad(V, 64); halves("twice in a batch", true, false);
+    clear_all(); quad(V, 64); guest_write(V, 256); put(V, 64, 0, 1); quad(V, 64); halves("written by the queue between two draws", true, true); clear_all(); quad(V, 64); halves("in the next batch", false, true);
+}
+static void kept_lists() { // index lists are kept in video memory from the second frame on that asks for one, until they change; with KZ_INDEX_KEEP=0 these must come out the same
+    const u32 S = 0x30000000, io = 64u << 20, at = VB + 0x120000; if (index_keep) watch_alone = [](u32) { return one_address; }; one_address = true; mem_commit(S, 1 << 20); host_io[64] = 0x300;
+    Rt r; use_rt(r); load(constant_color(1, 1, 1, 1)); use_pass_vp({ { 0, 0 } }); guest_write(at, 256); for (u32 i = 0; i < 9; i++) { put_f32(at + i * 12, (float)(i % 3) - 1); put_f32(at + i * 12 + 4, 1 - (float)(i / 3)); put_f32(at + i * 12 + 8, 0); } // a grid of 2 x 2 fields
+    auto put = [&](u32 ea, std::initializer_list<u32> l) { u32 n = 0; for (u32 v : l) st16(g_mem + ea + n++ * 2, (u16)v); }; // plain stores, as the game's
+    bool kept = false; auto list = [&](u32 ea, u32 n, u32 prim = 5) { M(VTXBUF, at - L); M(VTXFMT, 2 | 3 << 4 | 12 << 8); M(INDEX_OFFSET, ea >= S && ea < L ? ea - S + io : ea - L); M(INDEX_FORMAT, 0x10 | (ea >= S && ea < L)); M(BEGIN_END, prim); M(INDEX_BATCH, (n - 1) << 24); M(BEGIN_END, 0); kept = cur->draws.back().kept; };
+    auto is = [&](const char* what, bool left, bool right) { const u32 a = px(A, 256, 10, 10), b = px(A, 256, 50, 10); check(a == (left ? ~0u : 0u) && b == (right ? ~0u : 0u), "%s: %08X %08X", what, a, b); };
+    M(RESTART_ENABLE, 0); M(VB_BASE_INDEX, 0);
+    for (u32 ea : { L + 0x3400000, S + 0x60000, S + 0x71000 - 6 }) { // memory of the card's, shared memory, and there across two pages
+        put(ea, { 0, 1, 4, 0, 4, 3 }); for (u32 f = 0; f < 5; f++) { stat_flips++; clear_all(); list(ea, 6); check(kept == (index_keep && f > 1), "frame %u: %s", f, kept ? "kept" : "not kept"); is("the same list", true, false); }
+        M(VB_BASE_INDEX, 1); for (u32 f = 0; f < 4; f++) { stat_flips++; clear_all(); list(ea, 6); is("the same memory, another base", false, true); } M(VB_BASE_INDEX, 0); clear_all(); list(ea, 6); is("and the first again", true, false);
+        put(ea, { 1, 2, 5, 1, 5, 4 }); clear_all(); list(ea, 6); check(!kept, "a changed list was taken from what is kept"); is("changed", false, true);
+        for (u32 f = 0; f < 4; f++) { stat_flips++; clear_all(); list(ea, 6); is("changed, later", false, true); }
+        clear_all(); list(ea, 6); put(ea, { 0, 1, 4, 0, 4, 3 }); list(ea, 6); is("changed between two draws of a batch", true, true);
+        M(RESTART_INDEX, 0xFFFF); M(RESTART_ENABLE, 1); put(ea, { 0, 3, 1, 4, 0xFFFF, 1, 4, 2, 5 }); for (u32 f = 0; f < 4; f++) { stat_flips++; clear_all(); list(ea, 9, 6); is("strips", true, true); clear_all(); list(ea, 4, 6); is("the first strip", true, false); }
+        M(RESTART_ENABLE, 0); }
+    for (u32 i = 0; i < 40; i++) { stat_flips++; if (i & 1) put(S + 0x80000, { 0, 1, 4, 0, 4, 3 }); else put(S + 0x80000, { 1, 2, 5, 1, 5, 4 }); for (u32 k = 0; k < 2; k++) { clear_all(); list(S + 0x80000, 6); is("written again and again", i & 1, !(i & 1)); } } // more often than a list is kept or a page protected
+    put(S + 0x90000, { 0, 1, 4, 0, 4, 3 }); for (u32 f = 0; f < 3; f++) { stat_flips++; clear_all(); list(S + 0x90000, 6); } one_address = false; watch_open(S, 1 << 20); put(S + 0x90000, { 1, 2, 5, 1, 5, 4 }); clear_all(); list(S + 0x90000, 6); is("a second address", false, true); one_address = true; // as section_map does
 }
 static void vertex_formats() {
     Rt r; r.fmt = 12; r.w = 8; r.h = 8; use_rt(r); FProgram p; p.op({ .op = 1, .a = fin(), .input = 4 }); p.end(); load(p); use_pass_vp({ { 0, 0 }, { 7, 8 } }); u32 at = VB;
@@ -295,7 +334,7 @@ int main(int argc, char** argv) {
     }
     if (mode == "programs") { int bad = program_tests(argc > 2 ? argv[2] : "gamedata/shaders/programs.bin", argc > 3 && argv[3][0] != '-' ? atoi(argv[3]) : ~0u); backend_wait(); vk_shutdown(); printf("%u validation errors\n", vk_errors.load()); return bad || vk_errors; }
     if (mode == "bench") { bench(); vk_shutdown(); return 0; }
-    static const std::pair<const char*, void (*)()> all[] = { { "clears", clears }, { "depth bytes", depth_bytes }, { "interpolation", interpolation }, { "vertex formats", vertex_formats }, { "bad addresses", bad_addresses }, { "primitives", primitives }, { "blending", blending }, { "stencil", stencil }, { "depth state", depth_state }, { "textures", textures }, { "constants", constants }, { "operand limits", operand_limits }, { "targets", targets_ }, { "antialiasing", antialiasing }, { "surfaces", surfaces }, { "shared memory", shared_memory }, { "transfers", transfers } };
+    static const std::pair<const char*, void (*)()> all[] = { { "clears", clears }, { "depth bytes", depth_bytes }, { "interpolation", interpolation }, { "kept vertices", kept_vertices }, { "kept lists", kept_lists }, { "vertex formats", vertex_formats }, { "bad addresses", bad_addresses }, { "primitives", primitives }, { "blending", blending }, { "stencil", stencil }, { "depth state", depth_state }, { "textures", textures }, { "constants", constants }, { "operand limits", operand_limits }, { "targets", targets_ }, { "antialiasing", antialiasing }, { "surfaces", surfaces }, { "shared memory", shared_memory }, { "transfers", transfers } };
     for (auto [n, f] : all) { scene = n; u32 c = checks, b = failures; reset_state(); f(); printf("%-16s %3u checks, %u failed\n", n, checks - c, failures - b); }
     backend_wait(); vk_shutdown(); printf("%u checks, %u failures, %u validation errors\n", checks, failures, vk_errors.load());
 #ifndef _WIN32

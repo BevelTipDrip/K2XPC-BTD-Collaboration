@@ -10,7 +10,7 @@ ninja -C "$B" -j "${JOBS:-7}" rsx_tests > "$B/rsx_build.txt" || { grep -E "error
 t="$B/rsx_tests.exe"; what=${1:-all}
 if [ "$what" = scenes ] || [ "$what" = all ]; then
   "$t" scenes || bad=1
-  for v in KZ_NO_EDS=1 KZ_D32=1 KZ_NO_CONDITIONAL=1; do echo "-- $v"; env $v "$t" scenes | tail -1; env $v "$t" scenes > /dev/null || bad=1; done
+  for v in KZ_NO_EDS=1 KZ_D32=1 KZ_NO_CONDITIONAL=1 KZ_VERTEX_KEEP=0 KZ_VERTEX_KEEP=1 KZ_INDEX_KEEP=0; do echo "-- $v"; env $v "$t" scenes | tail -1; env $v "$t" scenes > /dev/null || bad=1; done
   echo "-- unsupported input must stop the program"
   for d in method class window-offset format opcode surface; do "$t" die $d > /dev/null 2>&1; [ $? -eq 3 ] || { echo "'$d' was accepted"; bad=1; }; done
 fi
