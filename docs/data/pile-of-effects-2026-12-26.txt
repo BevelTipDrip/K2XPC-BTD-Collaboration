@@ -41,3 +41,8 @@ E. WHY THE SOUND RAYS (evening; the answer to what B left open)
   Six cores (KZ_AFFINITY=FFF), second level, 20 s, one run each, average, 1 % / 0.1 % low, longest:
     without         still 201, 151 / 140, 7.9 ms     swinging 217, 144 / 125, 10.1 ms
     with e53efd2    still 220, 154 / 135, 7.8 ms     swinging 227, 159 / 137, 7.8 ms
+
+F. THE PLAY BUILD WITH IT (work b9a06c1, all switches, no recorder; second level, 20 s a view, one run each): average, 1 % / 0.1 % low, longest, change from frame to frame p99
+    KZ_SOUND_RAYS=0     still 237, 214 / 176, 6.0, 1.18    swinging 237, 205 / 176, 8.3, 1.18    shooting 237, 215 / 210, 5.1, 0.88
+    KZ_SOUND_RAYS=33    still 237, 219 / 182, 5.8, 0.94    swinging 237, 207 / 181, 7.8, 0.95    shooting 237, 217 / 200, 5.3, 0.79
+  On eight cores no clear difference in the lows; the change from frame to frame is smaller in all three. With our recorder on: 211 / 178 and 200 / 157.

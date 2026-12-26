@@ -1,7 +1,7 @@
 ---
 id: sound-rays
 title: "KZ_SOUND_RAYS=ms: the rays that tell what muffles each sound are cast as often as on the console, not in every frame"
-digest: "Only with e53efd2: frames without questions must still call 507B60 and 507FA8, the queue of all rays, or others get no answers and effects pile up."
+digest: "Only from b9a06c1 on: frames without questions must still call 507B60 and 507FA8, the queue of all rays, or others get no answers and effects pile up."
 chapter: often
 plain: "To know what muffles each sound, the game casts some 145 rays through the level in every frame. Now as often as on the console, 30 times a second."
 gain: "SPU work 38 → 31 ms a frame; six cores, moving the camera: 1 % low 144 → 159 fps"

@@ -26,7 +26,7 @@ docs:
 - Not the cause: [[hzb]], [[tick-spread]], [[particle-feeders]] and the other particle changes (without them the pile is less than half as big, but there).
 - Off in the play command and in the published list since then (the user: "Yes").
 - **Why, and closed on its branch** (`feature/sound-rays-together`, e53efd2): all rays share one queue, the sounds serve it in every frame, and in the frames left out nobody did. Something that asks for the ground below then had no answer, stopped its effect and began anew.
-  With the queue served in every frame: fewer than 8 stuck effects at any time on the user's route, 2 of 28,914 frames over 7 ms (215 before). Not in `work` nor in the play build yet: the user decides.
+  With the queue served in every frame: fewer than 8 stuck effects at any time on the user's route, 2 of 28,914 frames over 7 ms (215 before). In `work` as b9a06c1, in the play build and on again since the evening (the user: "Yes"); all four suites pass.
 - **Open:** a long session by the user, also through the scene with the tanks.
 - `feature/particle-put-off`: not needed for this.
 
