@@ -10,11 +10,24 @@ cards:
   - "[[particles-half]]"
   - "[[wait-audit]]"
   - "[[particle-feeders]]"
+  - "[[sound-rays]]"
 issues:
   - "[[main-thread-waits]]"
-docs: []
+docs:
+  - data/pile-of-effects-2026-12-26.txt
 ---
-## Now (2026-12-26, afternoon): particle systems pile up
+## Now (2026-12-26, evening): the cause is [[sound-rays]]
+
+[Data](../docs/data/pile-of-effects-2026-12-26.txt). Found with a route the user played, played again by the script with one switch changed at a time.
+
+- **`KZ_SOUND_RAYS=33` makes the game start one bundle of effects over and over**, some 25 times a second at each of four places near the user's checkpoint. Neither the canisters nor the shots matter: it begins on the way there.
+- **The engine never ends an effect that is near but out of sight** (rule of wws03, 04EA0). So each of them stays, with its particle blocks, and every update carries all of them along. That alone is the engine's own and harmless.
+- **Without the switch, all else on: 8 instead of 825, and no spike.** Last 40 s of the route: 1 % / 0.1 % low 221 / 219 fps instead of 134 / 111, longest frame 4.8 instead of 10.6 ms. One run each; the counter-test (the switch added to a clean set) agrees.
+- Not the cause: [[hzb]], [[tick-spread]], [[particle-feeders]] and the other particle changes (without them the pile is less than half as big, but there).
+- **To do:** off in the play command (asked); then what in the game waits for the answer (sub_653988 gives the sounds their values; who starts the bundles: caller of the maker of 45F258's object), to have the rays cheap without this. The user plays long again: is that all of it?
+- `feature/particle-put-off`: not needed for this.
+
+## Before (2026-12-26, afternoon): particle systems pile up
 
 **The next session caught it** (work-20261226-131823, 2.3 minutes from the last checkpoint). The log counts the particle systems: 543 after 57 s, 530, 769, 884, 1,097, **1,148** at 131 s. At the start of the second level there are 350, for twelve minutes. Every update goes through all of them, seen or not.
 

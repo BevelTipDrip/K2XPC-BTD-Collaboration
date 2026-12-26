@@ -63,7 +63,7 @@ and 155 / 142) and the change from frame to frame gets worse, 1.74 to 2.5 ms. Th
 [[particles-half]] alone 197 / 186 / 173; without [[tick-spread]] 196 / 192 / 174; without [[sound-rays]] 188 / 202 / 185. No clear loss without [[particle-vertex]], [[task-slots]], [[light-probes]]. Better without [[physics-first]]. New and good: [[vertex-vram]]. **So the next steps for the series: queue-stages, then the
 particle steps again on top of it, tick-spread, vertex-vram** (the user, 2026-12-26: "I think we should include those fixes, and look at any we set aside"). `KZ_OCCLUSION=2` and `KZ_RING_VRAM`: nothing.
 
-**In our build but not in the series yet:** [[sound-rays]] (the user has to listen first), [[particle-vertex]], [[spu-clear]],
+**Not to be sent:** [[sound-rays]] (makes effects pile up, [[drop-in-long-play]]). **In our build but not in the series yet:** [[particle-vertex]], [[spu-clear]],
 [[physics-first]], [[task-slots]], [[light-probes]], [[queue-stages]], [[log-memory]], [[plain-jump]].
 
 **For the next measurement:** one run per setup (the user, 2026-12-25, about 35 queued runs: "Are we retesting changes we already tested? Is there a reason for this set of tests to be so long?"). And compare `fire` only between runs of the same length: it begins where the swinging ends.

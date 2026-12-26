@@ -1,15 +1,15 @@
 ---
 id: sound-rays
 title: "KZ_SOUND_RAYS=ms: the rays that tell what muffles each sound are cast as often as on the console, not in every frame"
-digest: "18 % less SPU work. Asking (652328) and taking (653988) belong together: when not asking, +116 must be 0, or the taker reads answers that are not there."
+digest: "Leave it off: above some 150 fps it makes the game start one effect 100 times a second, and they pile up. When not asking, +116 must be 0."
 chapter: often
 plain: "To know what muffles each sound, the game casts some 145 rays through the level in every frame. Now as often as on the console, 30 times a second."
-gain: "SPU work 38 → 31 ms a frame"
+gain: "SPU work 38 → 31 ms a frame, but off again: above some 150 fps it makes an effect start over and over"
 area: runtime
 status: active
 default: off
 origin: ours
-upstream: candidate
+upstream: no
 files:
   - runtime/src/tick.cpp
   - tools/ppurecomp/hooks.txt
@@ -22,14 +22,16 @@ settings:
 tests: []
 docs:
   - data/second-level-2026-12-25.txt
+  - data/pile-of-effects-2026-12-26.txt
 issues:
   - "[[gpu-starved]]"
+  - "[[drop-in-long-play]]"
   - "[[spu-work-on-the-gpu]]"
 depends_on: []
 related:
   - "[[ray-memory]]"
   - "[[tick-spread]]"
-checked: 2026-12-25
+checked: 2026-12-26
 ---
 ## What it does
 
@@ -58,6 +60,9 @@ With `KZ_SOUND_RAYS=33` they are asked when 33 ms have passed.
 - **Not heard by anybody yet:** whether sounds behind walls are muffled as before is for the user's ear.
 
 ## History and pitfalls
+
+- **2026-12-26: it makes the pile of [[drop-in-long-play]]** ([data](../../docs/data/pile-of-effects-2026-12-26.txt)). On the user's route 825 stuck effects with it, 8 without; 0.1 % low of the last 40 s 111 against 219 fps. Added to a set of switches without the pile, it brings the effect back.
+  With 33 ms and 141 fps (5 frames) it does not happen, at 237 fps (8 frames) it does. **Not known:** what in the game waits for an answer and starts the effect anew. Until that is known a shorter time only hides it.
 
 - 2026-12-25: first version left out only the asking: the game ended in the first frame after loading (sub_653988 read answers through an empty pointer).
 - elf04 is called "kd-tree" in older notes and was taken for the building of a tree. It answers rays.

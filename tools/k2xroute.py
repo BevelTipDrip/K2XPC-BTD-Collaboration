@@ -23,12 +23,12 @@ def trim(name, until=None, pause=0.5):
     keys = [(float(r[1]), int(r[2]), int(r[3])) for r in rows if r[0] == 'k' and float(r[1]) >= places[0][0]]
     moved = lambda a, b: math.dist(a[1:3], b[1:3]) > .05 or abs(a[4] - b[4]) > .3 or abs(a[5] - b[5]) > .3
     acts = [b[0] for a, b in zip(places, places[1:]) if moved(a, b)] + [k[0] for k in keys if k[1] not in LEAVE_OUT and k[2]]
-    jump = [b[0] for a, b in zip(places, places[1:]) if math.dist(a[1:3], b[1:3]) > 3 or 25 < abs(a[4] - b[4]) < 335]       # put somewhere else or the other way round at once: a level loaded
+    jump = [b[0] for a, b in zip(places, places[1:]) if math.dist(a[1:3], b[1:3]) > 3]       # put somewhere else: a level loaded (not by the view: a quick turn of the mouse is 60 degrees from one look to the next)
     if jump:
         acts = [t for t in acts if t > jump[-1] + .1]
     if not acts:
         return 'nobody moved'
-    first = [b[0] for a, b in zip(places, places[1:]) if moved(a, b) and b[0] >= min(acts)] + [k[0] for k in keys if k[1] >= 0x200 and k[2] and k[0] >= min(acts)]      # keys alone may still be the menu's
+    first = [b[0] for a, b in zip(places, places[1:]) if moved(a, b) and b[0] >= min(acts) and b[0] > places[0][0] + 1] + [k[0] for k in keys if k[1] >= 0x200 and k[2] and k[0] >= min(acts)]      # keys alone may still be the menu's
     start = min(first or acts) - pause
     escape = [k[0] for k in keys if k[1] == 1 and k[2] and k[0] > start + 1]
     end = min([max(acts) + pause] + escape[:1] + ([start + until] if until else []))

@@ -1,0 +1,29 @@
+A pile of particle systems, and what makes it (2026-12-26). work cba1dec + feature/particle-stock 58df68f, all our switches, level of detail 250 %, 237 fps limit. The way is one the user played (tools/k2xroute.py), played again by the script.
+
+A. THE WHOLE ROUTE, 126 s. Ended systems of kind 30BBA270 that still hold particles, by the route's clock; then the raw frames of its last 40 s (view still)
+  run                                        20 s  40 s  60 s  80 s 100 s 120 s |  average  1 % low  0.1 % low  longest  over 7 ms
+  everything on                               137   164   444   496   764   825 |   229      134      111     10.6 ms  159 of 9179
+  ... without KZ_HZB                          119   292   370   547   760   813 |   222      133      116      9.8      269 of 8897
+  ... without all of our particle changes     117   141   261   285   354   367 |   196      152      132      8.2       25 of 7826
+  ... without KZ_SOUND_RAYS                     8     8     8     8     8     8 |   237      221      219      4.8        0 of 9480
+  nothing of ours                               0     0     0     0     0     0 |   (some 140 fps)
+  One run each.
+
+B. THE WAY THERE ONLY, 16 s, no shot fired: systems created per 256 updates once it has begun, and heaps of 30BBA270 at the end
+  everything on                                     160 to 230   three heaps, 25 to 28
+  ... without KZ_TICK_SPREAD                        116 to 157   three heaps, 8 to 20
+  ... without KZ_SOUND_RAYS                           0 to 49    none          237 fps
+  nothing of ours                                     0 to 55    none          140 fps
+  only aside, tick-spread, task-slots, light-probes, sound rays, physics first off
+                                                      0 to 61    none          141 fps: WITH the sound rays
+  only the drawing side (13 switches)                 0 to 49    none          237 fps
+  only the drawing side + KZ_SOUND_RAYS              54 to 123   7 of them     the effect is made again and again
+  So: the sound rays, and only at a high frame rate (33 ms are 8 frames at 237 fps, 5 at 141).
+
+C. WHAT PILES UP. Four places in two pairs 2.8 m apart (65.67 102.89 + 68.07 104.26, 72.36 89.23 + 74.56 90.90), about 25 a second at each. Made by 45F258 (parts of a bundle of effects, started once each: +280) from 45F9D8, 45FF18, 6AF3F8, 27BE80.
+  One system: +D0 its age in seconds, +7C the frame that saw it last, +78 and +C4 the frame that updated it last, +120/+121 (hex) on and ended, +F0 its first block. Description: +D38 (3384) = 1, +D3C = 250 m, +D40 = 30 m.
+  Age 117 s, last seen 100 s before; its four blocks go from one half of the buffer to the other with each update, unchanged.
+
+D. THE ENGINE'S RULE (wws03, 04EA0: system, description, frame, camera; 0 leave, 1 carry along, 2 update)
+  seen in the frame before, or young (count at +F8 > 0), or without a box: 2. Not seen: further than +D40: 0; nearer: 1 if +D38 is set.
+  So a system near the player that nobody sees neither ages nor ends. That is the engine's own, and harmless as long as nothing makes 100 a second.
