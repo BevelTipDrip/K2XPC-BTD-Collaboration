@@ -240,7 +240,7 @@ static void farthest() { // KZ_HZB's picture: a wall at .3 over the left half wi
         u32 wrong = 0; for (u32 y = 0; y < FAR_H; y++) for (u32 x = 0; x < FAR_W; x++) { const u32 x0 = x * 1280 / FAR_W, x1 = ((x + 1) * 1280 + FAR_W - 1) / FAR_W; const float want = x < FAR_W / 2 ? (x0 <= 301 && x1 > 301 ? 1 : .3f) : y < FAR_H / 2 ? .6f : 1; wrong += std::fabs(got[y * FAR_W + x] - want) > 1e-4f; } check(!wrong, "farthest depths, %u samples: %u cells wrong", aa ? 2 : 1, wrong); rsx_depth_ready = nullptr;
     }
 }
-static void program_places() { // twelve programs of different lengths, each at its own address, in turn: with KZ_PROGRAM_TABLE=4 every one takes the place of another. The last constant is the colour
+static void program_places() { // twelve programs of different lengths, each at its own address, in turn: with KZ_PROGRAM_TABLE=8 every one takes the place of another. The last constant is the colour
     Rt r; use_rt(r); clear_all(); use_pass_vp({ { 0, 0 } }); u32 ea[12], wrong = 0; auto level = [](u32 i, u32 c) { return (float)((i * 5 + c * 7) % 16) / 15; };
     for (u32 i = 0; i < 12; i++) { FProgram p; for (u32 k = 0; k <= i; k++) p.op({ .op = 1, .a = fk(), .k = { level(k, 0), level(k, 1), level(k, 2), 1 } }); p.end(); ea[i] = next_fp; load(p); }
     for (u32 round = 0; round < 4; round++) { clear_all(0); for (u32 k = 0; k < 12; k++) { const u32 i = (k * (round < 2 ? 1 + round * 4 : round * 4 - 1) + round) % 12; use_fp(ea[i], 0x440); rect(64, 64, i * 5, 0, i * 5 + 5, 64); }

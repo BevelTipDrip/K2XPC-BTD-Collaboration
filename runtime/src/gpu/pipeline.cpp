@@ -77,11 +77,11 @@ void programs_load(const char* path) {
 }
 const char* where_now();
 // What is known of the programs at each address: which one was there at the last look (program_at), and what it held at its last use (fprog_get). The engine writes its copies to new addresses all the
-// time and never comes back to most of them. Two maps that kept them all doubled together after a while: one draw of 17 ms at 131,073 addresses, twice that at the next. Here an address has four
-// places it can be in, and takes the one that was used longest ago. Nothing is lost by that: a copy is of use for three blocks (some 250 addresses), the rest is only looked up anew.
-// KZ_PROGRAM_TABLE=0: the two maps, as before; 4 or more: so many places (tests, so that places change hands all the time).
+// time and never comes back to most of them. Two maps that kept them all doubled together after a while: one draw of 17 ms at 131,073 addresses, twice that at the next. Here an address has eight
+// places it can be in (with four, once in a while all of them were still young), and takes the one that was used longest ago. Nothing is lost by that: a copy is of use for three blocks (some 250 addresses), the rest is only looked up anew.
+// KZ_PROGRAM_TABLE=0: the two maps, as before; 8 or more: so many places (tests, so that places change hands all the time).
 struct Last { FProg* p = nullptr; u32 tick = 0, gen = 0; }; struct Kept { FProg* p = nullptr; u32 block = 0, tick = ~0u; std::vector<u8> consts; };
-struct Place { u64 key = 0; u32 used = 0; Last last; Kept kept; }; static constexpr u32 WAYS = 4; static const u32 PLACES = [] { const char* e = getenv("KZ_PROGRAM_TABLE"); const u32 n = e ? (u32)atoi(e) : 0; return n >= WAYS ? n / WAYS * WAYS : 8192u; }();
+struct Place { u64 key = 0; u32 used = 0; Last last; Kept kept; }; static constexpr u32 WAYS = 8; static const u32 PLACES = [] { const char* e = getenv("KZ_PROGRAM_TABLE"); const u32 n = e ? (u32)atoi(e) : 0; return n >= WAYS ? n / WAYS * WAYS : 8192u; }();
 u32 program_blocks; u64 stat_programs_kept, stat_programs_lost;          // counts the labels that give a block back (below); how often a kept copy was needed, and how often there was none
 static const bool program_table = [] { const char* e = getenv("KZ_PROGRAM_TABLE"); return !e || *e != '0'; }();
 static Place& place_of(u32 ea, bool wide) {
