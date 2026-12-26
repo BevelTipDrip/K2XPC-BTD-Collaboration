@@ -1,0 +1,85 @@
+Our build with one thing changed in each run (2026-12-26, work 884b3d5 on 1.1.0, all switches as played; second level, 15 s a view, one run each; frames before the limiter at 237)
+avg, 1 % and 0.1 % low in fps, longest frame and change from frame to frame p99 in ms. smoky = standing, swing = the view swinging, fire = shooting. Baseline: work-8 (before the particle areas), ar-2, y-all.
+x-all was disturbed by other work on the PC (35.6 ms): not counted.
+
+smoky                   avg    1%  0.1% longest change
+       work-8           237   203   182     6.3   1.43
+       ar-2             237   204   187     5.8   1.35
+       y-all            237   204   185     6.1   1.51
+       x-stages         226   181   171     6.3   1.47
+       x-tick           237   196   178     6.3   1.73
+       x-sound          237   188   177     5.8   2.09
+       x-vertex         237   190   171     6.3   2.08
+       x-slots          237   213   188     5.7   1.20
+       x-probes         237   187   173     6.0   2.17
+       x-half           237   197   180     7.2   1.58
+       x-before         218   170   152     6.6   1.77
+       x-physics        237   217   180     6.2   0.96
+       y-physics        237   219   186     6.1   0.98
+       x-ringv          237   205   188     5.6   1.30
+       x-vertv          237   208   192     5.4   1.19
+       y-vertv          237   198   179     5.9   1.60
+       x-early          237   207   192     5.5   1.26
+       y-early          237   203   189     5.9   1.35
+       x-occ            237   203   196     5.2   1.41
+       y-two            237   221   190     6.3   0.81
+       y-new            237   222   199     5.3   0.78
+swing                   avg    1%  0.1% longest change
+       work-8           237   204   181     6.2   1.32
+       ar-2             237   208   185     6.1   1.17
+       y-all            237   203   180     5.9   1.28
+       x-stages         225   166   150     7.0   1.42
+       x-tick           237   192   162     6.4   1.70
+       x-sound          236   202   188     5.8   1.14
+       x-vertex         237   200   173     6.0   1.31
+       x-slots          237   208   182     6.8   1.16
+       x-probes         237   213   194     5.7   0.91
+       x-half           236   186   165     7.2   1.81
+       x-before         231   174   154     7.5   1.87
+       x-physics        237   217   193     5.6   0.84
+       y-physics        237   215   183     5.7   0.92
+       x-ringv          236   203   178     6.0   1.36
+       x-vertv          237   211   187     5.9   1.00
+       y-vertv          236   205   177     6.4   0.97
+       x-early          237   215   192     5.3   0.95
+       y-early          237   211   193     5.4   0.89
+       x-occ            235   199   176     7.7   1.40
+       y-two            237   212   191     7.8   0.82
+       y-new            237   218   195     5.9   0.74
+fire                    avg    1%  0.1% longest change
+       work-8           236   189   168     6.4   1.56
+       ar-2             234   179   147     7.5   1.83
+       y-all            235   179   146     7.2   2.01
+       x-stages         214   155   141     7.3   1.50
+       x-tick           235   174   143     8.0   2.16
+       x-sound          235   185   161     6.8   1.67
+       x-vertex         235   184   168     6.1   1.67
+       x-slots          234   186   164     6.5   1.63
+       x-probes         235   196   167     6.6   1.26
+       x-half           230   173   148     7.9   1.88
+       x-before         220   166   146     7.2   1.87
+       x-physics        236   194   167     7.5   1.40
+       y-physics        235   196   174     5.9   1.29
+       x-ringv          235   196   168     6.1   1.25
+       x-vertv          235   198   164     6.5   1.12
+       y-vertv          232   201   169     6.3   1.11
+       x-early          235   199   174     6.5   1.22
+       y-early          235   193   164     7.3   1.29
+       x-occ            233   201   168     7.2   1.15
+       y-two            235   201   171     6.2   1.05
+       y-new            236   201   172     6.6   1.24
+
+Off: stages KZ_QUEUE_STAGES, tick KZ_TICK_SPREAD, sound KZ_SOUND_RAYS, vertex KZ_PARTICLE_VERTEX, slots KZ_TASK_SLOTS, probes KZ_LIGHT_PROBES, half KZ_PARTICLES_HALF, before that and KZ_PARTICLES_BEFORE and KZ_DECALS_FIRST, physics KZ_PHYSICS_FIRST.
+On: ringv KZ_RING_VRAM, vertv KZ_VERTEX_VRAM, early KZ_EARLY_BLOCKS, occ KZ_OCCLUSION=2; y-two: physics off and vertv; y-new: these and early.
+The card's own time a frame: 2.76 to 2.82 ms as played, 2.42 and 2.44 with KZ_VERTEX_VRAM.
+
+Six cores (KZ_AFFINITY=FFF): as played before, and with physics off, vertv and early
+smoky                   avg    1%  0.1% longest change
+       y-all6           228   149   138     7.5   3.64
+       y-new6           229   161   131     8.0   3.12
+swing                   avg    1%  0.1% longest change
+       y-all6           229   157   133     8.4   2.97
+       y-new6           229   164   140     7.7   2.50
+fire                    avg    1%  0.1% longest change
+       y-all6           217   142   128     8.2   3.32
+       y-new6           218   149   128    11.2   2.82

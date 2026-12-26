@@ -59,6 +59,10 @@ and 155 / 142) and the change from frame to frame gets worse, 1.74 to 2.5 ms. Th
 
 **What the series still lacks against our build** (second level, 1 % / 0.1 % low): standing 176 / 140 to 203 / 182, moving 153 / 139 to 204 / 181 fps (one run each, H in the data). Which of the following makes that difference on top of the sixteen is not measured.
 
+**Measured one by one on 2026-12-26** ([data](../docs/data/one-by-one-2026-12-26.txt)), taken out of our full set (1 % low 204 / 205 / 179 fps standing, moving, shooting): without [[queue-stages]] 181 / 166 / 155; without [[decals-first]], [[particles-before]] and [[particles-half]] 170 / 174 / 166; without
+[[particles-half]] alone 197 / 186 / 173; without [[tick-spread]] 196 / 192 / 174; without [[sound-rays]] 188 / 202 / 185. No clear loss without [[particle-vertex]], [[task-slots]], [[light-probes]]. Better without [[physics-first]]. New and good: [[vertex-vram]]. **So the next steps for the series: queue-stages, then the
+particle steps again on top of it, tick-spread, vertex-vram** (the user, 2026-12-26: "I think we should include those fixes, and look at any we set aside"). `KZ_OCCLUSION=2` and `KZ_RING_VRAM`: nothing.
+
 **In our build but not in the series yet:** [[sound-rays]] (the user has to listen first), [[particle-vertex]], [[spu-clear]],
 [[physics-first]], [[task-slots]], [[light-probes]], [[queue-stages]], [[log-memory]], [[plain-jump]].
 

@@ -4,7 +4,7 @@ title: "KZ_VERTEX_VRAM: vertex memory in video memory written through the PCIe B
 digest: "vstage is then a view of vmem's ring part, not a buffer: never copy from it or destroy it. Safe only because vring space is reused after its batch retires."
 chapter: renderer
 plain: "Vertices written straight into video memory."
-gain: "not measured in the game"
+gain: "the card 2.8 → 2.4 ms a frame; shooting: 1 % low 179 → 200 fps"
 area: renderer
 status: active
 default: off
@@ -61,6 +61,9 @@ engine, before the batch's draws.
   (write-combined), slower than into system memory.
 
 ## Evidence
+
+- **2026-12-26, played with from here on** ([data](../../docs/data/one-by-one-2026-12-26.txt)): the card needs 2.42 and 2.44 ms a frame, not 2.76 to 2.82. 1 % low standing 204 to 208 and 198 fps, moving 205 to 211 and 205, shooting 179 to 198 and 201 (two runs). With [[physics-first]] off as well 221, 212, 201. Renderer suite 762
+  checks with it, validation too, 0 failed. Needs resizable BAR; without it nothing changes.
 
 - Built 2026-12-22 on `feature/gpu-data-paths`. rsx_tests scenes, 292 checks, 0 failures, 0 validation errors, with
   `KZ_VERTEX_VRAM=1` alone and with `KZ_RING_VRAM=1`; the log: memory type 4, heap of 24,138 MB.

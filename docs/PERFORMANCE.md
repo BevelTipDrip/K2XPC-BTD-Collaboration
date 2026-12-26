@@ -79,7 +79,6 @@ all twelve workers together, so 12 ms of it can fit into 1 ms of a frame.
 | [decals-first](../changes/runtime/decals-first.md) | The main thread waited 0.9 ms a frame for 0.1 ms of decal work that stood in line behind 500 particle jobs. While it waits, the decals' list goes first. | with particles-before: frame 4.5 → 4.2 ms, 1 % low 170 → 182 fps | `KZ_DECALS_FIRST=1` |
 | [lights-early](../changes/spurs/lights-early.md) | The engine began the lists for lights and shadows only when the geometry list was done, though they need nothing from it. Now they run beside it. | frame 6.8 → 6.2 ms | `KZ_LIGHTS_EARLY=1` |
 | [particles-before](../changes/runtime/particles-before.md) | The draw lists waited until this frame's particles were worked out. Now they show the previous state, from a copy of just the bytes that the update overwrites. | nothing alone; the same wait was hidden behind the decals' (decals-first) | `KZ_PARTICLES_BEFORE=2` |
-| [physics-first](../changes/spurs/physics-first.md) | In the physics step the main thread waits for Havok's jobs and ray casts while other jobs are ahead of them in line. Now they go first. | 1 % low 169 → 172 fps, frame-to-frame change 2.58 → 2.29 ms | `KZ_PHYSICS_FIRST=1` |
 | [task-slots](../changes/spurs/task-slots.md) | The engine allows five tasks at once, because it had five SPUs for them. Here there are six workers, and the sixth sat idle while lights and shadows waited. | draw lists done after 2.64 ms, not 2.85 | `KZ_TASK_SLOTS=1` |
 <!-- end -->
 
@@ -153,6 +152,7 @@ translated code still does. C++ can read the game's memory where it is, and use 
 | [small-textures](../changes/renderer/small-textures.md) | Hundreds of tiny textures (light probes) were made anew in every frame. They now share large images and are recognised by their contents. | average 148 → 161 fps, 1 % low 122 → 134 in a heavy view | always on |
 | [textures-stay](../changes/renderer/textures-stay.md) | Textures were dropped after 800 batches, which is 0.2 s at 200 fps, and loaded again soon after. Now they stay for 20 seconds. | not measured alone | always on |
 | [vertex-keep](../changes/renderer/vertex-keep.md) | The level's geometry never changes but was sent to the card in every frame. With this it stays there. | nothing in light views; in heavy ones, on top of index-keep: 1 % low 196 → 205 fps, the card 3.4 → 3.1 ms a frame | `KZ_VERTEX_KEEP=2` |
+| [vertex-vram](../changes/renderer/vertex-vram.md) | Vertices written straight into video memory. | the card 2.8 → 2.4 ms a frame; shooting: 1 % low 179 → 200 fps | `KZ_VERTEX_VRAM=1` |
 <!-- end -->
 
 ### What the port itself cost
@@ -193,12 +193,12 @@ These work, but are not in the set we use, because the gain was too small or was
 <!-- cards: unused -->
 | Change | What was wrong, and what we did | Measured |
 |---|---|---|
-| [early-block-labels](../changes/renderer/early-block-labels.md) | Give frame memory back to the game a little sooner. | not measured in the game |
+| [early-block-labels](../changes/renderer/early-block-labels.md) | Give frame memory back to the game a little sooner. | 1 % low moving 205 → 213, shooting 179 → 196 fps; not played with, as a draw could be lost |
 | [game-arch](../changes/launcher/game-arch.md) | Build the game code for processors with AVX-512. | none in the frames, though some programs need up to 45 % fewer cycles: no frame waits for them |
 | [occlusion-old-counts](../changes/renderer/occlusion-old-counts.md) | The card stopped about eight times a frame to decide by a pixel count whether a light is drawn. With this it uses the counts of two frames ago, or draws the light anyway. | none shown |
+| [physics-first](../changes/spurs/physics-first.md) | In the physics step the main thread waits for Havok's jobs and ray casts while other jobs are ahead of them in line. Now they go first. | 3 fps when it was built; with everything else in it costs 11 to 15 fps of the 1 % low, so it is off again |
 | [plain-jump](../changes/runtime/plain-jump.md) | Switching from one game object to the next unwound the whole stack. Now it only sets the registers. | 0.1 ms of a logic tick at most |
 | [ring-vram](../changes/renderer/ring-vram.md) | Index and constant data written straight into video memory. | not measured in the game |
-| [vertex-vram](../changes/renderer/vertex-vram.md) | Vertices written straight into video memory. | not measured in the game |
 <!-- end -->
 
 ## How to repeat this
@@ -329,11 +329,12 @@ KZ_HZB=1
 KZ_TASK_SLOTS=1
 KZ_SOUND_RAYS=33
 KZ_PARTICLE_VERTEX=1
-KZ_PHYSICS_FIRST=1
+KZ_PHYSICS_FIRST=0
 KZ_LIGHT_PROBES=1
 KZ_PARTICLES_HALF=1
 KZ_INDEX_KEEP=1
 KZ_VERTEX_KEEP=2
+KZ_VERTEX_VRAM=1
 ```
 <!-- end -->
 

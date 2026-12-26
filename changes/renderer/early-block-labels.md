@@ -4,7 +4,7 @@ title: "KZ_EARLY_BLOCKS: the label that gives a 256 KB block of frame memory bac
 digest: "Widens the opcode-35 window (a program in a returned block): watch the kept-copy and left-out counts at exit. Never pass an older value or a copy barrier."
 chapter: renderer
 plain: "Give frame memory back to the game a little sooner."
-gain: "not measured in the game"
+gain: "1 % low moving 205 → 213, shooting 179 → 196 fps; not played with, as a draw could be lost"
 area: renderer
 status: active
 default: off
@@ -55,6 +55,9 @@ block. An experiment for the user's point that the CPU side "could easily be wai
   no such gate: blocks come back as fast as the queue consumes them, as on the console, where the chip had read ahead.
 
 ## Evidence
+
+- **2026-12-26** ([data](../../docs/data/one-by-one-2026-12-26.txt)): 1 % low standing 204 to 207 and 203 fps, moving 205 to 215 and 211, shooting 179 to 199 and 193 (two runs). On top of [[vertex-vram]] and without [[physics-first]] little is left of it: 221 to 222, 212 to 218, 201. Kept copies used: 0, draws left out: 0. Not in what we play,
+  as a program in a block given back too soon can cost a draw: first a long play test of the rest.
 
 - Built 2026-12-22 on `feature/gpu-data-paths`; compiles. No test exercises it (the renderer scenes use no such
   label). Not run in the game yet. What decides: lows, frame-to-frame change, the timeline's label holds and SPU job

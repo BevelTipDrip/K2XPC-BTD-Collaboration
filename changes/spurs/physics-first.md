@@ -1,10 +1,10 @@
 ---
 id: physics-first
 title: "KZ_PHYSICS_FIRST=1: Havok's tasks and the ray casts before all other jobs, as the main thread waits for them"
-digest: "Raw 1 % low 169 to 172 fps, change from frame to frame 11 % less. Do not let both groups of workers share a list: shorter waits, much worse 0.1 % lows."
+digest: "Off since 2026-12-26: 1 % low 11 to 15 fps better without it. Both groups of workers must not share a list: much worse 0.1 % lows."
 chapter: waits
 plain: "In the physics step the main thread waits for Havok's jobs and ray casts while other jobs are ahead of them in line. Now they go first."
-gain: "1 % low 169 → 172 fps, frame-to-frame change 2.58 → 2.29 ms"
+gain: "3 fps when it was built; with everything else in it costs 11 to 15 fps of the 1 % low, so it is off again"
 area: spurs
 status: active
 default: off
@@ -66,6 +66,9 @@ It also records the waits in 622C0 (KZ_WAITS, MAIN_WAIT 622C0 with the number of
 - What is left of the long frames gathers at the tick itself, the update of all objects: 43 and 49 % of the longest 1 %, 10 and 15 without.
 
 ## History and pitfalls
+
+- **2026-12-26: not played with any more** ([data](../../docs/data/one-by-one-2026-12-26.txt)). One thing changed a run: without it 1 % low 204 to 217 and 219 fps standing, 205 to 217 and 215 moving, 179 to 194 and 196 shooting, change from frame to frame 1.4 to 0.97 ms (two runs each). Why is not known. A gain
+  measured once does not stay one when other things change around it: measure the whole set one by one from time to time.
 
 - 2026-12-25: the user: "Yes, you can do that" to the logic tick. The wait had been taken for the main thread's own work, since the engine reads memory in a loop without a system call.
 - **Rejected on the way: a list for both groups** (KZ_SHARED_LISTS; each number held by one worker at a time). The task workers are idle 70 % of the time, so it looked right, and every wait got shorter. The 0.1 % low fell to 99 to 125 fps.

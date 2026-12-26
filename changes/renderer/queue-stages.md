@@ -62,6 +62,8 @@ goes in order through a ring (`QueuePipe`) to the renderer's thread ("gpu queue"
 
 ## Evidence
 
+- **2026-12-26, taken out of the full set** ([data](../../docs/data/one-by-one-2026-12-26.txt)): average 237 to 226 fps, 1 % low standing 204 to 181, moving 205 to 166, shooting 179 to 155. The largest single part of what the series for upstream still lacks.
+
 **On 1.1.0, with the twelve steps before it and [[decals-first]], [[particles-before]], [[tick-spread]] (2026-12-24, 17:09; two runs each, [data](../../docs/data/series-second-half-2026-12-24.txt)):** second level average 155 to 174 fps, 1 % /
 0.1 % low 132 / 124 to 137 / 130, frame to frame p99 1.87 to 2.24 ms; Corinth Sands towards the smoke 198 to 219, 161 / 154 to 170 / 155, 1.40 to 1.85; the way round 1 % low 218 to 200; six cores 1 % low 140 to 125. So off by default.
 The core is chosen by itself there (the third from the end of the fast ones), and it works while the F9 recorder stands ready ([[f9-recorder]]): before, it did not start for anyone who used the launcher.
