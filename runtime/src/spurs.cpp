@@ -9,6 +9,7 @@
 #include "port_settings.h"
 #include "skin.h"
 #include "halves.h"
+#include "hzb.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -344,6 +345,7 @@ static void CALLBACK task_fiber(void* p) {
 // so it gets a copy with another scale and the game's own memory stays as it is. Soldiers do not go by it (all there at 1 %), only scenery does. The block has the same scale once more at +F0:
 // up to which distance whole zones are shown. That one stays the game's: at a quarter it hid the soldiers and walls behind the first arch of Corinth Sands.
 static void detail_view(SpuThread& s, const SpuProgram* p) {
+    if (hzb::on && !strcmp(p->name, "elf13")) hzb::view(P(spu_word0(s.c.r[3])));
     const int percent = lod_percent(); if (percent == 100 || strcmp(p->name, "elf13")) return; constexpr u32 BLOCK = 0x140; thread_local const u32 to = svc_alloc(BLOCK, 128); if (!to) return;
     memcpy(P(to), P(spu_word0(s.c.r[3])), BLOCK); u8* at = P(to + 0x110); u32 w = ld32(at); float v; memcpy(&v, &w, 4); v *= 100.f / percent; memcpy(&w, &v, 4); st32(at, w);
     s.c.r[3] = _mm_insert_epi32(s.c.r[3], (int)to, 3);

@@ -1,0 +1,17 @@
+// What lies behind something else is not drawn (KZ_HZB=0: it is). The engine can hide only with volumes placed in a level, and only 2 of the game's 231 level files have any: in a view of a wall 93 % of the solid draws were
+// behind it. Here an object's box is held against the depth of a frame just drawn (gpu/farthest.cpp), seen from that frame's camera; that is a few frames back, as the processor is ahead of the card. visible.cpp asks.
+#pragma once
+#include "spu.h"
+#include <immintrin.h>
+
+namespace hzb {
+extern const bool on;
+struct Camera { u32 frame = 0; float pos[3], f[3], r[3], u[3], tx, ty, nearest, inverse; }; // f, r, u: forward, right, up; tx, ty: tangents of half the angles of view; inverse: (far - near) / far
+struct Hide { // everything needed to test the boxes of one frame
+    u32 frame = 0; Camera c; const float *level[5], *front[5]; const int* arms = nullptr; /* where the weapon is: first and last column and row */ float moved = 0, turned = 0; /* since then: how far the eye has come, as cells for something one metre away; how far the view has turned, in cells */ bool left = false, right = false, bottom = false, top = false; // the sides where the new view shows more than the old one did
+    bool hidden(__m128 lo, __m128 hi) const;
+    bool hidden(const float (&box)[4][3]) const; // its middle and the ways from there to three of its sides: a box that need not stand upright
+};
+void view(u8* block);                              // the block an elf13 is started with: if it is for the picture, its camera is kept and the frame's Hide made ready
+const Hide* find(u32 frame);                       // null: hide nothing
+}
