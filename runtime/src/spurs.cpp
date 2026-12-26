@@ -8,6 +8,7 @@
 #include "services.h"
 #include "port_settings.h"
 #include "skin.h"
+#include "halves.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -382,6 +383,14 @@ static bool lights_done(Taskset& ts, u32 id, u8* info) { // an elf09 is about to
     if (!lights_same(l)) { lights_off(l, "the list of the lights is not the one of the visible surfaces"); return false; } l.state = known ? std::min(l.state + 1, 30) : 1;
     if (l.state == 30 && was < 30) { static std::atomic<u32> said{ 0 }; if (said++ < 4) kz_log("KZ_LIGHTS_EARLY: from here on the lights of the scene at %08X start beside its geometry", ld32(l.key)); } return false;
 }
+static bool task_places(Taskset& ts, u32 n) { Set en = ~set_load(P(ts.ea) + T_ENABLED); u32 k = 0; for (int id; k < n + 4 && (id = first(en)) >= 0; k++) en = en & ~bit_of((u32)id); return k >= n + 4; } // room for n more, and some to spare (others may add too)
+static bool task_add(Inst& in, u32 wid, Taskset& ts, const u8* args, u64 elf) { // as create_task and send_signal
+    int id = -1; line_update(ts.ea, [&](u8* s) { Set en = set_load(s + T_ENABLED); id = first(~en); if (id < 0) return false;
+        Set b = bit_of((u32)id); set_store(s + T_ENABLED, en | b); for (u32 o : { T_READY, T_PENDING, T_SIGNALLED, T_WAITING }) set_store(s + o, set_load(s + o) & ~b); return true; });
+    if (id < 0) return false;
+    u8* info = P(ts.ea + T_INFO + id * T_INFO_SIZE); memset(info, 0, T_INFO_SIZE); memcpy(info, args, 16); st64(info + 16, elf); ts.exit_box[id] = 0;
+    line_update(ts.ea, [&](u8* s) { set_store(s + T_PENDING, set_load(s + T_PENDING) | bit_of((u32)id)); return true; }); kick(in, 1, 1u << in.w[wid].group); return true;
+}
 static void run_taskset(Worker& me, u32 wid) {
     Inst& in = *me.in; Taskset& ts = *in.w[wid].ts; int id = -1; u32 last; { std::lock_guard l(in.m); last = ts.last; }
     line_update(ts.ea, [&](u8* l) {
@@ -400,6 +409,10 @@ static void run_taskset(Worker& me, u32 wid) {
         u32 entry; const SpuProgram* p; ran = me.spu; task_load(*ran, me, wid, ts, (u32)id, entry, p); detail_view(*ran, p);
         const bool is_lights = lights_early && !strcmp(p->name, "elf09"), schedules = lights_early && !strcmp(p->name, "elf11"); u8 given[16]; u32 lights_run = 0; if (schedules) { memcpy(given, info, 16); lights_run = lights_frame(ts, given); }
         if (is_lights && lights_done(ts, (u32)id, info)) { line_update(ts.ea, [&](u8* l) { for (u32 o : { T_RUNNING, T_READY, T_PENDING, T_ENABLED, T_SIGNALLED, T_WAITING }) set_store(l + o, set_load(l + o) & ~b); return true; }); return; }
+        ran->half = 0; if (halves_on && !strcmp(p->name, "elf08")) { // the geometry pass: halves.h
+            if (!(ran->half = halves_part(info))) { alignas(16) u8 all[64]; if (const u32 parts = halves_make(info, all); parts > 1) { const u64 elf = ld64(info + 16); memcpy(info, all, 16);
+                if (!task_places(ts, parts - 1)) halves_undo(all, 1, parts); else for (u32 k = 1; k < parts; k++) if (!task_add(in, wid, ts, all + k * 16, elf)) kz_fatal(nullptr, "KZ_LIST_HALVES: no place for a task");
+                ran->half = halves_part(info); if ((ran->half & 255) < 2) ran->half = 0; memcpy(ran->ls + LS_TASKSET + 0x80, info, 16); ran->c.r[3] = _mm_set_epi64x((s64)ld64(info), (s64)ld64(info + 8)); } } }
         // The engine's tasks (visible surfaces, then the lists of drawing commands) run one after the other, and the next frame cannot start before the last is done. So they come before
         // the jobs, which run beside them: Windows gives a thread of higher priority a processor at once, and one of the fast ones where there are two kinds.
         static const int prio = [] { const char* e = getenv("KZ_TPRIO"); return e ? atoi(e) : THREAD_PRIORITY_HIGHEST; }(); const bool up = prio && in.nspus > 1; if (up) SetThreadPriority(GetCurrentThread(), prio);
@@ -664,6 +677,8 @@ HLE(cellSpursCreateTasksetWithAttribute) { // (spurs, taskset, attribute)
     INST(in, A(0)); u32 t = A32(1), a = A32(2); NEED(t, 128, TASK_E); NEED(a, 8, TASK_E);
     memset(P(t), 0, ld32(P(a + 32))); st64(P(t + T_SPURS), in->ea); st64(P(t + T_ARGS), ld64(P(a + 8))); st32(P(t + 0x70), 0x00008080); // no task waits for the workload flag, none ran yet
     Workload w; w.ts = std::make_unique<Taskset>(); if (in->task_workers) w.group = G_TASKS; w.ts->ea = t; w.arg = t; memcpy(w.prio, P(a + 16), 8); w.max_cont = ld32(P(a + 24)); std::string n = guest_str(ld32(P(a + 28)));
+    // As for the job lists above: the engine's 5 are all SPUs that it asked for, and here there are 6 workers for tasks. Four parts of the geometry pass and one task more took all five, and the lights' lists had to wait beside a free worker.
+    if (in->task_workers > 5 && w.max_cont == 5) w.max_cont = in->task_workers;
     int i = add_workload(*in, std::move(w)); if (i < 0) RET(TASK_E | E_AGAIN);
     kz_log("SPURS %08X: workload %d = taskset %08X %s", in->ea, i, t, n.c_str()); RET(OK);
 }

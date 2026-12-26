@@ -36,6 +36,7 @@ struct SpuThread {
     void (*line_stored)(SpuThread&, u32 line) = nullptr;   // after a conditional store to watch_line
     u32 watch_line = 0; const u8* wrote = nullptr;          // what that store put there (null: not a conditional store); res_data is what was there before
     bool (*dma)(SpuThread&, bool put, u32 lsa, u32 ea, u32 size) = nullptr; // sees every transfer first (not the atomic ones); true: done, nothing more to do
+    int half = 0;                                           // halves.h
     void* owner = nullptr;
 };
 
