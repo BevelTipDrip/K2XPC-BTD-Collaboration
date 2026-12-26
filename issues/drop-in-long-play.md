@@ -22,7 +22,9 @@ docs: []
   spikes showed up. Oddly, the second set of spikes is in an area without.. really much of anything happening." "The correlation between the heavy particle effects and the waves showing up makes me thing that system os going out of whack in a way we aren't currently measuring".
 - In the spikes the main thread waits 2.5 to 2.8 ms a frame for job lists to empty (622C0, 627CC), 0.1 when it is good; SPU work 15 ms a frame, not 10; the card 2.1 to 2.3 as ever.
 - At the canisters (57 to 71 s) the area of the last particle program was full: 2,047 of 2,048 KB.
-- **Open: which systems stay, and whether one of our changes keeps them.** `feature/particle-stock` (KZ_TEST_STOCK) takes stock by kind, age and state; three runs at that checkpoint are queued: as played, without half rate, without any of our particle changes.
+- **Standing at the checkpoint nothing grows** (sk-all, sk-half, sk-none, two minutes each, shooting too): 331 to 348 systems, as played, without half rate, and without any of our particle changes. So it needs the way on or the explosions.
+- **Open: which systems stay, and whether one of our changes keeps them.** Test version `feature/particle-stock` (package test-stock, `KZ_TEST_STOCK=512`): every 512 updates the kinds (description at +304), their state and age, what was put in and taken out of each, and the same kind at the same place to a centimetre (the user: "Do we hash the effects so we can see if we have duplicate ones in the buffer?").
+  Normal here: 32 at 0, 0, 0, a reserve, and 2 to 4 pairs. To be played by the user through the canisters.
 
 ## Before (2026-12-26, noon): cause not known, the next session records it
 

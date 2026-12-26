@@ -59,7 +59,7 @@ for f in (exe, eboot, os.path.join(pack, 'game', 'k2xpc_game.dll')):
     if not os.path.isfile(f):
         sys.exit('not there: ' + f)
 # our build: the shaders that the launcher has prepared for it. (Its first run here, 2026-12-25 03:21, had an empty cache of its own: 737 pipelines made in play, 423 stalls, 0.6 s)
-cache = os.path.join(A.PACKAGE, 'userdata', 'gpu') if a.package == 'work' else os.path.join(up, 'play-gpu')
+cache = os.path.join(A.PACKAGE, 'userdata', 'gpu') if a.package == 'work' or a.package.startswith('test-') else os.path.join(up, 'play-gpu')      # a test version of our build has the same shaders
 os.makedirs(cache, exist_ok=True)
 env = dict(os.environ, KZ_DISC=A.DISC, KZ_PROGRAMS=os.path.join(pack, 'game', 'shaders', 'programs.bin'), KZ_GPU_CACHE=cache, KZ_FOCUS='1', KZ_LOG_TIME='1', KZ_FRAMES=A.PIPE)
 for kv in filter(None, a.set.split(',')):
@@ -77,8 +77,8 @@ if not a.program and not os.path.isdir(keep):   # the package may be of a newer 
 flips = []
 A.listen(flips)
 time.sleep(0.2)
-print('Playing %s (%s, %s). Quit the game as usual; the numbers come then.' % ('upstream 1.1.0 without our changes' if a.plain else 'our build on 1.1.0' if a.package == 'work' else 'the series for upstream', a.package, a.set or 'no switches'), flush=True)
-if a.package == 'work' and not a.no_record:                   # the last minutes, with everything that anybody waited for: read with k2xwaits.py, k2xpath.py
+print('Playing %s (%s, %s). Quit the game as usual; the numbers come then.' % ('upstream 1.1.0 without our changes' if a.plain else 'our build on 1.1.0' if a.package == 'work' else 'a test version of our build' if a.package.startswith('test-') else 'the series for upstream', a.package, a.set or 'no switches'), flush=True)
+if (a.package == 'work' or a.package.startswith('test-')) and not a.no_record:                   # the last minutes, with everything that anybody waited for: read with k2xwaits.py, k2xpath.py
     old = sorted(glob.glob(os.path.join(root, 'waits', 'play-*.waits')), key=os.path.getmtime)
     marked = [f for f in old if '-f8-' in f]
     for f in [f for f in old if f not in marked][:-2] + marked[:-15]:      # made by this script: whole recordings, 900 MB each (four to five minutes), the last three stay; those of F8, some 200 MB each, the last fifteen
