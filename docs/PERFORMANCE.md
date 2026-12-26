@@ -351,8 +351,8 @@ of delay. Without any of the switches the game runs as upstream made it, but for
   separate commits on 1.1.0, each with its measurement: from the waits and the split jobs to the kept vertices and index lists and the test for
   hidden objects. Every commit passes the project's four test suites, and the whole compiles on Linux and passes the SPURS tests there. It has less
   than the build this page describes: for example no particles in every second frame and no sound rays at the console's rate.
-  (`cpu-series` and `cpu-series-15` are older forms.) **Known fault, found on 26 December:** with many particle systems
-  its sixth step can end the game; `work` has the correction, a corrected series follows. Until then `KZ_PARTICLE_FEEDERS=1` avoids it.
+  (`cpu-series` and `cpu-series-15` are older forms.) Those two have a fault in their sixth step that
+  can end the game when there are many particle systems; `cpu-series-16` has the correction.
 - **`work` itself has only been built and run on Windows**, on an NVIDIA card.
 - Nothing of the game is in this repository: no code, no data, no pictures. The addresses in the pages are of the
   game's update 1.29.

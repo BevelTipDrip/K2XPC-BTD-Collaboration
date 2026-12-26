@@ -27,10 +27,12 @@ docs: []
 | 14:20 to the end | 196 to 212 | 109 to 112 | 24 to 48 |
 
 - **Not the card:** 2.1 to 2.3 ms a frame all through, 1,240 draws at the end, fewer than before.
-- In the last 15 s no texture was loaded at all, as when the game is paused, and it was slowest then. So it is not the work of the fight [inferred].
+- **The user, asked:** "The average was high, but the .1% lows went from tracking the average within a few percent, to 100FPS, possible worse. The worst Instance of it I was was in the last 30-45 a seconds of play (the game wasn't paused by the way, my camera was just static)". So it is in the game itself, not between it and the
+  screen, and it is no pause.
 - The drawing thread needs about a fifth more for each draw from 14:16 on: as if cores were shared or slower [inferred].
 - Windows' log: NVIDIA's performance monitor (service FvKMDSvc) was started at 11:02:42, 11:03:46 and 11:07:51. The last is when the middle frame goes from 4.2 to 4.9 ms; the drop had begun a good minute before. The first two did nothing.
-- Below 200 fps on average it never went in this count. What the user saw is not known yet: if it was much less, the fault lies between the game and the screen.
+- **More work than fits, not a rhythm:** with the camera still (862 to 880 s) frames of 2.4 to 8 ms alternate without order, 4.9 ms on average; nothing at the 15 ticks a second. And with 1,240 draws, half of those at the start of the second level, which holds 237 fps. So the load is something that is not on the screen [inferred].
+- The user opens NVIDIA's overlay when something is wrong, and knows that it disturbs the frame times itself.
 
 **Ruled out: updates of the particles that end early** ([[particles-half]]). They go together with the bad stretches (correlation -0.62; 29 to 41 % of the updates in the last one). But with effects taken out and put in all the time, some 60 a second, the same view gives 1 % / 0.1 % low 222 / 197 fps with the way it is now, 223 / 202 with the engine's own list, 221 / 186 without any.
 

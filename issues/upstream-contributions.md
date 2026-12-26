@@ -34,9 +34,9 @@ performance. The only way I'd take over developement is if it was abandoned." So
 
 **The user, 2026-12-24:** "If our patches are dependent on reach other to improve performance, we should have more of it and send them together. Even if they're separate PRs, we should maybe note of it and explain why."
 
-**2026-12-26, 03:30: do not send `cpu-series-16` as it is on the fork.** Its sixth step can end the game when there are many particle systems ([[particle-feeders]]). The same sixteen steps with that closed: `next/cpu-series-16b` = 149b0d5 in `K2XPC-upstream`, on this PC only (step 6 and the last through all suites, Linux as well; second level 185 / 163, moving 159 / 148, one run).
+**2026-12-26, noon: `cpu-series-16` on the fork is the corrected one** (149b0d5, the user's go: "Yes, you can push and overwrite."). The first form (9f14624) and the older branches `cpu-series` and `cpu-series-15` can end the game in their sixth step when there are many particle systems ([[particle-feeders]]). Not to be sent before [[drop-in-long-play]] is explained.
 
-**State on 2026-12-26: sixteen steps** on 1.1.0 (still the newest). All are on the fork: `cpu-series-16` = 9f14624 (the user's go of 2026-12-26; `cpu-series-15` is the same without the last). **Next: the user's play test of package `next-16-steady-tables` and their edits to the text; then the pull request, with a go of its own.** [Data](../docs/data/series-15-2026-12-25.txt).
+**State on 2026-12-26: sixteen steps** on 1.1.0 (still the newest). All are on the fork: `cpu-series-16` (the user's go of 2026-12-26; `cpu-series-15` is the same without the last). **Next: the user's play test of package `next-16-steady-tables` and their edits to the text; then the pull request, with a go of its own.** [Data](../docs/data/series-15-2026-12-25.txt).
 
 | | Commit | Second level, standing: average, 1 % / 0.1 % low |
 |---|---|---|

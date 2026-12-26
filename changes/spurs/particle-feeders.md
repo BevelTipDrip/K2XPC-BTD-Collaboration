@@ -64,7 +64,7 @@ for a part of the list of particle systems.
 
 - **2026-12-26: the shared half ended the game** (the user: "the game eventually crashed after maybe 15 minutes of play"; [data](../../docs/data/particle-areas-2026-12-26.txt)). From 385 systems on the list went into three parts, not two; a third of the half was too
   small for the second program, and its blocks lay over the newest system's. sub_4DE1A8 then followed that system's list. The check for "more than half full" had looked at the first program only. Own areas since 884b3d5; also in the clean
-  series (its sixth step had the same fault, `cpu-series`, `cpu-series-15` and `cpu-series-16` on the fork still have it).
+  series (its sixth step had the same fault; `cpu-series-16` on the fork is corrected, `cpu-series` and `cpu-series-15` are not).
 - Forced it ended in 20 of 25 runs, with own areas in none of 12. **Four explanations before this one fitted the stack as well.** What decided it was a log of every transfer into the half, with program and thread, for the broken block.
 
 - 2026-12-23: the user's idea ("it might be worth seeing if the particle work could be paralellized", "let's continue try to figure out how to paralellize the particle work"). Four crashes on the way: the whole list for each; the
