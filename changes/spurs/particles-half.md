@@ -96,6 +96,8 @@ The most there is to win (no updates at all, but a fifth of the draws missing to
 
 ## History and pitfalls
 
+- **2026-12-25, in the clean series for upstream: left out** ([data](../../docs/data/series-15-2026-12-25.txt)). On top of its fifteen steps this and [[particles-before]] give 4 % standing and nothing in motion; on six cores the average 186 to 204 fps, the lows as before,
+  and the change from frame to frame worse, 1.74 to 2.5 ms (two runs). In our build, with more taken away around it, it pays (above).
 - 2026-12-25: built. First without 1 (the card read vertices as commands), then with fewer blocks for the others (hung), then without 2 (every second frame 2.5 ms longer: the main thread waited for the card, the card for the update).
 - **One crash in the first 8 runs, before `half.cut`** (run pz6-3, in the same ms as a system taken out). The cause is inferred from the one wrong byte, not forced: a test that takes systems out has to hold a reference, or the game itself uses freed
   memory, and then nothing is used again. That lists read a system's memory after it is gone was my first idea and is wrong: measured, 0 of 700 pieces.

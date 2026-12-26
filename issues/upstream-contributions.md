@@ -4,7 +4,7 @@ kind: issue
 title: "How changes go to upstream K2XPC: licence, rules, form, whose words"
 state: open
 opened: 2026-12-22
-updated: 2026-12-24
+updated: 2026-12-25
 cards:
   - "[[game-stamp-pycache]]"
   - "[[ray-split]]"
@@ -33,6 +33,29 @@ performance. The only way I'd take over developement is if it was abandoned." So
 `upstream/main` for each improvement, small, with its measurements.
 
 **The user, 2026-12-24:** "If our patches are dependent on reach other to improve performance, we should have more of it and send them together. Even if they're separate PRs, we should maybe note of it and explain why."
+
+**State on 2026-12-25, 23:40: fifteen steps, on this PC only** (branch `next/cpu-series-15` = 80447e9 in `K2XPC-upstream`, on 1.1.0 = still the newest; the user's go of 2026-12-25 was for this PC, not for a push). [Data](../docs/data/series-15-2026-12-25.txt).
+
+| | Commit | Second level, standing: average, 1 % / 0.1 % low |
+|---|---|---|
+| 1 to 8, 10 to 12 | as on the fork | 12: 157, 130 / 124 |
+| 9 | [[list-halves]], now up to four parts with blocks of their own | no difference in these views; no fallback while shooting |
+| 13 | [[vertex-keep]] and [[index-keep]] | 174, 141 / 133 |
+| 14 | [[visible-native]] | no gain alone |
+| 15 | [[hzb]] | **221, 180 / 163** |
+
+- Plain 1.1.0 there: 115, 86 / 80. First level 91 / 80 to 223 / 218. Six cores, second level: 71 / 64 to 152 / 142.
+- Every step through pad, text, rsx and spurs, 0 failed; the last one compiled and through the spurs suite on Linux.
+- New in the rsx suite: "kept lists". Before, the suite never went on to a second frame, so no list was ever used again in it. **`work` still lacks this test.**
+- Draft of the text for the user: `K2XPC-upstream\build\pull-requests-15.md` (the one of the twelve stays beside it).
+
+**Left out, though built** (`next/16-no-particle-wait`, `next/17-half-rate`): [[decals-first]] with [[particles-before]], and [[particles-half]]. In this series they give 4 % standing and nothing in motion; on six cores the average goes from 186 to 204 fps, but the lows stay (152 / 142
+and 155 / 142) and the change from frame to frame gets worse, 1.74 to 2.5 ms. They pay in our build, where more has been taken away around them.
+
+**In our build but not in the series yet:** [[program-table]] and [[sets-spread]] (next: one frame of some 20 ms is left in most runs with the view swinging, most likely the table), [[tick-spread]], [[sound-rays]] (the user has to listen first), [[particle-vertex]], [[spu-clear]],
+[[physics-first]], [[task-slots]], [[light-probes]], [[queue-stages]], [[log-memory]], [[plain-jump]].
+
+**For the next measurement:** one run per setup (the user, 2026-12-25, about 35 queued runs: "Are we retesting changes we already tested? Is there a reason for this set of tests to be so long?"). And compare `fire` only between runs of the same length: it begins where the swinging ends.
 
 **State on 2026-12-24, 21:40.** On the fork: `cpu-series` = **twelve commits** (b33f9ae, `v110/s01` to `s12`; the user's go of the same evening) and `game-stamp` (a051971). The nine of before (18da275) had a race in the early lights
 ([[lights-early]]: a crash or a freeze) and are replaced.

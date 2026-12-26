@@ -20,7 +20,7 @@ newest update. Change a record, not this page.
 - [cpu-one-frame-ahead](../issues/cpu-one-frame-ahead.md) [high]: The main thread begins its next frame while the draw-list tasks of this one still run: main thread, tasks and card side by side (updated 2026-12-24)
 - [even-pace](../issues/even-pace.md) [high]: Even frames on the screen: when each is shown, what the driver does with it, and the game's own steps of time (updated 2026-12-24)
 - [spu-work-on-the-gpu](../issues/spu-work-on-the-gpu.md) [high]: Move SPU work whose results only the GPU draws to compute shaders: particles (with their ray casts), skinning (updated 2026-12-24)
-- [upstream-contributions](../issues/upstream-contributions.md): How changes go to upstream K2XPC: licence, rules, form, whose words (updated 2026-12-24)
+- [upstream-contributions](../issues/upstream-contributions.md): How changes go to upstream K2XPC: licence, rules, form, whose words (updated 2026-12-25)
 - [dev-game-paths](../issues/dev-game-paths.md): Upstream's dev scripts find the game by fixed European names beside the checkout (updated 2026-12-22)
 - [frame-generation](../issues/frame-generation.md): Frame generation for K2XPC (updated 2026-12-22)
 - [graphics-mod-hooks](../issues/graphics-mod-hooks.md): Hooks for graphics mods: ways to change what K2XPC draws (updated 2026-12-22)
