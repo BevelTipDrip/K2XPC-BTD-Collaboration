@@ -2,6 +2,9 @@
 id: program-table
 title: "Programs by address in a table of fixed size, not in two maps that only grow (KZ_PROGRAM_TABLE=0: the maps)"
 digest: "Two maps by address doubled in one draw: 17.5 ms, once a minute. A place may be taken only if its copy is older than two blocks, else a draw is lost."
+chapter: renderer
+plain: "Two hash maps of shader programs doubled in size in the middle of a draw. Now a table of fixed size."
+gain: "the longest frame 20 → 8 ms (with sets-spread)"
 area: renderer
 status: active
 default: on

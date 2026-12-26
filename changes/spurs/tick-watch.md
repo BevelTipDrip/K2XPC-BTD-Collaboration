@@ -2,6 +2,9 @@
 id: tick-watch
 title: "One SPU worker watching for the tick's animation jobs, and these jobs first"
 digest: "Rejected, never committed: the tick got 0.1 ms shorter, the lows did not move. Animation first (as decals-first does) gained nothing at all."
+chapter: waits
+plain: "One worker stays awake while the game's logic runs, for its animation jobs."
+gain: "none: 0.1 ms of a tick, nothing in the lows"
 area: spurs
 status: rejected
 default: off

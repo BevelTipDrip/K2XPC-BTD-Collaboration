@@ -2,6 +2,9 @@
 id: particles-half
 title: "KZ_PARTICLES_HALF=1: the particles are worked out in every second frame, spread over two"
 digest: "26 % less SPU work. The vertices need own memory and marks. A system taken out must end the update, or old bytes show through in memory used again."
+chapter: often
+plain: "The particles were worked out in every frame. Now an update starts in every second one, with the time of both, and has two frames to finish, so the work is spread evenly."
+gain: "SPU work 27 → 20 ms a frame; on six cores 1 % low 118 → 149 fps"
 area: spurs
 status: active
 default: off

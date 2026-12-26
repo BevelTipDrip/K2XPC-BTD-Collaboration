@@ -2,6 +2,9 @@
 id: small-textures
 title: "Small textures share images of 256 layers and are found by their contents (KZ_SMALL_TEXTURES=0: off)"
 digest: "A layer changes hands: gen goes up, small_known loses the key, never while a draw of the last 100 batches uses it. Pieces stay in VK_IMAGE_LAYOUT_GENERAL."
+chapter: renderer
+plain: "Hundreds of tiny textures (light probes) were made anew in every frame. They now share large images and are recognised by their contents."
+gain: "average 148 → 161 fps, 1 % low 122 → 134 in a heavy view"
 area: renderer
 status: active
 default: on

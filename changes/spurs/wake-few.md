@@ -2,6 +2,9 @@
 id: wake-few
 title: "KZ_WAKE_FEW: a job added to a list wakes one SPU worker, none while one is looking for work; one worker per group watches before it sleeps"
 digest: "Rejected, code taken out: 103 threads woken a frame, not 453, and the frames no evener. Workers sleep because the geometry task runs long, not the reverse."
+chapter: waits
+plain: "Wake one worker for a job instead of all of them."
+gain: "none: 103 threads woken a frame instead of 453, and the frames no evener. The workers slept because the frame was long, not the other way round"
 area: spurs
 status: rejected
 default: off

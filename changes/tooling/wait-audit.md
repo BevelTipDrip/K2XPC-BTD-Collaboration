@@ -2,6 +2,9 @@
 id: wait-audit
 title: "KZ_WAITS: every wait and transfer as an event with cause, thread, beginning and end, the card's on the CPU's clock"
 digest: "In memory, written at exit through kz_at_exit. A new transfer or wait needs its own audit:: call; the names passed must be literals."
+chapter: measure
+plain: "Records every wait, every SPU job and every transfer, with its cause and its thread. Most of what is on this page was found with it."
+gain: "-"
 area: tooling
 status: diagnostic
 default: off

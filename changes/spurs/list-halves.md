@@ -2,6 +2,9 @@
 id: list-halves
 title: "KZ_LIST_HALVES=1: the geometry pass's draw list is written by two tasks, half each"
 digest: "Each part needs a block with a gate, a range of marks, one more on both counters. The blocks are its own (16 MB): shared ones ran out, then one task did it all."
+chapter: split
+plain: "One worker wrote the whole draw list of the geometry, the longest step of the frame. Now up to four write a part each. The parts are linked by jumps, so the order of drawing stays the same."
+gain: "frame 5.3 → 4.8 ms, 1 % low 149 → 164 fps"
 area: spurs
 status: active
 default: off

@@ -2,6 +2,9 @@
 id: frame-transfers
 title: "KZ_TRANSFERS: one row per frame of every transfer between host memory and the GPU, and of every wait, written at the end"
 digest: "Off costs one branch a flip; the byte counters always count. Every way the process ends must call kz_at_exit, or the table is lost."
+chapter: measure
+plain: "One line for each frame: what was sent to the card, and what was waited for."
+gain: "-"
 area: tooling
 status: diagnostic
 default: off

@@ -2,6 +2,9 @@
 id: frames-ahead
 title: "KZ_FRAMES_AHEAD=2: the game works two frames ahead of the card, and hides its 15 Hz tick"
 digest: "The wait at 53F334 only throttles; the engine's wait for the last flip (47A68) still bounds it. frames_ahead() is in gcm.h: renderer tests link without gcm.cpp."
+chapter: ahead
+plain: "The game waited until the graphics side had finished the frame before. With one frame more between them, a slow frame on one side no longer stops the other. Costs up to one frame of delay."
+gain: "1 % low 187 → 213 fps in a light view, 143 → 151 in a heavy one"
 area: renderer
 status: active
 default: off

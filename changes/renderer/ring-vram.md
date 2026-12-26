@@ -2,6 +2,9 @@
 id: ring-vram
 title: "KZ_RING_VRAM: the index and constant ring in video memory written through the PCIe BAR, so draws read VRAM, not system memory"
 digest: "With it on the ring is write-combined over PCIe: never read it through r.p (copy_texels un-swizzles aside). Needs resizable BAR, else falls back."
+chapter: renderer
+plain: "Index and constant data written straight into video memory."
+gain: "not measured in the game"
 area: renderer
 status: active
 default: off

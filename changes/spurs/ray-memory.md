@@ -2,6 +2,9 @@
 id: ray-memory
 title: "KZ_RAY_MEMORY: particle rays answered from surfaces hit lately and from one long ray along a particle's way"
 digest: "Only hits are kept as surfaces, never 'nothing there'. A job's first ray is always cast by the job itself. Check a change with KZ_RAY_MEMORY_CHECK=1 first."
+chapter: often
+plain: "Every particle asked the world what it hits in every frame: 230 times a second instead of the console's 30. Now it asks about every 33 ms; in between, the surface it hit last or one longer ray answers."
+gain: "about 64 % fewer rays; SPU work 49 → 42 ms a frame, 1 % low 126 → 133 fps in a heavy view, none in a light one"
 area: spurs
 status: active
 default: off

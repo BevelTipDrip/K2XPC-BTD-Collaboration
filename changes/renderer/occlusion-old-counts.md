@@ -2,6 +2,9 @@
 id: occlusion-old-counts
 title: "KZ_OCCLUSION: 1 the card does not stop for conditional lights, 2 also no label and no thread waits for a pixel count; the engine reads the one of two frames before"
 digest: "The engine keeps a count's place for even and odd frames apart: unwritten, it holds the count of two frames ago. backend_sync must still bring all counts home."
+chapter: waits
+plain: "The card stopped about eight times a frame to decide by a pixel count whether a light is drawn. With this it uses the counts of two frames ago, or draws the light anyway."
+gain: "none shown"
 area: renderer
 status: active
 default: off

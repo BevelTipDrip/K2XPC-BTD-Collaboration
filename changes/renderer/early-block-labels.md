@@ -2,6 +2,9 @@
 id: early-block-labels
 title: "KZ_EARLY_BLOCKS: the label that gives a 256 KB block of frame memory back (E0010480) is stored when the queue reaches it, not behind pixel counts"
 digest: "Widens the opcode-35 window (a program in a returned block): watch the kept-copy and left-out counts at exit. Never pass an older value or a copy barrier."
+chapter: renderer
+plain: "Give frame memory back to the game a little sooner."
+gain: "not measured in the game"
 area: renderer
 status: active
 default: off

@@ -2,6 +2,9 @@
 id: {{ID}}
 title:
 digest:
+chapter:
+plain:
+gain:
 area: {{AREA}}
 status: active
 default: on

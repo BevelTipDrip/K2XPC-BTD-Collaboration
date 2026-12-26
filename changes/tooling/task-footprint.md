@@ -2,6 +2,9 @@
 id: task-footprint
 title: "KZ_WAITS_TOUCH: every transfer of the engine's draw-list tasks, to see which of them need each other's data"
 digest: "Frames with number & 127 below 4 are slower while it is on: leave them out of timings. It sees SPU transfers only, nothing the PPU or the card touches."
+chapter: measure
+plain: "Records which memory each step of the frame reads and writes, to prove that two steps may run side by side."
+gain: "the proof behind lights-early"
 area: tooling
 status: diagnostic
 default: off

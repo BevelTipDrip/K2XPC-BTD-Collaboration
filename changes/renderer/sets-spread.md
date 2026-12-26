@@ -2,6 +2,9 @@
 id: sets-spread
 title: "Texture sets are taken back a few at a time, oldest first (KZ_SETS_SPREAD=0: all at once)"
 digest: "All 16,384 sets were looked through for idle ones: 1.1 ms a second in motion. Never give out a set the card still uses: used + 200 batches, and finished."
+chapter: renderer
+plain: "When texture sets ran out, all 16,384 were searched at once. Now a few at a time, oldest first."
+gain: "no more stalls of 1.1 ms while the camera moves"
 area: renderer
 status: active
 default: on

@@ -2,6 +2,9 @@
 id: game-stamp-pycache
 title: "The game code's stamp leaves out Python byte code, and the build runs Python with -B: a new package of the same K2XPC no longer asks to build the game again"
 digest: "The stamp must hash only inputs of the build, never what the build itself writes under sdk/ or tools/: such a file makes every fresh copy look stale."
+chapter: build
+plain: "The launcher asked to build the game code again although nothing had changed: files that Python writes were part of the check."
+gain: "one needless rebuild less for each new package"
 area: launcher
 status: active
 default: on

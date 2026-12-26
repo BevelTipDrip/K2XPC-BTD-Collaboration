@@ -2,6 +2,9 @@
 id: light-probes
 title: "KZ_LIGHT_PROBES=1: the light on moving objects (wws05), natively"
 digest: "Two functions, 044B0 and 04C98: 1.0 us a call, not 4.2, exact but for the last bit. Keep the program's order of the nine terms: another rounds differently."
+chapter: native
+plain: "The light that falls on moving objects, written in C++. The first function made with the framework from the start."
+gain: "2.7 → 1.5 ms of worker time a frame; frames unchanged"
 area: spurs
 status: active
 default: off

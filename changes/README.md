@@ -17,6 +17,9 @@ writes: lists one item per line, links to other records as `"[[id]]"`.
 | `id` | short and unique (`load-around`) |
 | `title` | one line: what it does, mechanism first |
 | `digest` | at most 160 characters: the one thing to know before touching this code. For a rejected change: why, and what not to retry |
+| `chapter` | the part of [PERFORMANCE.md](../docs/PERFORMANCE.md) it belongs to, by what was wrong; the list is in `kb.json` |
+| `plain` | for that page, to somebody who does not know our notes: what was wrong and what changed, in one to three short sentences, no function names |
+| `gain` | for that page: what was measured, in a few words; `none: why` for what did not work, `-` for a tool |
 | `area` | the folder; the areas are listed in `kb.json` |
 | `status` | `active`, `diagnostic`, `rejected` (tried, not kept), `reverted` (code gone), `superseded` (with `superseded_by`), `chore` (no behaviour of its own) |
 | `default` | `on`, `off`, `n/a`, `mixed` (explain under Interactions) |

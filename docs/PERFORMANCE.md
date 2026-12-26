@@ -1,0 +1,337 @@
+# Making K2XPC faster: what was slow, what we changed, and how to repeat it
+
+For the author of K2XPC, and for anybody who wants to check this work or do the same with another port. You need to
+know roughly how K2XPC works. You do not need to know our notes: every row in the tables links to a page with the
+details, the measurements and what went wrong on the way.
+
+It describes the branch [`work`](https://github.com/BevelTipDrip/K2XPC-BTD-Collaboration/tree/work) of this fork, which
+stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried alone. The tables are made from the
+change pages, so they are always current; the text around them is written by hand (2026-12-26).
+
+<!-- cards: count -->
+**31 changes in use**, 7 built but not used, 6 tried and dropped, 6 for measuring. Last card changed: 2026-12-26.
+<!-- end -->
+
+Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
+[the changes](#the-changes) · [what did not work](#what-did-not-work) · [how to repeat this](#how-to-repeat-this) ·
+[writing an SPU function in C++](#writing-an-spu-function-in-c) · [mistakes worth knowing](#mistakes-worth-knowing) ·
+[try it](#try-it) · [taking pieces of it](#taking-pieces-of-it)
+
+## The result
+
+Upstream 1.1.0 as it is → the same with our changes, in frames per second:
+
+| | Average | 1 % low | 0.1 % low | Frame-to-frame change |
+|---|---|---|---|---|
+| Second level, standing | 115 → **237** | 86 → **200** | 80 → **177** | 4.5 → **1.3 ms** |
+| Second level, moving the camera | 172 → **230** | 85 → **183** | 75 → **173** | 3.5 → **0.9 ms** |
+| A little later at the same place, shooting | 226 → **237** | 152 → **212** | 133 → **202** | 2.6 → **1.0 ms** |
+| **Six cores**, standing | 101 → **223** | 74 → **155** | 66 → **139** | 5.2 → **3.0 ms** |
+| **Six cores**, moving the camera | 164 → **227** | 78 → **162** | 67 → **142** | 5.0 → **2.3 ms** |
+| First level, towards the smoke | 131 → **237** | 97 → **219** | 90 → **206** | 4.2 → **0.7 ms** |
+
+Ryzen 7 7800X3D, RTX 4090, 3840x2160, level of detail 200 %, 20 seconds a view, two runs each on eight cores and one on six ([data](data/result-2026-12-26.txt)).
+
+**What these numbers do not say.** They come from one PC and two places in the game. "Six cores" is the same processor
+with the game kept to six of its eight cores, not a real six-core machine. A limiter at 237 fps was on, so our numbers
+near 237 are cut off there. We play it, but nobody has played the whole game with these changes.
+
+## How a frame is made
+
+The PS3 has one main processor (the PPU), six small ones that the game may use (the SPUs), and the graphics chip. K2XPC
+gives each of them threads. For one frame the work goes down this chain, and each step waits for the one before:
+
+```mermaid
+flowchart LR
+  A[Main thread:<br>game logic] --> B[SPU: what can<br>the camera see?] --> C[SPU: draw list<br>of the geometry] --> D[SPU: lights,<br>shadows] --> E[Graphics thread:<br>PS3 commands<br>to Vulkan] --> F[Graphics card]
+  A -. beside it .-> P[SPU: particles, ray casts,<br>skinning, sound]
+  P -. must be done in time .-> C
+```
+
+When we began, the card was busy half of the time and the frames were uneven: 6 ms, then 18. **Nothing was too slow by
+itself. Things waited for each other.** The game was made for 30 frames a second, with 33 ms for each. At 240 there are
+4 ms, and a wait of 1 ms that nobody would have noticed on the console is a quarter of the frame.
+
+## What was wrong
+
+| Pattern | How it shows | Example |
+|---|---|---|
+| **A wait that need not be** | One thread stands still, the workers it waits for are busy with something else | The main thread waited 0.9 ms for 0.1 ms of work, which stood in line behind 500 particle jobs |
+| **Work done too often** | The cost grows with the frame rate, but the game does not get better for it | 145 rays for the sound in every frame: 230 times a second instead of 30 |
+| **One worker does it all** | The longest step runs on one core while the others are idle | The draw list of the geometry |
+| **Translated SPU code** | The time goes into copying data and rearranging bytes, not into the calculation | Testing boxes against the camera, one at a time |
+| **Work for what nobody sees** | Facing a wall costs as much as looking down a street | 93 % of the draws there were hidden |
+
+## The changes
+
+Lows are what 1 % (or 0.1 %) of the frames are slower than. "Frame-to-frame change" is how much a frame's time differs
+from the one before; it is what one feels as stutter. Each number is from the day the change was made, with what was
+there before it, so **the gains do not add up**: once one wait is gone, the next one shows. "SPU work" is the time of
+all twelve workers together, so 12 ms of it can fit into 1 ms of a frame.
+
+### Waits that need not be
+
+<!-- cards: waits -->
+| Change | What was wrong, and what we did | Measured | Switch |
+|---|---|---|---|
+| [aside-default](../changes/spurs/aside-default.md) | Upstream kept skinning away from the post effects by putting it beside the particles' ray casts, which the main thread waits for. The post effects are on the GPU now, so skinning can move back. | frame-to-frame change 3.55 → 2.16 ms; on six cores 1 % low 77 → 91 fps | `KZ_ASIDE=1` |
+| [decals-first](../changes/runtime/decals-first.md) | The main thread waited 0.9 ms a frame for 0.1 ms of decal work that stood in line behind 500 particle jobs. While it waits, the decals' list goes first. | with particles-before: frame 4.5 → 4.2 ms, 1 % low 170 → 182 fps | `KZ_DECALS_FIRST=1` |
+| [lights-early](../changes/spurs/lights-early.md) | The engine began the lists for lights and shadows only when the geometry list was done, though they need nothing from it. Now they run beside it. | frame 6.8 → 6.2 ms | `KZ_LIGHTS_EARLY=1` |
+| [particles-before](../changes/runtime/particles-before.md) | The draw lists waited until this frame's particles were worked out. Now they show the previous state, from a copy of just the bytes that the update overwrites. | nothing alone; the same wait was hidden behind the decals' (decals-first) | `KZ_PARTICLES_BEFORE=2` |
+| [physics-first](../changes/spurs/physics-first.md) | In the physics step the main thread waits for Havok's jobs and ray casts while other jobs are ahead of them in line. Now they go first. | 1 % low 169 → 172 fps, frame-to-frame change 2.58 → 2.29 ms | `KZ_PHYSICS_FIRST=1` |
+| [task-slots](../changes/spurs/task-slots.md) | The engine allows five tasks at once, because it had five SPUs for them. Here there are six workers, and the sixth sat idle while lights and shadows waited. | draw lists done after 2.64 ms, not 2.85 | `KZ_TASK_SLOTS=1` |
+<!-- end -->
+
+### Work done more often than the game needs
+
+The rule here: the console did it 30 times a second, and the game was made for that. What moves on the screen still has
+to move in every frame, so this only fits work behind the picture, or work that can be spread.
+
+<!-- cards: often -->
+| Change | What was wrong, and what we did | Measured | Switch |
+|---|---|---|---|
+| [particles-half](../changes/spurs/particles-half.md) | The particles were worked out in every frame. Now an update starts in every second one, with the time of both, and has two frames to finish, so the work is spread evenly. | SPU work 27 → 20 ms a frame; on six cores 1 % low 118 → 149 fps | `KZ_PARTICLES_HALF=1` |
+| [ray-memory](../changes/spurs/ray-memory.md) | Every particle asked the world what it hits in every frame: 230 times a second instead of the console's 30. Now it asks about every 33 ms; in between, the surface it hit last or one longer ray answers. | about 64 % fewer rays; SPU work 49 → 42 ms a frame, 1 % low 126 → 133 fps in a heavy view, none in a light one | `KZ_RAY_MEMORY=33` |
+| [sound-rays](../changes/runtime/sound-rays.md) | To know what muffles each sound, the game casts some 145 rays through the level in every frame. Now as often as on the console, 30 times a second. | SPU work 38 → 31 ms a frame | `KZ_SOUND_RAYS=33` |
+| [tick-spread](../changes/runtime/tick-spread.md) | The game's logic runs 15 times a second, in four pieces that were spread over 67 ms on the console. At 240 fps they fell into frames right after one another. Now they come a quarter of a tick apart. | long frames 7.2 → 3.9 a second, 1 % low 178 → 188 fps | `KZ_TICK_SPREAD=16` |
+<!-- end -->
+
+### One worker doing it all
+
+<!-- cards: split -->
+| Change | What was wrong, and what we did | Measured | Switch |
+|---|---|---|---|
+| [list-halves](../changes/spurs/list-halves.md) | One worker wrote the whole draw list of the geometry, the longest step of the frame. Now up to four write a part each. The parts are linked by jumps, so the order of drawing stays the same. | frame 5.3 → 4.8 ms, 1 % low 149 → 164 fps | `KZ_LIST_HALVES=4` |
+| [particle-feeders](../changes/spurs/particle-feeders.md) | One program went through all particle systems and handed out their jobs. It became the slowest link, so now two do it, half each. | frame 5.9 → 5.3 ms, 1 % low 135 → 142 fps | `KZ_PARTICLE_FEEDERS=2` |
+| [queue-stages](../changes/renderer/queue-stages.md) | One thread read the game's graphics commands and also recorded them for Vulkan. Now one reads and one records. | that thread's work 4.6 → 3.5 ms a frame; helps only where it is the limit | `KZ_QUEUE_STAGES=1`, `KZ_STAGES_CORE=5` |
+| [ray-split](../changes/spurs/ray-split.md) | A job could have hundreds of rays, and one worker cast them all while the main thread waited. Now idle workers take pieces of 32. | the main thread's wait in long frames 2.95 → 1.15 ms | `KZ_RAY_SPLIT=32` |
+<!-- end -->
+
+### SPU code written anew in C++
+
+An SPU program can only reach its own 256 KB of memory, so the console had to copy everything in and out, and the
+translated code still does. C++ can read the game's memory where it is, and use the wide registers of a PC processor.
+[More on this below](#writing-an-spu-function-in-c).
+
+<!-- cards: native -->
+| Change | What was wrong, and what we did | Measured | Switch |
+|---|---|---|---|
+| [light-probes](../changes/spurs/light-probes.md) | The light that falls on moving objects, written in C++. The first function made with the framework from the start. | 2.7 → 1.5 ms of worker time a frame; frames unchanged | `KZ_LIGHT_PROBES=1` |
+| [list-transfers](../changes/spurs/list-transfers.md) | A shorter way for the memory transfers of the programs that write the draw lists. | 3 % of the geometry program | always on |
+| [native-functions](../changes/spurs/native-functions.md) | A small framework: write a function of an SPU program in C++, and let the game run it beside the original and compare the results. | what the next ones are built with | always on |
+| [particle-vertex](../changes/runtime/particle-vertex.md) | The function that lights and packs each corner of each particle, written in C++. | 26 → 17 us a job; 1 % low at the screen 186 → 199 fps, before the limiter unchanged | `KZ_PARTICLE_VERTEX=1` |
+| [skin-native](../changes/spurs/skin-native.md) | Skinning (bones moving the characters' vertices), written in C++. | 5.7 → 1.8 ms of worker time a frame; frames evener, not shorter | `KZ_SKIN=1` |
+| [spu-clear](../changes/spurs/spu-clear.md) | Each particle job cleared 52 KB of its memory 16 bytes at a time. The translator now knows such a loop and does it at once. | 17.3 → 14.6 us a job | always on |
+| [visible-native](../changes/spurs/visible-native.md) | The program that decides what the camera can see tested boxes one at a time. In C++ it tests eight planes at once. | 1.94 → 0.93 ms a frame; 1 % low with a moving camera 153 → 163 fps | `KZ_VISIBLE=1` |
+<!-- end -->
+
+### Work for what nobody sees
+
+<!-- cards: hidden -->
+| Change | What was wrong, and what we did | Measured | Switch |
+|---|---|---|---|
+| [hzb](../changes/renderer/hzb.md) | The game does not skip what stands behind a wall in the same area. Now each object is tested against the depth picture of two to three frames ago, before its commands are written. | facing a wall: 1 % low 169 → 216 fps | `KZ_HZB=1` |
+<!-- end -->
+
+### Both sides waiting for each other
+
+<!-- cards: ahead -->
+| Change | What was wrong, and what we did | Measured | Switch |
+|---|---|---|---|
+| [frames-ahead](../changes/renderer/frames-ahead.md) | The game waited until the graphics side had finished the frame before. With one frame more between them, a slow frame on one side no longer stops the other. Costs up to one frame of delay. | 1 % low 187 → 213 fps in a light view, 143 → 151 in a heavy one | `KZ_FRAMES_AHEAD=2` |
+<!-- end -->
+
+### The renderer
+
+<!-- cards: renderer -->
+| Change | What was wrong, and what we did | Measured | Switch |
+|---|---|---|---|
+| [program-table](../changes/renderer/program-table.md) | Two hash maps of shader programs doubled in size in the middle of a draw. Now a table of fixed size. | the longest frame 20 → 8 ms (with sets-spread) | always on |
+| [sets-spread](../changes/renderer/sets-spread.md) | When texture sets ran out, all 16,384 were searched at once. Now a few at a time, oldest first. | no more stalls of 1.1 ms while the camera moves | always on |
+| [small-textures](../changes/renderer/small-textures.md) | Hundreds of tiny textures (light probes) were made anew in every frame. They now share large images and are recognised by their contents. | average 148 → 161 fps, 1 % low 122 → 134 in a heavy view | always on |
+| [textures-stay](../changes/renderer/textures-stay.md) | Textures were dropped after 800 batches, which is 0.2 s at 200 fps, and loaded again soon after. Now they stay for 20 seconds. | not measured alone | always on |
+<!-- end -->
+
+### What the port itself cost
+
+<!-- cards: port -->
+| Change | What was wrong, and what we did | Measured | Switch |
+|---|---|---|---|
+| [f9-recorder](../changes/renderer/f9-recorder.md) | The recorder for bug reports followed every graphics command, for every player, in case somebody presses F9. Now it copies the state when a recording starts. | 0.76 ms a frame | always on |
+| [log-memory](../changes/runtime/log-memory.md) | Each log line was written to the disk while the game waited. Now lines stay in memory until the game ends. | 242 us a line → 0.4 | always on |
+| [main-waits](../changes/runtime/main-waits.md) | The mouse code asked Windows for every address whether it is valid. Now it remembers. | about 0.45 ms of each logic tick | always on |
+<!-- end -->
+
+### Building the game code
+
+<!-- cards: build -->
+| Change | What was wrong, and what we did | Measured | Switch |
+|---|---|---|---|
+| [game-stamp-pycache](../changes/launcher/game-stamp-pycache.md) | The launcher asked to build the game code again although nothing had changed: files that Python writes were part of the check. | one needless rebuild less for each new package | always on |
+<!-- end -->
+
+## What did not work
+
+Built, tested, and not used. Before you try one of these again, read its page.
+
+<!-- cards: dropped -->
+| Change | What was wrong, and what we did | Measured |
+|---|---|---|
+| [frame-ahead](../changes/spurs/frame-ahead.md) | Begin the next frame while the draw lists of this one are still being written. | none: it crashed, and the frames were no shorter, as all workers were busy anyway |
+| [main-core](../changes/runtime/main-core.md) | A core of its own for the main thread, which shares one with SPU work almost half of the time. | none: the main thread gains 0.22 ms, but the workers lose a core, and the 0.1 % low falls by 12 fps |
+| [particles-late](../changes/spurs/particles-late.md) | Begin the draw lists without waiting for the particles, with no copy of the old state. | none: all smoke flashed, as half of the state was old and half new. particles-before is what came of it |
+| [spu-numbers](../changes/tooling/spu-numbers.md) | Let translated SPU code keep addresses and flags as plain numbers, not in vector registers. | none: the compiler does it by itself already, and one version was 17 % slower |
+| [tick-watch](../changes/spurs/tick-watch.md) | One worker stays awake while the game's logic runs, for its animation jobs. | none: 0.1 ms of a tick, nothing in the lows |
+| [wake-few](../changes/spurs/wake-few.md) | Wake one worker for a job instead of all of them. | none: 103 threads woken a frame instead of 453, and the frames no evener. The workers slept because the frame was long, not the other way round |
+<!-- end -->
+
+These work, but are not in the set we use, because the gain was too small or was never shown:
+
+<!-- cards: unused -->
+| Change | What was wrong, and what we did | Measured |
+|---|---|---|
+| [early-block-labels](../changes/renderer/early-block-labels.md) | Give frame memory back to the game a little sooner. | not measured in the game |
+| [game-arch](../changes/launcher/game-arch.md) | Build the game code for processors with AVX-512. | none in the frames, though some programs need up to 45 % fewer cycles: no frame waits for them |
+| [occlusion-old-counts](../changes/renderer/occlusion-old-counts.md) | The card stopped about eight times a frame to decide by a pixel count whether a light is drawn. With this it uses the counts of two frames ago, or draws the light anyway. | none shown |
+| [plain-jump](../changes/runtime/plain-jump.md) | Switching from one game object to the next unwound the whole stack. Now it only sets the registers. | 0.1 ms of a logic tick at most |
+| [ring-vram](../changes/renderer/ring-vram.md) | Index and constant data written straight into video memory. | not measured in the game |
+| [vertex-keep](../changes/renderer/vertex-keep.md) | The level's geometry never changes but was sent to the card in every frame. With this it stays there. | next to nothing in a light view |
+| [vertex-vram](../changes/renderer/vertex-vram.md) | Vertices written straight into video memory. | not measured in the game |
+<!-- end -->
+
+## How to repeat this
+
+This is the way we ended up working, after some detours.
+
+1. **Fix one place in the game, and measure what you feel.** Use a save, the same view, 30 seconds or more. Look at the
+   1 % and 0.1 % lows, the frame-to-frame change and the longest frame. The average hides stutter. If a limiter is on,
+   measure before it, or it hides everything that is faster than its limit.
+2. **Record who waits for whom, not who is busy.** A thread that looks busy may be spinning in a loop, waiting. We
+   record every wait, every SPU job and every transfer with its cause ([wait-audit](../changes/tooling/wait-audit.md)),
+   in memory, and write it out when the game ends: writing during the game makes stutter of its own.
+3. **Compare long frames with ordinary ones.** What is in the long ones that the others do not have? That is the thing
+   to fix, and it is often not the thing that takes the most time in total.
+4. **Ask what the fix could gain at most, before you build it.** Turn the work off and look. With no particle updates at
+   all, the 1 % low on six cores went from 122 to 217 fps (some of it because less was drawn), so a better particle
+   update was worth building. With no shadow casters at all, one view gained nothing and the other 12 fps, so we never
+   built shadow culling.
+5. **One change, one switch.** Then you can compare on the same build, and find out which change broke something.
+6. **When you replace something, run the old one beside it.** In the running game, on real data, thousands of times.
+   Test suites did not cover most of what we changed.
+7. **Test where it hurts.** A change that helped standing still made shooting worse, and only a run while shooting
+   showed it. Fewer cores show what a fast processor hides.
+8. **Force rare failures.** A crash in one of 100 runs is not fixed because the next ten runs are fine. Make its cause
+   happen on purpose, many times.
+9. **Write down what did not work, and why.** It is half of what we know.
+
+The tools, all in [`tools/`](../tools) of this branch. Each explains itself at the top of its file:
+
+| Tool | What for |
+|---|---|
+| `k2xauto.py` | Starts the game, loads the save, turns the view, measures, quits. One run or an A/B |
+| `k2xplay.py` | You play; the lows for every 15 seconds come when you quit |
+| `k2xpath.py`, `k2xchain.py` | Which step the frame was waiting for, all the way through a frame |
+| `k2xhot.py`, `k2xwhere.py` | Where one SPU program or the main thread spends its time: the game's own work, or what the translation adds |
+| `k2xphase.py` | Do the long frames come with the game's logic? |
+| `k2xflash.py` | Is something flashing or missing? Compares the number of draws from frame to frame |
+
+<!-- cards: tools -->
+| Change | What was wrong, and what we did | Measured |
+|---|---|---|
+| [coroutine-wait](../changes/runtime/coroutine-wait.md) | Shows when the main thread stands still in the update of the game's objects, which looks like work to a profiler. | 0.19 ms of a tick |
+| [draws-seen](../changes/tooling/draws-seen.md) | Draws the scene a second time and counts how much of each object can be seen. | facing a wall, 93 % of the draws were hidden: the reason for hzb |
+| [frame-transfers](../changes/tooling/frame-transfers.md) | One line for each frame: what was sent to the card, and what was waited for. | - |
+| [particle-rays](../changes/spurs/particle-rays.md) | A test: all rays of the particles hit nothing, at no cost. Shows what the best possible fix could gain, before one is built. | frame 6.3 → 5.4 ms in a heavy view: worth building ray-memory |
+| [task-footprint](../changes/tooling/task-footprint.md) | Records which memory each step of the frame reads and writes, to prove that two steps may run side by side. | the proof behind lights-early |
+| [wait-audit](../changes/tooling/wait-audit.md) | Records every wait, every SPU job and every transfer, with its cause and its thread. Most of what is on this page was found with it. | - |
+<!-- end -->
+
+## Writing an SPU function in C++
+
+[native-functions](../changes/spurs/native-functions.md) is a small framework for this, and nothing in it is about
+Killzone 2. In short:
+
+1. **Find the function.** `KZ_SPU_STACKS` samples a program, `k2xhot.py` shows its hottest places. A good one is small, is
+   called often, and calculates. A bad one jumps from byte to byte, like the collision code of the ray casts.
+2. **Read its code** in `generated/spu`: each line has the original instruction beside it. What comes in, what goes out?
+3. **Tell the translator its address**: one entry in `REPLACED` in `tools/spurecomp/spurecomp.py`. The game code then
+   asks the runtime first. Build the game code once.
+4. **Write it and register it:**
+
+   ```cpp
+   bool f(native::Call& a) { /* a.word(3), a.vec(4): the arguments; a.at(address): the program's memory */ return true; }
+   static const native::Add mine({ "wws05", 0x4C98, "KZ_LIGHT_PROBES", "light picture", f, results });
+   ```
+
+5. **Let the game check it.** With `KZ_NATIVE_CHECK=50`, every 50th call runs twice, yours and the original. The log says
+   how many differ, how long each took, and what else the original writes that you may have missed.
+
+Three functions done this way were compared 2.1 million times without a wrong result, and are 4 to 10 times faster. That
+does not make every frame shorter: if nothing waits for the program, only the processor gets some rest. It counts more
+on fewer cores.
+
+## Mistakes worth knowing
+
+- **Two waits that end together hide each other.** We removed one, saw no gain, and threw the change away. The second
+  one took its place. With both gone, the frame was 0.3 ms shorter
+  ([particles-before](../changes/runtime/particles-before.md)).
+- **A gain that was too good.** Frames got faster because all the smoke was missing. Compare the number of draws, and
+  look at the picture.
+- **Cause and effect, the wrong way round.** Workers were woken 390 times in long frames and 16 times in short ones, so
+  we stopped waking them. The frames stayed as long: they were not long because of the waking
+  ([wake-few](../changes/spurs/wake-few.md)).
+- **A fallback nobody counted.** When memory was short, the geometry went back to one worker. The log said so ten times
+  and then stopped, so we took it for a detail of loading. It made the longest frames while shooting
+  ([list-halves](../changes/spurs/list-halves.md)).
+- **Runs that were too short.** Two pairs of runs of 12 seconds showed a clear gain from AVX-512. At 35 seconds it was
+  gone: the physics had just been busier in some of them ([game-arch](../changes/launcher/game-arch.md)).
+
+## Try it
+
+Build the branch `work` as upstream's `docs/BUILD.md` says, and build the game code from your own copy of the game once.
+Then set these as environment variables before you start `K2XPC.exe`. It is the set that all of "The result" was
+measured with:
+
+<!-- cards: switches -->
+```
+KZ_ASIDE=1
+KZ_RAY_SPLIT=32
+KZ_LIGHTS_EARLY=1
+KZ_RAY_MEMORY=33
+KZ_PARTICLE_FEEDERS=2
+KZ_FRAMES_AHEAD=2
+KZ_SKIN=1
+KZ_LIST_HALVES=4
+KZ_DECALS_FIRST=1
+KZ_PARTICLES_BEFORE=2
+KZ_QUEUE_STAGES=1
+KZ_STAGES_CORE=5
+KZ_TICK_SPREAD=16
+KZ_VISIBLE=1
+KZ_HZB=1
+KZ_TASK_SLOTS=1
+KZ_SOUND_RAYS=33
+KZ_PARTICLE_VERTEX=1
+KZ_PHYSICS_FIRST=1
+KZ_LIGHT_PROBES=1
+KZ_PARTICLES_HALF=1
+```
+<!-- end -->
+
+`KZ_QUEUE_STAGES`, `KZ_STAGES_CORE` and `KZ_FRAMES_AHEAD` depend on the PC most. `KZ_FRAMES_AHEAD=2` adds up to one frame
+of delay. Without any of the switches the game runs as upstream made it, but for the changes marked "always on".
+
+## Taking pieces of it
+
+- **Some only work together.** Each page names what it depends on, under "Interactions". The clearest case:
+  [decals-first](../changes/runtime/decals-first.md) and [particles-before](../changes/runtime/particles-before.md)
+  gain nothing alone.
+- **A cleaned-up series exists.** The branch
+  [`cpu-series`](https://github.com/BevelTipDrip/K2XPC-BTD-Collaboration/tree/cpu-series) has the first twelve changes as
+  separate commits on 1.1.0, each with its measurement. It also compiles on Linux and passes the SPURS tests there. It is older than this page: the
+  geometry split in it can still run out of memory and fall back to one worker.
+- **`work` itself has only been built and run on Windows**, on an NVIDIA card.
+- Nothing of the game is in this repository: no code, no data, no pictures. The addresses in the pages are of the
+  game's update 1.29.
+- This work was done by the owner of the fork together with Claude Code, Anthropic's coding agent, which wrote most of
+  the code and these pages. The commits say so.

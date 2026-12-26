@@ -2,6 +2,9 @@
 id: decals-first
 title: "KZ_DECALS_FIRST=1: while the main thread waits for the decals' jobs, their queue goes first"
 digest: "Only with KZ_PARTICLES_BEFORE: the two waits hide each other, 0.9 ms each. Together smoky 4.5 to 4.2 ms a frame, the main thread has 2 ms to spare."
+chapter: waits
+plain: "The main thread waited 0.9 ms a frame for 0.1 ms of decal work that stood in line behind 500 particle jobs. While it waits, the decals' list goes first."
+gain: "with particles-before: frame 4.5 → 4.2 ms, 1 % low 170 → 182 fps"
 area: runtime
 status: active
 default: off

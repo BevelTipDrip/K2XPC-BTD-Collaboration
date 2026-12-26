@@ -21,6 +21,20 @@
   "code_ext": [".cpp", ".cc", ".c", ".h", ".hpp", ".inc", ".py", ".cmake", ".txt", ".json", ".sh", ".cmd", ".ps1",
                ".glsl", ".vert", ".frag", ".comp", ".def", ".rc", ".patch"],
 
+  "_chapters": "The parts of docs/PERFORMANCE.md, by what was wrong. Each card names one; the page's text explains it.",
+  "chapters": {
+    "waits": "something waits that need not",
+    "often": "work done more often than the game needs",
+    "split": "one worker does it all while others are idle",
+    "native": "translated SPU code written in C++",
+    "hidden": "work for what nobody sees",
+    "ahead": "both sides wait for each other in every frame",
+    "renderer": "stalls and repeated work in the renderer",
+    "port": "what the port itself costs",
+    "build": "building the game code",
+    "measure": "tools to find all this"
+  },
+
   "_areas": "The card folders under changes/, one line each: what belongs there.",
   "areas": {
     "recompiler": "the PPU and SPU recompilers (tools/ppurecomp, tools/spurecomp), their hooks lists and the code they generate",

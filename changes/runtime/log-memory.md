@@ -2,6 +2,9 @@
 id: log-memory
 title: "The log, KZ_FRAMES and a KZ_TIMELINE stay in memory while the game runs and are written when it ends"
 digest: "Every way out of the process must call fflush, or the log is lost. Default only for our own log file; a given stderr is written at once as before."
+chapter: port
+plain: "Each log line was written to the disk while the game waited. Now lines stay in memory until the game ends."
+gain: "242 us a line → 0.4"
 area: runtime
 status: active
 default: on

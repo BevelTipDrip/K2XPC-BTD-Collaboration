@@ -2,6 +2,9 @@
 id: particle-feeders
 title: "KZ_PARTICLE_FEEDERS: two programs hand out the particle update's jobs, each from its own part of the list"
 digest: "Each needs of its own: the parameters (read from their address when the job starts), a part of the list, a place record. Check flashing with k2xflash."
+chapter: split
+plain: "One program went through all particle systems and handed out their jobs. It became the slowest link, so now two do it, half each."
+gain: "frame 5.9 → 5.3 ms, 1 % low 135 → 142 fps"
 area: spurs
 status: active
 default: off

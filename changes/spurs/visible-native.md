@@ -2,6 +2,9 @@
 id: visible-native
 title: "KZ_VISIBLE=1: which objects of a zone are to be seen (elf13), eight planes at once, natively"
 digest: "Exact: 820,000 batches equal. elf13 takes half the time. spu_replaced must give c.r[0] back: the interpreter's return address in it sent the caller astray."
+chapter: native
+plain: "The program that decides what the camera can see tested boxes one at a time. In C++ it tests eight planes at once."
+gain: "1.94 → 0.93 ms a frame; 1 % low with a moving camera 153 → 163 fps"
 area: spurs
 status: active
 default: off

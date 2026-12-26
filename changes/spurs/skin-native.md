@@ -2,6 +2,9 @@
 id: skin-native
 title: "KZ_SKIN=1: the engine's skinning (wws23) done by code of ours on the same worker, three times as fast"
 digest: "Exact within one step of rounding. Saves 3 to 4 worker-ms a frame, but the frame is no shorter: skinning is not on the chain that sets it. Frames are more even."
+chapter: native
+plain: "Skinning (bones moving the characters' vertices), written in C++."
+gain: "5.7 → 1.8 ms of worker time a frame; frames evener, not shorter"
 area: spurs
 status: active
 default: off

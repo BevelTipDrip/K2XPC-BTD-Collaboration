@@ -2,6 +2,9 @@
 id: vertex-vram
 title: "KZ_VERTEX_VRAM: vertex memory in video memory written through the PCIe BAR; the vertex ring is written in place, with no copy or barrier per batch"
 digest: "vstage is then a view of vmem's ring part, not a buffer: never copy from it or destroy it. Safe only because vring space is reused after its batch retires."
+chapter: renderer
+plain: "Vertices written straight into video memory."
+gain: "not measured in the game"
 area: renderer
 status: active
 default: off

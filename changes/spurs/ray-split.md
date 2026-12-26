@@ -2,6 +2,9 @@
 id: ray-split
 title: "KZ_RAY_SPLIT: a ray job (wws04) with many rays is cut into pieces, and workers with nothing to do cast them"
 digest: "Never write a job's parameters after its first call to the job manager: they become the next job's (crashed twice). A piece ends at the +0x44 call."
+chapter: split
+plain: "A job could have hundreds of rays, and one worker cast them all while the main thread waited. Now idle workers take pieces of 32."
+gain: "the main thread's wait in long frames 2.95 → 1.15 ms"
 area: spurs
 status: active
 default: off

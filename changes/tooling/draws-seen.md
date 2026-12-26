@@ -2,6 +2,9 @@
 id: draws-seen
 title: "KZ_DRAW_SEEN=n: how many draws of the solid scene can be seen at all"
 digest: "Each draw of the solid scene again against the finished depth, pixels counted: 0 = hidden. In a view of a wall 93 % are. A measurement: that frame costs double."
+chapter: measure
+plain: "Draws the scene a second time and counts how much of each object can be seen."
+gain: "facing a wall, 93 % of the draws were hidden: the reason for hzb"
 area: tooling
 status: diagnostic
 default: off

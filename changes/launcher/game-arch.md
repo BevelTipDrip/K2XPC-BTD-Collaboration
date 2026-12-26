@@ -2,6 +2,9 @@
 id: game-arch
 title: "KZ_GAME_ARCH=v4: the game code built for processors with AVX-512"
 digest: "No gain in frame times over 35 s a view; not on by itself. v4 game code needs AVX-512 to start. Part of the stamp: build and start with the same setting."
+chapter: build
+plain: "Build the game code for processors with AVX-512."
+gain: "none in the frames, though some programs need up to 45 % fewer cycles: no frame waits for them"
 area: launcher
 status: active
 default: off

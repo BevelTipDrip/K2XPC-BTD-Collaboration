@@ -2,6 +2,9 @@
 id: native-functions
 title: "native.h: write a function of an SPU program in C++, and check it against the original in the game"
 digest: "It gets the program's registers and local store; false: the original runs. Name it in spurecomp.py's REPLACED, then build the game code anew."
+chapter: native
+plain: "A small framework: write a function of an SPU program in C++, and let the game run it beside the original and compare the results."
+gain: "what the next ones are built with"
 area: spurs
 status: active
 default: on

@@ -2,6 +2,9 @@
 id: lights-early
 title: "KZ_LIGHTS_EARLY: the lights task and the shadow map tasks run beside the geometry task, not after it"
 digest: "Only for its own run of elf11, and not if elf08 has started the lights already: a second elf09 in a frame crashes elf06 or freezes the game."
+chapter: waits
+plain: "The engine began the lists for lights and shadows only when the geometry list was done, though they need nothing from it. Now they run beside it."
+gain: "frame 6.8 → 6.2 ms"
 area: spurs
 status: active
 default: off

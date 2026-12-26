@@ -2,6 +2,9 @@
 id: main-waits
 title: "Mouse aiming remembers which memory of the game is there, and asks Windows only once a page"
 digest: "mem_mapped() trusts a page until given_back rises: every way that frees or unmaps guest memory has to raise it, after the fact."
+chapter: port
+plain: "The mouse code asked Windows for every address whether it is valid. Now it remembers."
+gain: "about 0.45 ms of each logic tick"
 area: runtime
 status: active
 default: on

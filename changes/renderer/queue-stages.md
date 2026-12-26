@@ -2,6 +2,9 @@
 id: queue-stages
 title: "KZ_QUEUE_STAGES=1: one thread reads the commands, another draws"
 digest: "22 to 25 % less for the renderer's thread (both on one core). Helps only when that thread is the limit: with decals-first and particles-before, not without."
+chapter: split
+plain: "One thread read the game's graphics commands and also recorded them for Vulkan. Now one reads and one records."
+gain: "that thread's work 4.6 → 3.5 ms a frame; helps only where it is the limit"
 area: renderer
 status: active
 default: off

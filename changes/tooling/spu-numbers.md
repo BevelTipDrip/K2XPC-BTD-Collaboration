@@ -2,6 +2,9 @@
 id: spu-numbers
 title: "KZ_SPU_NUMBERS: addresses and flags of translated SPU code as plain numbers beside the registers (rejected)"
 digest: "Rejected: the compiler does it already. 17 % slower where sums became numbers too, no gain for loads alone. Time SPU code by the inflate test's MB in ms."
+chapter: native
+plain: "Let translated SPU code keep addresses and flags as plain numbers, not in vector registers."
+gain: "none: the compiler does it by itself already, and one version was 17 % slower"
 area: tooling
 status: rejected
 default: off

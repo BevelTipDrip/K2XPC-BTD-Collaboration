@@ -16,6 +16,7 @@ Paths below are relative to this folder.
 | Work items, one per feature, bug or question | `issues/<id>.md` (Now, Ruled out, Evidence, Timeline) | where the work stands, and what the user decided |
 | Work queue | [queue.md](queue.md), generated from the work items | what is next; the user sets the order (`order`) |
 | Card index | [changes/INDEX.md](../changes/INDEX.md), generated | finding a card |
+| **For people outside** | [PERFORMANCE.md](PERFORMANCE.md) (the branch's [README](../README.md) points there): text by hand, tables from the cards' `chapter`, `plain` and `gain`, made by `kb.py index`; which switches are in use comes from `ALL` in `tools/k2xplay.py` | showing the work to upstream and others; no jargon of ours |
 | Landmines | [changes/LANDMINES.md](../changes/LANDMINES.md) | past results that may be wrong, traps not yet acted on |
 | Plans, studies, designs | `docs/plan-*.md`, `study-*.md`, `design-*.md` | the reasoning and evidence behind a decision |
 | Commits, branches, upstream releases | [commits-and-branches.md](commits-and-branches.md) | how code and docs are committed |

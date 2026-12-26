@@ -2,6 +2,9 @@
 id: sound-rays
 title: "KZ_SOUND_RAYS=ms: the rays that tell what muffles each sound are cast as often as on the console, not in every frame"
 digest: "18 % less SPU work. Asking (652328) and taking (653988) belong together: when not asking, +116 must be 0, or the taker reads answers that are not there."
+chapter: often
+plain: "To know what muffles each sound, the game casts some 145 rays through the level in every frame. Now as often as on the console, 30 times a second."
+gain: "SPU work 38 → 31 ms a frame"
 area: runtime
 status: active
 default: off

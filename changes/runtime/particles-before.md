@@ -2,6 +2,9 @@
 id: particles-before
 title: "KZ_PARTICLES_BEFORE: the draw lists read the particles of the update before, so nobody waits for this one"
 digest: "Only with KZ_DECALS_FIRST: alone it wins nothing, as the decals' wait ends at the same time. Keeps bytes, not lines; last update's systems pass as current."
+chapter: waits
+plain: "The draw lists waited until this frame's particles were worked out. Now they show the previous state, from a copy of just the bytes that the update overwrites."
+gain: "nothing alone; the same wait was hidden behind the decals' (decals-first)"
 area: runtime
 status: active
 default: off

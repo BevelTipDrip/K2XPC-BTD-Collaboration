@@ -2,6 +2,9 @@
 id: particle-vertex
 title: "KZ_PARTICLE_VERTEX=1: the vertices of the particles (wws01, function 050F8), made natively"
 digest: "One vertex a call, exact but for the colour's last bit (1 in 140,000). Reads fixed places of the local store: only while wws01 sits at its link base 4000."
+chapter: native
+plain: "The function that lights and packs each corner of each particle, written in C++."
+gain: "26 → 17 us a job; 1 % low at the screen 186 → 199 fps, before the limiter unchanged"
 area: runtime
 status: active
 default: off

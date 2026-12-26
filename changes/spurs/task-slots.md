@@ -2,6 +2,9 @@
 id: task-slots
 title: "KZ_TASK_SLOTS=1: as many tasks at once as there are workers for them, six instead of five"
 digest: "The engine asks for 5 tasks at once. With KZ_LIST_HALVES=4 that is full, and what KZ_LIGHTS_EARLY starts early waits. More workers cannot help before this."
+chapter: waits
+plain: "The engine allows five tasks at once, because it had five SPUs for them. Here there are six workers, and the sixth sat idle while lights and shadows waited."
+gain: "draw lists done after 2.64 ms, not 2.85"
 area: spurs
 status: active
 default: off

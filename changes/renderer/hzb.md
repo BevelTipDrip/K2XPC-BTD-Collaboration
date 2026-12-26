@@ -2,6 +2,9 @@
 id: hzb
 title: "KZ_HZB=1: what lies behind something else is not drawn (our own HZB culling, on the depth of 2 to 3 frames ago)"
 digest: "Hides in the camera's own view only, before elf08. Older depth needs its own camera and three margins: a cell, the eye's way, the weapon. Needs KZ_VISIBLE=1."
+chapter: hidden
+plain: "The game does not skip what stands behind a wall in the same area. Now each object is tested against the depth picture of two to three frames ago, before its commands are written."
+gain: "facing a wall: 1 % low 169 → 216 fps"
 area: renderer
 status: active
 default: off

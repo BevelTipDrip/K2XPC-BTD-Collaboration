@@ -2,6 +2,9 @@
 id: plain-jump
 title: "KZ_PLAIN_JUMP=1: a finished coroutine leaves its stack without unwinding it"
 digest: "Only for the jumps inside fiber.cpp, where nothing on the stack needs cleaning up. The game's own setjmp (jump.cpp) keeps its frame: upstream tried without."
+chapter: port
+plain: "Switching from one game object to the next unwound the whole stack. Now it only sets the registers."
+gain: "0.1 ms of a logic tick at most"
 area: runtime
 status: active
 default: off

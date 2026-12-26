@@ -2,6 +2,9 @@
 id: particles-late
 title: "KZ_PARTICLES_LATE: the draw lists begin without waiting for the particle update (rejected)"
 digest: "Rejected: particles flash, as elf13/elf11 need this frame's update. sub_4E0E00 also frees objects: never run it while draw lists are written."
+chapter: waits
+plain: "Begin the draw lists without waiting for the particles, with no copy of the old state."
+gain: "none: all smoke flashed, as half of the state was old and half new. particles-before is what came of it"
 area: spurs
 status: rejected
 default: off

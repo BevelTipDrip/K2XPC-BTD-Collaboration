@@ -2,6 +2,9 @@
 id: vertex-keep
 title: "KZ_VERTEX_KEEP: the level's geometry stays in video memory until it changes; a range drawn twice in a batch is sent once"
 digest: "Works, saves next to nothing in a light view. Shared memory may be protected only while it has one address; a second mapping must end that first."
+chapter: renderer
+plain: "The level's geometry never changes but was sent to the card in every frame. With this it stays there."
+gain: "next to nothing in a light view"
 area: renderer
 status: active
 default: off

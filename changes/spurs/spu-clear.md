@@ -2,6 +2,9 @@
 id: spu-clear
 title: "spurecomp: the loop that clears a job program's variables is done at once"
 digest: "Only the exact four instructions, only zeros, all rounds but the last. Headers for the game code may include no C++ library: players build without it."
+chapter: native
+plain: "Each particle job cleared 52 KB of its memory 16 bytes at a time. The translator now knows such a loop and does it at once."
+gain: "17.3 → 14.6 us a job"
 area: spurs
 status: active
 default: on

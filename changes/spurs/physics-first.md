@@ -2,6 +2,9 @@
 id: physics-first
 title: "KZ_PHYSICS_FIRST=1: Havok's tasks and the ray casts before all other jobs, as the main thread waits for them"
 digest: "Raw 1 % low 169 to 172 fps, change from frame to frame 11 % less. Do not let both groups of workers share a list: shorter waits, much worse 0.1 % lows."
+chapter: waits
+plain: "In the physics step the main thread waits for Havok's jobs and ray casts while other jobs are ahead of them in line. Now they go first."
+gain: "1 % low 169 → 172 fps, frame-to-frame change 2.58 → 2.29 ms"
 area: spurs
 status: active
 default: off

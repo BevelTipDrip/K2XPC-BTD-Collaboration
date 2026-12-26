@@ -2,6 +2,9 @@
 id: coroutine-wait
 title: "A recording of the time when all five coroutines of the object update wait for an SPU"
 digest: "sub_731F8 looks round and round until one can go on: samples show it as work. A word that is NOT zero means ready. 0.19 ms a tick, 0.62 the night before."
+chapter: measure
+plain: "Shows when the main thread stands still in the update of the game's objects, which looks like work to a profiler."
+gain: "0.19 ms of a tick"
 area: runtime
 status: active
 default: on

@@ -2,6 +2,9 @@
 id: main-core
 title: "KZ_MAIN_CORE=n: a core of its own for the engine's main thread"
 digest: "Rejected: the main thread gains 0.22 ms a frame, the workers lose a core and elf08 takes 5 % longer. No shorter frames, 0.1 % low 12 fps worse."
+chapter: waits
+plain: "A core of its own for the main thread, which shares one with SPU work almost half of the time."
+gain: "none: the main thread gains 0.22 ms, but the workers lose a core, and the 0.1 % low falls by 12 fps"
 area: runtime
 status: rejected
 default: off

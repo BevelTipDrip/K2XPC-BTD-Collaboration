@@ -2,6 +2,9 @@
 id: frame-ahead
 title: "KZ_FRAME_AHEAD: the main thread begins its next frame while the draw lists of this one are written (rejected)"
 digest: "Rejected: no shorter frames even without any protection of the shared data. The SPU workers are full for most of a frame; cut SPU work first, then retry."
+chapter: waits
+plain: "Begin the next frame while the draw lists of this one are still being written."
+gain: "none: it crashed, and the frames were no shorter, as all workers were busy anyway"
 area: spurs
 status: rejected
 default: off

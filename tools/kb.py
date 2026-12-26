@@ -166,13 +166,65 @@ def render_queue():
     return '\n'.join(out).rstrip() + '\n'
 
 
-GENERATED = {'changes/INDEX.md': render_index, 'docs/queue.md': render_queue}
+def play_set():
+    """{switch: value} of the set we play and measure with: ALL in tools/k2xplay.py, the one place where it is written down."""
+    with open(os.path.join(KB, 'tools', 'k2xplay.py'), encoding='utf-8') as f:
+        m = re.search(r'^ALL = \((.*?)\)', f.read(), re.S | re.M)
+    return dict(x.split('=', 1) for x in ''.join(re.findall(r"'([^']*)'", m[1])).split(',') if x) if m else {}
+
+
+def render_performance():
+    """docs/PERFORMANCE.md: its text is written by hand; what stands between <!-- cards: NAME --> and <!-- end --> is made from the cards."""
+    with open(os.path.join(KB, PERFORMANCE), encoding='utf-8') as f:
+        text = f.read()
+    cs = sorted((m for m, _, _ in cards() if m.get('status') != 'chore'), key=lambda r: r.get('id', ''))
+    used = play_set()
+
+    def switch(m):
+        on = ['`%s=%s`' % (s, used[s]) for s in m.get('settings', []) if used.get(s, '0') != '0']
+        return ', '.join(on) or ('always on' if m.get('default') == 'on' else '')
+
+    def table(rows, last=None):
+        if not rows:
+            return 'None.'
+        out = ['| Change | What was wrong, and what we did | Measured |' + (' Switch |' if last else ''), '|---|---|---|' + ('---|' if last else '')]
+        for m in rows:
+            cells = [m.get('plain', ''), m.get('gain', '')] + ([last(m)] if last else [])
+            out.append('| [%s](../%s) | %s |' % (m['id'], m['_rel'], ' | '.join(c.replace('|', '\\|') for c in cells)))
+        return '\n'.join(out)
+
+    tried = [m for m in cs if m.get('status') in ('rejected', 'reverted', 'superseded')]
+    tools = [m for m in cs if m not in tried and (m.get('chapter') == 'measure' or m.get('status') == 'diagnostic')]
+    live = [m for m in cs if m not in tried and m not in tools]
+    unused = [m for m in live if not switch(m)]
+    live = [m for m in live if switch(m)]
+
+    def block(name):
+        if name in CFG['chapters']:
+            return table([m for m in live if m.get('chapter') == name], switch)
+        if name == 'count':
+            return '**%d changes in use**, %d built but not used, %d tried and dropped, %d for measuring. Last card changed: %s.' % (
+                len(live), len(unused), len(tried), len(tools), max((m.get('checked') or '' for m in cs), default='?'))
+        if name == 'switches':
+            return '```\n%s\n```' % '\n'.join('%s=%s' % kv for kv in used.items())
+        return {'unused': lambda: table(unused), 'dropped': lambda: table(tried), 'tools': lambda: table(tools)}[name]()
+
+    # A block ends at its own end mark: the text may hold no other mark in between, or a missing one would swallow what follows.
+    out, n = re.subn(r'(<!-- cards: ([a-z]+) -->\n)((?:(?!<!-- ).)*)(<!-- end -->)', lambda m: m[1] + block(m[2]) + '\n' + m[4], text, flags=re.S)
+    if not n == text.count('<!-- cards: ') == text.count('<!-- end -->'):
+        raise SystemExit('%s: %d of %d blocks have their end mark; nothing written' % (PERFORMANCE, n, text.count('<!-- cards: ')))
+    return out
+
+
+PERFORMANCE = 'docs/PERFORMANCE.md'
+GENERATED = {'changes/INDEX.md': render_index, 'docs/queue.md': render_queue, PERFORMANCE: render_performance}
 
 
 def cmd_index():
     for rel, render in GENERATED.items():
+        text = render()  # before the file is opened: PERFORMANCE.md is read for it
         with open(os.path.join(KB, rel), 'w', encoding='utf-8', newline='\n') as f:
-            f.write(render())
+            f.write(text)
     print('index: rebuilt ' + ', '.join(GENERATED))
 
 
@@ -226,6 +278,10 @@ def check_card(m, body, known, issue_ids, code):
         errs.append('digest is %d characters (at most %d)' % (len(digest), DIGEST_MAX))
     if not digest and m.get('status') != 'chore':
         errs.append('missing digest')
+    if m.get('status') != 'chore':  # what docs/PERFORMANCE.md is made of
+        errs += ['missing %s (docs/PERFORMANCE.md needs it: changes/README.md)' % k for k in ('chapter', 'plain', 'gain') if not m.get(k)]
+        if m.get('chapter') and m['chapter'] not in CFG['chapters']:
+            errs.append('chapter %s is not one of %s (kb.json)' % (m['chapter'], ' / '.join(CFG['chapters'])))
     if m.get('checked') and not DATE_RE.match(m['checked']):
         errs.append('checked %r is not a YYYY-MM-DD date' % m['checked'])
     if m.get('status') != 'chore':

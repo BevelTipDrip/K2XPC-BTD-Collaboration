@@ -2,6 +2,9 @@
 id: textures-stay
 title: "Textures stay on the card for 20 seconds, up to an eighth of its memory; four times as many texture sets are kept"
 digest: "Upstream dropped what 800 batches had not used: 0.2 s at 200 fps. Beyond the budget the oldest go first; the old rule only if that is not enough."
+chapter: renderer
+plain: "Textures were dropped after 800 batches, which is 0.2 s at 200 fps, and loaded again soon after. Now they stay for 20 seconds."
+gain: "not measured alone"
 area: renderer
 status: active
 default: on

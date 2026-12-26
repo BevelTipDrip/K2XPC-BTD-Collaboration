@@ -2,6 +2,9 @@
 id: f9-recorder
 title: "The F9 recorder takes the registers from the renderer when a recording starts, instead of following every command"
 digest: "The launcher always sets KZ_BUGS, so what it costs every player pays: 0.76 ms a frame before this. Measure with KZ_BUGS set, as k2xauto.py now does."
+chapter: port
+plain: "The recorder for bug reports followed every graphics command, for every player, in case somebody presses F9. Now it copies the state when a recording starts."
+gain: "0.76 ms a frame"
 area: renderer
 status: active
 default: on

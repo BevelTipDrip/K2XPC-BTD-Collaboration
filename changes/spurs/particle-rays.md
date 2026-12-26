@@ -2,6 +2,9 @@
 id: particle-rays
 title: "KZ_PARTICLE_RAYS=0: the particles' rays (wws04) hit nothing, without a look: a test of how much the frames wait for them"
 digest: "KZ_PARTICLE_RAYS=0 is a test only: particles fall through the ground. Back in since 2026-12-23, by ray-split's way; it runs without a crash."
+chapter: measure
+plain: "A test: all rays of the particles hit nothing, at no cost. Shows what the best possible fix could gain, before one is built."
+gain: "frame 6.3 → 5.4 ms in a heavy view: worth building ray-memory"
 area: spurs
 status: active
 default: off

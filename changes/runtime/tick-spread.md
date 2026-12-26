@@ -2,6 +2,9 @@
 id: tick-spread
 title: "KZ_TICK_SPREAD=16: the parts of a logic tick a quarter of a tick apart"
 digest: "Holds back the tick's 2nd part and its physics steps by the clock. Never while F24A48 (Havok's snapshot) is 0: a world's first step has to come at once."
+chapter: often
+plain: "The game's logic runs 15 times a second, in four pieces that were spread over 67 ms on the console. At 240 fps they fell into frames right after one another. Now they come a quarter of a tick apart."
+gain: "long frames 7.2 → 3.9 a second, 1 % low 178 → 188 fps"
 area: runtime
 status: active
 default: off

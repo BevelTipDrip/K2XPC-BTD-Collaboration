@@ -1,0 +1,27 @@
+Plain upstream 1.1.0 against branch work with the whole set (b024a2d; ALL in tools/k2xplay.py). 2026-12-26. Both measured the same way: the times of the flips from upstream's own KZ_FRAMES through a pipe, none of our recorders on.
+PC: Ryzen 7 7800X3D, RTX 4090, Windows 11; picture 3840x2160, post effects 1440, MSAA 2, level of detail 200 %, no limit in K2XPC, RTSS at 237 fps. 20 s a view, one after the other in the same run: still, swinging the camera, then shooting.
+Six cores: KZ_AFFINITY=FFF, the same processor. Second level: right after loading (save heavy-level2). First level: Corinth Sands, towards the smoke (smoky) and away from it (light).
+
+run    what              view    average   middle ms   1 % low  0.1 % low   frame to frame p99 ms   longest ms
+hp-1   plain             smoky     115.9       8.52       86.5      81.2            4.55              13.3
+hp-1   plain             swing     171.4       4.44       84.5      75.4            3.68              17.3
+hp-1   plain             fire      231.1       4.23      158.1     138.4            2.74               8.4
+hp-2   plain             smoky     115.0       8.60       86.4      79.3            4.39              13.1
+hp-2   plain             swing     171.6       4.43       85.1      74.8            3.39              15.6
+hp-2   plain             fire      220.5       4.24      145.3     127.9            2.43               8.6
+hn-1   work              smoky     236.9       4.22      199.6     173.9            1.29               6.1
+hn-1   work              swing     229.7       4.23      181.7     169.2            0.86               6.4
+hn-1   work              fire      237.0       4.22      212.4     200.6            1.00               5.2
+hn-2   work              smoky     236.9       4.22      199.4     179.8            1.31               6.8
+hn-2   work              swing     230.8       4.23      184.6     175.9            0.90               5.8
+hn-2   work              fire      237.0       4.22      211.7     203.6            1.01               5.3
+hp6    plain, six cores  smoky     101.2       9.65       73.9      66.3            5.23              16.1
+hp6    plain, six cores  swing     164.3       4.51       77.9      67.0            4.98              18.1
+hp6    plain, six cores  fire      184.2       4.34       82.7      73.2            4.67              15.8
+hn6    work, six cores   smoky     223.3       4.24      154.8     138.7            2.97               7.9
+hn6    work, six cores   swing     226.7       4.24      162.1     141.7            2.32               8.4
+hn6    work, six cores   fire      237.0       4.22      212.2     202.0            1.00               5.5
+hpw    plain, level 1    smoky     131.4       7.51       96.8      89.5            4.24              11.9
+hpw    plain, level 1    light     211.6       4.37      135.7     125.3            2.34               8.2
+hnw    work, level 1     smoky     237.0       4.22      218.6     205.6            0.74               5.1
+hnw    work, level 1     light     237.0       4.22      219.0     204.7            0.70               5.2
