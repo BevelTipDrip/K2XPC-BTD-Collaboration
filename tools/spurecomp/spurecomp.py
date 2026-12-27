@@ -23,6 +23,7 @@ WATCHED = {('elf08', 0x0abc8)}                                         # writes 
 # Functions that the runtime may do itself (runtime/src/native.h; spu_replaced: true, it has).
 REPLACED = {('elf13', 0x08fd0),                                        # which objects of a zone are to be seen; runtime/src/visible.cpp
             ('wws01', 0x050f8),                                        # a vertex of a particle; runtime/src/vertex.cpp
+            ('wws04', 0x06c58), ('wws04', 0x0c9c8),                    # a ray: the walk through the tree of the world, the byte code of a shape; runtime/src/raycast.cpp
             ('wws05', 0x044b0), ('wws05', 0x04c98)}                    # the light on an object; runtime/src/probes.cpp
 
 def clears(ins, kind, s, b):

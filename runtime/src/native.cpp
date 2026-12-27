@@ -62,7 +62,7 @@ bool kz::spu_replaced(SpuContext& c, uint32_t pc) {
         if (!s) return false; if (s->f.pc != pc) continue; const SpuProgram* p = s->program.load(std::memory_order_relaxed); if (p != program) { if (p || strcmp(s->f.program, program->name)) continue; s->program = program; }
         SpuThread& t = *(SpuThread*)c.user; if (!s->on || in_original || t.touch) return false; // (touch: the recorder of transfers sees the program's own)
         if (!s->said.load(std::memory_order_relaxed) && !s->said.exchange(true)) kz_log("%s=1: %s natively%s", s->f.setting, s->f.name, every && s->f.results ? ", compared" : ""); Call a{ c, t, t.ls };
-        return every && s->f.results && s->calls++ % every == 0 ? compare(*s, a) : s->f.run(a);
+        return every && s->f.results && !sent && s->calls++ % every == 0 ? compare(*s, a) : s->f.run(a);
     }
     return false;
 }
