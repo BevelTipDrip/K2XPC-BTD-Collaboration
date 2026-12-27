@@ -34,7 +34,7 @@ bool compare(Slot& s, Call& a) {
     SpuThread& t = a.t; static thread_local std::vector<u8> before(kSpuLsSize), ours(kSpuLsSize); static thread_local SpuVec regs[128]; memcpy(before.data(), t.ls, kSpuLsSize); memcpy(regs, a.c.r, sizeof regs); const SpuMfcParams mfc = a.c.mfc;
     Parts parts; s.f.results(a, parts); const u32 sp = a.word(1) & kSpuLsMask, ret = a.word(0) & kSpuLsMask & ~3u;
     std::vector<Sent> out; sent = &out; const auto dma = t.dma; t.dma = caught; u64 c0 = __rdtsc(); const bool done = s.f.run(a); const u64 c1 = __rdtsc(); t.dma = dma; sent = nullptr;
-    memcpy(ours.data(), t.ls, kSpuLsSize); memcpy(t.ls, before.data(), kSpuLsSize); memcpy(a.c.r, regs, sizeof regs); a.c.mfc = mfc; if (!done) { s.left++; return false; }
+    memcpy(ours.data(), t.ls, kSpuLsSize); memcpy(t.ls, before.data(), kSpuLsSize); memcpy(a.c.r, regs, sizeof regs); a.c.mfc = mfc; if (!done) { if (const u64 k = ++s.left; k >= 1000 && !(k & k - 1)) kz_log("KZ_NATIVE_CHECK: %s: %llu calls left to the original, %llu compared", s.f.name, (unsigned long long)k, (unsigned long long)s.compared.load()); return false; }
     const u64 c2 = __rdtsc(); in_original = true; const u32 pc = spu_call_flow(a.c, t.ls, a.c.program->fns[a.c.program->index[(s.f.pc - a.c.program->text_base) / 4] - 1], s.f.pc, ret); in_original = false; const u64 c3 = __rdtsc(); a.c.r[0] = regs[0];
     if (pc != ret) spu_die(t, "KZ_NATIVE_CHECK: %s came back to %X, not %X", s.f.name, pc, ret);
     s.mine += c1 - c0; s.theirs += c3 - c2; int worst = 0; u32 at = 0; for (auto& p : parts) worst = std::max(worst, differs(p, ours.data(), t.ls, at));
