@@ -15,21 +15,30 @@ issues:
 
 ## Now (2026-12-27)
 
-- **Found** in three sessions of the user (second level, machine gun against a building with soldiers): about once a minute a logic tick (`sub_253FB8`, on the main thread) takes 10.5 to 17.3 ms
-  instead of 2.2 (99 %: 4.8), without waiting for anything. The frame it falls into takes 15 to 16 ms. The first tick after loading is as long, which nobody sees.
-- Around these the ordinary ticks are longer too (3.0 ms in the middle, 5 to 6.7 at worst), and each makes a frame of 5.5 to 8 ms, 15 times a second: a wave in the frame-time graph.
-- **Not known: which part of the logic.** No scripted run has such a tick. The recording says only where the tick begins and ends.
+- **Found** in three sessions of the user (second level, machine gun against a building with soldiers) and in one replay of that route (`tk-check`, 05:24): about once a minute a logic tick
+  (`sub_253FB8`, on the main thread) takes 10.5 to 17.3 ms instead of 2.2 to 2.6, without waiting for anything. The frame it falls into takes 14 to 16 ms.
+- Around these the ordinary ticks are longer too, and those of 5 to 8 ms each make a frame of 5.5 to 8 ms: a wave in the frame-time graph.
 - KZ_TICK_SPREAD does not help: it spreads the parts after the tick (second part, physics steps), not the tick itself.
+
+**Two causes, both from samples inside the ticks (`KZ_TICK_STACKS`, test version):**
+
+1. **The long ticks (5 to 13 ms; 16 of them, 5.8 ms on average against 2.6): 1.4 of the 3.2 ms more are one small loop, `sub_3F20A8`.** For every game object that is deleted (`sub_55A380`, by 55DDB0, 13CE70,
+   870E0) the engine walks through the whole list of userdata objects of its script engine (Lua 5.1.1; from global_State.mainthread on), to put another pointer (mostly 0) into those that name the deleted object:
+   type 7, length 8, the word C0FFEE after the pointer. In a fight many objects go in one tick, and each walks the list again. Only `sub_3F2008` and `sub_3F21F8` make such userdata.
+2. **The giant one (13.8 ms): 7.1 ms in `sub_381A78`,** which works through a list (its loop at 381DD0): four times in a row the same 1.5 to 3 ms, making something (37BE68) and putting its parts into Havok's world with a
+   search for what they touch (37C3D0, 6ABD98, 4E7178, 8BA958, 91EEC8). [Inferred: four soldiers who appear in one tick.]
 
 ## Next
 
-1. A session of the user with `k2xplay.py --ticks` (test version, branch `test/capture`, `KZ_TICK_STACKS`): samples of every tick over 5 ms. Read with `k2xticks.py`.
-2. By what it is: make it cheaper (native code, no repeated work), or give a part of it to another frame or worker.
+1. For 1: an index from pointer to userdata, kept where these are made, every hit checked against the memory (type, length, marker, pointer) before it is used; a mode that does both and compares. The result is the same as the
+   engine's, so nothing of the game changes.
+2. For 2: read 381A78 further: can the list be worked off one a tick (67 ms apart), as the engine does with a list that is full? That changes when somebody appears, by up to 0.2 s: ask the user first. Or make the search cheaper.
 
 ## Evidence
 
-`docs/data/machine-gun-2026-12-27.txt`, the last part.
+`docs/data/machine-gun-2026-12-27.txt`, the last two parts; samples `captures/stacks/tk-check-ticks.txt` (not in git), read with `tools/k2xticks.py`.
 
 ## Timeline
 
 - 2026-12-27: found in the recording of the user's session at 05:08, after [[newest-count]] had taken the wait for pixel counts away.
+- 2026-12-27: the first run of the test version (replay of the user's route) has 16 long ticks and a giant one; both causes read from it.

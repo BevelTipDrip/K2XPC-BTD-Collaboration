@@ -73,3 +73,10 @@ Over a long frame and the one before (wave 1): main thread works 7.2 ms (3.2 in 
 Giant ticks (sub_253FB8), computing without any wait: 12.3 ms at 62.5 s, 13.3 ms at 82.7 s; each makes one frame of 15-16 ms. Ordinary ones 2.2 ms, 99 % 4.8.
 Sessions 05:02 and 05:05: 10.5 ms at 105.5 s, 17.3 ms at 44.0 s. The first tick after loading takes 12-13 ms in all three.
 No scripted run (route spikes, tn-*) has one over 8 ms, so no samples of one exist. For that: k2xplay.py --ticks (test version, KZ_TICK_STACKS), read with k2xticks.py.
+
+== tk-check, 05:24: the user's route once, test version with KZ_TICK_STACKS (samples every 0.09 ms inside the ticks), KZ_FRAMES_AHEAD=1; ms a tick
+                          ticks  length  walk 3F20A8  soldiers 381A78  fighters 67B3C0  Lua
+ordinary, under 4 ms         36    2.58         0.02             0.02             1.06  0.08
+long, 5 to 13 ms             16    5.81         1.38             0.20             1.22  0.25
+giant                         1   13.8          0.00             7.11             1.35  0.09
+frames around the giant one: 4.3 4.1 4.2 14.6 3.4 2.8 4.4 ms
