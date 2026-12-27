@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-57 card(s).
+59 card(s).
 
 ## runtime
 
@@ -41,12 +41,14 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [particle-rays](spurs/particle-rays.md) | active | off | no | KZ_PARTICLE_RAYS=0: the particles' rays (wws04) hit nothing, without a look: a test of how much the frames wait for them |
 | [particles-half](spurs/particles-half.md) | active | off | no | KZ_PARTICLES_HALF=1: the particles are worked out in every second frame, spread over two |
 | [particles-late](spurs/particles-late.md) | rejected | off | no | KZ_PARTICLES_LATE: the draw lists begin without waiting for the particle update (rejected) |
+| [physics-awake](spurs/physics-awake.md) | rejected | n/a | no | KZ_PHYSICS_AWAKE=us: the physics' tasks look longer for their next job before they sleep |
 | [physics-first](spurs/physics-first.md) | active | off | candidate | KZ_PHYSICS_FIRST=1: Havok's tasks and the ray casts before all other jobs, as the main thread waits for them |
 | [physics-tasks](spurs/physics-tasks.md) | rejected | n/a | no | KZ_PHYSICS_TASKS=6: Havok's collisions on six SPU workers instead of the four the game asks for |
 | [ray-memory](spurs/ray-memory.md) | active | off | candidate | KZ_RAY_MEMORY: particle rays answered from surfaces hit lately and from one long ray along a particle's way |
 | [ray-split](spurs/ray-split.md) | active | off | candidate | KZ_RAY_SPLIT: a ray job (wws04) with many rays is cut into pieces, and workers with nothing to do cast them |
 | [rays-native](spurs/rays-native.md) | active | off | candidate | KZ_RAYS_NATIVE=1: the two large functions of the particles' ray casts (wws04), natively |
 | [rays-physics](spurs/rays-physics.md) | active | off | candidate | KZ_PHYSICS_RAYS=1: the ray casts of elf04 (sounds, game logic, physics) through the same native functions as the particles' |
+| [regflow-tail-calls](spurs/regflow-tail-calls.md) | active | on | candidate | spurecomp: a jump into a function from a table is a call and a return in one, so Havok's programs keep registers in host variables |
 | [skin-native](spurs/skin-native.md) | active | off | no | KZ_SKIN=1: the engine's skinning (wws23) done by code of ours on the same worker, three times as fast |
 | [spu-clear](spurs/spu-clear.md) | active | on | candidate | spurecomp: the loop that clears a job program's variables is done at once |
 | [task-slots](spurs/task-slots.md) | active | off | candidate | KZ_TASK_SLOTS=1: as many tasks at once as there are workers for them, six instead of five |

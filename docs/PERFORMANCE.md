@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**37 changes in use**, 6 built but not used, 7 tried and dropped, 7 for measuring. Last card changed: 2026-12-26.
+**38 changes in use**, 6 built but not used, 8 tried and dropped, 7 for measuring. Last card changed: 2026-12-26.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -167,6 +167,7 @@ translated code still does. C++ can read the game's memory where it is, and use 
 | [f9-recorder](../changes/renderer/f9-recorder.md) | The recorder for bug reports followed every graphics command, for every player, in case somebody presses F9. Now it copies the state when a recording starts. | 0.76 ms a frame | always on |
 | [log-memory](../changes/runtime/log-memory.md) | Each log line was written to the disk while the game waited. Now lines stay in memory until the game ends. | 242 us a line → 0.4 | always on |
 | [main-waits](../changes/runtime/main-waits.md) | The mouse code asked Windows for every address whether it is valid. Now it remembers. | about 0.45 ms of each logic tick | always on |
+| [regflow-tail-calls](../changes/spurs/regflow-tail-calls.md) | The physics stored all 128 registers of an SPU at every call and read dozens back. The translator could avoid that already, but one kind of jump had switched it off. | elf01 21 % less time (265 → 210 ms in an explosion), the wait for a physics step 1.24 → 1.05 ms; six cores: nothing measurable on top | always on |
 <!-- end -->
 
 ### Building the game code
@@ -187,6 +188,7 @@ Built, tested, and not used. Before you try one of these again, read its page.
 | [frame-ahead](../changes/spurs/frame-ahead.md) | Begin the next frame while the draw lists of this one are still being written. | none: it crashed, and the frames were no shorter, as all workers were busy anyway |
 | [main-core](../changes/runtime/main-core.md) | A core of its own for the main thread, which shares one with SPU work almost half of the time. | none: the main thread gains 0.22 ms, but the workers lose a core, and the 0.1 % low falls by 12 fps |
 | [particles-late](../changes/spurs/particles-late.md) | Begin the draw lists without waiting for the particles, with no copy of the old state. | none: all smoke flashed, as half of the state was old and half new. particles-before is what came of it |
+| [physics-awake](../changes/spurs/physics-awake.md) | The physics' workers fall asleep between short jobs. Keeping them awake changed nothing: the next job was not there any sooner. | none: the wait for a physics step 1.18 and 1.31 ms without it, 1.21 and 1.31 with it |
 | [physics-tasks](../changes/spurs/physics-tasks.md) | The physics works on four processors because the console had no more to give. With six, the frames of an explosion got worse, not better. | none: the wait 1.45 → 1.33 ms, but four to five long frames in an explosion instead of none or one |
 | [spu-numbers](../changes/tooling/spu-numbers.md) | Let translated SPU code keep addresses and flags as plain numbers, not in vector registers. | none: the compiler does it by itself already, and one version was 17 % slower |
 | [tick-watch](../changes/spurs/tick-watch.md) | One worker stays awake while the game's logic runs, for its animation jobs. | none: 0.1 ms of a tick, nothing in the lows |

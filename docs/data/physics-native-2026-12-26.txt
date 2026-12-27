@@ -31,3 +31,26 @@ D. A STEP, a typical one (1.7 ms with two samplers): 0.1 ms to start, 0.3 to 0.4
 
 E. A TRAP. brhz and brhnz look at bytes 2 and 3 of a register, not 0 and 1: "rotqbyi 7" before one tests byte 10 of the 16, not 8. The first version of 0A1D0 looked at the wrong flags; it handed nearly all calls back, and the comparison said nothing,
   as it only spoke of calls that were compared. It now says how many are handed back.
+
+F. WHERE THE TIME WENT AFTER THAT (n2-elf01, n2-elf00: samples of a build with line tables, in the explosion, both functions native). By what the SPU instruction at the place does:
+  elf01, 7,844 samples: below the program (runtime, transfers, natives, sleep) 33.7 %, REGISTERS IN OR OUT ROUND CALLS 18.8, load 13.2, branch 6.0, other sums 6.0, bytes moved 5.2, store 5.1, float 4.6, compare 2.1, returns 1.7, calls 1.7
+  elf00, 2,902 samples: below 45.5 (30.5 of it the wait for the next job, 171D8), registers 11.4, load 8.7, float 7.5, bytes 7.1, other sums 6.2, returns 4.2
+  43F0 (the pairs' driver, 14.8 % with its transfers): a third of it at its DMA commands, data that is not in the cache; 15688 (10.4 %): spread out. Neither has a loop that a native function could take. Not written.
+  46 of the 58 programs were translated with regflow.py (what a callee reads is stored, what it changes read back), 11 without: elf00 01 02 03 05 12 19 20, policy0 and 1, wws22. The reason: any computed jump to an unknown place. elf00 has one (135C4),
+  elf01 three (B80C BFA4 C74C), all of them calls by jump. elf02 (a jump without a frame), 03, 05, 12, 19, 20 (loops and thunks) stay as they are.
+
+G. CALLS BY JUMP UNDERSTOOD (feature/regflow-tail-calls). Places that store a register: elf01 32,479 to 13,357, elf00 16,927 to 5,171; 397 and 233 calls between known functions. The other 56 programs: not a byte different.
+  --poison (dead registers full of garbage, saved ones checked at every call): the explosion with and without the native functions, the second level (still, swinging, shooting, 17,400 frames): no complaint, no crash.
+  Eight cores, as in B:
+               elf00 elf01 elf04 wws04 wws02 wws01   all    wait          present calls
+    aw-off1       69   260   494  3348  2130  1137 12448    1.18 1.41     183 170 6.0 25      both functions native, old translation (as tn-on1, tn-on2)
+    aw-off2       86   277   469  3207  2133  1144 12336    1.31 1.62     188 175 5.7 19
+    rf-1          84   218   488  3197  2151  1125 12290    1.07 1.44     190 168 6.0 21      new translation
+    rf-2          79   201   485  3459  2055  1163 12423    1.03 1.35     187 172 6.0 20
+  elf01: 335 (before both), 265, 210. The wait: 1.45, 1.24, 1.05. The present calls: no further change.
+  Six cores, 3 s from the explosion's own beginning: 1 %, 0.1 %, longest, over 4.7 ms, over 6.2 ms
+    old translation   159 111 9.3 72  8   158 124 9.0 77 9   143 128 8.2 96 20   157 129 8.3 88 12   154 130 8.7 92 12
+    new               143 115 8.7 101 19  154 129 8.1 67 9   155 137 7.8 85 13   156 134 7.5 94 12       [a fifth missed the canisters: no explosion]
+  No gain to be measured there. A run is only one if the canisters blew up in it, and the 3 s have to be counted from that moment, not from a fixed one.
+
+H. LONGER AWAKE (KZ_PHYSICS_AWAKE=400, us; a44b510, not kept): elf00 and elf01 look for their next job for 0.4 ms before they sleep. Sleeps in elf00 39 to 3, in elf01 315 to 9. The wait 1.21 and 1.31 ms, without it 1.18 and 1.31: nothing.
