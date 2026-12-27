@@ -185,7 +185,7 @@ Not covered by a test: `stopd`, and any program running with real game data.
 
 ## Registers across calls (`regflow.py`)
 Between functions of one program that are known to return normally, only what the callee reads is stored, and only what it may have changed is read back; everything else stays in host variables. `regflow.py` finds that by following
-control flow and register values through the whole program; its head describes what is proven and what is taken from the calling convention. Programs with computed jumps to unknown places (policy0) and unknown callees keep the old scheme.
+control flow and register values through the whole program; its head describes what is proven and what is taken from the calling convention. Programs with computed jumps to unknown places (policy0) and unknown callees keep the old scheme. A function that gives its frame back and goes on in another one from a table (Havok's, in elf00 and elf01) makes a call of an unknown function and a return in one.
 - `--no-flow` gives the old code (the tests use it: they enter functions anywhere and compare all 128 registers).
 - `--poison` fills registers taken for dead with garbage, checks saved ones over every call, and stops when code is entered where it should not be. After any change to regflow.py, play with such a build:
   `spurecomp.py EBOOT build/spu_poison --poison`, then CMake with `-DKZ_SPU_DIR=build/spu_poison`. It found two mistakes in the first version.

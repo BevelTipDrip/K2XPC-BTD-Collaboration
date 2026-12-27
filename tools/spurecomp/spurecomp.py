@@ -72,7 +72,8 @@ class Gen:
         g.fn_ids = {f: k for k, f in enumerate(sorted(g.funcs))}
         g.special_calls = GENERATED_CALLS.get(p.name, {})
         # Registers that stay in host variables across calls. Not for programs with computed jumps to unknown places (the job manager).
-        g.flow = RegFlow(g, False) if FLOW and p.kind in ('elf', 'wws') and not an.unresolved else None
+        g.flow = RegFlow(g, False) if FLOW and p.kind in ('elf', 'wws') else None
+        if g.flow and not g.flow.understood: g.flow = None
         if g.flow: g.plan()
 
     # ---- control flow
@@ -280,7 +281,7 @@ class Gen:
                     keep = m & ~pre & ~mod & after; return pre, keep, mod, [cont], keep
                 pre = 0
                 if kind == 'bad' or (kind in ('bi', 'icond') and (F.returns(b) and not g.normal_return(b) or i.name == 'iret')): pre = m
-                elif F.returns(b): pre = m & (F.at_return[b] | 2)
+                elif F.returns(b): pre = m & (F.at_return[b] | 2 | (ARGS if b in F.tails else 0))
                 if kind in ('cbi', 'bi', 'icond') and i.word & 0xc0000: pre = m        # interrupts are enabled: the handler may run, and the function go on from the context
                 for x in s:
                     if x not in own: pre |= m & (F.live.get(x, ALL) | 2)
@@ -315,7 +316,7 @@ class Gen:
                 else:
                     for x in B[b][2]:
                         if g.owner.get(x) != g.owner[b]: flushed[p] |= (g.dirty[b] | F.df[b]) & (F.live.get(x, ALL) | 2)
-        # ... and nothing in what it calls: a callee stores it at its return only if one of its own callers may read it.
+        # ... and nothing in what it calls: a callee stores it at its return only if one of its own callers may read it. (Of an unknown one nothing is known but that it keeps the saved registers.)
         again = True; left = {p: 0 for p in F.procs}                   # left: registers whose place in the context may hold something else after the procedure
         while again:
             again = False
@@ -324,7 +325,9 @@ class Gen:
                 for b in F.body[p]:
                     t = F.known(b) if b in F.callee else None
                     if t is not None: o |= left[t]
-                    if F.returns(b): always &= g.pre[b]
+                    elif b in F.tails or B[b][1] == 'stop' or (b in F.callee and F.callee[b] is None): o |= CLOBBERED
+                    elif b in F.callee: o |= ALL
+                    if F.returns(b): always &= 0 if b in F.tails else g.pre[b]
                 flushed[p] = o; o &= ~always & ALL
                 if o != left[p]: left[p] = o; again = True
         g.skip = {}
