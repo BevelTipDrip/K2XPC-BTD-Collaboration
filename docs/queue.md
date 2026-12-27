@@ -3,7 +3,7 @@
 The live work items, one record each in `issues/`. Order: the user's (`order`), then priority, then the
 newest update. Change a record, not this page.
 
-21 record(s): 3 in progress, 17 open, 0 queued, 0 parked, 1 done, 0 dropped.
+22 record(s): 3 in progress, 18 open, 0 queued, 0 parked, 1 done, 0 dropped.
 
 ## In progress (3)
 
@@ -11,7 +11,7 @@ newest update. Change a record, not this page.
 - [build-setup](../issues/build-setup.md) [high]: Build and run K2XPC on this PC: toolchain, game files, folder layout, first runs (updated 2026-12-22)
 - [medievil-tooling](../issues/medievil-tooling.md): MediEvil's skills and capture tools working on K2XPC (updated 2026-12-22)
 
-## Open (17)
+## Open (18)
 
 - [upstream-1-1-1](../issues/upstream-1-1-1.md) [high]: Upstream 1.1.1 against ours: what both have, what only one has, and the move of our work to it (updated 2026-12-27)
 - [drawing-thread](../issues/drawing-thread.md) [high]: The drawing thread sets the pace in heavy places: 2,500 draws and 560 small textures, one by one (updated 2026-12-26)
@@ -30,3 +30,4 @@ newest update. Change a record, not this page.
 - [occlusion-query-latency](../issues/occlusion-query-latency.md): The engine waits for occlusion results (pixel counts) from the GPU: hide the latency, or replace the queries (updated 2026-12-22)
 - [performance-fixes](../issues/performance-fixes.md): The user's additional performance fixes, brought to K2XPC (updated 2026-12-22)
 - [upscaling](../issues/upscaling.md): DLSS and FSR upscaling in K2XPC's renderer (updated 2026-12-22)
+- [graphics-beyond-the-console](../issues/graphics-beyond-the-console.md) [low]: Later: shadows, level of detail and culling beyond what the console could draw (updated 2026-12-27)

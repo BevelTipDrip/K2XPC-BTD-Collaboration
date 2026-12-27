@@ -28,6 +28,13 @@ docs:
 ---
 ## Now (2026-12-27)
 
+**The pull request is being put together** (the user: "I think we're good to start submitting the PR, I'd like to add my own personal message/note to it before it's sent. I can add my contact details there."; "let's make sure we include evidence for all of our performance claims and comparisons!"). Sending it needs its own go.
+Upstream released **1.1.2** (2d95fd5) the same night: fixes for Tharsis Refinery, the controls and 30 fps; nothing of ours touched. The branch `pr/performance` in `K2XPC-upstream` is based on it (local): 24 steps, clean code without our recorder and checking modes, on by default but for `KZ_FRAMES_AHEAD=2`.
+Made from `cpu-series-16` of the fork (149b0d5; the local `next/cpu-series-16` is the faulty first form, not to be used), without [[small-textures]] (upstream has its own), and with [[queue-stages]], [[particles-before]], [[decals-first]], [[particles-half]] (with the areas of 884b3d5), [[tick-spread]], [[sound-rays]], [[vertex-vram]] (by itself only with NVIDIA),
+the native functions, both changes of the translator, [[spu-clear]] and [[game-stamp-pycache]]. The evidence: plain 1.1.2 and the pull request in turns, on eight and six cores, then one change taken out at a time.
+
+### Before 1.1.2
+
 **Upstream released 1.1.1 on 2026-12-26** (7c32c53; looked through, not built or run by us yet; our `work` is on 1.1.0). A trial merge conflicts in 13 files: make.cmake, pipeline.cpp and .h, state.cpp, texture.cpp, vk.cpp and .h, rsx_main.cpp, runtime.cpp, spu.cpp and .h, spurs.cpp,
 rsxreplay.cpp. What it means for us (upstream's own numbers, `docs/NATIVE.md` there):
 

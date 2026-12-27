@@ -25,7 +25,7 @@ docs: []
 ## Now (2026-12-27)
 
 **Our work is on 1.1.1**, on the branch `feature/work-on-1.1.1` (2c3fd4b merge, 4661ed4, 78e39f7, b4f2709; local). `work` and the play build are as before. The package: `K2XPC-upstream/build/package/test-ours111`; to play it: `py -3.14 kb/tools/k2xplay.py --next` (its own copy of saves and settings).
-Run by scripts, not yet played by the user. All numbers: [data](../docs/data/work-on-1.1.1-2026-12-27.txt).
+**Played by the user, 2026-12-27:** "the merged build's .1% lows are better than our pre-merge, and close to 100 FPS higher than theirs in this very very light section. I think we're good to start submitting the PR". (Our own frame times there, stretches of 20 s: 0.1 % low 206 merged, 210 and 217 before the merge, 160 and 134 plain 1.1.1: against plain the same, between ours no difference.) All numbers: [data](../docs/data/work-on-1.1.1-2026-12-27.txt).
 
 - **Conflicts in 13 files.** Where both had built the same, both stay behind their switches: small textures (`KZ_SMALL_TEXTURES=0`: theirs), index lists (`KZ_INDEX_KEEP=0`: theirs), programs by address (`KZ_PROGRAM_TABLE=0`: theirs), native functions (`KZ_NATIVE`).
 - **Native functions, worker time a frame** (second level, standing): skinning 3.94 theirs, 2.60 ours; light probes 1.85, 1.55; particle rays 1.40, 1.09; physics rays 0.40, 0.33; all SPU work 22.2, 19.8 (moving 18.7, 17.1). Ours stay on. Theirs stay for elf02's rays and the resampler.
