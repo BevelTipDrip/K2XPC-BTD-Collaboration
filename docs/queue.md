@@ -3,7 +3,7 @@
 The live work items, one record each in `issues/`. Order: the user's (`order`), then priority, then the
 newest update. Change a record, not this page.
 
-22 record(s): 3 in progress, 18 open, 0 queued, 0 parked, 1 done, 0 dropped.
+23 record(s): 3 in progress, 19 open, 0 queued, 0 parked, 1 done, 0 dropped.
 
 ## In progress (3)
 
@@ -11,7 +11,7 @@ newest update. Change a record, not this page.
 - [build-setup](../issues/build-setup.md) [high]: Build and run K2XPC on this PC: toolchain, game files, folder layout, first runs (updated 2026-12-22)
 - [medievil-tooling](../issues/medievil-tooling.md): MediEvil's skills and capture tools working on K2XPC (updated 2026-12-22)
 
-## Open (18)
+## Open (19)
 
 - [upstream-1-1-1](../issues/upstream-1-1-1.md) [high]: Upstream 1.1.1 against ours: what both have, what only one has, and the move of our work to it (updated 2026-12-27)
 - [drawing-thread](../issues/drawing-thread.md) [high]: The drawing thread sets the pace in heavy places: 2,500 draws and 560 small textures, one by one (updated 2026-12-26)
@@ -23,6 +23,7 @@ newest update. Change a record, not this page.
 - [cpu-one-frame-ahead](../issues/cpu-one-frame-ahead.md) [high]: The main thread begins its next frame while the draw-list tasks of this one still run: main thread, tasks and card side by side (updated 2026-12-24)
 - [even-pace](../issues/even-pace.md) [high]: Even frames on the screen: when each is shown, what the driver does with it, and the game's own steps of time (updated 2026-12-24)
 - [spu-work-on-the-gpu](../issues/spu-work-on-the-gpu.md) [high]: Move SPU work whose results only the GPU draws to compute shaders: particles (with their ray casts), skinning (updated 2026-12-24)
+- [giant-ticks](../issues/giant-ticks.md): In a fight, single logic ticks compute for 10 to 17 ms and make one frame of 15 to 20 ms each (updated 2026-12-27)
 - [occlusion-query-latency](../issues/occlusion-query-latency.md): The engine waits for occlusion results (pixel counts) from the GPU: hide the latency, or replace the queries (updated 2026-12-27)
 - [upstream-contributions](../issues/upstream-contributions.md): How changes go to upstream K2XPC: licence, rules, form, whose words (updated 2026-12-26)
 - [dev-game-paths](../issues/dev-game-paths.md): Upstream's dev scripts find the game by fixed European names beside the checkout (updated 2026-12-22)

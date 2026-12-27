@@ -45,7 +45,10 @@ ap.add_argument('--next', action='store_true', help='as without it: the ordinary
 ap.add_argument('--same-spot', action='store_true', help='starts from the last checkpoint of --next, on a copy made anew each time (<captures>/play-same-spot): to compare versions at one place; what is saved there is thrown away')
 ap.add_argument('--no-record', action='store_true', help='without the recording of the last minutes')
 ap.add_argument('--program', nargs='+', help='another program in place of the game, to test this script')
+ap.add_argument('--ticks', action='store_true', help='the test version that notes where the main thread is inside every logic tick over 5 ms (<captures>/stacks/NAME-ticks.txt; read with k2xticks.py)')
 a = ap.parse_args()
+if a.ticks:
+    a.package, a.name = 'test-capture', 'ticks'
 if a.series:
     a.package, a.set, a.name = 'v110-17-pace-log', 'KZ_FRAMES_AHEAD=2,KZ_PARTICLES_BEFORE=0,KZ_DECALS_FIRST=0,KZ_TICK_SPREAD=0', 'series'
 if a.pace:
@@ -125,6 +128,9 @@ if a.route:
     env.setdefault('KZ_TEST_STOCK', '256')
     env.setdefault('KZ_TEST_STOCK_DUMP', os.path.join(root, 'auto', name + '.part'))
     print('Your way, view and shots are kept as route "%s", from the first step on.' % a.route)
+if a.ticks:
+    os.makedirs(os.path.join(root, 'stacks'), exist_ok=True)
+    env['KZ_TICK_STACKS'] = os.path.join(root, 'stacks', name + '-ticks.txt')
 watch = C.Watch(os.path.basename((a.program or [exe])[0]))
 r = subprocess.run(a.program or [exe, eboot, user], cwd=pack, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 watch.stop()
