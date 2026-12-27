@@ -27,12 +27,16 @@ The user, after 12 minutes with the pile gone: "When blowing the canisters, the 
 - Of what an explosion adds 71 % are the ray casts (wws04 0.7 to 9.1 worker-ms), 16 % the particles' update, 10 % their vertices.
 - **[[rays-native]]: a ray in 8 us, not 20.** The canisters: 30 and 22 frames over 6.2 ms without it, none with it; six cores 98 to 29. In `work` (4e75ada), played by the user and on since then.
 - **[[rays-physics]]**: the same two functions in elf04, for the rays of the sounds, the game's logic and the physics: 25 to 11 us a ray. In `work` (120e2a8) and in the play command since the evening of 2026-12-26.
+- **Still there: a block of spikes** (the user, 2026-12-26, evening, watching the runs: "the .1% lows drop fairly far below the average, and there appears to be a big "block" of spikes in a row"). In the 3 s after the explosion 19 to 27 of some 710
+  present calls take over 4.7 ms, 1 % low 188 to 190, 0.1 % low 159 to 176 fps, against 219 and about 207 before it ([data](../docs/data/native-physics-and-player-build-2026-12-26.txt), I). 83 to 89 % of them come after a physics step or a logic tick. Count frames
+  over 4.7 ms, not over 6.2: I had called this "at most one long frame".
 
 ## Next
 
 1. **What is left of an explosion on eight cores: found, and not cheap** ([data](../docs/data/native-physics-and-player-build-2026-12-26.txt), F to H). None to five frames of 6 to 8 ms, when the main thread waits for a physics step: Havok's collision
    program (`elf01`) computes on four workers for 1.5 to 2 ms, in the worst steps one of them alone for longer. Real work, spread over some 90 functions; the largest (23878) has 19 %, natively some 0.2 ms a step [computed].
-   [[physics-tasks]] (six workers) makes it worse. In ordinary play the program has 0.2 worker-ms a frame.
+   [[physics-tasks]] (six workers) makes it worse. In ordinary play the program has 0.2 worker-ms a frame. **Idea, not looked at yet:** do not wait for the step in the frame that starts it; collect it in the next one or before the next piece of the
+   tick ([[tick-spread]] leaves 16 ms between them). To find out first: what reads Havok's world in between.
 2. Six cores still have 29 long frames: what is left in a ray (the triangle, the thing's frame, the job round it), then the update (wws02).
 
 ## The small spikes of the same session: open

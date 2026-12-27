@@ -4,7 +4,7 @@ title: "KZ_RAYS_NATIVE=1: the two large functions of the particles' ray casts (w
 digest: "The walk (06C58) and the shapes' byte code (0C9C8) read the game's memory directly. Give r0 and r1 back. Same answers; the normal's last bit once in 10,000."
 chapter: native
 plain: "Every spark looks with a ray whether it hits something, ten times as many in an explosion. The search through the level and through each shape is now written in C++."
-gain: "20 → 8 us a ray; an explosion on eight cores: 1 % low 145 to 167 → 219 fps, no frame over 6.2 ms any more; on six cores 101 → 157"
+gain: "20 → 8 us a ray; an explosion on eight cores: 1 % low 145 to 167 → 219 fps, frames over 5 ms in the 3 s after it 57 → 15; on six cores 101 → 157"
 area: spurs
 status: active
 default: off
@@ -61,6 +61,8 @@ is still the program's code, called from here.
   and in two recorded runs 776 rays a frame without and 887 with it, wws04 8.9 and 5.3 worker-ms.
 - **Six cores** (one run each): 98 to 29 long frames, 1 % / 0.1 % low 101 / 78 to 157 / 115.
 - **Second level** (one run each): still 210 / 178 to 223 / 197, change from frame to frame 1.17 to 0.65 ms; swinging and shooting no clear change.
+- **What it leaves** (stricter, [data](../../docs/data/native-physics-and-player-build-2026-12-26.txt), I): in the 3 s after the explosion the present calls over 4.7 ms went from 74 to 20, 1 % low 126 to 182, 0.1 % low 95 to 164 fps. Still a block of
+  spikes in the graph, as the user saw.
 - Suites pass; the SPURS suite does not run this program. **Played by the user, 20 minutes, 2026-12-26, 18:38**: "probably one of the biggest frametime stability/performance gain since ambient occlusion"; nothing wrong seen. In `work` (4e75ada) and the play build since then.
 
 ## History and pitfalls

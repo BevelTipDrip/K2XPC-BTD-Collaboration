@@ -61,3 +61,19 @@ H. SIX TASKS INSTEAD OF FOUR (KZ_PHYSICS_TASKS=6, feature/physics-tasks 263db8a)
     six           1.33 1.31 1.34       1.67 1.56 1.64           3.6 3.5 3.3     453 442 413              213 207 202   159 149 147   6.9 6.9 6.9   4 5 5
   The wait 8 % shorter, the program's time 32 % longer, the frames worse. Each task needs a buffer for measurements of its own (table 1007288, made in 4E5570): without it the program writes to an address that is none (crash at the first
   step).
+
+I. THE SAME EXPLOSIONS WITH A STRICTER MEASURE. The user watched the runs: "the .1% lows drop fairly far below the average, and there appears to be a big "block" of spikes in a row." Right. "Frames over 6.2 ms" hides a block of frames of 5
+  to 6 ms. Now the present calls (what RTSS shows) in the 3 s from the explosion on, 237 fps limit (4.22 ms):
+                                            1 %   0.1 %  longest   over 4.7 ms   5 ms   6.2 ms    after a physics step (4FBEB8 over 1 ms) or a logic tick, in the 12.6 ms before
+    without the native rays        gj-off   126     95    10.6         74          57     24         65 %
+    with them                      gj-on    182    164     6.4         20          15      1         85 %
+    and the physics' rays          ph-now   183    160     7.3         24          17      1         83 %
+      (as played now)              pt-4     190    176     5.8         19          12      0         89 %
+                                   pt-4b    190    159     7.4         24          13      1         83 %
+                                   pt-4c    188    176     5.8         27          19      0         85 %
+    six physics tasks              pt-6     186    151     6.9         26          17      5         88 %
+                                   pt-6b    179    144     7.0         35          22      6         74 %
+                                   pt-6c    164    141     7.4         43          27      7         72 %
+    physics first                  ph-first 124    104    10.6        114         100     50         60 %
+  Even frames of the same 3 s have a step or a tick before them in 47 to 53 % of all cases. The spikes stand alone, one or two at a time, with even frames between, 16 to 70 ms apart: the pieces of the tick. In the 5 s before, 2 or 3 over
+  4.7 ms in 1,184 frames, 1 % 219. No other second of those runs has five or more.
