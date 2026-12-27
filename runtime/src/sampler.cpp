@@ -14,6 +14,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include <mutex>
 
 namespace {
 struct Sample { DWORD tid; DWORD64 rip; };
@@ -111,6 +112,45 @@ const int main_started = [] {
         FILE* f = fopen(file.c_str(), "w"); if (!f) return; HMODULE m = GetModuleHandleW(L"k2xpc_game.dll"); fprintf(f, "module %llX\n", (unsigned long long)(uintptr_t)m);
         for (auto& s : out) { fprintf(f, "%u %llX", s.phase, (unsigned long long)s.rip); for (u32 l : s.lr) if (l) fprintf(f, " %X", l); fputc('\n', f); }
         fclose(f); kz_log("main stacks: %zu samples written to %s", out.size(), file.c_str());
+    }).detach(); return 1;
+}();
+}
+// TEST: the main thread inside the logic ticks only, about every 0.1 ms. KZ_TICK_STACKS=FILE keeps the samples of every tick over 5 ms and of one in 50 others, and writes them at exit:
+// FILE and FILE.when as KZ_MAIN_STACKS does (the first number is the time since the tick began), FILE.ticks with a line for every tick: when it began, how long it took (ns), samples kept.
+extern void (*kz_at_exit)(); static void tick_write();
+static std::atomic<u64> tick_from{ 0 }; static HANDLE tick_event;
+void tick_watch(bool begins) { if (!tick_event) return; static void (*before)(); static const bool once = [] { before = kz_at_exit; kz_at_exit = [] { tick_write(); if (before) before(); }; return true; }(); (void)once; tick_from = begins ? gcm_time_ns() : 0; if (begins) SetEvent(tick_event); }
+namespace {
+struct TickSample { u32 phase; u64 rip; u32 lr[15]; u64 at; }; struct TickSeen { u64 at, took; u32 kept; };
+std::vector<TickSample> tick_kept; std::vector<TickSeen> ticks_seen; std::mutex tick_lock; const char* tick_file;
+} // namespace
+static void tick_write() {
+    std::lock_guard g(tick_lock); FILE* f = fopen(tick_file, "w"); if (!f) { kz_log("tick stacks: cannot write %s", tick_file); return; } fprintf(f, "module %llX\n", (unsigned long long)(uintptr_t)GetModuleHandleW(L"k2xpc_game.dll"));
+    for (auto& s : tick_kept) { fprintf(f, "%u %llX", s.phase, (unsigned long long)s.rip); for (u32 l : s.lr) if (l) fprintf(f, " %X", l); fputc('\n', f); } fclose(f);
+    if (FILE* w = fopen((std::string(tick_file) + ".when").c_str(), "wb")) { for (auto& s : tick_kept) fwrite(&s.at, 8, 1, w); fclose(w); }
+    if (FILE* w = fopen((std::string(tick_file) + ".ticks").c_str(), "w")) { for (auto& t : ticks_seen) fprintf(w, "%llu %llu %u\n", (unsigned long long)t.at, (unsigned long long)t.took, t.kept); fclose(w); }
+    kz_log("tick stacks: %zu ticks, %zu samples written to %s", ticks_seen.size(), tick_kept.size(), tick_file);
+}
+namespace {
+const int tick_started = [] {
+    tick_file = getenv("KZ_TICK_STACKS"); if (!tick_file) return 0; tick_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    std::thread([] {
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST); std::vector<TickSample> now; now.reserve(20000); tick_kept.reserve(600000); ticks_seen.reserve(40000); u32 good = 0; GuestThread* g = nullptr;
+        for (;;) {
+            WaitForSingleObject(tick_event, INFINITE); const u64 from = tick_from.load(); if (!from) continue; if (!g) g = thread_main(); if (!g || !g->handle) { g = nullptr; continue; }
+            HANDLE h = (HANDLE)g->handle; now.clear(); u64 t = from;
+            while (tick_from.load() == from && now.size() < now.capacity()) {
+                while (gcm_time_ns() - t < 90000 && tick_from.load() == from) YieldProcessor(); t = gcm_time_ns(); if (tick_from.load() != from) break; if (SuspendThread(h) == (DWORD)-1) continue;
+                CONTEXT c{}; c.ContextFlags = CONTEXT_CONTROL; TickSample s{}; bool got = false; if (GetThreadContext(h, &c)) {
+                    got = true; s.rip = c.Rip; s.at = gcm_time_ns(); s.phase = (u32)(s.at - from); s.lr[0] = (u32)g->ctx.lr; u32 sp = (u32)g->ctx.r[1];
+                    for (int i = 1; i < 15; i++) { if (sp < 0x10000 || sp & 15) break; if (sp >> 16 != good) { MEMORY_BASIC_INFORMATION m; if (!VirtualQuery(g_mem + sp, &m, sizeof m) || m.State != MEM_COMMIT) break; good = sp >> 16; } u32 up = (u32)ld64(g_mem + sp); if (up <= sp || up - sp > 0x100000) break; s.lr[i] = (u32)ld64(g_mem + up + 16); sp = up; }
+                }
+                ResumeThread(h); if (got) now.push_back(s);
+            }
+            while (tick_from.load() == from) Sleep(0); const u64 took = gcm_time_ns() - from; std::lock_guard k(tick_lock);
+            const bool keep = (took > 5000000 || ticks_seen.size() % 50 == 0) && tick_kept.size() + now.size() < tick_kept.capacity(); if (keep) tick_kept.insert(tick_kept.end(), now.begin(), now.end());
+            ticks_seen.push_back({ from, took, keep ? (u32)now.size() : 0 });
+        }
     }).detach(); return 1;
 }();
 }

@@ -65,8 +65,8 @@ PPU_FUNC(sub_002578D0) { // the scheduler; from the main loop (it is also called
 
 // The tick itself. It updates every object of the game in a piece of work of its own, five of them in turns (fiber.cpp): one that needs an animation starts the job (wws24, workload jm_anim; some 25 a tick) and
 // lets the next one go on until its job has reported. 1.5 to 1.8 ms at the checkpoint of Corinth Sands.
-PPU_FUNC(orig_00253FB8);
-PPU_FUNC(sub_00253FB8) { const audit::Span span(audit::TICK); orig_00253FB8(ctx, base); }
+PPU_FUNC(orig_00253FB8); void tick_watch(bool begins); // (TEST: sampler.cpp)
+PPU_FUNC(sub_00253FB8) { const audit::Span span(audit::TICK); tick_watch(true); orig_00253FB8(ctx, base); tick_watch(false); }
 
 // The engine empties a job list once all its jobs are done. It finds out by reading how far each worker has come, again and again, with no system call: a wait that a sampler takes for work (kb, main-thread-waits).
 PPU_FUNC(orig_000622C0);
