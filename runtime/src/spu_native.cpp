@@ -1,5 +1,6 @@
 // The heaviest SPU routines of the game, written for this processor: docs/NATIVE.md. They replace recompiled functions of the game module when it is loaded (replace.h) and leave
 // exactly what those would have left in the local store: KZ_NATIVE=check runs both and compares. KZ_NATIVE=0 uses the recompiled ones, KZ_NATIVE=<names> only those named.
+#include "native.h"
 #include "replace.h"
 #include "runtime.h"
 #include "spu.h"
@@ -457,7 +458,7 @@ u32 probes_start() {
 bool spu_probes_in_place;
 void ppu_native_start(); // ppu_native.cpp
 void kz::native_code_start() {
-    ppu_native_start();
+    native::install(); ppu_native_start();
     u32 n = 0, of = 0;
     if (wanted("rays")) { n += mopp_start<0>() + mopp_start<1>() + mopp_start<2>(); of += 3; }
     if (wanted("trees")) { n += tree_start<0>() + tree_start<1>(); of += 2; }

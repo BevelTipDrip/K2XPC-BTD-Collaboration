@@ -1,5 +1,4 @@
-// What the engine's PortalZonesSPU (elf13) does with a batch of up to 256 objects of one zone, done natively: half of that program's time. The translated function asks spu_replaced (at the end) before it does
-// anything (tools/spurecomp/spurecomp.py, REPLACED). KZ_VISIBLE=0: the translated one does it.
+// What the engine's PortalZonesSPU (elf13) does with a batch of up to 256 objects of one zone, done natively (native.h): half of that program's time. KZ_VISIBLE=0: the translated one does it.
 // An object is a box of 32 bytes: lowest corner and address of its record + 4, highest corner and bits. It is left out if a bit is missing, if it lies outside one of the planes that bound the view into its zone, or
 // if it lies wholly inside a volume that is hidden. Then come the views that look into the zone (the picture, or the steps of the sun's shadow), each belonging to a volume. What is left goes into one of three lists.
 // An object of type 0 has a small program that chooses its level of detail (the interpreter at 05A50, which stays the engine's) and names the meshes to draw.
@@ -7,6 +6,7 @@
 #include "before.h"
 #include "runtime.h"
 #include "hzb.h"
+#include "native.h"
 #include <algorithm>
 #include <atomic>
 #include <cstdlib>
@@ -200,8 +200,8 @@ void Work::run() {
 
 }
 
-bool kz::spu_replaced(SpuContext& c, uint32_t pc) {
-    static const bool off = [] { const char* e = getenv("KZ_VISIBLE"); return e && *e == '0'; }(); if (off || pc != FUNCTION) return false; SpuThread& t = *(SpuThread*)c.user;
-    const u32 z = spu_word0(c.r[3]) & kSpuLsMask; if (ls32(t, z + 8) > MOST || ls32(t, z + 16) > MOST || ls32(t, z + 32) > MOST || spu_word0(c.r[5]) > 4096) return false;
+static bool visible(native::Call& call) {
+    SpuContext& c = call.c; SpuThread& t = call.t; const u32 z = spu_word0(c.r[3]) & kSpuLsMask; if (ls32(t, z + 8) > MOST || ls32(t, z + 16) > MOST || ls32(t, z + 32) > MOST || spu_word0(c.r[5]) > 4096) return false;
     const SpuVec back = c.r[0]; Work(c, t).run(); c.r[0] = back; return true; // the calls in between leave another return address there
 }
+static const native::Add mine({ "elf13", FUNCTION, "KZ_VISIBLE", "which objects are to be seen", visible });
