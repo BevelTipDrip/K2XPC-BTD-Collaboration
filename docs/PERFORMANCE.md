@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**40 changes in use**, 6 built but not used, 8 tried and dropped, 7 for measuring. Last card changed: 2026-12-27.
+**41 changes in use**, 6 built but not used, 8 tried and dropped, 7 for measuring. Last card changed: 2026-12-27.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -136,6 +136,7 @@ translated code still does. C++ can read the game's memory where it is, and use 
 |---|---|---|---|
 | [hzb](../changes/renderer/hzb.md) | The game does not skip what stands behind a wall in the same area. Now each object is tested against the depth picture of two to three frames ago, before its commands are written. | facing a wall: 1 % low 169 → 216 fps | `KZ_HZB=1` |
 | [newest-count](../changes/renderer/newest-count.md) | For each light the processor asks the graphics card how much of it can be seen. After a heavy tick it stood still until the answer came; now it takes the newest answer it has. | Firing a machine gun, without the extra frame of delay: 0.1 % low 129 to 174 and 123 to 151 fps, long frames 2.6 to 0.9 a second | always on |
+| [script-refs](../changes/runtime/script-refs.md) | Each time an object disappeared, the game went through all objects of its script engine to clear the references to it. Now a small table leads straight to them. | A tick in which something is deleted: 4.3 to 3.6 ms on average; one search 576 us, the table 4 us. Nothing in ticks without a deletion | always on |
 <!-- end -->
 
 ### Both sides waiting for each other

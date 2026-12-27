@@ -80,3 +80,14 @@ ordinary, under 4 ms         36    2.58         0.02             0.02           
 long, 5 to 13 ms             16    5.81         1.38             0.20             1.22  0.25
 giant                         1   13.8          0.00             7.11             1.35  0.09
 frames around the giant one: 4.3 4.1 4.2 14.6 3.4 2.8 4.4 ms
+
+== script-refs (feature/script-refs), the user's route, KZ_FRAMES_AHEAD=1, 2026-12-27
+KZ_SCRIPT_REFS=2 (both, compared), sr3-check: 128 deletions, 1306 references, 0 missed, 0 freed; engine 13021 userdata and 576.1 us each; table 56846 lines, 3.89 us; 183829 made, 0.100 us each
+KZ_SCRIPT_REFS=3 (by turns), sr4-t1 and sr4-t2, ticks in which something is deleted:
+  search  45 ticks, 1.3 deletions each: mean 4.30 middle 4.12 90% 5.69 longest 7.48 ms (other ticks: 3.02); longest frame there: middle 5.18, 90% 7.81 ms; over 5.5 ms: 18 of 45
+  table   64 ticks, 1.3 deletions each: mean 3.60 middle 3.45 90% 4.64 longest 5.62 ms (other ticks: 3.05); longest frame there: middle 4.47, 90% 6.51 ms; over 5.5 ms: 17 of 64
+Earlier forms: with an index made by a search (sr-t1, sr-t2) no difference; with hash maps (sr2-t1, sr2-t2) all ticks 3.5 ms in the middle instead of 2.9 to 3.0.
+Both fixes on plain 1.1.2 without anything else (tw-1, tw-2; KZ_NEWEST_COUNT=2,KZ_SCRIPT_REFS=3): off 1 % 90 and 102, on 90 and 97 fps; 0.1 % off 82 and 89, on 78 and 85: nothing. Frames there take 7 ms for other reasons (pull request 133).
+Both fixes on top of pull request 133 and nothing else of ours (pt-1, pt-2; by turns of two seconds, 50 s of fire), off / on:
+  pt-1  1 % 204 / 210  0.1 % 135 / 184  longest 8.0 / 8.2 ms  change 1.79 / 1.12 ms  over 5.5 ms 1.1 / 0.2 a second
+  pt-2  1 % 184 / 205  0.1 % 125 / 164  longest 9.5 / 7.0 ms  change 3.12 / 1.44 ms  over 5.5 ms 2.2 / 0.6 a second

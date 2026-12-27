@@ -6,6 +6,7 @@ state: open
 opened: 2026-12-27
 updated: 2026-12-27
 cards:
+  - "[[script-refs]]"
   - "[[tick-spread]]"
   - "[[newest-count]]"
 issues:
@@ -30,8 +31,7 @@ issues:
 
 ## Next
 
-1. For 1: an index from pointer to userdata, kept where these are made, every hit checked against the memory (type, length, marker, pointer) before it is used; a mode that does both and compares. The result is the same as the
-   engine's, so nothing of the game changes.
+1. For 1: done, [[script-refs]]: ticks in which something is deleted 4.3 to 3.6 ms on average.
 2. For 2: read 381A78 further: can the list be worked off one a tick (67 ms apart), as the engine does with a list that is full? That changes when somebody appears, by up to 0.2 s: ask the user first. Or make the search cheaper.
 
 ## Evidence
@@ -40,5 +40,6 @@ issues:
 
 ## Timeline
 
+- 2026-12-27: the user on sending it: "They looked correct to me, but maybe we should submit this script fix and the light fix together in another smaller" pull request. Branch `pr/two-waits` on 1.1.2 (this PC only).
 - 2026-12-27: found in the recording of the user's session at 05:08, after [[newest-count]] had taken the wait for pixel counts away.
 - 2026-12-27: the first run of the test version (replay of the user's route) has 16 long ticks and a giant one; both causes read from it.

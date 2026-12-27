@@ -53,7 +53,7 @@ Each number has two places, 1027 apart, for even and odd frames. If this frame's
 
 [Data](../../docs/data/machine-gun-2026-12-27.txt): the user's place, a machine gun held on a building, enemies firing back. Two runs, each with the wait on and off in turns: 1 % low 179 to 208 and 180 to 190 fps, 0.1 % low 129 to 174 and 123 to 151, long
 frames (over 5.5 ms) 2.4 to 0.4 and 2.7 to 1.4 a second. Suites (renderer, pad, text, SPURS): none failed. Pictures of a still view do not flicker.
-**Not seen by anybody yet:** whether a light, a flare or a muzzle flash looks different.
+**Looked at by the user** (2026-12-27, lamps, fires, muzzle flashes, after playing): "They looked correct to me".
 
 ## History and pitfalls
 
