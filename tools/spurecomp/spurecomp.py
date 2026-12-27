@@ -18,6 +18,8 @@ EXTRA_ENTRIES = {'spursjob': range(0x114, 0x134, 4)}
 # save and restore $0..$75. The generated words are a fixed function of a template quadword, so they are
 # translated here: pc of the brasl -> address of the template.
 GENERATED_CALLS = {'policy0': {0xa80: 0xa40, 0xacc: 0xad0}}
+# Functions that tell the runtime when they are called (spu_entered).
+WATCHED = {('elf08', 0x0abc8)}                                         # writes the commands of the geometry pass; runtime/src/halves.cpp
 
 def generated_words(p, template):
     """Mirrors the loop at policy0:0xa60: word = template - n * 0x804, stored downwards from 0x3ffe0."""
@@ -382,6 +384,7 @@ class Gen:
         def resume(cont):
             if cont in own: w(f"  goto E_{cont:05x};")
             else: w(f"  return {g.addr(cont)};")
+        if (p.name, f) in WATCHED: w(f"  spu_entered(c, {h(f)});")
         w(f"  goto E_{f:05x};")
         for e in entries: stub(e)
         for b in blocks:
@@ -489,6 +492,7 @@ class Gen:
         def stub(e):
             if POISON and e != f and e not in resumed and (e in F.refused or e in conts and e not in F.outside): w(f"E_{e:05x}: spu_fatal(c, {g.addr(e)}, \"entered in the middle of a function\");"); return
             w(f"E_{e:05x}: {load(g.lv[e])} goto L_{e:05x};")
+        if (p.name, f) in WATCHED: w(f"  spu_entered(c, {h(f)});")
         w(f"  goto E_{f:05x};")
         for e in entries: stub(e)
         for b in blocks:

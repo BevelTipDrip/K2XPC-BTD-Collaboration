@@ -53,6 +53,10 @@ static u32 map_io(u32 ea, u32 io, u32 size) {
     for (u32 i = 0; i < size >> 20; i++) { st16(P(IO_TABLE + ((ea >> 20) + i) * 2), (u16)((io >> 20) + i)); st16(P(EA_TABLE + ((io >> 20) + i) * 2), (u16)((ea >> 20) + i)); }
     return OK;
 }
+bool gcm_map_extra(u32 ea, u32 io, u32 size) {
+    for (u32 i = 0; i < size >> 20; i++) if ((io >> 20) + i >= 512 || ld16(P(EA_TABLE + ((io >> 20) + i) * 2)) != 0xFFFF) return false;
+    return mem_alloc_at(ea, size) && map_io(ea, io, size) == OK;
+}
 static u32 unmap_io(u32 io) {
     const u32 first = io >> 20; if (io & 0xFFFFF || first >= 512 || ld16(P(EA_TABLE + first * 2)) == 0xFFFF) return 0x802100FF;
     std::lock_guard g(map_lock); const u32 n = std::max(map_runs[first], 1u); map_runs[first] = 0;

@@ -95,6 +95,8 @@ KZ_RT uint32_t spu_halt(SpuContext& c, uint32_t pc);
 // Control reached an address outside the current program: SPURS kernel/policy entry points,
 // job API callbacks, another module. Returns the next pc (normally the link register value), or kSpuExit.
 KZ_RT uint32_t spu_extern_branch(SpuContext& c, uint32_t target);
+// A function that spurecomp.py's WATCHED names has been called; its arguments are in c.r.
+KZ_RT void spu_entered(SpuContext& c, uint32_t pc);
 // Interrupts were just enabled by bie (or similar) while ctx.int_pending was nonzero. Registers are in c.r.
 // Return next_pc, or the address to continue at (0 enters the SPU interrupt vector; set c.srr0 first).
 KZ_RT uint32_t spu_interrupts_enabled(SpuContext& c, uint32_t next_pc);
