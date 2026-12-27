@@ -41,7 +41,7 @@ ap.add_argument('--no-pace', action='store_true', help='as without anything: the
 ap.add_argument('--series', action='store_true')
 ap.add_argument('--plain', action='store_true')
 ap.add_argument('--upstream', action='store_true', help='plain upstream 1.1.1, on a copy of the saves and settings of its own (<captures>/play-1.1.1), so that nothing it writes reaches ours')
-ap.add_argument('--next', action='store_true', help='our build moved to upstream 1.1.1 (feature/work-on-1.1.1), on a copy of the saves and settings of its own (<captures>/play-next)')
+ap.add_argument('--next', action='store_true', help='as without it: the ordinary build is on upstream 1.1.2 now')
 ap.add_argument('--same-spot', action='store_true', help='starts from the last checkpoint of --next, on a copy made anew each time (<captures>/play-same-spot): to compare versions at one place; what is saved there is thrown away')
 ap.add_argument('--no-record', action='store_true', help='without the recording of the last minutes')
 ap.add_argument('--program', nargs='+', help='another program in place of the game, to test this script')
@@ -55,8 +55,9 @@ if a.plain:
     a.package, a.set, a.name = 'v110-game-stamp', '', 'plain'
 if a.upstream:
     a.package, a.set, a.name = 'v111-plain', a.also, 'up111'
-if a.next:
-    a.package, a.name = 'test-ours111', 'next'
+if a.next:                                      # (since 2026-12-27 the ordinary build is on upstream 1.1.2)
+    print('--next is the ordinary build now.')
+    a.next = False
 if A.running():
     sys.exit('K2XPC is already running: close it first')
 root = os.path.dirname(A.OUT)
@@ -106,7 +107,7 @@ if a.same_spot:
 flips = []
 A.listen(flips)
 time.sleep(0.2)
-print('Playing %s (%s, %s). Quit the game as usual; the numbers come then.' % ('upstream 1.1.1 without our changes' if a.upstream else 'upstream 1.1.0 without our changes' if a.plain else 'our build on 1.1.1' if a.next else 'our build on 1.1.0' if a.package == 'work' else 'a test version of our build' if a.package.startswith('test-') else 'the series for upstream', a.package, a.set or 'no switches'), flush=True)
+print('Playing %s (%s, %s). Quit the game as usual; the numbers come then.' % ('upstream 1.1.1 without our changes' if a.upstream else 'upstream 1.1.0 without our changes' if a.plain else 'our build on 1.1.2' if a.package == 'work' else 'a test version of our build' if a.package.startswith('test-') else 'the series for upstream', a.package, a.set or 'no switches'), flush=True)
 if (a.package == 'work' or a.package.startswith('test-')) and not a.no_record:                   # the last minutes, with everything that anybody waited for: read with k2xwaits.py, k2xpath.py
     old = sorted(glob.glob(os.path.join(root, 'waits', 'play-*.waits')), key=os.path.getmtime)
     marked = [f for f in old if '-f8-' in f]

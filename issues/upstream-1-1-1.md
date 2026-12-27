@@ -24,7 +24,7 @@ docs: []
 ---
 ## Now (2026-12-27)
 
-**Our work is on 1.1.1**, on the branch `feature/work-on-1.1.1` (2c3fd4b merge, 4661ed4, 78e39f7, b4f2709; local). `work` and the play build are as before. The package: `K2XPC-upstream/build/package/test-ours111`; to play it: `py -3.14 kb/tools/k2xplay.py --next` (its own copy of saves and settings).
+**`work` is on 1.1.2** since 2026-12-27 (17f4b26, pushed; the user: "Yes, you can do that."), and so is the play build: 2c3fd4b merge of 1.1.1, 4661ed4, 78e39f7, b4f2709, then 1.1.2 without a conflict. All five suites passed.
 **Played by the user, 2026-12-27:** "the merged build's .1% lows are better than our pre-merge, and close to 100 FPS higher than theirs in this very very light section. I think we're good to start submitting the PR". (Our own frame times there, stretches of 20 s: 0.1 % low 206 merged, 210 and 217 before the merge, 160 and 134 plain 1.1.1: against plain the same, between ours no difference.) All numbers: [data](../docs/data/work-on-1.1.1-2026-12-27.txt).
 
 - **Conflicts in 13 files.** Where both had built the same, both stay behind their switches: small textures (`KZ_SMALL_TEXTURES=0`: theirs), index lists (`KZ_INDEX_KEEP=0`: theirs), programs by address (`KZ_PROGRAM_TABLE=0`: theirs), native functions (`KZ_NATIVE`).
