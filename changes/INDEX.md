@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-59 card(s).
+60 card(s).
 
 ## runtime
 
@@ -48,6 +48,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [ray-split](spurs/ray-split.md) | active | off | candidate | KZ_RAY_SPLIT: a ray job (wws04) with many rays is cut into pieces, and workers with nothing to do cast them |
 | [rays-native](spurs/rays-native.md) | active | off | candidate | KZ_RAYS_NATIVE=1: the two large functions of the particles' ray casts (wws04), natively |
 | [rays-physics](spurs/rays-physics.md) | active | off | candidate | KZ_PHYSICS_RAYS=1: the ray casts of elf04 (sounds, game logic, physics) through the same native functions as the particles' |
+| [regflow-interrupts](spurs/regflow-interrupts.md) | active | on | candidate | spurecomp: an SPU's switching of interrupts stores the registers only when a handler really runs |
 | [regflow-tail-calls](spurs/regflow-tail-calls.md) | active | on | candidate | spurecomp: a jump into a function from a table is a call and a return in one, so Havok's programs keep registers in host variables |
 | [skin-native](spurs/skin-native.md) | active | off | no | KZ_SKIN=1: the engine's skinning (wws23) done by code of ours on the same worker, three times as fast |
 | [spu-clear](spurs/spu-clear.md) | active | on | candidate | spurecomp: the loop that clears a job program's variables is done at once |

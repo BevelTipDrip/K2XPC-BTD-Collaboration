@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**38 changes in use**, 6 built but not used, 8 tried and dropped, 7 for measuring. Last card changed: 2026-12-26.
+**39 changes in use**, 6 built but not used, 8 tried and dropped, 7 for measuring. Last card changed: 2026-12-26.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -167,6 +167,7 @@ translated code still does. C++ can read the game's memory where it is, and use 
 | [f9-recorder](../changes/renderer/f9-recorder.md) | The recorder for bug reports followed every graphics command, for every player, in case somebody presses F9. Now it copies the state when a recording starts. | 0.76 ms a frame | always on |
 | [log-memory](../changes/runtime/log-memory.md) | Each log line was written to the disk while the game waited. Now lines stay in memory until the game ends. | 242 us a line → 0.4 | always on |
 | [main-waits](../changes/runtime/main-waits.md) | The mouse code asked Windows for every address whether it is valid. Now it remembers. | about 0.45 ms of each logic tick | always on |
+| [regflow-interrupts](../changes/spurs/regflow-interrupts.md) | The engine's SPU programs switch interrupts off and on around each transfer. Every time, up to 120 registers were stored for a handler that hardly ever runs. | the particles' update 13 to 16 % less time, their feeder 31 %; all SPU work 3 % less standing, 6 % in motion; six cores 1 % low some 4 fps higher | always on |
 | [regflow-tail-calls](../changes/spurs/regflow-tail-calls.md) | The physics stored all 128 registers of an SPU at every call and read dozens back. The translator could avoid that already, but one kind of jump had switched it off. | elf01 21 % less time (265 → 210 ms in an explosion), the wait for a physics step 1.24 → 1.05 ms; six cores: nothing measurable on top | always on |
 <!-- end -->
 
