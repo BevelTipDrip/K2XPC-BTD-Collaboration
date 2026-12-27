@@ -56,7 +56,7 @@ empty recorder, `state.cpp` no timer (nine readings of the processor's clock in 
 - **The replay of a heavy view:** 1 to 3 % less time per draw, about 0.1 ms in a frame of 2,000 to 2,700 draws.
 - **In the game** (six cores, second level, one run each): 162 and 160 fps 1 % low standing, 169 and 169 swinging, 216 and 214 shooting: no difference.
 - So what is left of our tools and upstream's is small. The two that did cost were found before: [[wait-audit]]'s counters (12 % of a draw, 2026-12-25) and [[f9-recorder]] (0.76 ms a frame).
-- The renderer suite passes on the branch with the option off, all nine variants. With it on: three runs of the game, no fault.
+- In `work` (24fb2da), off; the play build is made without it, since F8 and the recorder are wanted there. The renderer suite passes on the branch with the option off, all nine variants. With it on: three runs of the game, no fault.
 
 ## History and pitfalls
 

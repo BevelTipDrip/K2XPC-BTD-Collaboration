@@ -50,7 +50,7 @@ filter differ. `raycast.cpp` takes them as a set (`Places`) and is compiled once
 
 - **Compared in the game:** 65,536 rays, none wrong, 2 with another last bit. 24.6 us a ray, natively 10.8. elf04 0.90 to 0.40 worker-ms a frame in the second level.
 - **Six cores**, second level, still, two pairs: 1 % low 157 to 162 and 154 to 161, 0.1 % low 133 to 143 and 136 to 142 fps. Swinging 160 to 167. Shooting: worse in one pair, better in the other. Eight cores: not measured by itself.
-- The four suites pass on the branch (SPURS: 8,719,666 checks, 0 failed); the SPURS suite does not run this program.
+- In `work` (120e2a8), the play build and the play command since 2026-12-26, evening. The four suites pass there and on the branch (SPURS: 8,719,666 checks, 0 failed); the SPURS suite does not run this program.
 
 ## History and pitfalls
 
