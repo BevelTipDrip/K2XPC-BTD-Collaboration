@@ -9,7 +9,7 @@ area: spurs
 status: active
 default: on
 origin: ours
-upstream: no
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
 files:
   - runtime/src/native.h
   - runtime/src/native.cpp

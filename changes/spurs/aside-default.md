@@ -9,7 +9,7 @@ area: spurs
 status: active
 default: off
 origin: upstream's own switch; ours is only the measurement and a branch that changes its default
-upstream: candidate
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
 files:
   - runtime/src/spurs.cpp
 symbols:

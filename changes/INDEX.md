@@ -12,15 +12,15 @@ _memory, guest threads, lv2 and the cell* libraries, file system, audio, saves, 
 | ID | Status | Default | To upstream | Title |
 |---|---|---|---|---|
 | [coroutine-wait](runtime/coroutine-wait.md) | active | on | no | A recording of the time when all five coroutines of the object update wait for an SPU |
-| [decals-first](runtime/decals-first.md) | active | off | no | KZ_DECALS_FIRST=1: while the main thread waits for the decals' jobs, their queue goes first |
+| [decals-first](runtime/decals-first.md) | active | off | submitted | KZ_DECALS_FIRST=1: while the main thread waits for the decals' jobs, their queue goes first |
 | [log-memory](runtime/log-memory.md) | active | on | candidate | The log, KZ_FRAMES and a KZ_TIMELINE stay in memory while the game runs and are written when it ends |
 | [main-core](runtime/main-core.md) | rejected | off | no | KZ_MAIN_CORE=n: a core of its own for the engine's main thread |
-| [main-waits](runtime/main-waits.md) | active | on | candidate | Mouse aiming remembers which memory of the game is there, and asks Windows only once a page |
-| [particle-vertex](runtime/particle-vertex.md) | active | off | candidate | KZ_PARTICLE_VERTEX=1: the vertices of the particles (wws01, function 050F8), made natively |
-| [particles-before](runtime/particles-before.md) | active | off | no | KZ_PARTICLES_BEFORE: the draw lists read the particles of the update before, so nobody waits for this one |
+| [main-waits](runtime/main-waits.md) | active | on | submitted | Mouse aiming remembers which memory of the game is there, and asks Windows only once a page |
+| [particle-vertex](runtime/particle-vertex.md) | active | off | submitted | KZ_PARTICLE_VERTEX=1: the vertices of the particles (wws01, function 050F8), made natively |
+| [particles-before](runtime/particles-before.md) | active | off | submitted | KZ_PARTICLES_BEFORE: the draw lists read the particles of the update before, so nobody waits for this one |
 | [plain-jump](runtime/plain-jump.md) | active | off | no | KZ_PLAIN_JUMP=1: a finished coroutine leaves its stack without unwinding it |
-| [sound-rays](runtime/sound-rays.md) | active | off | candidate | KZ_SOUND_RAYS=ms: the rays that tell what muffles each sound are cast as often as on the console, not in every frame |
-| [tick-spread](runtime/tick-spread.md) | active | off | no | KZ_TICK_SPREAD=16: the parts of a logic tick a quarter of a tick apart |
+| [sound-rays](runtime/sound-rays.md) | active | off | submitted | KZ_SOUND_RAYS=ms: the rays that tell what muffles each sound are cast as often as on the console, not in every frame |
+| [tick-spread](runtime/tick-spread.md) | active | off | submitted | KZ_TICK_SPREAD=16: the parts of a logic tick a quarter of a tick apart |
 
 ## spurs
 
@@ -28,33 +28,33 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 
 | ID | Status | Default | To upstream | Title |
 |---|---|---|---|---|
-| [aside-default](spurs/aside-default.md) | active | off | candidate | KZ_ASIDE=1 (upstream's switch): only the particles' ray casts go to the task workers, skinning and vertices stay with the jobs |
-| [collide-native](spurs/collide-native.md) | active | off | candidate | KZ_COLLIDE=1: the largest function of Havok's collision program (elf01 23878), natively: the triangles of a shape near a box |
+| [aside-default](spurs/aside-default.md) | active | off | submitted | KZ_ASIDE=1 (upstream's switch): only the particles' ray casts go to the task workers, skinning and vertices stay with the jobs |
+| [collide-native](spurs/collide-native.md) | active | off | submitted | KZ_COLLIDE=1: the largest function of Havok's collision program (elf01 23878), natively: the triangles of a shape near a box |
 | [frame-ahead](spurs/frame-ahead.md) | rejected | off | no | KZ_FRAME_AHEAD: the main thread begins its next frame while the draw lists of this one are written (rejected) |
-| [light-probes](spurs/light-probes.md) | active | off | no | KZ_LIGHT_PROBES=1: the light on moving objects (wws05), natively |
-| [lights-early](spurs/lights-early.md) | active | off | candidate | KZ_LIGHTS_EARLY: the lights task and the shadow map tasks run beside the geometry task, not after it |
-| [list-halves](spurs/list-halves.md) | active | off | no | KZ_LIST_HALVES=1: the geometry pass's draw list is written by two tasks, half each |
-| [list-transfers](spurs/list-transfers.md) | active | on | no | Transfers of the draw-list programs without the long way (KZ_LIST_TRANSFERS=0: as before) |
-| [mesh-triangle](spurs/mesh-triangle.md) | active | off | candidate | KZ_TRIANGLES=1: Havok's function that makes the shape of one triangle of a mesh, natively in elf01, elf04 and wws04 |
-| [native-functions](spurs/native-functions.md) | active | on | no | native.h: write a function of an SPU program in C++, and check it against the original in the game |
-| [particle-feeders](spurs/particle-feeders.md) | active | off | candidate | KZ_PARTICLE_FEEDERS: two programs hand out the particle update's jobs, each from its own part of the list |
+| [light-probes](spurs/light-probes.md) | active | off | submitted | KZ_LIGHT_PROBES=1: the light on moving objects (wws05), natively |
+| [lights-early](spurs/lights-early.md) | active | off | submitted | KZ_LIGHTS_EARLY: the lights task and the shadow map tasks run beside the geometry task, not after it |
+| [list-halves](spurs/list-halves.md) | active | off | submitted | KZ_LIST_HALVES=1: the geometry pass's draw list is written by two tasks, half each |
+| [list-transfers](spurs/list-transfers.md) | active | on | submitted | Transfers of the draw-list programs without the long way (KZ_LIST_TRANSFERS=0: as before) |
+| [mesh-triangle](spurs/mesh-triangle.md) | active | off | submitted | KZ_TRIANGLES=1: Havok's function that makes the shape of one triangle of a mesh, natively in elf01, elf04 and wws04 |
+| [native-functions](spurs/native-functions.md) | active | on | submitted | native.h: write a function of an SPU program in C++, and check it against the original in the game |
+| [particle-feeders](spurs/particle-feeders.md) | active | off | submitted | KZ_PARTICLE_FEEDERS: two programs hand out the particle update's jobs, each from its own part of the list |
 | [particle-rays](spurs/particle-rays.md) | active | off | no | KZ_PARTICLE_RAYS=0: the particles' rays (wws04) hit nothing, without a look: a test of how much the frames wait for them |
-| [particles-half](spurs/particles-half.md) | active | off | no | KZ_PARTICLES_HALF=1: the particles are worked out in every second frame, spread over two |
+| [particles-half](spurs/particles-half.md) | active | off | submitted | KZ_PARTICLES_HALF=1: the particles are worked out in every second frame, spread over two |
 | [particles-late](spurs/particles-late.md) | rejected | off | no | KZ_PARTICLES_LATE: the draw lists begin without waiting for the particle update (rejected) |
 | [physics-awake](spurs/physics-awake.md) | rejected | n/a | no | KZ_PHYSICS_AWAKE=us: the physics' tasks look longer for their next job before they sleep |
 | [physics-first](spurs/physics-first.md) | active | off | candidate | KZ_PHYSICS_FIRST=1: Havok's tasks and the ray casts before all other jobs, as the main thread waits for them |
 | [physics-tasks](spurs/physics-tasks.md) | rejected | n/a | no | KZ_PHYSICS_TASKS=6: Havok's collisions on six SPU workers instead of the four the game asks for |
-| [ray-memory](spurs/ray-memory.md) | active | off | candidate | KZ_RAY_MEMORY: particle rays answered from surfaces hit lately and from one long ray along a particle's way |
-| [ray-split](spurs/ray-split.md) | active | off | candidate | KZ_RAY_SPLIT: a ray job (wws04) with many rays is cut into pieces, and workers with nothing to do cast them |
-| [rays-native](spurs/rays-native.md) | active | off | candidate | KZ_RAYS_NATIVE=1: the two large functions of the particles' ray casts (wws04), natively |
-| [rays-physics](spurs/rays-physics.md) | active | off | candidate | KZ_PHYSICS_RAYS=1: the ray casts of elf04 (sounds, game logic, physics) through the same native functions as the particles' |
-| [regflow-interrupts](spurs/regflow-interrupts.md) | active | on | candidate | spurecomp: an SPU's switching of interrupts stores the registers only when a handler really runs |
-| [regflow-tail-calls](spurs/regflow-tail-calls.md) | active | on | candidate | spurecomp: a jump into a function from a table is a call and a return in one, so Havok's programs keep registers in host variables |
-| [skin-native](spurs/skin-native.md) | active | off | no | KZ_SKIN=1: the engine's skinning (wws23) done by code of ours on the same worker, three times as fast |
-| [spu-clear](spurs/spu-clear.md) | active | on | candidate | spurecomp: the loop that clears a job program's variables is done at once |
-| [task-slots](spurs/task-slots.md) | active | off | candidate | KZ_TASK_SLOTS=1: as many tasks at once as there are workers for them, six instead of five |
+| [ray-memory](spurs/ray-memory.md) | active | off | submitted | KZ_RAY_MEMORY: particle rays answered from surfaces hit lately and from one long ray along a particle's way |
+| [ray-split](spurs/ray-split.md) | active | off | submitted | KZ_RAY_SPLIT: a ray job (wws04) with many rays is cut into pieces, and workers with nothing to do cast them |
+| [rays-native](spurs/rays-native.md) | active | off | submitted | KZ_RAYS_NATIVE=1: the two large functions of the particles' ray casts (wws04), natively |
+| [rays-physics](spurs/rays-physics.md) | active | off | submitted | KZ_PHYSICS_RAYS=1: the ray casts of elf04 (sounds, game logic, physics) through the same native functions as the particles' |
+| [regflow-interrupts](spurs/regflow-interrupts.md) | active | on | submitted | spurecomp: an SPU's switching of interrupts stores the registers only when a handler really runs |
+| [regflow-tail-calls](spurs/regflow-tail-calls.md) | active | on | submitted | spurecomp: a jump into a function from a table is a call and a return in one, so Havok's programs keep registers in host variables |
+| [skin-native](spurs/skin-native.md) | active | off | submitted | KZ_SKIN=1: the engine's skinning (wws23) done by code of ours on the same worker, three times as fast |
+| [spu-clear](spurs/spu-clear.md) | active | on | submitted | spurecomp: the loop that clears a job program's variables is done at once |
+| [task-slots](spurs/task-slots.md) | active | off | submitted | KZ_TASK_SLOTS=1: as many tasks at once as there are workers for them, six instead of five |
 | [tick-watch](spurs/tick-watch.md) | rejected | off | no | One SPU worker watching for the tick's animation jobs, and these jobs first |
-| [visible-native](spurs/visible-native.md) | active | off | candidate | KZ_VISIBLE=1: which objects of a zone are to be seen (elf13), eight planes at once, natively |
+| [visible-native](spurs/visible-native.md) | active | off | submitted | KZ_VISIBLE=1: which objects of a zone are to be seen (elf13), eight planes at once, natively |
 | [wake-few](spurs/wake-few.md) | rejected | off | candidate | KZ_WAKE_FEW: a job added to a list wakes one SPU worker, none while one is looking for work; one worker per group watches before it sleeps |
 
 ## renderer
@@ -64,19 +64,19 @@ _the RSX command stream to Vulkan: shaders, surfaces, textures, pipelines, MSAA,
 | ID | Status | Default | To upstream | Title |
 |---|---|---|---|---|
 | [early-block-labels](renderer/early-block-labels.md) | active | off | no | KZ_EARLY_BLOCKS: the label that gives a 256 KB block of frame memory back (E0010480) is stored when the queue reaches it, not behind pixel counts |
-| [f9-recorder](renderer/f9-recorder.md) | active | on | candidate | The F9 recorder takes the registers from the renderer when a recording starts, instead of following every command |
-| [frames-ahead](renderer/frames-ahead.md) | active | off | candidate | KZ_FRAMES_AHEAD=2: the game works two frames ahead of the card, and hides its 15 Hz tick |
-| [hzb](renderer/hzb.md) | active | off | candidate | KZ_HZB=1: what lies behind something else is not drawn (our own HZB culling, on the depth of 2 to 3 frames ago) |
-| [index-keep](renderer/index-keep.md) | active | off | candidate | KZ_INDEX_KEEP=1: index lists stay in video memory until the game changes them |
+| [f9-recorder](renderer/f9-recorder.md) | active | on | submitted | The F9 recorder takes the registers from the renderer when a recording starts, instead of following every command |
+| [frames-ahead](renderer/frames-ahead.md) | active | off | submitted | KZ_FRAMES_AHEAD=2: the game works two frames ahead of the card, and hides its 15 Hz tick |
+| [hzb](renderer/hzb.md) | active | off | submitted | KZ_HZB=1: what lies behind something else is not drawn (our own HZB culling, on the depth of 2 to 3 frames ago) |
+| [index-keep](renderer/index-keep.md) | active | off | submitted | KZ_INDEX_KEEP=1: index lists stay in video memory until the game changes them |
 | [occlusion-old-counts](renderer/occlusion-old-counts.md) | active | off | candidate | KZ_OCCLUSION: 1 the card does not stop for conditional lights, 2 also no label and no thread waits for a pixel count; the engine reads the one of two frames before |
-| [program-table](renderer/program-table.md) | active | on | candidate | Programs by address in a table of fixed size, not in two maps that only grow (KZ_PROGRAM_TABLE=0: the maps) |
-| [queue-stages](renderer/queue-stages.md) | active | off | no | KZ_QUEUE_STAGES=1: one thread reads the commands, another draws |
+| [program-table](renderer/program-table.md) | active | on | submitted | Programs by address in a table of fixed size, not in two maps that only grow (KZ_PROGRAM_TABLE=0: the maps) |
+| [queue-stages](renderer/queue-stages.md) | active | off | submitted | KZ_QUEUE_STAGES=1: one thread reads the commands, another draws |
 | [ring-vram](renderer/ring-vram.md) | active | off | no | KZ_RING_VRAM: the index and constant ring in video memory written through the PCIe BAR, so draws read VRAM, not system memory |
-| [sets-spread](renderer/sets-spread.md) | active | on | candidate | Texture sets are taken back a few at a time, oldest first (KZ_SETS_SPREAD=0: all at once) |
+| [sets-spread](renderer/sets-spread.md) | active | on | submitted | Texture sets are taken back a few at a time, oldest first (KZ_SETS_SPREAD=0: all at once) |
 | [small-textures](renderer/small-textures.md) | active | on | candidate | Small textures share images of 256 layers and are found by their contents (KZ_SMALL_TEXTURES=0: off) |
-| [textures-stay](renderer/textures-stay.md) | active | on | candidate | Textures stay on the card for 20 seconds, up to an eighth of its memory; four times as many texture sets are kept |
-| [vertex-keep](renderer/vertex-keep.md) | active | off | candidate | KZ_VERTEX_KEEP: the level's geometry stays in video memory until it changes; a range drawn twice in a batch is sent once |
-| [vertex-vram](renderer/vertex-vram.md) | active | off | no | KZ_VERTEX_VRAM: vertex memory in video memory written through the PCIe BAR; the vertex ring is written in place, with no copy or barrier per batch |
+| [textures-stay](renderer/textures-stay.md) | active | on | submitted | Textures stay on the card for 20 seconds, up to an eighth of its memory; four times as many texture sets are kept |
+| [vertex-keep](renderer/vertex-keep.md) | active | off | submitted | KZ_VERTEX_KEEP: the level's geometry stays in video memory until it changes; a range drawn twice in a batch is sent once |
+| [vertex-vram](renderer/vertex-vram.md) | active | off | submitted | KZ_VERTEX_VRAM: vertex memory in video memory written through the PCIe BAR; the vertex ring is written in place, with no copy or barrier per batch |
 
 ## launcher
 
@@ -85,7 +85,7 @@ _the launcher, PC settings and their menus, the package, updates_
 | ID | Status | Default | To upstream | Title |
 |---|---|---|---|---|
 | [game-arch](launcher/game-arch.md) | active | off | candidate | KZ_GAME_ARCH=v4: the game code built for processors with AVX-512 |
-| [game-stamp-pycache](launcher/game-stamp-pycache.md) | active | on | candidate | The game code's stamp leaves out Python byte code, and the build runs Python with -B: a new package of the same K2XPC no longer asks to build the game again |
+| [game-stamp-pycache](launcher/game-stamp-pycache.md) | active | on | submitted | The game code's stamp leaves out Python byte code, and the build runs Python with -B: a new package of the same K2XPC no longer asks to build the game again |
 
 ## tooling
 

@@ -9,7 +9,7 @@ area: spurs
 status: active
 default: off
 origin: ours
-upstream: candidate
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
 files:
   - runtime/src/raycast.cpp
   - runtime/src/native.cpp

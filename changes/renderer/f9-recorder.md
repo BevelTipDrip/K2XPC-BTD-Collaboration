@@ -9,7 +9,7 @@ area: renderer
 status: active
 default: on
 origin: ours
-upstream: candidate
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
 files:
   - runtime/src/rsx_main.cpp
   - runtime/src/rsx_backend.h

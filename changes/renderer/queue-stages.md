@@ -9,7 +9,7 @@ area: renderer
 status: active
 default: off
 origin: ours
-upstream: no
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
 files:
   - runtime/src/gcm.cpp
   - runtime/src/queue_pipe.h
