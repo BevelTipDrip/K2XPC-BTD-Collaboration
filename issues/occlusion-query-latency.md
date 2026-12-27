@@ -5,7 +5,8 @@ title: "The engine waits for occlusion results (pixel counts) from the GPU: hide
 state: open
 opened: 2026-12-22
 updated: 2026-12-27
-cards: []
+cards:
+  - "[[newest-count]]"
 docs:
   - study-medievil-performance.md
 issues:
@@ -23,7 +24,7 @@ issues:
 - **Why it was dropped on 2026-12-23:** compared run against run, when the tick and other waits were longer. Two runs of one route differ by 50 to 453 long frames with the same settings, so such a comparison shows nothing.
 - What a light shows for two frames too long or too short (8 ms at 237 fps, 67 ms at 30) nobody has looked at yet.
 
-**Next:** the switch in proper form, on by itself; the user looks at lights, flares and muzzle flashes. Then the tick itself: 2.3 ms in the middle, 6.8 at worst, in that place.
+**Built: [[newest-count]]** (`feature/newest-count`, in the play build, not in `work` yet), on by itself, in the better form that the user asked for: the newest count that is there. 0.1 % low 129 to 174 and 123 to 151 fps. **Next:** the user looks at lights, flares and muzzle flashes; then `work`, and the question whether it goes into pull request 133. Then the tick itself: 2.3 ms in the middle, 6.8 at worst, in that place.
 
 ## Before (2026-12-23)
 

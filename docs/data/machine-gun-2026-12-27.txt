@@ -55,3 +55,10 @@ turn-a2      waits        5898   236   194   163     7.6    1.46        1.4
 turn-a2      older count  5565   236   199   160     9.4    1.41        0.8
 rt-now       waits        5907   237   218   137     9.4    1.35        1.0
 rt-now       older count  5576   237   218   132     8.6    1.55        1.1
+
+== KZ_NEWEST_COUNT=2 (feature/newest-count: the other place, from the frame before, if this frame's count is not there; no wait), in turns as above
+                        frames   avg    1%  0.1% longest  change  >5.5ms /s
+new-1        waits        5599   237   179   129     8.9    3.21        2.4
+new-1        older count  5888   237   208   174     6.7    1.34        0.4
+new-2        waits        5728   236   180   123     9.3    2.47        2.7
+new-2        older count  5723   236   190   151     9.7    1.73        1.4
