@@ -1,5 +1,6 @@
 // Boundary between the command-queue reader (gcm.cpp) and the renderer.
 #pragma once
+#include <cstdlib>
 #include <atomic>
 #include "runtime.h"
 u32 gcm_io_to_ea(u32 io_offset);       // 0 when unmapped
@@ -18,6 +19,8 @@ void rsx_flip(u32 offset, u32 pitch, u32 width, u32 height);
 void rsx_tick(int why);                // see rsx_backend.h: the queue idles, has new commands, or passed a semaphore
 // KZ_TIMELINE=flip: logs what the graphics queue waited for during the 6 frames after that flip. Values are shown as they are.
 void timeline(const char* what, u32 a = 0, u32 b = 0);
+// How many frames the game may be ahead of the card: KZ_FRAMES_AHEAD, 1 unless set, up to 4 (gpu/state.cpp, "Frames do not pile up"; gcm.cpp, sub_48AE8)
+inline u32 frames_ahead() { static const u32 n = [] { const char* e = getenv("KZ_FRAMES_AHEAD"); const int v = e ? atoi(e) : 1; return (u32)(v < 1 ? 1 : v > 4 ? 4 : v); }(); return n; }
 void rsx_report_wait(u32 ea);                       // gpu/state.cpp: until the pixel count of the report at this address has arrived
 inline std::atomic<bool> gcm_job_wait;   // the queue waits for commands that a job has to write
 void rsx_methods(u32 m, const u32* be, u32 n, bool same); // the same for a whole packet
