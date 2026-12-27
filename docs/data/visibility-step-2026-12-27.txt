@@ -11,5 +11,5 @@ Share of the samples (v13; asleep left out):
   42 %   our own native part (visible.cpp, v13b): plane tests 13, which views see the object 5, reading the parts' boxes 3, their tests 3, swapping the number of the frame 2, ..
   10 %   HZB
    8 %   transfers, copies, clearing
-The first test of all 14,000 boxes is about 1 % of it. What costs is what is done for each of the 1,200 objects.
+All plane tests together, the first one of all 14,000 boxes among them, are 13 %. Most of the rest is done for each of the 1,200 objects that pass.
 05A50: 2,374 SPU instructions, a dozen kinds of nodes, two helpers (0DD00, 0DE88).
