@@ -35,6 +35,7 @@ struct SpuThread {
     u32 (*event)(SpuThread&, u32 port, u32 d0, u32 d1) = nullptr; // sends an event through an SPU port, returns the lv2 result
     void (*line_stored)(SpuThread&, u32 line) = nullptr;   // after a conditional store to watch_line
     u32 watch_line = 0; const u8* wrote = nullptr;          // what that store put there (null: not a conditional store); res_data is what was there before
+    bool (*dma)(SpuThread&, bool put, u32 lsa, u32 ea, u32 size) = nullptr; // sees every transfer first (not the atomic ones); true: done, nothing more to do
     void* owner = nullptr;
 
     // What the job manager loads (spu.cpp, "loads"): 0 everything as it says, 1 programs without what nobody reads, 2 also: large inputs only when a job may read them
@@ -47,6 +48,8 @@ extern bool spu_probes_in_place;                           // spu_native.cpp: th
 u32 spu_job_check(SpuThread& t, const kz::SpuProgram& p, u32 base, u32 target, u32 ret); // KZ_JOBCHECK: spu_run, twice
 extern const bool spu_jobs_checked;
 extern u8* spu_direct;                                      // SpuContext::mem while a program runs: main memory, or null when every transfer is to be counted
+
+inline bool spu_dma_fits(u32 lsa, u32 ea, u32 size) { return size <= 0x4000 && !(size < 16 ? (size & (size - 1)) || ((lsa ^ ea) & 15) || (ea & (size - 1)) : ((size | lsa | ea) & 15)); }
 
 SpuThread* spu_new(const char* name);                      // allocates local store; zeroed
 void spu_delete(SpuThread* t);
