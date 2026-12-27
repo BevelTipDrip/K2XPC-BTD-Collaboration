@@ -61,7 +61,7 @@ is still the program's code, called from here.
   and in two recorded runs 776 rays a frame without and 887 with it, wws04 8.9 and 5.3 worker-ms.
 - **Six cores** (one run each): 98 to 29 long frames, 1 % / 0.1 % low 101 / 78 to 157 / 115.
 - **Second level** (one run each): still 210 / 178 to 223 / 197, change from frame to frame 1.17 to 0.65 ms; swinging and shooting no clear change.
-- Suites pass; the SPURS suite does not run this program. **Not played by the user yet.**
+- Suites pass; the SPURS suite does not run this program. **Played by the user, 20 minutes, 2026-12-26, 18:38**: "probably one of the biggest frametime stability/performance gain since ambient occlusion"; nothing wrong seen. In `work` (4e75ada) and the play build since then.
 
 ## History and pitfalls
 

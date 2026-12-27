@@ -24,11 +24,11 @@ The user, after 12 minutes with the pile gone: "When blowing the canisters, the 
 - **Found** ([data](../docs/data/explosions-2026-12-26.txt)): in all three explosions of the recording the ray jobs go from some 100 to **1,220 rays a frame** and the SPU work from 6 to 7 to **27 to 32 worker-ms**; the main thread waits up to 2.7 ms a frame for the jobs. The card has no more to do.
 - Each piece of debris looks for collisions with a ray of its own, seen or not. [[ray-memory]] answers 33 to 41 % of them, 60 % in quiet play. Why less: not looked at (new particles have no way yet; fast ones leave the centimetre round it).
 - Of what an explosion adds 71 % are the ray casts (wws04 0.7 to 9.1 worker-ms), 16 % the particles' update, 10 % their vertices.
-- **[[rays-native]]: a ray in 8 us, not 20.** The canisters: 30 and 22 frames over 6.2 ms without it, none with it; six cores 98 to 29. On a branch, not in `work` yet: the user decides.
+- **[[rays-native]]: a ray in 8 us, not 20.** The canisters: 30 and 22 frames over 6.2 ms without it, none with it; six cores 98 to 29. In `work` (4e75ada), played by the user and on since then.
 
 ## Next
 
-1. The user plays with it: canisters, tanks.
+1. **What is left of an explosion on eight cores** (the user's session rays-20261226-183807, 1232 s: 11 frames of 5.7 ms on average, SPU work 17 worker-ms, 30 before): in those frames the main thread has some 1.9 ms more work of its own. Which: to be sampled.
 2. Six cores still have 29 long frames: what is left in a ray (the triangle, the thing's frame, the job round it), then the update (wws02).
 
 ## The small spikes of the same session: open

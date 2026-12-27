@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**33 changes in use**, 7 built but not used, 6 tried and dropped, 6 for measuring. Last card changed: 2026-12-26.
+**34 changes in use**, 6 built but not used, 6 tried and dropped, 6 for measuring. Last card changed: 2026-12-26.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -120,6 +120,7 @@ translated code still does. C++ can read the game's memory where it is, and use 
 | [list-transfers](../changes/spurs/list-transfers.md) | A shorter way for the memory transfers of the programs that write the draw lists. | 3 % of the geometry program | always on |
 | [native-functions](../changes/spurs/native-functions.md) | A small framework: write a function of an SPU program in C++, and let the game run it beside the original and compare the results. | what the next ones are built with | always on |
 | [particle-vertex](../changes/runtime/particle-vertex.md) | The function that lights and packs each corner of each particle, written in C++. | 26 → 17 us a job; 1 % low at the screen 186 → 199 fps, before the limiter unchanged | `KZ_PARTICLE_VERTEX=1` |
+| [rays-native](../changes/spurs/rays-native.md) | Every spark looks with a ray whether it hits something, ten times as many in an explosion. The search through the level and through each shape is now written in C++. | 20 → 8 us a ray; an explosion on eight cores: 1 % low 145 to 167 → 219 fps, no frame over 6.2 ms any more; on six cores 101 → 157 | `KZ_RAYS_NATIVE=1` |
 | [skin-native](../changes/spurs/skin-native.md) | Skinning (bones moving the characters' vertices), written in C++. | 5.7 → 1.8 ms of worker time a frame; frames evener, not shorter | `KZ_SKIN=1` |
 | [spu-clear](../changes/spurs/spu-clear.md) | Each particle job cleared 52 KB of its memory 16 bytes at a time. The translator now knows such a loop and does it at once. | 17.3 → 14.6 us a job | always on |
 | [visible-native](../changes/spurs/visible-native.md) | The program that decides what the camera can see tested boxes one at a time. In C++ it tests eight planes at once. | 1.94 → 0.93 ms a frame; 1 % low with a moving camera 153 → 163 fps | `KZ_VISIBLE=1` |
@@ -198,7 +199,6 @@ These work, but are not in the set we use, because the gain was too small or was
 | [occlusion-old-counts](../changes/renderer/occlusion-old-counts.md) | The card stopped about eight times a frame to decide by a pixel count whether a light is drawn. With this it uses the counts of two frames ago, or draws the light anyway. | none shown |
 | [physics-first](../changes/spurs/physics-first.md) | In the physics step the main thread waits for Havok's jobs and ray casts while other jobs are ahead of them in line. Now they go first. | 3 fps when it was built; with everything else in it costs 11 to 15 fps of the 1 % low, so it is off again |
 | [plain-jump](../changes/runtime/plain-jump.md) | Switching from one game object to the next unwound the whole stack. Now it only sets the registers. | 0.1 ms of a logic tick at most |
-| [rays-native](../changes/spurs/rays-native.md) | Every spark looks with a ray whether it hits something, ten times as many in an explosion. The search through the level and through each shape is now written in C++. | 20 → 8 us a ray; an explosion on eight cores: 1 % low 145 to 167 → 219 fps, no frame over 6.2 ms any more; on six cores 101 → 157 |
 | [ring-vram](../changes/renderer/ring-vram.md) | Index and constant data written straight into video memory. | not measured in the game |
 <!-- end -->
 
@@ -308,7 +308,7 @@ eight cores. On six cores the SPU workers set the pace, so everything that saves
 
 Build the branch `work` as upstream's `docs/BUILD.md` says, and build the game code from your own copy of the game once.
 Then set these as environment variables before you start `K2XPC.exe`. It is the set we play with.
-"The result" was measured with an earlier state of it: with `KZ_PHYSICS_FIRST` still on and without `KZ_VERTEX_VRAM`.
+"The result" was measured with an earlier state of it: with `KZ_PHYSICS_FIRST` still on and without `KZ_VERTEX_VRAM` and `KZ_RAYS_NATIVE`.
 **`KZ_SOUND_RAYS` needs `work` of the evening of 2026-12-26 (b9a06c1) or later:** before that it looked fine in every
 short test, but in longer play it made hundreds of finished effects pile up
 ([what happened](data/pile-of-effects-2026-12-26.txt)).
@@ -339,6 +339,7 @@ KZ_PARTICLES_HALF=1
 KZ_INDEX_KEEP=1
 KZ_VERTEX_KEEP=2
 KZ_VERTEX_VRAM=1
+KZ_RAYS_NATIVE=1
 ```
 <!-- end -->
 
