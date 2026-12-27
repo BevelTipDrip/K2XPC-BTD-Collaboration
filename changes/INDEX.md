@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-55 card(s).
+57 card(s).
 
 ## runtime
 
@@ -29,11 +29,13 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | ID | Status | Default | To upstream | Title |
 |---|---|---|---|---|
 | [aside-default](spurs/aside-default.md) | active | off | candidate | KZ_ASIDE=1 (upstream's switch): only the particles' ray casts go to the task workers, skinning and vertices stay with the jobs |
+| [collide-native](spurs/collide-native.md) | active | off | candidate | KZ_COLLIDE=1: the largest function of Havok's collision program (elf01 23878), natively: the triangles of a shape near a box |
 | [frame-ahead](spurs/frame-ahead.md) | rejected | off | no | KZ_FRAME_AHEAD: the main thread begins its next frame while the draw lists of this one are written (rejected) |
 | [light-probes](spurs/light-probes.md) | active | off | no | KZ_LIGHT_PROBES=1: the light on moving objects (wws05), natively |
 | [lights-early](spurs/lights-early.md) | active | off | candidate | KZ_LIGHTS_EARLY: the lights task and the shadow map tasks run beside the geometry task, not after it |
 | [list-halves](spurs/list-halves.md) | active | off | no | KZ_LIST_HALVES=1: the geometry pass's draw list is written by two tasks, half each |
 | [list-transfers](spurs/list-transfers.md) | active | on | no | Transfers of the draw-list programs without the long way (KZ_LIST_TRANSFERS=0: as before) |
+| [mesh-triangle](spurs/mesh-triangle.md) | active | off | candidate | KZ_TRIANGLES=1: Havok's function that makes the shape of one triangle of a mesh, natively in elf01, elf04 and wws04 |
 | [native-functions](spurs/native-functions.md) | active | on | no | native.h: write a function of an SPU program in C++, and check it against the original in the game |
 | [particle-feeders](spurs/particle-feeders.md) | active | off | candidate | KZ_PARTICLE_FEEDERS: two programs hand out the particle update's jobs, each from its own part of the list |
 | [particle-rays](spurs/particle-rays.md) | active | off | no | KZ_PARTICLE_RAYS=0: the particles' rays (wws04) hit nothing, without a look: a test of how much the frames wait for them |

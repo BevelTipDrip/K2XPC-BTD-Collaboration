@@ -1,0 +1,33 @@
+The physics made cheaper (2026-12-26, night; the user: "is rather pursue making the physics work cheaper"). feature/collide-native 330fde3 to 9710acb; test build test/main-in-explosion 53a4d10. The canisters (tools/k2xroute.py, route blast), life and
+ammunition without end, 237 fps limit; second level heavy-level2. "co-", "tn-": every job recorded; "c6-", "l6-", "f6-": no recorder, KZ_AFFINITY=FFF (six cores).
+
+A. COMPARED WITH THE ORIGINAL (KZ_NATIVE_CHECK=1), us a call, natively and the original's
+  elf01 23878, the triangles near a box       524,288 calls, none different    0.44 1.89
+  elf01 0A1D0, a triangle of a mesh           524,288, none different, 23,282 left to the original (parts that are turned)    0.02 0.41
+  elf04 0ED88, the same                     1,048,576, none different, 305 left    0.02 0.30    (KZ_PHYSICS_RAYS=0: inside a native ray it is not compared by itself)
+  wws04 08408, the same                       131,072, none different, 195 left    0.04 0.53    (KZ_RAYS_NATIVE=0)
+  elf02 09720, the same: never called in any run, left out.
+
+B. IN THE EXPLOSION, eight cores. Worker-ms in 2.8 s from its beginning; the main thread's wait for a physics step (4FBEB8, mean and 90 %); the present calls of the same time: 1 %, 0.1 % low, longest, how many over 4.7 ms
+               elf00 elf01 elf04 wws04 wws02 wws01   all    wait          present calls
+    co-off1       84   343   525  3317  2054  1080 12411    1.43 1.89     186 163 6.3 20
+    co-off2      104   326   529  3537  2213  1188 12863    1.48 1.78     184 163 6.3 16
+    tn-off1       69   339   557  3696  2187  1165 12933    1.46 1.94     187 171 5.9 20
+    tn-off2       89   332   538  3667  2124  1149 12931    1.43 1.73     179 168 6.1 24
+    tn-on1        94   259   475  3355  2074  1136 12322    1.31 1.80     196 175 5.9 13      both native
+    tn-on2        68   262   466  3593  2140  1151 12464    1.16 1.42     192 179 5.6 17
+  23878 alone (co-1 to co-4): elf01 330 to 304 per 84 steps, the wait 1.45 and 1.45: not to be seen in the step by itself.
+  The physics (elf00, elf01, elf04) is 7 to 8 % of all SPU work there; the particles' rays 28, their update 17, their vertices 9 %.
+
+C. SIX CORES. 3 s from the explosion on, game flips: 1 %, 0.1 %, longest, over 4.7 ms, over 6.2 ms
+    without   148 119 8.6 94 14     148 117 8.7 99 22
+    with      159 111 9.3 68  8     158 124 9.0 76  9
+  Second level, 1 %, 0.1 %, longest, change p99
+    without   still 159 137 8.0 3.03   swinging 166 140 7.6 2.56   shooting 161 133 8.7 2.51   163 140 7.8 2.44   165 145 7.5 2.23
+    with            163 146 7.0 3.00            168 137 7.9 2.45            149 132 8.3 2.96   170 151 8.1 2.11   167 151 8.3 2.28   [the first shooting run with it was the worst of all, the two after it the best: runs differ]
+
+D. A STEP, a typical one (1.7 ms with two samplers): 0.1 ms to start, 0.3 to 0.4 elf00 (moves the bodies), 1 ms elf01 on four workers, a tail. elf01's workers in it: 70 % compute, 10 % the lock of Havok's job queue (11970), 7 % transfers, 9 % asleep.
+  Of what computes, before this: 23878 25 %, 043F0 9, 15688 7, 0A1D0 7, 1AF38 4, 18D58 16D50 13270 3 each. 043F0 (1,671 instructions) and 15688 (1,450) have 1 to 2 % arithmetic, the rest loads, moves of bytes and bookkeeping; 1AF38, 202A8, 1D680 15 to 25 %.
+
+E. A TRAP. brhz and brhnz look at bytes 2 and 3 of a register, not 0 and 1: "rotqbyi 7" before one tests byte 10 of the 16, not 8. The first version of 0A1D0 looked at the wrong flags; it handed nearly all calls back, and the comparison said nothing,
+  as it only spoke of calls that were compared. It now says how many are handed back.

@@ -16,6 +16,7 @@ issues:
   - "[[spu-work-on-the-gpu]]"
 docs:
   - data/explosions-2026-12-26.txt
+  - data/physics-native-2026-12-26.txt
   - data/native-physics-and-player-build-2026-12-26.txt
 ---
 ## Now (2026-12-26)
@@ -30,6 +31,10 @@ The user, after 12 minutes with the pile gone: "When blowing the canisters, the 
 - **Still there: a block of spikes** (the user, 2026-12-26, evening, watching the runs: "the .1% lows drop fairly far below the average, and there appears to be a big "block" of spikes in a row"). In the 3 s after the explosion 19 to 27 of some 710
   present calls take over 4.7 ms, 1 % low 188 to 190, 0.1 % low 159 to 176 fps, against 219 and about 207 before it ([data](../docs/data/native-physics-and-player-build-2026-12-26.txt), I). 83 to 89 % of them come after a physics step or a logic tick. Count frames
   over 4.7 ms, not over 6.2: I had called this "at most one long frame".
+- **The physics itself cheaper** (the user: "Havok performs well on the average PC, so the overhead from the SPU translation here is really eating into any headroom"): [[collide-native]] and [[mesh-triangle]] ([data](../docs/data/physics-native-2026-12-26.txt)).
+  The collision program 22 % less time, the wait for a step 1.45 to 1.24 ms, six cores 1 % low in the explosion 148 to 158. On `feature/collide-native`, not in `work` yet. Next there: 043F0 and 15688 (the pairs' bookkeeping, 16 % of what
+  computes, hardly any arithmetic), then elf00.
+- **Most of an explosion's SPU work is still the particles':** rays 28 %, update 17 %, vertices 9 %, physics 7 to 8 %.
 
 ## Next
 
