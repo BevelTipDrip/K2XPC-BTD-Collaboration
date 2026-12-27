@@ -7,7 +7,7 @@
 
 namespace rsx {
 struct IndexAsk { u32 ea, count, stop, base, prim, wide, restart; };   // plain words, compared by their hash. ea: the first index; stop, restart: the index that begins a new strip; base: added to each
-struct IndexKept { u32 lo, hi, count, off; u8 bytes, topo; u64 sum; }; // sum: of the indices, with KZ_INDEX_CHECK; lo, hi: before anything is subtracted; stored relative to lo; off: in kept_indices
+struct IndexKept { u32 lo, hi, count, off, from; u8 bytes, topo; u64 sum; }; // sum: of the indices, with KZ_INDEX_CHECK; lo, hi: before anything is subtracted; from: what is not in the stored numbers but in the addresses (lo, or the base); off: in kept_indices
 extern Buffer kept_indices;
 void indices_init();
 const IndexKept* indices_kept(const IndexAsk& a);                       // null: not there; then indices_keep, if it is to be there from now on

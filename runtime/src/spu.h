@@ -42,8 +42,18 @@ struct SpuThread {
     u32 touch = 0;                                          // audit::TOUCH: the run whose transfers are recorded; 0: none
     std::vector<std::pair<u32, std::array<u8, 256>>>* undo = nullptr; // what each conditional store found in its line, and what it put there (tests: a trial run that must leave no trace)
     void* owner = nullptr;
+
+    // What the job manager loads (spu.cpp, "loads"): 0 everything as it says, 1 programs without what nobody reads, 2 also: large inputs only when a job may read them
+    int loads = 0; const kz::SpuProgram* image = nullptr; u32 image_ea = 0, image_ls = 0; // the program being loaded
+    struct Later { u32 ls, ea, size; } later[16]; u32 later_n = 0; // inputs that are still only in main memory
+    struct Tape* tape = nullptr;                           // KZ_JOBCHECK
 };
 inline bool spu_dma_fits(u32 lsa, u32 ea, u32 size) { return size <= 0x4000 && !(size < 16 ? (size & (size - 1)) || ((lsa ^ ea) & 15) || (ea & (size - 1)) : ((size | lsa | ea) & 15)); }
+void spu_settle(SpuThread& t);                             // brings those inputs into the local store
+extern bool spu_probes_in_place;                           // spu_native.cpp: the light probe program finds its large input in main memory
+u32 spu_job_check(SpuThread& t, const kz::SpuProgram& p, u32 base, u32 target, u32 ret); // KZ_JOBCHECK: spu_run, twice
+extern const bool spu_jobs_checked;
+extern u8* spu_direct;                                      // SpuContext::mem while a program runs: main memory, or null when every transfer is to be counted
 
 SpuThread* spu_new(const char* name);                      // allocates local store; zeroed
 void spu_delete(SpuThread* t);

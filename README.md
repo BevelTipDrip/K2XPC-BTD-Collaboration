@@ -16,7 +16,7 @@ The whole campaign has been played through on K2XPC, from the first mission to t
 > K2XPC contains nothing of the game: no code, no data, no pictures, no sound. You need your own copy of Killzone 2 and its
 > updates. K2XPC never decrypts anything.
 
-**[Download K2XPC 1.1.0](../../releases/latest)** · **[How to set it up (video)](https://youtu.be/cZdSGMUft-o)** · **[Showcase (video)](https://www.youtube.com/watch?v=HRAVSuuN7tU)**
+**[Download K2XPC 1.1.1](../../releases/latest)** · **[How to set it up (video)](https://youtu.be/cZdSGMUft-o)** · **[Showcase (video)](https://www.youtube.com/watch?v=HRAVSuuN7tU)**
 
 ---
 
@@ -30,8 +30,8 @@ the Steam Deck, so you can play your own copy on modern hardware.
 - It takes the game files you provide and builds a native version of the game from them, once, on your own PC or Steam Deck.
 - It plays the whole campaign, and Skirmish against bots on every map, including the map packs.
 - It keeps the original look, sound and gameplay, and adds what you expect on a PC: higher resolutions and frame rates, wide
-  screens, mouse and keyboard, modern controllers, gyro aiming, graphics options and cheats.
-- The extras, like cheats, gyro aiming and saturation, start off or at the original game's value.
+  screens, HDR, mouse and keyboard, remappable controllers, gyro aiming, graphics options and cheats.
+- The extras, like cheats, HDR, custom controls and gyro aiming, start off or at the original game's value.
 
 **What it doesn't do**
 
@@ -100,6 +100,8 @@ K2XPC was optimised from the ground up. Corinth Sands, the heaviest stretch of t
 - **No shader stutter**: the first launch prepares every shader and pipeline the campaign uses, so nothing compiles while you play.
 - **Less loading stutter than the original**: when a new part of a level was due, the game checked only ten times a second whether
   it had finished loading, which showed as a stutter around checkpoints. Since 1.1.0 it checks every millisecond.
+- **Shorter loading freezes than the original**: on the PS3 the whole game stops when the next part of a level loads. Since 1.1.1 that
+  freeze is about half as long or less (1.8 to 0.7 seconds at one place on the PC, 2.9 to 1.1 at another on the Steam Deck).
 - **Fast first launch**: building the game code takes about a minute on a fast PC, using as many threads as you choose.
 
 ## Graphics options
@@ -115,6 +117,7 @@ K2XPC was optimised from the ground up. Corinth Sands, the heaviest stretch of t
 - Shadow quality: automatic, the original 1024, 2048, 3072 or 4096.
 - Level of detail: 50 % to 300 % of the original distances. It changes the scenery only, not soldiers.
 - Saturation: 0 % to 200 %, 100 % is the original picture.
+- HDR for HDR screens, with its own brightness and highlights. Off by default.
 - Field of view, weapon field of view and aiming field of view.
 - An FPS counter, simple or detailed (1 % low, longest frame, frame graph), drawn in the style of the game's menus.
 
@@ -125,8 +128,12 @@ K2XPC was optimised from the ground up. Corinth Sands, the heaviest stretch of t
   a weapon wheel on held Q, and the game's valve and charge sections played with the mouse. Prompts show your keys.
 - **Controllers**: Xbox controllers with Xbox button prompts, the DualShock 4 with its motion sensors (as on the PS3), the
   DualSense, and the PS3 controller over USB after a one-time setup in the launcher. Vibration on or off.
+- **Custom controls**: 31 actions on the buttons you want, on foot and in vehicles, a MODERN preset and five of your own, several actions
+  on one button, hold or toggle for aim, sprint and crouch, sensitivity for look, aim, vertical and vehicles, invert and swapped sticks.
+  Prompts show your buttons. Off by default.
+- **Stick acceleration**: the game's own, LINEAR (none at all) or DYNAMIC.
 - **Gyro aiming**: with the Steam Deck, the DualShock 4 and the DualSense, on foot, in vehicles and at mounted guns. Off, while
-  aiming or always, with its own sensitivity.
+  aiming or always, with its own sensitivity, in PLAYER SPACE or WORLD SPACE.
 - **Dead zones** for the left and right stick.
 - **Steady aim**: your view stays where you point it when you aim down sights, with the mouse and with a controller.
 - **Reduced input delay**: an option that cuts controller latency from about 70 ms to about 19 ms.
@@ -134,7 +141,8 @@ K2XPC was optimised from the ground up. Corinth Sands, the heaviest stretch of t
 ## Skirmish options
 
 Skirmish has the match options of multiplayer's Create Match: up to 16 bots, which game types are played with their time and score
-limits, friendly fire, enemies on radar, bot faction, faction balancing, badge combinations, and 12 weapons to switch on or off.
+limits, friendly fire, enemies on radar, bot faction, faction balancing, badge combinations, and 12 weapons
+and the six badges to switch on or off, for a match with only Scouts, for example.
 
 ## Cheats
 
@@ -161,7 +169,7 @@ stays as it is.
 |---|---|---|---|
 | Desktop | NVIDIA GeForce RTX 3080 (10 GB) | Intel Core i7-13700KF | 120 fps locked at 1440p, 80 to 90 fps constant at 4K |
 | Desktop | AMD Radeon RX 6700 XT | AMD Ryzen 7 5800X3D | 90 fps nearly locked at 1440p, 60 fps locked at 4K |
-| Handheld | Steam Deck LCD (native Linux version) | AMD APU | 1280x800: 30 to 60 fps in most places, 20 to 30 fps in the biggest battles later in the game |
+| Handheld | Steam Deck LCD (native Linux version) | AMD APU | 1280x800: 30 to 60 fps in most places. The Salamun Bridge fight averages 46 fps without a limit; the biggest battles can still drop below 30 for a moment |
 | Handheld | ASUS ROG Ally | AMD Ryzen Z1 Extreme | 60 fps nearly locked at 900p (25 W), 30 fps locked at 15 W |
 
 ## What you need
@@ -214,17 +222,16 @@ What K2XPC can't do, or hasn't been tested with. Some of this may change, but no
   all maps.
 - **PSN features**: friends, messages, clans, voice chat and syncing trophies. Trophies are kept on your PC only.
 - **A macOS version.** A player made a fork for the Mac, [K2XMac](https://github.com/sub0x0ne/K2XMac/). It isn't made or tested by me.
-- **HDR, save states, DLSS/FSR/XeSS and texture packs.**
-- **Changing controller buttons.** Every mouse and keyboard action can be changed, but a controller uses the game's own layouts.
+- **Save states, DLSS/FSR/XeSS and texture packs.**
 - **PS3 controllers over Bluetooth on Windows.** They work over USB only.
-- **On Linux**: .iso files (copy the files out of them first).
+- **On Linux**: .iso files (copy the files out of them first). HDR is there, but it has only been tested on Windows with an NVIDIA card.
 
 **Hardware**
 
 - **Processors without AVX2** can't start K2XPC.
 - **Weak graphics cards** may still not run it smoothly. 640x360, 854x480 and 960x540 can help, but we haven't tested them on such a
   card, and the picture gets softer.
-- **The Steam Deck** can drop below 30 fps in the biggest battles. Only the LCD model has been tested, not the OLED model or other
+- **The Steam Deck** can still drop below 30 fps in the biggest battles. Only the LCD model has been tested, not the OLED model or other
   Linux systems.
 - **Integrated graphics** can struggle in heavy fights. Newer handhelds like the ROG Ally do fine, see [Tested on](#tested-on).
 - **Most testing is done on one NVIDIA PC.** AMD and Intel graphics cards are supported, but some problems only show up on
@@ -246,7 +253,7 @@ What K2XPC can't do, or hasn't been tested with. Some of this may change, but no
 
 ## Setup on Windows
 
-1. Download **K2XPC 1.1.0** from [Releases](../../releases/latest) and unzip it somewhere you can write to (not Program Files).
+1. Download **K2XPC 1.1.1** from [Releases](../../releases/latest) and unzip it somewhere you can write to (not Program Files).
 2. Put the game, update 1.29 and update 1.28's data in the folder **UPDATE AND GAME DATA HERE**, in folders of any name.
    A decrypted .iso of the disc can go in as it is. The text file in that folder shows an example. Your decrypted DLC files can go in there too.
 3. Start **K2XPC.exe**. It checks the folder, then **BUILD GAME CODE** builds the game for your PC, once.
@@ -275,7 +282,7 @@ SteamOS's own service, gives the clock back when you stop playing, and can be sw
 
 ## Source code
 
-The source of K2XPC is in this repository, and comes with each release (*K2XPC-source-1.1.0.zip*). It is built locally with
+The source of K2XPC is in this repository, and comes with each release (*K2XPC-source-1.1.1.zip*). It is built locally with
 CMake, Ninja and clang-cl; see [docs/BUILD.md](docs/BUILD.md), and [docs/STEAMDECK.md](docs/STEAMDECK.md) for Linux. The game itself is never part of it.
 
 ---
