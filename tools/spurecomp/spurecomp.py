@@ -20,14 +20,6 @@ EXTRA_ENTRIES = {'spursjob': range(0x114, 0x134, 4)}
 GENERATED_CALLS = {'policy0': {0xa80: 0xa40, 0xacc: 0xad0}}
 # Functions that tell the runtime when they are called (spu_entered).
 WATCHED = {('elf08', 0x0abc8)}                                         # writes the commands of the geometry pass; runtime/src/halves.cpp
-# Functions that the runtime may do itself (runtime/src/native.h; spu_replaced: true, it has).
-REPLACED = {('elf13', 0x08fd0),                                        # which objects of a zone are to be seen; runtime/src/visible.cpp
-            ('wws01', 0x050f8),                                        # a vertex of a particle; runtime/src/vertex.cpp
-            ('wws04', 0x06c58), ('wws04', 0x0c9c8),                    # a ray: the walk through the tree of the world, the byte code of a shape; runtime/src/raycast.cpp
-            ('elf04', 0x0d5d8), ('elf04', 0x15860), # the same in a program of the physics
-            ('elf01', 0x23878), # collisions: the triangles near a box
-            ('elf01', 0x0a1d0), ('elf04', 0x0ed88), ('wws04', 0x08408), # a triangle of a mesh; runtime/src/triangle.cpp
-            ('wws05', 0x044b0), ('wws05', 0x04c98)}                    # the light on an object; runtime/src/probes.cpp
 
 def clears(ins, kind, s, b):
     """The start of every job program clears its variables 16 bytes at a time: stqx v, at, base; ai at, at, 16; clgt more, end, at; brnz more. wws01 does 3,315 rounds of it in each of its 200 runs a frame.
@@ -404,7 +396,6 @@ class Gen:
             if cont in own: w(f"  goto E_{cont:05x};")
             else: w(f"  return {g.addr(cont)};")
         if (p.name, f) in WATCHED: w(f"  spu_entered(c, {h(f)});")
-        if (p.name, f) in REPLACED: w(f"  if (pc == {h(f)} && spu_replaced(c, {h(f)})) return spu_word0(c.r[0]) & kSpuLsMask & ~3u;")
         w(f"  goto E_{f:05x};")
         for e in entries: stub(e)
         for b in blocks:
@@ -513,7 +504,6 @@ class Gen:
             if POISON and e != f and e not in resumed and (e in F.refused or e in conts and e not in F.outside): w(f"E_{e:05x}: spu_fatal(c, {g.addr(e)}, \"entered in the middle of a function\");"); return
             w(f"E_{e:05x}: {load(g.lv[e])} goto L_{e:05x};")
         if (p.name, f) in WATCHED: w(f"  spu_entered(c, {h(f)});")
-        if (p.name, f) in REPLACED: w(f"  if (pc == {h(f)} && spu_replaced(c, {h(f)})) return spu_word0(c.r[0]) & kSpuLsMask & ~3u;")
         w(f"  goto E_{f:05x};")
         for e in entries: stub(e)
         for b in blocks:

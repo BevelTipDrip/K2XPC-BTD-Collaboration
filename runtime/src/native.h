@@ -5,6 +5,7 @@
 //
 // To write one:
 //   1. Find it: the program and the address of the function. The game code stays as it is: the translated function is replaced when it is loaded (replace.h, docs/NATIVE.md).
+//      Not a very small one: the compiler builds those into their callers, which then never come here. clang-cl .. -clang:-Rpass=inline (without -w) on the file in generated/spu names what it has built in.
 //   2. Write it: bool f(native::Call& a). a.word(3), a.vec(4) are the arguments as the program has them in r3, r4 ..; a.at(address) is the local store there, which is big-endian (ld32, st32, a.quad). Results go where the original puts
 //      them. false: this call is left to the original (a case that is not handled). r0, r1 and r80 to r127 must be as they were; what the original leaves in other registers or below the caller's stack nobody may use.
 //   3. static const native::Add mine({ "wws05", 0x4C98, "KZ_LIGHT_PROBES", "light probe", f, results });

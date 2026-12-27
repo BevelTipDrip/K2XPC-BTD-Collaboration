@@ -60,7 +60,6 @@ bool originals() { return in_original; }
 // ---- how a program comes here: the first bytes of the translated function become a jump (replace.h), so a function that is new here needs no new game code
 namespace native {
 namespace {
-thread_local Slot* handed_back; // the translated function is called because this one was not done here
 bool here(Slot& s, SpuContext& c) {
     SpuThread& t = *(SpuThread*)c.user; if (in_original || t.touch) return false; // (touch: the recorder of transfers sees the program's own)
     if (!s.said.load(std::memory_order_relaxed) && !s.said.exchange(true)) kz_log("%s=1: %s natively%s", s.f.setting, s.f.name, every && s.f.results ? ", compared" : ""); Call a{ c, t, t.ls };
@@ -68,8 +67,7 @@ bool here(Slot& s, SpuContext& c) {
 }
 template <u32 N> u32 door(SpuContext& c, u8* ls, u32 pc) {
     Slot& s = *slots[N]; if (pc != s.f.pc) return original[N](c, ls, pc); // (a program may also come back into the middle of it)
-    if (here(s, c)) return spu_word0(c.r[0]) & kSpuLsMask & ~3u;
-    handed_back = &s; return original[N](c, ls, pc);
+    return here(s, c) ? spu_word0(c.r[0]) & kSpuLsMask & ~3u : original[N](c, ls, pc);
 }
 template <u32... N> constexpr std::array<SpuFn, sizeof...(N)> all_doors(std::integer_sequence<u32, N...>) { return { &door<N>... }; }
 constexpr auto doors = all_doors(std::make_integer_sequence<u32, ROOM>());
@@ -81,13 +79,4 @@ void install() {
         if (!original[k]) { s.on = false; kz_log("%s=1: %s cannot be put in its place; the translated one runs", s.f.setting, s.f.name); }
     }
 }
-}
-
-// The translated function asks here itself (REPLACED in spurecomp.py). Only a call that the compiler has built into its caller comes here before it has been to the door.
-bool kz::spu_replaced(SpuContext& c, uint32_t pc) {
-    using namespace native; for (u32 k = 0; k < slot_count; k++) {
-        Slot& s = *slots[k]; if (s.f.pc != pc || !s.on || strcmp(s.f.program, c.program->name)) continue; if (handed_back == &s) { handed_back = nullptr; return false; } if (in_original) return false;
-        static std::atomic<u64> inside; if (const u64 n = ++inside; !(n & (n - 1))) kz_log("native: %s was built into its caller (%llu calls so far)", s.f.name, (unsigned long long)n); return here(s, c);
-    }
-    return false;
 }
