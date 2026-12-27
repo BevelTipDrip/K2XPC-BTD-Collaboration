@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**34 changes in use**, 6 built but not used, 6 tried and dropped, 6 for measuring. Last card changed: 2026-12-26.
+**34 changes in use**, 7 built but not used, 6 tried and dropped, 7 for measuring. Last card changed: 2026-12-26.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -199,6 +199,7 @@ These work, but are not in the set we use, because the gain was too small or was
 | [occlusion-old-counts](../changes/renderer/occlusion-old-counts.md) | The card stopped about eight times a frame to decide by a pixel count whether a light is drawn. With this it uses the counts of two frames ago, or draws the light anyway. | none shown |
 | [physics-first](../changes/spurs/physics-first.md) | In the physics step the main thread waits for Havok's jobs and ray casts while other jobs are ahead of them in line. Now they go first. | 3 fps when it was built; with everything else in it costs 11 to 15 fps of the 1 % low, so it is off again |
 | [plain-jump](../changes/runtime/plain-jump.md) | Switching from one game object to the next unwound the whole stack. Now it only sets the registers. | 0.1 ms of a logic tick at most |
+| [rays-physics](../changes/spurs/rays-physics.md) | The rays of the sounds, of the game's logic and of the physics run through a second copy of the particles' ray cast. That copy is now done in C++ too. | 25 → 11 us a ray; on six cores the second level's 1 % low 157 → 162 and 154 → 161 fps |
 | [ring-vram](../changes/renderer/ring-vram.md) | Index and constant data written straight into video memory. | not measured in the game |
 <!-- end -->
 
@@ -246,6 +247,7 @@ The tools, all in [`tools/`](../tools) of this branch. Each explains itself at t
 | [draws-seen](../changes/tooling/draws-seen.md) | Draws the scene a second time and counts how much of each object can be seen. | facing a wall, 93 % of the draws were hidden: the reason for hzb |
 | [frame-transfers](../changes/tooling/frame-transfers.md) | One line for each frame: what was sent to the card, and what was waited for. | - |
 | [particle-rays](../changes/spurs/particle-rays.md) | A test: all rays of the particles hit nothing, at no cost. Shows what the best possible fix could gain, before one is built. | frame 6.3 → 5.4 ms in a heavy view: worth building ray-memory |
+| [player-build](../changes/tooling/player-build.md) | A build for players in which the tools for development do not exist at all, not even switched off. | 1 to 3 % less time per draw in a replay, about 0.1 ms in a heavy frame; no difference in the game |
 | [task-footprint](../changes/tooling/task-footprint.md) | Records which memory each step of the frame reads and writes, to prove that two steps may run side by side. | the proof behind lights-early |
 | [wait-audit](../changes/tooling/wait-audit.md) | Records every wait, every SPU job and every transfer, with its cause and its thread. Most of what is on this page was found with it. | - |
 <!-- end -->

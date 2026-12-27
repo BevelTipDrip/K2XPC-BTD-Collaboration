@@ -277,6 +277,8 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
             env['KZ_ROUTE'] = os.path.join(os.path.dirname(OUT), 'routes', v[6:] + '.route')
     if EXE != PACKAGE:
         env['KZ_FRAMES'] = PIPE
+        if os.environ.get('K2X_COUNTS'):
+            env['KZ_PGO_OUT'] = os.environ['K2X_COUNTS']
         env.setdefault('KZ_BUGS', os.path.join(OUT, 'bugs'))   # as the launcher has it for a player: the registers are followed for a recording with F9
         for k in ('KZ_WAITS', 'KZ_WAITS_JOBS', 'KZ_WAITS_HASH', 'KZ_TRANSFERS') if not os.environ.get('K2X_RECORD') else ():   # nothing of ours records (K2X_RECORD=1: a test version of our build does)
             env.pop(k, None)
@@ -403,6 +405,8 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
                     picture(os.path.join(OUT, '%s-%s%s.jpg' % (name, view, i or '')))
                     nap(1 if i + 1 < shots else 2, 'settling')
             a = time.perf_counter_ns()
+            if n == 0 and os.environ.get('K2X_COUNTS'):       # K2X_COUNTS=FILE: a build that counts how often each path runs (KZ_PGO_RT=gen) does so in the views alone
+                open(os.environ['K2X_COUNTS'] + '.start', 'w').close()
             if view in ('swing', 'walk', 'fire') and m:        # fire: turns like walk and shoots, 2.5 of 3 s (hits make and delete particle systems). walk: also a second and a half to one side and as long to the other: things come out from behind corners. the view goes 70 degrees to each side and back in 8 s: what is on the screen changes all the time, as in play
                 f = last(r'me (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) looking (-?\d+)')
                 x, y, mid = float(f[1]), float(f[2]), float(f[4])
@@ -473,6 +477,9 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
                     nap(seconds, 'measuring')
             result['stretches'].append({'view': view, 'from': a, 'to': time.perf_counter_ns(), 'looking': int(m[1]) if m else None})
         result['front_at_end'] = in_front(p.pid)
+        if os.environ.get('K2X_COUNTS'):
+            open(os.environ['K2X_COUNTS'] + '.stop', 'w').close()
+            wait(r'pgo: written', 30, 'writing the counts')
         put('quit')
         try:
             p.wait(60)

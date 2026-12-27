@@ -25,6 +25,7 @@ The user, after 12 minutes with the pile gone: "When blowing the canisters, the 
 - Each piece of debris looks for collisions with a ray of its own, seen or not. [[ray-memory]] answers 33 to 41 % of them, 60 % in quiet play. Why less: not looked at (new particles have no way yet; fast ones leave the centimetre round it).
 - Of what an explosion adds 71 % are the ray casts (wws04 0.7 to 9.1 worker-ms), 16 % the particles' update, 10 % their vertices.
 - **[[rays-native]]: a ray in 8 us, not 20.** The canisters: 30 and 22 frames over 6.2 ms without it, none with it; six cores 98 to 29. In `work` (4e75ada), played by the user and on since then.
+- **[[rays-physics]]**: the same two functions in elf04, for the rays of the sounds, the game's logic and the physics: 25 to 11 us a ray. On a branch, not in `work` yet.
 
 ## Next
 

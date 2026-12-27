@@ -1,0 +1,38 @@
+What the SPU programs cost, the physics' rays natively, and what the tools for development cost (2026-12-26, evening; automatic runs, 237 fps limit, frame times raw, before the limiter)
+
+A. WHAT EACH SPU PROGRAM COSTS in the second level, worker-ms a frame, still / swinging the camera (l2j, all switches of the play command; jobs of every frame recorded)
+  elf08 geometry lists     4.54 3.35    wws02 particles' update   2.97 2.07    wws23 skinning (native)  2.56 1.89    wws01 particles' vertices 1.63 1.15
+  wws05 particles' order   1.43 1.12    elf13 what is in view     1.16 0.90    wws04 particles' rays    1.12 0.41    elf07 draw lists           1.03 0.75
+  elf04 the world's rays   0.88 0.95    wws03 particles' feeder   0.74 0.64    elf06 shadow lists       0.71 0.54    wws24                      0.62 0.68
+  elf01 physics            0.18 0.25    all 20.6 15.7
+
+B. THE PHYSICS' RAYS (KZ_PHYSICS_RAYS, feature/rays-physics 472bf40). elf04 has the two functions of wws04 again, instruction for instruction, at 0D5D8 and 15860 (code moved by 8E98).
+  Compared in the game (KZ_NATIVE_CHECK=1): 65,536 rays, none wrong, 2 near (a last bit). 24.6 us a ray, natively 10.8. elf04 0.90 to 0.40 ms a frame; 99 % of its runs under 1.83, natively 0.87 ms.
+  Second level on six cores (KZ_AFFINITY=FFF), 1 % / 0.1 % low, without and with it:
+    still     157/133 162/143    154/136 161/142 (second pair)
+    swinging  160/141 167/142
+    shooting  214/199 193/167    157/140 165/142 (second pair)   [the pairs contradict each other: runs of shooting differ by more than the change]
+  elf02 (hkpCollisionQuery) has the second of the two as well, at 1FDF0 (moved by 13428). It was never called in any run, so nothing could be compared, and it was left alone.
+
+C. WHAT OUR RECORDER COSTS WHEN IT IS ON, six cores, an explosion, 1 % / 0.1 % low and frames over 6.2 ms:
+    with it 148/109 37, 160/115 27     without 166/113 20, 157/115 29     [less than the runs differ from each other]
+
+D. WHAT THE TOOLS COST WHEN THEY ARE OFF (KZ_PLAYER, feature/player-build 3d30a38, against work 4e75ada)
+  Two recorded frames of the heavy second-level view played again and again (rsxreplay, one repeat after the other timed; all calls into the renderer, us per draw, fastest tenth / median):
+    first series    with them 1.870/1.954 1.878/1.930 1.872/1.913    without 1.837/1.887 1.841/1.902 1.831/1.900
+    second series   with them 2.664/2.760 2.631/2.760                without 2.614/2.698 2.628/2.706
+  1 to 3 %: some 0.03 to 0.06 us a draw, 0.1 ms in a frame of 2,000 to 2,700 draws. The replay has two speeds (1.85 and 2.65), a whole run or part of one at a time; why was not looked at. Compare within one.
+  In the game, six cores, second level, one run each, average, 1 %, 0.1 %, longest, change p99:
+    with them   still 234 162 132 7.8 3.08   swinging 231 169 138 7.4 2.47   shooting 237 216 202 5.3 0.84
+    without           231 160 137 7.5 3.18            231 169 132 7.8 2.48            237 214 198 5.2 0.90       no difference
+  The log: about 100 lines in half a minute, kept in memory by upstream already (log_keep).
+
+E. THE COUNTS FOR PROFILE-GUIDED OPTIMISATION do not fit this fork. 237 of the 587 functions in tools/pgo/runtime.profdata are known to one file only and are named by the whole path on the author's PC: built anywhere
+  else they get no counts, the hottest among them (draw_now, fifo_main, worker_main, transfer). Others we changed. The build says nothing: the warnings are off.
+  Replay as in D, all without the tools: no counts 1.840 and 2.614/2.698; upstream's counts 1.962 1.996 and 2.707/2.810, 2.608/2.834; the same with the path taken out of the names 1.953 1.964; our own (second level: still,
+  swinging, shooting) 1.880 and 2.577/2.707. So: upstream's counts make the replay about 5 % slower than none, our own are level with none.
+  In the game, six cores, second level, one run each, average, 1 %, 0.1 %, longest, change p99:
+    upstream's counts   still 231 160 137 7.5 3.18   swinging 231 169 132 7.8 2.48   shooting 237 214 198 5.2 0.90
+    none                      228 160 137 7.7 2.92            230 171 145 7.6 2.20            237 214 197 5.4 0.92
+    our own                   232 159 138 7.8 3.27            232 169 147 7.4 2.52            237 215 208 4.9 0.89
+  No difference that one run each can show. Left as it is.

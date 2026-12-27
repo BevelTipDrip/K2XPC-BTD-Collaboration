@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-52 card(s).
+54 card(s).
 
 ## runtime
 
@@ -43,6 +43,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [ray-memory](spurs/ray-memory.md) | active | off | candidate | KZ_RAY_MEMORY: particle rays answered from surfaces hit lately and from one long ray along a particle's way |
 | [ray-split](spurs/ray-split.md) | active | off | candidate | KZ_RAY_SPLIT: a ray job (wws04) with many rays is cut into pieces, and workers with nothing to do cast them |
 | [rays-native](spurs/rays-native.md) | active | off | candidate | KZ_RAYS_NATIVE=1: the two large functions of the particles' ray casts (wws04), natively |
+| [rays-physics](spurs/rays-physics.md) | active | off | candidate | KZ_PHYSICS_RAYS=1: the ray casts of elf04 (sounds, game logic, physics) through the same native functions as the particles' |
 | [skin-native](spurs/skin-native.md) | active | off | no | KZ_SKIN=1: the engine's skinning (wws23) done by code of ours on the same worker, three times as fast |
 | [spu-clear](spurs/spu-clear.md) | active | on | candidate | spurecomp: the loop that clears a job program's variables is done at once |
 | [task-slots](spurs/task-slots.md) | active | off | candidate | KZ_TASK_SLOTS=1: as many tasks at once as there are workers for them, six instead of five |
@@ -88,6 +89,7 @@ _diagnostics, test and capture tools and scripts that do not change the product_
 |---|---|---|---|---|
 | [draws-seen](tooling/draws-seen.md) | diagnostic | off | no | KZ_DRAW_SEEN=n: how many draws of the solid scene can be seen at all |
 | [frame-transfers](tooling/frame-transfers.md) | diagnostic | off | candidate | KZ_TRANSFERS: one row per frame of every transfer between host memory and the GPU, and of every wait, written at the end |
+| [player-build](tooling/player-build.md) | diagnostic | off | candidate | KZ_PLAYER (CMake): a build without the recorder, the timing of every draw and the switches that only log, measure or check |
 | [spu-numbers](tooling/spu-numbers.md) | rejected | off | no | KZ_SPU_NUMBERS: addresses and flags of translated SPU code as plain numbers beside the registers (rejected) |
 | [task-footprint](tooling/task-footprint.md) | diagnostic | off | no | KZ_WAITS_TOUCH: every transfer of the engine's draw-list tasks, to see which of them need each other's data |
 | [wait-audit](tooling/wait-audit.md) | diagnostic | off | candidate | KZ_WAITS: every wait and transfer as an event with cause, thread, beginning and end, the card's on the CPU's clock |
