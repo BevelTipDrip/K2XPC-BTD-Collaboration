@@ -13,3 +13,15 @@ Share of the samples (v13; asleep left out):
    8 %   transfers, copies, clearing
 All plane tests together, the first one of all 14,000 boxes among them, are 13 %. Most of the rest is done for each of the 1,200 objects that pass.
 05A50: 2,374 SPU instructions, a dozen kinds of nodes, two helpers (0DD00, 0DE88).
+
+What the objects' programs decide, and how often it changes (test version, st-1: the user's route, 17 s of walking and 50 s of fire from one place, 24 million programs):
+  kinds of steps: 1 (a node that draws) 49 %, 3 (level of detail) 46 %, all others together 6 %. Kind 3 (05E60): the distance from the camera to the nearest point of the box, against a list of distances at +68 of the node.
+  the same result as the last time for the same object, view and way: 23,935,197; another: 13,709 (0.06 %); not seen before: 9,937
+What more detail costs (lod-100, lod-250: start of the second level, 7 s standing and 7 s swinging, every job recorded, 237 fps limit; ms a frame):
+                    elf13  elf08  elf06  elf07 (all workers)   main thread  drawing thread  card
+  100 % standing     1.07   3.47   0.51   1.12                  2.07         2.42            2.23
+  250 % standing     1.21   4.45   0.68   0.96                  1.92         2.83            2.32
+  100 % swinging     0.75   2.28   0.37   0.77                  2.01         1.71            2.10
+  250 % swinging     0.87   3.08   0.51   0.69                  1.87         2.07            2.18
+  (A run asked for 400 %, which the setting does not have, highest 300: it ran as 100 %.)
+More detail costs the card next to nothing, but the drawing thread 0.4 ms and the workers 1.0 ms: more than all the deciding costs (05A50: 0.3 to 0.5 ms).

@@ -76,7 +76,9 @@ prefetched; records and meshes are read where they are, not through transfers.
 - Suites: SPURS 6.6 million checks each with it off and on, 0 failed (it does not run elf13). Pictures alike, nothing flashes.
 
 **What is left** ([data](../../docs/data/visibility-step-2026-12-27.txt), 2026-12-27): 30 % of elf13's time is the interpreter 05A50 (1,200 objects a frame, 8.4 steps each), 42 % this function, 10 % HZB, 9.5 % the walk from zone to zone (04670).
-Proposed: 05A50 natively; then the batches need no local store any more and can be shared out to several workers.
+The user, 2026-12-27: "Do you think it could make sense to use our HZBocclusion data  to drive object quality directly instead?" Measured then: the programs decide by one distance, and 99.94 % of the results are those of the last
+time. Proposed: keep each object's result with the range of distances it holds for, and run the program only outside it (the same picture, checked against the engine's); then share the batches out to several workers. Always drawing
+the best quality costs the drawing thread and the workers more than the deciding (100 to 250 %: 0.4 and 1.0 ms).
 
 ## History and pitfalls
 
