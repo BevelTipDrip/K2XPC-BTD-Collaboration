@@ -34,7 +34,8 @@ The user, after 12 minutes with the pile gone: "When blowing the canisters, the 
 - **The physics itself cheaper** (the user: "Havok performs well on the average PC, so the overhead from the SPU translation here is really eating into any headroom"): [[collide-native]] and [[mesh-triangle]] ([data](../docs/data/physics-native-2026-12-26.txt)).
   With both the collision program needs 22 % less time and a step 1.24 ms of waiting, not 1.45; six cores: 1 % low in the explosion 148 to 158. In `work` and in the play command. Then the translation itself: [[regflow-tail-calls]], 335 to 210 worker-ms in all,
   the wait 1.05 ms. The two functions for the pairs (043F0, 15688) are not worth it: their time is spread out and lies in transfers.
-- **The same kind of cost in the particles:** [[regflow-interrupts]], 13 to 16 % off their update, 31 % off their feeder, in every frame. On a branch, not in `work` yet.
+- **The same kind of cost in the particles:** [[regflow-interrupts]], 13 to 16 % off their update, 31 % off their feeder, in every frame. In `work` and in the play build. On paper (2026-12-27): elf08 copies few registers at its calls (8 out, 6 in), so its time lies elsewhere, to be sampled; wws04 stores 48 at each of its 29 calls through pointers and would need 20
+  if what those functions read were known.
 - **Most of an explosion's SPU work is still the particles':** rays 28 %, update 17 %, vertices 9 %, physics 7 to 8 %.
 
 ## Next

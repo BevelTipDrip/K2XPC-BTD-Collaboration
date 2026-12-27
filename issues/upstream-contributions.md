@@ -26,7 +26,23 @@ docs:
   - data/ladder-2026-12-24.txt
   - data/series-second-half-2026-12-24.txt
 ---
-## Now (2026-12-24)
+## Now (2026-12-27)
+
+**Upstream released 1.1.1 on 2026-12-26** (7c32c53; looked through, not built or run by us yet; our `work` is on 1.1.0). A trial merge conflicts in 13 files: make.cmake, pipeline.cpp and .h, state.cpp, texture.cpp, vk.cpp and .h, rsx_main.cpp, runtime.cpp, spu.cpp and .h, spurs.cpp,
+rsxreplay.cpp. What it means for us (upstream's own numbers, `docs/NATIVE.md` there):
+
+- **The same functions natively as ours:** both ray functions (wws04, elf04, elf02), skinning, both halves of the light probes ([[rays-native]], [[rays-physics]], [[skin-native]], [[light-probes]]). Theirs replace the function in the finished game module when it is loaded
+  (`replace.h`), so **no player has to build the game code again**; ours need a new build. By their table and ours: tree walk 22 to 17 us theirs; ours 24.6 to 10.8 with the shape's byte code [different counts, not comparable directly]. To compare in one build before ours go up. They hold the particles' vertex (50F8)
+  and elf13 (8FD0) for not worth it; ours gained there ([[particle-vertex]], [[visible-native]]).
+- **Theirs, new for us:** `KZ_LOADS` (a job's program and unread inputs are not copied into the local store any more), whole packets of commands at a time, index lists turned round in one pass (they found keeping lists slower: pages the engine writes to all the time; ours, [[index-keep]], checks and gains), small textures
+  shared by content (as [[small-textures]]), fewer wake-ups (as [[wake-few]], which we rejected for the frame times; theirs counts processor time), unpacking on the calling thread, the loading freeze halved, less work for the card in cover with POST EFFECTS RESOLUTION above ORIGINAL (issue 110).
+- **Not in it:** the translator is unchanged, so [[regflow-tail-calls]] and [[regflow-interrupts]] are still ours alone. They need a new build of the game code by every player, which upstream avoids: to be said in the pull request.
+- Two open pull requests, 131 and 132, both the same, by one person ("Integrate avx1"), no text, with a build folder in them by mistake.
+
+**The author on using the source** (issue 49): "There is no licenses only the compilers have licenses. But the acutal port source is 100 percent free and open to use. I wouldn't mind a credit to K2XPC but thats 100 percent optional. Borrow whatever you want." And on code written with Claude (issue 120):
+"claude code is completely fine this project is claude code too." Still no licence file.
+
+## Before (2026-12-24)
 
 **The aim of all our work (the user, 2026-12-23):** "I don't plan to maintain my own version of this, I really just want to submit PRs upstream that improve
 performance. The only way I'd take over developement is if it was abandoned." So `main` stays upstream's, and what counts is a clean branch from

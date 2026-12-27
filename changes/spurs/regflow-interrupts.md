@@ -47,7 +47,7 @@ context at each. Only `spu_interrupts_enabled` needs them, so they are stored in
 - **Second level, eight cores, two runs against two:** wws02 3.10 to 2.72 worker-ms a frame standing, 2.46 to 2.06 swinging; wws03 0.79 to 0.55; all SPU work 20.6 to 20.0 and 14.6 to 13.7.
 - **Six cores:** 1 % low, mean of two, 160 to 164 standing, 167 to 171 swinging, 154 to 163 shooting; change from frame to frame 5 to 15 % smaller. Small, but the same way in all three.
 - Explosion: wws02 2,100 to 1,785 worker-ms. The lows there differ from run to run by more.
-- `--poison`: 34,200 frames without a complaint. The four suites pass (SPURS: 8,635,978 checks).
+- In `work` (439a0cb) and the play build since 2026-12-26, night. `--poison`: 34,200 frames without a complaint. The four suites pass (SPURS: 8,635,978 checks).
 
 ## History and pitfalls
 
