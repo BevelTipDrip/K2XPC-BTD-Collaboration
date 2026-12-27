@@ -67,6 +67,8 @@ It also records the waits in 622C0 (KZ_WAITS, MAIN_WAIT 622C0 with the number of
 
 ## History and pitfalls
 
+- **2026-12-26, why it costs frames: explosions** ([data](../../docs/data/native-physics-and-player-build-2026-12-26.txt), F; one run each). The debris' 1,200 rays a frame are in the same list, so they too go before everything else: 50 frames over 6.2 ms with it, 1 without. [inferred: the
+  same, smaller, in ordinary play]
 - **2026-12-26: not played with any more** ([data](../../docs/data/one-by-one-2026-12-26.txt)). One thing changed a run: without it 1 % low 204 to 217 and 219 fps standing, 205 to 217 and 215 moving, 179 to 194 and 196 shooting, change from frame to frame 1.4 to 0.97 ms (two runs each). Why is not known. A gain
   measured once does not stay one when other things change around it: measure the whole set one by one from time to time.
 

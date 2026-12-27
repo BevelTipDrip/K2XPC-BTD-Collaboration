@@ -16,6 +16,7 @@ issues:
   - "[[spu-work-on-the-gpu]]"
 docs:
   - data/explosions-2026-12-26.txt
+  - data/native-physics-and-player-build-2026-12-26.txt
 ---
 ## Now (2026-12-26)
 
@@ -29,7 +30,8 @@ The user, after 12 minutes with the pile gone: "When blowing the canisters, the 
 
 ## Next
 
-1. **What is left of an explosion on eight cores** (the user's session rays-20261226-183807, 1232 s: 11 frames of 5.7 ms on average, SPU work 17 worker-ms, 30 before): in those frames the main thread has some 1.9 ms more work of its own. Which: to be sampled.
+1. **What is left of an explosion on eight cores: found** ([data](../docs/data/native-physics-and-player-build-2026-12-26.txt), F). One to five frames of 6 to 8 ms, when the main thread waits for a physics step: `elf01`, Havok's collision program, computes on
+   four workers for up to 3.5 ms (all the debris). It does not stand in line. 58 % of its time is its own code, 37 % waiting. **Next: which functions** (a build with names), then those natively, as the rays.
 2. Six cores still have 29 long frames: what is left in a ray (the triangle, the thing's frame, the job round it), then the update (wws02).
 
 ## The small spikes of the same session: open

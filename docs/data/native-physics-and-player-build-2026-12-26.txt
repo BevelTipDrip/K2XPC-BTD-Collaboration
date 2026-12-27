@@ -36,3 +36,12 @@ E. THE COUNTS FOR PROFILE-GUIDED OPTIMISATION do not fit this fork. 237 of the 5
     none                      228 160 137 7.7 2.92            230 171 145 7.6 2.20            237 214 197 5.4 0.92
     our own                   232 159 138 7.8 3.27            232 169 147 7.4 2.52            237 215 208 4.9 0.89
   No difference that one run each can show. Left as it is.
+
+F. WHAT IS LEFT OF AN EXPLOSION (the canisters, eight cores, KZ_RAYS_NATIVE and KZ_PHYSICS_RAYS on, 10 s from the first shot; test/main-in-explosion 41cc562: the main thread's samples with their time)
+  Runs: 1 % 209 205 215 182, 0.1 % 171 156 174 154 fps, longest 7.8 7.7 7.2 7.3 ms, frames over 6.2 ms 2 3 1 5 (the 2nd and 4th with a sampler).
+  The main thread's passes, without its wait for the limiter: before the explosion p50 1.53 ms, p99 3.41; in it p50 1.81, p99 4.54. In the five longest (4.8 to 8.7 ms) 3.7 ms more than usual, 2.3 of them in 4E6CD0 > 4FBE70, the wait
+  for the tasks of a physics step (three of the five: 3.1, 4.0 and 4.5 ms there).
+  ph-now, every job recorded: that wait (4FBEB8) 94 times over 0.6 ms in 3.1 s, 1.45 ms on average, up to 4.16. It is not a wait in line: the tasks begin 0.1 ms after it. elf00 (integrate) 0.1 to 0.5 ms, then elf01 (hkpCollide) on
+  four workers from 0.25 ms to the end: 13.8 worker-ms in the longest, 5 to 9 in the next ones; in quiet play the program has 0.2 a frame.
+  elf01 sampled in the explosion (13,443 samples): 58 % in the program itself, 37 % in Windows (waiting), 5 % in the runtime. Which functions: not known, the package has no names for them.
+  KZ_PHYSICS_FIRST=1 in the same place (ph-first, one run): 1 % 139, 0.1 % 121 fps, longest 10.6 ms, 50 frames over 6.2 ms, against 1 without it.
