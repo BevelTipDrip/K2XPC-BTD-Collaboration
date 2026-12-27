@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**39 changes in use**, 6 built but not used, 8 tried and dropped, 7 for measuring. Last card changed: 2026-12-26.
+**39 changes in use**, 6 built but not used, 8 tried and dropped, 7 for measuring. Last card changed: 2026-12-27.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·

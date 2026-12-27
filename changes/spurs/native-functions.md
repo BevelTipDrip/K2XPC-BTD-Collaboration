@@ -1,7 +1,7 @@
 ---
 id: native-functions
 title: "native.h: write a function of an SPU program in C++, and check it against the original in the game"
-digest: "It gets the program's registers and local store; false: the original runs. Name it in spurecomp.py's REPLACED, then build the game code anew."
+digest: "Program's registers and local store; false: the original runs. On 1.1.1 a jump at load, no new game code; not for functions the compiler builds into callers."
 chapter: native
 plain: "A small framework: write a function of an SPU program in C++, and let the game run it beside the original and compare the results."
 gain: "what the next ones are built with"
@@ -13,12 +13,10 @@ upstream: no
 files:
   - runtime/src/native.h
   - runtime/src/native.cpp
-  - tools/spurecomp/spurecomp.py
 symbols:
   - native::Add
   - native::Call
-  - spu_replaced
-  - REPLACED
+  - native::install
 settings:
   - KZ_NATIVE_CHECK
 tests: []
@@ -31,7 +29,7 @@ related:
   - visible-native
   - light-probes
   - skin-native
-checked: 2026-12-25
+checked: 2026-12-27
 ---
 ## What it does
 
@@ -40,7 +38,8 @@ SPU work, [[list-transfers]]). The translated code keeps those addresses, and it
 
 **To write one:**
 
-1. Name it in `REPLACED` of `tools/spurecomp/spurecomp.py`: (program, address). The translated function then asks the runtime first. Generate and build the game code once.
+1. Find the program and the address. On `feature/work-on-1.1.1` that is all: when the game code is loaded, the first bytes of the translated function become a jump (upstream's `replace.h`), so **no new build of the game code**.
+   On `work` (1.1.0) it has to be named in `REPLACED` of `tools/spurecomp/spurecomp.py`, and the game code built once.
 2. Write `bool f(native::Call& a)`: `a.word(r)`, `a.vec(r)`, `a.at(address)`, `a.quad`, `a.store`, `a.put(from, ea, size, tag)`. Return false for what it does not handle: the original does that call.
 3. Register it: `static const native::Add mine({ "wws05", 0x4C98, "KZ_LIGHT_PROBES", "light picture", f, results });`, with the switch that turns it on. `results` names what the function leaves behind: EXACT, BYTES (off by at most `near`)
    or FLOATS (relative).
@@ -51,6 +50,10 @@ SPU work, [[list-transfers]]). The translated code keeps those addresses, and it
 
 - `c.r[0]` is given back: the translated caller returns to the address in it.
 - A program is recognised by its name and address: right only while it sits at its link base, as all do here.
+- With the jump: the compiler must not have built the function into a caller, or that call never comes here. `clang-cl .. -clang:-Rpass=inline` on its file in `generated/spu` tells (without `-w`, which silences it). None of our
+  twelve is; very small ones are (`f_141a8` of elf04, seven times).
+- Ours are put in place before upstream's own: where both have the same function, the one switched on here runs. `KZ_NATIVE=<names>` chooses among upstream's.
+- An input may still lie in main memory (`t.later`, upstream's "loads" in spu.cpp): only for wws05 today ([[light-probes]]). A function that reads such a one looks there, and calls `spu_settle` before it hands back.
 - The check compares what is declared, and what is sent to memory with `a.put`. A function that changes the game's memory in place (atomics) needs a check of its own ([[visible-native]]).
 
 ## Interactions
@@ -69,6 +72,7 @@ Level two, 2026-12-25 ([data](../../docs/data/particles-half-2026-12-25.txt)): t
 
 ## History and pitfalls
 
+- 2026-12-27: moved to upstream's way of getting in, and the question in the translated functions removed. First both at once: no call came past the jump in two runs of the second level.
 - 2026-12-25: made from what [[visible-native]] and [[particle-vertex]] had each done on their own; both moved onto it. The latter's own check (KZ_PARTICLE_VERTEX_CHECK) went.
 - Nothing in it is about Killzone 2: any program that `spurecomp.py` translates can use it. What is needed anew for each function is reading its assembly.
 - Two functions that take 74 % of the ray casts are Havok's and branch at every byte ([[particle-rays]]): little to win there.

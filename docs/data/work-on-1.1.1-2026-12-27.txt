@@ -1,0 +1,86 @@
+Upstream 1.1.1 merged into our work: 2026-12-27 (branch feature/work-on-1.1.1, b4f2709; local). Second level, start of the level, all our switches (the ALL list of k2xplay.py), 3840x2160, post effects 1440.
+
+== whose native functions: worker-ms a frame by SPU program, 256 of every 1024 frames recorded. ours: KZ_NATIVE=texels+resampler+unpack. heirs (theirs): KZ_RAYS_NATIVE, KZ_PHYSICS_RAYS, KZ_SKIN, KZ_LIGHT_PROBES 0
+== smoky; frames: 532 491
+           -ours    heirs
+all        19.79    22.23
+elf08       4.74     4.72
+wws02       2.72     2.92
+wws23       2.60     3.94
+wws01       1.67     1.84
+wws05       1.55     1.85
+elf13       1.17     1.20
+wws04       1.09     1.40
+elf07       0.97     1.00
+elf06       0.74     0.76
+wws03       0.58     0.60
+wws24       0.56     0.58
+elf04       0.33     0.40
+elf09       0.24     0.25
+wws27       0.18     0.20
+== swing; frames: 554 574
+           -ours    heirs
+all        17.11    18.66
+elf08       4.22     4.15
+wws02       2.24     2.28
+wws23       2.10     3.09
+wws05       1.37     1.58
+wws01       1.34     1.49
+elf13       1.03     1.03
+elf07       0.88     0.89
+elf06       0.65     0.65
+wws24       0.64     0.63
+wws04       0.62     0.75
+wws03       0.59     0.56
+elf04       0.35     0.48
+elf09       0.23     0.26
+wws27       0.19     0.18
+
+== the play build before (work 439a0cb on 1.1.0: d-play) and the merged one (d-new), one run each; ..6: on six cores (KZ_AFFINITY=FFF)
+smoky                   avg    1%  0.1% longest change
+       d-play6          236   162   137     8.0   2.96
+       d-new6           234   157   138     7.5   3.21
+       d-play           237   222   202     5.1   0.55
+       d-new            237   224   205     5.0   0.55
+swing                   avg    1%  0.1% longest change
+       d-play6          232   170   153     7.0   2.34
+       d-new6           231   171   140     7.6   2.40
+       d-play           237   222   210     5.0   0.58
+       d-new            237   222   202     5.2   0.59
+fire                    avg    1%  0.1% longest change
+       d-play6          221   156   139     7.3   2.47
+       d-new6           221   163   140     7.8   2.37
+       d-play           236   207   177     6.0   1.01
+       d-new            237   211   194     5.8   0.95
+d-play6: 0.93 us per draw, card 2.67 ms
+d-new6: 0.92 us per draw, card 2.52 ms
+d-play: 0.92 us per draw, card 2.60 ms
+d-new: 0.92 us per draw, card 2.40 ms
+
+== one thing at a time in the merged build (c-new: all ours): c-small KZ_SMALL_TEXTURES=0 (theirs, by contents), c-index KZ_INDEX_KEEP=0 (theirs, straight into the ring), c-loads KZ_LOADS=0 (every copy)
+smoky                   avg    1%  0.1% longest change
+       c-new            237   224   203     5.0   0.57
+       c-small          237   223   202     5.3   0.58
+       c-index          237   223   197     5.2   0.57
+       c-loads          237   223   204     5.3   0.54
+swing                   avg    1%  0.1% longest change
+       c-new            237   222   203     5.2   0.61
+       c-small          237   221   201     5.6   0.65
+       c-index          237   221   211     5.5   0.59
+       c-loads          237   222   208     5.0   0.59
+fire                    avg    1%  0.1% longest change
+       c-new            237   208   194     5.5   0.97
+       c-small          237   207   186     5.5   1.09
+       c-index          237   207   185     5.6   1.01
+       c-loads          237   207   185     5.6   1.10
+c-new: 0.91 us per draw, card 2.41 ms
+c-small: 0.93 us per draw, card 2.40 ms
+c-index: 0.96 us per draw, card 2.50 ms
+c-loads: 0.91 us per draw, card 2.40 ms
+
+== pictures of one view, one second apart (k2xflash.py). rb-before: both sides' light probes on at once; rb-after: ours reads the points where they are; rb-play: the play build before
+rb-before  6 pictures; colourfulness 6.6 7.4 6.7 7.4 6.3 7.1; colour changed by more than 12 in 5.7 7.7 8.3 7.4 5.1 % of the picture
+rb-after   6 pictures; colourfulness 6.6 6.3 6.3 6.3 6.3 6.3; colour changed by more than 12 in 1.0 0.6 0.3 0.5 0.4 % of the picture
+rb-play    6 pictures; colourfulness 6.3 6.2 6.2 6.2 6.3 6.3; colour changed by more than 12 in 0.8 0.5 0.3 0.5 0.6 % of the picture
+e-l1       4 pictures; colourfulness 4.2 4.0 4.4 4.3; colour changed by more than 12 in 0.0 0.0 0.0 % of the picture
+e-l2       4 pictures; colourfulness 6.2 6.3 6.3 6.3; colour changed by more than 12 in 0.1 0.2 0.2 % of the picture

@@ -24,6 +24,23 @@ docs: []
 ---
 ## Now (2026-12-27)
 
+**Our work is on 1.1.1**, on the branch `feature/work-on-1.1.1` (2c3fd4b merge, 4661ed4, 78e39f7, b4f2709; local). `work` and the play build are as before. The package: `K2XPC-upstream/build/package/test-ours111`; to play it: `py -3.14 kb/tools/k2xplay.py --next` (its own copy of saves and settings).
+Run by scripts, not yet played by the user. All numbers: [data](../docs/data/work-on-1.1.1-2026-12-27.txt).
+
+- **Conflicts in 13 files.** Where both had built the same, both stay behind their switches: small textures (`KZ_SMALL_TEXTURES=0`: theirs), index lists (`KZ_INDEX_KEEP=0`: theirs), programs by address (`KZ_PROGRAM_TABLE=0`: theirs), native functions (`KZ_NATIVE`).
+- **Native functions, worker time a frame** (second level, standing): skinning 3.94 theirs, 2.60 ours; light probes 1.85, 1.55; particle rays 1.40, 1.09; physics rays 0.40, 0.33; all SPU work 22.2, 19.8 (moving 18.7, 17.1). Ours stay on. Theirs stay for elf02's rays and the resampler.
+- **Small textures, index lists, skipped copies:** no difference beyond the noise on eight cores (0.91 to 0.96 us a draw). Ours stay on, `KZ_LOADS` too.
+- **Against the play build:** the same lows on eight and six cores; the card needs 6 to 8 % less a frame.
+- **A fault found by the user while a test ran:** objects flashing in all colours, from both sides' light probes at once. Mended ([[light-probes]]).
+- Our native functions get in as upstream's do: no new game code for a new one ([[native-functions]]). The translator's two changes still need one.
+- Suites: renderer 762 checks in nine variants, pad, text, unpacking, SPURS 627: none failed.
+
+**Not tried yet:** the cover fix, loading times, HDR and remapping in our version; explosions (the route's replay is only in the test branch); 1.1.1 plain on six cores; Linux.
+
+**The way on, by the user (2026-12-27):** one pull request with all performance fixes once the merge stands, "otherwise we'll keep drifting"; the user would like to coordinate with the author so that no work is done twice: we work on optimization, they on features and direction, "but that's up to them". Contact details go only where the user says.
+
+### Before the move
+
 The user: "Let's first build their 1.1.1 somewhere else (keep our version(s) intact), then compare their changes to ours."
 
 **Built:** plain 7c32c53 as `K2XPC-upstream/build/package/v111-plain`. Our play build, `work` and all other packages are untouched. To play it: `py -3.14 kb/tools/k2xplay.py --upstream` (a copy of the saves and settings of its own, as it writes settings that ours does not know).
@@ -64,6 +81,6 @@ remapping and the rest of the menu.
 ## Next
 
 1. Plain 1.1.1 against ours: done by the user on eight cores (above). Six cores still to do.
-2. Move `work` to 1.1.1 on a branch of its own: 13 files conflict (see [[upstream-contributions]]).
-3. There: their native functions against ours, one by one (`KZ_NATIVE`, `KZ_RAYS_NATIVE` ..); keep the better one each.
-4. **Hook our native functions the way upstream does** (`replace.h`): then they need no new build of the game code, which is what upstream wants. The translator's two changes do need one.
+2. The user plays `--next`. If it holds: into `work`, the play build and [PERFORMANCE.md](../docs/PERFORMANCE.md) (its guide still names `REPLACED`).
+3. The cover fix, loading and explosions in our version.
+4. The pull request: what goes in, in which order, what depends on what; for each function that both have, one version. Its text for the user to edit.
