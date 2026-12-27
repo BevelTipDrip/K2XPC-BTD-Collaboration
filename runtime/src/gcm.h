@@ -22,6 +22,7 @@ void rsx_tick(int why);                // see rsx_backend.h: the queue idles, ha
 void timeline(const char* what, u32 a = 0, u32 b = 0);
 // How many frames the game may be ahead of the card: KZ_FRAMES_AHEAD, 1 unless set, up to 4 (gpu/state.cpp, "Frames do not pile up"; gcm.cpp, sub_48AE8)
 inline u32 frames_ahead() { static const u32 n = [] { const char* e = getenv("KZ_FRAMES_AHEAD"); const int v = e ? atoi(e) : 1; return (u32)(v < 1 ? 1 : v > 4 ? 4 : v); }(); return n; }
+bool rsx_report_due(u32 ea);                       // gpu/state.cpp: is the pixel count of the report at this address still to come?
 void rsx_report_wait(u32 ea);                       // gpu/state.cpp: until the pixel count of the report at this address has arrived
 inline std::atomic<bool> gcm_job_wait;   // the queue waits for commands that a job has to write
 void rsx_methods(u32 m, const u32* be, u32 n, bool same); // the same for a whole packet

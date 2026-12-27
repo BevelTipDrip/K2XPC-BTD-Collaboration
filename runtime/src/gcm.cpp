@@ -473,6 +473,14 @@ PPU_FUNC(sub_00048AE8) {
 // there; as the label now comes earlier (gpu/state.cpp, "Labels that only say ..."), this waits for the one result it wants.
 PPU_FUNC(orig_0004FAA0);
 PPU_FUNC(sub_0004FAA0) {
-    if (A32(1) != 2055) { const u32 o = ld32(P(A32(0) + 960)), p = ld32(P(o + 80)) & 1; rsx_report_wait(ld32(P(o + 108)) + (A32(1) + 1027 * p) * 16); }
+    // It may be on its way still: 2.9 ms from the question to the answer, and a frame with a logic tick in it wants it 0.6 ms after it was asked for. That was a wait of 2.3 ms on top of the tick, 15 times a second (kb,
+    // occlusion-query-latency). So the newest that is there is taken instead. An object keeps its number as long as it lives (4F930, 4F9B8), and has two places, for even and odd frames: the other one has the result of
+    // the frame before; if that is not there either, this one still has the one before that. KZ_NEWEST_COUNT=0: waits; 2: by turns of two seconds, for measurements.
+    if (A32(1) != 2055) {
+        const u32 o = ld32(P(A32(0) + 960)), p = ld32(P(o + 80)) & 1, at = ld32(P(o + 108)); const auto place = [&](u32 half) { return at + (A32(1) + 1027 * half) * 16; };
+        static const int newest = [] { const char* e = getenv("KZ_NEWEST_COUNT"); return e ? atoi(e) : 1; }();
+        if (newest == 1 || (newest == 2 && gcm_time_ns() / 2000000000 % 2)) { if (rsx_report_due(place(p)) && !rsx_report_due(place(p ^ 1))) { ctx.r[3] = ld32(P(place(p ^ 1) + 8)); return; } }
+        else rsx_report_wait(place(p));
+    }
     orig_0004FAA0(ctx, base);
 }
