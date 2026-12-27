@@ -42,6 +42,7 @@ ap.add_argument('--series', action='store_true')
 ap.add_argument('--plain', action='store_true')
 ap.add_argument('--upstream', action='store_true', help='plain upstream 1.1.1, on a copy of the saves and settings of its own (<captures>/play-1.1.1), so that nothing it writes reaches ours')
 ap.add_argument('--next', action='store_true', help='our build moved to upstream 1.1.1 (feature/work-on-1.1.1), on a copy of the saves and settings of its own (<captures>/play-next)')
+ap.add_argument('--same-spot', action='store_true', help='starts from the last checkpoint of --next, on a copy made anew each time (<captures>/play-same-spot): to compare versions at one place; what is saved there is thrown away')
 ap.add_argument('--no-record', action='store_true', help='without the recording of the last minutes')
 ap.add_argument('--program', nargs='+', help='another program in place of the game, to test this script')
 a = ap.parse_args()
@@ -92,6 +93,16 @@ if a.upstream or a.next:                        # a newer version writes setting
         shutil.copytree(user, own, ignore=shutil.ignore_patterns('gpu', 'dev_hdd1', '*.log', '*.txt.gz', 'bug_reports'))
         print('This version plays on a copy of your saves and settings: ' + own)
     user = own
+if a.same_spot:
+    spot, here = os.path.join(root, 'play-next', 'userdata', 'dev_hdd0'), os.path.join(root, 'play-same-spot', 'userdata')
+    if not os.path.isdir(spot):
+        sys.exit('no checkpoint of --next there: ' + spot)
+    if os.path.isdir(os.path.dirname(here)):
+        shutil.rmtree(os.path.dirname(here))
+    shutil.copytree(user, here, ignore=shutil.ignore_patterns('gpu', 'dev_hdd0', 'dev_hdd1', '*.log', '*.txt.gz', 'bug_reports'))
+    shutil.copytree(spot, os.path.join(here, 'dev_hdd0'))
+    user = here
+    print('Starts from the last checkpoint of --next, on a copy; what this session saves is thrown away.')
 flips = []
 A.listen(flips)
 time.sleep(0.2)
