@@ -50,7 +50,7 @@ branch, reads a byte as 16 bytes, a rotation and a mask, and copies 192 bytes wh
 - **Compared in the game:** 524,288 calls, none different; 0.44 us against 1.89.
 - Alone: elf01 8 % less time, no shorter step. **With [[mesh-triangle]]:** elf01 335 to 260 worker-ms in an explosion, the main thread's wait 1.43 to 1.48 before, 1.31 and 1.16 with both; present calls over 4.7 ms 20 to 15, 0.1 % low 163 to 171, then 175 and 179.
 - **Six cores:** 1 % low in the explosion 148 to 158 and 159, frames over 4.7 ms 94 and 99 to 68 and 76; the longest frame and the 0.1 % low no clear change.
-- The four suites pass; none of them runs this program.
+- In `work` (85ba965), the play build and the play command since 2026-12-26, night. The four suites pass; none of them runs this program.
 
 ## History and pitfalls
 

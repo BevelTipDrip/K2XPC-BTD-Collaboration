@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**35 changes in use**, 8 built but not used, 7 tried and dropped, 7 for measuring. Last card changed: 2026-12-26.
+**37 changes in use**, 6 built but not used, 7 tried and dropped, 7 for measuring. Last card changed: 2026-12-26.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -116,8 +116,10 @@ translated code still does. C++ can read the game's memory where it is, and use 
 <!-- cards: native -->
 | Change | What was wrong, and what we did | Measured | Switch |
 |---|---|---|---|
+| [collide-native](../changes/spurs/collide-native.md) | For each piece of debris the physics looks for the triangles of the level around it. That search, a byte code read one byte at a time, is now written in C++. | 1.9 → 0.4 us a search; with mesh-triangle the collision program 22 % less time, the wait for a physics step in an explosion 1.45 → 1.24 ms | `KZ_COLLIDE=1` |
 | [light-probes](../changes/spurs/light-probes.md) | The light that falls on moving objects, written in C++. The first function made with the framework from the start. | 2.7 → 1.5 ms of worker time a frame; frames unchanged | `KZ_LIGHT_PROBES=1` |
 | [list-transfers](../changes/spurs/list-transfers.md) | A shorter way for the memory transfers of the programs that write the draw lists. | 3 % of the geometry program | always on |
+| [mesh-triangle](../changes/spurs/mesh-triangle.md) | Collisions and all rays ask for the level's triangles one by one, and each was put together through a small store and up to six copies. It is read directly now. | 0.41 → 0.02 us a triangle in collisions, 0.30 → 0.02 and 0.53 → 0.04 in the rays; the world's rays 12 % less time | `KZ_TRIANGLES=1` |
 | [native-functions](../changes/spurs/native-functions.md) | A small framework: write a function of an SPU program in C++, and let the game run it beside the original and compare the results. | what the next ones are built with | always on |
 | [particle-vertex](../changes/runtime/particle-vertex.md) | The function that lights and packs each corner of each particle, written in C++. | 26 → 17 us a job; 1 % low at the screen 186 → 199 fps, before the limiter unchanged | `KZ_PARTICLE_VERTEX=1` |
 | [rays-native](../changes/spurs/rays-native.md) | Every spark looks with a ray whether it hits something, ten times as many in an explosion. The search through the level and through each shape is now written in C++. | 20 → 8 us a ray; an explosion on eight cores: 1 % low 145 to 167 → 219 fps, frames over 5 ms in the 3 s after it 57 → 15; on six cores 101 → 157 | `KZ_RAYS_NATIVE=1` |
@@ -196,10 +198,8 @@ These work, but are not in the set we use, because the gain was too small or was
 <!-- cards: unused -->
 | Change | What was wrong, and what we did | Measured |
 |---|---|---|
-| [collide-native](../changes/spurs/collide-native.md) | For each piece of debris the physics looks for the triangles of the level around it. That search, a byte code read one byte at a time, is now written in C++. | 1.9 → 0.4 us a search; with mesh-triangle the collision program 22 % less time, the wait for a physics step in an explosion 1.45 → 1.24 ms |
 | [early-block-labels](../changes/renderer/early-block-labels.md) | Give frame memory back to the game a little sooner. | 1 % low moving 205 → 213, shooting 179 → 196 fps; not played with, as a draw could be lost |
 | [game-arch](../changes/launcher/game-arch.md) | Build the game code for processors with AVX-512. | none in the frames, though some programs need up to 45 % fewer cycles: no frame waits for them |
-| [mesh-triangle](../changes/spurs/mesh-triangle.md) | Collisions and all rays ask for the level's triangles one by one, and each was put together through a small store and up to six copies. It is read directly now. | 0.41 → 0.02 us a triangle in collisions, 0.30 → 0.02 and 0.53 → 0.04 in the rays; the world's rays 12 % less time |
 | [occlusion-old-counts](../changes/renderer/occlusion-old-counts.md) | The card stopped about eight times a frame to decide by a pixel count whether a light is drawn. With this it uses the counts of two frames ago, or draws the light anyway. | none shown |
 | [physics-first](../changes/spurs/physics-first.md) | In the physics step the main thread waits for Havok's jobs and ray casts while other jobs are ahead of them in line. Now they go first. | 3 fps when it was built; with everything else in it costs 11 to 15 fps of the 1 % low, so it is off again |
 | [plain-jump](../changes/runtime/plain-jump.md) | Switching from one game object to the next unwound the whole stack. Now it only sets the registers. | 0.1 ms of a logic tick at most |
@@ -313,7 +313,7 @@ eight cores. On six cores the SPU workers set the pace, so everything that saves
 
 Build the branch `work` as upstream's `docs/BUILD.md` says, and build the game code from your own copy of the game once.
 Then set these as environment variables before you start `K2XPC.exe`. It is the set we play with.
-"The result" was measured with an earlier state of it: with `KZ_PHYSICS_FIRST` still on and without `KZ_VERTEX_VRAM`, `KZ_RAYS_NATIVE` and `KZ_PHYSICS_RAYS`.
+"The result" was measured with an earlier state of it: with `KZ_PHYSICS_FIRST` still on and without `KZ_VERTEX_VRAM`, `KZ_RAYS_NATIVE`, `KZ_PHYSICS_RAYS`, `KZ_COLLIDE` and `KZ_TRIANGLES`.
 **`KZ_SOUND_RAYS` needs `work` of the evening of 2026-12-26 (b9a06c1) or later:** before that it looked fine in every
 short test, but in longer play it made hundreds of finished effects pile up
 ([what happened](data/pile-of-effects-2026-12-26.txt)).
@@ -346,6 +346,8 @@ KZ_VERTEX_KEEP=2
 KZ_VERTEX_VRAM=1
 KZ_RAYS_NATIVE=1
 KZ_PHYSICS_RAYS=1
+KZ_COLLIDE=1
+KZ_TRIANGLES=1
 ```
 <!-- end -->
 

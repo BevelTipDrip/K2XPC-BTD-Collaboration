@@ -50,7 +50,7 @@ with a transfer for each that misses; `triangle.cpp` reads them in place. One te
 
 - **Compared in the game:** 524,288 calls in elf01, 1,048,576 in elf04, 131,072 in wws04, none different. 3 % in elf01 go to the original, hardly any elsewhere.
 - Effect: see [[collide-native]]. elf04 537 to 470 worker-ms in an explosion; wws04 no clear change.
-- The four suites pass; none of them runs these programs.
+- In `work` (04527ba), the play build and the play command since 2026-12-26, night. The four suites pass; none of them runs these programs.
 
 ## History and pitfalls
 
