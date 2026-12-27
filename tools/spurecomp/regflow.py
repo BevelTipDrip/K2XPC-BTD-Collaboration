@@ -11,6 +11,10 @@ and for every block the registers whose values may still be read by anything (li
 A function that stores $80..$127 in its frame only to load them back before it returns does not use them: what it stores may be anything, and the caller keeps them
 in host variables across the call.
 
+A function may end by going on in another one whose address it has read from a table ("bi $6" where a call and "bi $0" would do): its frame is given back, $0 has its own return
+address. That is a call of an unknown function and a return in one, and is taken as both: it reads what an unknown callee may read, and changes what one may change. Any other
+computed jump to an unknown place leaves the whole program without this (understood).
+
 Normal return: "bi" to the value the link register ($0) had at entry. That, and that $1 and $80..$127 come back unchanged, is proven by following the values through registers and the
 stack frame. Taken from the calling convention: stores through other pointers do not hit the places where a frame keeps saved registers; unknown callees preserve $1 and
 $80..$127, get their arguments in $2..$31 and return values in $3..$31. A build with --poison puts garbage into every register that is taken for dead, and checks the
@@ -73,6 +77,13 @@ class RegFlow:
             if kind == 'call':
                 i = ins[-1]; t = target(i) if i.name in ('brsl', 'brasl') else None
                 f.callee[b] = t if t in B and i.pc not in g.special_calls else None
+        # Calls by jump. Only where the block itself gives the frame back and loads $0: a switch that was not recognised may look the same in a function without a frame.
+        f.tails = {b for b, (ins, kind, s, cont) in B.items() if kind == 'bi' and ins[-1].pc in an.unresolved}
+        def leaves(b):
+            ins = list(g.insns(b)); return any(i.name == 'ai' and i.rt == i.ra == 1 and 0 < i.imm < 8192 for i in ins) and any(i.name == 'lqd' and i.rt == 0 and i.ra == 1 for i in ins)
+        f.understood = {B[b][0][-1].pc for b in f.tails} == set(an.unresolved) and all(leaves(b) for b in f.tails)
+        f.tail_good = {}
+        if not f.understood: return
         outside = {a for a in an.roots | an.taken | set(g.extra) if a in B}
         for b, (ins, kind, s, cont) in B.items():                      # a call's target that is also reached by a jump stays a procedure; its address may be known elsewhere
             if kind in ('cbi', 'icond') and ins[-1].word & 0xc0000: outside.update(x for x in s if x in B)
@@ -86,7 +97,7 @@ class RegFlow:
         f.refused = set()
         # A call right before the first instruction of another function does not return (exit, assertions): that function is not part of this one.
         f.noreturn = {b for b, (ins, kind, s, cont) in B.items() if kind in ('call', 'stop') and cont in called}
-        if not an.unresolved and not external_all:
+        if not external_all:
             for a in sorted((an.taken & outside) - set(an.roots) - set(g.extra)):
                 f.walk(a); off = {sp for sp in f.sp_at_exit if sp is not None}
                 if off and 0 not in off: f.refused.add(a); outside.discard(a)
@@ -95,7 +106,8 @@ class RegFlow:
         f.inside = collections.defaultdict(list)                       # block -> procedures it is part of
         for p in f.procs:
             for b in f.body[p]: f.inside[b].append(p)
-        f.prove(); f.summaries(); f.liveness()
+        f.prove(); f.understood = all(f.inside[b] and all(f.tail_good.get((p, b)) for p in f.inside[b]) for b in f.tails)
+        if f.understood: f.summaries(); f.liveness()
 
     def reach(f, p):
         seen, work = set(), [p]
@@ -150,7 +162,8 @@ class RegFlow:
             succ = list(s)
             if kind in ('bi', 'icond'):
                 i = ins[-1]
-                if kind == 'bi' or len(s) < 2: EXIT[b] = (i.name != 'iret' and R.get(i.ra) == ('e', f.link.get(p, 0)), R)
+                if b in f.tails: f.tail_good[p, b] = good = f.link.get(p, 0) == 0 and R.get(0) == ('e', 0) and R.get(1) == ('s', 0); EXIT[b] = (good, R)
+                elif kind == 'bi' or len(s) < 2: EXIT[b] = (i.name != 'iret' and R.get(i.ra) == ('e', f.link.get(p, 0)), R)
             elif kind == 'bad': EXIT[b] = (False, R)
             if kind in ('call', 'stop') and b not in f.noreturn:
                 succ.append(cont); t = f.callee.get(b)
@@ -188,7 +201,7 @@ class RegFlow:
         for p in normal:
             for b in f.body[p]:
                 own[p] |= f.df[b]
-                if B[b][1] == 'stop' or (b in f.callee and f.callee[b] is None): own[p] |= CLOBBERED
+                if B[b][1] == 'stop' or b in f.tails or (b in f.callee and f.callee[b] is None): own[p] |= CLOBBERED
                 elif b in f.callee and f.known(b) is None: own[p] = ALL
         again = True
         while again:
@@ -234,7 +247,7 @@ class RegFlow:
             for x in s: o |= live.get(x, ALL)
             after = 0 if b in f.noreturn else live.get(cont, ALL)
             if kind == 'bad': o = ALL
-            elif f.returns(b): o |= at_return(b)
+            elif f.returns(b): o |= at_return(b) | (ARGS if b in f.tails else 0)
             elif kind == 'stop': o |= ARGS | after
             elif kind == 'call':
                 t = f.known(b); o |= (ARGS | after if f.callee[b] is None else ALL) if t is None else f.USE[t] | (after & ~f.KILL[t])
