@@ -8,27 +8,34 @@
 // The program fetches nodes 256 bytes at a time into a small store that it looks through for each of them, and asks the object that gathers the hits after every step how far it still has to look. That is where its time goes; the sums are few.
 //
 // The object (r8): its table of functions first; +50 how far along the ray the nearest hit is, 0 to 1, +60 how many hits. Of the table +8 takes the number of a thing whose box the ray meets and casts the ray at it, +C ends, +10 says how far.
+//
+// The same two functions, instruction for instruction, are in elf04 (KdTreeSpu: the rays of the sounds, of the game's logic and of the physics itself). Just the addresses differ (Places). KZ_PHYSICS_RAYS=1 does
+// them here too. The second is also in elf02 (hkpCollisionQuery, 1FDF0, moved by 13428); no test ever saw it called, so that one stays as it is.
 #include "native.h"
 #include "hle.h"
 #include "kz/spu_ops.h"
 using native::Call;
 
 namespace {
-constexpr u32 ROOM = 0x11AF0, FRAME = 496, HOW_FAR = 0x4838, ANY_HIT = 0x47C0; // where the program keeps the end of the room it has given out; the walk's own frame; two functions of the object that only read a word of it
+constexpr u32 FRAME = 496; // of the walk
+struct Places { // where things are in a program. room: the end of the room it has given out; how_far, any_hit: two functions of the object that only read a word of it; moved: how far on the second function lies than in wws04; kinds: the kinds
+    u32 room, how_far, any_hit, moved, kinds, filter; // of shape, 64 bytes each: +1C casts a ray at one, +24 gives the triangle with a name; filter: a function that says whether a triangle counts
+};
+constexpr Places PARTICLES{ 0x11AF0, 0x4838, 0x47C0, 0, 0x11640, 0x76F0 }, WORLD{ 0x1A1A0, 0x48F0, 0x4878, 0x8E98, 0x19D00, 0xE070 };
 constexpr float STEP = 0x1.0001p-16f; // 1 / 65535 (37800080)
 float real(const u8* p) { const u32 w = ld32((u8*)p); float f; memcpy(&f, &w, 4); return f; }
 float mul(float a, float b) { return _mm_cvtss_f32(_mm_mul_ss(_mm_set_ss(a), _mm_set_ss(b))); }
 
-u32 ask(Call& a, u32 function, u32 object, u32 number) { // a function of the program's own
-    constexpr u32 BACK = 0x73A8; a.c.r[0] = kz::spu::pref(BACK); a.c.r[3] = kz::spu::pref(object); a.c.r[4] = kz::spu::pref(number);
+u32 ask(Call& a, const Places& in, u32 function, u32 object, u32 number) { // a function of the program's own
+    const u32 BACK = 0xCD08 + in.moved; a.c.r[0] = kz::spu::pref(BACK); a.c.r[3] = kz::spu::pref(object); a.c.r[4] = kz::spu::pref(number);
     if (const u32 at = kz::spu_call_indirect(a.c, a.ls, function & 0x3FFFC, BACK); at != BACK) spu_die(a.t, "ray cast: %X came back to %X", function, at);
     return a.word(3);
 }
 
-bool walk(Call& a) {
+bool walk(Call& a, const Places& in) {
     const u32 root = a.word(3), object = a.word(8), deepest = a.word(9); if (deepest > 512) return false;
     const __m128 width = a.quad(a.at(a.word(4))), origin = a.quad(a.at(a.word(5))), from = a.quad(a.at(a.word(6))), to = a.quad(a.at(a.word(7)));
-    const u32 table = ld32(a.at(object)), take = ld32(a.at(table + 8)), end = ld32(a.at(table + 12)), far_ = ld32(a.at(table + 16)); if ((far_ & 0x3FFFC) != HOW_FAR) return false;
+    const u32 table = ld32(a.at(object)), take = ld32(a.at(table + 8)), end = ld32(a.at(table + 12)), far_ = ld32(a.at(table + 16)); if ((far_ & 0x3FFFC) != in.how_far) return false;
     // ---- the ray: how long it is and one over its direction, as the program has them (its estimates, one step of Newton)
     const __m128 zero = _mm_setzero_ps(), one = _mm_set1_ps(1), w_only = _mm_castsi128_ps(_mm_setr_epi32(0, 0, 0, -1)); __m128 way = _mm_sub_ps(to, from), q = _mm_mul_ps(way, way);
     const float length2 = _mm_cvtss_f32(_mm_add_ss(_mm_add_ss(q, _mm_shuffle_ps(q, q, 0xAA)), _mm_shuffle_ps(q, q, 0x55))); float length = 0;
@@ -38,7 +45,7 @@ bool walk(Call& a) {
     alignas(16) float slopes[4], starts[4], froms[4], widths[4], origins[4]; _mm_store_ps(slopes, slope); _mm_store_ps(starts, start); _mm_store_ps(froms, from); _mm_store_ps(widths, width); _mm_store_ps(origins, origin);
     const int stands = _mm_movemask_ps(still) & 7, up = _mm_movemask_ps(_mm_cmpgt_ps(way, zero)); const __m128 forward = _mm_cmp_ps(over, zero, _CMP_NLT_UQ), none = _mm_cmpeq_ps(over, zero);
 
-    u8* const best = a.at(object + 80); const u32 base = ld32(a.at(ROOM)); st32(a.at(ROOM), base + (deepest * 16 + 127 & ~127u)); // (what the program would have taken, so that everything else lies where it lies there)
+    u8* const best = a.at(object + 80); const u32 base = ld32(a.at(in.room)); st32(a.at(in.room), base + (deepest * 16 + 127 & ~127u)); // (what the program would have taken, so that everything else lies where it lies there)
     const __m128i sp = a.c.r[1], back = a.c.r[0]; a.c.r[1] = _mm_sub_epi32(sp, _mm_set1_epi32(FRAME)); Call::store(a.at(a.word(1)), _mm_castsi128_ps(_mm_shuffle_epi32(sp, 0x1B)));
     struct { u32 node; float least, most; } later[512]; u32 n = 0; auto limit = [&] { return mul(length, real(best)); };
     u32 node = root; float least = 0, most = length, reach = limit(); if (!(length > reach)) reach = length; bool there = true;
@@ -61,14 +68,14 @@ bool walk(Call& a) {
         } else if (w != 0x7FFFFFFF) {
             const __m128i box = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i*)(g_mem + (node + w2 & ~15u))), _mm_setr_epi8(1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14));
             const __m128 low = _mm_fmadd_ps(unit, _mm_cvtepi32_ps(_mm_cvtepu16_epi32(box)), origin), high = _mm_fmadd_ps(unit, _mm_cvtepi32_ps(_mm_cvtepu16_epi32(_mm_srli_si128(box, 8))), origin), inside = _mm_andnot_ps(_mm_or_ps(_mm_cmpgt_ps(from, high), _mm_cmpgt_ps(low, from)), _mm_castsi128_ps(_mm_set1_epi32(-1)));
-            const __m128 th = _mm_mul_ps(_mm_sub_ps(high, from), over), tl = _mm_mul_ps(_mm_sub_ps(low, from), over); const __m128 huge_ = _mm_castsi128_ps(_mm_set1_epi32(0x7F7FFFED)), out = _mm_blendv_ps(_mm_blendv_ps(tl, th, forward), huge_, none), in = _mm_blendv_ps(_mm_blendv_ps(th, tl, forward), _mm_castsi128_ps(_mm_set1_epi32((int)0xFF7FFFED)), none);
-            alignas(16) float o[4], i[4]; _mm_store_ps(o, out); _mm_store_ps(i, in); auto lesser = [](float x, float y) { return x > y ? y : x; }; auto greater = [](float x, float y) { return x > y ? x : y; };
+            const __m128 th = _mm_mul_ps(_mm_sub_ps(high, from), over), tl = _mm_mul_ps(_mm_sub_ps(low, from), over); const __m128 huge_ = _mm_castsi128_ps(_mm_set1_epi32(0x7F7FFFED)), out = _mm_blendv_ps(_mm_blendv_ps(tl, th, forward), huge_, none), entry = _mm_blendv_ps(_mm_blendv_ps(th, tl, forward), _mm_castsi128_ps(_mm_set1_epi32((int)0xFF7FFFED)), none);
+            alignas(16) float o[4], i[4]; _mm_store_ps(o, out); _mm_store_ps(i, entry); auto lesser = [](float x, float y) { return x > y ? y : x; }; auto greater = [](float x, float y) { return x > y ? x : y; };
             const float leaves = lesser(reach, lesser(lesser(o[0], o[1]), o[2])), enters = greater(least, greater(greater(i[0], i[1]), i[2]));
-            if ((_mm_movemask_ps(_mm_blendv_ps(leaves > enters ? _mm_castsi128_ps(_mm_set1_epi32(-1)) : zero, inside, none)) & 7) == 7) ask(a, take, object, w);
+            if ((_mm_movemask_ps(_mm_blendv_ps(leaves > enters ? _mm_castsi128_ps(_mm_set1_epi32(-1)) : zero, inside, none)) & 7) == 7) ask(a, in, take, object, w);
         }
         for (there = false; n && !there;) { const auto& l = later[--n]; most = l.most; reach = limit(); if (!(most > reach)) reach = most; least = l.least; node = l.node; there = reach > least; }
     }
-    st32(a.at(ROOM), base); const bool hit = (end & 0x3FFFC) == ANY_HIT ? ld32(a.at(object + 96)) != 0 : ask(a, end, object, 0) >> 24 != 0; a.c.r[0] = back; a.c.r[1] = sp; a.c.r[3] = kz::spu::pref(hit); return true;
+    st32(a.at(in.room), base); const bool hit = (end & 0x3FFFC) == in.any_hit ? ld32(a.at(object + 96)) != 0 : ask(a, in, end, object, 0) >> 24 != 0; a.c.r[0] = back; a.c.r[1] = sp; a.c.r[3] = kz::spu::pref(hit); return true;
 }
 void walked(Call& a, native::Parts& parts) { const u32 object = a.word(8), found = ld32(a.at(object + 128)); for (u32 at : { object + 80, object + 96 }) parts.push_back({ native::Part::EXACT, at, 4 }); if (found) { parts.push_back({ native::Part::FLOATS, found, 16, 1e-6f }); parts.push_back({ native::Part::EXACT, found + 16, 8 }); } } // how far, how many; the normal of what was hit (its last bit, once in 10,000), how far again
 
@@ -79,18 +86,18 @@ void walked(Call& a, native::Parts& parts) { const u32 object = a.word(8), found
 // Its object (r3): +30 where the scale began, +40 a unit of the numbers with 24 bits, +50 and +60 the ray as it came, +70 a filter (its second word, 0: none), +80 whether it met something, +90 how far, +A0 who gathers hits, +D0 the shape,
 // +E0 a mask for the number of the piece that goes into a triangle's name, +F0 the first piece.
 enum Op : u8 { BAD, RETURN, SCALE, SKIP2, SKIP3, SKIP5, NAME4, NAME8, NAME16, NAME24, NAME32, NAMES8, NAMES16, NAMES32, GO8, GO16, GO24, PIECE, SPLIT, SPLIT_1, SPLIT_GO, XY_, X_Y, XZ_, X_Z, YZ_, Y_Z, XYZ_, XY_Z, X_YZ, X_Y_Z, CUT, CUT24 };
-constexpr u32 TABLE = 0xCA6C, KINDS = 0x11640; // the instructions; the kinds of shape, 64 bytes each: +1C casts a ray at one, +24 gives the triangle with a name
+constexpr u32 TABLE = 0xCA6C; // the instructions (this and the addresses below as in wws04)
 struct Ops {
-    Op of[108]; explicit Ops(const u8* ls) {
+    Op of[108]; Ops(const u8* ls, u32 moved) {
         static const struct { u32 at; Op op; } known[] = { { 0xCE10, RETURN }, { 0xCE70, SCALE }, { 0xD0F8, SKIP2 }, { 0xD098, SKIP3 }, { 0xCF78, SKIP5 }, { 0xDC28, SKIP5 }, { 0xD1EC, NAME4 }, { 0xD1D4, NAME8 }, { 0xD198, NAME16 }, { 0xD140, NAME24 }, { 0xCC48, NAME32 },
             { 0xDE78, NAMES8 }, { 0xDDB4, NAMES16 }, { 0xDCC8, NAMES32 }, { 0xDFBC, GO8 }, { 0xDF78, GO16 }, { 0xDF18, GO24 }, { 0xDC30, PIECE }, { 0xDBD0, SPLIT }, { 0xD3F8, SPLIT_1 }, { 0xD7E8, SPLIT_GO }, { 0xD9C8, XY_ }, { 0xD948, X_Y }, { 0xDA78, XZ_ },
             { 0xDA38, X_Z }, { 0xDB50, YZ_ }, { 0xDAC8, Y_Z }, { 0xD8B0, XYZ_ }, { 0xD760, XY_Z }, { 0xD6C0, X_YZ }, { 0xD5F8, X_Y_Z }, { 0xD378, CUT }, { 0xD1F8, CUT24 } };
-        for (u32 i = 0; i < 108; i++) { const u32 at = ld32((u8*)ls + TABLE + i * 4) & 0x3FFFC; of[i] = BAD; for (auto& k : known) if (k.at == at) of[i] = k.op; }
+        for (u32 i = 0; i < 108; i++) { const u32 at = (ld32((u8*)ls + TABLE + moved + i * 4) & 0x3FFFC) - moved; of[i] = BAD; for (auto& k : known) if (k.at == at) of[i] = k.op; }
     }
 };
 struct Scale { __m128 moved; float times; u32 names; };
 struct Shape {
-    Call& a; const Ops& ops; u32 object, shape, gathers; const u8* code; float unit; __m128 began, from, to; u32 piece_mask;
+    Call& a; const Places& in; const Ops& ops; u32 object, shape, gathers; const u8* code; float unit; __m128 began, from, to; u32 piece_mask;
     __m128 quad(u32 at) const { return a.quad(a.at(at)); }
     float met() const { return real(a.at(object + 144)); }
     static __m128 mix(__m128 s, __m128 e, float part, float whole) { // the point where it crosses: one step of Newton for the division, as there
@@ -101,14 +108,14 @@ struct Shape {
     static float add(float a, float b) { return _mm_cvtss_f32(_mm_add_ss(_mm_set_ss(a), _mm_set_ss(b))); }
     __m128 shorter(const Scale& q) const { const __m128 f = _mm_set1_ps(met()); return _mm_sub_ps(_mm_mul_ps(_mm_sub_ps(_mm_fmadd_ps(f, to, _mm_mul_ps(_mm_sub_ps(_mm_set1_ps(1), f), from)), began), _mm_set1_ps(q.times)), q.moved); } // to the nearest hit so far
     void triangle(u32 name) {
-        u8* const o = a.at(object); const u32 shape_kind = ld32(a.at(shape + 12)), child = call(ld32(a.at(KINDS + shape_kind * 64 + 36)), shape, name, a.word(1) + 128);
-        if (const u32 filter = ld32(o + 116); filter && call(0x76F0, filter - 16, object + 80, child, shape, name) >> 24) {} else if (filter) return;
+        u8* const o = a.at(object); const u32 shape_kind = ld32(a.at(shape + 12)), child = call(ld32(a.at(in.kinds + shape_kind * 64 + 36)), shape, name, a.word(1) + 128);
+        if (const u32 filter = ld32(o + 116); filter && call(in.filter, filter - 16, object + 80, child, shape, name) >> 24) {} else if (filter) return;
         u8* const c = a.at(gathers); auto deeper = [&](int by) { _mm_storeu_si128((__m128i*)(c + 64), swap(_mm_add_epi32(swap(_mm_loadu_si128((const __m128i*)(c + 64))), _mm_set1_epi32(by)))); };
-        deeper(1); const bool hit = call(ld32(a.at(KINDS + ld32(a.at(child + 12)) * 64 + 28)), child, object + 80, gathers) >> 24; deeper(-1); if (!hit) return;
+        deeper(1); const bool hit = call(ld32(a.at(in.kinds + ld32(a.at(child + 12)) * 64 + 28)), child, object + 80, gathers) >> 24; deeper(-1); if (!hit) return;
         for (u32 i = 0; i < 4; i++) st32(o + 128 + i * 4, 1); memcpy(o + 144, c + 16, 16); st32(c + ld32(c + 64) * 4 + 80, name);
     }
     static __m128i swap(__m128i v) { return _mm_shuffle_epi8(v, _mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12)); }
-    u32 call(u32 function, u32 r3, u32 r4, u32 r5, u32 r6 = 0, u32 r7 = 0) { a.c.r[5] = kz::spu::pref(r5); a.c.r[6] = kz::spu::pref(r6); a.c.r[7] = kz::spu::pref(r7); return ask(a, function, r3, r4); }
+    u32 call(u32 function, u32 r3, u32 r4, u32 r5, u32 r6 = 0, u32 r7 = 0) { a.c.r[5] = kz::spu::pref(r5); a.c.r[6] = kz::spu::pref(r6); a.c.r[7] = kz::spu::pref(r7); return ask(a, in, function, r3, r4); }
 
     void run(Scale q, const u8* p, __m128 s, __m128 e, u32 piece) {
         const float none = 0;
@@ -159,13 +166,15 @@ struct Shape {
         }
     }
 };
-bool shape(Call& a) {
-    static const Ops ops(a.ls); const u32 object = a.word(3), query = a.word(4), ray = a.word(6), piece = a.word(7); u8* const o = a.at(object); const u32 gathers = ld32(o + 160); if (!gathers) return false; // (without somebody who gathers it does something else)
-    const __m128 q1 = a.quad(a.at(query + 16)); Shape m{ a, ops, object, ld32(o + 208), gathers, g_mem + ld32(o + 240), real(o + 64), a.quad(a.at(ld32(o + 48) + 16)), a.quad(o + 80), a.quad(o + 96), ld32(o + 224) };
+bool shape(Call& a, const Places& in, const Ops& ops) {
+    const u32 object = a.word(3), query = a.word(4), ray = a.word(6), piece = a.word(7); u8* const o = a.at(object); const u32 gathers = ld32(o + 160); if (!gathers) return false; // (without somebody who gathers it does something else)
+    const __m128 q1 = a.quad(a.at(query + 16)); Shape m{ a, in, ops, object, ld32(o + 208), gathers, g_mem + ld32(o + 240), real(o + 64), a.quad(a.at(ld32(o + 48) + 16)), a.quad(o + 80), a.quad(o + 96), ld32(o + 224) };
     const __m128i sp = a.c.r[1], back = a.c.r[0]; a.c.r[1] = _mm_sub_epi32(sp, _mm_set1_epi32(672)); Call::store(a.at(a.word(1)), _mm_castsi128_ps(_mm_shuffle_epi32(sp, 0x1B)));
     m.run({ a.quad(a.at(query)), _mm_cvtss_f32(_mm_shuffle_ps(q1, q1, 0x55)), ld32(a.at(query + 24)) }, m.code + piece * 512 + (a.word(5) & 511), a.quad(a.at(ray)), a.quad(a.at(ray + 16)), piece); a.c.r[0] = back; a.c.r[1] = sp; return true;
 }
 void shaped(Call& a, native::Parts& parts) { const u32 object = a.word(3), gathers = ld32(a.at(object + 160)); for (u32 at : { object + 128, object + 144 }) parts.push_back({ native::Part::EXACT, at, 4 }); if (gathers) { parts.push_back({ native::Part::FLOATS, gathers, 16, 1e-6f }); parts.push_back({ native::Part::EXACT, gathers + 16, 40 }); parts.push_back({ native::Part::EXACT, gathers + 64, 32 }); } } // (+38 and +3C: what was in the rest of a register)
-const native::Add byte_code({ "wws04", 0xC9C8, "KZ_RAYS_NATIVE", "ray cast, a shape", shape, shaped });
-const native::Add tree({ "wws04", 0x6C58, "KZ_RAYS_NATIVE", "ray cast, the walk", walk, walked });
+template <const Places& IN> bool walk_in(Call& a) { return walk(a, IN); }
+template <const Places& IN> bool shape_in(Call& a) { static const Ops ops(a.ls, IN.moved); return shape(a, IN, ops); }
+const native::Add all[] = { native::Function{ "wws04", 0x6C58, "KZ_RAYS_NATIVE", "ray cast, the walk", walk_in<PARTICLES>, walked }, native::Function{ "wws04", 0xC9C8, "KZ_RAYS_NATIVE", "ray cast, a shape", shape_in<PARTICLES>, shaped },
+    native::Function{ "elf04", 0xD5D8, "KZ_PHYSICS_RAYS", "physics' rays, the walk", walk_in<WORLD>, walked }, native::Function{ "elf04", 0x15860, "KZ_PHYSICS_RAYS", "physics' rays, a shape", shape_in<WORLD>, shaped } };
 }

@@ -24,6 +24,7 @@ WATCHED = {('elf08', 0x0abc8)}                                         # writes 
 REPLACED = {('elf13', 0x08fd0),                                        # which objects of a zone are to be seen; runtime/src/visible.cpp
             ('wws01', 0x050f8),                                        # a vertex of a particle; runtime/src/vertex.cpp
             ('wws04', 0x06c58), ('wws04', 0x0c9c8),                    # a ray: the walk through the tree of the world, the byte code of a shape; runtime/src/raycast.cpp
+            ('elf04', 0x0d5d8), ('elf04', 0x15860), # the same in a program of the physics
             ('wws05', 0x044b0), ('wws05', 0x04c98)}                    # the light on an object; runtime/src/probes.cpp
 
 def clears(ins, kind, s, b):
