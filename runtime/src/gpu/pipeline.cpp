@@ -333,7 +333,7 @@ VkDescriptorSet texture_set(const TexBind* t, u32 mask) {
     u64 k = hash_bytes(raw, n * 8); struct Front { u64 k = 0; Entry* e = nullptr; }; static Front front[4096]; Front& fr = front[k >> 52]; if (fr.e && fr.k == k) { fr.e->used = cur->id; return fr.e->set; }
     auto it = sets.find(k); fr.k = k; if (it != sets.end()) { fr.e = &it->second; it->second.used = cur->id; return it->second.set; } fr.e = nullptr;
     if (spare.empty()) { // recycle sets that have not been used for a while before growing
-        if (sets.size() >= PER_POOL) for (auto& f : front) f = {}; if (sets.size() >= PER_POOL) for (auto i = sets.begin(); i != sets.end();) if (i->second.used + 200 < cur->id && i->second.used <= batch_finished()) { spare.push_back(i->second.set); i = sets.erase(i); } else ++i;
+        if (sets.size() >= 4 * PER_POOL) for (auto& f : front) f = {}; if (sets.size() >= 4 * PER_POOL) for (auto i = sets.begin(); i != sets.end();) if (i->second.used + 200 < cur->id && i->second.used <= batch_finished()) { spare.push_back(i->second.set); i = sets.erase(i); } else ++i;
         if (spare.empty()) {
             VkDescriptorPoolSize ps{ VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, PER_POOL * 16 }; VkDescriptorPoolCreateInfo ci{ VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; ci.maxSets = PER_POOL; ci.poolSizeCount = 1; ci.pPoolSizes = &ps; VkDescriptorPool p; VKC(vkCreateDescriptorPool(vk.dev, &ci, nullptr, &p));
             std::vector<VkDescriptorSetLayout> l(PER_POOL, set_tex); spare.resize(PER_POOL); VkDescriptorSetAllocateInfo ai{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO }; ai.descriptorPool = p; ai.descriptorSetCount = PER_POOL; ai.pSetLayouts = l.data(); VKC(vkAllocateDescriptorSets(vk.dev, &ai, spare.data()));
