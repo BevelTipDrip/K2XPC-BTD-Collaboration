@@ -43,6 +43,10 @@ inline Set after(u32 n) { Set b = bit_of(n); return n < 64 ? Set{ b.hi - 1, ~0ul
 
 // ---- native state
 struct Inst; struct Worker;
+// KZ_VIEW_SHARE (visible.cpp): batches of elf13 that workers with nothing to do take. at: what the spare store of a worker has in it
+struct SightsAt { u64 run = 0; const void* scene = nullptr; };
+void sights_piece(const void* what, SpuThread& h, SightsAt& at, u32 first, u32 n, bool other); bool sights_more(const void* what);
+void sights_offer(SpuThread& owner, Shared& j, u32 wake); void sights_work(SpuThread& owner, Shared& j); // spurs.cpp. wake: so many of those that sleep; work: the owner does what nobody has taken
 struct Task {                        // a task with a context save area: it can wait, so it owns a local store and a host stack
     SpuThread* spu = nullptr; void* fiber = nullptr; Worker* on = nullptr; u32 entry = 0; const kz::SpuProgram* program = nullptr;
 };
@@ -65,6 +69,7 @@ struct Worker {                      // one virtual SPU
     Inst* in = nullptr; u32 index = 0, id = 0; u32 group = G_SPU, num = 0; /* num: the SPU number programs see, unique within the group, below 6 */ SpuThread* spu = nullptr; std::atomic<SpuThread*> active{ nullptr }; void* thread = nullptr; void* fiber = nullptr; u32 tid = 0; // Windows' thread id
     struct SkinJob* skin = nullptr; // the job that runs, when it is one of skin.h
     SpuThread* rays = nullptr;       // for pieces of ray jobs, its own and others' (KZ_RAY_SPLIT)
+    SpuThread* sight = nullptr; SightsAt sight_at; // for batches of elf13 (KZ_VIEW_SHARE)
     u32 rays_at = 0, rays_n = 0; void* piece = nullptr; std::vector<u8> ray_copy; std::vector<u32> ray_order; struct Known { u32 ray, to; u8 result[80]; }; std::vector<Known> ray_known; std::vector<u8> ray_all, ray_how; std::vector<RayMemory::Way> ray_way; // the piece that rays runs now; the rays of this worker's own job as they were at its start; rays_at: where its number of rays has to be put back
     int wid = -1, next = -1;         // workload it runs; workload a poll has decided on
     After after = A_EXIT; const kz::SpuProgram* policy = nullptr; const kz::SpuProgram* job = nullptr; u32 job_base = 0, rotate = 0;
@@ -81,6 +86,7 @@ struct Inst {
     std::atomic<bool> quit{ false };
     std::atomic<u64> jobs{ 0 }, tasks_run{ 0 };
     Shares rays;                                            // pieces of ray jobs for workers with nothing to do
+    Shares sights;                                          // batches of elf13, likewise
     std::mutex port_lock; Port ports[64];
 };
 Inst* find_inst(u32 ea);
