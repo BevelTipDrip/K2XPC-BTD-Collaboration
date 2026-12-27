@@ -35,7 +35,7 @@ In ordinary frames the main thread stands still for 1.5 to 2.9 ms at the end, wa
 
 ## Next
 
-0. Proposed: do the tick in that slack, at the end of the frame before, instead of at the start of the next one. Without the extra frame of delay of KZ_FRAMES_AHEAD=2. To find out first: whether the scheduler (sub_2578D0) can be
+0. Noted for later (the user, 2026-12-27: "Let's note the idea, we can look into it later."): do the tick in that slack, at the end of the frame before, instead of at the start of the next one. Without the extra frame of delay of KZ_FRAMES_AHEAD=2. To find out first: whether the scheduler (sub_2578D0) can be
    called there, and what reads the time and the input in between.
 
 1. For 1: done, [[script-refs]]: ticks in which something is deleted 4.3 to 3.6 ms on average.

@@ -1,0 +1,15 @@
+Where the visibility step (elf13, PortalZonesSPU) spends its time today. The user's route in the second level (machine gun), level of detail 250 %, test version with all our switches (KZ_VISIBLE=1, KZ_HZB=1), 40 s of samples every
+0.05 ms (KZ_SPU_STACKS; game code and program with line tables), 7800X3D. Two runs (v13, v13b).
+
+A frame, on average over the run (some 24,000 frames): 200 batches, 13,000 to 14,000 boxes, 1,500 past the first test, 1,100 to 1,200 objects, whose programs take 9,000 to 10,000 steps (8.4 each), 2,000 parts out, 550 to 580 hidden (HZB).
+elf13 altogether: 1.3 and 1.9 ms a frame in 4 to 7 runs (pa-1f, pa-2f); on the critical path after a tick 1.1 ms.
+
+Share of the samples (v13; asleep left out):
+  30 %   05A50, the interpreter of the objects' small programs (which level of detail, which parts), still the engine's code translated
+   9.5 % 04670, which goes from zone to zone and makes the batches; translated
+   5 %   the rest of the engine's code
+  42 %   our own native part (visible.cpp, v13b): plane tests 13, which views see the object 5, reading the parts' boxes 3, their tests 3, swapping the number of the frame 2, ..
+  10 %   HZB
+   8 %   transfers, copies, clearing
+The first test of all 14,000 boxes is about 1 % of it. What costs is what is done for each of the 1,200 objects.
+05A50: 2,374 SPU instructions, a dozen kinds of nodes, two helpers (0DD00, 0DE88).

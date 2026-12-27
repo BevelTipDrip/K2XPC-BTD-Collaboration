@@ -75,6 +75,9 @@ prefetched; records and meshes are read where they are, not through transfers.
   compared there, none different.
 - Suites: SPURS 6.6 million checks each with it off and on, 0 failed (it does not run elf13). Pictures alike, nothing flashes.
 
+**What is left** ([data](../../docs/data/visibility-step-2026-12-27.txt), 2026-12-27): 30 % of elf13's time is the interpreter 05A50 (1,200 objects a frame, 8.4 steps each), 42 % this function, 10 % HZB, 9.5 % the walk from zone to zone (04670).
+Proposed: 05A50 natively; then the batches need no local store any more and can be shared out to several workers.
+
 ## History and pitfalls
 
 - 2026-12-25: allowed only 64 volumes, views or hidden volumes at once and ended the game at 192 views (seen once). Now 512; a batch with more goes to the engine's function (log: "left to the engine").
