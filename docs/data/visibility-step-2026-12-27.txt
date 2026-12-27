@@ -25,3 +25,13 @@ What more detail costs (lod-100, lod-250: start of the second level, 7 s standin
   250 % swinging     0.87   3.08   0.51   0.69                  1.87         2.07            2.18
   (A run asked for 400 %, which the setting does not have, highest 300: it ran as 100 %.)
 More detail costs the card next to nothing, but the drawing thread 0.4 ms and the workers 1.0 ms: more than all the deciding costs (05A50: 0.3 to 0.5 ms).
+
+KZ_QUALITY_KEEP (card quality-keep; feature/quality-memory), the same route
+  both ways compared (2): 20,953,201 of 22 million programs known, 0 wrong. Finished lists against the engine's own function (KZ_VISIBLE_CHECK=5): 740,000 and 720,000 batches, 0 differ
+  a program: 1,364 to 1,572 bytes. Cycles each (of the time stamp counter): fetch 207, sum 269, recall and distances 230, its parts 1,519 when kept; before: fetch 218, run with its parts 4,005
+  by turns of two seconds (3), every job recorded, elf13 a frame, always run / kept:  1.369 / 1.214 ms (qk3-t1)   1.758 / 1.377 (qk3-t2)   1.330 / 1.165 (qk4-t1)
+     its long runs, middle: 0.522 / 0.460   0.634 / 0.518   0.560 / 0.494 ms; right after a tick 0.725 / 0.632   0.628 / 0.519   0.678 / 0.618
+     (the side "always run" already has the straight copy and leaves out writes that change nothing, so the gain over the state before is somewhat larger)
+     frames: 1 % low 146 / 140, 196 / 193, 164 / 169 fps; 0.1 % 119 / 112, 167 / 164, 138 / 139: no difference
+  Suites: text, pad, renderer (9 variants, 762 checks), SPURS (627 checks): none failed
+Two long runs of elf13 in a frame (qk3-t1, qk3-t2), 0.47 to 0.69 ms each: never at the same time; the second begins 0.2 to 1.8 ms after the end of the first.

@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**41 changes in use**, 6 built but not used, 8 tried and dropped, 7 for measuring. Last card changed: 2026-12-27.
+**42 changes in use**, 6 built but not used, 8 tried and dropped, 7 for measuring. Last card changed: 2026-12-27.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -91,6 +91,7 @@ to move in every frame, so this only fits work behind the picture, or work that 
 | Change | What was wrong, and what we did | Measured | Switch |
 |---|---|---|---|
 | [particles-half](../changes/spurs/particles-half.md) | The particles were worked out in every frame. Now an update starts in every second one, with the time of both, and has two frames to finish, so the work is spread evenly. | SPU work 27 → 20 ms a frame; on six cores 1 % low 118 → 149 fps | `KZ_PARTICLES_HALF=1` |
+| [quality-keep](../changes/spurs/quality-keep.md) | In every frame the game worked out anew how detailed each of some 1,200 objects should be. It nearly always comes to the same, so the answer is kept until something changes. | The visibility step 11 to 22 % shorter, its long runs after a logic tick 9 to 17 %; exact in 21 million cases. The frame rate alone shows nothing | always on |
 | [ray-memory](../changes/spurs/ray-memory.md) | Every particle asked the world what it hits in every frame: 230 times a second instead of the console's 30. Now it asks about every 33 ms; in between, the surface it hit last or one longer ray answers. | about 64 % fewer rays; SPU work 49 → 42 ms a frame, 1 % low 126 → 133 fps in a heavy view, none in a light one | `KZ_RAY_MEMORY=33` |
 | [sound-rays](../changes/runtime/sound-rays.md) | To know what muffles each sound, the game casts some 145 rays through the level in every frame. Now as often as on the console, 30 times a second. | SPU work 38 → 31 ms a frame; six cores, moving the camera: 1 % low 144 → 159 fps | `KZ_SOUND_RAYS=33` |
 | [tick-spread](../changes/runtime/tick-spread.md) | The game's logic runs 15 times a second, in four pieces that were spread over 67 ms on the console. At 240 fps they fell into frames right after one another. Now they come a quarter of a tick apart. | long frames 7.2 → 3.9 a second, 1 % low 178 → 188 fps | `KZ_TICK_SPREAD=16` |
