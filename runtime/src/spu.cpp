@@ -1,6 +1,7 @@
 // SPU channels and MFC. Contract: docs/SPU.md. Design and known races: docs/SPURS.md.
 // DMA runs synchronously inside the command, so a tag group is complete unless one of its lists is stalled.
 #include "spu.h"
+#include "before.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -145,6 +146,7 @@ static void getllar(SpuThread& t, u32 lsa, u32 ea) {
     ea &= ~127u; if (t.tape && t.tape->replay && on_tape(t, 1, lsa, ea, t.ls + (lsa & 0x3FF80), 128, true)) { t.atomic_status = 4; t.atomic_ready = true; return; }
     t.res_ver = line_read(ea, t.res_data); t.res_ea = ea;
     copy128(t.ls + (lsa & 0x3FF80), t.res_data);
+    if (t.before == before::READS_ALL && (t.viewed = before::any(ea, 128) && before::show_kept(t.ls + (lsa & 0x3FF80), ea, 128))) copy128(t.view, t.ls + (lsa & 0x3FF80));
     // A program polling a line nobody touches: slow down, then sleep in short steps until the line changes.
     if (t.spin_ea == ea && !((t.spin_ver ^ t.res_ver) & ~kResWaiters)) {
         if (++t.spin_count > 64) { if (t.spin_count < 1024) for (int i = 0; i < 16; i++) _mm_pause(); else {
@@ -157,15 +159,18 @@ static void getllar(SpuThread& t, u32 lsa, u32 ea) {
 static void putllc(SpuThread& t, u32 lsa, u32 ea) {
     ea &= ~127u; bool ok = false; if (t.tape && on_tape(t, 2, lsa, ea, t.ls + (lsa & 0x3FF80), 128, false)) { t.atomic_status = 0; t.atomic_ready = true; on_tape(t, 3, 0, 0, &t.atomic_status, 4, true); return; }
     if (t.res_ea == ea && ea) {
-        auto& w = res_word(ea); u32 v = t.res_ver;
-        if (res_lock_if(w, v)) { ok = line_store(ea, t.res_data, t.ls + (lsa & 0x3FF80)); res_unlock(w, v, ok); }
+        auto& w = res_word(ea); u32 v = t.res_ver; const u8* val = t.ls + (lsa & 0x3FF80); alignas(16) u8 both[128];
+        if (t.before == before::WRITES) before::keep(ea, 128, t.res_data, val);
+        const bool viewed = t.before == before::READS_ALL && t.viewed; if (viewed) { for (u32 i = 0; i < 128; i++) both[i] = val[i] == t.view[i] ? t.res_data[i] : val[i]; val = both; } // its changes, to what is there now
+        if (res_lock_if(w, v)) { ok = line_store(ea, t.res_data, val); res_unlock(w, v, ok); }
+        if (ok && t.before >= before::READS) before::add_kept(ea, t.ls + (lsa & 0x3FF80), viewed ? t.view : t.res_data, 128);
     }
     t.res_ea = 0; t.spin_count = 0; t.atomic_status = ok ? 0 : 1; t.atomic_ready = true;
     if (t.tape) on_tape(t, 3, 0, 0, &t.atomic_status, 4, true);
     if (ok && ea == t.watch_line && t.line_stored) { t.wrote = t.ls + (lsa & 0x3FF80); t.line_stored(t, ea); t.wrote = nullptr; }
 }
 static void putlluc(SpuThread& t, u32 lsa, u32 ea) {
-    ea &= ~127u; if (t.tape && on_tape(t, 4, lsa, ea, t.ls + (lsa & 0x3FF80), 128, false)) { t.atomic_status = 2; t.atomic_ready = true; return; } auto& w = res_word(ea); u32 v = res_lock(w);
+    ea &= ~127u; if (t.tape && on_tape(t, 4, lsa, ea, t.ls + (lsa & 0x3FF80), 128, false)) { t.atomic_status = 2; t.atomic_ready = true; return; } if (t.before == before::WRITES) before::keep(ea, 128); auto& w = res_word(ea); u32 v = res_lock(w);
     copy128(g_mem + ea, t.ls + (lsa & 0x3FF80)); res_unlock(w, v, true);
     if (t.res_ea == ea) t.res_ea = 0;
     t.atomic_status = 2; t.atomic_ready = true;
@@ -253,7 +258,18 @@ u32 spu_job_check(SpuThread& t, const SpuProgram& p, u32 base, u32 target, u32 r
     return r;
 }
 bool spu_on_tape(SpuThread& t, u32& v, bool known) { return t.tape && (known ? !t.tape->replay : t.tape->replay) && on_tape(t, 9, 0, 0, &v, 4, true); }
+static void transfer_now(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size);
 static void transfer(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) {
+    if (!t.before || !size) [[likely]] return transfer_now(t, put, lsa, ea, size);
+    if (put && t.before == before::WRITES) before::keep(ea, size);
+    transfer_now(t, put, lsa, ea, size); lsa &= kSpuLsMask;
+    if (t.before < before::READS) return;
+    if (put) { if (before::active.load(std::memory_order_relaxed)) before::add_kept(ea, t.ls + lsa, nullptr, size); return; }
+    if (lsa + size > kSpuLsSize) { if (before::any(ea, size)) spu_die(t, "a transfer past the end of the local store of what is kept (before.h)"); return; }
+    if (before::any(ea, size)) before::show_kept(t.ls + lsa, ea, size);
+    if (t.before == before::READS_ALL && size == 64) before::stamp(t.ls + lsa, ea);
+}
+static void transfer_now(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) {
     if (!size) return; if (dma_stats) { static const bool places = *getenv("KZ_DMASTATS") == '2'; if (places && !put && size > 1024 && !strncmp(t.name, "policy", 6)) dma_places(lsa, ea, size); } if (dbg_dma) { char b[64]; snprintf(b, sizeof b, " %s %X %08X %X;", put ? "P" : "G", lsa, ea, size); *dbg_dma += b; }
     lsa &= kSpuLsMask;
     if (t.dma && t.dma(t, put, lsa, ea, size)) return;
@@ -304,8 +320,18 @@ static void resume(SpuThread& t, u32 tag) {
     }
     t.c.busy = t.stalled || !t.held.empty();
 }
+// The programs that make the draw lists have no short way of their own (before.h; spu_transfer, spu_context.h: c.mem is null), and they make thousands of small transfers a frame. So their
+// plain ones are done here at once: what transfer() would do, without the way there.
+static bool list_transfer(SpuThread& t, u32 op, const SpuMfcParams& p) {
+    const u32 n = p.size, kind = op & 0xFC, lsa = p.lsa & kSpuLsMask;
+    if ((kind != MFC_GET && kind != MFC_PUT) || (op & 3) == 3 || p.tag > 31 || ((lsa | p.eal | n) & 15) || n < 16 || n > 0x4000 || lsa + n > kSpuLsSize || t.c.busy || t.dma || dbg_dma || (t.loads | t.later_n) || p.eal >= 0xE0000000) return false;
+    u8 *g = g_mem + p.eal, *l = t.ls + lsa; const bool put = kind == MFC_PUT; u8* d = put ? g : l; const u8* s = put ? l : g;
+    if (n > 1024) memcpy(d, s, n); else { u32 i = 0; for (; i + 32 <= n; i += 32) _mm256_storeu_si256((__m256i*)(d + i), _mm256_loadu_si256((const __m256i*)(s + i))); if (i < n) _mm_storeu_si128((__m128i*)(d + i), _mm_loadu_si128((const __m128i*)(s + i))); }
+    if (put) { lines_written(p.eal, n); if (before::active.load(std::memory_order_relaxed)) before::add_kept(p.eal, l, nullptr, n); return true; }
+    if (before::any(p.eal, n)) before::show_kept(l, p.eal, n); if (t.before == before::READS_ALL && n == 64) before::stamp(l, p.eal); return true;
+}
 void kz::spu_mfc_command(SpuContext& c, uint32_t word) {
-    SpuThread& t = spu_of(c); u32 op = word & 0xFF; SpuMfcParams p = c.mfc;
+    SpuThread& t = spu_of(c); u32 op = word & 0xFF; if (t.before >= before::READS && !c.mfc.eah && list_transfer(t, op, c.mfc)) return; SpuMfcParams p = c.mfc;
     if (p.eah) spu_die(t, "MFC command %02X with a 64-bit address", op);
     switch (op) {
     case MFC_GETLLAR: return getllar(t, p.lsa, p.eal);
