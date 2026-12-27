@@ -105,6 +105,7 @@ void mem_commit(u32 a, u32 n) {
 #endif
 static constexpr u32 MAP_LO = 0x30000000, MAP_HI = KZ_MAP_HI;
 static std::mutex view_lock; static std::map<u32, u32> view_free; // placeholder runs: address -> size
+static std::atomic<u32> given_back{ 1 }; // goes up when memory of the game has been given back: mem_mapped, below
 #ifdef _WIN32
 static decltype(&VirtualAlloc2) p_alloc2; static decltype(&MapViewOfFile3) p_map3; static decltype(&UnmapViewOfFile2) p_unmap2;
 void mem_init() {
@@ -128,7 +129,7 @@ bool section_map(void* s, u32 a, u32 n, bool readonly) {
 }
 void section_unmap(u32 a, u32 n) {
     std::lock_guard g(view_lock); if (!p_unmap2(GetCurrentProcess(), g_mem + a, MEM_PRESERVE_PLACEHOLDER)) kz_fatal(nullptr, "cannot unmap shared memory at %08X (error %lu)", a, GetLastError());
-    rsx_discard(a, n);
+    given_back++; rsx_discard(a, n);
     auto i = view_free.lower_bound(a); u32 lo = a, sz = n; if (i != view_free.end() && i->first == a + n) { sz += i->second; i = view_free.erase(i); }
     if (i != view_free.begin()) { auto p = std::prev(i); if (p->first + p->second == a) { lo = p->first; sz += p->second; view_free.erase(p); } }
     if (sz != n && !VirtualFree(g_mem + lo, sz, MEM_RELEASE | MEM_COALESCE_PLACEHOLDERS)) kz_fatal(nullptr, "cannot join guest address space at %08X (error %lu)", lo, GetLastError());
@@ -159,12 +160,18 @@ bool section_map(void* s, u32 a, u32 n, bool readonly) {
 }
 void section_unmap(u32 a, u32 n) {
     std::lock_guard g(view_lock); if (mmap(g_mem + a, n, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0) == MAP_FAILED) kz_fatal(nullptr, "cannot unmap shared memory at %08X (%s)", a, strerror(errno));
-    winlite_pages_are(g_mem + a, n, 0); rsx_discard(a, n);
+    winlite_pages_are(g_mem + a, n, 0); given_back++; rsx_discard(a, n);
     auto i = view_free.lower_bound(a); u32 lo = a, sz = n; if (i != view_free.end() && i->first == a + n) { sz += i->second; i = view_free.erase(i); }
     if (i != view_free.begin()) { auto p = std::prev(i); if (p->first + p->second == a) { lo = p->first; sz += p->second; view_free.erase(p); } }
     view_free[lo] = sz;
 }
 #endif
+// Is there memory at this address of the game? Asking the system each time cost the port's mouse aiming 0.45 ms per game tick on the main thread. So a page that was there counts as there
+// until any memory is given back.
+bool mem_mapped(u32 a) {
+    struct Seen { u32 page, when; }; thread_local Seen seen[256]{}; const u32 page = a >> 12, when = given_back.load(std::memory_order_acquire); Seen& s = seen[page & 255]; if (s.page == page && s.when == when) return true;
+    MEMORY_BASIC_INFORMATION m; if (!VirtualQuery(g_mem + a, &m, sizeof m) || m.State != MEM_COMMIT || m.Protect & PAGE_NOACCESS) return false; s = { page, when }; return true;
+}
 u32 mem_alloc(u32 n, u32 align) {
     std::lock_guard g(mem_lock);
     n = (n + 0xFFFF) & ~0xFFFFu; if (align < 0x10000) align = 0x10000;
@@ -184,7 +191,7 @@ bool mem_alloc_at(u32 a, u32 n) {
 bool mem_free(u32 a) {
     std::lock_guard g(mem_lock);
     auto it = mem_blocks.find(a); if (it == mem_blocks.end()) return false;
-    VirtualFree(g_mem + a, it->second, MEM_DECOMMIT); rsx_discard(a, it->second);
+    VirtualFree(g_mem + a, it->second, MEM_DECOMMIT); given_back++; rsx_discard(a, it->second);
     mem_used -= it->second; mem_blocks.erase(it); return true;
 }
 void mem_info(u32& total, u32& avail) { std::lock_guard g(mem_lock); total = HEAP_HI - HEAP_LO; avail = total - mem_used; }
