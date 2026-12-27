@@ -282,7 +282,7 @@ class Gen:
                 pre = 0
                 if kind == 'bad' or (kind in ('bi', 'icond') and (F.returns(b) and not g.normal_return(b) or i.name == 'iret')): pre = m
                 elif F.returns(b): pre = m & (F.at_return[b] | 2 | (ARGS if b in F.tails else 0))
-                if kind in ('cbi', 'bi', 'icond') and i.word & 0xc0000: pre = m        # interrupts are enabled: the handler may run, and the function go on from the context
+                if kind in ('cbi', 'bi', 'icond') and i.word & (0x40000 if kind == 'cbi' else 0xc0000): pre = m # interrupts are enabled: the handler may run, and the function go on from the context
                 for x in s:
                     if x not in own: pre |= m & (F.live.get(x, ALL) | 2)
                 return pre, 0, 0, [x for x in s if x in own], m
@@ -534,6 +534,9 @@ class Gen:
             def leave(t):                                              # bi, iret
                 if inten == 0x80000: w("    c.int_enabled = 0;")
                 if inten == 0x40000: w(f"    c.int_enabled = 1; if (c.int_pending) [[unlikely]] return spu_interrupts_enabled(c, {t});")
+            def switched(t):                                           # interrupts off or on by a jump to a known place, most often the next instruction: only a handler that runs now needs the registers
+                if inten == 0x80000: w("    c.int_enabled = 0;")
+                if inten == 0x40000: w(f"    c.int_enabled = 1; if (c.int_pending) [[unlikely]] {{ {flush(m)} return spu_interrupts_enabled(c, {t}); }}")
             if kind == 'br': w("  " + jump(s[0]))
             elif kind == 'cond':
                 v = f"w0(r{i.rt})" if i.name in ('brz', 'brnz') else f"h1(r{i.rt})"
@@ -542,7 +545,7 @@ class Gen:
                 arg = f"r{i.ra}, " + (str(i.imm) if i.form == 'ri10' else f"r{i.rb}")
                 w(f"  if ({i.name}({arg})) [[unlikely]] return spu_halt(c, {g.addr(pc)});"); w("  " + jump(s[0]))
             elif kind == 'cbi':
-                if inten: w(f"  {{ {flush(m)}"); leave(g.addr(s[0])); w("  }")
+                switched(g.addr(s[0]))
                 w("  " + jump(s[0]))
             elif kind == 'table':
                 for x in g.switch(i, s): w(x if isinstance(x, str) else f"    case {h(x[1])}: {jump(x[0])}")
@@ -552,7 +555,7 @@ class Gen:
                 v = f"w0(r{i.rt})" if i.name in ('biz', 'binz') else f"h1(r{i.rt})"
                 w(f"  if ({v} {'==' if i.name in ('biz', 'bihz') else '!='} 0) {{")
                 if len(s) > 1:
-                    if inten: w(f"    {flush(m)}"); leave(g.addr(s[1]))
+                    switched(g.addr(s[1]))
                     w("    " + jump(s[1]))
                 else: w(f"    uint32_t t = w0(r{i.ra}) & 0x3fffc; {ret}"); leave("t"); w("    return t;")
                 w("  }"); w("  " + jump(s[0]))
