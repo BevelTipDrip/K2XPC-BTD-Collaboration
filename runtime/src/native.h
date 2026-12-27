@@ -4,7 +4,7 @@
 // function needs around it: it is found when the program calls the original, it can be switched off, and it can be checked against the original while the game runs. Nothing in here is of one game.
 //
 // To write one:
-//   1. Name it in tools/spurecomp/spurecomp.py, REPLACED: (program, address). The translated function then asks here first; the game code is built anew.
+//   1. Find it: the program and the address of the function. The game code stays as it is: the translated function is replaced when it is loaded (replace.h, docs/NATIVE.md).
 //   2. Write it: bool f(native::Call& a). a.word(3), a.vec(4) are the arguments as the program has them in r3, r4 ..; a.at(address) is the local store there, which is big-endian (ld32, st32, a.quad). Results go where the original puts
 //      them. false: this call is left to the original (a case that is not handled). r0, r1 and r80 to r127 must be as they were; what the original leaves in other registers or below the caller's stack nobody may use.
 //   3. static const native::Add mine({ "wws05", 0x4C98, "KZ_LIGHT_PROBES", "light probe", f, results });
@@ -34,5 +34,6 @@ struct Function {
     u32 stack = 0x1000;                       // so far below the caller's stack pointer the original writes
 };
 struct Add { Add(const Function& f); };
+void install();                               // puts those that are switched on in their places; before upstream's own (spu_native.cpp), so that ours is the one where both have the same function
 bool originals();                             // the original runs, for a comparison: nothing is done natively inside it
 }

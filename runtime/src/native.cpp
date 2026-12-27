@@ -2,22 +2,24 @@
 #include "native.h"
 #include "hle.h"
 #include "gcm.h"
+#include "replace.h"
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <utility>
 using namespace kz;
 
 namespace native {
 namespace {
-struct Slot { Function f; bool on; std::atomic<const SpuProgram*> program{ nullptr }; std::atomic<u64> calls{ 0 }, compared{ 0 }, near_{ 0 }, wrong{ 0 }, left{ 0 }, mine{ 0 }, theirs{ 0 }; std::atomic<bool> said{ false }, elsewhere{ false }; };
-Slot* table[64][4]; // by address; few functions, filled before main
+struct Slot { Function f; bool on; std::atomic<u64> calls{ 0 }, compared{ 0 }, near_{ 0 }, wrong{ 0 }, left{ 0 }, mine{ 0 }, theirs{ 0 }; std::atomic<bool> said{ false }, elsewhere{ false }; };
+constexpr u32 ROOM = 32; Slot* slots[ROOM]; u32 slot_count; SpuFn original[ROOM]; // filled before main; the translated functions, once this has taken their place
 const u32 every = [] { const char* e = getenv("KZ_NATIVE_CHECK"); return e ? (u32)std::max(atoi(e), 0) : 0u; }();
 thread_local bool in_original;
 const struct { u64 t = __rdtsc(), ns = gcm_time_ns(); double us(double ticks) const { return ticks * (gcm_time_ns() - ns) / 1e3 / (double)(__rdtsc() - t); } } start; // ticks of the processor's counter in microseconds
-u32 row(u32 pc) { return pc * 0x9E3779B1u >> 26; }
 
 struct Sent { u32 ea; std::vector<u8> bytes; }; thread_local std::vector<Sent>* sent;
 bool caught(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) { if (!put) return false; sent->push_back({ ea, std::vector<u8>(t.ls + lsa, t.ls + lsa + size) }); return true; } // what ours would have written
@@ -50,19 +52,42 @@ bool compare(Slot& s, Call& a) {
 }
 }
 Add::Add(const Function& f) {
-    const char* e = getenv(f.setting); auto* s = new Slot; s->f = f; s->on = e && *e && *e != '0'; for (auto& p : table[row(f.pc)]) if (!p) { p = s; return; } // (four with one hash: make the table larger)
-    fprintf(stderr, "native.cpp: no room for %s\n", f.name); abort();
+    const char* e = getenv(f.setting); if (slot_count == ROOM) { fprintf(stderr, "native.cpp: no room for %s\n", f.name); abort(); } auto* s = new Slot; s->f = f; s->on = e && *e && *e != '0'; slots[slot_count++] = s;
 }
 bool originals() { return in_original; }
 }
 
+// ---- how a program comes here: the first bytes of the translated function become a jump (replace.h), so a function that is new here needs no new game code
+namespace native {
+namespace {
+thread_local Slot* handed_back; // the translated function is called because this one was not done here
+bool here(Slot& s, SpuContext& c) {
+    SpuThread& t = *(SpuThread*)c.user; if (in_original || t.touch) return false; // (touch: the recorder of transfers sees the program's own)
+    if (!s.said.load(std::memory_order_relaxed) && !s.said.exchange(true)) kz_log("%s=1: %s natively%s", s.f.setting, s.f.name, every && s.f.results ? ", compared" : ""); Call a{ c, t, t.ls };
+    return every && s.f.results && !sent && s.calls++ % every == 0 ? compare(s, a) : s.f.run(a);
+}
+template <u32 N> u32 door(SpuContext& c, u8* ls, u32 pc) {
+    Slot& s = *slots[N]; if (pc != s.f.pc) return original[N](c, ls, pc); // (a program may also come back into the middle of it)
+    if (here(s, c)) return spu_word0(c.r[0]) & kSpuLsMask & ~3u;
+    handed_back = &s; return original[N](c, ls, pc);
+}
+template <u32... N> constexpr std::array<SpuFn, sizeof...(N)> all_doors(std::integer_sequence<u32, N...>) { return { &door<N>... }; }
+constexpr auto doors = all_doors(std::make_integer_sequence<u32, ROOM>());
+}
+void install() {
+    for (u32 k = 0; k < slot_count; k++) {
+        Slot& s = *slots[k]; if (!s.on) continue; const SpuProgram* p = nullptr; for (u32 i = 0; i < kSpuProgramCount; i++) if (!strcmp(kSpuPrograms[i]->name, s.f.program)) p = kSpuPrograms[i];
+        const SpuFn fn = p ? spu_lookup(*p, 0, s.f.pc) : nullptr; if (fn) original[k] = (SpuFn)replace_function((void*)fn, (void*)doors[k]);
+        if (!original[k]) { s.on = false; kz_log("%s=1: %s cannot be put in its place; the translated one runs", s.f.setting, s.f.name); }
+    }
+}
+}
+
+// The translated function asks here itself (REPLACED in spurecomp.py). Only a call that the compiler has built into its caller comes here before it has been to the door.
 bool kz::spu_replaced(SpuContext& c, uint32_t pc) {
-    using namespace native; const SpuProgram* const program = c.program;
-    for (Slot* s : table[row(pc)]) {
-        if (!s) return false; if (s->f.pc != pc) continue; const SpuProgram* p = s->program.load(std::memory_order_relaxed); if (p != program) { if (p || strcmp(s->f.program, program->name)) continue; s->program = program; }
-        SpuThread& t = *(SpuThread*)c.user; if (!s->on || in_original || t.touch) return false; // (touch: the recorder of transfers sees the program's own)
-        if (!s->said.load(std::memory_order_relaxed) && !s->said.exchange(true)) kz_log("%s=1: %s natively%s", s->f.setting, s->f.name, every && s->f.results ? ", compared" : ""); Call a{ c, t, t.ls };
-        return every && s->f.results && !sent && s->calls++ % every == 0 ? compare(*s, a) : s->f.run(a);
+    using namespace native; for (u32 k = 0; k < slot_count; k++) {
+        Slot& s = *slots[k]; if (s.f.pc != pc || !s.on || strcmp(s.f.program, c.program->name)) continue; if (handed_back == &s) { handed_back = nullptr; return false; } if (in_original) return false;
+        static std::atomic<u64> inside; if (const u64 n = ++inside; !(n & (n - 1))) kz_log("native: %s was built into its caller (%llu calls so far)", s.f.name, (unsigned long long)n); return here(s, c);
     }
     return false;
 }
