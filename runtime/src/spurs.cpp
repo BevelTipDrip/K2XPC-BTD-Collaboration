@@ -7,6 +7,7 @@
 #include "gcm.h"
 #include "services.h"
 #include "port_settings.h"
+#include "skin.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -271,7 +272,7 @@ static u32 policy_ext(SpuThread& s, u32 target) {
         { u32 to = 0; extern bool spu_on_tape(SpuThread&, u32&, bool); if (!spu_on_tape(s, to, false)) { to = poll_workload(me); spu_on_tape(s, to, true); } c.r[3] = spu_pref(to); } return ret;
     }
     if (target - LS_POLICY < pm.mem_size) { // a job uses the job API
-        u8* const mem = c.mem; const int loads = s.loads; if (!plain_loads) { s.loads = 1; c.mem = nullptr; } RayJob::put_back(me, s); const u32 r = spu_run(c, pm, LS_POLICY, target, ret); s.loads = loads; c.mem = mem; return r;
+        u8* const mem = c.mem; const int loads = s.loads; if (!plain_loads) { s.loads = 1; c.mem = nullptr; } RayJob::put_back(me, s); auto run = [&] { return spu_run(c, pm, LS_POLICY, target, ret); }; const u32 r = me.skin ? me.skin->call(target, run) : run(); s.loads = loads; c.mem = mem; return r;
     }
     // A job. The job manager keeps the module's address at 0x1320.
     u32 base = ls32(s, 0x1320) & kSpuLsMask;
@@ -286,7 +287,7 @@ static u32 policy_ext(SpuThread& s, u32 target) {
      if (dbg) { char b[64]; snprintf(b, sizeof b, "POST flip %u spu %u %s r3 %X:", gcm_flips(), me.index, me.job->name, spu_word0(c.r[3])); dbg_text = b; const u32 cx = spu_word0(c.r[3]) & kSpuLsMask; for (u32 i = 0; i < 0x40; i += 4) { snprintf(b, sizeof b, " %08X", ls32(s, cx + i)); dbg_text += b; } const u32 u = ls32(s, cx + 0x20) & kSpuLsMask; dbg_text += " USER"; for (u32 i = 0; i < 0x100; i += 4) { snprintf(b, sizeof b, " %08X", ls32(s, u + i)); dbg_text += b; } dbg_text += " DMA"; c.mem = nullptr; dbg_dma = &dbg_text; }
      const SpuProgram* ran = me.job; static const SpuProgram* probes = [] { for (u32 i = 0; i < kSpuProgramCount; i++) if (!strcmp(kSpuPrograms[i]->name, "wws05")) return kSpuPrograms[i]; return (const SpuProgram*)nullptr; }();
      if (s.later_n && !spu_jobs_checked && !(spu_probes_in_place && ran == probes)) spu_settle(s); const int loads = s.loads; if (loads) c.mem = spu_direct; s.loads = 0; // what the job itself loads it wants at once
-     u32 r; if (spu_jobs_checked && loads) r = spu_job_check(s, *me.job, base, target, ret); else { RayJob rays(me, s, *ran, target - base); rays.share(); r = spu_run(c, *me.job, base, target, ret); } s.loads = loads; if (loads) c.mem = nullptr; if (dbg) { dbg_dma = nullptr; c.mem = g_mem; static FILE* const f = fopen("build/runs/post.txt", "w"); dbg_text += "\n"; fwrite(dbg_text.data(), 1, dbg_text.size(), f); fflush(f); } s.name = pm.name; if (jobs_on) { u64 n = gcm_time_ns() - t0; if (job_stats) job_count(ran->name, n); timeline(ran->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); } return r;
+     u32 r; if (spu_jobs_checked && loads) r = spu_job_check(s, *me.job, base, target, ret); else { RayJob rays(me, s, *ran, target - base); SkinJob skin(s, *ran, target - base); if (skin.on()) me.skin = &skin; struct Off { Worker& w; ~Off() { w.skin = nullptr; } } off{ me }; rays.share(); r = spu_run(c, *me.job, base, target, ret); } s.loads = loads; if (loads) c.mem = nullptr; if (dbg) { dbg_dma = nullptr; c.mem = g_mem; static FILE* const f = fopen("build/runs/post.txt", "w"); dbg_text += "\n"; fwrite(dbg_text.data(), 1, dbg_text.size(), f); fflush(f); } s.name = pm.name; if (jobs_on) { u64 n = gcm_time_ns() - t0; if (job_stats) job_count(ran->name, n); timeline(ran->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); } return r;
 }
 static void run_policy(Worker& me, u32 wid) {
     SpuThread& s = *me.spu; Workload& w = me.in->w[wid];
