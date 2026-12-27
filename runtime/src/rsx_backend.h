@@ -14,6 +14,9 @@ struct RsxBackend {
     bool (*release)(u32 ea, u32 value);                                // a label follows everything so far. True: the renderer stores it once results before it exist; false: store it now
     bool (*aside_begin)(const u32* pairs, u32 count);                  // the end of a frame is set aside (gcm.cpp): its methods change the registers for what follows, and run later
     void (*aside_play)(bool begin);                                    // before and after its methods run
+    int (*plain)(u32 method);                                          // 1: only sets a register, and setting it to what it holds does nothing. 2: the same after the first time. 3: a vertex constant. 0: anything else
+    void (*set)(const u32* pairs, u32 words);                          // {method, value} of such ones
+    void (*constants)(const u32* values, u32 count);                   // vertex constants, the next ones; values as numbers of this processor
     void (*state)(void (*reg)(u32 method, u32 value), u32* code, u32& code_at, u32* constants, u32& constants_at); // for a recording: the registers below 2000, and what was sent through the moving windows (2048 words each)
 };
 constexpr u32 FAR_W = 512, FAR_H = 288; inline void (*rsx_depth_ready)(u32 frame, const float* depths); // set before the first draw, or null. The farthest depth in each cell of a frame's solid scene, top row first; kept for the next seven frames
