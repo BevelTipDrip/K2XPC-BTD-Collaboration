@@ -29,7 +29,14 @@ issues:
 2. **The giant one (13.8 ms): 7.1 ms in `sub_381A78`,** which works through a list (its loop at 381DD0): four times in a row the same 1.5 to 3 ms, making something (37BE68) and putting its parts into Havok's world with a
    search for what they touch (37C3D0, 6ABD98, 4E7178, 8BA958, 91EEC8). [Inferred: four soldiers who appear in one tick.]
 
+**All frames over 4.5 ms** ([data](../docs/data/all-long-frames-2026-12-27.txt), the user's idea): six in ten are jitter around the limiter, away from ticks, without more work, their neighbours shorter by the same. What is
+really lost comes within 13 ms after a tick. There the main thread has no slack left, and after the tick the draw lists come one after the other on the critical path: visibility (elf13) 1.1 ms, shadow lists 0.7, the rest 0.5.
+In ordinary frames the main thread stands still for 1.5 to 2.9 ms at the end, waiting for the frame before.
+
 ## Next
+
+0. Proposed: do the tick in that slack, at the end of the frame before, instead of at the start of the next one. Without the extra frame of delay of KZ_FRAMES_AHEAD=2. To find out first: whether the scheduler (sub_2578D0) can be
+   called there, and what reads the time and the input in between.
 
 1. For 1: done, [[script-refs]]: ticks in which something is deleted 4.3 to 3.6 ms on average.
 2. For 2: read 381A78 further: can the list be worked off one a tick (67 ms apart), as the engine does with a list that is full? That changes when somebody appears, by up to 0.2 s: ask the user first. Or make the search cheaper.

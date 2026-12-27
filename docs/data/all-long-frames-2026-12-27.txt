@@ -1,0 +1,25 @@
+All frames over 4.5 ms, not only the worst (the user's idea, 2026-12-27). Frame times as the game makes them, before RTSS's limit of 237 fps (4.22 ms).
+
+1. The user's session 05:08 (play-work-20261227-050832, one frame ahead, KZ_NEWEST_COUNT, without KZ_SCRIPT_REFS): 18,277 frames of play, 952 over 4.5 ms
+   of 4.5 to 5.5 ms, no tick within 4 to 13 ms before: 592. The frame before 3.98, itself 4.71, the one after 3.99 ms: together three ordinary frames. No more work than usual (main thread waits 3.27 ms in them, 2.89 in
+     ordinary ones; card 2.56 and 2.22). 98 % of them arrive evenly after the limiter, which holds a frame 2.3 ms on average. Jitter, nothing lost.
+   of 4.5 to 5.5 ms, at a tick: 214. 4.20, 4.82, 3.80: 0.16 ms lost each.
+   over 5.5 ms: 146. 6.72, 7.82, 4.51: lost. 32 % still over 4.5 ms after the limiter.
+   (Counting only what is beyond 4.22 ms gives the 4.5 to 5.5 ones 44 % of "the time lost": wrong, as their neighbours are shorter by the same.)
+   Sessions 05:02 and 05:05 (two frames ahead): the same picture, 525 and 219 frames over 4.5 ms, 85 and 58 after the limiter.
+   What present returns: over 4.5 ms 84, 85, 58 frames in the three sessions (0.46, 0.26, 0.43 %).
+
+2. Every job of every frame recorded, test version with both fixes, the user's route, the end of the fire (k2xpath.py NAME --bands), critical path, ms a frame:
+   pa-1f, one frame ahead, 10.4 s     to 4.4   4.5-5.5  over 5.5 | at a tick: 4.5-5.5  over 5.5
+     frames                            1677       196        11                    78        44
+     main thread                       2.21      2.15      2.71                  2.17      3.09
+     slack (waits for the last frame)  1.49      1.66      0.73                  0.16      0.29
+     elf13, visibility                 0.14      0.32      1.07                  1.07      1.15
+     elf06, shadow lists               0.09      0.21      0.63                  0.74      0.71
+     elf08, geometry                   0.03      0.05      0.10                  0.25      0.22
+     elf07, forward                    0.03      0.08      0.24                  0.24      0.24
+   pa-2f, two frames ahead, 17.2 s: 8 of 4,063 frames over 4.5 ms.
+   elf13: right after a tick 0.70 to 0.85 ms a job in the middle, at other times 0.12 to 0.44.
+
+3. Frames over 4.5 ms in the 50 s of fire of all runs of this route: one frame ahead 3 to 17 %, two frames ahead 1.9 and 9.7 % (two runs). Fights differ too much to compare them run against run: whether two frames ahead takes
+   these frames away is not proven.

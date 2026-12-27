@@ -1,7 +1,7 @@
 """What sets the length of the frames: the critical path. Walks backwards through a KZ_WAITS recording (work branch, KZ_WAITS_JOBS=1), from the last flip to the first: at each moment one thread is what everything else waits for, and
 where that thread had been waiting itself, the walk goes on with whoever ended the wait. So every millisecond has one owner, and the sum is the length of the frames.
 
-    py -3.14 kb/tools/k2xpath.py NAME[:VIEW] [--long]     a run of k2xauto.py --jobs; --long: the longest tenth of the frames beside the middle ones
+    py -3.14 kb/tools/k2xpath.py NAME[:VIEW] [--long | --bands]     a run of k2xauto.py --jobs; --long: the longest tenth of the frames beside the middle ones
 
 Shortening what is on the path shortens the frame, until another path is the longest; what is not on it can take as long as it likes. "in reserve" says how near the next one is: how long each thread and the card are busy in a frame.
 Owners: main thread; the draw-list tasks by name (SPU); groups of jobs the main thread waits for; the thread that reads the commands; the one that draws; the card (only if something waited for it); hand-overs between them.
@@ -35,10 +35,39 @@ class Side:
         return i if i >= 0 else None
 
 
+def bands(flips, path, blocks, ticks):
+    d, fr = np.diff(flips) / 1e6, np.concatenate([np.arange(lo, hi) for lo, hi in blocks])
+    since = np.full(len(d), 99.)
+    k = np.searchsorted(ticks, flips[1:], 'right') - 1
+    since[k >= 0] = (flips[1:][k >= 0] - ticks[k[k >= 0]]) / 1e6
+    near, inside = (since >= 3) & (since < 13), np.zeros(len(d), bool)
+    inside[fr] = True
+    g = [('to 4.4', inside & (d <= 4.4) & ~near), ('4.5-5.5', inside & (d > 4.5) & (d <= 5.5) & ~near), ('over 5.5', inside & (d > 5.5) & ~near), ('tick 4.5-5.5', inside & (d > 4.5) & (d <= 5.5) & near), ('tick over 5.5', inside & (d > 5.5) & near)]
+    c = np.zeros((len(d), 0))
+    names, rows = {}, []
+    for u, v, w in path:
+        if w not in names:
+            names[w] = len(rows)
+            rows.append(np.zeros(len(d)))
+        i = int(np.searchsorted(flips, u, 'right')) - 1
+        while u < v and 0 <= i < len(d):
+            y = min(v, flips[i + 1])
+            rows[names[w]][i] += (y - u) / 1e6
+            u, i = y, i + 1
+    print('  %-50s' % 'frames of (ms)' + ''.join('%14s' % n for n, _ in g))
+    print('  %-50s' % 'how many' + ''.join('%14d' % q.sum() for _, q in g))
+    print('  %-50s' % 'lost beyond 4.22 ms, together' + ''.join('%14.0f' % (d[q] - 4.22).sum() for _, q in g))
+    m = {w: [rows[j][q].mean() if q.any() else 0 for _, q in g] for w, j in names.items()}
+    for w in sorted(m, key=lambda w: -max(m[w])):
+        if max(m[w]) > .05:
+            print('  %-50s' % w[:50] + ''.join('%14.2f' % x for x in m[w]))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('what')
     p.add_argument('--long', action='store_true')
+    p.add_argument('--bands', action='store_true', help='all frames, by length and by whether a logic tick has just been: what is on the path, ms a frame')
     a = p.parse_args()
     names, e = I.load(a.what)
     flips = I.spans(e, 'FLIP')['t0'].astype(np.int64)
@@ -171,7 +200,9 @@ def main():
     ms = 1e6 * frames
     dur = np.concatenate([np.diff(flips[lo:hi + 1]) for lo, hi in blocks]) / 1e6
     print('%s: %d frames with jobs recorded, mean %.2f ms, middle %.2f; the path covers %.0f %%' % (a.what, frames, dur.mean(), np.median(dur), 100 * sum(total.values()) / (dur.sum() * 1e6)))
-    if not a.long:
+    if a.bands:
+        bands(flips, path, blocks, I.spans(e, 'TICK')['t0'].astype(np.int64))
+    elif not a.long:
         for w, v in total.most_common():
             print('  %5.2f ms a frame  %4.1f %%  %s' % (v / ms, 100 * v / sum(total.values()), w))
     else:
