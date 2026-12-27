@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**35 changes in use**, 6 built but not used, 6 tried and dropped, 7 for measuring. Last card changed: 2026-12-26.
+**35 changes in use**, 6 built but not used, 7 tried and dropped, 7 for measuring. Last card changed: 2026-12-26.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -185,6 +185,7 @@ Built, tested, and not used. Before you try one of these again, read its page.
 | [frame-ahead](../changes/spurs/frame-ahead.md) | Begin the next frame while the draw lists of this one are still being written. | none: it crashed, and the frames were no shorter, as all workers were busy anyway |
 | [main-core](../changes/runtime/main-core.md) | A core of its own for the main thread, which shares one with SPU work almost half of the time. | none: the main thread gains 0.22 ms, but the workers lose a core, and the 0.1 % low falls by 12 fps |
 | [particles-late](../changes/spurs/particles-late.md) | Begin the draw lists without waiting for the particles, with no copy of the old state. | none: all smoke flashed, as half of the state was old and half new. particles-before is what came of it |
+| [physics-tasks](../changes/spurs/physics-tasks.md) | The physics works on four processors because the console had no more to give. With six, the frames of an explosion got worse, not better. | none: the wait 1.45 → 1.33 ms, but four to five long frames in an explosion instead of none or one |
 | [spu-numbers](../changes/tooling/spu-numbers.md) | Let translated SPU code keep addresses and flags as plain numbers, not in vector registers. | none: the compiler does it by itself already, and one version was 17 % slower |
 | [tick-watch](../changes/spurs/tick-watch.md) | One worker stays awake while the game's logic runs, for its animation jobs. | none: 0.1 ms of a tick, nothing in the lows |
 | [wake-few](../changes/spurs/wake-few.md) | Wake one worker for a job instead of all of them. | none: 103 threads woken a frame instead of 453, and the frames no evener. The workers slept because the frame was long, not the other way round |

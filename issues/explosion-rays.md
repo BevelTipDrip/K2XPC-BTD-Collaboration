@@ -30,8 +30,9 @@ The user, after 12 minutes with the pile gone: "When blowing the canisters, the 
 
 ## Next
 
-1. **What is left of an explosion on eight cores: found** ([data](../docs/data/native-physics-and-player-build-2026-12-26.txt), F). One to five frames of 6 to 8 ms, when the main thread waits for a physics step: `elf01`, Havok's collision program, computes on
-   four workers for up to 3.5 ms (all the debris). It does not stand in line. 58 % of its time is its own code, 37 % waiting. **Next: which functions** (a build with names), then those natively, as the rays.
+1. **What is left of an explosion on eight cores: found, and not cheap** ([data](../docs/data/native-physics-and-player-build-2026-12-26.txt), F to H). None to five frames of 6 to 8 ms, when the main thread waits for a physics step: Havok's collision
+   program (`elf01`) computes on four workers for 1.5 to 2 ms, in the worst steps one of them alone for longer. Real work, spread over some 90 functions; the largest (23878) has 19 %, natively some 0.2 ms a step [computed].
+   [[physics-tasks]] (six workers) makes it worse. In ordinary play the program has 0.2 worker-ms a frame.
 2. Six cores still have 29 long frames: what is left in a ray (the triangle, the thing's frame, the job round it), then the update (wws02).
 
 ## The small spikes of the same session: open

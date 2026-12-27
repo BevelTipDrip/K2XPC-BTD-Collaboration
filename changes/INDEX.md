@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-54 card(s).
+55 card(s).
 
 ## runtime
 
@@ -40,6 +40,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [particles-half](spurs/particles-half.md) | active | off | no | KZ_PARTICLES_HALF=1: the particles are worked out in every second frame, spread over two |
 | [particles-late](spurs/particles-late.md) | rejected | off | no | KZ_PARTICLES_LATE: the draw lists begin without waiting for the particle update (rejected) |
 | [physics-first](spurs/physics-first.md) | active | off | candidate | KZ_PHYSICS_FIRST=1: Havok's tasks and the ray casts before all other jobs, as the main thread waits for them |
+| [physics-tasks](spurs/physics-tasks.md) | rejected | n/a | no | KZ_PHYSICS_TASKS=6: Havok's collisions on six SPU workers instead of the four the game asks for |
 | [ray-memory](spurs/ray-memory.md) | active | off | candidate | KZ_RAY_MEMORY: particle rays answered from surfaces hit lately and from one long ray along a particle's way |
 | [ray-split](spurs/ray-split.md) | active | off | candidate | KZ_RAY_SPLIT: a ray job (wws04) with many rays is cut into pieces, and workers with nothing to do cast them |
 | [rays-native](spurs/rays-native.md) | active | off | candidate | KZ_RAYS_NATIVE=1: the two large functions of the particles' ray casts (wws04), natively |

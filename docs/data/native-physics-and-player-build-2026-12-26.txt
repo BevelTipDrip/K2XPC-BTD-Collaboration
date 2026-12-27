@@ -45,3 +45,19 @@ F. WHAT IS LEFT OF AN EXPLOSION (the canisters, eight cores, KZ_RAYS_NATIVE and 
   four workers from 0.25 ms to the end: 13.8 worker-ms in the longest, 5 to 9 in the next ones; in quiet play the program has 0.2 a frame.
   elf01 sampled in the explosion (13,443 samples): 58 % in the program itself, 37 % in Windows (waiting), 5 % in the runtime. Which functions: not known, the package has no names for them.
   KZ_PHYSICS_FIRST=1 in the same place (ph-first, one run): 1 % 139, 0.1 % 121 fps, longest 10.6 ms, 50 frames over 6.2 ms, against 1 without it.
+
+G. THE PHYSICS STEP IN AN EXPLOSION, CLOSER (evening, the same place; test/main-in-explosion up to 35891fd, a build with line tables where functions are named)
+  Who waits for whom: the main thread at 4FBEB8 for one thread of Havok's ("Havok PPU Thread"), that one at a semaphore (814DA0, 815C74) for its next job, which the tasks on the SPUs make ready. All on one clock (run "both", two
+  samplers, slower than play; the 12 longest steps): some 0.5 ms of short jobs to and fro between that thread and the workers, then all four workers compute for 1.5 to 2 ms, then a tail of 0.2 to 0.5 ms; in the two worst of the 12 one
+  worker goes on alone, for 1 and some 4 ms (one piece that cannot be divided: 05F98, 13760 and 15688 on its stack).
+  CORRECTION to F: the 37 % of elf01's samples that wait lie mostly outside those waits, when the tasks are still there with nothing to do. Within them the workers compute.
+  elf01 by function, of what computes (9,949 samples): 23878 19 %, 043F0 7, 15688 6, 0A1D0 4 (the triangle test of the ray casts again), 1AF38 3.5, 13270 2.6, 18D58 2.4, then some 80 with less than 2. K2XPC's runtime 17 % (transfers).
+  So 23878 at 2.4 times the speed, as the rays, would take some 0.2 ms from a step of 2 [computed, not tried].
+  Refuted on the way: that Havok's thread oversleeps (sys_timer_usleep of 1 us becomes 400 us once a thread has polled for 1 ms, runtime.cpp sleep_us). It is not in that call: more than 90 % of where it stands is the semaphore.
+
+H. SIX TASKS INSTEAD OF FOUR (KZ_PHYSICS_TASKS=6, feature/physics-tasks 263db8a), three runs each, every job recorded:
+             waits at 4FBEB8 (over the recorder's 15 us) in the explosion       elf01        10 s from the first shot: 1 %, 0.1 %, longest, over 6.2 ms
+    four     mean 1.44 1.48 1.43   p90 1.82 1.91 1.77   longest 3.4 3.7 4.3     348 299 345 worker-ms    219 215 213   181 180 187   5.8 7.4 5.7   0 1 0
+    six           1.33 1.31 1.34       1.67 1.56 1.64           3.6 3.5 3.3     453 442 413              213 207 202   159 149 147   6.9 6.9 6.9   4 5 5
+  The wait 8 % shorter, the program's time 32 % longer, the frames worse. Each task needs a buffer for measurements of its own (table 1007288, made in 4E5570): without it the program writes to an address that is none (crash at the first
+  step).
