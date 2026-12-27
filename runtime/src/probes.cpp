@@ -17,13 +17,19 @@ __m128 all(float f) { return _mm_set1_ps(f); }
 float lef(const u8* p) { const u32 w = ld32((u8*)p); float f; memcpy(&f, &w, 4); return f; }
 float distance2(__m128 a, __m128 b) { const __m128 d = _mm_sub_ps(a, b), q = _mm_mul_ps(d, d); return _mm_cvtss_f32(_mm_add_ss(_mm_add_ss(q, _mm_shuffle_ps(q, q, 0x55)), _mm_shuffle_ps(q, q, 0xAA))); }
 
-struct Nearest { u32 at[4] = {}; float far_[4]; int n = 0; }; // the nearest first; at: in the local store, 0: none
-void nearest(Call& a, u32 points, u32 count, float reach, __m128 pos, Nearest& b) {
-    if (count <= 5) { for (u32 i = 1; i < count && b.n < 4; i++) b.at[b.n++] = points + i * POINT; return; } // (all of them, as they come)
+// The points are some 200 KB. When the job manager leaves them in main memory ("loads" in spu.cpp), they are read there: whoever looks for them in the local store finds what was there before, and paints everything in random colours.
+const u8* points_of(Call& a, u32 points, u32 count) {
+    const u32 from = points & kz::kSpuLsMask, size = count * POINT; for (u32 k = 0; k < a.t.later_n; k++) { const auto& l = a.t.later[k]; if (from >= l.ls + l.size || l.ls >= from + size) continue;
+        if (from >= l.ls && from + size <= l.ls + l.size) return g_mem + l.ea + (from - l.ls); spu_settle(a.t); break; }
+    return a.at(points);
+}
+struct Nearest { u32 at[4] = {}; float far_[4]; int n = 0; }; // the nearest first; at: which one, 0: none
+void nearest(const u8* points, u32 count, float reach, __m128 pos, Nearest& b) {
+    if (count <= 5) { for (u32 i = 1; i < count && b.n < 4; i++) b.at[b.n++] = i; return; } // (all of them, as they come)
     alignas(16) float p[4]; _mm_store_ps(p, pos); for (float& f : b.far_) f = reach; const u32 half = (count - 1) >> 1; struct { u32 child; float d2; } way[32]; int depth = 0;
-    auto look = [&](u32 i) { const u32 at = points + i * POINT; const float d = distance2(pos, Call::quad(a.at(at))); if (!(b.far_[3] > d)) return; int k = 3; for (; k && b.far_[k - 1] > d; k--) { b.far_[k] = b.far_[k - 1]; b.at[k] = b.at[k - 1]; } b.far_[k] = d; b.at[k] = at; };
+    auto look = [&](u32 i) { const float d = distance2(pos, Call::quad(points + i * POINT)); if (!(b.far_[3] > d)) return; int k = 3; for (; k && b.far_[k - 1] > d; k--) { b.far_[k] = b.far_[k - 1]; b.at[k] = b.at[k - 1]; } b.far_[k] = d; b.at[k] = i; };
     for (u32 i = 1;;) {
-        while (i <= half) { const u8* q = a.at(points + i * POINT); const u32 axis = ld32((u8*)q + 12) & 3; const float d = p[axis] - lef(q + axis * 4); i = i * 2 + (d > 0); way[depth++] = { i, d * d }; } // down to where the object is
+        while (i <= half) { const u8* q = points + i * POINT; const u32 axis = ld32((u8*)q + 12) & 3; const float d = p[axis] - lef(q + axis * 4); i = i * 2 + (d > 0); way[depth++] = { i, d * d }; } // down to where the object is
         if (i < count) look(i);
         for (;;) { // up again, and down the other side where something nearer may be
             const u32 up = i >> 1; const auto& w = way[depth - 1]; if (w.child == i && b.far_[3] > w.d2) { look(up); i = i == up * 2 ? i + 1 : up * 2; break; }
@@ -33,9 +39,10 @@ void nearest(Call& a, u32 points, u32 count, float reach, __m128 pos, Nearest& b
 }
 // The nine coefficients at an object, turned. false: no point near it (the program then works with what lies at address 16).
 bool light(Call& a, u32 object, __m128 pos, __m128 (&out)[9]) {
-    const u8* o = a.at(object); const u32 points = ld32((u8*)o + 20), count = ld32((u8*)o + 12); if (count < 2 || count > 0x10000) return false; Nearest b; nearest(a, points, count, lef(o + 8), pos, b); if (!b.n) return false;
-    const float inner2 = lef(o), inner = lef(o + 4); float weight[4], sum = 0; int alone = -1; for (int i = 0; i < b.n; i++) { const float d2 = distance2(pos, Call::quad(a.at(b.at[i]))); if (!(d2 > inner2)) { alone = i; break; } sum += weight[i] = 1 / (std::sqrt(d2) - inner); }
-    __m128 c[9]; auto coefficient = [&](int i, int k) { const u8* q = a.at(b.at[i] + 16 + k * 8); const __m128i v = _mm_shuffle_epi8(_mm_loadl_epi64((const __m128i*)q), _mm_setr_epi8(-1, -1, 1, 0, -1, -1, 3, 2, -1, -1, 5, 4, -1, -1, 7, 6)); return _mm_mul_ps(_mm_cvtepi32_ps(_mm_srai_epi32(v, 16)), all(1 / 4096.f)); };
+    const u8* o = a.at(object); const u32 where = ld32((u8*)o + 20), count = ld32((u8*)o + 12); if (count < 2 || (where & kz::kSpuLsMask) + count * POINT > kz::kSpuLsSize) { spu_settle(a.t); return false; }
+    const u8* points = points_of(a, where, count); Nearest b; nearest(points, count, lef(o + 8), pos, b); if (!b.n) { spu_settle(a.t); return false; }
+    const float inner2 = lef(o), inner = lef(o + 4); float weight[4], sum = 0; int alone = -1; for (int i = 0; i < b.n; i++) { const float d2 = distance2(pos, Call::quad(points + b.at[i] * POINT)); if (!(d2 > inner2)) { alone = i; break; } sum += weight[i] = 1 / (std::sqrt(d2) - inner); }
+    __m128 c[9]; auto coefficient = [&](int i, int k) { const u8* q = points + b.at[i] * POINT + 16 + k * 8; const __m128i v = _mm_shuffle_epi8(_mm_loadl_epi64((const __m128i*)q), _mm_setr_epi8(-1, -1, 1, 0, -1, -1, 3, 2, -1, -1, 5, 4, -1, -1, 7, 6)); return _mm_mul_ps(_mm_cvtepi32_ps(_mm_srai_epi32(v, 16)), all(1 / 4096.f)); };
     if (alone >= 0) for (int k = 0; k < 9; k++) c[k] = coefficient(alone, k);
     else { __m128 w = all(weight[0] / sum); for (int k = 0; k < 9; k++) c[k] = _mm_mul_ps(coefficient(0, k), w); for (int i = 1; i < b.n; i++) { w = all(weight[i] / sum); for (int k = 0; k < 9; k++) c[k] = _mm_fmadd_ps(coefficient(i, k), w, c[k]); } }
     const u8* turn = a.at(ld32((u8*)o + 24)); out[0] = c[0]; for (int l = 1, first = 1; l < 3; l++) { const int n = 2 * l + 1, from = l * l; const u8* m = turn + first * 4; first += n * n;
