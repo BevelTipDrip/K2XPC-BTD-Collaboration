@@ -3,7 +3,7 @@
 The live work items, one record each in `issues/`. Order: the user's (`order`), then priority, then the
 newest update. Change a record, not this page.
 
-20 record(s): 3 in progress, 16 open, 0 queued, 0 parked, 1 done, 0 dropped.
+21 record(s): 3 in progress, 17 open, 0 queued, 0 parked, 1 done, 0 dropped.
 
 ## In progress (3)
 
@@ -11,8 +11,9 @@ newest update. Change a record, not this page.
 - [build-setup](../issues/build-setup.md) [high]: Build and run K2XPC on this PC: toolchain, game files, folder layout, first runs (updated 2026-12-22)
 - [medievil-tooling](../issues/medievil-tooling.md): MediEvil's skills and capture tools working on K2XPC (updated 2026-12-22)
 
-## Open (16)
+## Open (17)
 
+- [upstream-1-1-1](../issues/upstream-1-1-1.md) [high]: Upstream 1.1.1 against ours: what both have, what only one has, and the move of our work to it (updated 2026-12-27)
 - [drawing-thread](../issues/drawing-thread.md) [high]: The drawing thread sets the pace in heavy places: 2,500 draws and 560 small textures, one by one (updated 2026-12-26)
 - [drop-in-long-play](../issues/drop-in-long-play.md) [high]: After ten minutes and more of play the frame rate drops, and stays down even with nothing going on (updated 2026-12-26)
 - [explosion-rays](../issues/explosion-rays.md) [high]: An explosion casts ten times the rays: half a second to one and a half of 7 to 10 ms frames (updated 2026-12-26)

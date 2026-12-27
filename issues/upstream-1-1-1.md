@@ -1,0 +1,55 @@
+---
+id: upstream-1-1-1
+kind: issue
+title: "Upstream 1.1.1 against ours: what both have, what only one has, and the move of our work to it"
+state: open
+priority: high
+opened: 2026-12-27
+updated: 2026-12-27
+cards:
+  - "[[rays-native]]"
+  - "[[rays-physics]]"
+  - "[[skin-native]]"
+  - "[[light-probes]]"
+  - "[[small-textures]]"
+  - "[[index-keep]]"
+  - "[[program-table]]"
+  - "[[wake-few]]"
+  - "[[regflow-tail-calls]]"
+  - "[[regflow-interrupts]]"
+  - "[[native-functions]]"
+issues:
+  - "[[upstream-contributions]]"
+docs: []
+---
+## Now (2026-12-27)
+
+The user: "Let's first build their 1.1.1 somewhere else (keep our version(s) intact), then compare their changes to ours."
+
+**Built:** plain 7c32c53 as `K2XPC-upstream/build/package/v111-plain`. Our play build, `work` and all other packages are untouched. To play it: `py -3.14 kb/tools/k2xplay.py --upstream` (a copy of the saves and settings of its own, as it writes settings that ours does not know).
+**Not run yet**, neither by us nor by the user: what follows is from the code and from upstream's `docs/NATIVE.md`. The two sets of times were measured on different PCs and in different ways, so they do not say who is faster.
+
+| | Upstream 1.1.1 | Ours |
+|---|---|---|
+| Rays, a shape's byte code | natively in wws04, elf04 and elf02; goes on through Havok's small store of pieces, so that all it leaves is the same; "about half" | natively in wws04 and elf04, read straight from the game's memory: with the walk 20.6 to 8.3 us and 24.6 to 10.8 |
+| Rays, the walk | 8 to 5 and 22 to 17 us, the same way | in the numbers above |
+| Skinning | 7.3 to 3.4 us a call | 5.7 to 1.8 ms a frame |
+| Light probes, both halves | 5.4 to 1.4 and 1.9 to 1.5 us; the grid of 211 KB is no longer copied, some 2 KB of it are read | 4.2 to 1.0 us a call |
+| Small textures | one image for equal contents | the same idea |
+| Fragment programs by address | a small table in front of the two maps; the maps still grow | a table of fixed size: the maps' doubling was a frame of 17.5 ms ([[program-table]]) |
+| Index lists | turned round again in each frame, 16 at a time, straight into the upload memory; keeping them was slower there | kept in video memory until a page of theirs is written to |
+| Waking workers | as many as there is work for: less processor time | tried ([[wake-few]]) and dropped, as the frames got no evener |
+| How a native function gets in | the finished game module's function is overwritten with a jump when it is loaded: **no new build of the game code** | the translator leaves a question in it: a new build |
+
+**Only theirs:** a job's program and what it never reads are not copied into the local store (`KZ_LOADS`; "half of all that is copied"); whole packets of registers at once; files unpacked on the calling thread; loading stops half as long; cover with POST EFFECTS RESOLUTION above ORIGINAL; the synthesiser's resampler; HDR,
+remapping and the rest of the menu.
+
+**Only ours:** the physics' collisions ([[collide-native]], [[mesh-triangle]]), what is in view ([[visible-native]]) and the particles' vertices ([[particle-vertex]]) natively, the last two of which upstream looked at and held for not worth it; both changes of the translator; [[hzb]], [[particles-half]], [[list-halves]],
+[[queue-stages]], [[frames-ahead]], [[tick-spread]], [[ray-memory]], [[sound-rays]] and what else is in [PERFORMANCE.md](../docs/PERFORMANCE.md).
+
+## Next
+
+1. Plain 1.1.1 against plain 1.1.0 and our build: explosion is not possible there (the route needs our test code), so the second level still, swinging and shooting, eight cores and six.
+2. Move `work` to 1.1.1 on a branch of its own: 13 files conflict (see [[upstream-contributions]]).
+3. There: their native functions against ours, one by one (`KZ_NATIVE`, `KZ_RAYS_NATIVE` ..); keep the better one each.
+4. **Hook our native functions the way upstream does** (`replace.h`): then they need no new build of the game code, which is what upstream wants. The translator's two changes do need one.
