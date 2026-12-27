@@ -27,7 +27,21 @@ docs: []
 The user: "Let's first build their 1.1.1 somewhere else (keep our version(s) intact), then compare their changes to ours."
 
 **Built:** plain 7c32c53 as `K2XPC-upstream/build/package/v111-plain`. Our play build, `work` and all other packages are untouched. To play it: `py -3.14 kb/tools/k2xplay.py --upstream` (a copy of the saves and settings of its own, as it writes settings that ours does not know).
-**Not run yet**, neither by us nor by the user: what follows is from the code and from upstream's `docs/NATIVE.md`. The two sets of times were measured on different PCs and in different ways, so they do not say who is faster.
+**Played by the user, 2026-12-27, one after the other, "in the same exact area"**, their settings (4K, post effects 1440, MSAA 2), RTSS limit 237: "our .1% lows are twice as high, and our average is roughly 80-100 FPS higher. This build is still blowing 1.1.1 out of the water as far as performance goes."
+Overlay and our own frame times agree (sessions up111-20261227-000833 and work-20261227-000942, the hall with the crane, looking the same way, stretches of 10 s):
+
+| | average | 1 % low | 0.1 % low |
+|---|---|---|---|
+| 1.1.1, overlay | 145 (with loading) | 113 | 105 |
+| 1.1.1, frame times | 135 to 138 | 112 to 116 | 106 to 107 |
+| ours (439a0cb), overlay, two pictures | 170 and 215 (with loading) | 231, 227 | 204, 217 |
+| ours, frame times | 237, the limit | 223 to 233 | 206 to 224 |
+
+Ours stands at the limit there, so the distance is at least that. Eight cores; six not compared.
+
+**Cover:** in that session ours logged "post effects: not on images: step 5 (enlarge)" from 115 s on: the fault of upstream's issue 110 (cover with POST EFFECTS RESOLUTION above ORIGINAL costs the card twice as much), mended in 1.1.1. It touches the user's own settings.
+
+What follows is from the code and from upstream's `docs/NATIVE.md`. The two sets of times were measured on different PCs and in different ways, so they do not say who is faster.
 
 | | Upstream 1.1.1 | Ours |
 |---|---|---|
@@ -49,7 +63,7 @@ remapping and the rest of the menu.
 
 ## Next
 
-1. Plain 1.1.1 against plain 1.1.0 and our build: explosion is not possible there (the route needs our test code), so the second level still, swinging and shooting, eight cores and six.
+1. Plain 1.1.1 against ours: done by the user on eight cores (above). Six cores still to do.
 2. Move `work` to 1.1.1 on a branch of its own: 13 files conflict (see [[upstream-contributions]]).
 3. There: their native functions against ours, one by one (`KZ_NATIVE`, `KZ_RAYS_NATIVE` ..); keep the better one each.
 4. **Hook our native functions the way upstream does** (`replace.h`): then they need no new build of the game code, which is what upstream wants. The translator's two changes do need one.
