@@ -4,14 +4,28 @@ kind: issue
 title: "The engine waits for occlusion results (pixel counts) from the GPU: hide the latency, or replace the queries"
 state: open
 opened: 2026-12-22
-updated: 2026-12-22
+updated: 2026-12-27
 cards: []
 docs:
   - study-medievil-performance.md
 issues:
   - "[[gpu-half-busy-uneven-frames]]"
 ---
-## Now (2026-12-23)
+## Now (2026-12-27)
+
+**It is a real wait, and it goes: 0.1 % low 129 to 171 and 120 to 155 fps** where the user found spikes ("it happens when shooting a machine gun at a building with enemies firing back at you, fire, etc."; "the disparity in framestimes is massive"). [Data](../docs/data/machine-gun-2026-12-27.txt).
+
+- **What happens:** the engine updates its lights on the main thread (sub_4508A0, by 453510 and 27BE80) and reads for each the count of its visible pixels (indirect call at 52EB58, to `report_wait`). A count takes 2.9 ms from the question to the answer, 2.6 of them until the card begins with that batch.
+  Usually that time has passed when the main thread asks. After a logic tick (2.3 ms, up to 6.8 there) the frame is handed over late, the main thread wants the count 0.6 ms after it was asked for, and stands still for 2.3 ms. So a tick is paid twice, 15 times a second.
+- **The test:** `KZ_REPORT_OLD` (branch `test/capture`): the main thread takes what stands there, the count of two frames ago; the card's own conditional drawing and the labels stay as they are (`KZ_OCCLUSION=2` changes those too). On and off in turns of two seconds within one fight ([k2xturns.py](../tools/k2xturns.py)):
+  1 % low 201 to 210 and 142 to 189, 0.1 % low 129 to 171 and 120 to 155, long frames a third. A run without the switch split the same way: 137 and 132, no difference.
+- **With `KZ_FRAMES_AHEAD=2` there is little left of it** (0.1 % low 163 and 160, long frames 1.4 to 0.8 a second): being ahead hides the wait. So this gives most of that steadiness without its frame of delay.
+- **Why it was dropped on 2026-12-23:** compared run against run, when the tick and other waits were longer. Two runs of one route differ by 50 to 453 long frames with the same settings, so such a comparison shows nothing.
+- What a light shows for two frames too long or too short (8 ms at 237 fps, 67 ms at 30) nobody has looked at yet.
+
+**Next:** the switch in proper form, on by itself; the user looks at lights, flares and muzzle flashes. Then the tick itself: 2.3 ms in the middle, 6.8 at worst, in that place.
+
+## Before (2026-12-23)
 
 **Looked at again, no gain** (light runs of 02:35, [data](../docs/data/light-2026-12-23.txt)): with `KZ_OCCLUSION=2` no wait for a count is left,
 and the spikes every 66.7 ms are as high as before (1.4 to 2.0 ms). They are the game's logic tick; the wait only shows where its delay

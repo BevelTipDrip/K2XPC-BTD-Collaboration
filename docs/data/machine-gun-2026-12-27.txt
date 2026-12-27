@@ -1,0 +1,57 @@
+A machine gun held on a building with enemies firing back: the user's place, 27 December 2026 (their save of 03:09, route "spikes": 17 s of way, 50 s of fire from one spot). Our work on 1.1.2 with a few test switches (test/capture), all switches as played but KZ_FRAMES_AHEAD=1 where not said otherwise; 4K, LEVEL OF DETAIL 250 %; frames before the limiter at 237.
+
+== the user's own session, recorded (every wait and job, KZ_WAITS_JOBS=2)
+=== calm: 858 frames, 3 over 5.5 ms; ticks 55 (every 67 ms), length middle 1.76, longest 3.09 ms
+  over this frame and the one before        normal   long
+  main thread at work, ms                     3.07    9.04
+  of it in a logic tick, ms                   0.23    2.88   (a tick in 12 % and 100 % of them)
+  waits at 000627CC, ms                        0.02    0.71   +0.69
+  waits at 009BBE58, ms                        0.00    0.02   +0.02
+  waits at 00507C9C, ms                        0.01    0.03   +0.02
+  waits at 003C9CFC, ms                        0.00    0.01   +0.01
+  waits at 004FBB9C, ms                        0.00    0.01   +0.01
+  waits at 003CA864, ms                        0.00    0.00   -0.00
+  waits at 009BBE1C, ms                        0.00    0.00   -0.00
+=== spikes: 2582 frames, 148 over 5.5 ms; ticks 165 (every 68 ms), length middle 2.34, longest 6.75 ms
+  over this frame and the one before        normal   long
+  main thread at work, ms                     4.54    9.19
+  of it in a logic tick, ms                   0.19    1.98   (a tick in 10 % and 74 % of them)
+  waits at 000627CC, ms                        0.02    0.18   +0.16
+  waits at 0056F260, ms                        0.00    0.06   +0.06
+  waits at 00507C9C, ms                        0.01    0.04   +0.04
+  waits at 003C9CFC, ms                        0.01    0.03   +0.03
+  waits at 00620658, ms                        0.00    0.01   +0.01
+  waits at 0080C524, ms                        0.00    0.00   +0.00
+  waits at 004FBB9C, ms                        0.00    0.00   +0.00
+(work here includes the wait for pixel counts, which is an event of its own, REPORT_WAIT: 136 of more than 0.5 ms in 11 s, middle 2.33 ms, longest 3.34; in the calm 3.6 s before: 3)
+
+== those waits, traced back
+136 long waits; reports in all 28 a frame
+136 matched. ms, 25 % / middle / 75 %
+  asked for before the main thread wants it      0.22   0.61   0.92
+  from asking to the answer                      2.81   2.96   3.10
+    its batch is closed after                    0.03   0.08   0.09
+    the card begins with it after                2.50   2.58   2.68
+    the card is through after                    2.81   2.93   3.08
+  the end of the last tick was ago               0.57   0.69  20.79
+  the main thread waits                          2.01   2.33   2.78
+all reports: from asking to the answer, ms: middle 2.91, 90 % 3.28
+flips between asking and wanting: Counter({0: 136})
+
+== the route played again, one run each: no two fights are alike
+               avg    1%  0.1% longest  change >5.5ms
+spk-ms         235   133   115    12.2    4.08    453
+rt-now         237   218   134     9.4    1.39     50
+rt-occ         237   164   140     8.5    2.82    307
+(spk-ms: main thread sampled; rt-now: the same settings; rt-occ: KZ_OCCLUSION=2)
+
+== KZ_REPORT_OLD=2: the wait on and off in turns of two seconds within one run (k2xturns.py). rt-now has no switch: what the split alone makes. turn-a2: KZ_FRAMES_AHEAD=2
+                        frames   avg    1%  0.1% longest  change  >5.5ms /s
+turn-1       waits        5673   237   201   129     8.2    2.68        1.9
+turn-1       older count  5813   237   210   171    11.7    1.28        0.5
+turn-2       waits        5691   236   142   120     9.7    3.96        4.8
+turn-2       older count  5777   237   189   155     7.6    1.92        1.8
+turn-a2      waits        5898   236   194   163     7.6    1.46        1.4
+turn-a2      older count  5565   236   199   160     9.4    1.41        0.8
+rt-now       waits        5907   237   218   137     9.4    1.35        1.0
+rt-now       older count  5576   237   218   132     8.6    1.55        1.1
