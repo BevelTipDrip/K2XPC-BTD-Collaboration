@@ -419,7 +419,12 @@ ranged:
     u32 lo = ~0u, hi = 0; for (u32 v : scratch) { lo = std::min(lo, v); hi = std::max(hi, v); } o.lo = lo; o.hi = hi; o.count = (u32)scratch.size(); o.bytes = hi - lo < 0xFFFF ? 2 : 4; return true; // stored relative to lo
 }
 
-static FProg* fprog; static const u8* fprog_code; static u64 part[6], part_at; static u64 part_long, part_which; static void lap(int i) { u64 t = __rdtsc(); const u64 d = t - part_at; part[i] += d; if (d > part_long) { part_long = d; part_which = i; } part_at = t; } // cycles of draw() by stage, printed with KZ_GPU_TRACE
+static FProg* fprog; static const u8* fprog_code; static u64 part[6], part_at; static u64 part_long, part_which; 
+#ifdef KZ_PLAYER
+static void lap(int) {} static constexpr u64 ticks() { return 0; }
+#else
+static u64 ticks() { return __rdtsc(); } static void lap(int i) { u64 t = __rdtsc(); const u64 d = t - part_at; part[i] += d; if (d > part_long) { part_long = d; part_which = i; } part_at = t; } // cycles of draw() by stage, printed with KZ_GPU_TRACE
+#endif
 // The dark corners: a picture of 256x256 laid over the whole frame right after the post effects, by the program that also draws the HUD's pictures. So it is known by what is in it, read once for each address.
 static constexpr u64 VIGNETTE_PICTURE = 0x5271D600604EA0E0ull;
 static bool is_vignette() {
@@ -468,7 +473,7 @@ static void draw_now() {
         u32 stride = 0; if (use_inline) for (u32 n = 0; n < 16; n++) if (u32 f = R(VTXFMT + n * 4); f >> 4 & 15) stride += (attr_bytes(f & 15, f >> 4 & 15) + 3) & ~3u;
         u32 count = imm ? imm : stride ? (u32)inline_words.size() * 4 / stride : 0; if (!count) return; batches_.assign(1, { 0, count }); indexed_batches = false; inline_index.clear();
     }
-    part_at = __rdtsc(); const IndexKept* kept = nullptr; bool keeps = index_keep && !imm && !use_inline && indexed_batches && batches_.size() == 1 && inline_index.empty() && (R(INDEX_FORMAT) >> 4 & 15) <= 1; // KZ_INDEX_KEEP
+    part_at = ticks(); const IndexKept* kept = nullptr; bool keeps = index_keep && !imm && !use_inline && indexed_batches && batches_.size() == 1 && inline_index.empty() && (R(INDEX_FORMAT) >> 4 & 15) <= 1; // KZ_INDEX_KEEP
     if (keeps) {
         const bool wide = !(R(INDEX_FORMAT) >> 4 & 15); const u32 sz = wide ? 4 : 2, n = batches_[0].count, ea = dma_ea(R(INDEX_FORMAT) & 15 ? 0xFEED0001 : 0xFEED0000, R(INDEX_OFFSET) + batches_[0].first * sz, "index buffer");
         kept = indices_kept({ ea, n, R(RESTART_INDEX), R(VB_BASE_INDEX), prim, wide, R(RESTART_ENABLE) & 1 });
@@ -711,7 +716,7 @@ static void trigger(u32 m, u32 v) {
     switch (m) {
     case BEGIN_END:
         if (v) { prim = v; in_begin = true; batches_.clear(); inline_words.clear(); inline_index.clear(); immediate.clear(); indexed_batches = false; }
-        else if (in_begin && dry) { in_begin = false; dry_use(false); } else if (in_begin) { in_begin = false; u64 w = stat_wait_us, t = __rdtsc(); draw(); if (stat_wait_us == w) { draw_cycles += __rdtsc() - t; timed_draws++; } } return;
+        else if (in_begin && dry) { in_begin = false; dry_use(false); } else if (in_begin) { in_begin = false; u64 w = stat_wait_us, t = ticks(); draw(); if (stat_wait_us == w) { draw_cycles += ticks() - t; timed_draws++; } } return;
     case VERTEX_BATCH: add_batch(v, false); return;
     case INDEX_BATCH: add_batch(v, true); return;
     case INLINE_ARRAY: inline_words.push_back(__builtin_bswap32(v)); return;

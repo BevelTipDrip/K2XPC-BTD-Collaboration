@@ -66,6 +66,17 @@ enum Counter : uint32_t {
     LIST_HALVES, // KZ_LIST_HALVES: geometry passes written by two tasks
     COUNTERS
 };
+#ifdef KZ_PLAYER // the players' build has no recorder: every place that would record is empty, and the compiler sees it
+struct Never { constexpr bool load(std::memory_order = std::memory_order_relaxed) const { return false; } constexpr operator bool() const { return false; } };
+constexpr bool on = false; constexpr Never jobs_now, hash_now;
+inline uint32_t touch_begin(const char*) { return 0; }
+inline uint64_t now() { return 0; }
+inline uint64_t cycles() { return 0; }
+inline void put(uint32_t, uint64_t, uint64_t, uint32_t = 0, uint32_t = 0, uint64_t = 0, const char* = nullptr) {}
+inline void flip(uint64_t) {}
+inline void count(Counter, uint64_t = 0, uint64_t = 1) {}
+inline bool same(uint64_t, const void*, size_t) { return false; }
+#else
 uint32_t touch_begin(const char* program); // the number of this run when its transfers are to be recorded, else 0
 extern const bool on; extern std::atomic<bool> jobs_now, hash_now; // of every 1024 frames jobs in the first 256, hashes in 128 from the 512th on: neither disturbs the other, and the rest shows the game without them
 struct Total { std::atomic<uint64_t> n{ 0 }, bytes{ 0 }; }; extern Total totals[COUNTERS];
@@ -75,6 +86,7 @@ void flip(uint64_t number);
 void count_now(Counter c, uint64_t bytes, uint64_t n);
 inline void count(Counter c, uint64_t bytes = 0, uint64_t n = 1) { if (on) count_now(c, bytes, n); }
 bool same(uint64_t key, const void* p, size_t n); // was this sent before from there, unchanged (by its hash)? Queue thread only
+#endif
 struct Span { uint32_t kind, a, b; const char* name; uint64_t t0, least; // for a scope; shorter ones than least ns are left out
     Span(uint32_t k, uint32_t a = 0, uint32_t b = 0, const char* name = nullptr, uint64_t least = 0) : kind(k), a(a), b(b), name(name), t0(on ? now() : 0), least(least) {}
     ~Span() { if (on) if (const uint64_t t = now(); t - t0 >= least) put(kind, t0, t, a, b, 0, name); } };

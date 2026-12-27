@@ -1,5 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+#ifndef KZ_PLAYER
 #include <windows.h>
 #include "../audit.h"
 #include "../runtime.h"
@@ -92,3 +93,4 @@ void flip(u64 number) {                                                  // on t
     frame.store((u32)number + 1, std::memory_order_relaxed); const u32 at = (u32)(number + 1) & 1023; if (jobs_wanted) jobs_now.store(at < 256, std::memory_order_relaxed); if (!touch_wanted.empty()) touch_now.store((at & 127) < 4, std::memory_order_relaxed); if (hash_wanted) hash_now.store(at >= 512 && at < 640, std::memory_order_relaxed);
 }
 }
+#endif

@@ -64,6 +64,12 @@ add_custom_target(k2xpc_game_import DEPENDS ${CMAKE_BINARY_DIR}/k2xpc_game_impor
 # K2XPC_PACKAGE (build/pkg, tools/package/make_package.sh): the same program as K2XPC.exe, a windowed program writing its log to a
 # file. Development keeps kz2.exe, a console program. The game module records the exe's name when it is built, so a package build
 # and its sdk/lib/K2XPC.lib belong together.
+# KZ_PLAYER: without the recorders, the timing of every draw and the switches that only log, measure or check (runtime/include/kz/player.h).
+option(KZ_PLAYER "the players' build: tools for development are left out" OFF)
+if(KZ_PLAYER)
+  target_compile_options(kz_gpu PRIVATE /FI${CMAKE_SOURCE_DIR}/runtime/include/kz/player.h)
+  target_compile_definitions(kz_gpu PUBLIC KZ_PLAYER)
+endif()
 option(K2XPC_PACKAGE "build the exe as the package's K2XPC.exe" OFF)
 enable_language(RC)
 add_executable(kz2 ${RUNTIME_SRC} runtime/res/k2xpc.rc)
@@ -71,6 +77,9 @@ if(K2XPC_PACKAGE)
   set_target_properties(kz2 PROPERTIES OUTPUT_NAME K2XPC)
   target_compile_definitions(kz2 PRIVATE K2XPC_GUI)
   target_link_options(kz2 PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)
+endif()
+if(KZ_PLAYER)
+  target_compile_options(kz2 PRIVATE /FI${CMAKE_SOURCE_DIR}/runtime/include/kz/player.h)
 endif()
 add_dependencies(kz2 k2xpc_game_import)
 # "K2XPC Skip Launcher.exe": starts K2XPC.exe --play, the game without the launcher's window (runtime/skip, docs/K2XPC.md)
