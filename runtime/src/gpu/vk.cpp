@@ -4,6 +4,9 @@
 #include "../display_sync.h"
 #include <windows.h>
 #ifdef _WIN32
+#include <tlhelp32.h>
+#endif
+#ifdef _WIN32
 #define VK_USE_PLATFORM_WIN32_KHR
 #endif
 #include "vk.h"
@@ -260,6 +263,8 @@ void pre_upload(Image* i, const VkBufferImageCopy& region) { Upload u{}; u.one =
 // ---- window and swapchain, owned by the recorder thread except for the message loop
 static std::atomic<u32> win_size{ 0 }; static VkSurfaceKHR surface; static VkSwapchainKHR swap; static std::vector<VkImage> swap_images; static std::vector<VkSemaphore> sem_render; static VkSemaphore sem_acquire[BATCHES + 1]; static u32 swap_w, swap_h;
 static bool fullscreen;
+bool present_thread;                                                    // see "a thread that presents"
+static const size_t RESERVE = [] { const char* e = getenv("KZ_PRESENT_RESERVE"); return (size_t)(e ? *e != '0' : 1); }(); // done frames behind the one that is being presented, 1 or 0. With 0 all but a frame's last batch goes to the card meanwhile
 // The FPS counter is drawn over the picture in a pass of its own (counter.cpp): the swapchain's images are also attachments.
 std::atomic<u32> present_height{ 0 }; static VkRenderPass over_rp; static std::vector<VkImageView> swap_views; static std::vector<VkFramebuffer> swap_fbs;
 // DISPLAY MODE (PC SETTINGS > DISPLAY): a window, BORDERLESS (a window over the whole monitor, which Windows still composes; quick to switch away from) or FULLSCREEN (the same window, and the swapchain
@@ -359,7 +364,7 @@ static void swap_create() {
     if (swap_w == ~0u) { const u32 s = win_size; swap_w = std::clamp(s & 0xFFFF, c.minImageExtent.width, c.maxImageExtent.width); swap_h = std::clamp(s >> 16, c.minImageExtent.height, c.maxImageExtent.height); } // Wayland: the window's size is ours to say
     if (!swap_w || !swap_h) return; // minimised
     u32 n = 0; vkGetPhysicalDeviceSurfacePresentModesKHR(vk.phys, surface, &n, nullptr); std::vector<VkPresentModeKHR> pm(n); vkGetPhysicalDeviceSurfacePresentModesKHR(vk.phys, surface, &n, pm.data());
-    VkSwapchainCreateInfoKHR ci{ VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR }; ci.surface = surface; ci.minImageCount = c.maxImageCount ? std::min(std::max(3u, c.minImageCount), c.maxImageCount) : std::max(3u, c.minImageCount); hdr_listed = lists_hdr(); swap_hdr = hdr_asked && hdr_listed; hdr_told = 0; const VkFormat format = swap_hdr ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : VK_FORMAT_B8G8R8A8_UNORM; ci.imageFormat = format; ci.imageColorSpace = swap_hdr ? VK_COLOR_SPACE_HDR10_ST2084_EXT : VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+    VkSwapchainCreateInfoKHR ci{ VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR }; ci.surface = surface; const u32 most = std::max(present_thread ? 4u + (u32)RESERVE : 3u, c.minImageCount); ci.minImageCount = c.maxImageCount ? std::min(most, c.maxImageCount) : most; hdr_listed = lists_hdr(); swap_hdr = hdr_asked && hdr_listed; hdr_told = 0; const VkFormat format = swap_hdr ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : VK_FORMAT_B8G8R8A8_UNORM; ci.imageFormat = format; ci.imageColorSpace = swap_hdr ? VK_COLOR_SPACE_HDR10_ST2084_EXT : VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
     { static bool told; if (told != swap_hdr) { told = swap_hdr; kz_log("display: %s", swap_hdr ? "HDR10" : "without HDR"); } }
     ci.imageExtent = { swap_w, swap_h }; ci.imageArrayLayers = 1; ci.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | (screen_shot() ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : 0); ci.preTransform = c.currentTransform; ci.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR; ci.clipped = VK_TRUE; ci.oldSwapchain = swap;
     // The engine paces itself on its own vertical blank, so the display must never hold the recorder back: newest image wins, without tearing. UNCAPPED shows each image at once
@@ -393,6 +398,63 @@ static void swap_create() {
         VkFramebufferCreateInfo fc{ VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO }; fc.renderPass = swap_hdr ? hdr_rp : over_rp; fc.attachmentCount = 1; fc.pAttachments = &v; fc.width = swap_w; fc.height = swap_h; fc.layers = 1; VkFramebuffer fb; VKC(vkCreateFramebuffer(vk.dev, &fc, nullptr, &fb)); swap_fbs.push_back(fb); }
     page_drop();
     VkSemaphoreCreateInfo si{ VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; while (sem_render.size() < n) { VkSemaphore s; VKC(vkCreateSemaphore(vk.dev, &si, nullptr, &s)); sem_render.push_back(s); }
+}
+
+// ---- a thread that presents (KZ_PRESENT_THREAD=0: the recorder, as before)
+// A limiter (RTSS, the driver's) holds a frame inside the present call, or lets the next call wait there: some 2 of 4.2 ms at 237 a second. That was the recorder's time. What it had to send lay there meanwhile, the card began
+// late, and what a frame took more than the one before was to be seen, as RTSS hands a frame over first and sleeps then. Now another thread presents and sleeps, and the recorder goes on: it draws to an image that the thread has
+// got from the swapchain before. One done frame waits behind the one in the call (RESERVE), so the next call comes as evenly as the limiter lets go. That costs one frame of delay; with KZ_PRESENT_RESERVE=0 next to none, and it is
+// nearly as even.
+// Only where the card has two queues that can draw: with one, the call would keep the recorder from sending. (KZ_PRESENT_THREAD=1: there too.)
+// For the picture to be as even as the calls (measured at the monitor's refreshes; NVIDIA, Windows, variable refresh rate): the driver shows a Vulkan picture through a copy on a queue of its own. Our work runs at low priority, or
+// the copy waits for the next frame's draws. And it hands the picture on in threads of its own: those are raised, or they wait for a processor behind the game's workers. The game's clocks go by the limiter's pace while it holds
+// (kz_pace_us, ppu_native.cpp), or what moves does so unevenly on even pictures.
+struct ToShow { u32 image; };
+static std::mutex swap_mutex, queue_mutex; static std::condition_variable swap_cv; static std::deque<ToShow> to_show; static std::deque<std::pair<u32, VkSemaphore>> images_free; // under swap_mutex
+static bool pace_stop, pace_parked = true, swap_stale, surface_gone; static VkQueue present_queue; static bool present_alone; static VkFence image_done[16]; static u32 images_held, pace_acquire_at; // images_held: those we have, free or not
+static void pace_images() { // the presenter: takes what the swapchain gives back
+    while (images_held + 1 < swap_images.size() && !swap_stale) { u32 i = 0; VkSemaphore s = sem_acquire[pace_acquire_at % (BATCHES + 1)]; const VkResult r = vkAcquireNextImageKHR(vk.dev, swap, 0, s, VK_NULL_HANDLE, &i);
+        if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) { pace_acquire_at++; { std::lock_guard g(swap_mutex); images_held++; images_free.push_back({ i, s }); } swap_cv.notify_all(); continue; }
+        if (r == VK_NOT_READY || r == VK_TIMEOUT) return; std::lock_guard g(swap_mutex); if (r == VK_ERROR_SURFACE_LOST_KHR) surface_gone = true; else if (r != VK_ERROR_OUT_OF_DATE_KHR && r != VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) VKC(r); swap_stale = true; }
+    if (swap_stale) swap_cv.notify_all();
+}
+static void raise_driver() { // the threads that start in the graphics driver or in Direct3D
+#ifdef _WIN32
+    auto query = (LONG(__stdcall*)(HANDLE, int, void*, ULONG, ULONG*))GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationThread"); HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0); if (all == INVALID_HANDLE_VALUE || !query) return; THREADENTRY32 t{ sizeof t };
+    for (BOOL ok = Thread32First(all, &t); ok; ok = Thread32Next(all, &t)) if (t.th32OwnerProcessID == GetCurrentProcessId()) if (HANDLE h = OpenThread(THREAD_QUERY_INFORMATION | THREAD_SET_INFORMATION, FALSE, t.th32ThreadID)) {
+        void* at = nullptr; HMODULE m = nullptr; char n[MAX_PATH] = ""; if (!query(h, 9 /* ThreadQuerySetWin32StartAddress */, &at, sizeof at, nullptr) && GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)at, &m)) GetModuleFileNameA(m, n, sizeof n);
+        const char* b = strrchr(n, '\\'); b = b ? b + 1 : n; for (const char* k : { "nv", "dxgi", "d3d", "ati", "amd" }) if (!_strnicmp(b, k, strlen(k))) { SetThreadPriority(h, THREAD_PRIORITY_HIGHEST); break; } CloseHandle(h); }
+    CloseHandle(all);
+#endif
+}
+static void presenter_main() {
+    SetThreadDescription(GetCurrentThread(), L"gpu presenter"); thread_critical(); SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); double passes = 0; u64 last_back = 0; int held_by = 0; u32 shown = 0, empty = 0;
+    for (;;) {
+        ToShow f; bool waited = false; { std::unique_lock g(swap_mutex);
+            if (pace_stop || swap_stale) { to_show.clear(); pace_parked = true; swap_cv.notify_all(); swap_cv.wait(g, [] { return !pace_stop && !swap_stale; }); passes = 0; last_back = 0; kz_pace_us.store(0, std::memory_order_relaxed); }
+            g.unlock(); pace_images(); g.lock(); if (to_show.empty()) { waited = true; swap_cv.wait_for(g, std::chrono::microseconds(500)); if (to_show.empty()) continue; } f = to_show.front(); }
+        while (vkWaitForFences(vk.dev, 1, &image_done[f.image], VK_TRUE, 300000) == VK_TIMEOUT) pace_images(); // done, before the call: an overlay (RTSS) draws into the image inside of it, on this queue, and does not wait for the other one. With a reserve it is done long since
+        VkPresentInfoKHR p{ VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; p.waitSemaphoreCount = 1; p.pWaitSemaphores = &sem_render[f.image]; p.swapchainCount = 1; p.pSwapchains = &swap; p.pImageIndices = &f.image; static const bool log = getenv("KZ_PRESENT_LOG") != nullptr, lat = getenv("KZ_LATENCY") != nullptr; auto clock = [] { LARGE_INTEGER q; QueryPerformanceCounter(&q); return (long long)q.QuadPart; }; if (log) kz_log("present %lld", clock()); const u64 call = gcm_time_ns(); VkResult r;
+        if (present_alone) r = vkQueuePresentKHR(present_queue, &p); else { std::lock_guard g(queue_mutex); r = vkQueuePresentKHR(vk.queue, &p); }
+        const u64 back = gcm_time_ns(); empty += waited; if (lat) kz_log("lat present %lld", clock());
+        if (last_back) { const double x = (double)(back - last_back); held_by = back - call > 500000 ? std::min(held_by + 1, 8) : std::max(held_by - 1, 0); passes = passes < 1e6 ? x : passes + (std::clamp(x, .5 * passes, 2 * passes) - passes) / 6; kz_pace_us.store(held_by >= 4 && x < 60e6 ? (u32)(passes / 1000) : 0, std::memory_order_relaxed); }
+        last_back = back;
+        { std::lock_guard g(swap_mutex); to_show.pop_front(); images_held--; if (r == VK_ERROR_SURFACE_LOST_KHR) surface_gone = swap_stale = true; else if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) swap_stale = true; else if (r < 0) VKC(r); else surface_lost_in_a_row = 0; } swap_cv.notify_all();
+        if (++shown == 200) std::thread([] { for (int n = 0; n < 6; n++) { raise_driver(); sleep_us(5000000); } }).detach();
+        if (shown % 6000 == 0) { kz_log("gpu: a thread presents: %.2f ms a frame, none in reserve %u times in the last 6000", passes / 1e6, empty); empty = 0; }
+    }
+}
+static void pace_pause() { // the recorder, before it touches the swapchain
+    { std::unique_lock g(swap_mutex); pace_stop = true; swap_cv.notify_all(); swap_cv.wait(g, [] { return pace_parked; }); } vkDeviceWaitIdle(vk.dev); images_free.clear(); images_held = pace_acquire_at = 0;
+    VkSemaphoreCreateInfo si{ VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; auto anew = [&](VkSemaphore& s) { vkDestroySemaphore(vk.dev, s, nullptr); VKC(vkCreateSemaphore(vk.dev, &si, nullptr, &s)); }; for (VkSemaphore& s : sem_acquire) anew(s); for (VkSemaphore& s : sem_render) anew(s); // some were signalled for images that nobody will show
+}
+static void pace_go() {
+    static bool begun; if (!begun) { begun = true; VkFenceCreateInfo fi{ VK_STRUCTURE_TYPE_FENCE_CREATE_INFO }; for (VkFence& f : image_done) VKC(vkCreateFence(vk.dev, &fi, nullptr, &f)); std::thread(presenter_main).detach(); kz_log("gpu: a thread of its own presents, %u in reserve", (u32)RESERVE); }
+    { std::lock_guard g(swap_mutex); pace_stop = swap_stale = surface_gone = pace_parked = false; } swap_cv.notify_all();
+}
+static u32 pace_take(VkSemaphore& acquire) { // the recorder: an image to draw to; ~0: none, the swapchain has to be made again
+    std::unique_lock g(swap_mutex); swap_cv.wait(g, [] { return (!images_free.empty() && to_show.size() <= RESERVE) || swap_stale; }); if (swap_stale) return ~0u;
+    auto [i, s] = images_free.front(); images_free.pop_front(); acquire = s; return i;
 }
 
 // ---- recorder
@@ -472,8 +534,11 @@ static void record(Batch& b) {
     VKC(vkEndCommandBuffer(cb)); cb = b.cb; VKC(vkBeginCommandBuffer(cb, &bi)); record_draws(cb, b);
     VkSubmitInfo si{ VK_STRUCTURE_TYPE_SUBMIT_INFO }; VkCommandBuffer cbs[2] = { b.pre_cb, b.cb }; si.commandBufferCount = 2; si.pCommandBuffers = cbs; u32 image = ~0u; VkSemaphore acquire = VK_NULL_HANDLE; static u32 acquire_at;
     if (b.present.src && surface) {
-        static u32 shown; u32 want = win_size; if (!swap || want != shown || swap_again.exchange(false) || b.present.hdr != hdr_asked || present_free != (port_settings().fps == -1)) { hdr_asked = b.present.hdr; swap_create(); shown = want; }
-        if (swap_w && swap_h) {
+        static u32 shown; u32 want = win_size; bool stale = false, gone = false; if (present_thread) { std::lock_guard g(swap_mutex); stale = swap_stale; gone = surface_gone; }
+        if (!swap || want != shown || swap_again.exchange(false) || b.present.hdr != hdr_asked || present_free != (port_settings().fps == -1) || stale) {
+            hdr_asked = b.present.hdr; if (present_thread) pace_pause(); if (gone) surface_again(); swap_create(); shown = want; if (present_thread && swap && swap_w && swap_h) pace_go(); }
+        if (present_thread) { if (swap && swap_w && swap_h) image = pace_take(acquire); }
+        else if (swap_w && swap_h) {
             acquire = sem_acquire[acquire_at++ % (BATCHES + 1)]; VkResult r = vkAcquireNextImageKHR(vk.dev, swap, 1000000000, acquire, VK_NULL_HANDLE, &image);
             if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) { shown = ~0u; image = ~0u; } else if (r == VK_ERROR_SURFACE_LOST_KHR) { surface_again(); image = ~0u; } else if (r == VK_TIMEOUT || r == VK_NOT_READY) image = ~0u; else if (r < 0) VKC(r);
         }
@@ -516,7 +581,10 @@ static void record(Batch& b) {
     }
     vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, b.times, 1); VKC(vkEndCommandBuffer(cb)); static const VkPipelineStageFlags at = VK_PIPELINE_STAGE_TRANSFER_BIT;
     if (image != ~0u) { si.waitSemaphoreCount = si.signalSemaphoreCount = 1; si.pWaitSemaphores = &acquire; si.pWaitDstStageMask = &at; si.pSignalSemaphores = &sem_render[image]; }
-    VKC(vkResetFences(vk.dev, 1, &b.fence)); VKC(vkQueueSubmit(vk.queue, 1, &si, b.fence)); if (screen_shot()) shot_write(b.present);
+    VKC(vkResetFences(vk.dev, 1, &b.fence)); { std::unique_lock g(queue_mutex, std::defer_lock); if (present_thread && !present_alone) g.lock(); VKC(vkQueueSubmit(vk.queue, 1, &si, b.fence));
+        if (present_thread && image != ~0u) { VKC(vkResetFences(vk.dev, 1, &image_done[image])); VKC(vkQueueSubmit(vk.queue, 0, nullptr, image_done[image])); } }
+    if (screen_shot()) shot_write(b.present);
+    if (present_thread) { if (image != ~0u) { { std::lock_guard g(swap_mutex); to_show.push_back({ image }); } swap_cv.notify_all(); } return; }
     if (static const bool log = getenv("KZ_PRESENT_LOG") != nullptr; log && image != ~0u) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("present %lld", q.QuadPart); } // pacing measurements
     if (image != ~0u) { VkPresentInfoKHR p{ VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; p.waitSemaphoreCount = 1; p.pWaitSemaphores = &sem_render[image]; p.swapchainCount = 1; p.pSwapchains = &swap; p.pImageIndices = &image; VkResult r = vkQueuePresentKHR(vk.queue, &p); if (static const bool lat = getenv("KZ_LATENCY") != nullptr; lat) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("lat present %lld", q.QuadPart); } /* KZ_LATENCY: when each frame went to the screen */ if (r == VK_ERROR_SURFACE_LOST_KHR) surface_again(); else if (r == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) swap_again = true; else if (r < 0 && r != VK_ERROR_OUT_OF_DATE_KHR) VKC(r); else if (r >= 0) surface_lost_in_a_row = 0; }
 }
@@ -583,6 +651,10 @@ void vk_init(const InitOptions& o) {
     VkFormatProperties fp; vkGetPhysicalDeviceFormatProperties(vk.phys, VK_FORMAT_D24_UNORM_S8_UINT, &fp); const char* d32 = getenv("KZ_D32"); bool d24 = fp.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT && fp.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT && !(d32 && *d32 == '1'); vk.depth24 = d24 ? VK_FORMAT_D24_UNORM_S8_UINT : VK_FORMAT_D32_SFLOAT_S8_UINT;
 
     float prio = 1; VkDeviceQueueCreateInfo qi{ VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO }; qi.queueFamilyIndex = vk.family; qi.queueCount = 1; qi.pQueuePriorities = &prio;
+    const float both[2] = { 1, 1 }; VkDeviceQueueGlobalPriorityCreateInfoEXT below{ VK_STRUCTURE_TYPE_DEVICE_QUEUE_GLOBAL_PRIORITY_CREATE_INFO_EXT }; below.globalPriority = VK_QUEUE_GLOBAL_PRIORITY_LOW_EXT;
+    { u32 m = 0; vkGetPhysicalDeviceQueueFamilyProperties(vk.phys, &m, nullptr); std::vector<VkQueueFamilyProperties> q(m); vkGetPhysicalDeviceQueueFamilyProperties(vk.phys, &m, q.data()); const char* e = getenv("KZ_PRESENT_THREAD"); const bool two = q[vk.family].queueCount > 1; present_thread = e ? *e != '0' : two;
+        if (present_thread && two) { present_alone = true; qi.queueCount = 2; qi.pQueuePriorities = both; }
+        if (present_thread) if (const char* e = getenv("KZ_QUEUE_LOW"); (e ? *e == '1' : vk.props.vendorID == 0x10DE) && has(VK_EXT_GLOBAL_PRIORITY_EXTENSION_NAME)) { ext.push_back(VK_EXT_GLOBAL_PRIORITY_EXTENSION_NAME); qi.pNext = &below; } } // KZ_QUEUE_LOW: our work at low priority, 1 or 0 instead of by the maker
     // Mesa on AMD cuts packHalf2x16 off where the RSX rounds to the nearest (every step a little too dark); its conversion to a real 16-bit number rounds as it should, so its shaders use that
     VkPhysicalDeviceShaderFloat16Int8Features f16{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT16_INT8_FEATURES }; if (vk.props.apiVersion >= VK_API_VERSION_1_2) {
         VkPhysicalDeviceDriverProperties by{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES }; VkPhysicalDeviceProperties2 q{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2 }; q.pNext = &by; vkGetPhysicalDeviceProperties2(vk.phys, &q);
@@ -594,6 +666,7 @@ void vk_init(const InitOptions& o) {
 #ifndef _WIN32
     if (clocks) calibrate = (PFN_vkGetCalibratedTimestampsEXT)vkGetDeviceProcAddr(vk.dev, "vkGetCalibratedTimestampsEXT");
 #endif
+    if (present_alone) vkGetDeviceQueue(vk.dev, vk.family, 1, &present_queue);
     vkGetDeviceQueue(vk.dev, vk.family, 0, &vk.queue); if (metadata) hdr_metadata = (PFN_vkSetHdrMetadataEXT)vkGetDeviceProcAddr(vk.dev, "vkSetHdrMetadataEXT");
     if (exclusive_ok) surface_caps2 = (PFN_vkGetPhysicalDeviceSurfaceCapabilities2KHR)vkGetInstanceProcAddr(vk.inst, "vkGetPhysicalDeviceSurfaceCapabilities2KHR");
     if (vk.conditional) { vk.BeginConditional = (PFN_vkCmdBeginConditionalRenderingEXT)vkGetDeviceProcAddr(vk.dev, "vkCmdBeginConditionalRenderingEXT"); vk.EndConditional = (PFN_vkCmdEndConditionalRenderingEXT)vkGetDeviceProcAddr(vk.dev, "vkCmdEndConditionalRenderingEXT"); }
