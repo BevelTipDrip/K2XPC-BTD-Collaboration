@@ -263,6 +263,20 @@ struct RayJob { Worker& me; SpuThread& s; const SpuProgram& p; u32 cx = 0, u = 0
     void learn(const u8* ray) const { if (const u32 h = ld32((u8*)ray + 60); h == 1) ray_memory().tell(ray, P(ld32((u8*)ray + 52)), began, ray_age); else if (!h) ray_memory().ended(ray, began); }
 };
 static bool ray_dma(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) { Piece& p = *(Piece*)((Worker*)t.owner)->piece; return p.job.dma(p, t, put, lsa, ea, size); }
+// KZ_VIEW_SHARE: batches of elf13 (visible.cpp), on the thread of by, with its spare local store
+static void sights_cast(Worker& by, const void* what, u32 first, u32 n, bool other) {
+    if (!by.sight) { by.sight = spu_new("elf13"); by.sight->id = by.id; by.sight->owner = &by; } SpuThread& h = *by.sight;
+    SpuThread* const was = by.active.load(); by.active = &h; spu_bind(&h); sights_piece(what, h, by.sight_at, first, n, other); spu_bind(was); by.active = was;
+}
+void sights_offer(SpuThread& owner, Shared& j, u32 wake) { Inst& in = *((Worker*)owner.owner)->in; in.sights.offer(j); for (u32 g = 0; g < GROUPS && wake; g++) { const u32 w = std::min(wake, in.bells[g].sleepers.load()); if (w) kick(in, w, 1u << g); wake -= w; } }
+void sights_work(SpuThread& owner, Shared& j) { Worker& me = *(Worker*)owner.owner; for (u32 a, n; me.in->sights.take_own(j, a, n); Shares::done(j)) sights_cast(me, j.what, a, n, false); }
+static bool help_sights(Worker& me, u32 epoch) { // stays with the run while it goes on, unless there is work of its own
+    Inst& in = *me.in; auto& bell = in.bells[me.group]; const void* what = nullptr; bool any = false; u64 idle = 0;
+    for (;;) {
+        u32 a, n; if (Shared* j = in.sights.any() ? in.sights.take(a, n) : nullptr) { what = j->what; sights_cast(me, what, a, n, true); Shares::done(*j); any = true; idle = 0; if (bell.epoch.load(std::memory_order_relaxed) != epoch) return true; continue; }
+        if (!what || !sights_more(what) || bell.epoch.load(std::memory_order_relaxed) != epoch) return any; const u64 t = gcm_time_ns(); if (!idle) idle = t; else if (t - idle > 40000) return any; _mm_pause();
+    }
+}
 static bool help_rays(Worker& me) { // a worker that has nothing to do: a piece of another's rays, if there is one
     u32 a, c; Shared* j = me.in->rays.take(a, c); if (!j) return false;
     ((const RayJob*)j->what)->cast(me, a, c); Shares::done(*j); return true;
@@ -489,6 +503,7 @@ static unsigned __stdcall worker_main(void* p) {
             }
         }
         if (me.wid < 0) {
+            if (in.sights.any() && help_sights(me, epoch)) continue;
             if (in.rays.any() && help_rays(me)) continue;    // what came meanwhile is seen after the piece: the bell is read again
             for (int i = 0; i < spins && bell.epoch.load(std::memory_order_relaxed) == epoch; i++) _mm_pause();
             if (jobs_on && in.nspus > 1) timeline("sleep", 0, me.index);
