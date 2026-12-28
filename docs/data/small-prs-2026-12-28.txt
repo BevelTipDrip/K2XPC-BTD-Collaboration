@@ -22,3 +22,13 @@ pr/even-frames (fe38ccf on 1.1.2: a thread that presents, post effects without t
   the same, shooting                            145.9       79.4 /  74.2      2.37      144.3   81.0 /  77.3  2.35
 1.1.2 does not reach 237 anywhere here, so the limiter never holds a frame, and that is what it is for. To be shown with a lower limit (RTSS is the user's to set).
 work 7ef59d8 (both corrections merged), second level, present calls: shooting 222 / 195 and 227 / 200, swinging 237 / 230 and 237 / 236 (play-check13, 14). play-check12 had 182 / 144 and 232 / 178: other work ran on the PC meanwhile, not counted.
+The same with RTSS at 120 (set by the user; "it looks like the framerate is more than high enough there to be able to hold that"), 16 s a view, one run each, present calls:
+                                                         1 % / 0.1 % low   frame to frame p99   off the middle by over 0.25 ms
+  machine gun's save, standing   1.1.2                   109.4 / 104.8     1.60 ms              49.7 %      [e2-0]
+                                 only the thread         119.9 / 119.9     0.01                  0.0        [e2-5, KZ_POST_AT_ONCE=0]
+                                 both commits            119.9 / 119.9     0.01                  0.0        [e2-1]
+                                 both, none in reserve   113.7 / 112.5     0.92                 21.2        [e2-4]
+  the same, swinging             1.1.2 109.4 / 102.0, 1.58, 31.8 %;  thread 119.9 / 119.9;  both 119.9 / 119.9;  none in reserve 114.0 / 113.2, 0.88, 16.3 %
+  Corinth Sands, away from the smoke (does not hold 120)   1.1.2 90.2 / 79.0 (average 118.6), both 94.0 / 84.2 (118.0)      [e2-2, e2-3]
+  Corinth Sands, towards the smoke                         1.1.2 109.5 / 105.9, 1.53, 17.8 %;  both 119.9 / 119.9, 0.01, 0.0 %
+The user, watching: "It looks like the end of frame wait for post processing is likely holding the .1% lows back here." Not here: the thread alone does all of it, as at 237 in our build (present-thread-2026-12-28.txt).

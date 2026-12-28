@@ -55,7 +55,7 @@ All five points hold (branch `pr/performance-1.1.2`; the same code is in `work`)
 | `pr/draw-tables` | c2ae4f7 | [[program-table]] and [[sets-spread]] (425e11b) without what #133 has before it: sets are looked through from 4,096 on, as upstream has it, not from 16,384 | renderer suite 536 checks in 6 variants, links for Linux |
 | `pr/two-waits` | 8010427 | [[newest-count]], [[script-refs]] | on the fork since 2026-12-27; links for Linux |
 
-| `pr/even-frames` | fe38ccf | [[post-at-once]] and [[present-thread]], cut out anew: no KZ_EVEN_PACE, no measuring code. On by itself where the card has two queues that can draw, else all is as before. **No rebuild:** the game's clock (66D468) is replaced at load (`replace_function`), not by a hook | renderer suite 535 checks in 4 variants |
+| `pr/even-frames` | 0ddc4e4, 6b65971 | [[post-at-once]] and [[present-thread]], cut out anew: no KZ_EVEN_PACE, no measuring code. On by itself where the card has two queues that can draw, else all is as before. **No rebuild:** the game's clock (66D468) is replaced at load (`replace_function`), not by a hook | renderer suite 535 checks in 4 variants |
 
 **To look at for every part:** a PPU function can be replaced at load and its original still called (upstream's replace.h), so many of our hooks may need no rebuild either. Not possible where a function was inlined, or where the translator itself changed.
 
