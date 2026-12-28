@@ -300,7 +300,7 @@ void pre_upload(Image* i, const VkBufferImageCopy& region) { Upload u{}; u.one =
 static std::atomic<u32> win_size{ 0 }; static VkSurfaceKHR surface; static VkSwapchainKHR swap; static std::vector<VkImage> swap_images; static std::vector<VkSemaphore> sem_render; static VkSemaphore sem_acquire[BATCHES + 1]; static u32 swap_w, swap_h;
 static bool fullscreen;
 static const bool own_pace = [] { const char* e = getenv("KZ_EVEN_PACE"); return e && *e == '1'; }(), limiter_paces = !own_pace && [] { const char* e = getenv("KZ_PRESENT_THREAD"); return e && *e == '1'; }(), even_pace = own_pace || limiter_paces; // see "an even pace"; even_pace: a thread of its own presents
-static constexpr size_t RESERVE = 1; // done frames behind the one that is being presented (KZ_PRESENT_THREAD)
+static const size_t RESERVE = [] { const char* e = getenv("KZ_PRESENT_RESERVE"); return (size_t)(e ? *e != '0' : 1); }(); // KZ_PRESENT_THREAD: done frames behind the one that is being presented, 1 or 0. With 0 all but a frame's last batch goes to the card meanwhile
 // The FPS counter is drawn over the picture in a pass of its own (counter.cpp): the swapchain's images are also attachments.
 std::atomic<u32> present_height{ 0 }; static VkRenderPass over_rp; static std::vector<VkImageView> swap_views; static std::vector<VkFramebuffer> swap_fbs;
 // DISPLAY MODE (PC SETTINGS > DISPLAY): a window, BORDERLESS (a window over the whole monitor, which Windows still composes; quick to switch away from) or FULLSCREEN (the same window, and the swapchain
