@@ -76,6 +76,22 @@ Buffer buffer_create(VkDeviceSize size, VkBufferUsageFlags usage, bool host, boo
 }
 void buffer_destroy(Buffer& b) { if (b.b) { vkDestroyBuffer(vk.dev, b.b, nullptr); mem_give(b.mem); } b = {}; }
 
+// A buffer the CPU writes and the GPU reads, in video memory the CPU can write through the PCIe BAR (resizable BAR):
+// the bytes cross the bus as they are written, and the GPU reads them from its own memory instead of fetching them from system memory while it draws or copies.
+// The memory type must be device-local, host-visible and coherent in a heap of at least 2 GB; a card without it has a 256 MB window, too
+// small for the rings. The memory is write-combined: never read through the mapping. false: not possible here, out is untouched.
+bool buffer_create_bar(Buffer& out, VkDeviceSize size, VkBufferUsageFlags usage, const char* what) {
+    constexpr VkMemoryPropertyFlags want = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+    Buffer b; b.size = size; VkBufferCreateInfo ci{ VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO }; ci.size = size; ci.usage = usage; VKC(vkCreateBuffer(vk.dev, &ci, nullptr, &b.b));
+    VkMemoryRequirements r; vkGetBufferMemoryRequirements(vk.dev, b.b, &r); u32 type = ~0u;
+    for (u32 i = 0; i < vk.mem.memoryTypeCount && type == ~0u; i++) if (r.memoryTypeBits >> i & 1 && (vk.mem.memoryTypes[i].propertyFlags & want) == want) type = i; // the type mem_take() will choose
+    const VkDeviceSize heap = type == ~0u ? 0 : vk.mem.memoryHeaps[vk.mem.memoryTypes[type].heapIndex].size;
+    if (type == ~0u || heap < (2ull << 30) || vk.mem.memoryTypes[type].propertyFlags & (VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT | VK_MEMORY_PROPERTY_PROTECTED_BIT | 0xC0 /* AMD device coherent, uncached */)) {
+        vkDestroyBuffer(vk.dev, b.b, nullptr); kz_log("gpu: %s stays in system memory: no device-local, host-visible memory type in a heap of 2 GB or more (resizable BAR off?)", what); return false; }
+    b.mem = mem_take(r, want, 0, false); VKC(vkBindBufferMemory(vk.dev, b.b, b.mem.m, b.mem.off));
+    kz_log("gpu: %s in video memory written through the BAR (memory type %u, heap of %llu MB)", what, type, (unsigned long long)(heap >> 20)); out = b; return true;
+}
+
 static VkImageAspectFlags aspect_of(VkFormat f) {
     switch (f) { case VK_FORMAT_D16_UNORM: case VK_FORMAT_D32_SFLOAT: return VK_IMAGE_ASPECT_DEPTH_BIT;
     case VK_FORMAT_D24_UNORM_S8_UINT: case VK_FORMAT_D32_SFLOAT_S8_UINT: return VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT; default: return VK_IMAGE_ASPECT_COLOR_BIT; }
@@ -112,6 +128,7 @@ VkImageView image_view(Image* i, VkImageViewType type, VkFormat fmt, VkImageAspe
 
 // ---- batches
 static Batch batches[BATCHES]; static u64 next_id = 1, finished = 0; static u64 ring_head, ring_tail, vring_head, vring_tail; static Buffer vstage;
+static bool vertex_direct;                                             // vstage is no buffer of its own but the ring part of vmem, mapped; nothing to copy
 static std::deque<Batch*> work; static std::mutex work_mutex; static std::condition_variable work_cv, sent_cv; static std::thread recorder; static bool quit;
 u64 batch_finished() { return finished; }
 bool batch_busy() { return finished + 1 < cur->id; }
@@ -527,11 +544,11 @@ static void record(Batch& b) {
         for (auto& u : b.uploads) vkCmdCopyBufferToImage(cb, ring.b, u.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, u.regions.empty() ? 1 : (u32)u.regions.size(), u.regions.empty() ? &u.one : u.regions.data());
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, 0, 0, nullptr, 0, nullptr, (u32)out.size(), out.data());
     }
-    if (!b.pre.empty() || b.vring_end != b.vring_begin) {
+    if (!b.pre.empty() || (!vertex_direct && b.vring_end != b.vring_begin)) {
         VkMemoryBarrier m{ VK_STRUCTURE_TYPE_MEMORY_BARRIER }; m.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; m.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
         if (b.pre_waits) vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &m, 0, nullptr, 0, nullptr);
         for (auto& f : b.pre) f(cb);
-        for (u64 at = b.vring_begin; at < b.vring_end;) { u64 o = at % VRING_SIZE, n = std::min(b.vring_end - at, VRING_SIZE - o); VkBufferCopy c{ o, vmem_ring_base + o, n }; vkCmdCopyBuffer(cb, vstage.b, vmem.b, 1, &c); at += n; }
+        if (!vertex_direct) for (u64 at = b.vring_begin; at < b.vring_end;) { u64 o = at % VRING_SIZE, n = std::min(b.vring_end - at, VRING_SIZE - o); VkBufferCopy c{ o, vmem_ring_base + o, n }; vkCmdCopyBuffer(cb, vstage.b, vmem.b, 1, &c); at += n; }
         m.dstAccessMask = VK_ACCESS_SHADER_READ_BIT; vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, 0, 1, &m, 0, nullptr, 0, nullptr);
     }
     VKC(vkEndCommandBuffer(cb)); cb = b.cb; VKC(vkBeginCommandBuffer(cb, &bi)); record_draws(cb, b);
@@ -691,7 +708,12 @@ void vk_init(const InitOptions& o) {
     vmem_ring_base = MIRROR_SIZE; ring = buffer_create(RING_SIZE + UBO_SLACK, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
     VkDeviceSize vmem_size = MIRROR_SIZE + VRING_SIZE, most = 0; for (u32 i = 0; i < vk.mem.memoryHeapCount; i++) if (vk.mem.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) most = std::max(most, vk.mem.memoryHeaps[i].size);
     if (vertex_keep && most >= 4ull << 30 && vk.props.limits.maxStorageBufferRange >= vmem_size + VMEM_MAIN_SIZE) { vmem_main_base = vmem_size; vmem_size += VMEM_MAIN_SIZE; } // 256 MB more: not on a small card
-    vstage = buffer_create(VRING_SIZE, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true); vmem = buffer_create(vmem_size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false); indices_init();
+    // With resizable BAR the vertices are written where the graphics card reads them, with no copy for each batch. Measured on an NVIDIA card only, so it is on there and off elsewhere; KZ_VERTEX_VRAM=1, 0: on, off.
+    constexpr VkBufferUsageFlags vmem_use = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT; const char* direct = getenv("KZ_VERTEX_VRAM");
+    if ((direct ? *direct == '1' : vk.props.vendorID == 0x10DE) && buffer_create_bar(vmem, vmem_size, vmem_use, "vertex memory")) {
+        vertex_direct = true; vstage = vmem; vstage.mem.map = vmem.mem.map + vmem_ring_base; vstage.size = VRING_SIZE; } // take() writes at map + offset: the ring part of vmem
+    else { vstage = buffer_create(VRING_SIZE, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true); vmem = buffer_create(vmem_size, vmem_use, false); }
+    indices_init();
 
     auto layout = [](std::vector<VkDescriptorSetLayoutBinding> b) { VkDescriptorSetLayoutCreateInfo ci{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO }; ci.bindingCount = (u32)b.size(); ci.pBindings = b.data(); VkDescriptorSetLayout l; VKC(vkCreateDescriptorSetLayout(vk.dev, &ci, nullptr, &l)); return l; };
     set_state = layout({ { B_VERTEX, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT }, { B_VS, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT }, { B_FS, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_FRAGMENT_BIT } });
