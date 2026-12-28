@@ -11,3 +11,19 @@ Start of the second level, FRAME RATE 60, 1280x800, 25 s a view, one run each. S
 The Deck does not hold 60 there, and then nothing of this helps: no difference. A compute queue works there (no overlay draws in the call).
 
 VK_GOOGLE_display_timing: with it the game crashed after 2 s in the driver (malloc, called from libvulkan_radeon.so), with either queue [dk-try, dk-one]; without it not [dk-nolog]. So present-wait instead.
+
+Where the Deck has time to spare: first level (Corinth Sands), FRAME RATE 60, and the second level at 30. 25 s a view, one run each.
+  first level, 60                         presented, off the middle by over 2 ms     SHOWN: 1 % low, longest, off the middle by over 2 ms
+  compute queue     standing              26.8 %                                     55.3 fps  31.0 ms   0.7 %    [dl-c]
+                    swinging              19.3                                       54.3      33.4      1.5
+  shared queue      standing              31.1                                       55.6      33.2      0.5      [dl-o]
+                    swinging              20.0                                       54.4      34.0      1.2
+  no thread         standing               7.8                                       40.9      33.6      4.1      [dl-n]
+                    swinging              15.0                                       30.0      47.4      3.5
+  second level, 30
+  compute queue     standing              29.0                                       29.9      33.6      0.0      [dm-c]
+                    swinging              27.5                                       19.6      52.8      8.2
+  no thread         standing               7.5                                       29.8      49.1      0.5      [dm-n]
+                    swinging               3.1                                       20.5      52.4      2.7
+So the user was right (2026-12-28: "In my testing, the dedicated present thread made it easier to get that second graph flat", and "The first graph can swing wildly while still giving flat frametimes on the second graph"): at 60 the calls come
+less evenly with the thread, and what is shown comes far more evenly. The shared queue does it as well as one for computing: gamescope does not sleep inside of the call. At 30 while turning it was worse with the thread: one run, to be repeated.
