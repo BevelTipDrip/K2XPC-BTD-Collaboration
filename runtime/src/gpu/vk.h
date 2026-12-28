@@ -86,6 +86,7 @@ struct PassBegin { VkRenderPass rp; VkFramebuffer fb; u32 w, h; u32 target, dept
 // Something laid over the frame when it is presented (trophies.cpp). page: x, y and the clip are in the menus' picture of 1280x720, which stands in the middle; otherwise it hangs top right, below the
 // FPS counter, x pixels further to the right. w, h: pixels, one to one from sx, sy of the image; fade 0 .. 1 (gone)
 struct Over { VkDescriptorSet set; bool page; float x, y, w, h, cx0, cy0, cx1, cy1; s32 sx, sy; float fade; };
+extern bool present_thread;                                             // another thread presents, not the recorder
 struct Present { std::vector<Over> over; Image* src = nullptr; VkRect2D rect{}; bool filter = true; Image* overlay = nullptr; VkDescriptorSet overlay_set = VK_NULL_HANDLE; VkPipeline overlay_pipe = VK_NULL_HANDLE; float colours = 1; VkDescriptorSet colours_set = VK_NULL_HANDLE; VkPipeline colours_pipe = VK_NULL_HANDLE; bool hdr = false, scene = false; float white = 0, peak = 0; VkPipeline hdr_pipe = VK_NULL_HANDLE; }; // overlay: the FPS counter (counter.cpp), top right. colours: not 1: SATURATION, src is drawn and not copied (saturation.cpp). hdr: hdr.cpp; scene: src shows the game's scene, and its alpha says how far the HUD covers it; white, peak: nits
 
 // A copy out of the game's memory into upload memory that has been put off: the recorder does it before it records the batch, so that the queue thread, which everything waits for, does

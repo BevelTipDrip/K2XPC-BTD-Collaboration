@@ -104,8 +104,19 @@ static void part_logged(PPUContext& __restrict ctx, u8* base) {
     part_due(ctx, base);
 }
 
+// sub_0066D468(clock): the game's clocks. The scheduler has two (at +160 and +224: one stops with the game), and once a frame each goes on by the time since it was last asked (+8 that time in us, +16 its own time, +24 the step,
+// +32 how fast it runs). While a limiter holds the frames that step has to be as even as they are, or what moves does so unevenly on an even picture. So the clock goes on by the limiter's pace, and by a tenth of what it is behind
+// or ahead of the real time.
+static PPUFunc* clock_step;
+static void clock_even(PPUContext& __restrict ctx, u8* base) {
+    const u32 lr = (u32)ctx.lr, clock = (u32)ctx.r[3]; const s64 pace = kz_pace_us.load(std::memory_order_relaxed); if (!pace || !(lr == 0x257AA0 || lr == 0x257AA8 || lr == 0x257B2C || lr == 0x257B34)) return clock_step(ctx, base);
+    u8* const c = base + clock; const u64 last = ld64(c + 8), time = ld64(c + 16); clock_step(ctx, base);
+    const s64 real = (s64)(ld64(c + 8) - last), step = (s64)ld64(c + 24); if (ld8(c + 56) || ld8(c + 57) || real <= 0 || real > pace * 4 || step <= 0) return; // stopped, a fixed step, or a hitch: as it is
+    const s64 even = pace + (real - pace) / 10, scaled = step * even / real; if (even <= 0) return; st64(c + 8, last + even); st64(c + 24, scaled); st64(c + 16, time + scaled);
+}
 void ppu_native_start() {
     refs::start();
+    if (PPUFunc* f = function_at(0x66D468)) clock_step = (PPUFunc*)kz::replace_function((void*)f, (void*)&clock_even); if (!clock_step) kz_log("native code: the game's clocks are left as they are");
     if (getenv("KZ_LOAD_LOG")) if (PPUFunc* f = function_at(0x256EE0)) part_due = (PPUFunc*)kz::replace_function((void*)f, (void*)&part_logged);
     const char* how = getenv("KZ_NATIVE"); unpack_check = how && strstr(how, "check"); if (!how || unpack_check || strstr(how, "unpack")) if (PPUFunc* f = function_at(0x3C8E40)) unpack_later = (PPUFunc*)kz::replace_function((void*)f, (void*)&unpack_now);
     kz_log("native code: %s", unpack_later ? "files are unpacked where they are read" : "files are unpacked by the SPU task");
