@@ -1,5 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+#include <chrono>
+#include <thread>
 #include <windows.h>
 #include "host.h"
 #include "../../runtime/src/gcm.h"
@@ -41,3 +43,4 @@ void display_frame_done(double) {} // the tests have no screen to follow
 
 #include <atomic>
 std::atomic<int> shot_live{ 0 }; // port_settings.cpp
+void sleep_us(u64 us) { std::this_thread::sleep_for(std::chrono::microseconds(us)); }
