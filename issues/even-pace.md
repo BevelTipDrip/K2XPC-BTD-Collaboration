@@ -5,7 +5,7 @@ title: "Even frames on the screen: when each is shown, what the driver does with
 state: open
 priority: high
 opened: 2026-12-24
-updated: 2026-12-24
+updated: 2026-12-27
 cards:
   - "[[queue-stages]]"
   - "[[frames-ahead]]"
@@ -14,9 +14,27 @@ issues:
   - "[[upstream-contributions]]"
 docs:
   - data/even-pace-2026-12-24.txt
+  - data/cap-2026-12-27.txt
   - study-medievil-performance.md
 ---
-## Now (2026-12-24, night)
+## Now (2026-12-27, night): why the lows fall at the cap
+
+**The user:** "the 1% and .1 lows going down because of the cap strikes me as odd. A proper cap should help frametime stability if anything, but we dealt with a similar issue in MediEvil. [...] one thing that helped a lot was "present on vblank
+thread" and another thing that might help would be trying to sync present to acomodate the events that are known long frames (15hz tick)." And: "it's worth using an external CPU and/or GPU profiler to look at the entire stack".
+
+- **Measured** in three sessions of the user at 237 (`k2xcap.py`, [data](../docs/data/cap-2026-12-27.txt)): in front of the limiter 1 % / 0.1 % low 195/142, 218/194, 217/160 fps; behind it 237/187, 237/235, 237/199. The thread that records and
+  submits our draws ("gpu recorder") also makes the present call and sleeps in it, 2.3 of 4.2 ms, inside RTSS's hook. So each frame's work begins only when the one before has been let go: a longer one comes later by just what it is longer, and
+  more than 2.3 ms too much misses its slot. RTSS's graph shows the times in front.
+- **MediEvil:** the vblank thread presents and sleeps (inline-present, "the user's two essential settings" with the precise tick), apart from the threads that draw; frames queued 2 since 2026-12-16 ("at 1 the pacing jitters at the cap").
+- **Model** (comes to the measured numbers with nothing in reserve): a presenting thread of its own with one finished frame in reserve: 237/237 in all three, frames over 5.5 ms 17, 0, 7 to 2, 0, 1. A finished frame then waits 6.6 ms, not 2.3.
+  The first session was one frame ahead: so perhaps instead of [[frames-ahead]], for the same delay as today. Not built, not measured.
+- `KZ_EVEN_PACE` has such a thread, but with a pace of its own beside it, never to be used at another limiter's rate. Wanted: only the thread, the limiter sleeps there.
+- **The tick (15 Hz):** its usual 2 to 6 ms more would go into the reserve. Building the reserve up only before a tick could win back some of the delay later; a delay that changes makes motion uneven, so not first.
+- **To check then:** frame starts and the game's clock (sub_0066D468) as well as the present calls: frames that start in bursts and are shown evenly move unevenly.
+- **Next to it, a trace from outside** (WPR and PresentMon, `capture-session.ps1 -Gpu -WprKey F10`): the driver, RTSS's hook, Windows, other programs. MediEvil: MSI Afterburner's polling held its drawing thread for up to 33 ms. Not run on
+  K2XPC yet. Running on this PC besides RTSS: NVIDIA's overlay (five processes); no Afterburner.
+
+## Before that (2026-12-24, night)
 
 **The user, 2026-12-24:** "We'll see how well the even pacing works, it's worth trying. Though even pacing even the camera is in motion is probably the most critical. It's worth looking at MediEvil's frame pacing work too [...] after all the work of the
 frame is done and it's ready to display, how even is the time bet that and the frame actually being presented? Also, right now I believe we are showing the game through the desktop window manager, it might be worth checking pacing in full screen."

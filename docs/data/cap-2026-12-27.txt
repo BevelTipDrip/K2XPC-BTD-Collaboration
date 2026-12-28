@@ -1,0 +1,17 @@
+At the limit of 237 fps (RTSS, Reflex mode): the user's sessions of 2026-12-27, longest stretch at the cap (k2xcap.py). 050832: one frame ahead; the other two: two frames ahead.
+
+== play-work-20261227-050832: 79 s at the cap, 18675 frames; work of a frame p50 1.87 p99 3.16 p99.9 5.22 max 13.6 ms
+   measured:            in front of the limiter 1%  195  0.1%  142  over 5.5 ms  105 | behind it 1%  237  0.1%  187  over 5.5 ms   17
+   model, 0 in reserve:  in front of the limiter 1%  195  0.1%  142  over 5.5 ms  104 | behind it 1%  237  0.1%  192  over 5.5 ms   13 | a finished frame waits 2.3 ms
+   model, 1 in reserve:  in front of the limiter (asleep: same as behind)         | behind it 1%  237  0.1%  237  over 5.5 ms    2 | a finished frame waits 6.6 ms
+   model, 2 in reserve:  in front of the limiter (asleep: same as behind)         | behind it 1%  237  0.1%  237  over 5.5 ms    0 | a finished frame waits 10.8 ms
+== play-work-20261227-050248: 84 s at the cap, 19908 frames; work of a frame p50 1.91 p99 2.45 p99.9 2.92 max 5.4 ms
+   measured:            in front of the limiter 1%  218  0.1%  194  over 5.5 ms    8 | behind it 1%  237  0.1%  235  over 5.5 ms    0
+   model, 0 in reserve:  in front of the limiter 1%  218  0.1%  194  over 5.5 ms    8 | behind it 1%  237  0.1%  237  over 5.5 ms    0 | a finished frame waits 2.3 ms
+   model, 1 in reserve:  in front of the limiter (asleep: same as behind)         | behind it 1%  237  0.1%  237  over 5.5 ms    0 | a finished frame waits 6.5 ms
+   model, 2 in reserve:  in front of the limiter (asleep: same as behind)         | behind it 1%  237  0.1%  237  over 5.5 ms    0 | a finished frame waits 10.7 ms
+== play-work-20261227-050536: 57 s at the cap, 13501 frames; work of a frame p50 1.88 p99 2.41 p99.9 4.71 max 15.2 ms
+   measured:            in front of the limiter 1%  217  0.1%  160  over 5.5 ms   25 | behind it 1%  237  0.1%  199  over 5.5 ms    7
+   model, 0 in reserve:  in front of the limiter 1%  218  0.1%  163  over 5.5 ms   24 | behind it 1%  237  0.1%  212  over 5.5 ms    6 | a finished frame waits 2.3 ms
+   model, 1 in reserve:  in front of the limiter (asleep: same as behind)         | behind it 1%  237  0.1%  237  over 5.5 ms    1 | a finished frame waits 6.6 ms
+   model, 2 in reserve:  in front of the limiter (asleep: same as behind)         | behind it 1%  237  0.1%  237  over 5.5 ms    1 | a finished frame waits 10.8 ms
