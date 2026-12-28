@@ -8,6 +8,7 @@
 #include "native.h"
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <immintrin.h>
@@ -49,6 +50,50 @@ inline bool outside(const Planes& p, const Box& b) { return behind(p, b.lo, b.hi
 inline bool cut(const Planes& p, const Box& b) { return behind(p, b.hi, b.lo); }
 inline bool upside_down(__m128 lo, __m128 hi) { return _mm_movemask_ps(_mm_cmpgt_ps(lo, hi)) & 7; }
 
+// What an object's program came to the last time (KZ_QUALITY_KEEP; the card quality-keep). The program is a tree. Its nodes choose by what stands in them, only those of kind 3 by something else: the distance from the camera to a
+// box, held against a list of distances (05E60; as they are, and 5 % less and more, so that a level does not come and go). So while no byte of the tree has changed and each distance lies between the same two of those marks, the
+// program does the same. In 99.9 % of the cases it does. A tree that is on its way from one level to another counts in itself, and is run.
+// KZ_QUALITY_KEEP=0: always run; 2: both, and compared.
+namespace quality {
+const int how = [] { const char* e = getenv("KZ_QUALITY_KEEP"); return e ? atoi(e) : 1; }();
+constexpr u32 LEVELS = 160, STOPS = 224, PLACES = 1 << 14; constexpr float NEVER = 1e30f; // most programs have four of each; the few that have dozens are most of the work
+struct Level { float from, to; u32 at; }; struct Stop { u16 at; u8 detail, flags; }; static_assert(sizeof(Level) == 12 && sizeof(Stop) == 4);
+struct Result { // of one program with one option: the nodes that asked for a distance, and those that draw
+    u64 sum; u32 code, option, levels, stops; Level level[LEVELS]; Stop stop[STOPS];
+    Result() : sum(0), code(0), option(0), levels(0), stops(0) {}
+    bool same(const Result& o) const { return stops == o.stops && !memcmp(stop, o.stop, stops * sizeof(Stop)); }
+};
+struct alignas(64) Place { std::atomic<u32> turn{ 0 }; u32 code = 0, option = 0, levels = 0, stops = 0, room = 0; u64 sum = 0; std::atomic<u8*> what{ nullptr }; } places[PLACES]; // an odd turn: somebody is writing. what: the levels, then the stops
+std::atomic<u64> asked, found, wrong, not_kept;
+inline Place& place(u32 code, u32 option) { return places[(code / 4 * 0x9E3779B1u ^ option * 0x85EBCA6Bu) >> 18]; }
+bool recall(u32 code, u32 option, u64 sum, Result& r) {
+    Place& p = place(code, option); const u32 t = p.turn.load(std::memory_order_acquire); if (t & 1 || p.code != code || p.option != option || p.sum != sum) return false;
+    const u32 levels = p.levels, stops = p.stops; const u8* const from = p.what.load(std::memory_order_acquire); if (!from || levels > LEVELS || stops > STOPS || levels * sizeof(Level) + stops * sizeof(Stop) > p.room) return false;
+    r.levels = levels; r.stops = stops; memcpy(r.level, from, levels * sizeof(Level)); memcpy(r.stop, from + levels * sizeof(Level), stops * sizeof(Stop)); std::atomic_thread_fence(std::memory_order_acquire); return p.turn.load(std::memory_order_relaxed) == t;
+}
+void keep(const Result& r) {
+    Place& p = place(r.code, r.option); u32 t = p.turn.load(std::memory_order_relaxed); if (t & 1 || !p.turn.compare_exchange_strong(t, t + 1, std::memory_order_acquire)) return;
+    std::atomic_thread_fence(std::memory_order_release); const u32 a = r.levels * sizeof(Level), b = r.stops * sizeof(Stop);
+    if (a + b > p.room) { const u32 room = std::max(128u, (a + b) * 3 / 2 + 63 & ~63u); p.what.store(new u8[room], std::memory_order_release); p.room = room; } // (the smaller one stays: somebody may be reading it. It happens once or twice to a place)
+    u8* const to = p.what.load(std::memory_order_relaxed); memcpy(to, r.level, a); memcpy(to + a, r.stop, b); p.code = r.code; p.option = r.option; p.sum = r.sum; p.levels = r.levels; p.stops = r.stops; p.turn.store(t + 2, std::memory_order_release);
+}
+u64 sum_of(const u8* p, u32 n) { // four times 32 bytes side by side; each product takes in two halves of the data, the data itself is added crosswise, and the key goes on with the place
+    const __m256i step = _mm256_set1_epi64x(0x9E3779B97F4A7C15), odd = _mm256_set1_epi64x(0x9E3779B1); __m256i a[4], k = _mm256_set_epi64x(0xB8FE6C3923A44BBE, 0x7C01812CF721AD1C, 0xDED46DE9839097DB, 0x7240A4A4B7B3671F);
+    for (int i = 0; i < 4; i++) a[i] = _mm256_set_epi64x(0x9E3779B185EBCA87 + i, 0xC2B2AE3D27D4EB4F * (i + 1), 0x165667B19E3779F9 ^ i, 0x27D4EB2F165667C5 - i);
+    const auto take = [&](const u8* q) { for (int i = 0; i < 4; i++) { const __m256i d = _mm256_loadu_si256((const __m256i*)(q + i * 32)), x = _mm256_xor_si256(d, k); k = _mm256_add_epi64(k, step); a[i] = _mm256_add_epi64(_mm256_add_epi64(a[i], _mm256_mul_epu32(x, _mm256_srli_epi64(x, 32))), _mm256_shuffle_epi32(d, 0x4E)); } };
+    u32 i = 0; for (; i + 128 <= n; i += 128) take(p + i); if (i < n) { alignas(32) u8 rest[128] = {}; memcpy(rest, p + i, n - i); take(rest); }
+    u64 h = n * 0x9E3779B185EBCA87ull; for (__m256i& v : a) { v = _mm256_xor_si256(v, _mm256_srli_epi64(v, 29)); v = _mm256_add_epi64(_mm256_mul_epu32(v, odd), _mm256_slli_epi64(_mm256_mul_epu32(_mm256_srli_epi64(v, 32), odd), 32)); alignas(32) u64 q[4]; _mm256_store_si256((__m256i*)q, v); for (u64 w : q) { h = (h ^ w) * 0xC2B2AE3D27D4EB4Full; h ^= h >> 31; } }
+    return h;
+}
+struct Eye { // where the distances are taken from, and what is made of them
+    __m128 at; float times, plus;
+    float distance(__m128 lo, __m128 hi, float& margin) const { // margin: more than the program's square root (one step from an estimate) and ours can differ
+        const __m128 d = _mm_sub_ps(_mm_min_ps(_mm_max_ps(lo, at), hi), at); const float away = _mm_cvtss_f32(_mm_sqrt_ss(_mm_dp_ps(d, d, 0x71))); margin = 1e-4f * (std::fabs(times) * away + std::fabs(plus)); return std::max(0.f, times * away + plus);
+    }
+};
+}
+
+struct Box8 { __m128 lo, hi; };
 struct Work {
     SpuContext& c; SpuThread& t; u8* const ls;
     u32 w(u32 a) const { return ld32(ls + (a & kSpuLsMask)); }
@@ -91,6 +136,22 @@ struct Work {
     }
 
     void run();
+
+    // For quality::Result: the marks on either side of the distance that the node at hand (kind 3) asks for. False: it cannot be kept
+    bool marks(quality::Result& r, const quality::Eye& eye, u32 node, u32 head, const Box8& object) const {
+        u8* const p = ls + (node & kSpuLsMask); const s32 n = (s16)(p[4] << 8 | p[5]); if (n < 0 || n > 64) return false;
+        const bool own = !(p[7] & 2); const __m128 lo = own ? quad(p + 32) : object.lo, hi = own ? quad(p + 48) : object.hi; if (upside_down(lo, hi)) return true; // no distance then
+        float margin; const float d = eye.distance(lo, hi, margin); float from = -quality::NEVER, to = quality::NEVER; if (!(d < quality::NEVER) || r.levels == quality::LEVELS) return false;
+        for (s32 i = 0; i <= n; i++) { const u32 v = ld32(p + 68 + i * 4); float mark; memcpy(&mark, &v, 4); if (!(mark > 0)) continue; for (const float m : { mark, mark * .95f, mark * 1.05f }) if (m > d) to = std::min(to, m); else from = std::max(from, m); }
+        if (d - from < margin || to - d < margin) return false; const u32 q = r.levels++; r.level[q] = { from, to, node - head }; return true;
+    }
+    bool holds(const quality::Result& r, const quality::Eye& eye, u32 head, const Box8& object) const {
+        for (u32 q = 0; q < r.levels; q++) {
+            const u8* const p = ls + (head + r.level[q].at & kSpuLsMask); const bool own = !(p[7] & 2); float margin; const float d = eye.distance(own ? quad(p + 32) : object.lo, own ? quad(p + 48) : object.hi, margin);
+            if (!(d - r.level[q].from >= margin && r.level[q].to - d >= margin)) return false;
+        }
+        return true;
+    }
 };
 
 void Work::run() {
@@ -159,19 +220,18 @@ void Work::run() {
         const __m128 scale = _mm_castsi128_ps(_mm_cvtsi32_si128((int)w(cx + 24))); auto scaled = [&](u32 v) { return (u32)_mm_cvtsi128_si32(_mm_castps_si128(_mm_mul_ss(scale, _mm_castsi128_ps(_mm_cvtsi32_si128((int)v))))); };
         w(f + 128, scaled(ld32(rec + 32))); w(f + 132, scaled(ld32(rec + 36))); w(f + 136, 0); w(f + 140, 0);
         w(f + 144, 5); w(f + 148, 0x2FC00); w(f + 152, 0x39C80); w(f + 156, code); w(f + 160, code_end); w(f + 164, from); w(f + 168, from + size); memset(ls + (f + 180 & kSpuLsMask), 0, 16);
-        for (u32 done = 0; done < size;) { const u32 part = std::min(size - done, 0x4000u); command(0x40, 0x2FC00 + done, from + done, part, 5); done += part; }
+        if (quality::how) read(ls + 0x2FC00, from, size); else for (u32 done = 0; done < size;) { const u32 part = std::min(size - done, 0x4000u); command(0x40, 0x2FC00 + done, from + done, part, 5); done += part; }
         const u32 head = 0x2FC00 + (code - from), inner = w(head + 44); w(f + 176, 31); w(f + 172, option & ((s32)w(head + 20) > 0 ? ~1u : ~0u));
         if (inner && head + 44 + inner) { w(f + 4, from + (head + 44 + inner - 0x2FC00)); ls[f + 180 & kSpuLsMask] = 0x3E; w(f + 68, 1); } else w(f + 68, 0);
         w(f + 72, head + 32);
 
-        u32 node = head + 32; while (!to_draw(sp, node)) { step(sp); node = w(f + 72); if (!node) break; }
         const u32 wanted = w(cx + 16);
-        while (node) { // a node that draws: entries of 12 bytes {mesh, .., bits}
-            const s32 entries = (s16)(ls[node + 4 & kSpuLsMask] << 8 | ls[node + 5 & kSpuLsMask]); const u32 list = w(node + 32) ? node + 32 + w(node + 32) : 0, detail = w(f + 176); const bool remember = ls[node + 7 & kSpuLsMask] & 1 && w(f + 172) & 1;
+        auto draw = [&](u32 node, u32 detail, u32 flags) { // a node that draws: entries of 12 bytes {mesh, .., bits}
+            const s32 entries = (s16)(ls[node + 4 & kSpuLsMask] << 8 | ls[node + 5 & kSpuLsMask]); const u32 list = w(node + 32) ? node + 32 + w(node + 32) : 0; const bool remember = ls[node + 7 & kSpuLsMask] & 1 && flags & 1;
             if (!inside) for (s32 e = 0; e < entries; e++) if (w(list + (u32)e * 12 + 8) & wanted) { const char* const mesh = (const char*)g_mem + w(list + (u32)e * 12); _mm_prefetch(mesh, _MM_HINT_T0); _mm_prefetch(mesh + 128, _MM_HINT_T0); }
             for (s32 e = 0; e < entries; e++) {
                 const u32 at = list + (u32)e * 12, mesh = w(at); if (!(w(at + 8) & wanted)) continue;
-                if (remember) { const u32 old = look(mesh + 180); exchange(mesh + 180, (old & 0x00FFFFFF) | ((old >> 24 & 7) | (detail & 31) << 3) << 24); if (detail == 15) continue; }
+                if (remember) { const u32 old = look(mesh + 180), now_so = (old & 0x00FFFFFF) | ((old >> 24 & 7) | (detail & 31) << 3) << 24; if (now_so != old || !quality::how) exchange(mesh + 180, now_so); if (detail == 15) continue; } // (nearly always so already: other cores are reading that line)
                 if (!inside) { // its own box, turned into the world
                     alignas(64) u8 m[160]; read(m, mesh, 64); read(m + 128, mesh + 128, 32); const __m128 a = quad(m + 128), b = quad(m + 144); __m128 l = a, h = b;
                     if (!upside_down(a, b)) {
@@ -183,7 +243,28 @@ void Work::run() {
                 }
                 meshes.add(mesh);
             }
-            do { step(sp); node = w(f + 72); } while (node && !to_draw(sp, node));
+        };
+        const u32 bytes = code_end - code; const bool may = quality::how && from + size == upto && bytes < 0x10000; const u32 with = w(f + 172); u64 sum = 0; quality::Result known_as, now_is; bool known = false;
+        const Box8 object{ lo, hi }; quality::Eye eye{}; if (may) {
+            const u32 a = w(f + 128), b = w(f + 132); memcpy(&eye.times, &a, 4); memcpy(&eye.plus, &b, 4); eye.at = quad(ls + (cx & kSpuLsMask)); sum = quality::sum_of(ls + head, bytes);
+            known = quality::recall(code, with, sum, known_as) && holds(known_as, eye, head, object); if (known && quality::how != 2) { for (u32 i = 0; i < known_as.stops; i++) draw(head + known_as.stop[i].at, known_as.stop[i].detail, known_as.stop[i].flags); continue; }
+        }
+        bool can = may; now_is.sum = sum; now_is.code = code; now_is.option = with;
+        for (u32 node = head + 32; node; node = w(f + 72)) {
+            if (can && ls[node + 6 & kSpuLsMask] == 3) can = marks(now_is, eye, node, head, object);
+            if (to_draw(sp, node)) {
+                const u32 detail = w(f + 176), flags = w(f + 172); if (can && now_is.stops < quality::STOPS && detail < 256 && flags < 256) now_is.stop[now_is.stops++] = { (u16)(node - head), (u8)detail, (u8)flags }; else can = false;
+                draw(node, detail, flags);
+            }
+            step(sp);
+        }
+        if (may) {
+            can = can && quality::sum_of(ls + head, bytes) == sum; // (else a level is on its way in or out)
+            if (quality::how == 2) {
+                const u64 n = ++quality::asked; if (known) { quality::found++; if (!can || !known_as.same(now_is)) if (const u64 bad = ++quality::wrong; bad <= 20) kz_log("KZ_QUALITY_KEEP: the program at %X came to something else: %u nodes, not %u%s", code, now_is.stops, known_as.stops, can ? "" : ", and is not to be kept"); } if (!can) quality::not_kept++;
+                if (n % 2000000 == 0) kz_log("KZ_QUALITY_KEEP: %llu programs, %llu known, %llu wrong; %llu not to be kept", (unsigned long long)n, (unsigned long long)quality::found.load(), (unsigned long long)quality::wrong.load(), (unsigned long long)quality::not_kept.load());
+            }
+            if (can && !known) quality::keep(now_is);
         }
     }
     for (u32 i = 0; i < volumes_n; i++) w(volume[i] + 136, result[first[i]]);
