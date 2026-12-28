@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -79,10 +80,10 @@ static void lay_out(const Image& m) { // what it only writes holds something els
 }
 int play(int argc, char** argv) {
     const char* only = argc > 3 ? argv[3] : nullptr; const std::vector<Job> jobs = read(argv[2], only); if (jobs.empty()) return 1; Stage* const stage = stage_new(); const u32 rounds = [] { const char* e = getenv("KZ_ROUNDS"); return e ? std::max(1, atoi(e)) : 12; }();
-    struct Sum { u32 jobs = 0, same = 0, moved = 0, right = 0, timed = 0; double us = 0, first = 0; u64 in = 0, out = 0; std::string say; }; std::map<std::string, Sum> sums;
+    static const char* const near_ = getenv("KZ_TAPE_NEAR"); const double part = near_ ? atof(near_) : 0; struct Sum { double worst = 0; u32 jobs = 0, same = 0, moved = 0, right = 0, timed = 0; double us = 0, first = 0; u64 in = 0, out = 0; std::string say; }; std::map<std::string, Sum> sums;
     for (const Job& j : jobs) {
         Sum& s = sums[j.program->name]; s.jobs++;
-        { SpuThread& t = stage_set(*stage, j, nullptr); Tape tape; tape.d = j.tape; tape.replay = tape.strict = true; t.tape = &tape; t.c.mem = nullptr; u32 back = ~0u; try { back = spu_run(t.c, *j.program, j.base, j.target, j.ret); } catch (Left&) {} t.tape = nullptr;
+        if (!near_) { SpuThread& t = stage_set(*stage, j, nullptr); Tape tape; tape.d = j.tape; tape.replay = tape.strict = true; t.tape = &tape; t.c.mem = nullptr; u32 back = ~0u; try { back = spu_run(t.c, *j.program, j.base, j.target, j.ret); } catch (Left&) {} t.tape = nullptr;
           bool regs = true; for (u32 k = 80; k < 128; k++) regs &= !memcmp(&t.c.r[k], &j.end.r[k], 16); const bool same = !tape.lost && tape.at == tape.d.size() && !tape.other && back == j.back && regs; s.same += same; if (!same && s.say.empty()) s.say = " again:" + (tape.say.empty() ? std::string(regs ? " ends early" : " other registers") : tape.say); }
         const Image m = image_of(j); s.in += m.gets; s.out += m.puts; if (m.moved) { s.moved++; continue; }
         current = &m; double least = 1e9, first = 0; bool right = true; for (u32 k = 0; k < rounds; k++) {
@@ -94,11 +95,15 @@ int play(int argc, char** argv) {
             }
             const auto t0 = std::chrono::steady_clock::now(); const u32 back = spu_run(t.c, *j.program, j.base, j.target, j.ret); const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count();
             if (!k) first = us; least = std::min(least, us); if (k) continue; right = back == j.back; if (!right && s.say.empty()) s.say = " returns to another place";
-            u32 wrong = 0; for (auto& [ea, l] : m.after) { const u8* g = page_at(ea); for (u32 i = 0; i < 128; i++) if (l.has(i) && g[i] != l.d[i] && !wrong++ && s.say.empty()) { char b[96]; snprintf(b, sizeof b, " leaves %02X at %08X, not %02X", g[i], ea + i, l.d[i]); s.say = b; } } right &= !wrong; }
+            u32 wrong = 0; for (auto& [ea, l] : m.after) { const u8* g = page_at(ea); for (u32 i = 0; i < 128; i++) if (l.has(i) && g[i] != l.d[i]) {
+                if (near_) { const u32 w = i & ~3u; bool all4 = true; for (u32 q = 0; q < 4; q++) all4 &= l.has(w + q); u32 a = ld32((u8*)g + w), b = ld32((u8*)l.d + w); float x, y; memcpy(&x, &a, 4); memcpy(&y, &b, 4); const double off = std::fabs((double)x - y), big = std::max(std::fabs((double)x), std::fabs((double)y)); // a number, a little off?
+                    if (all4 && std::isfinite(x) && std::isfinite(y) && off <= part * big) { s.worst = std::max(s.worst, big > 0 ? off / big : 0); i = w + 3; continue; } }
+                if (wrong++ || !s.say.empty()) continue; char b[96]; snprintf(b, sizeof b, " leaves %08X at %08X, not %08X", ld32((u8*)g + (i & ~3u)), ea + (i & ~3u), ld32((u8*)l.d + (i & ~3u))); s.say = b; } }
+            right &= !wrong; }
         if (least < 1e9) { s.us += least; s.first += first; s.timed++; } s.right += right;
     }
     printf("%-9s %5s  %10s  %12s  %12s  %9s %9s  %8s %8s\n", "program", "jobs", "same again", "moved", "memory right", "us, least", "us, first", "KB in", "KB out");
-    for (auto& [name, s] : sums) { const u32 n = std::max(1u, s.timed); printf("%-9s %5u  %10u  %12u  %5u of %-4u  %9.2f %9.2f  %8.1f %8.1f %s\n", name.c_str(), s.jobs, s.same, s.moved, s.right, s.jobs - s.moved, s.us / n, s.first / n, s.in / 1024. / s.jobs, s.out / 1024. / s.jobs, s.say.substr(0, 200).c_str()); }
+    for (auto& [name, s] : sums) { const u32 n = std::max(1u, s.timed); printf("%-9s %5u  %10u  %12u  %5u of %-4u  %9.2f %9.2f  %8.1f %8.1f %s\n", name.c_str(), s.jobs, s.same, s.moved, s.right, s.jobs - s.moved, s.us / n, s.first / n, s.in / 1024. / s.jobs, s.out / 1024. / s.jobs, ((near_ && s.worst > 0 ? " numbers off by at most " + [&] { char b[32]; snprintf(b, sizeof b, "%.1e", s.worst); return std::string(b); }() + ";" : std::string()) + s.say.substr(0, 200)).c_str()); }
     return 0;
 }
 }

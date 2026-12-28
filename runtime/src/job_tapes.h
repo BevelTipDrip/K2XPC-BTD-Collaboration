@@ -4,6 +4,8 @@
 //   KZ_JOB_TAPES=FILE[,EVERY[,MOST]]     in the game: of each program every EVERY-th job (97), and of those at most MOST (120), spread over the whole session. Written at the end.
 //   kz2 --play-tapes FILE [PROGRAM]      each job twice: exactly as it went (does the program do the same again?), then on memory that looks as it did for the job (is what it leaves there the same, and how long does it take?)
 //
+//   KZ_TAPE_NEAR=0.00001                 for a program that is (in part) done natively: not run exactly as it went, as it reads and writes in an order of its own; and a number may be off by so much of itself. KZ_ROUNDS=12: how often for the time.
+//
 // A tape holds data of the game: it stays with whoever has the game, and never goes into a repository. To record, everything that is done natively has to be off (kb/tools/k2xtapes.py): what a native function reads straight from
 // memory would not be on the tape.
 #pragma once
