@@ -59,4 +59,6 @@ So [[present-thread]] cannot do there what it is for: with one queue the present
 | after, with it | UNCAPPED | 8 | 31.9 | 38.1 |
 | after, with it | **60** | 9 | **20.2** | **21.4** |
 
-So the thread brings nothing there, UNCAPPED (suggested before) looks worse, and 60 best. Presenting on a compute queue would be possible on the Deck, but with next to nothing ever in reserve it would not help at 60 either.
+**These are the moments at which the queue got to a flip, not those at which a frame was seen**, so they do not say whether the picture is even. The user, 2026-12-28: "The deck has two frametime graphs [...] The first graph can swing wildly while still giving flat frametimes on the second graph, and it's the stability of that second graph that gives smooth motion/panning on the deck." And: "In my testing, the dedicated present thread made it easier to get that second graph flat." So the thread stays on there. Why it helps with one queue is not known; it also has five images in the swapchain instead of three, so gamescope can hold more of them [a guess].
+
+**To measure what is seen:** on the Deck the driver (gamescope's layer) offers `VK_GOOGLE_display_timing`, `VK_EXT_present_timing` and `VK_KHR_present_wait`: when each frame was really shown can be asked for. Not built yet. Whether `pr/even-frames` should be on with one queue too waits for that.
