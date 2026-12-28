@@ -1,0 +1,35 @@
+# What is switched on when K2XPC starts, one a line. A # in front switches it off. An empty file: as the original K2XPC.
+# First set for the Steam Deck, 2026-12-28: what we play with on the PC, but for what is not tried on AMD or costs delay at 60 fps (at the end).
+KZ_ASIDE=1
+KZ_RAY_SPLIT=32
+KZ_LIGHTS_EARLY=1
+KZ_RAY_MEMORY=33
+KZ_PARTICLE_FEEDERS=2
+KZ_SKIN=1
+KZ_LIST_HALVES=4
+KZ_DECALS_FIRST=1
+KZ_PARTICLES_BEFORE=2
+KZ_QUEUE_STAGES=1
+KZ_TICK_SPREAD=16
+KZ_VISIBLE=1
+KZ_HZB=1
+KZ_TASK_SLOTS=1
+KZ_SOUND_RAYS=33
+KZ_PARTICLE_VERTEX=1
+KZ_PHYSICS_FIRST=0
+KZ_LIGHT_PROBES=1
+KZ_PARTICLES_HALF=1
+KZ_INDEX_KEEP=1
+KZ_VERTEX_KEEP=2
+KZ_RAYS_NATIVE=1
+KZ_PHYSICS_RAYS=1
+KZ_COLLIDE=1
+KZ_TRIANGLES=1
+KZ_SHADOW_PARTS=2
+# Without the presenting thread the post effects wait as before:
+KZ_POST_AT_ONCE=0
+# Not on here yet. The game two frames ahead, and the presenting thread: each adds up to a frame of delay (16 ms at 60 fps).
+#KZ_FRAMES_AHEAD=2
+#KZ_PRESENT_THREAD=1
+# Vertices straight into video memory: only tried with NVIDIA.
+#KZ_VERTEX_VRAM=1

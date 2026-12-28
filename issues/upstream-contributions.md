@@ -41,6 +41,9 @@ All five points hold (branch `pr/performance-1.1.2`; the same code is in `work`)
 | Unmapping: `alone` cleared after the unmap | **Yes**: `section_unmap` unmaps, then `rsx_discard`, then `view_gone`. A renderer that arms the page in between ends in `kz_fatal` ("cannot change the protection"). Upstream has the same order for ordinary memory (runtime.cpp: VirtualFree, then rsx_discard) | `view_gone` and the discard first, then the unmap |
 
 **Asked for:** separate pull requests for the F9 recorder (484d425) and the input memory (e71750a), "small, need no rebuild": both apply to 1.1.2 by themselves (9 and 12 lines). Then the tables (425e11b), "rebased so it stands alone": conflicts in pipeline.cpp and both test files.
+**Found by us on the way to the Steam Deck (2026-12-28):** pull request 133 does not link with upstream's own Linux scripts: `sub_004E0750` is hooked and still in `k2xpc_game.def` ([steam-deck](../docs/steam-deck.md)). Any part with that hook needs it.
+**The author and the user talk on Discord since 2026-12-28:** the author pauses development for a couple of days for this and thinks of an experimental branch with all of it. The user: still separate pull requests; what is directly related goes together ("if we update the hidden object behavior, or the every-other frame fix it should be one PR, not seperate ones"); the grouping is ours to decide.
+
 **The rule:** "Anything that changes how the game looks needs to be a menu option that's off by default." The author will make a new Discord. Nothing answered or opened yet: each needs the user's go.
 
 ## Before that (2026-12-27)

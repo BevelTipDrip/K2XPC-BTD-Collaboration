@@ -1,0 +1,8 @@
+#!/bin/sh
+# K2XPC, the build of the fork BevelTipDrip/K2XPC-BTD-Collaboration. Everything it writes goes to ~/K2XPC-BTD (KZ_SDK_ROOT chooses another folder), beside an official K2XPC in ~/K2XPC.
+here=$(dirname "$(readlink -f "$0")")
+: "${KZ_SDK_ROOT:=$HOME/K2XPC-BTD}"; export KZ_SDK_ROOT; mkdir -p "$KZ_SDK_ROOT"
+# Our changes are switched on in switches.txt there, one NAME=VALUE a line. An empty file: as upstream made it, but for what is always on. Deleted: written anew with what we suggest.
+f="$KZ_SDK_ROOT/switches.txt"; [ -e "$f" ] || cp "$here/k2xpc/switches.txt" "$f"
+while IFS='=' read -r k v || [ -n "$k" ]; do v=$(printf %s "$v" | tr -d '\r '); case "$k" in KZ_*) export "$k=$v";; esac; done < "$f"
+exec "$here/k2xpc/K2XPC" "$@"
