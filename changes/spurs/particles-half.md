@@ -96,7 +96,7 @@ The most there is to win (no updates at all, but a fifth of the draws missing to
 
 ## History and pitfalls
 
-- **2026-12-28, open, from the upstream author:** nothing asks for the frame rate: at 30 fps particles are worked out 15 times a second. To do: only while frames are short; upstream wants it as an option, off.
+- **2026-12-28, open, from the upstream author:** nothing asks for the frame rate: at 30 fps particles are worked out 15 times a second. **Done the same day, in `work` since e66dd85:** `KZ_PARTICLES_HALF=1` halves from about 111 fps on and stops below 100; 2 from about 55, off below 50; at 30 fps always every frame (the user: "I'd say having a limit for 30 FPS, and then allowing the option for half rate at 60 or above would be a good path forward."). Upstream wants it as an option, off.
 - **2026-12-26: another way for systems taken out, built and not merged** (888343c, `feature/particle-put-off`): the engine's own. While the byte at +30175 of the manager is 1, what is put in or taken out goes into two lists (+178, +184) and is done after the queue. No wait, nothing struck out, no
   early end: exactly every second frame starts an update. Forced: 2,500 systems taken out, none ended. **But no faster:** 1 % / 0.1 % low 223 / 202 fps against 222 / 197 with some 60 a second taken out. It was built as the cause of [[drop-in-long-play]], which it is not. To be merged when that is
   closed, as it is simpler and spares the workers.

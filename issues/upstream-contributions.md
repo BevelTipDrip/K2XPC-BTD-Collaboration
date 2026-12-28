@@ -46,6 +46,18 @@ All five points hold (branch `pr/performance-1.1.2`; the same code is in `work`)
 
 **The rule:** "Anything that changes how the game looks needs to be a menu option that's off by default." The author will make a new Discord. Nothing answered or opened yet: each needs the user's go.
 
+**Prepared on 2026-12-28, on this PC only** (each from `upstream/main` 2d95fd5; all four merge with each other without a conflict; no rebuild of the game code):
+
+| Branch | Commit | What | Checked |
+|---|---|---|---|
+| `pr/f9-recorder` | 66b7d5e | [[f9-recorder]] (484d425) | renderer suite 4 variants, links for Linux |
+| `pr/input-memory` | fb52ca5 | [[main-waits]] (e71750a) | pad, text, links for Linux |
+| `pr/draw-tables` | c2ae4f7 | [[program-table]] and [[sets-spread]] (425e11b) without what #133 has before it: sets are looked through from 4,096 on, as upstream has it, not from 16,384 | renderer suite 536 checks in 6 variants, links for Linux |
+| `pr/two-waits` | 8010427 | [[newest-count]], [[script-refs]] | on the fork since 2026-12-27; links for Linux |
+
+Texts and a draft answer to the author: `K2XPC-upstream/build/pr/` (in no repo). `tools/linux/linkcheck.sh` builds and links any branch with upstream's own Linux scripts, half a minute each.
+Still to come, in this order: even pacing ([[post-at-once]], [[present-thread]]); the two queue threads with the freeze put right; hidden objects; particles in every second frame; all that needs a rebuild, together, with `kGameLinkVersion` 3 and the Linux link.
+
 ## Before that (2026-12-27)
 
 **Open since 2026-12-27: https://github.com/dodoflump/K2XPC/pull/133**, 23 commits on 1.1.2, with the user's own note in front (the user: "Yes, you can open the PR once you add that note about the 2 frames setting."). Waits for the author. Every answer there, every push to the branch `pr/performance-1.1.2` (it changes the pull request) needs its own go.
