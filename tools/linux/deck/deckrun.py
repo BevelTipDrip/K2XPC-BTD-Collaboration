@@ -64,6 +64,26 @@ def threads_of(pid):
     return out
 
 
+PINS = {'main': {'main': {0}}, 'both': {'main': {0, 1}}, 'pair': {'main': {0}, 'gpu queue': {1}}}      # threads by name: their processors; all others keep off these cores (0 and 1 are the two halves of one)
+
+
+def turns(pid, how, seconds, rows, stop):
+    """Every so many seconds the threads are placed as PINS says, then free again, and so on. rows: when, placed or not, the processor time of each thread so far."""
+    free, on = set(range(os.cpu_count())), False
+    mine = PINS[how]
+    rest = free - {c | 1 for v in mine.values() for c in v} - {c & ~1 for v in mine.values() for c in v}
+    while True:
+        for t, (name, _) in threads_of(pid).items():
+            try:
+                os.sched_setaffinity(int(t), (mine.get(name, rest) if on else free))
+            except OSError:
+                pass
+        rows.append((time.monotonic_ns(), on, {k: v for k, v in threads_of(pid).items()}))
+        if stop.wait(seconds):
+            break
+        on = not on
+
+
 def watch_gpu(rows, stop):
     """Twice a second: when, the graphics clock in MHz, how busy (%), the power of the chip (W), the processor's clocks: the middle one and the highest (MHz)."""
     watts = next((os.path.join('/sys/class/hwmon', d, f) for d in os.listdir('/sys/class/hwmon') for f in ('power1_average', 'power1_input')
@@ -179,6 +199,10 @@ def main(program):
             m = last(ME)
             x, y, mid = float(m[1]), float(m[2]), float(m[4])
             before, a = threads_of(p.pid), time.monotonic_ns()
+            pins, halt = [], threading.Event()
+            if job.get('pin'):
+                pinner = threading.Thread(target=turns, args=(p.pid, job['pin'], float(job.get('turn', 9)), pins, halt))
+                pinner.start()
             if view == 'still':
                 nap(seconds, 'measuring')
             elif view in ('swing', 'fire'):
@@ -191,8 +215,11 @@ def main(program):
             else:
                 raise Stuck('no such view: ' + view)
             b, after = time.monotonic_ns(), threads_of(p.pid)
+            halt.set()
+            if job.get('pin'):
+                pinner.join()
             used = sorted(((n, round((t - before.get(k, (n, 0))[1]) / ((b - a) / 1e9), 3)) for k, (n, t) in after.items()), key=lambda x: -x[1])
-            result['stretches'].append({'view': view, 'from': a, 'to': b, 'threads': [u for u in used if u[1] >= .005]})      # of one processor thread, 1.0 is all of it
+            result['stretches'].append({'pins': [(t, on, {k: [n, s] for k, (n, s) in th.items()}) for t, on, th in pins], 'view': view, 'from': a, 'to': b, 'threads': [u for u in used if u[1] >= .005]})      # of one processor thread, 1.0 is all of it
             nap(2, 'between two views')
         put('quit')
         p.wait(60)

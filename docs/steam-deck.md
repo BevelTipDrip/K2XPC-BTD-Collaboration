@@ -75,3 +75,12 @@ game; `deckrun.py` there goes through the menus to a kept save **on a copy of th
 - A new test version: `deck/build.sh`, then `deck/pack-test.sh <folder>`, `scp`. What the user plays with stays apart.
 - `steam steam://rungameid/<number>` has to be waited for: sent to the background it never reaches Steam. The number comes from `shortcuts.vdf`: the entry's appid << 32 | 0x02000000.
 - `systemd-inhibit` keeps the Deck awake for the run.
+
+## The pull requests there, and what the processor does (2026-12-28, evening)
+
+[Data](data/deck-pull-requests-2026-12-28.txt). `k2xdeck.py run NAME --program up` is the author's version, `--program prs` the pull requests, both with the author's game code and without our switches.
+
+- At FRAME RATE 60, second level, standing and turning: 1.1.2 46.5 and 52.4 fps, the pull requests 50.7 and 55.2, with HALF-RATE PARTICLES at 55+ FPS 59.5 and 58.7.
+- **The main thread sets the pace there**, 10 of 16.7 ms. A core of its own does harm (`--pin main`): it gets 4 to 8 % faster, all others lose more. With the queue thread on the other half of that core (`--pin pair`): turning 5.7 to 3.6 % late frames, standing 0.9 to 1.3: one run, to be repeated.
+- About a fifth of all the time goes into running the SPU machine (job manager, transfers, signals), more than into any single program. The clock is read with four divisions each time: some 2 %.
+- `perf` is there and works for our own programs without rights: `~/K2XPC-BTD/auto/perf.sh NAME PROGRAM` beside a run writes tables by file, thread and function.

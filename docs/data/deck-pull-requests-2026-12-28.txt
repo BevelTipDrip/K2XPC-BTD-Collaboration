@@ -1,0 +1,42 @@
+The pull requests on the Steam Deck (OLED, Zen 2 with 4 cores and 8 threads, 15 W), 2026-12-28, 17:41 to 18:06. The user had said that the Deck is free. The first numbers from hardware by AMD.
+Start of the second level, FRAME RATE 60, 1280x800, 20 s a view, one run each, automatic graphics clock (1,000 MHz in all). Values as SHOWN on the screen (VK_KHR_present_wait).
+pu: the author's 1.1.2. ps: all pull requests (test/all-prs), nothing set. h: KZ_PARTICLES_HALF=2. t: and KZ_PRESENT_THREAD=1. a: h and KZ_FRAMES_AHEAD=2. All with the author's game code, built under Linux with the author's app.
+Programs: test/deck-plain and test/deck-prs, each with the recorder of when a frame was shown.
+  pu-60   still   46.5 fps  1 % low  28.6  longest  50.1 ms  off by over 2 ms  30.6 %   14.6 W  threads busy 6.13 of 8
+  pu-60   swing   52.4 fps  1 % low  29.6  longest  36.0 ms  off by over 2 ms  16.4 %   14.0 W  threads busy 5.11 of 8
+  ps-60   still   50.7 fps  1 % low  29.5  longest  50.5 ms  off by over 2 ms  20.2 %   15.0 W  threads busy 5.73 of 8
+  ps-60   swing   55.2 fps  1 % low  29.7  longest  48.3 ms  off by over 2 ms  11.1 %   12.8 W  threads busy 4.89 of 8
+  ps-60   fire    59.9 fps  1 % low  54.1  longest  29.8 ms  off by over 2 ms   2.0 %   10.1 W  threads busy 4.35 of 8
+  ps-60h  still   59.5 fps  1 % low  52.7  longest  34.6 ms  off by over 2 ms   1.2 %   14.8 W  threads busy 5.26 of 8
+  ps-60h  swing   58.7 fps  1 % low  30.0  longest  34.8 ms  off by over 2 ms   5.9 %   13.1 W  threads busy 4.38 of 8
+  ps-60h  fire    59.6 fps  1 % low  51.2  longest  34.0 ms  off by over 2 ms   4.6 %    9.7 W  threads busy 3.66 of 8
+  pu-60f  still   45.7 fps  1 % low  28.4  longest  50.1 ms  off by over 2 ms  32.5 %   14.4 W  threads busy 6.20 of 8
+  pu-60f  swing   52.4 fps  1 % low  29.0  longest  50.6 ms  off by over 2 ms  16.4 %   14.4 W  threads busy 5.02 of 8
+  pu-60f  fire    59.4 fps  1 % low  51.2  longest  33.4 ms  off by over 2 ms   2.5 %   14.0 W  threads busy 4.26 of 8
+  ps-60t  still   59.4 fps  1 % low  50.5  longest  34.0 ms  off by over 2 ms   1.8 %   14.7 W  threads busy 5.33 of 8
+  ps-60t  swing   57.2 fps  1 % low  29.8  longest  43.2 ms  off by over 2 ms   8.8 %   12.4 W  threads busy 4.51 of 8
+  ps-60t  fire    59.8 fps  1 % low  51.2  longest  34.1 ms  off by over 2 ms   5.8 %   10.1 W  threads busy 3.76 of 8
+  ps-60a  still   59.7 fps  1 % low  51.3  longest  33.4 ms  off by over 2 ms   5.4 %   14.8 W  threads busy 5.35 of 8
+  ps-60a  swing   59.1 fps  1 % low  31.2  longest  33.9 ms  off by over 2 ms   6.2 %   12.0 W  threads busy 4.46 of 8
+  ps-60a  fire    59.7 fps  1 % low  51.6  longest  31.6 ms  off by over 2 ms   2.5 %    9.8 W  threads busy 3.56 of 8
+
+Read: half-rate particles from 55 fps on are what makes 60 possible there. The thread that presents and two frames ahead add nothing at 60.
+
+WHERE THE PROCESSOR'S TIME GOES (perf on the Deck, 20 s standing, ps with half rate, all threads, user time; 5.2 of 8 threads busy, and 0.44 in the kernel)
+  game code 53.4 %, the program 32.6, the C library (copying) 9.2, the driver 3.1.
+  Running the SPU machine, not the programs: about a fifth. The job manager (policy0) 4.5, transfers (spu_mfc_command 4.1, transfer_now 1.2, spu_transfer 0.7, what is kept of the update before 1.1, copying in the workers 6.1), channels 1.9, worker 0.9.
+  Programs: elf08 5.4, skinning 5.2 (native), wws02 5.0, sound elf19 4.0 + elf20 1.5 + elf21, 22 1.7, wws24 3.1, wws01 2.6. The main thread 9.2, the queue thread 8.8, the recorder 4.2.
+  Reading the clock: kz_timebase divides four times by a number that never changes: 1.4 % in read_channel, 0.7 % in clock_gettime.
+  The main thread looks for a job's end without a pause in sub_003C9760 (called by 6CA020): 0.6 % of all, 7 % of its own time. Upstream lets the like of it, 3CA678, sleep on Linux; this one not.
+WHAT MAKES FRAMES LATE THERE (k2xpath.py on dw-half, turning): the main thread is on the path for 10.3 of 16.7 ms, in the longest tenth for 12.0; then visibility + 1.1, geometry + 0.7.
+
+A CORE OF ITS OWN FOR THE MAIN THREAD (the user: "I think that would benefit a lot from some "thread management" to stop one from choking the other out."): by turns of 9 s within one run (k2xdeck.py --pin, k2xdeckpins.py).
+main: it alone on core 0, all others on the other three. pair: with the queue thread on the other half of that core.
+pn-main   swing  free    1361 frames, average  56.9 fps, 1 %  29.9, longest  38.3 ms, over 25 ms:  5.5 % | busy a frame: main 8.39, gpu queue 7.04, gpu recorder 5.12, SPU workers 56.5
+pn-main   swing  placed  1317 frames, average  54.9 fps, 1 %  29.6, longest  36.2 ms, over 25 ms:  9.3 % | busy a frame: main 8.06, gpu queue 6.66, gpu recorder 4.87, SPU workers 56.3
+pn-main   still  free    1424 frames, average  59.5 fps, 1 %  50.3, longest  34.2 ms, over 25 ms:  0.9 % | busy a frame: main 7.97, gpu queue 5.07, gpu recorder 3.45, SPU workers 49.7
+pn-main   still  placed  1420 frames, average  59.2 fps, 1 %  30.0, longest  34.2 ms, over 25 ms:  1.3 % | busy a frame: main 7.34, gpu queue 4.84, gpu recorder 3.36, SPU workers 48.8
+pn-pair   swing  free    1360 frames, average  56.8 fps, 1 %  29.8, longest  35.3 ms, over 25 ms:  5.7 % | busy a frame: main 8.48, gpu queue 7.06, gpu recorder 5.03, SPU workers 56.0
+pn-pair   swing  placed  1389 frames, average  57.9 fps, 1 %  29.8, longest  35.5 ms, over 25 ms:  3.6 % | busy a frame: main 8.18, gpu queue 6.89, gpu recorder 4.77, SPU workers 53.5
+pn-pair   still  free    1425 frames, average  59.5 fps, 1 %  50.2, longest  33.3 ms, over 25 ms:  0.9 % | busy a frame: main 8.30, gpu queue 5.11, gpu recorder 3.42, SPU workers 50.2
+pn-pair   still  placed  1420 frames, average  59.3 fps, 1 %  32.8, longest  34.2 ms, over 25 ms:  1.3 % | busy a frame: main 7.69, gpu queue 4.84, gpu recorder 3.27, SPU workers 49.0
