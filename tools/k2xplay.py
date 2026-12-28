@@ -43,6 +43,7 @@ ap.add_argument('--plain', action='store_true')
 ap.add_argument('--upstream', action='store_true', help='plain upstream 1.1.1, on a copy of the saves and settings of its own (<captures>/play-1.1.1), so that nothing it writes reaches ours')
 ap.add_argument('--next', action='store_true', help='as without it: the ordinary build is on upstream 1.1.2 now')
 ap.add_argument('--same-spot', action='store_true', help='starts from the last checkpoint of --next, on a copy made anew each time (<captures>/play-same-spot): to compare versions at one place; what is saved there is thrown away')
+ap.add_argument('--save', default='', help='starts from a save kept in <captures>/saves, on a copy made anew each time (<captures>/play-save): your own checkpoint stays as it is, and what is saved there is thrown away')
 ap.add_argument('--no-record', action='store_true', help='without the recording of the last minutes')
 ap.add_argument('--program', nargs='+', help='another program in place of the game, to test this script')
 ap.add_argument('--ticks', action='store_true', help='the test version that notes where the main thread is inside every logic tick over 5 ms (<captures>/stacks/NAME-ticks.txt; read with k2xticks.py)')
@@ -107,6 +108,18 @@ if a.same_spot:
     shutil.copytree(spot, os.path.join(here, 'dev_hdd0'))
     user = here
     print('Starts from the last checkpoint of --next, on a copy; what this session saves is thrown away.')
+if a.save:
+    spot, here = os.path.join(root, 'saves', a.save, 'dev_hdd0'), os.path.join(root, 'play-save', 'userdata')
+    if not os.path.isdir(spot):
+        sys.exit('no such save: %s. There are: %s' % (spot, ', '.join(sorted(os.listdir(os.path.join(root, 'saves'))))))
+    if a.route and a.save == 'route-' + a.route:
+        sys.exit('a route that starts from its own save: give it another name')
+    if os.path.isdir(os.path.dirname(here)):
+        shutil.rmtree(os.path.dirname(here))
+    shutil.copytree(user, here, ignore=shutil.ignore_patterns('gpu', 'dev_hdd0', 'dev_hdd1', '*.log', '*.txt.gz', 'bug_reports'))
+    shutil.copytree(spot, os.path.join(here, 'dev_hdd0'))
+    user = here
+    print('Starts from the save "%s", on a copy; what this session saves is thrown away.' % a.save)
 flips = []
 A.listen(flips)
 time.sleep(0.2)

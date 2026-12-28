@@ -112,3 +112,4 @@ What is left out never reaches elf08, the command list, the drawing thread or th
 - The cheaper test gained little (elf13 0.95 to 0.93 ms a frame): the cells were not what cost time. Timed only afterwards; time the pieces first.
 - A crash with it on came from [[particles-before]], not from here.
 - The check first counted what was outside the screen as wrongly hidden.
+- **2026-12-28, next:** what has moved since the depth picture hides nothing where it was (the user's idea: soldiers, vehicles, breakable walls "invisible" to the culling; by movement instead of by kind, as a wall that stands should go on hiding). To check first: is an object known again from frame to frame, and do soldiers, vehicles and doors come through elf13's list. Test: a drop ship that crosses the view near the mounted gun, recorded as route `dropship` by the user (branch `test/moving`, `k2xplay.py --save`).
