@@ -59,13 +59,27 @@ All five points hold (branch `pr/performance-1.1.2`; the same code is in `work`)
 
 **2026-12-28, 16:00: nearly nothing needs a rebuild.** All of #133 but two changes of the translator (`spu_clear`, the registers in Havok's programs) runs with the author's own game module: the hooks are set when it has been loaded (`test/no-rebuild` a6fd7c8, `at_load.h`; [data](../docs/data/small-prs-2026-12-28.txt)). So the set becomes: the five small ones; the rest of #133 as one series without a rebuild, with the two queue threads in it (alone they do harm); hidden objects and particles at half rate with a menu switch each; the translator last, the only one with a rebuild.
 
+**2026-12-28, 17:15: the set is complete on this PC, nothing pushed.** Texts and the answer to the author: `K2XPC-upstream/build/pr/`. Results: [data](../docs/data/pull-requests-2026-12-28.txt).
+
+| | Branch | On top of | What |
+|---|---|---|---|
+| 1 to 5 | as above | 1.1.2 | the small ones |
+| 6 | `pr/stays-on-card` 35fda0f | 2 and 3 | [[textures-stay]], [[vertex-keep]], [[index-keep]], [[vertex-vram]]; alone: no gain |
+| 7 | `pr/less-waiting` ff4cdb5 | 1 to 6 | 18 commits of its own, each builds: the rest of #133 without new game code, the queue threads (from 16 processors on), and [[quality-keep]], [[views-shared]], [[shadow-parts]] |
+| 8 | `pr/hidden-objects` 4be6928 | 7 | [[hzb]] with today's margins and OCCLUSION CULLING in the menu, on |
+| 9 | `pr/half-rate-particles` 4df6013 | 7 | [[particles-half]] as HALF-RATE PARTICLES in the menu, off |
+| 10 | `pr/translator` 232ecb6 | 1.1.2 | [[regflow-tail-calls]], [[spu-clear]], [[game-stamp-pycache]]: the only one that asks for new game code. `kGameLinkVersion` stays, as no hook or export is added |
+
+All suites pass (renderer 9 variants, SPURS 627, pad, text), all link for Linux. The stamp's correction had been in 7 and would have asked every player for a rebuild: its formula changes. Anything that touches `sdk/` or `tools/` belongs into 10.
+Test version of all: `test/all-prs` 4cbabea. The thread that presents hides from anything that reads the flips: measure the present calls (`KZ_PRESENT_LOG`).
+
 **To look at for every part:** a PPU function can be replaced at load and its original still called (upstream's replace.h), so many of our hooks may need no rebuild either. Not possible where a function was inlined, or where the translator itself changed.
 
 Each by itself on plain 1.1.2 shows no gain ([data](../docs/data/small-prs-2026-12-28.txt)); the texts say so. F9 recordings replay as before.
 Texts and a draft answer to the author: `K2XPC-upstream/build/pr/` (in no repo). `tools/linux/linkcheck.sh` builds and links any branch with upstream's own Linux scripts, half a minute each.
 **All together (the user, 2026-12-28):** "I'd like to submit all the PRs at the same time, Including the neweat performance patches and frame stabilization work." So nothing is opened until the whole set is ready: the two bugs put right, the even pacing, hidden objects and particles with their corrections, the rest of #133.
 **On the rebuild (the user, 2026-12-28):** "I think the rebuild of the game code is a necessary evil, because ultimately, the trade off is much higher frame rates." So: separate pull requests, all that need one in a single release.
-Still to come, in this order: even pacing ([[post-at-once]], [[present-thread]]); the two queue threads with the freeze put right; hidden objects; particles in every second frame; all that needs a rebuild, together, with `kGameLinkVersion` 3 and the Linux link.
+Still to come: the user's go for the whole set.
 
 ## Before that (2026-12-27)
 

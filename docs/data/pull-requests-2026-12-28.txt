@@ -1,0 +1,63 @@
+The set of pull requests for 1.1.2, measured 2026-12-28, 16:40 to 17:10. The user was away; no builds ran meanwhile.
+Start of the second level (save heavy-level2), 20 s a view (smoky: standing; swing: turning; fire: shooting), one run each. 4K, MSAA 2, post effects 1440, detail 250 %, RTSS 237, KZ_BUGS set.
+The present calls (KZ_PRESENT_LOG): what RTSS shows. NOT the flips (tab.py): with a thread that presents, the recorder hands frames over in bursts while the calls are even. A first round read from the flips
+said 1 % lows of 110 where the calls had 160 to 237; it is thrown away.
+late%: calls more than a tenth over the view's middle.
+
+pl: the author's 1.1.2. cd: pr/stays-on-card. tr: pr/translator, with its own game code. All others: test/all-prs (pr/less-waiting with both options on top) with the author's game code.
+sl: KZ_HZB=0, so pr/less-waiting alone. sl-8h: as it is, so with hidden objects. wh: and KZ_PARTICLES_HALF=1. a: KZ_FRAMES_AHEAD=2. t: KZ_PRESENT_THREAD=0. q: KZ_QUEUE_STAGES=1. -8, -6: cores (KZ_AFFINITY=FFF).
+nr-2: test/no-rebuild a6fd7c8, all of pull request 133 without new game code (half-rate particles on, no thread that presents), measured anew the same way.
+
+smoky                  avg     1%   0.1%  longest  change  late%
+       pl-8            112     92     88     11.7    2.43   12.1
+       cd-8            112     93     87     12.1    2.38   13.4
+       tr-8            120     97     93     11.0    2.54   18.7
+       nr-2            237    179    143      7.4    2.77   21.8
+       sl-8            231    140    128      8.5    4.02   32.8
+       sl-8a           228    150    134      8.4    3.62   33.6
+       sl-8h           237    224    175      7.3    1.03    0.7
+       wh-8            237    237    236      4.2    0.01    0.0
+       wh-8t           237    174    163      6.7    2.87   21.7
+       wh-8a           237    237    236      4.3    0.02    0.0
+       pl-6            117     89     84     12.3    4.33   16.7
+       sl-6            188    117    108      9.8    5.23   36.2
+       sl-6q           194    108     99     10.3    6.24   40.1
+       wh-6            232    152    133      7.7    3.49   30.3
+       wh-6a           235    153    141      7.7    3.50    8.2
+swing                  avg     1%   0.1%  longest  change  late%
+       pl-8            160     82     76     13.5    2.41   44.9
+       cd-8            162     83     76     13.7    2.33   44.3
+       tr-8            167     87     79     13.1    2.55   43.6
+       nr-2            236    172    127      8.3    3.20   10.5
+       sl-8            232    154    134      8.0    3.16   11.5
+       sl-8a           231    161    144      7.8    2.93   17.0
+       sl-8h           236    161    138      8.4    2.95    6.7
+       wh-8            236    188    142      7.5    2.28    2.3
+       wh-8t           236    174    154      7.0    2.66   10.7
+       wh-8a           237    237    236      4.2    0.02    0.0
+       pl-6            166     86     78     13.3    3.74   45.0
+       sl-6            207    117    103     10.1    4.75   32.4
+       sl-6q           215    111     99     11.1    5.83   27.5
+       wh-6            225    145    130      8.5    3.48   20.7
+       wh-6a           227    154    131      7.7    3.06   17.7
+fire                   avg     1%   0.1%  longest  change  late%
+       pl-8            167     80     74     14.1    2.51   41.8
+       cd-8            164     79     74     13.8    2.66   40.2
+       tr-8            178     88     80     14.0    2.39   39.0
+       nr-2            236    182    136      8.1    2.69    7.5
+       sl-8            236    174    148      7.3    2.60    2.6
+       sl-8a           237    237    236      4.3    0.02    0.0
+       sl-8h           236    167    135      8.3    2.86    4.0
+       wh-8            235    172    142      7.9    2.57    4.5
+       wh-8t           236    179    153      6.9    2.60    6.9
+       wh-8a           237    237    236      4.2    0.01    0.0
+       pl-6            210    122    104     10.5    3.08   31.3
+       sl-6            204    118    108      9.5    3.95   28.9
+       sl-6q           237    237    236      4.2    0.01    0.0
+       wh-6            236    170    147      7.5    2.72    2.5
+       wh-6a           227    150    129      8.7    3.37   16.9
+
+Read: nothing is lost against pull request 133 (nr-2 and wh-8t, wh-8). Two frames ahead and half-rate particles together hold the cap in every view on eight cores. The queue threads gain nothing on six cores
+standing or turning; the shooting of that run (237 flat) and of pl-6 are other fights than the rest, so nothing follows from them.
+Menu (run menu-1): OCCLUSION CULLING and HALF-RATE PARTICLES switched in the pause menu: the log's KZ_HZB lines stop from 94 to 149 s and go on after; no error.
+An update asks for no new game code: all 322 files under sdk/, tools/, toolchain/ are the same in the author's releases 1.1.1 and 1.1.2 (compared by content).
