@@ -854,3 +854,4 @@ static void start() {
 }
 const RsxBackend rsx_vulkan = { rsx::start, rsx::backend_method, rsx::backend_methods, rsx::backend_sync, rsx::backend_flip, rsx::backend_tick, rsx::backend_report, rsx::watch_discard, rsx::release, rsx::backend_aside_begin, rsx::backend_aside_play, rsx::backend_state };
 void rsx_report_wait(u32 ea) { rsx::report_wait(ea); }
+bool rsx_report_due(u32 ea) { return rsx::report_pending[ea >> 4 & 4095].load(std::memory_order_acquire) != 0; }
