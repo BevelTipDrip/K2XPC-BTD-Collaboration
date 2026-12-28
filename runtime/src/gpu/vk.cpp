@@ -404,7 +404,7 @@ static void swap_create() {
 // A limiter (RTSS, the driver's) holds a frame inside the present call, or lets the next call wait there: some 2 of 4.2 ms at 237 a second. That was the recorder's time. What it had to send lay there meanwhile, the card began
 // late, and what a frame took more than the one before was to be seen, as RTSS hands a frame over first and sleeps then. Now another thread presents and sleeps, and the recorder goes on: it draws to an image that the thread has
 // got from the swapchain before. One done frame waits behind the one in the call (RESERVE), so the next call comes as evenly as the limiter lets go. That costs one frame of delay; with KZ_PRESENT_RESERVE=0 next to none, and it is
-// nearly as even.
+// nearly as even. And the post effects no longer wait for the picture (state.cpp, signal_at_once).
 // Only where the card has two queues that can draw: with one, the call would keep the recorder from sending. (KZ_PRESENT_THREAD=1: there too.)
 // For the picture to be as even as the calls (measured at the monitor's refreshes; NVIDIA, Windows, variable refresh rate): the driver shows a Vulkan picture through a copy on a queue of its own. Our work runs at low priority, or
 // the copy waits for the next frame's draws. And it hands the picture on in threads of its own: those are raised, or they wait for a processor behind the game's workers. The game's clocks go by the limiter's pace while it holds
