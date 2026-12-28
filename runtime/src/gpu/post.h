@@ -14,6 +14,7 @@ struct PostPlan { std::vector<PostNode> nodes; std::vector<u32> params; std::str
 bool post_parse(PostPlan& p, u32 node, int (*module)(u32 ea));
 void post_submit(const PostPlan& p);                                       // any thread; the queue thread runs it when it meets the first draw that uses a result
 void post_forget();                                                    // any thread: the SPUs do this frame, guest memory has the results again
+void post_wait();                                                      // state.cpp. The interrupt's thread, before the SPUs do a frame: until the picture they start from is done (KZ_POST_AT_ONCE)
 Image* post_texture(const TexDesc& d, bool gamma);                                 // queue thread: the result at this address, or nullptr
 extern const bool post_check;                                          // KZ_POST_CHECK=1: the SPUs compute every frame too, and the results are compared
 extern std::atomic<bool> post_on_gpu;                                  // the last frame's effects were submitted here

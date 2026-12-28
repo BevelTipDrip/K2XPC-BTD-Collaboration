@@ -697,12 +697,25 @@ static bool early_label(u32 ea, u32 v) {
     for (auto& r : releases) if (!r.t && r.ea == ea) { early.late++; return false; } // never past an older one
     auto t = std::make_shared<Tally>(); t->open = 1; cur->done.push_back([t] { t->open = 0; }); early.last = t; if (ahead > 1) open.push_back(t); early.n++; early.held.push_back({ ea, v }); early_deliver(); return true;
 }
+// The user interrupt, once a frame: its handler (sub_0054CE18, post.cpp) starts the post effects, which on the console the SPUs worked out from the finished picture, and the job that lets the command queue go on to the flip. So it
+// waited, as a label does, until the card was done with all before it. Since the effects are the card's own work too, nothing on this side reads the picture, and the wait only made every frame end with a way to the card and back:
+// with a limit on the frame rate the thread that sends sleeps in the limiter, the card begins when it wakes, and the time it took (1.4 or 1.9 ms at a wall) was the unevenness on the screen. So the interrupt comes when the queue gets
+// to it. Only while the card did the effects of the frame before; if the handler then leaves this frame to the SPUs, it waits first (post_wait). KZ_POST_AT_ONCE=0: as before; 3 (for measuring): by turns of two seconds.
+static std::atomic<u32> signals_early, signals_done; u64 stat_signals_early;
+static bool signal_at_once() {
+    static const int how = [] { const char* e = getenv("KZ_POST_AT_ONCE"); return e ? atoi(e) : 1; }(); if (!how || !post_on_gpu.load(std::memory_order_acquire) || post_check || (how == 3 && gcm_time_ns() / 2000000000 % 2 == 0)) return false;
+    const u32 n = ++signals_early; cur->done.push_back([n] { signals_done.store(n, std::memory_order_release); }); if (static bool said; !said) { said = true; kz_log("gpu: the post effects are started without waiting for the picture"); } stat_signals_early++; return true;
+}
+void post_wait() { // the handler's thread, before the SPUs do a frame's effects: until the card is done with what came before the interrupt
+    const u32 n = signals_early.load(); const u64 t0 = gcm_time_ns(); while ((s32)(signals_done.load(std::memory_order_acquire) - n) < 0) { if (gcm_time_ns() - t0 > 2000000000ull) { kz_log("gpu: the card is not done with the picture after 2 s"); return; } sleep_us(50); }
+}
 static u64 stat_early_blocks; extern u64 stat_programs_kept, stat_programs_lost; // KZ_EARLY_BLOCKS; pipeline.cpp
 static bool release(u32 ea, u32 v) { // true: the label is stored later, when the results before it exist
     const u64 settle_from = audit::on ? audit::now() : 0; chores_settle(); if (audit::on) audit::count(audit::SETTLE_NS, audit::now() - settle_from); // after the label the game may use the memory of the draws before it again
     if (ea == 0xE0010480) program_blocks++; else if (ea == 0xE0000048 && rsx_depth_ready) { farthest_frame(v); solid_depth = nullptr; } // the end of the frame's commands: its number
     guest_tick++;                                                        // ... and may have done so by the time the queue gets to the next draw
     if (early_label(ea, v)) return true;
+    if (ea == RSX_USER_SIGNAL && signal_at_once()) { if (cur->draws.size() > 256) batch_submit(); return false; } // else when the queue idles, at the gate behind it
     batch_poll(); if (auto done = surfaces_flush_auto()) { auto t = std::make_shared<Tally>(); t->open = 1; *done = [t] { t->open = 0; deliver(); }; releases.push_back({ 0, 0, t }); batch_submit(); } // the label waits for the copies
     if (deliver()) { if (audit::on) { const u64 a0 = audit::now(); audit::put(audit::LABEL_NOW, a0, a0, ea, v); } return false; }
     // KZ_EARLY_BLOCKS=1 (an experiment, off unless set): the label with which the engine gets a 256 KB block of its frame memory back (docs/STATUS.md, "opcode 35")

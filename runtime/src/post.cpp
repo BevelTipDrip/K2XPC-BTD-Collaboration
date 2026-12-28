@@ -47,10 +47,10 @@ static void capture_frame(PPUContext& ctx, u8* base, u32 mask) {
 PPU_FUNC(sub_0054CE18) {
     static const bool off = [] { if (capture) sscanf(capture, "%d,%d,%d", &cap_from, &cap_step, &cap_count); const char* e = getenv("KZ_POST_GPU"), * g = getenv("KZ_GPU"); return (e && *e == '0') || (g && !strcmp(g, "null")); }();
     const u32 graph = (u32)ctx.r[3]; const u64 lr = ctx.lr, mask = ld32(P(graph + 552));
-    if (capture && cap_taken < cap_count && gcm_flips() >= (u64)cap_from + cap_taken * cap_step) { rsx::post_forget(); ctx.r[3] = 3; sub_000622C0(ctx, base); capture_frame(ctx, base, (u32)mask); unlock(ctx, base, graph); ctx.lr = lr; return; }
-    if (off || capture || rsx_capturing() || rsx::kz_bug_key) { rsx::post_forget(); return orig_0054CE18(ctx, base); }
+    if (capture && cap_taken < cap_count && gcm_flips() >= (u64)cap_from + cap_taken * cap_step) { rsx::post_forget(); rsx::post_wait(); ctx.r[3] = 3; sub_000622C0(ctx, base); capture_frame(ctx, base, (u32)mask); unlock(ctx, base, graph); ctx.lr = lr; return; }
+    if (off || capture || rsx_capturing() || rsx::kz_bug_key) { rsx::post_forget(); rsx::post_wait(); return orig_0054CE18(ctx, base); }
     static rsx::PostPlan plan; plan.nodes.clear(); plan.params.clear(); plan.why.clear(); bool ok = true; for (u32 k = 0; k < node_count() && ok; k++) if (const u32 node = enabled_node(k, (u32)mask)) ok = rsx::post_parse(plan, node, module_number);
-    if (!ok || plan.nodes.empty()) { static u32 n; if (!ok && (++n <= 5 || n % 1000 == 0)) kz_log("post effects: left to the SPUs, %s (time %u)", plan.why.c_str(), n); rsx::post_forget(); return orig_0054CE18(ctx, base); }
+    if (!ok || plan.nodes.empty()) { static u32 n; if (!ok && (++n <= 5 || n % 1000 == 0)) kz_log("post effects: left to the SPUs, %s (time %u)", plan.why.c_str(), n); rsx::post_forget(); rsx::post_wait(); return orig_0054CE18(ctx, base); }
     rsx::post_submit(plan); if (rsx::post_check) return orig_0054CE18(ctx, base);
     ctx.r[3] = 3; sub_000622C0(ctx, base); unlock(ctx, base, graph); ctx.lr = lr;
 }
