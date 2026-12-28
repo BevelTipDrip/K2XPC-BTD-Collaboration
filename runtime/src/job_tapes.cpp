@@ -71,26 +71,34 @@ static Image image_of(const Job& j) {
     }
     return m;
 }
-static u8* page_at(u32 ea) { static std::vector<bool> there(1u << 20); if (!there[ea >> 12]) { if (!VirtualAlloc(g_mem + (ea & ~4095u), 4096, MEM_COMMIT, PAGE_READWRITE)) { fprintf(stderr, "no memory at %08X\n", ea); exit(1); } there[ea >> 12] = true; } return g_mem + ea; }
+static std::vector<bool> there(1u << 20); static u32 strange; static const Image* current; // what a job asked for that is not on its tape
+static void guard(u32 ea, u32 size) { for (u32 l = ea & ~127u; l < ea + size; l += 128) if (!current->before.contains(l) && !current->after.contains(l)) { strange = ea; throw Left(); } }
+static u8* page_at(u32 ea) { if (!there[ea >> 12]) { if (!VirtualAlloc(g_mem + (ea & ~4095u), 4096, MEM_COMMIT, PAGE_READWRITE)) { fprintf(stderr, "no memory at %08X\n", ea); exit(1); } there[ea >> 12] = true; } return g_mem + ea; }
 static void lay_out(const Image& m) { // what it only writes holds something else before, so that nothing passes that was not written
     for (auto& [ea, l] : m.after) { u8* g = page_at(ea); for (u32 i = 0; i < 128; i++) if (l.has(i)) g[i] = (u8)~l.d[i]; } for (auto& [ea, l] : m.before) { u8* g = page_at(ea); if (l.known[0] == ~0ull && l.known[1] == ~0ull) memcpy(g, l.d, 128); else for (u32 i = 0; i < 128; i++) if (l.has(i)) g[i] = l.d[i]; }
 }
 int play(int argc, char** argv) {
     const char* only = argc > 3 ? argv[3] : nullptr; const std::vector<Job> jobs = read(argv[2], only); if (jobs.empty()) return 1; Stage* const stage = stage_new(); const u32 rounds = [] { const char* e = getenv("KZ_ROUNDS"); return e ? std::max(1, atoi(e)) : 12; }();
-    struct Sum { u32 jobs = 0, same = 0, moved = 0, right = 0; double us = 0, first = 0; u64 in = 0, out = 0; std::string say; }; std::map<std::string, Sum> sums;
+    struct Sum { u32 jobs = 0, same = 0, moved = 0, right = 0, timed = 0; double us = 0, first = 0; u64 in = 0, out = 0; std::string say; }; std::map<std::string, Sum> sums;
     for (const Job& j : jobs) {
         Sum& s = sums[j.program->name]; s.jobs++;
-        { SpuThread& t = stage_set(*stage, j, nullptr); Tape tape; tape.d = j.tape; tape.replay = true; t.tape = &tape; t.c.mem = nullptr; const u32 back = spu_run(t.c, *j.program, j.base, j.target, j.ret); t.tape = nullptr;
+        { SpuThread& t = stage_set(*stage, j, nullptr); Tape tape; tape.d = j.tape; tape.replay = tape.strict = true; t.tape = &tape; t.c.mem = nullptr; u32 back = ~0u; try { back = spu_run(t.c, *j.program, j.base, j.target, j.ret); } catch (Left&) {} t.tape = nullptr;
           bool regs = true; for (u32 k = 80; k < 128; k++) regs &= !memcmp(&t.c.r[k], &j.end.r[k], 16); const bool same = !tape.lost && tape.at == tape.d.size() && !tape.other && back == j.back && regs; s.same += same; if (!same && s.say.empty()) s.say = " again:" + (tape.say.empty() ? std::string(regs ? " ends early" : " other registers") : tape.say); }
         const Image m = image_of(j); s.in += m.gets; s.out += m.puts; if (m.moved) { s.moved++; continue; }
-        double least = 1e9, first = 0; bool right = true; for (u32 k = 0; k < rounds; k++) {
-            lay_out(m); SpuThread& t = stage_set(*stage, j, &m.answers); const auto t0 = std::chrono::steady_clock::now(); const u32 back = spu_run(t.c, *j.program, j.base, j.target, j.ret); const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count();
+        current = &m; double least = 1e9, first = 0; bool right = true; for (u32 k = 0; k < rounds; k++) {
+            lay_out(m); SpuThread& t = stage_set(*stage, j, &m.answers); if (t.res_ea) { if (const auto l = m.before.find(t.res_ea); l != m.before.end() && l->second.known[0] == ~0ull && l->second.known[1] == ~0ull) t.res_ver = line_read(t.res_ea, t.res_data); else t.res_ea = 0; } // a line it was watching
+            if (!k) { // once with care: a job that goes another way than on the tape may ask for anything
+                t.c.mem = nullptr; t.guard = guard; bool left = false; try { spu_run(t.c, *j.program, j.base, j.target, j.ret); } catch (Left&) { left = true; } t.guard = nullptr;
+                if (left) { right = false; if (s.say.empty()) { char b[96]; snprintf(b, sizeof b, " asks for %08X, which is not on the tape", strange); s.say = b; } break; }
+                lay_out(m); stage_set(*stage, j, &m.answers); if (t.res_ea) { if (m.before.contains(t.res_ea)) t.res_ver = line_read(t.res_ea, t.res_data); else t.res_ea = 0; }
+            }
+            const auto t0 = std::chrono::steady_clock::now(); const u32 back = spu_run(t.c, *j.program, j.base, j.target, j.ret); const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count();
             if (!k) first = us; least = std::min(least, us); if (k) continue; right = back == j.back; if (!right && s.say.empty()) s.say = " returns to another place";
             u32 wrong = 0; for (auto& [ea, l] : m.after) { const u8* g = page_at(ea); for (u32 i = 0; i < 128; i++) if (l.has(i) && g[i] != l.d[i] && !wrong++ && s.say.empty()) { char b[96]; snprintf(b, sizeof b, " leaves %02X at %08X, not %02X", g[i], ea + i, l.d[i]); s.say = b; } } right &= !wrong; }
-        s.us += least; s.first += first; s.right += right;
+        if (least < 1e9) { s.us += least; s.first += first; s.timed++; } s.right += right;
     }
     printf("%-9s %5s  %10s  %12s  %12s  %9s %9s  %8s %8s\n", "program", "jobs", "same again", "moved", "memory right", "us, least", "us, first", "KB in", "KB out");
-    for (auto& [name, s] : sums) { const u32 n = std::max(1u, s.jobs - s.moved); printf("%-9s %5u  %10u  %12u  %5u of %-4u  %9.2f %9.2f  %8.1f %8.1f %s\n", name.c_str(), s.jobs, s.same, s.moved, s.right, s.jobs - s.moved, s.us / n, s.first / n, s.in / 1024. / s.jobs, s.out / 1024. / s.jobs, s.say.substr(0, 200).c_str()); }
+    for (auto& [name, s] : sums) { const u32 n = std::max(1u, s.timed); printf("%-9s %5u  %10u  %12u  %5u of %-4u  %9.2f %9.2f  %8.1f %8.1f %s\n", name.c_str(), s.jobs, s.same, s.moved, s.right, s.jobs - s.moved, s.us / n, s.first / n, s.in / 1024. / s.jobs, s.out / 1024. / s.jobs, s.say.substr(0, 200).c_str()); }
     return 0;
 }
 }

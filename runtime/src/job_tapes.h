@@ -13,7 +13,8 @@
 
 // All that a program gets from outside and gives there, in order: {kind, a, b, bytes}, data. Kinds: 1 atomic read (a: local store, b: address), 2 conditional store, 3 whether it was done (0: it was), 4 atomic write, 5 put, 6 get,
 // 7 a channel read (a: which), 8 an event sent, 9 what the scheduler wants to run next.
-struct Tape { std::vector<u8> d; size_t at = 0; bool replay = false, lost = false; u32 other = 0; std::string say; };
+struct Tape { std::vector<u8> d; size_t at = 0; bool replay = false, lost = false; u32 other = 0; std::string say; bool strict = false; }; // strict: a program that leaves the tape is stopped (Left)
+struct Left {};
 
 namespace job_tapes {
 extern const bool on;

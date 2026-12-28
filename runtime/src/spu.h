@@ -37,6 +37,7 @@ struct SpuThread {
     void (*line_stored)(SpuThread&, u32 line) = nullptr;   // after a conditional store to watch_line
     u32 watch_line = 0; const u8* wrote = nullptr;          // what that store put there (null: not a conditional store); res_data is what was there before
     bool (*dma)(SpuThread&, bool put, u32 lsa, u32 ea, u32 size) = nullptr; // sees every transfer first (not the atomic ones); true: done, nothing more to do
+    void (*guard)(u32 ea, u32 size) = nullptr;             // job_tapes.cpp: asked before anything is read
     int half = 0;                                           // halves.h
     u32 before = 0; bool viewed = false; alignas(16) u8 view[128]; // before.h: what this program is there; its last atomic read gave it something kept, and what it was given
     u32 touch = 0;                                          // audit::TOUCH: the run whose transfers are recorded; 0: none

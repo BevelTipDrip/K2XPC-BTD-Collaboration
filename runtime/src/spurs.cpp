@@ -393,7 +393,7 @@ Stage* stage_new() { auto* g = new Stage; g->w.in = &g->in; g->w.spu = spu_new("
 SpuThread& stage_set(Stage& g, const job_tapes::Job& j, const std::vector<u32>* answers) {
     Worker& w = g.w; SpuThread& s = *w.spu; spu_reset(s); u32* const sleep_on = s.c.sleep_on; u8* const mem = s.c.mem; memcpy(s.ls, j.ls.data(), kSpuLsSize); s.c = j.c; s.c.ls = s.ls; s.c.user = &s; s.c.mem = mem; s.c.sleep_on = sleep_on; s.c.depth = s.c.nesting = 0;
     s.res_ea = j.state.res_ea; s.ev_status = j.state.ev_status; s.ev_mask = j.state.ev_mask; s.stalled = j.state.stalled; s.stall_notify = j.state.stall_notify; s.out_mbox = j.state.out_mbox; s.out_full = j.state.out_full != 0;
-    s.ext = policy_ext; s.stop = nullptr; s.event = [](SpuThread&, u32, u32, u32) { return 0u; }; s.owner = &w; s.name = j.program->name; s.watch_line = 0; s.line_stored = nullptr; s.loads = 0; s.later_n = 0; s.image = nullptr; s.tape = nullptr;
+    s.ext = policy_ext; s.stop = nullptr; s.event = [](SpuThread&, u32, u32, u32) { return 0u; }; s.owner = &w; s.name = j.program->name; s.watch_line = 0; s.line_stored = nullptr; s.loads = 0; s.later_n = 0; s.image = nullptr; s.tape = nullptr; s.guard = nullptr;
     w.policy = spu_find_program(s.ls + LS_POLICY); w.job = j.program; w.job_base = j.base; w.skin = nullptr; for (auto& p : w.plugins) p = {}; w.answers = answers; w.answered = 0; s.c.program = w.policy; s.c.bias = 0; spu_bind(&s); return s;
 }
 static void run_policy(Worker& me, u32 wid) {

@@ -77,7 +77,7 @@ static bool on_tape(SpuThread& t, u32 kind, u32 a, u32 b, void* data, u32 n, boo
     Tape& p = *t.tape; const u32 head[4] = { kind, a, b, n }; char line[160];
     if (!p.replay) { p.d.insert(p.d.end(), (const u8*)head, (const u8*)head + 16); p.d.insert(p.d.end(), (const u8*)data, (const u8*)data + n); return false; }
     if (p.lost) return !in; if (p.at + 16 + n > p.d.size() || memcmp(&p.d[p.at], head, 16)) {
-        u32 h[4] = {}; if (p.at + 16 <= p.d.size()) memcpy(h, &p.d[p.at], 16); p.lost = true; snprintf(line, sizeof line, " does %u %X %X %X instead of %u %X %X %X;", kind, a, b, n, h[0], h[1], h[2], h[3]); p.say += line; return !in; }
+        u32 h[4] = {}; if (p.at + 16 <= p.d.size()) memcpy(h, &p.d[p.at], 16); p.lost = true; snprintf(line, sizeof line, " does %u %X %X %X instead of %u %X %X %X;", kind, a, b, n, h[0], h[1], h[2], h[3]); p.say += line; if (p.strict) throw Left(); return !in; }
     u8* x = &p.d[p.at + 16]; p.at += 16 + n;
     if (in) memcpy(data, x, n); else if (memcmp(data, x, n)) { u32 i = 0; while (((u8*)data)[i] == x[i]) i++; i &= ~3u; if (!p.other++) { snprintf(line, sizeof line, " writes other data (%u) to %X from %X at +%X of %X: %08X, not %08X;", kind, b, a, i, n, _byteswap_ulong(*(u32*)((u8*)data + i)), _byteswap_ulong(*(u32*)(x + i))); p.say += line; } }
     return true;
@@ -152,7 +152,7 @@ static void line_sleep(SpuThread& t, std::atomic<u32>& w, u32 want, u32 ms) { //
 static void touched(SpuThread& t, u32 ea, u32 how, u32 size) { const u64 n = audit::now(); audit::put(audit::TOUCH, n, n, ea, t.touch << 3 | how, size, t.name); }
 static void getllar(SpuThread& t, u32 lsa, u32 ea) {
     ea &= ~127u; if (audit::on && ea - 0xE0010000u < 0x1000) label_look(ea); if (t.tape && t.tape->replay && on_tape(t, 1, lsa, ea, t.ls + (lsa & 0x3FF80), 128, true)) { t.atomic_status = 4; t.atomic_ready = true; return; }
-    t.res_ver = line_read(ea, t.res_data); t.res_ea = ea;
+    if (t.guard) t.guard(ea, 128); t.res_ver = line_read(ea, t.res_data); t.res_ea = ea;
     copy128(t.ls + (lsa & 0x3FF80), t.res_data);
     if (t.before == before::READS_ALL && (t.viewed = before::any(ea, 128) && before::show_kept(t.ls + (lsa & 0x3FF80), ea, 128))) copy128(t.view, t.ls + (lsa & 0x3FF80));
     // A program polling a line nobody touches: slow down, then sleep in short steps until the line changes.
@@ -282,7 +282,7 @@ static void transfer(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) {
 }
 static void transfer_now(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) {
     if (!size) return; if (audit::on && !put && ea - 0xE0010000u < 0x1000) label_look(ea); if (dma_stats) { static const bool places = *getenv("KZ_DMASTATS") == '2'; if (places && !put && size > 1024 && !strncmp(t.name, "policy", 6)) dma_places(lsa, ea, size); } if (dbg_dma) { char b[64]; snprintf(b, sizeof b, " %s %X %08X %X;", put ? "P" : "G", lsa, ea, size); *dbg_dma += b; }
-    lsa &= kSpuLsMask;
+    lsa &= kSpuLsMask; if (t.guard) t.guard(ea, size);
     if (t.dma && t.dma(t, put, lsa, ea, size)) return; if (t.touch) touched(t, ea, put, size);
     if (!spu_dma_fits(lsa, ea, size))
         spu_die(t, "invalid DMA: %s lsa %X ea %08X size %X", put ? "PUT" : "GET", lsa, ea, size);
