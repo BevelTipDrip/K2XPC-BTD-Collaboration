@@ -27,3 +27,11 @@ FURTHER CHECKS (both on, one in reserve, two ahead; 447f5aa)
     Six cores: standing only 191/171, 7.0 % (the first time 237/236, 1.4 %): 210 and 461 of 6,000 frames found nothing in reserve; that view takes six cores nearly all of 4.2 ms. Light 236/236, 0.4 %; shooting 236/236, 2.0 %.
 
 THE USER'S SESSION 2026-12-28 02:07 (work 73e396b with the play command's switches: also KZ_SHADOW_PARTS=3, KZ_VIEW_SHARE), present calls, minute by minute after the loading: 1 % / 0.1 % low 236/214, 236/235, 237/236 fps; over 5.5 ms: 1, 0, 1 (the last one at quitting).
+
+WHICH QUEUE PRESENTS (feature/present-compute 9db28a8 on work 7ef59d8, this PC, RTSS 237, second level, 14 s a view; KZ_PRESENT_QUEUE), afternoon:
+  a second queue that can draw (as before)   standing 237/236, shooting 236/195; monitor 222/207, 220/192            [pq-g]
+  the one queue that everything is sent on   standing 149/143, shooting 152/146; monitor 112/94, 97/92; none in reserve 4,030 and 4,484 of 6,000   [pq-o]
+     So with one queue and a limiter that sleeps inside of the call the thread does harm. (A Steam Deck has one; there gamescope limits, and the user finds the picture more even with the thread.)
+  a queue for computing                      the card is lost (-4) within seconds, shared picture or handed over [pq-c, pr-c]; with DISABLE_RTSS_LAYER=1 it hangs in the driver [ps-c]
+     Under Vulkan's checker it runs. What the checker finds is not ours: barriers for COLOR_ATTACHMENT_OUTPUT and a compute shader ("inTexture", "image") on that queue, inside of the call: an overlay, RTSS or NVIDIA's (both hook
+     without the layer too: RTSSHooks64.dll). Not tried without them. So on Windows only on request, on Linux by itself.
