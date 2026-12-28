@@ -152,9 +152,10 @@ bool section_map(void* s, u32 a, u32 n, bool readonly) {
     view_free.erase(i); if (a > f) view_free[f] = a - f; if (a + n < f + fs) view_free[a + n] = f + fs - a - n; return true;
 }
 void section_unmap(u32 a, u32 n) {
-    std::lock_guard g(view_lock); if (!p_unmap2(GetCurrentProcess(), g_mem + a, MEM_PRESERVE_PLACEHOLDER)) kz_fatal(nullptr, "cannot unmap shared memory at %08X (error %lu)", a, GetLastError());
-    given_back++; rsx_discard(a, n);
-    if (auto v = views.find(a); v != views.end()) { void* const s = v->second.s; views.erase(v); for (u32 b = a >> 16; b < (a + n) >> 16; b++) alone[b] = 0; count_views(s); }
+    std::lock_guard g(view_lock); void* s = nullptr; // First it is said that this memory may no longer be write-protected, and what is protected is let go of (rsx_discard waits for a renderer that is at it). Only then it goes.
+    if (auto v = views.find(a); v != views.end()) { s = v->second.s; views.erase(v); for (u32 b = a >> 16; b < (a + n) >> 16; b++) alone[b].store(0, std::memory_order_release); } rsx_discard(a, n);
+    if (!p_unmap2(GetCurrentProcess(), g_mem + a, MEM_PRESERVE_PLACEHOLDER)) kz_fatal(nullptr, "cannot unmap shared memory at %08X (error %lu)", a, GetLastError());
+    given_back++; rsx_discard(a, n); if (s) count_views(s);
     auto i = view_free.lower_bound(a); u32 lo = a, sz = n; if (i != view_free.end() && i->first == a + n) { sz += i->second; i = view_free.erase(i); }
     if (i != view_free.begin()) { auto p = std::prev(i); if (p->first + p->second == a) { lo = p->first; sz += p->second; view_free.erase(p); } }
     if (sz != n && !VirtualFree(g_mem + lo, sz, MEM_RELEASE | MEM_COALESCE_PLACEHOLDERS)) kz_fatal(nullptr, "cannot join guest address space at %08X (error %lu)", lo, GetLastError());

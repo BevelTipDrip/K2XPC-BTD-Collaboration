@@ -249,6 +249,7 @@ static void stage_methods(u32 m, const u32* w, u32 n, bool same) {
 }
 // KZ_STAGES_CORE=n: the two on the two halves of core n. Windows takes a thread that looks again and again for a busy one and gives it a core of its own, at the cost of those that work.
 static void stage_place(u32 half) { static const int core = [] { const char* e = getenv("KZ_STAGES_CORE"); return e ? atoi(e) : -1; }(); if (core >= 0 && core * 2 + 1 < (int)cpu_count()) SetThreadAffinityMask(GetCurrentThread(), 1ull << (core * 2 + half)); }
+namespace rsx { extern std::atomic<u32> watch_waiting; } // gpu/watch.h
 static void stage_main() { // the renderer's thread
     stage_place(0);
     thread_critical(); { const char* e = getenv("KZ_QPRIO"); SetThreadPriority(GetCurrentThread(), e ? atoi(e) : THREAD_PRIORITY_HIGHEST); } rsx_tick(RSX_ACQUIRED); u64 since = 0;
@@ -256,7 +257,8 @@ static void stage_main() { // the renderer's thread
         immediate();
         if (!pipe->any()) {
             const u64 from = audit::on ? audit::now() : 0; bool asked = false; n = 0;
-            while (!pipe->any()) { n++; if (pipe->waiting.load(std::memory_order_acquire)) { asked = true; if (pause_work(n)) idle_tick(); } queue_pause(n, since); }
+            // With nothing to do it still answers those who touched memory that the card owns. The one who reads the commands can be such a one: it then sleeps in the middle of a command, without having said that it waits.
+            while (!pipe->any()) { n++; if (pipe->waiting.load(std::memory_order_acquire) || rsx::watch_waiting.load(std::memory_order_acquire)) { asked = true; if (pause_work(n)) idle_tick(); } queue_pause(n, since); }
             if (audit::on) if (const u64 to = audit::now(); to - from > 1000) audit::put(audit::QUEUE_STAGE, from, to, asked);
         }
         pipe->read([](u32 t, const u32* w, u32 k) {
