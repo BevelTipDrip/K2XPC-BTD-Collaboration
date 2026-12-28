@@ -34,6 +34,9 @@ Tests: `KZ_SET_LIVE=FILE` (not in the package's exe) applies lines like `lod 50`
 On GRAPHICS, the last row (`occlusion_culling`): ON (the default) leaves out what lies behind something else, OFF draws it as the console did. It works at once. `hzb.cpp`, and `gpu/farthest.cpp` for the small picture of the depth it goes by.
 The picture is two or three frames old, so there are margins: for the way the eye has moved, and for anything in front that may move, 5 m/s for as long as the picture is old. What the old view did not show counts as visible.
 The player's weapon hides nothing once the picture is older than 25 ms (below some 60 fps). `KZ_HZB=0`, `1`: off, on for a run. `KZ_HZB_CHECK=1` holds all that was left out against the depth of its own frame and logs how much of it could have been seen.
+## HALF-RATE PARTICLES (28 December 2026)
+On GRAPHICS, the last row (`half_rate_particles`): OFF (the default) works the particles out in every frame. 110+ FPS and 55+ FPS do it in every second frame, with the time of both, as long as there are at least so many frames a second;
+slower than the console's 30 times a second they never are. What is drawn in between is the update before. It works at once (`particles.cpp`). `KZ_PARTICLES_HALF=0`, `1`, `2`: the same for a run.
 
 ## HDR (25 December 2026)
 
