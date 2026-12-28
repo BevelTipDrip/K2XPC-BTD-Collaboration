@@ -19,6 +19,7 @@
 #include "port_text.h"
 #include "services.h"
 #include "sysutil.h"
+#include <chrono>
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
@@ -113,10 +114,14 @@ static Way hand() { LARGE_INTEGER t; std::lock_guard g(stick.lock); QueryPerform
 static std::atomic<double> shot_x, shot_y;                             // where the hand was when the fire key went down
 constexpr int F7 = 0x41; static std::atomic<bool> f7_free{ true }; bool kbm_voice_f7() { return f7_free; } // it switches voice chat (keys_settle)
 static std::atomic<int> waiting{ -1 }, swallow{ 0 }; static void key_chosen(int k); // an options row waits for a key; the one it gets does nothing else
+// TEST: a route. KZ_ROUTE_SAVE=file: where the player is and looks, 100 times a second, and every key, while somebody plays; KZ_ROUTE=file: played again (route_step) while the word "route" stands in the file of KZ_KBM_LIVE.
+// Lines: "m seconds x y z yaw pitch", "k seconds key down"
+static FILE* route_file; static double route_time() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 static void key_event(int k, bool down) {
 #ifdef _WIN32
     layout = GetKeyboardLayout(0);
 #endif
+    if (route_file) fprintf(route_file, "k %.3f %d %d\n", route_time(), k, down);
     if (static const bool log = getenv("KZ_RAW_TEST") != nullptr; log) kz_log("raw: key %03X %s", k, down ? "down" : "up");
     if (pad_waiting() && down && k > 0 && k < KEY_COUNT && !held[k]) { pad_wait_cancel(); if (k < KEY_WHEEL_UP) swallow = k; return; } // a row of CONTROLLER waits for a button: a key means no
     if (k > 0 && k < KEY_COUNT && swallow == k) { if (!down) swallow = 0; return; } if (waiting >= 0 && down && k > 0 && k < KEY_COUNT && !held[k]) { if (k < KEY_WHEEL_UP) swallow = k; key_chosen(k); return; }
@@ -235,7 +240,7 @@ HOOK(002D93B8) {
     if (busy) ctx.r[3] = 0;
 }
 
-static std::atomic<u32> give_item; static std::string give_name; static std::atomic<float> me_x, me_y, me_z, me_dir;                      // for test scripts: where the player is and which way they look (degrees, clockwise from north)
+static std::atomic<u32> give_item; static std::string give_name; static std::atomic<float> me_x, me_y, me_z, me_dir, me_up;                      // for test scripts: where the player is and which way they look (degrees, clockwise from north)
 // ---- looking. The callers take a fraction of the top turning speed: {pitch +88, heading +74, for a soldier +2A8} degrees per second of the character's data, times the weapon's zoom factor, times the tick.
 // The mouse is divided by exactly that, so a count is always the same angle, whatever the frame rate, without curve, dead zone or acceleration.
 static bool look_ok; static thread_local bool soldier_look; static float zoom_factor(u32 who), sights_factor(u32 sight); static u32 sight_in_use(PPUContext& ctx, u8* base, u32 who);
@@ -406,7 +411,7 @@ HOOK(00173E80) { // the soldier. +30C smooths the stick and bends it towards tar
     if (give_item.exchange(0)) { PPU_FUNC(sub_00143630); static const u32 at = svc_alloc(64, 16); snprintf((char*)P(at), 64, "%s", give_name.c_str()); kz_log("test: giving %s", give_name.c_str()); PPUContext c = ctx; c.r[1] -= 0x200; c.r[3] = who; c.r[4] = at; c.f[1].d = 200; sub_00143630(c, base); }
     if (who != player_body) { crouch_latched = false; for (auto& j : joys) j.pad_low = false; } // another life or level
     player_body = cheats_body = who; if (mem_ok(who)) cheats_heal(who); if (mem_ok(who) && ld32(P(who + 0x5C4)) != 1) down_ms = GetTickCount64(); me_x = ldf(who + 0xB0); me_y = ldf(who + 0xB4); me_z = ldf(who + 0xB8); me_dir = atan2f(ldf(who + 0x90), ldf(who + 0x94)) * 57.29578f;
-    const double before = ldf(self + 0x78) * 57.29578; soldier_look = true; late.took = false; { const NoRise rise(mouse ? 0 : help); orig_00173E80(ctx, base); } soldier_look = false; aim_steady_end(); if (mouse && !ld32(P(self + 0x30C))) st32(P(self + 0x30C), help);
+    const double before = ldf(self + 0x78) * 57.29578; soldier_look = true; late.took = false; { const NoRise rise(mouse ? 0 : help); orig_00173E80(ctx, base); } soldier_look = false; me_up = ldf(self + 0x78) * 57.29578f; aim_steady_end(); if (mouse && !ld32(P(self + 0x30C))) st32(P(self + 0x30C), help);
     // What the engine scales looking with: the zoom of the sights, and injuries. The weapon is asked only in a tick in which the engine itself went the way that reads the look input (late.took),
     // because on that way it asks the weapon the same. In other states (seen once, minutes into a mission) the object it holds is not a weapon whose table can be called: it read 3F000000.
     look_ok = late.took;
@@ -1090,7 +1095,28 @@ static void cover_spots() { // tests: where the level lets the player lean on so
 #else
 static void cover_spots() {}
 #endif
+static void route_save_main() {
+    for (u32 n = 0;; n++) { Sleep(10); if (me_x || me_y) fprintf(route_file, "m %.3f %.3f %.3f %.3f %.2f %.2f\n", route_time(), me_x.load(), me_y.load(), me_z.load(), me_dir.load(), me_up.load()); if (n % 200 == 0) fflush(route_file); }
+}
+struct Route {
+    struct At { double t, x, y, yaw, up; }; struct Key { double t; int k; bool down; }; std::vector<At> at; std::vector<Key> keys; double now = 0, held_up = 0; size_t i = 0, k = 0; bool on = false, done = false, down[KEY_COUNT]{};
+    bool load(const char* file) { std::ifstream f(file); std::string w; double t0 = -1; while (f >> w) if (w == "m") { At a; double z; f >> a.t >> a.x >> a.y >> z >> a.yaw >> a.up; if (t0 < 0) t0 = a.t; a.t -= t0; at.push_back(a); } else { Key e; int d; f >> e.t >> e.k >> d; e.down = d; if (t0 >= 0 && e.k > 0 && e.k < KEY_COUNT) { e.t -= t0; keys.push_back(e); } } return !at.empty(); }
+    At place(double t) const { size_t j = i; while (j + 1 < at.size() && at[j + 1].t <= t) j++; return at[j]; }
+    static double turn(double d) { while (d > 180) d -= 360; while (d < -180) d += 360; return d; }
+    void step(double dt, bool (&press)[KEY_COUNT], double& rx, double& ry) { // the same way and view as recorded, corrected all the time; the clock waits while the player is more than a metre behind
+        if (!on) { on = true; kz_log("route: %zu places, %zu keys, %.1f s", at.size(), keys.size(), at.back().t); }
+        const At want = place(now); double ex = want.x - me_x, ey = want.y - me_y; const bool far_off = ex * ex + ey * ey > 1; if (!far_off || held_up > 4) now += dt; else held_up += dt; if (!far_off) held_up = 0;
+        while (i + 1 < at.size() && at[i + 1].t <= now) i++;
+        for (; k < keys.size() && keys[k].t <= now; k++) { if (keys[k].k >= KEY_WHEEL_UP) { if (keys[k].down) key_event(keys[k].k, true); } else down[keys[k].k] = keys[k].down; }
+        if (now > at.back().t + .3 && !done) { done = true; for (auto& d : down) d = false; kz_log("route: done, %.2f m from its end", std::sqrt(ex * ex + ey * ey)); }
+        const At ahead = place(now + .12), then = place(now + .03); ex = ahead.x - me_x; ey = ahead.y - me_y; const double a = me_dir / 57.29578, forward = ex * sin(a) + ey * cos(a), right = ex * cos(a) - ey * sin(a), moving = std::hypot(ahead.x - place(now - .05).x, ahead.y - place(now - .05).y), least = moving > .05 ? .12 : .4;
+        for (int c = 1; c < KEY_COUNT; c++) if (down[c] && c != bound[A_FORWARD] && c != bound[A_BACK] && c != bound[A_LEFT] && c != bound[A_RIGHT]) press[c] = true;
+        if (forward > least) press[bound[A_FORWARD]] = true; if (forward < -least) press[bound[A_BACK]] = true; if (right > least) press[bound[A_RIGHT]] = true; if (right < -least) press[bound[A_LEFT]] = true;
+        const double deg = std::max(.005 * mouse_speed * aim_now * weapon_zoom, 1e-4), g = std::min(1., dt * 15); rx += turn(then.yaw - me_dir) / deg * g; ry += (then.up - me_up) / (invert_y ? deg : -deg) * g;
+    }
+};
 static void script_main() {
+    static Route route; if (const char* e = getenv("KZ_ROUTE"); e && !route.load(e)) kz_fatal(nullptr, "KZ_ROUTE: nothing in %s", e); bool replay = false;
     struct Ev { double at, hold; int key; double dx, dy, round = 0, hz = 0; }; std::vector<Ev> ev; const char* s = getenv("KZ_KBM"), * live = getenv("KZ_KBM_LIVE"); if (s) kz_log("keyboard and mouse: script %s", s);
     static double to_x, to_y; static bool go, face; static std::string way; static size_t way_at; // "path/x/y/x/y..": one point after the other
     // "goto/x/y" walks there in a straight line, "face/x/y" only looks
@@ -1099,9 +1125,10 @@ static void script_main() {
     const u64 t0 = GetTickCount64(); bool was[KEY_COUNT]{}; double rx = 0, ry = 0, last = 0; std::vector<Ev> file;
     for (u64 n = 0;; n++) {
         Sleep(2); prompts_poll(); double t = (GetTickCount64() - t0) / 1000.0; bool now[KEY_COUNT]{}; double dt = t - last; last = t; auto use = [&](const Ev& e) { if (e.key) now[e.key] = true; rx += e.dx * dt; ry += e.dy * dt; if (e.hz) { static double a; a += dt * e.hz * 6.2831853; const double v = e.round * e.hz * 6.2831853 * dt; rx -= sin(a) * v; ry += cos(a) * v; } }; // "circle/RADIUS/HZ": clockwise, so many times per second
-        if (live && n % 5 == 0) { file.clear(); go = face = false; std::ifstream f(live); std::string w; while (f >> w) { Ev e{}; if (w == "quit") sysutil_request_exit(); else if (w == "spots") cover_spots(); else if (word(w, e)) file.push_back(e); } }
+        if (live && n % 5 == 0) { file.clear(); go = face = replay = false; std::ifstream f(live); std::string w; while (f >> w) { Ev e{}; if (w == "quit") sysutil_request_exit(); else if (w == "spots") cover_spots(); else if (w == "route") replay = !route.at.empty(); else if (word(w, e)) file.push_back(e); } }
         if (live && n % 500 == 0) kz_log("me %.2f %.2f %.2f looking %.0f", me_x.load(), me_y.load(), me_z.load(), me_dir.load());
         for (auto& e : ev) if (t >= e.at && t < e.at + e.hold) use(e); for (auto& e : file) use(e);
+        if (replay) route.step(dt, now, rx, ry);
         if (face) { double x = to_x - me_x, y = to_y - me_y, d = atan2(x, y) * 57.29578 - me_dir; while (d > 180) d -= 360; while (d < -180) d += 360; rx += std::min(std::max(d * 4, -300.), 300.) * 10 / mouse_speed * dt * 20 / 2; if (go && fabs(d) < 20 && x * x + y * y > .3) now[bound[A_FORWARD]] = true; }
         for (int k = 1; k < KEY_COUNT; k++) if (now[k] != was[k]) key_event(k, was[k] = now[k]);
         int x = (int)rx, y = (int)ry; rx -= x; ry -= y; mouse_event(x, y);
@@ -1202,5 +1229,6 @@ void kbm_init() {
     rsx::kz_window_event = on_window_event; rsx::kz_window_tick = on_window_tick;
 #endif
     if (getenv("KZ_CURSOR_OUT")) make_cursor(128);
+    if (const char* e = getenv("KZ_ROUTE_SAVE"); e && (route_file = fopen(e, "w"))) { setvbuf(route_file, nullptr, _IOFBF, 1 << 20); std::thread(route_save_main).detach(); }
     if (getenv("KZ_KBM") || getenv("KZ_KBM_LIVE")) std::thread(script_main).detach();
 }
