@@ -9,6 +9,8 @@ updated: 2026-12-28
 cards:
   - "[[queue-stages]]"
   - "[[frames-ahead]]"
+  - "[[post-at-once]]"
+  - "[[present-thread]]"
 issues:
   - "[[drawing-thread]]"
   - "[[upstream-contributions]]"
@@ -16,9 +18,19 @@ docs:
   - data/even-pace-2026-12-24.txt
   - data/cap-2026-12-27.txt
   - data/cap-fight-2026-12-27.txt
+  - data/present-thread-2026-12-28.txt
   - study-medievil-performance.md
 ---
-## Now (2026-12-28): a wait for the card at the end of every frame
+## Now (2026-12-28, night): built and measured, waits for the user
+
+[[post-at-once]] and [[present-thread]] on `feature/post-at-once` (this PC only), off `work`. [Data](../docs/data/present-thread-2026-12-28.txt). At RTSS's 237, 8 cores: present calls 212 to 218 / 195 to 214 fps, now 236 to 237 / 236 in every view
+(RTSS's own overlay: 190.9/182.2 to 234.4/224.1); frames whose movement is off by more than 0.25 ms on the screen 3, 39 and 27 %, now 0.3 to 0.7. Six cores: the same, but standing in the heaviest view it was so in one of two runs.
+
+- **The price: 15.2 ms from the game's step to the refresh, not 9.7.** Without a frame in reserve (`KZ_PRESENT_RESERVE=0`) 11.4 ms, off in 0.2 to 4 %. One frame ahead instead of two: uneven again (7 to 14 %).
+- **To win it back later:** hold the game's frame start until there is just enough in hand (what Reflex is made for), and use the tick's known times.
+- Without a limit not measured yet (RTSS runs on this PC); the recorder's own pace is then the card's, and the thread should cost nothing.
+
+## Before that (2026-12-28): a wait for the card at the end of every frame
 
 The user took a WPR and PresentMon capture of a fight and one "where a persistent jitter is visible while just looking at a wall (very very low load)"; "I think we more than enough headroom, especially with any type of buffering, to present evenly."
 [Data](../docs/data/cap-fight-2026-12-27.txt).

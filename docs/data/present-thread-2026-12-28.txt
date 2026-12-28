@@ -1,0 +1,27 @@
+KZ_POST_AT_ONCE and KZ_PRESENT_THREAD at RTSS's limit of 237 fps (Reflex mode), start of the second level, k2xauto.py, 14 s a view, 2026-12-28. Package test-present (feature/post-at-once 9ff1ff7 and 447f5aa, on work cfe9115). 240 Hz, G-Sync.
+Tools: k2xcaprun.py; what is seen: the game's step of time against the time between the two refreshes that show it (frames matched by the file's hitches).
+
+                                    present call 1 %/0.1 %      monitor 1 %/0.1 %           seen wrong by over 0.25 ms   step to refresh, ms
+                                    standing  light    shooting standing  light    shooting  standing light  shooting
+today (both off, two ahead)         218/195  215/214  212/202   224/198  228/222  226/211    2.7 %   39.3 %  27.1 %        9.7
+only at once                        200/184  218/214  218/208   225/214  222/212  216/195   18.2 %    1.6 %   3.1 %        9.7
+only the thread                     237/236  237/236  236/236   223/207  228/219  226/220    1.2 %    0.3 %   0.4 %       15.2
+both, one done frame in reserve     237/236  236/236  237/236   228/221  229/222  226/220    0.3 %    0.2 %   0.4 %       15.2
+both, none in reserve               233/214  236/234  235/221   218/204  219/209  219/211    3.6 %    3.1 %   2.7 %       11.3
+both, one in reserve, one ahead     237/236  236/236  237/236   223/215  209/178  216/180   13.5 %    6.7 %   6.7 %       12.4 to 13.7
+both, none in reserve, one ahead    197/168  235/227  235/223   194/161  206/173  211/174   13.8 %   11.3 %   8.8 %        8.4 to 10.0
+the user's own play, 2026-12-27     wall 212/205, fight 209/178  wall 221/204, fight 217/175 wall 47.1 %, fight 13.9 %      9.3, 9.8
+By turns within one run, only at once, drawn (the drawing thread's flip): standing 222/200 -> 153/141, light 216/215 -> 170/155, shooting 213/206 -> 159/144: it runs ahead and piles up. That is not what is shown.
+PresentMon's msBetweenDisplayChange is the moment the card is done (0.02 ms after msUntilRenderComplete), not the refresh: compared frame by frame with our refresh events in the user's captures (interval correlation -0.27, -0.07).
+
+FURTHER CHECKS (both on, one in reserve, two ahead; 447f5aa)
+  six cores (KZ_AFFINITY=FFF), today -> both: present call standing 163/152 -> 237/236, light 214/212 -> 236/236, shooting 208/201 -> 236/235; seen wrong by over 0.25 ms 42.5 -> 1.4 %, 38.9 -> 0.3 %, 31.3 -> 2.0 %; step to refresh 9.6 to 10.5 -> 15.3 ms
+  first level (Corinth Sands), both: call 237/236 standing and shooting; seen wrong 1.2 and 1.6 %
+  RTSS's own overlay in the pictures of px-s0 and px-s1 (with a picture taken every second), 1 % / 0.1 % low: standing 190.9/182.2 -> 234.4/224.1, shooting 187.7/175.2 -> 234.4/223.5
+  pictures side by side (12 a view): the same glow, vignette, blur, reflections; colour changing from one second to the next 0.3 to 1.4 % of the picture, as without
+  F9 four times while playing (then the SPUs make the effects): recorded, no stop. Window and fullscreen four times with KZ_VALIDATE=1: no stop.
+  Vulkan's checker: PRESENT_AFTER_WRITE also without both (the counter's pass). WRITE_RACING_WRITE only with the thread: RTSS's overlay, drawn in the present call on the second queue, does not wait for our work on the first.
+    Corrected in 877983d: the card is done with the frame before the call; the message is gone.
+  Suites: text 230, pad, renderer 762 checks in nine variants, SPURS 627: 0 failed.
+  AGAIN WITH 877983d (py-8, py-6, py-8e): 8 cores 237/236, 236/236, 236/236; seen wrong 0.7, 0.3, 0.5 %; 15.1 to 15.4 ms. None in reserve: 226/185, 235/225, 232/212; 1.9, 0.2, 1.5 %; 11.4 to 11.5 ms.
+    Six cores: standing only 191/171, 7.0 % (the first time 237/236, 1.4 %): 210 and 461 of 6,000 frames found nothing in reserve; that view takes six cores nearly all of 4.2 ms. Light 236/236, 0.4 %; shooting 236/236, 2.0 %.

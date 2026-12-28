@@ -1,0 +1,63 @@
+---
+id: present-thread
+title: "KZ_PRESENT_THREAD=1: a thread of its own presents and sleeps in the limiter"
+digest: "The card must be done with a frame before the call: RTSS draws its overlay in it, on the second queue, unsynchronised. It sleeps: never under queue_mutex."
+chapter: hidden
+plain: "At a frame limit the thread that sends work to the graphics card slept in the limiter, and the work lay there. Now another thread presents and sleeps, and the next frame is made meanwhile."
+gain: "At RTSS's 237: present calls 1 % / 0.1 % low 212 to 218 / 195 to 214, now 237 / 236 in every view; the game's steps uneven by 0.06 to 0.24 ms, now 0.01"
+area: renderer
+status: active
+default: off
+origin: ours
+upstream: candidate
+files:
+  - runtime/src/gpu/vk.cpp
+symbols:
+  - presenter_for_limiter
+  - pace_take
+settings:
+  - KZ_PRESENT_THREAD
+  - KZ_PRESENT_RESERVE
+  - KZ_CAP
+tests: []
+docs:
+  - data/cap-fight-2026-12-27.txt
+  - data/present-thread-2026-12-28.txt
+issues:
+  - even-pace
+depends_on: []
+related:
+  - post-at-once
+  - frames-ahead
+checked: 2026-12-28
+---
+## What it does
+
+The recorder made the present call and slept in it: RTSS (Reflex mode) hands the frame over first and holds the thread after that. Twelve batches of the next frame lay there until it woke, the card began then, and each frame's time showed on
+the screen. MediEvil's inline-present is the model ("present on the vblank thread": the thread that sleeps is not one that draws). Here: `presenter_for_limiter`, with what `KZ_EVEN_PACE` has for the swapchain (images taken ahead, a second queue,
+our work at low priority, the driver's threads raised), but no pace of its own: it calls as soon as it comes back. `KZ_PRESENT_RESERVE` done frames wait behind it (1; 0 is 3.8 ms less delay, and off by over 0.25 ms in 0.2 to 4 % of the frames, not 0.2 to 0.7). `KZ_CAP=fps`: it holds the frames itself, for cards without such a limiter.
+
+While the limiter holds (4 calls in a row over 0.5 ms) the game's clocks go by the mean time between returns (`kz_pace_us`, tick.cpp).
+
+## Invariants
+
+- `present_alone`: with only one queue in the family the call would hold `queue_mutex` while it sleeps. Then this gains nothing [read in the code; NVIDIA has 16].
+- `to_show` keeps the frame in the call until it returns: the recorder may take an image while no more than the reserve wait behind it. Swapchain of 4 images and one more with a reserve.
+- Not together with `KZ_EVEN_PACE`: that one wins.
+
+- **The frame's fence is waited for before the call.** An overlay that hooks the present call (RTSS) draws into the image there, on the queue it is given, and does not wait for `sem_render`: with two queues it raced with our own last draws
+  (Vulkan's checker: WRITE_RACING_WRITE). With one done frame in reserve this wait takes no time.
+
+## Interactions
+
+- [[post-at-once]]: with it all of a frame but its last batch is done while the limiter sleeps.
+- [[frames-ahead]]: each adds a frame of delay.
+
+## Evidence
+
+[Data](../../docs/data/present-thread-2026-12-28.txt). On `feature/post-at-once`, this PC only.
+
+## History and pitfalls
+
+- 2026-12-28: the monitor's refreshes (KZ_PACE_LOG) and PresentMon's msBetweenDisplayChange are not the same: the latter is the moment the card is done. At 240 Hz refreshes cannot follow each other faster than 4.17 ms, which evens out part of
+  the jitter. Judge by the game's step against the refresh that shows it.
