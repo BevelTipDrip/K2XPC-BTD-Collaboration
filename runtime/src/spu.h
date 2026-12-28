@@ -19,6 +19,7 @@ struct SpuThread {
     alignas(64) u8 res_data[128];
     u32 atomic_status = 0; bool atomic_ready = false;
     u32 spin_ea = 0, spin_ver = 0, spin_count = 0;         // repeated GETLLAR of an unchanged line
+    u32 before = 0; bool viewed = false; alignas(16) u8 view[128]; // before.h: what this program is there; its last atomic read gave it something kept, and what it was given
 
     // MFC tag groups and list stalls
     struct Cmd { u32 op, lsa, eal, size, tag; };
