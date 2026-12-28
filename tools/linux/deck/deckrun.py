@@ -1,0 +1,158 @@
+"""One automatic run on the Steam Deck. Runs there: the test app (AppRun-test) starts it in place of the game when ~/K2XPC-BTD/auto/next.json is there, so the game is Steam's child and gamescope shows it.
+kb/tools/k2xdeck.py on the PC writes that file, starts the app through Steam and fetches what comes out. As k2xauto.py: through the menus to the last checkpoint of a kept save, on a copy; then the views.
+
+next.json: {"name": .., "set": {"KZ_..": ".."}, "seconds": 20, "views": ["still", "swing", "fire"], "save": "heavy-level2", "settings": {"fps": "60"}}
+Out: ~/K2XPC-BTD/auto/out/NAME.json, .log, .pace"""
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+ROOT = os.environ.get('KZ_SDK_ROOT', os.path.expanduser('~/K2XPC-BTD'))
+AUTO, OUT = os.path.join(ROOT, 'auto'), os.path.join(ROOT, 'auto', 'out')
+
+
+class Stuck(Exception):
+    pass
+
+
+def userdata(save, settings):
+    """A copy for the run: the kept save, the user's settings with this run's changes. The user's own save is only read if none is named."""
+    src, dst = os.path.join(ROOT, 'userdata'), os.path.join(AUTO, 'userdata')
+    os.makedirs(dst, exist_ok=True)
+    shutil.copytree(os.path.join(AUTO, 'saves', save, 'dev_hdd0') if save else os.path.join(src, 'dev_hdd0'), os.path.join(dst, 'dev_hdd0'), dirs_exist_ok=True)
+    lines = [x.split() for x in open(os.path.join(src, 'port_settings.txt'), encoding='utf-8') if x.strip()]
+    want = dict(settings)
+    lines = [[k, want.pop(k, v)] for k, v in lines] + [[k, v] for k, v in want.items()]
+    with open(os.path.join(dst, 'port_settings.txt'), 'w', encoding='utf-8') as f:
+        f.write(''.join('%s %s\n' % (k, v) for k, v in lines))
+    return dst
+
+
+def disc():
+    top = next(x.split(None, 1)[1].strip() for x in open(os.path.join(ROOT, 'k2xpc.cfg'), encoding='utf-8') if x.startswith('scan_folder'))
+    for d, dirs, files in os.walk(top):
+        if os.path.isfile(os.path.join(d, 'BCUS98116', 'USRDIR', 'EBOOT.elf')):
+            return d
+        if d.count(os.sep) - top.count(os.sep) > 2:
+            dirs[:] = []
+    sys.exit('no game folder under ' + top)
+
+
+def main(program):
+    spec = os.path.join(AUTO, 'next.json')
+    job = json.load(open(spec, encoding='utf-8'))
+    os.replace(spec, os.path.join(AUTO, 'current.json'))        # one start only: the next one is the user's again
+    os.makedirs(OUT, exist_ok=True)
+    name, seconds = job['name'], float(job.get('seconds', 20))
+    awake = subprocess.Popen(['systemd-inhibit', '--what=idle:sleep', '--who=k2xdeck', '--why=a test runs', 'sleep', '900'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    user, game, live = userdata(job.get('save'), job.get('settings', {})), disc(), os.path.join(AUTO, 'keys.txt')
+    open(live, 'w').close()
+    env = dict(os.environ, KZ_DISC=game, KZ_PROGRAMS=os.path.join(ROOT, 'game', 'shaders', 'programs.bin'), KZ_GPU_CACHE=os.path.join(ROOT, 'userdata', 'gpu'), KZ_KBM_LIVE=live, KZ_KBM_LOG='1', KZ_LOG_TIME='1',
+               KZ_MUTE='1', KZ_PACE_LOG=os.path.join(OUT, name + '.pace'))
+    env.update(job.get('set', {}))
+    lines, lock = [], threading.Lock()
+    p = subprocess.Popen([program, os.path.join(game, 'BCUS98116', 'USRDIR', 'EBOOT.elf'), user], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    result = {'name': name, 'set': job.get('set', {}), 'settings': job.get('settings', {}), 'at': time.strftime('%Y-%m-%d %H:%M:%S'), 'stretches': [], 'ok': False}
+
+    def reader():
+        for raw in p.stderr:
+            with lock:
+                lines.append(raw.decode('utf-8', 'replace').rstrip())
+    th = threading.Thread(target=reader, daemon=True)
+    th.start()
+
+    def last(pattern):
+        with lock:
+            for s in reversed(lines):
+                m = re.search(pattern, s)
+                if m:
+                    return m
+        return None
+
+    def alive(what):
+        if p.poll() is not None:
+            m = last('FATAL.*')
+            raise Stuck('the game ended while %s%s' % (what, ': ' + m[0][:300] if m else ''))
+
+    def wait(pattern, limit, what):
+        end = time.time() + limit
+        while time.time() < end:
+            if last(pattern):
+                return
+            alive(what)
+            time.sleep(0.1)
+        raise Stuck('nothing for %d s while %s' % (limit, what))
+
+    def put(words):
+        with open(live, 'w') as f:
+            f.write(words)
+
+    def nap(s, what):
+        end = time.time() + s
+        while time.time() < end:
+            alive(what)
+            time.sleep(min(0.25, max(0.0, end - time.time())))
+
+    def tap(key, after):
+        put(key)
+        time.sleep(0.15)
+        put('')
+        nap(after, 'in the menus')
+    ME = r'me (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) looking (-?\d+)'
+    try:
+        wait('lets the film be skipped', 120, 'starting')
+        nap(1, 'starting')
+        tap('escape', 1.5)
+        for _ in range(30):                                     # title, main menu, CAMPAIGN, CONTINUE
+            if last(r'CHECKPNT\.DAT, [0-9]{6,} bytes'):
+                break
+            tap('space', 2.5)
+        else:
+            raise Stuck('the menus: the level never loaded')
+        wait(r'\] me (?!0\.00 0\.00 0\.00)', 180, 'loading the level')
+        nap(25, 'settling')
+        for view in job.get('views', ['still']):
+            m = last(ME)
+            x, y, mid = float(m[1]), float(m[2]), float(m[4])
+            a = time.monotonic_ns()
+            if view == 'still':
+                nap(seconds, 'measuring')
+            elif view in ('swing', 'fire'):
+                while (time.monotonic_ns() - a) / 1e9 < seconds:
+                    t = (time.monotonic_ns() - a) / 1e9
+                    way = math.radians(mid + (70 if view == 'swing' else 40) * math.sin(t / 9 * 2 * math.pi))
+                    put('face/%.2f/%.2f' % (x + 200 * math.sin(way), y + 200 * math.cos(way)) + (' mouse1' if view == 'fire' and t % 3 < 2.5 else ' r' if view == 'fire' and t % 12 > 11 else ''))
+                    nap(0.04, 'measuring')
+                put('')
+            else:
+                raise Stuck('no such view: ' + view)
+            result['stretches'].append({'view': view, 'from': a, 'to': time.monotonic_ns()})
+            nap(2, 'between two views')
+        put('quit')
+        p.wait(60)
+        result['ok'] = True
+    except (Stuck, subprocess.TimeoutExpired) as e:
+        result['why'] = str(e)
+    finally:
+        if p.poll() is None:
+            put('quit')
+            try:
+                p.wait(20)
+            except subprocess.TimeoutExpired:
+                p.kill()                                        # our own process
+        awake.terminate()
+    th.join(10)
+    result['exit'] = p.returncode
+    with open(os.path.join(OUT, name + '.log'), 'w', encoding='utf-8') as f:
+        f.write('\n'.join(lines))
+    with open(os.path.join(OUT, name + '.json'), 'w', encoding='utf-8') as f:
+        json.dump(result, f, indent=1)
+
+
+main(sys.argv[1])

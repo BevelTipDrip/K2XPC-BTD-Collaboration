@@ -62,3 +62,16 @@ So [[present-thread]] cannot do there what it is for: with one queue the present
 **These are the moments at which the queue got to a flip, not those at which a frame was seen**, so they do not say whether the picture is even. The user, 2026-12-28: "The deck has two frametime graphs [...] The first graph can swing wildly while still giving flat frametimes on the second graph, and it's the stability of that second graph that gives smooth motion/panning on the deck." And: "In my testing, the dedicated present thread made it easier to get that second graph flat." So the thread stays on there. Why it helps with one queue is not known; it also has five images in the swapchain instead of three, so gamescope can hold more of them [a guess].
 
 **To measure what is seen:** on the Deck the driver (gamescope's layer) offers `VK_GOOGLE_display_timing`, `VK_EXT_present_timing` and `VK_KHR_present_wait`: when each frame was really shown can be asked for. Not built yet. Whether `pr/even-frames` should be on with one queue too waits for that.
+
+## Automatic runs from the PC (since 2026-12-28)
+
+The user: "do you think you'd be able to set up automated testing on that the way it's set up on my PC? That would be incredibly useful."
+
+`py -3.14 kb/tools/k2xdeck.py run NAME --settings fps=60 --set KZ_...=... --views still,swing,fire --seconds 25 [--save corinth-sands]`: a minute and three quarters for two views. It starts the test app through Steam, so gamescope shows it as any
+game; `deckrun.py` there goes through the menus to a kept save **on a copy of the saves**, plays the views, writes down when each frame was presented and when it was shown, and quits. `setup` copies the script and the saves.
+
+- **Only when the user has said that the Deck is free:** nobody can see from the PC whether somebody holds it. It refuses while a game runs there.
+- The test app is `~/Applications/K2XPC-BTD-test-x86_64.AppImage`, added to Steam's library with SteamOS's own `steamos-add-to-steam`. Started by hand it takes the next of three ways to present each time (`AppRun-test`).
+- A new test version: `deck/build.sh`, then `deck/pack-test.sh <folder>`, `scp`. What the user plays with stays apart.
+- `steam steam://rungameid/<number>` has to be waited for: sent to the background it never reaches Steam. The number comes from `shortcuts.vdf`: the entry's appid << 32 | 0x02000000.
+- `systemd-inhibit` keeps the Deck awake for the run.

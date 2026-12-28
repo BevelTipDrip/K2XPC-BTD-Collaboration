@@ -1,0 +1,13 @@
+Steam Deck (OLED, SteamOS, RADV, Mesa 26.2.0-devel; one queue that can draw, four for computing), automatic runs from the PC (tools/k2xdeck.py), test app of branch test/deck (work 7ef59d8, feature/present-compute 9db28a8, feature/linux-build).
+Start of the second level, FRAME RATE 60, 1280x800, 25 s a view, one run each. SHOWN: when a frame was on the screen (VK_KHR_present_wait).
+
+                                        presented: average, 1 % low    SHOWN: 1 % low, longest, off the middle (16.7 ms) by over 2 ms
+  on a queue for computing   standing   52.1 fps  36.6                 28.9   49.0 ms   19.2 %      [dk-c1]
+                             swinging   57.3      40.8                 29.8   50.0       9.0
+  on the shared queue        standing   53.5      37.1                 29.5   50.1      15.8        [dk-o1]
+                             swinging   55.7      37.2                 29.6   37.4      10.9
+  no thread that presents    standing   52.1      36.7                 29.0   49.8      18.8        [dk-n1]
+                             swinging   57.4      38.3                 29.6   37.2       9.5
+The Deck does not hold 60 there, and then nothing of this helps: no difference. A compute queue works there (no overlay draws in the call).
+
+VK_GOOGLE_display_timing: with it the game crashed after 2 s in the driver (malloc, called from libvulkan_radeon.so), with either queue [dk-try, dk-one]; without it not [dk-nolog]. So present-wait instead.

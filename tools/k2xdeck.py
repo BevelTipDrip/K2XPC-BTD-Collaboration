@@ -1,0 +1,119 @@
+"""Automatic runs on the Steam Deck, started from the PC: as k2xauto.py, but there.
+
+    py -3.14 kb/tools/k2xdeck.py run NAME [--set KZ_A=1,KZ_B=2] [--settings fps=60] [--seconds 20] [--views still,swing,fire] [--save heavy-level2]
+    py -3.14 kb/tools/k2xdeck.py show NAME [NAME ...]      what the runs measured: when frames were really shown (gamescope says so)
+    py -3.14 kb/tools/k2xdeck.py setup                     the script that plays there, and the kept saves
+
+Only when the user has said that the Deck is free: nobody can see from here whether somebody holds it. Needs `ssh deck`, Game Mode, and the test app in Steam's library (docs/steam-deck.md).
+The app is started through Steam, so gamescope shows it as any game. It plays on a copy of the saves. What comes back: <captures>/deck/NAME.json, .log, .pace"""
+import argparse
+import json
+import os
+import re
+import struct
+import subprocess
+import sys
+import time
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+OUT, SAVES = os.path.join(HERE, 'captures', 'deck'), os.path.join(HERE, 'captures', 'saves')
+APP, THERE = 'K2XPC-BTD-test-x86_64.AppImage', 'K2XPC-BTD/auto'
+SSH = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', 'deck']
+SESSION = 'export XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus DISPLAY=:0; '
+ROW = np.dtype([('kind', '<u4'), ('frame', '<u4'), ('a', '<u8'), ('b', '<u8'), ('c', '<u8'), ('d', '<u8'), ('e', '<u8')])
+
+
+def ssh(command, limit=30, data=None):
+    r = subprocess.run(SSH + [command], capture_output=True, text=True, timeout=limit, input=data)
+    if r.returncode == 255:
+        sys.exit('the Deck does not answer: ' + r.stderr.strip()[:200])
+    return r.stdout.strip()
+
+
+def shortcut():
+    """The number Steam starts the test app by: from its list of games that are not Steam's."""
+    raw = subprocess.run(SSH + ['cat ~/.local/share/Steam/userdata/*/config/shortcuts.vdf'], capture_output=True, timeout=30).stdout
+    for part in raw.split(b'\x02appid\x00')[1:]:
+        if APP.encode() in part[4:].split(b'\x08\x08')[0]:
+            return struct.unpack('<I', part[:4])[0] << 32 | 0x02000000
+    sys.exit('the test app is not in Steam\'s library')
+
+
+def setup():
+    ssh('mkdir -p %s/saves %s/out' % (THERE, THERE))
+    subprocess.run(['scp', '-q', os.path.join(HERE, 'kb', 'tools', 'linux', 'deck', 'deckrun.py'), 'deck:%s/deckrun.py' % THERE], check=True)
+    for s in ('heavy-level2', 'corinth-sands'):
+        subprocess.run(['scp', '-q', '-r', os.path.join(SAVES, s), 'deck:%s/saves/' % THERE], check=True)
+    print(ssh('ls -la %s %s/saves' % (THERE, THERE)))
+
+
+def run(a):
+    if ssh('pgrep -x K2XPC >/dev/null || pgrep -f "[S]teamLaunch AppId" >/dev/null; echo $?') == '0':
+        sys.exit('a game runs on the Deck: left alone')
+    number = shortcut()
+    pairs = lambda t: dict(x.split('=', 1) for x in t.split(',') if x)
+    job = {'name': a.name, 'set': pairs(a.set), 'settings': pairs(a.settings), 'seconds': a.seconds, 'views': a.views.split(','), 'save': a.save}
+    ssh('cat > %s/next.json' % THERE, data=json.dumps(job))
+    ssh(SESSION + 'timeout 15 steam steam://rungameid/%d >/dev/null 2>&1 < /dev/null' % number)
+    limit, t0, seen = 300 + (a.seconds + 5) * len(job['views']), time.time(), False
+    while time.time() - t0 < limit:
+        time.sleep(5)
+        state = ssh('ls %s/out/%s.json 2>/dev/null; ls %s/next.json 2>/dev/null' % (THERE, a.name, THERE))
+        seen |= 'next.json' not in state
+        if a.name + '.json' in state:
+            break
+        if not seen and time.time() - t0 > 60:
+            ssh('mv %s/next.json %s/not-started.json' % (THERE, THERE))
+            sys.exit('Steam did not start the test app')
+    else:
+        sys.exit('no result after %d s' % limit)
+    os.makedirs(OUT, exist_ok=True)
+    for kind in ('json', 'log', 'pace'):
+        subprocess.run(['scp', '-q', 'deck:%s/out/%s.%s' % (THERE, a.name, kind), OUT], check=False)
+    r = json.load(open(os.path.join(OUT, a.name + '.json'), encoding='utf-8'))
+    print(a.name, 'ok' if r['ok'] else 'NOT OK: ' + r.get('why', ''), '%.0f s' % (time.time() - t0))
+    show([a.name])
+
+
+def show(names):
+    for n in names:
+        r = json.load(open(os.path.join(OUT, n + '.json'), encoding='utf-8'))
+        raw = open(os.path.join(OUT, n + '.pace'), 'rb').read()
+        rows = np.frombuffer(raw[:len(raw) // ROW.itemsize * ROW.itemsize], ROW)
+        shown, calls = rows[rows['kind'] == 4], rows[rows['kind'] == 1]
+        for v in r['stretches']:
+            cut = lambda t: np.sort(t[(t >= v['from'] + 5 * 10**8) & (t < v['to'])].astype(np.int64))
+            print('%-10s %-6s' % (n, v['view']), end='')
+            for what, t in (('presented', cut(calls['d'])), ('SHOWN', cut(shown['a']))):
+                d = np.diff(t) / 1e6
+                d = d[d > 0.01]
+                if len(d) < 30:
+                    print(' | %s: %d frames' % (what, len(d)), end='')
+                    continue
+                mid = np.median(d)
+                print(' | %s: average %5.1f fps, 1 %% %5.1f, longest %5.1f ms, off the middle (%.2f ms) by over 2 ms %4.1f %%' % (what, 1000 / d.mean(), 1000 / np.percentile(d, 99), d.max(), mid, 100 * (np.abs(d - mid) > 2).mean()), end='')
+            print()
+
+
+ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+sub = ap.add_subparsers(dest='what', required=True)
+q = sub.add_parser('run')
+q.add_argument('name')
+q.add_argument('--set', default='')
+q.add_argument('--settings', default='')
+q.add_argument('--seconds', type=float, default=20)
+q.add_argument('--views', default='still,swing')
+q.add_argument('--save', default='heavy-level2')
+sub.add_parser('show').add_argument('names', nargs='+')
+sub.add_parser('setup')
+o = ap.parse_args()
+if o.what == 'run':
+    if not re.fullmatch(r'[\w-]+', o.name):
+        sys.exit('letters, numbers and - only: ' + o.name)
+    run(o)
+elif o.what == 'show':
+    show(o.names)
+else:
+    setup()
