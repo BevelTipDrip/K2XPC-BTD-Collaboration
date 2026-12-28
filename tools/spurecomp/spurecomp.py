@@ -19,6 +19,14 @@ EXTRA_ENTRIES = {'spursjob': range(0x114, 0x134, 4)}
 # translated here: pc of the brasl -> address of the template.
 GENERATED_CALLS = {'policy0': {0xa80: 0xa40, 0xacc: 0xad0}}
 
+def clears(ins, kind, s, b):
+    """The start of every job program clears its variables 16 bytes at a time: stqx v, at, base; ai at, at, 16; clgt more, end, at; brnz more. wws01 does 3,315 rounds of it in each of its 200 runs a frame.
+    spu_clear does all rounds but the last."""
+    if kind != 'cond' or s[0] != b or [i.name for i in ins] != ['stqx', 'ai', 'clgt', 'brnz']: return ""
+    st, ai, gt, br = ins; at = ai.rt
+    if not (ai.ra == at and ai.imm == 16 and st.ra == at and gt.rb == at and br.rt == gt.rt and len({at, st.rb, st.rt, gt.ra, gt.rt}) == 5): return ""
+    return f" r{at} = spu_clear(ls, r{at}, r{st.rb}, r{gt.ra}, r{st.rt});"
+
 def generated_words(p, template):
     """Mirrors the loop at policy0:0xa60: word = template - n * 0x804, stored downwards from 0x3ffe0."""
     out = {}
@@ -54,7 +62,8 @@ class Gen:
         g.fn_ids = {f: k for k, f in enumerate(sorted(g.funcs))}
         g.special_calls = GENERATED_CALLS.get(p.name, {})
         # Registers that stay in host variables across calls. Not for programs with computed jumps to unknown places (the job manager).
-        g.flow = RegFlow(g, False) if FLOW and p.kind in ('elf', 'wws') and not an.unresolved else None
+        g.flow = RegFlow(g, False) if FLOW and p.kind in ('elf', 'wws') else None
+        if g.flow and not g.flow.understood: g.flow = None
         if g.flow: g.plan()
 
     # ---- control flow
@@ -262,8 +271,8 @@ class Gen:
                     keep = m & ~pre & ~mod & after; return pre, keep, mod, [cont], keep
                 pre = 0
                 if kind == 'bad' or (kind in ('bi', 'icond') and (F.returns(b) and not g.normal_return(b) or i.name == 'iret')): pre = m
-                elif F.returns(b): pre = m & (F.at_return[b] | 2)
-                if kind in ('cbi', 'bi', 'icond') and i.word & 0xc0000: pre = m        # interrupts are enabled: the handler may run, and the function go on from the context
+                elif F.returns(b): pre = m & (F.at_return[b] | 2 | (ARGS if b in F.tails else 0))
+                if kind in ('cbi', 'bi', 'icond') and i.word & (0x40000 if kind == 'cbi' else 0xc0000): pre = m # interrupts are enabled: the handler may run, and the function go on from the context
                 for x in s:
                     if x not in own: pre |= m & (F.live.get(x, ALL) | 2)
                 return pre, 0, 0, [x for x in s if x in own], m
@@ -297,7 +306,7 @@ class Gen:
                 else:
                     for x in B[b][2]:
                         if g.owner.get(x) != g.owner[b]: flushed[p] |= (g.dirty[b] | F.df[b]) & (F.live.get(x, ALL) | 2)
-        # ... and nothing in what it calls: a callee stores it at its return only if one of its own callers may read it.
+        # ... and nothing in what it calls: a callee stores it at its return only if one of its own callers may read it. (Of an unknown one nothing is known but that it keeps the saved registers.)
         again = True; left = {p: 0 for p in F.procs}                   # left: registers whose place in the context may hold something else after the procedure
         while again:
             again = False
@@ -306,7 +315,9 @@ class Gen:
                 for b in F.body[p]:
                     t = F.known(b) if b in F.callee else None
                     if t is not None: o |= left[t]
-                    if F.returns(b): always &= g.pre[b]
+                    elif b in F.tails or B[b][1] == 'stop' or (b in F.callee and F.callee[b] is None): o |= CLOBBERED
+                    elif b in F.callee: o |= ALL
+                    if F.returns(b): always &= 0 if b in F.tails else g.pre[b]
                 flushed[p] = o; o &= ~always & ALL
                 if o != left[p]: left[p] = o; again = True
         g.skip = {}
@@ -386,7 +397,7 @@ class Gen:
         for e in entries: stub(e)
         for b in blocks:
             ins, kind, s, cont = B[b]
-            w(f"L_{b:05x}:;")
+            w(f"L_{b:05x}:;" + clears(ins, kind, s, b))
             m = dirty[b] | df[b]
             plain = set(); g.est = {}; g.facts = dict(know.get(b, {}))
             last = ins[-1] if ins else None
@@ -493,7 +504,7 @@ class Gen:
         for e in entries: stub(e)
         for b in blocks:
             ins, kind, s, cont = B[b]; m = g.dirty[b] | F.df[b]; pre = g.pre[b]; plain = set(); g.est = {}; g.facts = dict(know.get(b, {}))
-            w(f"L_{b:05x}:;"); g.emit_body(ins if kind in ('fall', 'bad') else ins[:-1], plain, w)
+            w(f"L_{b:05x}:;" + clears(ins, kind, s, b)); g.emit_body(ins if kind in ('fall', 'bad') else ins[:-1], plain, w)
             def jump(t):
                 if t in own: return f"goto L_{t:05x};"
                 fl = flush(m & (F.live.get(t, ALL) | 2))
@@ -509,6 +520,9 @@ class Gen:
             def leave(t):                                              # bi, iret
                 if inten == 0x80000: w("    c.int_enabled = 0;")
                 if inten == 0x40000: w(f"    c.int_enabled = 1; if (c.int_pending) [[unlikely]] return spu_interrupts_enabled(c, {t});")
+            def switched(t):                                           # interrupts off or on by a jump to a known place, most often the next instruction: only a handler that runs now needs the registers
+                if inten == 0x80000: w("    c.int_enabled = 0;")
+                if inten == 0x40000: w(f"    c.int_enabled = 1; if (c.int_pending) [[unlikely]] {{ {flush(m)} return spu_interrupts_enabled(c, {t}); }}")
             if kind == 'br': w("  " + jump(s[0]))
             elif kind == 'cond':
                 v = f"w0(r{i.rt})" if i.name in ('brz', 'brnz') else f"h1(r{i.rt})"
@@ -517,7 +531,7 @@ class Gen:
                 arg = f"r{i.ra}, " + (str(i.imm) if i.form == 'ri10' else f"r{i.rb}")
                 w(f"  if ({i.name}({arg})) [[unlikely]] return spu_halt(c, {g.addr(pc)});"); w("  " + jump(s[0]))
             elif kind == 'cbi':
-                if inten: w(f"  {{ {flush(m)}"); leave(g.addr(s[0])); w("  }")
+                switched(g.addr(s[0]))
                 w("  " + jump(s[0]))
             elif kind == 'table':
                 for x in g.switch(i, s): w(x if isinstance(x, str) else f"    case {h(x[1])}: {jump(x[0])}")
@@ -527,7 +541,7 @@ class Gen:
                 v = f"w0(r{i.rt})" if i.name in ('biz', 'binz') else f"h1(r{i.rt})"
                 w(f"  if ({v} {'==' if i.name in ('biz', 'bihz') else '!='} 0) {{")
                 if len(s) > 1:
-                    if inten: w(f"    {flush(m)}"); leave(g.addr(s[1]))
+                    switched(g.addr(s[1]))
                     w("    " + jump(s[1]))
                 else: w(f"    uint32_t t = w0(r{i.ra}) & 0x3fffc; {ret}"); leave("t"); w("    return t;")
                 w("  }"); w("  " + jump(s[0]))
