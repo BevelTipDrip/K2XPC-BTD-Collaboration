@@ -33,3 +33,15 @@ Now: it hides nothing only where the picture used last was older than 25 ms, unt
   237, the play command's switches: shooting 236 / 206, swinging 237 / 236                                       [wv-c]   (the same with a weapon that hides nothing, another fight: 194 / 172, play-check11)
 The margin by age (KZ_HZB_MOVING, 0 and 5 m/s in turns within one fight, 237): late 7 and 17, 236.6 / 214.2 and 235.9 / 195.0 [wv-m]. Little, may be the fight; it stays.
 Suites with work 7276c26: text 230, pad, rsx 762 in 9 variants, SPURS 627: 0 failed.
+
+WHAT HAS MOVED HIDES NOTHING WHERE IT WAS (KZ_HZB_MOVED, feature/moved-hides ce09b17; the user's idea). Second level, shooting:
+Probe (mp-1, mp-2): every box in elf13's list has the address of a record, none twice in a frame, some 0.01 new ones a frame. Of 500 to 670 boxes some 13 to 20 move from one frame to the next, most of them smoke (boxes that jump by metres).
+  Solid things have bit 400 in the box's word 7 (0001700, 0001500: soldiers of 1.3 x 1.4 x 1.9 m, the weapon, banners of 15 m, loose things); smoke and lamps have 0000100 only. No vehicle or door seen yet.
+                                                   hidden   wrongly hidden a frame (large)
+  FRAME RATE 30: margin by age only (wv-30)        101      0.060 (0.040)
+                 moved things only (mh-30)         137      0.249 (0.200)
+                 both (mi-30)                       69      0.040 (0.020)
+  237:           moved things only (mh-c)          258      0.744 (0.530)
+                 both (mi-c)                       238      0.639 (0.449)
+  In turns within one fight at 237, moved only against the margin only (mh-t): late 29 and 16, 225.7 / 197.5 and 226.7 / 197.1.
+So with soldiers only it brings nothing that can be measured and costs a third of what is hidden at 30. Whether vehicles need it: route `dropship`, to be recorded by the user.
