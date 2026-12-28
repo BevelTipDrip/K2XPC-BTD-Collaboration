@@ -102,3 +102,4 @@ Upstream never protected shared memory, because one object can be mapped at seve
 - **2026-12-28, open, found by the upstream author by reading:** `section_unmap` clears `alone` after the unmap: a renderer that protects the page in between stops the game (`protect`: "cannot change the protection"). To do: `view_gone` and the discard before the unmap.
 - 2026-12-23: built on branch `feature/vertex-keep`, from `feature/ray-split`.
 - What the SPU jobs write stays as it is: to know that it did not change, all of it would have to be read.
+- **2026-12-28, unmapping put right** (`fix/freeze-and-unmap` 0be066a, this PC only): the mark "has one address, may be protected" goes and what is protected is let go of before the memory is unmapped, not after. A renderer in between would have ended in "cannot change the protection". Never seen; read in the code by the upstream author. Ordinary memory (VirtualFree, then rsx_discard) still has that order, as upstream.
