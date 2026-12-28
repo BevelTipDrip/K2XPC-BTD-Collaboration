@@ -1,5 +1,6 @@
 // SPU channels and MFC. Contract: docs/SPU.md. Design and known races: docs/SPURS.md.
 // DMA runs synchronously inside the command, so a tag group is complete unless one of its lists is stalled.
+#include "job_tapes.h"
 #include "spu.h"
 #include "before.h"
 #define WIN32_LEAN_AND_MEAN
@@ -71,7 +72,6 @@ void spu_reset(SpuThread& t) {
 static const bool hooks = [] { res_wake = wake_line; res_yield = [] { SwitchToThread(); }; return true; }();
 
 // ---- KZ_JOBCHECK=N: every Nth job runs twice, the second time from a tape of all it got from outside, with junk in the places that "loads" leaves out. What it puts out must be the same.
-struct Tape { std::vector<u8> d; size_t at = 0; bool replay = false, lost = false; u32 other = 0; std::string say; };
 // in: data goes to the program (and comes from the tape in the second run). True: the second run, nothing else is to be done
 static bool on_tape(SpuThread& t, u32 kind, u32 a, u32 b, void* data, u32 n, bool in) {
     Tape& p = *t.tape; const u32 head[4] = { kind, a, b, n }; char line[160];

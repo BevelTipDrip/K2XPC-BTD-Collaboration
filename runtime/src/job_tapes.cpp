@@ -1,0 +1,96 @@
+// Jobs of the SPUs on tape: see job_tapes.h
+#include "job_tapes.h"
+#include "runtime.h"
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <mutex>
+#include <unordered_map>
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+using namespace kz;
+namespace job_tapes {
+static constexpr u32 PAGE = 4096, PAGES = kSpuLsSize / PAGE; static constexpr char MARK[8] = { 'K', '2', 'X', 'T', 'A', 'P', 'E', '1' };
+struct Head { char program[16]; u32 base, target, ret, back; State state; u32 tape, page[PAGES]; }; // on file: this, the context before and after, the tape
+struct Kept { Head h{}; SpuContext c, end; std::vector<u8> tape; }; struct Of { u64 seen = 0; std::vector<std::unique_ptr<Kept>> jobs; };
+static std::string file; static u32 every = 97, most = 120; static std::mutex lock; static std::map<std::string, Of> all; static std::vector<std::array<u8, PAGE>> pages; static std::unordered_multimap<u64, u32> by_sum; static bool written;
+static void write();
+const bool on = [] {
+    const char* e = getenv("KZ_JOB_TAPES"); if (!e || !*e) return false; file = e; if (const size_t k = file.find(','); k != std::string::npos) { sscanf(file.c_str() + k + 1, "%u,%u", &every, &most); file.resize(k); } every = std::max(every, 1u);
+    static void (*before)(); before = kz_at_exit; kz_at_exit = [] { write(); if (before) before(); }; return true; }();
+static u32 page_of(const u8* p) { // lock held. The local store of most jobs is the same for the most part: each page is kept once
+    u64 s = 0; for (u32 i = 0; i < PAGE; i += 8) { u64 v; memcpy(&v, p + i, 8); s = (s ^ v) * 0x9E3779B97F4A7C15ull; s ^= s >> 29; }
+    auto [a, b] = by_sum.equal_range(s); for (; a != b; ++a) if (!memcmp(pages[a->second].data(), p, PAGE)) return a->second;
+    memcpy(pages.emplace_back().data(), p, PAGE); by_sum.emplace(s, (u32)pages.size() - 1); return (u32)pages.size() - 1;
+}
+bool due(const SpuThread& t, const SpuProgram& p) { static thread_local std::unordered_map<const SpuProgram*, u32> n; return !t.tape && t.held.empty() && ++n[&p] % every == 0; }
+u32 record(SpuThread& t, const SpuProgram& p, u32 base, u32 target, u32 ret) {
+    spu_settle(t); const int loads = t.loads; u8* const mem = t.c.mem; t.loads = 0; t.c.mem = nullptr; // everything goes to the runtime, at once
+    auto k = std::make_unique<Kept>(); snprintf(k->h.program, sizeof k->h.program, "%s", p.name); k->h.base = base; k->h.target = target; k->h.ret = ret; k->h.state = { t.res_ea, t.ev_status, t.ev_mask, t.stalled, t.stall_notify, t.out_mbox, t.out_full };
+    k->c = t.c; const std::vector<u8> ls(t.ls, t.ls + kSpuLsSize); Tape tape; t.tape = &tape; const u32 back = spu_run(t.c, p, base, target, ret); t.tape = nullptr; k->end = t.c; k->h.back = back; k->tape = std::move(tape.d); k->h.tape = (u32)k->tape.size();
+    t.c.mem = mem; t.loads = loads; std::lock_guard g(lock); if (written) return back; Of& o = all[p.name]; const u64 n = o.seen++; size_t at = o.jobs.size(); // each has the same chance to be among those that are kept
+    if (at >= most) { static u64 r = 88172645463325252ull; r ^= r << 13; r ^= r >> 7; r ^= r << 17; at = r % (n + 1); if (at >= most) return back; } else o.jobs.emplace_back();
+    for (u32 i = 0; i < PAGES; i++) k->h.page[i] = page_of(&ls[i * PAGE]); o.jobs[at] = std::move(k); return back;
+}
+static void write() {
+    std::lock_guard g(lock); if (written) return; written = true; FILE* f = fopen(file.c_str(), "wb"); if (!f) { kz_log("job tapes: cannot write %s", file.c_str()); return; }
+    std::vector<u32> place(pages.size(), ~0u), used; u32 jobs = 0; for (auto& [name, o] : all) for (auto& k : o.jobs) { jobs++; for (u32& x : k->h.page) { if (place[x] == ~0u) { place[x] = (u32)used.size(); used.push_back(x); } x = place[x]; } }
+    const u32 head[4] = { jobs, (u32)used.size(), (u32)sizeof(Head), (u32)sizeof(SpuContext) }; fwrite(MARK, 8, 1, f); fwrite(head, 16, 1, f); for (u32 x : used) fwrite(pages[x].data(), PAGE, 1, f);
+    for (auto& [name, o] : all) for (auto& k : o.jobs) { fwrite(&k->h, sizeof(Head), 1, f); fwrite(&k->c, sizeof(SpuContext), 1, f); fwrite(&k->end, sizeof(SpuContext), 1, f); fwrite(k->tape.data(), 1, k->tape.size(), f); }
+    fclose(f); std::string s; char b[64]; for (auto& [name, o] : all) { snprintf(b, sizeof b, " %s %zu of %llu", name.c_str(), o.jobs.size(), (unsigned long long)o.seen * every); s += b; } kz_log("job tapes: %u jobs, %zu MB of local stores, to %s:%s", jobs, used.size() * PAGE >> 20, file.c_str(), s.c_str());
+}
+
+// ---- without the game
+static std::vector<Job> read(const char* path, const char* only) {
+    std::vector<Job> r; FILE* f = fopen(path, "rb"); if (!f) { fprintf(stderr, "cannot open %s\n", path); return r; } char m[8]; u32 h[4];
+    if (fread(m, 8, 1, f) != 1 || memcmp(m, MARK, 8) || fread(h, 16, 1, f) != 1 || h[2] != sizeof(Head) || h[3] != sizeof(SpuContext)) { fprintf(stderr, "%s: no tapes, or of another version\n", path); fclose(f); return r; }
+    std::vector<std::array<u8, PAGE>> pg(h[1]); if (fread(pg.data(), PAGE, h[1], f) != h[1]) { fclose(f); return r; }
+    for (u32 i = 0; i < h[0]; i++) {
+        Head k; Job j; if (fread(&k, sizeof k, 1, f) != 1 || fread(&j.c, sizeof j.c, 1, f) != 1 || fread(&j.end, sizeof j.end, 1, f) != 1) break; j.tape.resize(k.tape); if (k.tape && fread(j.tape.data(), 1, k.tape, f) != k.tape) break; if (only && strcmp(only, k.program)) continue;
+        j.program = nullptr; for (u32 n = 0; n < kSpuProgramCount; n++) if (!strcmp(kSpuPrograms[n]->name, k.program)) j.program = kSpuPrograms[n]; if (!j.program) continue; j.base = k.base; j.target = k.target; j.ret = k.ret; j.back = k.back; j.state = k.state;
+        j.ls.resize(kSpuLsSize); for (u32 n = 0; n < PAGES; n++) memcpy(&j.ls[n * PAGE], pg[k.page[n]].data(), PAGE); r.push_back(std::move(j));
+    }
+    fclose(f); return r;
+}
+// The game's memory as the job saw it, and as it left it: by lines of 128 bytes, with a bit for each byte that is known
+struct Line { u8 d[128]; u64 known[2] = {}; bool has(u32 i) const { return known[i >> 6] >> (i & 63) & 1; } void set(u32 i, u8 v) { d[i] = v; known[i >> 6] |= 1ull << (i & 63); } };
+using Memory = std::unordered_map<u32, Line>;
+struct Image { Memory before, after; std::vector<u32> answers; bool moved = false; u32 puts = 0, gets = 0; }; // moved: somebody else changed what it read while it ran, so on a memory that stands still it would go another way
+static Image image_of(const Job& j) {
+    Image m; const u8* p = j.tape.data(), * end = p + j.tape.size();
+    auto wrote = [&](u32 ea, const u8* d, u32 n) { for (u32 i = 0; i < n; i++) m.after[ea + i & ~127u].set(ea + i & 127, d[i]); m.puts += n; };
+    auto saw = [&](u32 ea, const u8* d, u32 n) { m.gets += n; for (u32 i = 0; i < n; i++) { const u32 l = ea + i & ~127u, k = ea + i & 127; if (auto a = m.after.find(l); a != m.after.end() && a->second.has(k)) { m.moved |= a->second.d[k] != d[i]; continue; } Line& b = m.before[l]; if (b.has(k)) m.moved |= b.d[k] != d[i]; else b.set(k, d[i]); } };
+    while (p + 16 <= end) {
+        u32 h[4]; memcpy(h, p, 16); const u8* d = p + 16; p = d + h[3];
+        if (h[0] == 1 || h[0] == 6) saw(h[2], d, h[3]); else if (h[0] == 4 || h[0] == 5) wrote(h[2], d, h[3]); else if (h[0] == 2) { u32 q[4]; memcpy(q, p, 16); u32 s = 1; if (q[0] == 3) memcpy(&s, p + 16, 4); if (!s) wrote(h[2], d, h[3]); } // done: the line is as it put it
+        else if (h[0] == 9) { u32 v; memcpy(&v, d, 4); m.answers.push_back(v); }
+    }
+    return m;
+}
+static u8* page_at(u32 ea) { static std::vector<bool> there(1u << 20); if (!there[ea >> 12]) { if (!VirtualAlloc(g_mem + (ea & ~4095u), 4096, MEM_COMMIT, PAGE_READWRITE)) { fprintf(stderr, "no memory at %08X\n", ea); exit(1); } there[ea >> 12] = true; } return g_mem + ea; }
+static void lay_out(const Image& m) { // what it only writes holds something else before, so that nothing passes that was not written
+    for (auto& [ea, l] : m.after) { u8* g = page_at(ea); for (u32 i = 0; i < 128; i++) if (l.has(i)) g[i] = (u8)~l.d[i]; } for (auto& [ea, l] : m.before) { u8* g = page_at(ea); if (l.known[0] == ~0ull && l.known[1] == ~0ull) memcpy(g, l.d, 128); else for (u32 i = 0; i < 128; i++) if (l.has(i)) g[i] = l.d[i]; }
+}
+int play(int argc, char** argv) {
+    const char* only = argc > 3 ? argv[3] : nullptr; const std::vector<Job> jobs = read(argv[2], only); if (jobs.empty()) return 1; Stage* const stage = stage_new(); const u32 rounds = [] { const char* e = getenv("KZ_ROUNDS"); return e ? std::max(1, atoi(e)) : 12; }();
+    struct Sum { u32 jobs = 0, same = 0, moved = 0, right = 0; double us = 0, first = 0; u64 in = 0, out = 0; std::string say; }; std::map<std::string, Sum> sums;
+    for (const Job& j : jobs) {
+        Sum& s = sums[j.program->name]; s.jobs++;
+        { SpuThread& t = stage_set(*stage, j, nullptr); Tape tape; tape.d = j.tape; tape.replay = true; t.tape = &tape; t.c.mem = nullptr; const u32 back = spu_run(t.c, *j.program, j.base, j.target, j.ret); t.tape = nullptr;
+          bool regs = true; for (u32 k = 80; k < 128; k++) regs &= !memcmp(&t.c.r[k], &j.end.r[k], 16); const bool same = !tape.lost && tape.at == tape.d.size() && !tape.other && back == j.back && regs; s.same += same; if (!same && s.say.empty()) s.say = " again:" + (tape.say.empty() ? std::string(regs ? " ends early" : " other registers") : tape.say); }
+        const Image m = image_of(j); s.in += m.gets; s.out += m.puts; if (m.moved) { s.moved++; continue; }
+        double least = 1e9, first = 0; bool right = true; for (u32 k = 0; k < rounds; k++) {
+            lay_out(m); SpuThread& t = stage_set(*stage, j, &m.answers); const auto t0 = std::chrono::steady_clock::now(); const u32 back = spu_run(t.c, *j.program, j.base, j.target, j.ret); const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count();
+            if (!k) first = us; least = std::min(least, us); if (k) continue; right = back == j.back; if (!right && s.say.empty()) s.say = " returns to another place";
+            u32 wrong = 0; for (auto& [ea, l] : m.after) { const u8* g = page_at(ea); for (u32 i = 0; i < 128; i++) if (l.has(i) && g[i] != l.d[i] && !wrong++ && s.say.empty()) { char b[96]; snprintf(b, sizeof b, " leaves %02X at %08X, not %02X", g[i], ea + i, l.d[i]); s.say = b; } } right &= !wrong; }
+        s.us += least; s.first += first; s.right += right;
+    }
+    printf("%-9s %5s  %10s  %12s  %12s  %9s %9s  %8s %8s\n", "program", "jobs", "same again", "moved", "memory right", "us, least", "us, first", "KB in", "KB out");
+    for (auto& [name, s] : sums) { const u32 n = std::max(1u, s.jobs - s.moved); printf("%-9s %5u  %10u  %12u  %5u of %-4u  %9.2f %9.2f  %8.1f %8.1f %s\n", name.c_str(), s.jobs, s.same, s.moved, s.right, s.jobs - s.moved, s.us / n, s.first / n, s.in / 1024. / s.jobs, s.out / 1024. / s.jobs, s.say.substr(0, 200).c_str()); }
+    return 0;
+}
+}

@@ -70,7 +70,7 @@ struct Worker {                      // one virtual SPU
     struct SkinJob* skin = nullptr; // the job that runs, when it is one of skin.h
     SpuThread* rays = nullptr;       // for pieces of ray jobs, its own and others' (KZ_RAY_SPLIT)
     SpuThread* sight = nullptr; SightsAt sight_at; // for batches of elf13 (KZ_VIEW_SHARE)
-    u32 rays_at = 0, rays_n = 0; void* piece = nullptr; std::vector<u8> ray_copy; std::vector<u32> ray_order; struct Known { u32 ray, to; u8 result[80]; }; std::vector<Known> ray_known; std::vector<u8> ray_all, ray_how; std::vector<RayMemory::Way> ray_way; // the piece that rays runs now; the rays of this worker's own job as they were at its start; rays_at: where its number of rays has to be put back
+    u32 rays_at = 0, rays_n = 0; void* piece = nullptr; const std::vector<u32>* answers = nullptr; size_t answered = 0; /* job_tapes.h */ std::vector<u8> ray_copy; std::vector<u32> ray_order; struct Known { u32 ray, to; u8 result[80]; }; std::vector<Known> ray_known; std::vector<u8> ray_all, ray_how; std::vector<RayMemory::Way> ray_way; // the piece that rays runs now; the rays of this worker's own job as they were at its start; rays_at: where its number of rays has to be put back
     int wid = -1, next = -1;         // workload it runs; workload a poll has decided on
     After after = A_EXIT; const kz::SpuProgram* policy = nullptr; const kz::SpuProgram* job = nullptr; u32 job_base = 0, rotate = 0;
     struct Plugin { const kz::SpuProgram* p = nullptr; u32 base = 0; } plugins[4]; u32 plugin_next = 0; // modules that a job has loaded beside itself

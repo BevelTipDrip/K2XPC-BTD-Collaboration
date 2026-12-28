@@ -1,4 +1,5 @@
 // kz2 <path to decrypted EBOOT.elf>: loads the original data segments and runs the recompiled entry point.
+#include "job_tapes.h"
 #include "cpus.h"
 #include "runtime.h"
 #include "game_build.h"
@@ -100,6 +101,10 @@ static int run(int argc, char** argv) {
 #endif
     if (argc >= 3 && !strcmp(argv[1], "--build-game")) return build_game(argc, argv);
     if (argc >= 4 && !strcmp(argv[1], "--prepare-shaders")) return prepare_shaders(argv);
+    if (argc >= 3 && !strcmp(argv[1], "--play-tapes")) { // job_tapes.h: no game, only its SPU programs and an empty memory
+        g_mem = (u8*)VirtualAlloc(nullptr, (1ull << 32) + 0x10000, MEM_RESERVE, PAGE_READWRITE); const wchar_t* e = _wgetenv(L"KZ_GAME_MODULE"); const std::wstring m = e ? e : (game_tools_root() / MODULE).wstring();
+        if (const char* why = kz_game_attach(m.c_str())) { fprintf(stderr, "%s: %ls\n", why, m.c_str()); return 1; } return job_tapes::play(argc, argv);
+    }
     cpu_count(); // sets the affinity asked for by tests, before there are threads
     // Without arguments: the launcher (the player's copy, the first build, Play); with them: kz2 <EBOOT.elf> [user folder]
     std::string eboot_path, user_path; const bool direct = argc == 2 && !strcmp(argv[1], "--play"); // the skip-launcher exe

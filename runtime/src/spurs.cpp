@@ -1,5 +1,6 @@
 // Native cellSpurs. The SPURS kernel and the taskset policy are native; the WWS job manager (policy0) and all jobs and tasks are
 // the recompiled originals. Guest structures that SPU programs or recompiled PPU code touch keep their layout. See docs/SPURS.md.
+#include "job_tapes.h"
 #include "hle.h"
 #include "spu.h"
 #include "before.h"
@@ -366,7 +367,7 @@ static u32 policy_ext(SpuThread& s, u32 target) {
     if (target == KERNEL_EXIT) return kSpuExit;
     if (target == KERNEL_SELECT) {
         if (spu_word0(c.r[3]) != 1) spu_die(s, "SPURS kernel select with argument %X", spu_word0(c.r[3]));
-        { u32 to = 0; extern bool spu_on_tape(SpuThread&, u32&, bool); if (!spu_on_tape(s, to, false)) { to = poll_workload(me); spu_on_tape(s, to, true); } c.r[3] = spu_pref(to); } return ret;
+        { u32 to = 0; extern bool spu_on_tape(SpuThread&, u32&, bool); if (me.answers) to = me.answered < me.answers->size() ? (*me.answers)[me.answered++] : 0; else if (!spu_on_tape(s, to, false)) { to = poll_workload(me); spu_on_tape(s, to, true); } c.r[3] = spu_pref(to); } return ret;
     }
     if (target - LS_POLICY < pm.mem_size) { // a job uses the job API
         u8* const mem = c.mem; const int loads = s.loads; if (!plain_loads) { s.loads = 1; c.mem = nullptr; } RayJob::put_back(me, s); auto run = [&] { return spu_run(c, pm, LS_POLICY, target, ret); }; const u32 r = me.skin ? me.skin->call(target, run) : run(); s.loads = loads; c.mem = mem; return r;
@@ -384,7 +385,16 @@ static u32 policy_ext(SpuThread& s, u32 target) {
      if (dbg) { char b[64]; snprintf(b, sizeof b, "POST flip %u spu %u %s r3 %X:", gcm_flips(), me.index, me.job->name, spu_word0(c.r[3])); dbg_text = b; const u32 cx = spu_word0(c.r[3]) & kSpuLsMask; for (u32 i = 0; i < 0x40; i += 4) { snprintf(b, sizeof b, " %08X", ls32(s, cx + i)); dbg_text += b; } const u32 u = ls32(s, cx + 0x20) & kSpuLsMask; dbg_text += " USER"; for (u32 i = 0; i < 0x100; i += 4) { snprintf(b, sizeof b, " %08X", ls32(s, u + i)); dbg_text += b; } dbg_text += " DMA"; c.mem = nullptr; dbg_dma = &dbg_text; }
      const SpuProgram* ran = me.job; const u64 a0 = audit::on ? audit::now() : 0; static const SpuProgram* probes = [] { for (u32 i = 0; i < kSpuProgramCount; i++) if (!strcmp(kSpuPrograms[i]->name, "wws05")) return kSpuPrograms[i]; return (const SpuProgram*)nullptr; }();
      if (s.later_n && !spu_jobs_checked && !(spu_probes_in_place && ran == probes)) spu_settle(s); const int loads = s.loads; if (loads) c.mem = spu_direct; s.loads = 0; // what the job itself loads it wants at once
-     u32 r; if (spu_jobs_checked && loads) r = spu_job_check(s, *me.job, base, target, ret); else { RayJob rays(me, s, *ran, target - base); SkinJob skin(s, *ran, target - base); if (skin.on()) me.skin = &skin; struct Off { Worker& w; ~Off() { w.skin = nullptr; } } off{ me }; BeforeRun kept(s, ran->name); TouchRun touch(s, me, ran->name); JobSpan span(me, ran->name); rays.share(); r = spu_run(c, *me.job, base, target, ret); span.end(); } if (audit::on) audit::count(audit::SPU_RUN_NS, audit::now() - a0); s.loads = loads; if (loads) c.mem = nullptr; if (dbg) { dbg_dma = nullptr; c.mem = g_mem; static FILE* const f = fopen("build/runs/post.txt", "w"); dbg_text += "\n"; fwrite(dbg_text.data(), 1, dbg_text.size(), f); fflush(f); } s.name = pm.name; if (jobs_on) { u64 n = gcm_time_ns() - t0; if (job_stats) job_count(ran->name, n); timeline(ran->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); } return r;
+     u32 r; if (job_tapes::on && job_tapes::due(s, *me.job)) r = job_tapes::record(s, *me.job, base, target, ret); else if (spu_jobs_checked && loads) r = spu_job_check(s, *me.job, base, target, ret); else { RayJob rays(me, s, *ran, target - base); SkinJob skin(s, *ran, target - base); if (skin.on()) me.skin = &skin; struct Off { Worker& w; ~Off() { w.skin = nullptr; } } off{ me }; BeforeRun kept(s, ran->name); TouchRun touch(s, me, ran->name); JobSpan span(me, ran->name); rays.share(); r = spu_run(c, *me.job, base, target, ret); span.end(); } if (audit::on) audit::count(audit::SPU_RUN_NS, audit::now() - a0); s.loads = loads; if (loads) c.mem = nullptr; if (dbg) { dbg_dma = nullptr; c.mem = g_mem; static FILE* const f = fopen("build/runs/post.txt", "w"); dbg_text += "\n"; fwrite(dbg_text.data(), 1, dbg_text.size(), f); fflush(f); } s.name = pm.name; if (jobs_on) { u64 n = gcm_time_ns() - t0; if (job_stats) job_count(ran->name, n); timeline(ran->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); } return r;
+}
+// job_tapes.h: a worker that plays jobs from a tape
+struct Stage { Inst in; Worker w; };
+Stage* stage_new() { auto* g = new Stage; g->w.in = &g->in; g->w.spu = spu_new("tape"); return g; }
+SpuThread& stage_set(Stage& g, const job_tapes::Job& j, const std::vector<u32>* answers) {
+    Worker& w = g.w; SpuThread& s = *w.spu; spu_reset(s); u32* const sleep_on = s.c.sleep_on; u8* const mem = s.c.mem; memcpy(s.ls, j.ls.data(), kSpuLsSize); s.c = j.c; s.c.ls = s.ls; s.c.user = &s; s.c.mem = mem; s.c.sleep_on = sleep_on; s.c.depth = s.c.nesting = 0;
+    s.res_ea = j.state.res_ea; s.ev_status = j.state.ev_status; s.ev_mask = j.state.ev_mask; s.stalled = j.state.stalled; s.stall_notify = j.state.stall_notify; s.out_mbox = j.state.out_mbox; s.out_full = j.state.out_full != 0;
+    s.ext = policy_ext; s.stop = nullptr; s.event = [](SpuThread&, u32, u32, u32) { return 0u; }; s.owner = &w; s.name = j.program->name; s.watch_line = 0; s.line_stored = nullptr; s.loads = 0; s.later_n = 0; s.image = nullptr; s.tape = nullptr;
+    w.policy = spu_find_program(s.ls + LS_POLICY); w.job = j.program; w.job_base = j.base; w.skin = nullptr; for (auto& p : w.plugins) p = {}; w.answers = answers; w.answered = 0; s.c.program = w.policy; s.c.bias = 0; spu_bind(&s); return s;
 }
 static void run_policy(Worker& me, u32 wid) {
     SpuThread& s = *me.spu; Workload& w = me.in->w[wid];
