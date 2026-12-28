@@ -45,3 +45,18 @@ The user: "The frametime graph on the deck shows that some frames can take as li
 ## Not tried yet
 
 Everything about speed there. The first set of switches is what we play with on the PC, without `KZ_FRAMES_AHEAD=2` and `KZ_PRESENT_THREAD` (each up to 16 ms of delay at 60 fps) and without `KZ_VERTEX_VRAM` (only tried with NVIDIA).
+
+## Queues, and the presenting thread (2026-12-28)
+
+`vulkaninfo` on the Deck (RADV VANGOGH, Mesa 26.2.0-devel): **one** queue that can draw, four compute queues, one for sparse memory. With a display both the drawing and the compute queues can present. The RTX 4090 has 16 that can draw.
+
+So [[present-thread]] cannot do there what it is for: with one queue the present call keeps the recorder from sending. The last session had it on (switches.txt since 03:53): "none in reserve 5736 times in the last 6000". Frames of the two sessions of that night, by stretches of 300 (upstream's own log line; other scenes, so weak):
+
+| Session | FRAME RATE | Stretches | 95 % of the frames under | 99 % under |
+|---|---|---|---|---|
+| before, without the thread | MONITOR | 129 | 21.5 ms | 26.7 ms |
+| after, with it | MONITOR | 14 | 23.5 | 31.2 |
+| after, with it | UNCAPPED | 8 | 31.9 | 38.1 |
+| after, with it | **60** | 9 | **20.2** | **21.4** |
+
+So the thread brings nothing there, UNCAPPED (suggested before) looks worse, and 60 best. Presenting on a compute queue would be possible on the Deck, but with next to nothing ever in reserve it would not help at 60 either.
