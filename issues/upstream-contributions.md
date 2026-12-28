@@ -59,7 +59,8 @@ All five points hold (branch `pr/performance-1.1.2`; the same code is in `work`)
 
 **2026-12-28, 16:00: nearly nothing needs a rebuild.** All of #133 but two changes of the translator (`spu_clear`, the registers in Havok's programs) runs with the author's own game module: the hooks are set when it has been loaded (`test/no-rebuild` a6fd7c8, `at_load.h`; [data](../docs/data/small-prs-2026-12-28.txt)). So the set becomes: the five small ones; the rest of #133 as one series without a rebuild, with the two queue threads in it (alone they do harm); hidden objects and particles at half rate with a menu switch each; the translator last, the only one with a rebuild.
 
-**2026-12-28, 17:15: the set is complete on this PC, nothing pushed.** Texts and the answer to the author: `K2XPC-upstream/build/pr/`. Results: [data](../docs/data/pull-requests-2026-12-28.txt).
+**2026-12-28: the set is open upstream** (the user: "Yes, you can push and open the PRs."), base `main`, all mergeable: 1 to 10 are [#146](https://github.com/dodoflump/K2XPC/pull/146) to [#155](https://github.com/dodoflump/K2XPC/pull/155), in this order. All branches and `work` are on the fork. The answer in #133 is written and not posted.
+ Texts and the answer to the author: `K2XPC-upstream/build/pr/`. Results: [data](../docs/data/pull-requests-2026-12-28.txt).
 
 | | Branch | On top of | What |
 |---|---|---|---|
@@ -79,7 +80,7 @@ Each by itself on plain 1.1.2 shows no gain ([data](../docs/data/small-prs-2026-
 Texts and a draft answer to the author: `K2XPC-upstream/build/pr/` (in no repo). `tools/linux/linkcheck.sh` builds and links any branch with upstream's own Linux scripts, half a minute each.
 **All together (the user, 2026-12-28):** "I'd like to submit all the PRs at the same time, Including the neweat performance patches and frame stabilization work." So nothing is opened until the whole set is ready: the two bugs put right, the even pacing, hidden objects and particles with their corrections, the rest of #133.
 **On the rebuild (the user, 2026-12-28):** "I think the rebuild of the game code is a necessary evil, because ultimately, the trade off is much higher frame rates." So: separate pull requests, all that need one in a single release.
-Still to come: the user's go for the whole set.
+Still to come: the answer in #133; the author's review; each time one is taken, the rest moved onto it.
 
 ## Before that (2026-12-27)
 
