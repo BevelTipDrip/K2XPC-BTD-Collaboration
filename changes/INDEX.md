@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-64 card(s).
+65 card(s).
 
 ## runtime
 
@@ -52,6 +52,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [rays-physics](spurs/rays-physics.md) | active | off | submitted | KZ_PHYSICS_RAYS=1: the ray casts of elf04 (sounds, game logic, physics) through the same native functions as the particles' |
 | [regflow-interrupts](spurs/regflow-interrupts.md) | active | on | submitted | spurecomp: an SPU's switching of interrupts stores the registers only when a handler really runs |
 | [regflow-tail-calls](spurs/regflow-tail-calls.md) | active | on | submitted | spurecomp: a jump into a function from a table is a call and a return in one, so Havok's programs keep registers in host variables |
+| [shadow-parts](spurs/shadow-parts.md) | active | off | candidate | KZ_SHADOW_PARTS: the sun's shadow maps are written by two or three tasks |
 | [skin-native](spurs/skin-native.md) | active | off | submitted | KZ_SKIN=1: the engine's skinning (wws23) done by code of ours on the same worker, three times as fast |
 | [spu-clear](spurs/spu-clear.md) | active | on | submitted | spurecomp: the loop that clears a job program's variables is done at once |
 | [task-slots](spurs/task-slots.md) | active | off | submitted | KZ_TASK_SLOTS=1: as many tasks at once as there are workers for them, six instead of five |

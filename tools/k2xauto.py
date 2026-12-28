@@ -375,7 +375,7 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
             time.sleep(1)
         result['front'] = in_front(p.pid)
         for n, view in enumerate(views):
-            if n and view not in ('swing', 'walk', 'fire') and not view.startswith(('at/', 'hold', 'route/')):
+            if n and view not in ('swing', 'slow', 'walk', 'fire') and not view.startswith(('at/', 'hold', 'route/')):
                 m = last(r'me (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) looking (-?\d+)')
                 if not m:
                     raise Stuck('the log has no place to turn from')
@@ -407,13 +407,13 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
             a = time.perf_counter_ns()
             if n == 0 and os.environ.get('K2X_COUNTS'):       # K2X_COUNTS=FILE: a build that counts how often each path runs (KZ_PGO_RT=gen) does so in the views alone
                 open(os.environ['K2X_COUNTS'] + '.start', 'w').close()
-            if view in ('swing', 'walk', 'fire') and m:        # fire: turns like walk and shoots, 2.5 of 3 s (hits make and delete particle systems). walk: also a second and a half to one side and as long to the other: things come out from behind corners. the view goes 70 degrees to each side and back in 8 s: what is on the screen changes all the time, as in play
+            if view in ('swing', 'slow', 'walk', 'fire') and m:        # fire: turns like walk and shoots, 2.5 of 3 s (hits make and delete particle systems). walk: also a second and a half to one side and as long to the other: things come out from behind corners. the view goes 70 degrees to each side and back in 8 s: what is on the screen changes all the time, as in play
                 f = last(r'me (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) looking (-?\d+)')
                 x, y, mid = float(f[1]), float(f[2]), float(f[4])
                 while time.perf_counter_ns() - a < seconds * 1e9:
                     turned = (time.perf_counter_ns() - a) / 1e9
-                    way = math.radians(mid + (70 if view == 'swing' else 40) * math.sin((time.perf_counter_ns() - a) / 8e9 * 2 * math.pi))
-                    put('face/%.2f/%.2f' % (x + 200 * math.sin(way), y + 200 * math.cos(way)) + ('' if view == 'swing' else (' mouse1' if turned % 3 < 2.5 else ' r' if turned % 12 > 11 else '') if view == 'fire' else ' a' if turned % 3 < 1.5 else ' d'))
+                    way = math.radians(mid + (70 if view in ('swing', 'slow') else 40) * math.sin((time.perf_counter_ns() - a) / (36e9 if view == 'slow' else 9e9) * 2 * math.pi))   # at most 49 degrees a second, slow: 12. Not a multiple of the four seconds of a test switch: with 8 s it was on only while the view came back
+                    put('face/%.2f/%.2f' % (x + 200 * math.sin(way), y + 200 * math.cos(way)) + ('' if view in ('swing', 'slow') else (' mouse1' if turned % 3 < 2.5 else ' r' if turned % 12 > 11 else '') if view == 'fire' else ' a' if turned % 3 < 1.5 else ' d'))
                     nap(0.03, 'measuring')
                 put('')
             elif view.startswith('route/'):                   # route/NAME: what somebody played (k2xroute.py), then still for the seconds; only what comes after the route is measured
@@ -592,7 +592,7 @@ def main():
     ap.add_argument('--arm', action='append', default=[])
     ap.add_argument('--rounds', type=int, default=1)
     ap.add_argument('--seconds', type=float, default=35.0)
-    ap.add_argument('--views', default='smoky,light', help='each one after the first is the other way round; swing: the view of before, swaying from side to side; walk: the same less far, and sidestepping')
+    ap.add_argument('--views', default='smoky,light', help='each one after the first is the other way round; swing: the view of before, swaying from side to side (up to 49 degrees a second); slow: the same at a quarter of the speed; walk: the same less far, and sidestepping')
     ap.add_argument('--jobs', action='store_true')
     ap.add_argument('--shots', type=int, default=0, help='pictures of each view, one a second, before it is measured')
     o = ap.parse_args()

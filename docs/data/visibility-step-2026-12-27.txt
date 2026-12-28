@@ -44,3 +44,14 @@ KZ_VIEW_SHARE (card views-shared; feature/views-shared), the same route
     eight cores  1 % 208 / 205 and 203 / 209   0.1 % 168 / 167 and 159 / 176   over 5.5 ms a second 0.5 / 0.7 and 0.9 / 0.4
     six cores    1 % 180 / 187 and 179 / 178   0.1 % 144 / 163 and 153 / 152   over 5.5 ms a second 2.8 / 1.5 and 2.9 / 3.4
     no clear difference
+
+KZ_SHADOW_PARTS (card shadow-parts) with KZ_VIEW_SHARE, both on and off together by turns of two seconds
+  every job recorded, the user's route (sv-j, three parts), off / on: the picture's elf13 0.57 / 0.29 ms, longest shadow job 0.98 / 0.46, the whole chain 2.27 / 1.29 (90 %: 2.63 / 1.66), after a tick 2.28 / 1.32
+  critical path of the frames of 4.5 to 5.5 ms after a tick, off / on: shadow lists 0.54 / 0.00, visibility 0.50 / 0.06, slack 0.89 / 1.75 ms
+  start of the second level, no recording, 20 s a view, frames before the limiter (237 fps), 1 % / 0.1 % low, off -> on:
+                      standing             slow turn            swinging             shooting
+    2 parts           216/199 -> 210/173   214/171 -> 204/182   202/172 -> 215/203   208/172 -> 204/178
+    3 parts           209/192 -> 208/179   187/160 -> 199/169   212/187 -> 186/173   215/181 -> 208/189
+    3, six cores      169/162 -> 160/149   168/147 -> 172/153   196/176 -> 160/136   181/155 -> 183/166
+  No clear difference: averages are 231 to 237 fps everywhere, the limit; what is left there is jitter around the limiter (all-long-frames-2026-12-27.txt). The swinging view was biased in these runs (its 8 s against the switch's 4 s).
+  Draws, clears and passes a frame, one task / two / three: 2,113 to 2,160, 7 to 8, 71 to 77 / 2,120 to 2,143, 7 to 8, 72 to 77 / 2,116 to 2,139, 7 to 8, 76 to 81. Pictures looked at side by side: all shadows there.

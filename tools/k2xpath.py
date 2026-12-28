@@ -35,13 +35,15 @@ class Side:
         return i if i >= 0 else None
 
 
-def bands(flips, path, blocks, ticks):
+def bands(flips, path, blocks, ticks, turn=None):
     d, fr = np.diff(flips) / 1e6, np.concatenate([np.arange(lo, hi) for lo, hi in blocks])
     since = np.full(len(d), 99.)
     k = np.searchsorted(ticks, flips[1:], 'right') - 1
     since[k >= 0] = (flips[1:][k >= 0] - ticks[k[k >= 0]]) / 1e6
     near, inside = (since >= 3) & (since < 13), np.zeros(len(d), bool)
     inside[fr] = True
+    if turn is not None:
+        inside &= (flips[1:] // 2000000000 % 2 == turn) & (flips[1:] % 2000000000 > 60000000)
     g = [('to 4.4', inside & (d <= 4.4) & ~near), ('4.5-5.5', inside & (d > 4.5) & (d <= 5.5) & ~near), ('over 5.5', inside & (d > 5.5) & ~near), ('tick 4.5-5.5', inside & (d > 4.5) & (d <= 5.5) & near), ('tick over 5.5', inside & (d > 5.5) & near)]
     c = np.zeros((len(d), 0))
     names, rows = {}, []
@@ -67,6 +69,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('what')
     p.add_argument('--long', action='store_true')
+    p.add_argument('--turn', type=int, choices=(0, 1), help='with --bands: only frames of the turns of two seconds in which a test switch is off (0) or on (1)')
     p.add_argument('--bands', action='store_true', help='all frames, by length and by whether a logic tick has just been: what is on the path, ms a frame')
     a = p.parse_args()
     names, e = I.load(a.what)
@@ -201,7 +204,7 @@ def main():
     dur = np.concatenate([np.diff(flips[lo:hi + 1]) for lo, hi in blocks]) / 1e6
     print('%s: %d frames with jobs recorded, mean %.2f ms, middle %.2f; the path covers %.0f %%' % (a.what, frames, dur.mean(), np.median(dur), 100 * sum(total.values()) / (dur.sum() * 1e6)))
     if a.bands:
-        bands(flips, path, blocks, I.spans(e, 'TICK')['t0'].astype(np.int64))
+        bands(flips, path, blocks, I.spans(e, 'TICK')['t0'].astype(np.int64), a.turn)
     elif not a.long:
         for w, v in total.most_common():
             print('  %5.2f ms a frame  %4.1f %%  %s' % (v / ms, 100 * v / sum(total.values()), w))
