@@ -29,6 +29,17 @@ How a build of ours gets to the Deck (first done 2026-12-28, the user: "can you 
   launcher's stamp counts it and a change makes every player build again. **Pull request 133 has the second one: it does not link with upstream's Linux scripts.** Our check on Linux (`tools/linux`) had linked without the trampolines.
 - In `work` only, not in the pull request: `pipe` is a function of the C library; Windows' jump buffer, `QueryThreadCycleTime`, `Beep`, the F8 key, the unhandled-exception filter; `mem_mapped` and `section_alone` in the part for Linux.
 
+## First session there (the user, 2026-12-28, an OLED Deck, frame limit 60, the pacing changes off)
+
+The user: "The frametime graph on the deck shows that some frames can take as little as 3mS, while other can take as much as 40. They average out to be <16.66ms, so you can still get an even pacing to the display when this is happening."
+
+- From the log (300 frames at a time, the drawing thread's flips): the average is at 16.7 ms nearly throughout. Even stretches: 95 % 20, 99 % 21 ms. Uneven ones: 95 % 33, 99 % 35 to 43, longest 37 to 62: over 5 % of the frames miss one refresh, and
+  short ones follow.
+- Not two clocks: the port follows the screen when the limit changes it (90.004 to 60.003 Hz). Not the card: 12.2 ms a frame in an uneven stretch, 13.7 in an even one. The drawing thread some 4 ms. What it is is open: a recording is needed (`KZ_WAITS`).
+- The depth for hidden objects was 2.16 frames old: 36 ms. `KZ_TICK_SPREAD`: 94 % of the ticks "after catching up": four frames a tick leave it no room.
+- 393 waits for shaders, 5.9 s, in this first session only.
+- Since then on for the next one: `KZ_POST_AT_ONCE=1`, `KZ_PRESENT_THREAD=1`. To be seen in the log: "none in reserve n times in the last 6000". If the present call does not hold there (gamescope), the thread has nothing to pace it: then `KZ_CAP=60`.
+
 ## Not tried yet
 
 Everything about speed there. The first set of switches is what we play with on the PC, without `KZ_FRAMES_AHEAD=2` and `KZ_PRESENT_THREAD` (each up to 16 ms of delay at 60 fps) and without `KZ_VERTEX_VRAM` (only tried with NVIDIA).
