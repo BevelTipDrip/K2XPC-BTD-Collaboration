@@ -1,0 +1,13 @@
+Why the main thread is so expensive: how its code was translated (the user, 2026-12-28: "Have we looked into the actual way it was translated? Does it have its own overhead we haven't investigated?")
+
+THE TRANSLATION ITSELF. Upstream's translator (tools/ppurecomp/regs.cpp) finds out for the whole program which registers each call needs, and passes only those. 49,798 functions, 3.0 million statements.
+  Saving the registers that a call must leave alone (3.7 % of the statements): the compiler takes it all out, as nobody reads it. In sub_0042BCB8 2 of 9 stores of the beginning are left: the caller's stack pointer and the return address.
+  x86 instructions to one of the console, 33 hottest functions of the main thread (perf on the Deck), weighted by time, with what was built into them: 2.9; the plain ones 2.0. Of these 13 % are values put on the host's stack, 7 % loads and
+  stores that turn bytes, 6 % the context.
+WHERE THE CODE IS. 60 MB. Samples of the main thread on the PC (blast-main, obj-main; 218,000 and 242,000), those in the game code:
+  lines of 64 bytes   50 %: 786    80 %: 4,444 (284 KB)    99 %: 13,796 to 16,742 (1 MB)     the first cache for code holds 32 KB, on the Deck and on the PC
+  pages of 4 KB       50 %: 78     80 %: 361   90 %: 675   99 %: 1,670 to 1,755              the Deck's processor remembers 64, then 512
+  pages of 2 MB       50 %: 6      80 %: 12    90 %: 16    99 %: 17 to 22
+Built, not yet run (test/deck-lean debf732, on the pull requests): the game's code on pages of 2 MB under Linux (KZ_LARGE_PAGES), the clock without divisions (same numbers, 2,000,000 values), a wait of the main thread that sleeps (KZ_ENTRY_WAIT).
+To be measured: tools/linux/deck/count.sh, the processor's own counters by thread.
+Windows cannot do large pages without a right that players do not have. There the hot functions could be put side by side when the game code is linked: a list of addresses, one new build of the game code.
