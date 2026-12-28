@@ -57,6 +57,7 @@ All five points hold (branch `pr/performance-1.1.2`; the same code is in `work`)
 
 Each by itself on plain 1.1.2 shows no gain ([data](../docs/data/small-prs-2026-12-28.txt)); the texts say so. F9 recordings replay as before.
 Texts and a draft answer to the author: `K2XPC-upstream/build/pr/` (in no repo). `tools/linux/linkcheck.sh` builds and links any branch with upstream's own Linux scripts, half a minute each.
+**On the rebuild (the user, 2026-12-28):** "I think the rebuild of the game code is a necessary evil, because ultimately, the trade off is much higher frame rates." So: separate pull requests, all that need one in a single release.
 Still to come, in this order: even pacing ([[post-at-once]], [[present-thread]]); the two queue threads with the freeze put right; hidden objects; particles in every second frame; all that needs a rebuild, together, with `kGameLinkVersion` 3 and the Linux link.
 
 ## Before that (2026-12-27)
