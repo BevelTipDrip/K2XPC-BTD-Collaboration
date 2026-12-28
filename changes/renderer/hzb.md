@@ -1,7 +1,7 @@
 ---
 id: hzb
 title: "KZ_HZB=1: what lies behind something else is not drawn (our own HZB culling, on the depth of 2 to 3 frames ago)"
-digest: "In the camera's own view only, before elf08. Older depth needs its own camera and margins: a cell, the eye's way, its age. The weapon hides nothing."
+digest: "In the camera's own view only, before elf08. Older depth needs its own camera and margins: a cell, the eye's way, its age. The weapon hides only below 25 ms."
 chapter: hidden
 plain: "The game does not skip what stands behind a wall in the same area. Now each object is tested against the depth picture of two to three frames ago, before its commands are written."
 gain: "facing a wall: 1 % low 169 → 216 fps"
@@ -82,7 +82,7 @@ What is left out never reaches elf08, the command list, the drawing thread or th
 
 ## Evidence
 
-**The picture's age and what is hidden wrongly** ([data](../../docs/data/hzb-age-2026-12-28.txt), in `work` since e66dd85, 2026-12-28): at 237 fps 2.1 frames, 9 ms, 0.25 objects a frame; with a margin that grows with the age (`KZ_HZB_MOVING`, 5 m/s) 0.15. **At FRAME RATE 30 three frames, 100 ms, 1.35 and 0.76 to 1.28.** On a Steam Deck at 60: 2.2 frames, 36 ms. The user: "pop-in is better than the game suddenly lagging (imo)". **Nearly all of it came from the player's own weapon,** which kicks away from what it covered: with a weapon that hides nothing 2.61 to 0.06 a frame while shooting at 30, for 23 of 121 hidden objects. Nothing special for 30 fps is needed then (the user: "a PC that truly needs to use 30 FPS [...] likely need culling more than anyone").
+**The picture's age and what is hidden wrongly** ([data](../../docs/data/hzb-age-2026-12-28.txt), in `work` since e66dd85, 2026-12-28): at 237 fps 2.1 frames, 9 ms, 0.25 objects a frame; with a margin that grows with the age (`KZ_HZB_MOVING`, 5 m/s) 0.15. **At FRAME RATE 30 three frames, 100 ms, 1.35 and 0.76 to 1.28.** On a Steam Deck at 60: 2.2 frames, 36 ms. The user: "pop-in is better than the game suddenly lagging (imo)". **Nearly all of it came from the player's own weapon,** which kicks away from what it covered: with a weapon that hides nothing 2.61 to 0.06 a frame while shooting at 30, for 23 of 121 hidden objects. **But at 237 it costs:** 113 late frames in 30 s of fight against 27, in turns within one fight. So since 7276c26 the weapon hides nothing only where the picture used last was older than 25 ms (until below 20): at 237 it hides as at first (shooting 236 / 206 fps instead of 194 / 172, another fight), at 60 fps 0.09 wrong a frame, at 30 0.06. Tried and taken out: what is seen around the weapon goes on behind it (60 late against 7, 1.04 wrong at 30). The margin by age costs little: 17 late against 7. Nothing special for 30 fps is needed then (the user: "a PC that truly needs to use 30 FPS [...] likely need culling more than anyone").
 
 [Data](../../docs/data/hzb-2026-12-25.txt). 3649cfb on 1.1.0, all our switches, level of detail 200 %, raw frames, 20 s a view, one run each.
 

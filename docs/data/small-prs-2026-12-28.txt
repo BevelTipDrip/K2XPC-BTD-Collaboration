@@ -1,0 +1,15 @@
+The small pull requests each by itself on plain 1.1.2 (2d95fd5). 2026-12-28. Start of the second level, 4K, detail 200 %, KZ_BUGS set, no other switch, before RTSS; frames as drawn. One run each.
+
+run         program                    standing, 40 s: average, 1 % / 0.1 % low, longest   swinging, 40 s
+p1-plain    1.1.2                      116.5   95.4 / 88.5   11.9 ms                       166.6   87.3 / 78.3   14.1 ms
+p1-f9       + pr/f9-recorder           115.1   92.7 / 85.8   12.2                          165.4   85.3 / 74.3   14.6
+p1-input    + pr/input-memory          116.4   95.9 / 90.9   11.4                          166.9   89.8 / 79.5   14.0
+p1-tables   + pr/draw-tables           115.9   93.9 / 87.8   11.7                          167.0   87.9 / 77.9   14.0
+None shows by itself: other things set the pace on 1.1.2.
+
+Swinging for 270 s, for the long frame once a minute that the tables were made for:
+p2-plain    1.1.2                      86.3 / 77.3   longest 15.2, 14.9, 14.9 ms (42,985 frames)
+p2-tables   + pr/draw-tables           85.9 / 77.3   longest 15.9, 15.4, 15.3 ms (43,396)
+It does not come on plain 1.1.2. That has one map where 1.1.0 had two; by itself (a small program, keys at random, no other memory in use) it takes 1.0 ms to double at 65,537 addresses, 2.4 at 131,073, 7.2 at 262,145, 22.7 at 524,289.
+
+F9 on 1.1.2, two recordings each, replayed, pixels off by more than 24 of 255 from the game's own picture, second frame: 1.1.2 45.8 and 25.4 %; pr/f9-recorder 46.9 and 26.0 %.

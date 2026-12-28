@@ -17,3 +17,19 @@ So not the turning: the shooting. THE PLAYER'S OWN WEAPON: it kicks with every s
   shooting, FRAME RATE 30, picture 100 ms old, with the margin:   weapon hides 2.613 (large 1.197), 121 objects hidden   ->   it hides nothing 0.060 (0.040), 98 hidden
   (The check at first counted all behind the weapon as wrong, as it was open in the picture it checks against too: 4.6. It has a picture of its own for that since 97d1b91.)
   all three views at 237 fps, both: ak237    12000 frames | picture 2.32 frames, 9.9 ms old | in view 937, hidden 233, parts 130 | wrongly hidden a frame 0.067, large 0.027 (12001 looked at)
+
+WHAT IT COSTS THAT THE WEAPON HIDES NOTHING (2026-12-28, morning; second level, shooting, 60 s, in turns of two seconds within one fight, present calls before RTSS, limit 237, one finished frame in reserve):
+                                                     late (over 4.7 ms)   1 % / 0.1 % low    [wt-1, e546055]
+  the weapon hides (as at first)                     27                   223.6 / 195.3
+  it hides nothing (c1655eb)                         113                  207.7 / 177.7
+  swinging: 0 and 7 late, 236.6 / 236.2 and 236.5 / 222.5
+Tried: what is seen around the weapon goes on behind it (the farthest of the four ways out of it, for each cell; 0.3 ms on the thread of the depth maps):  [wu-13, b6c6f49]
+  the weapon hides                                   7                    236.5 / 212.4
+  this                                               60                   214.2 / 191.4
+  wrongly hidden a frame at FRAME RATE 30: 1.04 (large 0.26); with the depth of the nearest edge instead: 4.33 (1.66); at 237 0.16 (0.07). Neither cheap nor right: taken out again.
+Now: it hides nothing only where the picture used last was older than 25 ms, until it is below 20 (2a9ac17, in work 7276c26):
+  FRAME RATE 30, shooting   3.00 frames, 100 ms   937 in view, 101 hidden   wrongly hidden a frame 0.060 (0.040)   [wv-30]
+  FRAME RATE 60, shooting   3.00 frames, 50 ms    909, 145                  0.090 (0.045)                          [wv-60]
+  237, the play command's switches: shooting 236 / 206, swinging 237 / 236                                       [wv-c]   (the same with a weapon that hides nothing, another fight: 194 / 172, play-check11)
+The margin by age (KZ_HZB_MOVING, 0 and 5 m/s in turns within one fight, 237): late 7 and 17, 236.6 / 214.2 and 235.9 / 195.0 [wv-m]. Little, may be the fight; it stays.
+Suites with work 7276c26: text 230, pad, rsx 762 in 9 variants, SPURS 627: 0 failed.
