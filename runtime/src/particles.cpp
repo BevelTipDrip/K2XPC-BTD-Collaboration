@@ -6,6 +6,7 @@
 // goes is in a record of 32 bytes (+4 of the parameters: +0 the half of the update before, +8 this one's, +C the next place), read at the start and written back at the end. Nothing stops a program at the end of a half. So each but
 // the last, which has the engine's record, gets a record and two halves of its own, as large as those the engine gives to one program for all systems. (A part of the engine's
 // half is not enough: one program has been seen to use 1,052 KB, and what it writes behind its part lies over the first blocks of the next one's systems.)
+#include "port_settings.h"
 #include "at_load.h"
 #include "hle.h"
 #include "before.h"
@@ -28,13 +29,14 @@ static constexpr u32 PARAMS = 0x120, APART = 0x180, HALF = 0x200000, AREAS = 0x2
 static const int before_mode = [] { const char* e = getenv("KZ_PARTICLES_BEFORE"); const int m = e ? std::clamp(atoi(e), 0, 2) : 2; before::on = m > 0; return m; }();
 static constexpr u32 COUNT = 0x30164, RUNS = 0x30174, AT_DRAWING = 0x2770A0, AT_LOGIC = 0x257974, FRAME = 0x301BC, NUMBER = 0x30170;
 static u32 owed, with; // main thread: the manager whose update is still to be finished, and the call's second argument
-// KZ_PARTICLES_HALF: an update in every second frame only, with the time of both, and two frames for it. The one before is shown for two frames, then. 0, as it is unless set: in every frame.
+// KZ_PARTICLES_HALF: an update in every second frame only, with the time of both, and two frames for it. The one before is shown for two frames, then. HALF-RATE PARTICLES in PC SETTINGS > GRAPHICS, or for a run KZ_PARTICLES_HALF. 0: in every frame.
 // So the work of an update is spread over two frames instead of coming in every other one. An update that has to be finished sooner (forced) is followed by the next at once, and nothing is shown that is not whole.
 // Only while frames are short: 1: from about 110 frames a second on, 2: from about 55. The console worked the particles out 30 times a second, and slower than that they never are here; at 60 a keen eye may see it.
-static const int half_mode = [] { const char* e = getenv("KZ_PARTICLES_HALF"); return before_mode && e ? std::clamp(atoi(e), 0, 2) : 0; }(); static const bool half_rate = half_mode > 0;
+static int half_mode() { static const int asked = [] { const char* e = getenv("KZ_PARTICLES_HALF"); return e ? std::clamp(atoi(e), 0, 2) : -1; }(); return !before_mode ? 0 : asked >= 0 ? asked : gfx_now(GFX_PARTICLES); }
+static bool half_rate; // chosen once in this session: from then on an update has memory of its own, also in every frame
 static bool frames_short(float step) { // the time since the last start, s: the middle of the last twenty or so, and a tenth more to come back than to go
-    static float usual; static bool on; if (step > 0 && step < .25f) usual = usual > 0 ? usual + (step - usual) * .05f : step; const float most = half_mode == 2 ? 1 / 50.f : 1 / 100.f;
-    return on = usual > 0 && usual < (on ? most : most * .9f);
+    static float usual; static bool on; if (step > 0 && step < .25f) usual = usual > 0 ? usual + (step - usual) * .05f : step; const int mode = half_mode(); const float most = mode == 2 ? 1 / 50.f : 1 / 100.f;
+    return on = mode && usual > 0 && usual < (on ? most : most * .9f);
 }
 static struct { bool second, cut; u32 left, last; float behind; } half; // second: this is the running update's second frame. cut: it gets none. left: how often its end was put off. behind: time that no update has had yet (s)
 static PPUFunc* orig_004E0E00; static PPUFunc* orig_00050580;
@@ -122,9 +124,9 @@ AT_LOAD(00050580) { // waits for the draw lists of the frame; returns how long, 
 
 static PPUFunc* orig_004E0750;
 AT_LOAD(004E0750) { // starts an update: (manager, about the frame: +4 its number, +20 the time since the last one)
-    if (!half_rate) return orig_004E0750(ctx, base);
+    if (!half_rate && !(half_rate = half_mode() > 0)) return orig_004E0750(ctx, base);
     const u32 m = A32(0), about = A32(1), n = ld32(P(about + 4)); const float step = ldf32(P(about + 20));
-    const bool brief = frames_short(step); frame_now = n; if (brief && own.on && owed == m && !half.second && !half.cut && ctx.lr == 0x27C2A0) { half.second = true; half.behind += step; before::shown_in(n); return; }
+    const bool brief = frames_short(step); frame_now = n; if (brief && own.on && own.n > 1 && owed == m && !half.second && !half.cut && ctx.lr == 0x27C2A0) { half.second = true; half.behind += step; before::shown_in(n); return; } // (own.n > 1: what is shown for a second frame has to be in memory of ours as well)
     if (owed) { PPUContext c = ctx; c.r[1] -= 0x200; c.r[3] = owed; c.r[4] = with; c.lr = 0; sub_004E0E00(c, base); }
     stf32(P(about + 20), step + half.behind); half.behind = 0; orig_004E0750(ctx, base); stf32(P(about + 20), step);
 }

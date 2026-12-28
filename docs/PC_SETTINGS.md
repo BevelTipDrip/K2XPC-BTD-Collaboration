@@ -30,6 +30,10 @@ their numbers counted over all lists. The pause menu's OPTIONS had places for si
 in a test all of them were still drawn. The slider is the game's own (`_SliderMedium`), `GFX_SLIDER_WIDTH` in `kbm.h` tells the mouse which one it is; left and right move it by a step and stop at the ends. `PORTl`: where it stands.
 Tests: `KZ_SET_LIVE=FILE` (not in the package's exe) applies lines like `lod 50` put into FILE at once and saves nothing; `tools/bench/options.py` measures several settings in one run with it.
 
+## HALF-RATE PARTICLES (28 December 2026)
+On GRAPHICS, the last row (`half_rate_particles`): OFF (the default) works the particles out in every frame. 110+ FPS and 55+ FPS do it in every second frame, with the time of both, as long as there are at least so many frames a second;
+slower than the console's 30 times a second they never are. What is drawn in between is the update before. It works at once (`particles.cpp`). `KZ_PARTICLES_HALF=0`, `1`, `2`: the same for a run.
+
 ## HDR (25 December 2026)
 
 Three rows on DISPLAY after SATURATION: `GFX_HDR`, `GFX_HDR_WHITE`, `GFX_HDR_PEAK` (`hdr`, `hdr_white`, `hdr_peak` in port_settings.txt; 0: AUTO). HDR.md. The list is as high as its rows, but at most 13, what the panel holds; then it scrolls.
