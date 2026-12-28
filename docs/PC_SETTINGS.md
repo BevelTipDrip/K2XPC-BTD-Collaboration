@@ -30,6 +30,11 @@ their numbers counted over all lists. The pause menu's OPTIONS had places for si
 in a test all of them were still drawn. The slider is the game's own (`_SliderMedium`), `GFX_SLIDER_WIDTH` in `kbm.h` tells the mouse which one it is; left and right move it by a step and stop at the ends. `PORTl`: where it stands.
 Tests: `KZ_SET_LIVE=FILE` (not in the package's exe) applies lines like `lod 50` put into FILE at once and saves nothing; `tools/bench/options.py` measures several settings in one run with it.
 
+## OCCLUSION CULLING (28 December 2026)
+On GRAPHICS, the last row (`occlusion_culling`): ON (the default) leaves out what lies behind something else, OFF draws it as the console did. It works at once. `hzb.cpp`, and `gpu/farthest.cpp` for the small picture of the depth it goes by.
+The picture is two or three frames old, so there are margins: for the way the eye has moved, and for anything in front that may move, 5 m/s for as long as the picture is old. What the old view did not show counts as visible.
+The player's weapon hides nothing once the picture is older than 25 ms (below some 60 fps). `KZ_HZB=0`, `1`: off, on for a run. `KZ_HZB_CHECK=1` holds all that was left out against the depth of its own frame and logs how much of it could have been seen.
+
 ## HDR (25 December 2026)
 
 Three rows on DISPLAY after SATURATION: `GFX_HDR`, `GFX_HDR_WHITE`, `GFX_HDR_PEAK` (`hdr`, `hdr_white`, `hdr_peak` in port_settings.txt; 0: AUTO). HDR.md. The list is as high as its rows, but at most 13, what the panel holds; then it scrolls.
