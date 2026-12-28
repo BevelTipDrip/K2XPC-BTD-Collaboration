@@ -30,7 +30,12 @@ static u32 first_record; // of the first program, if there are two (KZ_PARTICLE_
 static u32 owed, with; // main thread: the manager whose update is still to be finished, and the call's second argument
 // KZ_PARTICLES_HALF=1 (an experiment, off unless set; needs KZ_PARTICLES_BEFORE): an update in every second frame, with the time of both, and two frames for it. The one before is shown for two frames, then.
 // So the work of an update is spread over two frames instead of coming in every other one. An update that has to be finished sooner (forced) is followed by the next at once, and nothing is shown that is not whole.
-static const bool half_rate = [] { const char* e = getenv("KZ_PARTICLES_HALF"); return e && *e == '1' && before_mode; }();
+// Only while frames are short: 1: from about 120 frames a second on, 2: from about 60. The console worked the particles out 30 times a second, and slower than that they never are here; at 60 a keen eye may see it.
+static const int half_mode = [] { const char* e = getenv("KZ_PARTICLES_HALF"); return before_mode && e ? std::clamp(atoi(e), 0, 2) : 0; }(); static const bool half_rate = half_mode > 0;
+static bool frames_short(float step) { // the time since the last start, s: the middle of the last twenty or so, and a tenth more to come back than to go
+    static float usual; static bool on; if (step > 0 && step < .25f) usual = usual > 0 ? usual + (step - usual) * .05f : step; const float most = half_mode == 2 ? 1 / 50.f : 1 / 100.f;
+    const bool now = usual > 0 && usual < (on ? most : most * .9f); if (now != on) { on = now; static u32 told; if (told++ < 20) kz_log("KZ_PARTICLES_HALF=%d: %.1f ms a frame, an update in every %s", half_mode, usual * 1e3f, on ? "second frame" : "frame"); } return on;
+}
 static struct { bool second, cut; u32 left, last; float behind; u32 starts, skips; } half; // second: this is the running update's second frame. cut: it gets none. left: how often its end was put off. behind: time that no update has had yet (s)
 PPU_FUNC(orig_004E0E00); PPU_FUNC(orig_00050580);
 // The particles' own vertex memory. All vertices and commands of a frame go into 90 blocks of 256 KB that everybody shares (a pointer at ED1340, there +960: how many, +16; their size, a table with a mark for each, their
@@ -128,7 +133,7 @@ PPU_FUNC(orig_004E0750);
 PPU_FUNC(sub_004E0750) { // starts an update: (manager, about the frame: +4 its number, +20 the time since the last one)
     if (!half_rate) return orig_004E0750(ctx, base);
     const u32 m = A32(0), about = A32(1), n = ld32(P(about + 4)); const float step = ldf32(P(about + 20));
-    frame_now = n; if (own.on && owed == m && !half.second && !half.cut && ctx.lr == 0x27C2A0) { half.second = true; half.behind += step; half.skips++; before::shown_in(n); return; }
+    const bool brief = frames_short(step); frame_now = n; if (brief && own.on && owed == m && !half.second && !half.cut && ctx.lr == 0x27C2A0) { half.second = true; half.behind += step; half.skips++; before::shown_in(n); return; }
     if (owed) { PPUContext c = ctx; c.r[1] -= 0x200; c.r[3] = owed; c.r[4] = with; c.lr = 0; sub_004E0E00(c, base); }
     if (half.starts++ % 4096 == 0) kz_log("KZ_PARTICLES_HALF: %u updates, %u frames without a start", half.starts, half.skips);
     stf32(P(about + 20), step + half.behind); half.behind = 0; orig_004E0750(ctx, base); stf32(P(about + 20), step);

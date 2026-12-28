@@ -11,6 +11,7 @@
 #include <thread>
 #include <vector>
 
+u64 gcm_time_ns();
 namespace hzb {
 const bool on = [] { const char* e = getenv("KZ_HZB"); return e && *e == '1'; }();
 static const bool check = [] { const char* e = getenv("KZ_HZB_CHECK"); return e && *e == '1'; }();
@@ -20,7 +21,7 @@ constexpr u32 KEEP = 16, OLDEST = 5; // the renderer has eight pictures in turn
 static std::atomic<u32> newest{ 0 };
 static Camera cameras[KEEP]; static Hide ready[KEEP]; struct Map { std::atomic<u32> frame{ 0 }; std::vector<float> level[5], front[5]; int arms[4]; }; static Map maps[KEEP];
 struct Gone { u32 frame = 0; std::vector<std::array<float, 12>> boxes; }; static Gone gones[KEEP]; static u32 checked;
-static struct { u64 frames, with, age, boxes, hidden, parts, late, late_large, looked; } tally;
+static struct { double ms = 0; u64 frames, with, age, boxes, hidden, parts, late, late_large, looked; } tally;
 
 // Depth as near / distance: 1 at the near plane, 0 infinitely far. level: the smallest of four of the level below, how far one can see at most. front: the largest, how near the nearest thing is, but for the player's own weapon.
 // That has the first tenth of the depths to itself (up to .28 m), and arms says where it is.
@@ -79,10 +80,10 @@ bool Hide::hidden(const float (&box)[4][3], int* cells) const {
     if (check) { static std::atomic<u64> asked, other; const Cells a = around(margin); bool plain = true; const u32 w = FAR_W >> a.n; for (int v = a.t; v <= a.d; v++) for (int u = a.l; u <= a.r; u++) plain &= level[a.n][v * w + u] > nearest_of_it;
         if (plain != covered(a)) other++; if (++asked % 2000000 == 0) kz_log("KZ_HZB_CHECK: %llu boxes asked cell by cell as well, %llu answers differ", (unsigned long long)asked.load(), (unsigned long long)other.load()); }
     const Cells own = around(margin); if (!covered(own)) return false;
-    if (moved > 0) for (int v = own.t; v <= own.d; v++) before_it = std::max(before_it, largest(front[own.n] + v * (FAR_W >> own.n) + own.l, own.r - own.l + 1));
+    if (moved > 0 || walks > 0) for (int v = own.t; v <= own.d; v++) before_it = std::max(before_it, largest(front[own.n] + v * (FAR_W >> own.n) + own.l, own.r - own.l + 1));
     // The eye has moved since. What stands before the object has shifted against it by so many cells, more the nearer it is: so far around the object nothing may be open either.
     // The weapon goes with the view: what it covered lies beside it once the view has turned. It also sways.
-    float shift = moved * (before_it / c.nearest - 1 / (z + ze)); if (turned >= 0 && r0 >= arms[0] && l0 <= arms[1] && d0 >= arms[2] && t0 <= arms[3]) shift = std::max(shift, turned + 4); if (const int more = (int)std::ceil(shift); more > 0) return covered(around(margin + more));
+    float shift = moved * (before_it / c.nearest - 1 / (z + ze)) + walks * before_it / c.nearest; if (turned >= 0 && r0 >= arms[0] && l0 <= arms[1] && d0 >= arms[2] && t0 <= arms[3]) shift = std::max(shift, turned + 4); if (const int more = (int)std::ceil(shift); more > 0) return covered(around(margin + more));
     return true;
 }
 
@@ -94,21 +95,24 @@ static bool camera_of(u8* k, Camera& c) { // near, far, left, top, right, bottom
     float other[3], t2; if (!side(p[2], c.r, c.tx) || !side(p[5], c.u, c.ty) || !side(p[4], other, t2) || std::fabs(t2 - c.tx) > .01f || dot(other, c.r) > -.99f || !side(p[3], other, t2) || std::fabs(t2 - c.ty) > .01f || dot(other, c.u) > -.99f || std::fabs(dot(c.r, c.u)) > .01f) return false;
     c.frame = ld32(k + 0x118); return c.frame != 0;
 }
-static void set(Hide& h, u32 from) { h.from = from; h.moved = 0; h.turned = -1; h.c = cameras[from % KEEP]; const Map& m = maps[from % KEEP]; for (u32 l = 0; l < 5; l++) { h.level[l] = m.level[l].data(); h.front[l] = m.front[l].data(); } h.arms = m.arms; }
+static void set(Hide& h, u32 from) { h.from = from; h.moved = h.walks = 0; h.turned = -1; h.c = cameras[from % KEEP]; const Map& m = maps[from % KEEP]; for (u32 l = 0; l < 5; l++) { h.level[l] = m.level[l].data(); h.front[l] = m.front[l].data(); } h.arms = m.arms; }
 static void look_back() { // what was left out of a frame, held against that frame's own depth
     const u32 last = newest.load(std::memory_order_acquire); if (last > checked + 6) checked = last - 6;
     while (checked < last) { const u32 f = ++checked; Gone& g = gones[f % KEEP]; if (g.frame != f || !there(f)) continue; Hide h; set(h, f); for (auto& b : g.boxes) { int cells = 0; float x[4][3]; memcpy(x, b.data(), sizeof x); if (!h.hidden(x, &cells) && cells) { tally.late++; tally.late_large += cells > 160; } } tally.looked++; }
 }
+// What stands in front may have moved since the older picture as well: a door, a vehicle. How far, nobody says; so everything is taken to move at this speed (m/s), and around an object as much more has to be covered as that is in the
+// picture's age, seen from where the nearest thing in front stands. What is behind a door is drawn before the door is out of the way. Only something that vanishes from one frame to the next still hides for the age of the picture.
+static const float walking = [] { const char* e = getenv("KZ_HZB_MOVING"); return e ? (float)atof(e) : 5.f; }(); // KZ_HZB_MOVING=0: only the camera's way counts, as before
 void view(u8* k) {
     if (ld32(k + 0xF4) != 0x100 || ld32(k + 0xE0) || ld32(k + 0xC0) != 6) return; Camera c; if (!camera_of(k, c)) { static u32 n; if (n++ < 5) kz_log("KZ_HZB: a view that is no camera, frame %u", ld32(k + 0x118)); return; }
-    const u32 n = c.frame; Camera& mine = cameras[n % KEEP]; mine.frame = 0; mine = c; Hide& h = ready[n % KEEP]; h.frame = 0; tally.frames++; if (check) { gones[n % KEEP].frame = n; gones[n % KEEP].boxes.clear(); look_back(); }
+    const u32 n = c.frame; Camera& mine = cameras[n % KEEP]; mine.frame = 0; c.at = gcm_time_ns(); mine = c; Hide& h = ready[n % KEEP]; h.frame = 0; tally.frames++; if (check) { gones[n % KEEP].frame = n; gones[n % KEEP].boxes.clear(); look_back(); }
     u32 from = newest.load(std::memory_order_acquire); if (from >= n) from = n - 1; while (from && n - from <= OLDEST && !there(from)) from--; if (!from || n - from > OLDEST) return;
     const Camera& o = cameras[from % KEEP]; float moved[3]; for (int i = 0; i < 3; i++) moved[i] = c.pos[i] - o.pos[i]; const float way = std::sqrt(dot(moved, moved)); if (way > 2 || dot(c.f, o.f) < .7f || std::fabs(c.tx / o.tx - 1) > .3f) return; // another camera
-    set(h, from); h.margin = least; h.moved = way < .0005f ? 0 : way * FAR_W / (2 * o.tx);
+    set(h, from); h.margin = least; h.moved = way < .0005f ? 0 : way * FAR_W / (2 * o.tx); const double age = std::min((double)(c.at - o.at) / 1e9, .25); h.walks = walking * (float)age * FAR_W / (2 * o.tx); tally.ms += age * 1e3;
     float x0 = 9, x1 = -9, y0 = 9, y1 = -9; for (int i = 0; i < 4; i++) { float d[3]; for (int q = 0; q < 3; q++) d[q] = c.f[q] + (i & 1 ? 1 : -1) * c.tx * c.r[q] + (i & 2 ? 1 : -1) * c.ty * c.u[q]; const float z = dot(d, o.f), x = dot(d, o.r) / (z * o.tx), y = dot(d, o.u) / (z * o.ty); if (z < .05f) return; x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y); }
     h.turned = std::max(std::max(std::fabs(x0 + 1), std::fabs(x1 - 1)) * FAR_W, std::max(std::fabs(y0 + 1), std::fabs(y1 - 1)) * FAR_H) / 2;
     constexpr float HALF = 2.f / FAR_W; h.left = x0 < -1 - HALF; h.right = x1 > 1 + HALF; h.bottom = y0 < -1 - HALF; h.top = y1 > 1 + HALF; h.frame = n; tally.with++; tally.age += n - from;
-    if (tally.frames % 2000 == 0) { const double w = (double)std::max<u64>(tally.with, 1); kz_log("KZ_HZB: %llu frames, %llu with an older picture, %.2f frames old; each: %.0f objects in view, %.0f of them hidden and %.0f parts of others; held against their own frame (%llu): %.2f could be seen, %.2f of them large", (unsigned long long)tally.frames, (unsigned long long)tally.with, tally.age / w, tally.boxes / w, tally.hidden / w, tally.parts / w, (unsigned long long)tally.looked, tally.late / (double)std::max<u64>(tally.looked, 1), tally.late_large / (double)std::max<u64>(tally.looked, 1)); }
+    if (tally.frames % (check ? 300 : 2000) == 0) { const double w = (double)std::max<u64>(tally.with, 1); kz_log("KZ_HZB: %llu frames, %llu with an older picture, %.2f frames, %.1f ms old; each: %.0f objects in view, %.0f of them hidden and %.0f parts of others; held against their own frame (%llu): %.2f could be seen, %.2f of them large", (unsigned long long)tally.frames, (unsigned long long)tally.with, tally.age / w, tally.ms / w, tally.boxes / w, tally.hidden / w, tally.parts / w, (unsigned long long)tally.looked, tally.late / (double)std::max<u64>(tally.looked, 1), tally.late_large / (double)std::max<u64>(tally.looked, 1)); }
 }
 const Hide* find(u32 frame) { const Hide& h = ready[frame % KEEP]; return on && h.frame == frame ? &h : nullptr; }
 void gone(const Hide& h, const float (&box)[4][3]) { if (!check) return; Gone& g = gones[h.frame % KEEP]; if (g.frame == h.frame) memcpy(g.boxes.emplace_back().data(), box, sizeof box); }
