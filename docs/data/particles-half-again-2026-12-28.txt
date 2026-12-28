@@ -1,0 +1,15 @@
+Half rate for the particles, asked again with everything that has come since (native rays, shared visibility, shadows in parts, presenting thread). The user, 2026-12-28: "see if in the newest build, half-rate particles is still worth it".
+work 7276c26 + a switch that goes in turns of two seconds within one run (KZ_PARTICLES_HALF=3, test/half-turns 00e1faf), start of the second level, 60 s a view, play command's switches, RTSS 237; present calls:
+
+                              average   1 % / 0.1 % low    late (over 4.7 ms)   over 5.5 ms
+eight cores, standing  full   237.0     236.6 / 236.4      0                    0
+                       half   237.0     236.6 / 236.3      0                    0
+eight cores, shooting  full   236.9     220.9 / 195.8      30                   2
+                       half   237.0     236.5 / 222.1      4                    1
+six cores, standing    full   218.9     137.4 / 122.5      2417 of 6299         558
+                       half   237.1     224.1 / 188.8      45 of 6871           3
+six cores, shooting    full   221.0     138.6 / 115.7      1556 of 6361         681
+                       half   230.6     157.6 / 140.3      1048 of 6689         369
+Six cores: the same processor kept to six of its eight (KZ_AFFINITY=FFF).
+
+The canisters' explosion, six cores, frames as drawn in the ten seconds around it, one run each: full 164 / 151 fps, longest 6.7 ms, 22 over 6.2 ms; half 163 / 145, 7.1, 20. No difference.

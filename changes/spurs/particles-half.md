@@ -108,3 +108,4 @@ The most there is to win (no updates at all, but a fifth of the draws missing to
   memory, and then nothing is used again. That lists read a system's memory after it is gone was my first idea and is wrong: measured, 0 of 700 pieces.
 - **One frame of 298 ms** (run py6-1, six cores): the card did nothing for 295 ms and its own work was normal. Not seen again in 28 runs (longest frame there 9.7 ms). Not explained.
 - With `half.cut`: 22 loads of both levels, standing, walking, shooting, on eight and six cores, none ended early (12 of them before [[list-halves]] had its own blocks).
+- **2026-12-28, still worth it?** (the user: "it might be less critical") Yes ([data](../../docs/data/particles-half-again-2026-12-28.txt), in turns within one run): on six cores standing 1 % low 137 to 224 fps, the average from 219 to the cap, shooting 139 to 158; on eight cores nothing standing, shooting 30 late frames to 4. In an explosion on six cores no difference.
