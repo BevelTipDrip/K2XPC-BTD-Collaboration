@@ -2,9 +2,10 @@
 // An object is a box of 32 bytes: lowest corner and address of its record + 4, highest corner and bits. It is left out if a bit is missing, if it lies outside one of the planes that bound the view into its zone, or
 // if it lies wholly inside a volume that is hidden. Then come the views that look into the zone (the picture, or the steps of the sun's shadow), each belonging to a volume. What is left goes into one of three lists.
 // An object of type 0 has a small program that chooses its level of detail (the interpreter at 05A50, which stays the engine's) and names the meshes to draw.
-#include "native.h"
 #include "spu.h"
+#include "before.h"
 #include "runtime.h"
+#include "native.h"
 #include <algorithm>
 #include <atomic>
 #include <cstdlib>
@@ -67,11 +68,17 @@ struct Work {
     Work(SpuContext& c, SpuThread& t) : c(c), t(t), ls(t.ls) {}
     void command(u32 op, u32 lsa, u32 ea, u32 size, u32 tag) { c.mfc = { lsa, 0, ea, size, tag }; spu_mfc_command(c, op); }
     void put(u32 lsa, u32 ea, u32 size) { command(0x20, lsa, ea, size, 6); }
-    bool watched(u32 ea) const { return (ea & ~127u) == t.watch_line; } // its line needs the long way
-    u32 look(u32 ea) { if (!watched(ea)) return ld32(g_mem + ea); command(0xD0, 0x2FA80, ea & ~127u, 128, 0); return w(0x2FA80 + (ea & 124)); } // atomic read
+    void get(u8* to, u32 ea, u32 size) { // as transfer() in spu.cpp does it
+        memcpy(to, g_mem + ea, size); if (t.before < before::READS) return;
+        if (before::any(ea, size)) before::show_kept(to, ea, size); if (t.before == before::READS_ALL && size == 64) before::stamp(to, ea);
+    }
+    void read(u8* to, u32 ea, u32 size) { memcpy(to, g_mem + ea, size); if (t.before >= before::READS && before::any(ea, size)) before::show_kept(to, ea, size); } // part of something that the program gets as a whole
+    bool kept(u32 ea) const { return (t.before >= before::READS && before::any(ea & ~127u, 128)) || (ea & ~127u) == t.watch_line; } // its line needs the long way
+    u32 look(u32 ea) { if (!kept(ea)) return ld32(g_mem + ea); command(0xD0, 0x2FA80, ea & ~127u, 128, 0); return w(0x2FA80 + (ea & 124)); } // atomic read
     u32 exchange(u32 ea, u32 v) { // puts v there, returns what was there
-        if (watched(ea)) for (;;) { command(0xD0, 0x2FA80, ea & ~127u, 128, 0); const u32 was = w(0x2FA80 + (ea & 124)); w(0x2FA80 + (ea & 124), v); command(0xB4, 0x2FA80, ea & ~127u, 128, 0); if (!spu_rdch(c, 27)) return was; }
-        u32 was = 0; line_update(ea & ~127u, [&](u8* p) { was = ld32(p + (ea & 124)); st32(p + (ea & 124), v); return true; }); return was;
+        if (kept(ea)) for (;;) { command(0xD0, 0x2FA80, ea & ~127u, 128, 0); const u32 was = w(0x2FA80 + (ea & 124)); w(0x2FA80 + (ea & 124), v); command(0xB4, 0x2FA80, ea & ~127u, 128, 0); if (!spu_rdch(c, 27)) return was; }
+        u32 was = 0; line_update(ea & ~127u, [&](u8* p) { was = ld32(p + (ea & 124)); st32(p + (ea & 124), v); return true; });
+        if (t.before >= before::READS) { u8 b[4]; st32(b, v); before::add_kept(ea, b, nullptr, 4); } return was;
     }
 
     SpuFn interpreter = nullptr;
@@ -118,7 +125,7 @@ void Work::run() {
 
         // ---- the volumes, highest level first: outside 0, cut 1, inside 2. Below the level at which one holds it, none is asked
         alignas(64) u8 rec[64]; const Box* where = &box; Box point;
-        if (kind >> 28 == 1 && kind >> 16 & 1) { memcpy(rec, g_mem + record, 64); const __m128 at = quad(rec + 48); point.set(at, at); where = &point; } // a lamp: the place itself counts
+        if (kind >> 28 == 1 && kind >> 16 & 1) { get(rec, record, 64); const __m128 at = quad(rec + 48); point.set(at, at); where = &point; } // a lamp: the place itself counts
         bool held = false; s32 last = INT32_MIN;
         for (u32 i = 0; i < volumes_n; i++) {
             if (held && last > level[i]) break; const Planes& v = planes(volume_planes[i], volume[i] + 16, volume[i] + 112);
@@ -138,7 +145,7 @@ void Work::run() {
         if (kind >> 28) { if (!only_count) others.add(record); continue; }
 
         // ---- an object with meshes
-        memcpy(rec, g_mem + record, 64); objects.add(record);
+        get(rec, record, 64); objects.add(record);
         const u32 now = w(cx + 20), was = exchange(record + 28, now), flags = ld32(rec + 20);
         if (!(flags & 0x200000) && !(flags & 0x400000 && ld32(rec + 24) == now)) continue;
         const u32 code = ld32(rec + 40), code_end = code + (ld32(rec + 44) >> 1); if (!code) continue;
@@ -166,7 +173,7 @@ void Work::run() {
                 const u32 at = list + (u32)e * 12, mesh = w(at); if (!(w(at + 8) & wanted)) continue;
                 if (remember) { const u32 old = look(mesh + 180); exchange(mesh + 180, (old & 0x00FFFFFF) | ((old >> 24 & 7) | (detail & 31) << 3) << 24); if (detail == 15) continue; }
                 if (!inside) { // its own box, turned into the world
-                    const u8* const m = g_mem + mesh; const __m128 a = quad(m + 128), b = quad(m + 144); __m128 l = a, h = b;
+                    alignas(64) u8 m[160]; read(m, mesh, 64); read(m + 128, mesh + 128, 32); const __m128 a = quad(m + 128), b = quad(m + 144); __m128 l = a, h = b;
                     if (!upside_down(a, b)) {
                         const __m128 r0 = quad(m), r1 = quad(m + 16), r2 = quad(m + 32), o = quad(m + 48);
                         const __m128 x0 = _mm_mul_ps(r0, _mm_shuffle_ps(a, a, 0)), x1 = _mm_mul_ps(r0, _mm_shuffle_ps(b, b, 0)), y0 = _mm_mul_ps(r1, _mm_shuffle_ps(a, a, 0x55)), y1 = _mm_mul_ps(r1, _mm_shuffle_ps(b, b, 0x55)), z0 = _mm_mul_ps(r2, _mm_shuffle_ps(a, a, 0xAA)), z1 = _mm_mul_ps(r2, _mm_shuffle_ps(b, b, 0xAA));
