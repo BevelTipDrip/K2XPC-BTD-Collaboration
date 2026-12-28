@@ -25,3 +25,5 @@ FURTHER CHECKS (both on, one in reserve, two ahead; 447f5aa)
   Suites: text 230, pad, renderer 762 checks in nine variants, SPURS 627: 0 failed.
   AGAIN WITH 877983d (py-8, py-6, py-8e): 8 cores 237/236, 236/236, 236/236; seen wrong 0.7, 0.3, 0.5 %; 15.1 to 15.4 ms. None in reserve: 226/185, 235/225, 232/212; 1.9, 0.2, 1.5 %; 11.4 to 11.5 ms.
     Six cores: standing only 191/171, 7.0 % (the first time 237/236, 1.4 %): 210 and 461 of 6,000 frames found nothing in reserve; that view takes six cores nearly all of 4.2 ms. Light 236/236, 0.4 %; shooting 236/236, 2.0 %.
+
+THE USER'S SESSION 2026-12-28 02:07 (work 73e396b with the play command's switches: also KZ_SHADOW_PARTS=3, KZ_VIEW_SHARE), present calls, minute by minute after the loading: 1 % / 0.1 % low 236/214, 236/235, 237/236 fps; over 5.5 ms: 1, 0, 1 (the last one at quitting).

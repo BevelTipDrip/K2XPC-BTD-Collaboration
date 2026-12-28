@@ -21,9 +21,12 @@ docs:
   - data/present-thread-2026-12-28.txt
   - study-medievil-performance.md
 ---
-## Now (2026-12-28, night): built and measured, waits for the user
+## Now (2026-12-28): verified by the user, in `work` and in what we play
 
-[[post-at-once]] and [[present-thread]] on `feature/post-at-once` (this PC only), off `work`. [Data](../docs/data/present-thread-2026-12-28.txt). At RTSS's 237, 8 cores: present calls 212 to 218 / 195 to 214 fps, now 236 to 237 / 236 in every view
+**The user, 2026-12-28, after playing the build with all of it:** "nothing stood out to me, and the performance was phenomenal. The game stayed nearly locked at the cap in the .1% and 1% lows my entire session." The session's own log (02:07, 3.3 minutes, the present calls): after the loading 1 % / 0.1 % low 236/214, 236/235 and 237/236 fps, minute by minute; no frame of play over 5.5 ms in the last two.
+
+
+[[post-at-once]] and [[present-thread]], in `work` since 73e396b. [Data](../docs/data/present-thread-2026-12-28.txt). At RTSS's 237, 8 cores: present calls 212 to 218 / 195 to 214 fps, now 236 to 237 / 236 in every view
 (RTSS's own overlay: 190.9/182.2 to 234.4/224.1); frames whose movement is off by more than 0.25 ms on the screen 3, 39 and 27 %, now 0.3 to 0.7. Six cores: the same, but standing in the heaviest view it was so in one of two runs.
 
 - **The price: 15.2 ms from the game's step to the refresh, not 9.7.** Without a frame in reserve (`KZ_PRESENT_RESERVE=0`) 11.4 ms, off in 0.2 to 4 %. One frame ahead instead of two: uneven again (7 to 14 %).
