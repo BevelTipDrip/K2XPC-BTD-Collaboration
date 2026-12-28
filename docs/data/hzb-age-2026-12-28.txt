@@ -11,3 +11,9 @@ Steam Deck, 60 fps, one frame ahead (the user's session, no check)   2.16 frames
 Without the check, 237: hidden 266 and 160 parts without the margin, 248 and 143 with it; the present calls no worse (standing 237/236 both, swinging 236/236 and 235/203, shooting 208/175 and 213/188: another fight).
 So the upstream author's worry holds at 30: one or two objects a frame are missing for a tenth of a second. The queue begins a frame's commands at the blank, so with a slow blank the depth is late although the card is idle.
 The first four runs with the check broke off: its list was written by several workers at once since KZ_VIEW_SHARE (the check only).
+
+BY VIEW, wrongly hidden a frame: standing 0.00 everywhere. Swinging (up to 49 degrees a second): 237 fps 0.11, with the margin 0.07; 30 fps 0.39, with it 0.06. Shooting: 237 fps 0.67, 0.42; 30 fps 3.64, 2.22 (upstream's default 1.85).
+So not the turning: the shooting. THE PLAYER'S OWN WEAPON: it kicks with every shot, and what it covered in the older picture lies beside it. Its cells count as open now (c1655eb; KZ_HZB_WEAPON=1: as before):
+  shooting, FRAME RATE 30, picture 100 ms old, with the margin:   weapon hides 2.613 (large 1.197), 121 objects hidden   ->   it hides nothing 0.060 (0.040), 98 hidden
+  (The check at first counted all behind the weapon as wrong, as it was open in the picture it checks against too: 4.6. It has a picture of its own for that since 97d1b91.)
+  all three views at 237 fps, both: ak237    12000 frames | picture 2.32 frames, 9.9 ms old | in view 937, hidden 233, parts 130 | wrongly hidden a frame 0.067, large 0.027 (12001 looked at)

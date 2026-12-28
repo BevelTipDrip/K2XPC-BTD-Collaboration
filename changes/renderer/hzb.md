@@ -1,7 +1,7 @@
 ---
 id: hzb
 title: "KZ_HZB=1: what lies behind something else is not drawn (our own HZB culling, on the depth of 2 to 3 frames ago)"
-digest: "Hides in the camera's own view only, before elf08. Older depth needs its own camera and three margins: a cell, the eye's way, the weapon. Needs KZ_VISIBLE=1."
+digest: "In the camera's own view only, before elf08. Older depth needs its own camera and margins: a cell, the eye's way, its age. The weapon hides nothing."
 chapter: hidden
 plain: "The game does not skip what stands behind a wall in the same area. Now each object is tested against the depth picture of two to three frames ago, before its commands are written."
 gain: "facing a wall: 1 % low 169 → 216 fps"
@@ -71,6 +71,9 @@ What is left out never reaches elf08, the command list, the drawing thread or th
 - The planes must be a camera (through the eye, symmetric), else nothing is hidden that frame (log: "a view that is no camera").
 - Only with `KZ_VISIBLE=1`: the test sits in the native function.
 
+- **How others do it** (read 2026-12-28): Killzone 2 itself has zones, portals and blockers placed by hand; Killzone 3 drew simplified occluders on the SPUs into a depth of the same frame (Guerrilla, SIGGRAPH 2011), so nothing is old. CryEngine reads back the last depth and
+  tests on the processor, with reprojection as an option. The test here is made from the old picture's own camera, with the box where it is now: the same as reprojecting, without holes. What was outside the old view counts as visible, so what comes into view while turning is always drawn.
+
 ## Interactions
 
 - KZ_HZB_CHECK=1: everything left out is held against the depth of **its own** frame when that arrives, and counted if it could be seen there. It costs time: not for measuring.
@@ -79,7 +82,7 @@ What is left out never reaches elf08, the command list, the drawing thread or th
 
 ## Evidence
 
-**The picture's age and what is hidden wrongly** ([data](../../docs/data/hzb-age-2026-12-28.txt), `feature/age-and-rate`, this PC only): at 237 fps 2.1 frames, 9 ms, 0.25 objects a frame; with a margin that grows with the age (`KZ_HZB_MOVING`, 5 m/s) 0.15. **At FRAME RATE 30 three frames, 100 ms, 1.35 and 0.76 to 1.28.** On a Steam Deck at 60: 2.2 frames, 36 ms. The user: "pop-in is better than the game suddenly lagging (imo)". Proposed: nothing hidden while FRAME RATE is 30 or 45, where a PC has time to spare.
+**The picture's age and what is hidden wrongly** ([data](../../docs/data/hzb-age-2026-12-28.txt), `feature/age-and-rate`, this PC only): at 237 fps 2.1 frames, 9 ms, 0.25 objects a frame; with a margin that grows with the age (`KZ_HZB_MOVING`, 5 m/s) 0.15. **At FRAME RATE 30 three frames, 100 ms, 1.35 and 0.76 to 1.28.** On a Steam Deck at 60: 2.2 frames, 36 ms. The user: "pop-in is better than the game suddenly lagging (imo)". **Nearly all of it came from the player's own weapon,** which kicks away from what it covered: with a weapon that hides nothing 2.61 to 0.06 a frame while shooting at 30, for 23 of 121 hidden objects. Nothing special for 30 fps is needed then (the user: "a PC that truly needs to use 30 FPS [...] likely need culling more than anyone").
 
 [Data](../../docs/data/hzb-2026-12-25.txt). 3649cfb on 1.1.0, all our switches, level of detail 200 %, raw frames, 20 s a view, one run each.
 
