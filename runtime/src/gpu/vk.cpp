@@ -299,7 +299,8 @@ void pre_upload(Image* i, const VkBufferImageCopy& region) { Upload u{}; u.one =
 // ---- window and swapchain, owned by the recorder thread except for the message loop
 static std::atomic<u32> win_size{ 0 }; static VkSurfaceKHR surface; static VkSwapchainKHR swap; static std::vector<VkImage> swap_images; static std::vector<VkSemaphore> sem_render; static VkSemaphore sem_acquire[BATCHES + 1]; static u32 swap_w, swap_h;
 static bool fullscreen;
-static const bool even_pace = [] { const char* e = getenv("KZ_EVEN_PACE"); return e && *e == '1'; }(); // see "an even pace"
+static const bool own_pace = [] { const char* e = getenv("KZ_EVEN_PACE"); return e && *e == '1'; }(), limiter_paces = !own_pace && [] { const char* e = getenv("KZ_PRESENT_THREAD"); return e && *e == '1'; }(), even_pace = own_pace || limiter_paces; // see "an even pace"; even_pace: a thread of its own presents
+static constexpr size_t RESERVE = 1; // done frames behind the one that is being presented (KZ_PRESENT_THREAD)
 // The FPS counter is drawn over the picture in a pass of its own (counter.cpp): the swapchain's images are also attachments.
 std::atomic<u32> present_height{ 0 }; static VkRenderPass over_rp; static std::vector<VkImageView> swap_views; static std::vector<VkFramebuffer> swap_fbs;
 // DISPLAY MODE (PC SETTINGS > DISPLAY): a window, BORDERLESS (a window over the whole monitor, which Windows still composes; quick to switch away from) or FULLSCREEN (the same window, and the swapchain
@@ -399,7 +400,7 @@ static void swap_create() {
     if (swap_w == ~0u) { const u32 s = win_size; swap_w = std::clamp(s & 0xFFFF, c.minImageExtent.width, c.maxImageExtent.width); swap_h = std::clamp(s >> 16, c.minImageExtent.height, c.maxImageExtent.height); } // Wayland: the window's size is ours to say
     if (!swap_w || !swap_h) return; // minimised
     u32 n = 0; vkGetPhysicalDeviceSurfacePresentModesKHR(vk.phys, surface, &n, nullptr); std::vector<VkPresentModeKHR> pm(n); vkGetPhysicalDeviceSurfacePresentModesKHR(vk.phys, surface, &n, pm.data());
-    VkSwapchainCreateInfoKHR ci{ VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR }; ci.surface = surface; const u32 most = std::max(even_pace ? 4u : 3u, c.minImageCount); ci.minImageCount = c.maxImageCount ? std::min(most, c.maxImageCount) : most; hdr_listed = lists_hdr(); swap_hdr = hdr_asked && hdr_listed; hdr_told = 0; const VkFormat format = swap_hdr ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : VK_FORMAT_B8G8R8A8_UNORM; ci.imageFormat = format; ci.imageColorSpace = swap_hdr ? VK_COLOR_SPACE_HDR10_ST2084_EXT : VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+    VkSwapchainCreateInfoKHR ci{ VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR }; ci.surface = surface; const u32 most = std::max(limiter_paces ? 4u + (u32)RESERVE : even_pace ? 4u : 3u, c.minImageCount); ci.minImageCount = c.maxImageCount ? std::min(most, c.maxImageCount) : most; hdr_listed = lists_hdr(); swap_hdr = hdr_asked && hdr_listed; hdr_told = 0; const VkFormat format = swap_hdr ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : VK_FORMAT_B8G8R8A8_UNORM; ci.imageFormat = format; ci.imageColorSpace = swap_hdr ? VK_COLOR_SPACE_HDR10_ST2084_EXT : VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
     { static bool told; if (told != swap_hdr) { told = swap_hdr; kz_log("display: %s", swap_hdr ? "HDR10" : "without HDR"); } }
     ci.imageExtent = { swap_w, swap_h }; ci.imageArrayLayers = 1; ci.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | (screen_shot() ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : 0); ci.preTransform = c.currentTransform; ci.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR; ci.clipped = VK_TRUE; ci.oldSwapchain = swap;
     // The engine paces itself on its own vertical blank, so the display must never hold the recorder back: newest image wins, without tearing. UNCAPPED shows each image at once
@@ -461,6 +462,9 @@ static void pace_log_start() {
 // its own: our work runs at low priority, or the copy waits for the next frame's draws. And it hands the picture on in threads of its own: those are raised, or they wait for a processor behind the game's workers. And
 // the game's clocks go by the same pace (kz_pace_us, tick.cpp), or what moves does so unevenly on even pictures.
 // It costs time: a frame is seen some 3.5 ms later, 6 at the cap.
+// KZ_PRESENT_THREAD=1: only the thread, without a pace of its own: for a limiter (RTSS, the driver's, KZ_CAP here). A limiter holds a frame inside the call, or lets the next one wait there, some 2 of 4.2 ms. That was the recorder's time: what
+// it had to send lay there meanwhile, the card began late, and what a frame took more than the one before was on the screen, as RTSS hands a frame over first and sleeps then. Now this thread sleeps, the recorder goes on, and one done
+// frame waits behind the one in the call (RESERVE): the next call comes as evenly as the limiter lets go. Costs that frame of delay. The game's clocks go by the limiter's pace while it holds.
 static double pace_set(const char* name, double usual) { const char* e = getenv(name); return e ? atof(e) : usual; }
 static const double pace_cap = [] { const double fps = pace_set("KZ_CAP", 0); return fps > 0 ? 1e9 / fps : 0; }(); // KZ_CAP=fps: no more frames than that. Below the monitor's rate, and not the rate of another limiter
 struct ToShow { u32 image, frame; u64 flip, held; }; // held: how long the recorder had to wait for its image
@@ -480,6 +484,23 @@ static void raise_driver() { // the threads that start in the graphics driver or
         const char* b = strrchr(n, '\\'); b = b ? b + 1 : n; for (const char* k : { "nv", "dxgi", "d3d", "ati", "amd" }) if (!_strnicmp(b, k, strlen(k))) { SetThreadPriority(h, THREAD_PRIORITY_HIGHEST); break; } CloseHandle(h); }
     CloseHandle(all);
 #endif
+}
+static void presenter_for_limiter() {
+    SetThreadDescription(GetCurrentThread(), L"gpu presenter"); thread_critical(); SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); double passes = 0, next = 0; u64 last_back = 0; int held_by = 0; u32 shown = 0, empty = 0;
+    for (;;) {
+        ToShow f; bool waited = false; { std::unique_lock g(swap_mutex);
+            if (pace_stop || swap_stale) { to_show.clear(); pace_parked = true; swap_cv.notify_all(); swap_cv.wait(g, [] { return !pace_stop && !swap_stale; }); passes = next = 0; last_back = 0; kz_pace_us.store(0, std::memory_order_relaxed); }
+            g.unlock(); pace_images(); g.lock(); if (to_show.empty()) { waited = true; swap_cv.wait_for(g, std::chrono::microseconds(500)); if (to_show.empty()) continue; } f = to_show.front(); }
+        if (pace_cap > 0) { u64 now = gcm_time_ns(); if (next == 0 || (double)now - next > pace_cap) next = (double)now; while ((double)(now = gcm_time_ns()) < next) { pace_images(); if (next - (double)now > 1200000) sleep_us((u64)std::min((next - (double)now - 1000000) / 1000, 500.)); else _mm_pause(); } next += pace_cap; }
+        VkPresentInfoKHR p{ VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; p.waitSemaphoreCount = 1; p.pWaitSemaphores = &sem_render[f.image]; p.swapchainCount = 1; p.pSwapchains = &swap; p.pImageIndices = &f.image; const u64 call = gcm_time_ns(); VkResult r;
+        { audit::Span s(audit::PRESENT, f.frame); if (present_alone) r = vkQueuePresentKHR(present_queue, &p); else { std::lock_guard g(queue_mutex); r = vkQueuePresentKHR(vk.queue, &p); } }
+        const u64 back = gcm_time_ns(); empty += waited; VKC(vkWaitForFences(vk.dev, 1, &image_done[f.image], VK_TRUE, 2000000000)); // (the recorder uses it again with the image)
+        if (last_back) { const double x = (double)(back - last_back); held_by = back - call > 500000 || pace_cap > 0 ? std::min(held_by + 1, 8) : std::max(held_by - 1, 0); passes = passes < 1e6 ? x : passes + (std::clamp(x, .5 * passes, 2 * passes) - passes) / 6; kz_pace_us.store(held_by >= 4 && x < 60e6 ? (u32)(passes / 1000) : 0, std::memory_order_relaxed); }
+        last_back = back; if (pace_file) pace_row({ 1, f.frame, f.flip, 0, 0, call, back });
+        { std::lock_guard g(swap_mutex); to_show.pop_front(); images_held--; if (r == VK_ERROR_SURFACE_LOST_KHR) surface_gone = swap_stale = true; else if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) swap_stale = true; else if (r < 0) VKC(r); else surface_lost_in_a_row = 0; } swap_cv.notify_all();
+        if (++shown == 200) std::thread([] { for (int n = 0; n < 6; n++) { raise_driver(); sleep_us(5000000); } }).detach();
+        if (shown % 6000 == 0) { kz_log("gpu: a thread presents: %.2f ms a frame, none in reserve %u times in the last 6000", passes / 1e6, empty); empty = 0; }
+    }
 }
 static void presenter_main() {
     SetThreadDescription(GetCurrentThread(), L"gpu presenter"); thread_critical(); SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); constexpr double HAND = 3e6, CHANGE = 1e5; constexpr u64 AWAKE = 1000000; constexpr size_t FRAMES = 10; // AWAKE: a sleep ends up to half a millisecond late
@@ -511,11 +532,11 @@ static void pace_pause() { // the recorder, before it touches the swapchain
     VkSemaphoreCreateInfo si{ VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; auto anew = [&](VkSemaphore& s) { vkDestroySemaphore(vk.dev, s, nullptr); VKC(vkCreateSemaphore(vk.dev, &si, nullptr, &s)); }; for (VkSemaphore& s : sem_acquire) anew(s); for (VkSemaphore& s : sem_render) anew(s); // some were signalled for images that nobody will show
 }
 static void pace_go() {
-    static bool begun; if (!begun) { begun = true; VkFenceCreateInfo fi{ VK_STRUCTURE_TYPE_FENCE_CREATE_INFO }; for (VkFence& f : image_done) VKC(vkCreateFence(vk.dev, &fi, nullptr, &f)); std::thread(presenter_main).detach(); kz_log("gpu: frames are shown at an even pace"); }
+    static bool begun; if (!begun) { begun = true; VkFenceCreateInfo fi{ VK_STRUCTURE_TYPE_FENCE_CREATE_INFO }; for (VkFence& f : image_done) VKC(vkCreateFence(vk.dev, &fi, nullptr, &f)); std::thread(limiter_paces ? presenter_for_limiter : presenter_main).detach(); kz_log(limiter_paces ? "gpu: a thread of its own presents, %u in reserve" : "gpu: frames are shown at an even pace", (u32)RESERVE); }
     { std::lock_guard g(swap_mutex); pace_stop = swap_stale = surface_gone = pace_parked = false; } swap_cv.notify_all();
 }
 static u32 pace_take(VkSemaphore& acquire, u64& held) { // the recorder: an image to draw to; ~0: none, the swapchain has to be made again
-    const u64 t0 = gcm_time_ns(); std::unique_lock g(swap_mutex); swap_cv.wait(g, [] { return (!images_free.empty() && to_show.empty()) || swap_stale; }); held = gcm_time_ns() - t0; if (swap_stale) return ~0u;
+    const u64 t0 = gcm_time_ns(); std::unique_lock g(swap_mutex); swap_cv.wait(g, [] { return (!images_free.empty() && to_show.size() <= (limiter_paces ? RESERVE : 0)) || swap_stale; }); held = gcm_time_ns() - t0; if (swap_stale) return ~0u;
     auto [i, s] = images_free.front(); images_free.pop_front(); acquire = s; return i;
 }
 
