@@ -55,6 +55,10 @@ All five points hold (branch `pr/performance-1.1.2`; the same code is in `work`)
 | `pr/draw-tables` | c2ae4f7 | [[program-table]] and [[sets-spread]] (425e11b) without what #133 has before it: sets are looked through from 4,096 on, as upstream has it, not from 16,384 | renderer suite 536 checks in 6 variants, links for Linux |
 | `pr/two-waits` | 8010427 | [[newest-count]], [[script-refs]] | on the fork since 2026-12-27; links for Linux |
 
+| `pr/even-frames` | fe38ccf | [[post-at-once]] and [[present-thread]], cut out anew: no KZ_EVEN_PACE, no measuring code. On by itself where the card has two queues that can draw, else all is as before. **No rebuild:** the game's clock (66D468) is replaced at load (`replace_function`), not by a hook | renderer suite 535 checks in 4 variants |
+
+**To look at for every part:** a PPU function can be replaced at load and its original still called (upstream's replace.h), so many of our hooks may need no rebuild either. Not possible where a function was inlined, or where the translator itself changed.
+
 Each by itself on plain 1.1.2 shows no gain ([data](../docs/data/small-prs-2026-12-28.txt)); the texts say so. F9 recordings replay as before.
 Texts and a draft answer to the author: `K2XPC-upstream/build/pr/` (in no repo). `tools/linux/linkcheck.sh` builds and links any branch with upstream's own Linux scripts, half a minute each.
 **All together (the user, 2026-12-28):** "I'd like to submit all the PRs at the same time, Including the neweat performance patches and frame stabilization work." So nothing is opened until the whole set is ready: the two bugs put right, the even pacing, hidden objects and particles with their corrections, the rest of #133.

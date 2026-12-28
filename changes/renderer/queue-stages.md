@@ -86,3 +86,4 @@ The core is chosen by itself there (the third from the end of the fast ones), an
 - To move to the reader next, if draws become the limit: vertex constants and indices (they need only registers and the game's memory).
 - MediEvil's and Bloodborne's gain (18 to 19 %) came where that thread was the only limit.
 - **2026-12-28, the freeze, put right** (`fix/freeze-and-unmap` 0be066a, this PC only): an empty renderer also does its idle work when `watch_waiting` says that somebody waits for memory of the card. Forced on purpose (`test/reader-fault`: the reader touches such a page every 3,000 commands): without it the game stood still after 4 of them, with it more than 4,096 went by. (On quitting that run, at 4.5 fps, "gcm interrupts" wrote to address 0; in none of 700 other logs.)
+- 2026-12-28, 13:17: the correction is in `work` since 7ef59d8.

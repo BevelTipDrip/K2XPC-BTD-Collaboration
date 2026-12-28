@@ -13,3 +13,12 @@ p2-tables   + pr/draw-tables           85.9 / 77.3   longest 15.9, 15.4, 15.3 ms
 It does not come on plain 1.1.2. That has one map where 1.1.0 had two; by itself (a small program, keys at random, no other memory in use) it takes 1.0 ms to double at 65,537 addresses, 2.4 at 131,073, 7.2 at 262,145, 22.7 at 524,289.
 
 F9 on 1.1.2, two recordings each, replayed, pixels off by more than 24 of 255 from the game's own picture, second frame: 1.1.2 45.8 and 25.4 %; pr/f9-recorder 46.9 and 26.0 %.
+
+pr/even-frames (fe38ccf on 1.1.2: a thread that presents, post effects without the wait, the clock replaced at load) against plain 1.1.2, 16 s a view, one run each, present calls (KZ_PRESENT_LOG), RTSS 237:
+                                                1.1.2                                   with it
+  stairwell at the machine gun's save, standing 197.8 fps  166.7 / 155.4  p99 1.25 ms   198.3  166.6 / 152.8  1.22
+  the same, swinging                            188.8      111.6 / 103.0      1.85      193.2  113.2 /  99.8  1.81
+  second level, standing                        110.5       90.9 /  84.3      2.55      109.4   89.2 /  84.7  2.61
+  the same, shooting                            145.9       79.4 /  74.2      2.37      144.3   81.0 /  77.3  2.35
+1.1.2 does not reach 237 anywhere here, so the limiter never holds a frame, and that is what it is for. To be shown with a lower limit (RTSS is the user's to set).
+work 7ef59d8 (both corrections merged), second level, present calls: shooting 222 / 195 and 227 / 200, swinging 237 / 230 and 237 / 236 (play-check13, 14). play-check12 had 182 / 144 and 232 / 178: other work ran on the PC meanwhile, not counted.
