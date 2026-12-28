@@ -1,6 +1,7 @@
 // Replacements for functions of the engine's own threads: docs/NATIVE.md, "Waiting".
 #include "inflate_fast.h"
 #include "replace.h"
+#include "at_load.h"
 #include "runtime.h"
 #include "spu.h"
 #include <kz/game_link.h>
@@ -115,6 +116,8 @@ static void clock_even(PPUContext& __restrict ctx, u8* base) {
     const s64 even = pace + (real - pace) / 10, scaled = step * even / real; if (even <= 0) return; st64(c + 8, last + even); st64(c + 24, scaled); st64(c + 16, time + scaled);
 }
 void ppu_native_start() {
+    u32 there = 0; for (AtLoad* a = AtLoad::first; a; a = a->next, there++) { PPUFunc* f = function_at(a->addr); *a->was = f && a->with ? (PPUFunc*)kz::replace_function((void*)f, (void*)a->with) : f; if (!*a->was) kz_fatal(nullptr, "the game's function %08X cannot be replaced", a->addr); }
+    if (there) kz_log("native code: %u functions of the game are replaced or called", there);
     refs::start();
     if (PPUFunc* f = function_at(0x66D468)) clock_step = (PPUFunc*)kz::replace_function((void*)f, (void*)&clock_even); if (!clock_step) kz_log("native code: the game's clocks are left as they are");
     if (getenv("KZ_LOAD_LOG")) if (PPUFunc* f = function_at(0x256EE0)) part_due = (PPUFunc*)kz::replace_function((void*)f, (void*)&part_logged);

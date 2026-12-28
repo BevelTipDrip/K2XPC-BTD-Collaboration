@@ -256,7 +256,8 @@ bool spu_on_tape(SpuThread& t, u32& v, bool known) { return t.tape && (known ? !
 static void transfer(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) {
     if (!size) return; if (dma_stats) { static const bool places = *getenv("KZ_DMASTATS") == '2'; if (places && !put && size > 1024 && !strncmp(t.name, "policy", 6)) dma_places(lsa, ea, size); } if (dbg_dma) { char b[64]; snprintf(b, sizeof b, " %s %X %08X %X;", put ? "P" : "G", lsa, ea, size); *dbg_dma += b; }
     lsa &= kSpuLsMask;
-    if (size > 0x4000 || (size < 16 ? (size & (size - 1)) || ((lsa ^ ea) & 15) || (ea & (size - 1)) : ((size | lsa | ea) & 15)))
+    if (t.dma && t.dma(t, put, lsa, ea, size)) return;
+    if (!spu_dma_fits(lsa, ea, size))
         spu_die(t, "invalid DMA: %s lsa %X ea %08X size %X", put ? "PUT" : "GET", lsa, ea, size);
     u8* g = g_mem + ea; u8* l = t.ls + lsa; u8* d = put ? g : l; const u8* s = put ? l : g;
     if (t.tape) { if (u32 room = kSpuLsSize - lsa; size > room) { transfer(t, put, lsa, ea, room); transfer(t, put, 0, ea + room, size - room); return; } if (put) { if (on_tape(t, 5, lsa, ea, l, size, false)) return; } else if (t.tape->replay) { if (on_tape(t, 6, lsa, ea, l, size, true)) return; } else { memcpy(l, g, size); on_tape(t, 6, lsa, ea, l, size, true); return; } }
