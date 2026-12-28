@@ -334,7 +334,7 @@ VkDescriptorSet texture_set(const TexBind* t, u32 mask) {
     if (!mask) return VK_NULL_HANDLE;
     // Sets that no draw has used for a while are given out again. To look through all of them for those took 1 ms, about once a second while the view turns. So each new set looks at the oldest few, in the
     // order they were made; one still in use goes to the end.
-    static const u32 KEPT = [] { const char* e = getenv("KZ_SETS_KEPT"); const int n = e ? atoi(e) : 0; return n > 0 ? (u32)n : 4096u; }(); static constexpr u32 PER_POOL = 512; struct Entry { VkDescriptorSet set; u64 used; }; // (tests: 64)
+    static const u32 KEPT = [] { const char* e = getenv("KZ_SETS_KEPT"); const int n = e ? atoi(e) : 0; return n > 0 ? (u32)n : 16384u; }(); static constexpr u32 PER_POOL = 512; struct Entry { VkDescriptorSet set; u64 used; }; // (tests: 64)
     static std::unordered_map<u64, Entry> sets; static std::vector<VkDescriptorSet> spare; static std::deque<u64> made; // made: the sets' keys, oldest first
     u64 raw[49]; u32 n = 0; raw[n++] = mask; for (u32 m = mask; m; m &= m - 1) { u32 i = __builtin_ctz(m); raw[n++] = t[i].uid | (u64)t[i].layout << 32; raw[n++] = (u64)t[i].view; raw[n++] = (u64)t[i].sampler; }
     u64 k = hash_bytes(raw, n * 8); struct Front { u64 k = 0; Entry* e = nullptr; }; static Front front[4096]; Front& fr = front[k >> 52]; if (fr.e && fr.k == k) { fr.e->used = cur->id; return fr.e->set; }
