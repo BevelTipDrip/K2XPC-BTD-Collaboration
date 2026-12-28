@@ -452,9 +452,11 @@ static Surface* grading_source(const Targets& t, const VkRect2D& area) {
     const u32* r = &reg[TEX >> 2]; const u32 filter = r[5]; if ((r[1] & 3) != 1 || (r[1] >> 8 & 0xBF) != 0xA5 || !(r[3] >> 31) || r[4] != 0xAAE4 || r[2] >> 20 & 15 || (filter >> 16 & 7) != 1 || (filter >> 24 & 7) != 1 || r[6] >> 16 != s->w || (r[6] & 0xFFFF) != s->h || (R(TEX_CONTROL3) & 0xFFFFF) != s->pitch || dma_ea(0xFEED0000, r[0], "texture") != s->ea) return nullptr;
     return surface_replaced(s);
 }
+void farthest_make(Image* depth); void farthest_frame(u32 number); extern u32 farthest_waiting; extern bool farthest_made; // farthest.cpp
+static Surface *solid_depth, *solid_color; // the solid scene of this frame, while it is drawn; its picture is made once a frame
 static void draw_now() {
     if (!unexpected.empty()) kz_fatal(nullptr, "gpu: %s = %08X is not implemented (method %04X)", what_is(unexpected[0] * 4), reg[unexpected[0]], unexpected[0] * 4);
-    frame_stats.draws++; if (!render_on) return; static const bool eager = !getenv("KZ_LAZY"); if (eager && !releases.empty() && frame_stats.draws % 16 == 0) { batch_poll(); deliver(); } // jobs wait for these
+    frame_stats.draws++; if (!render_on) return; static const bool eager = !getenv("KZ_LAZY"); if (((eager && !releases.empty()) || farthest_waiting) && frame_stats.draws % 16 == 0) { batch_poll(); deliver(); } // jobs wait for these
     IndexOut ix; u32 imm = (u32)immediate.size(); bool use_inline = !inline_words.empty();
     if (imm || use_inline) { // vertices came with the commands: they are numbered from zero
         u32 stride = 0; if (use_inline) for (u32 n = 0; n < 16; n++) if (u32 f = R(VTXFMT + n * 4); f >> 4 & 15) stride += (attr_bytes(f & 15, f >> 4 & 15) + 3) & ~3u;
@@ -489,6 +491,7 @@ static void draw_now() {
     bool z_test = R(DEPTH_TEST) & 1, z_write = z_test && R(DEPTH_WRITE) & 1, st_test = R(STENCIL_TEST) & 1, bounds = R(BOUNDS_TEST) & 1; u32 zfmt = R(RT_FORMAT) >> 5 & 7; if (zfmt == 1) st_test = false;
     Targets t = targets(slots, z_test || st_test || bounds); t.writes_depth = z_write; DrawCmd dc{}; region(t, true, dc.s.scissor); if (!dc.s.scissor.extent.width) return;
     graded = grading_source(t, dc.s.scissor); for (Surface* s : t.color) if (s) surface_prepare(s, graded != nullptr); if (t.depth) surface_prepare(t.depth, false);
+    if (rsx_depth_ready) { if (t.depth && z_write && t.w == 1280 && std::popcount(slots) >= 3) { solid_depth = t.depth; solid_color = t.color[0]; } else if (solid_depth && t.color[0] != solid_color) { if (!farthest_made && predicate < 0 && rsx_depth_wanted.load(std::memory_order_relaxed)) farthest_make(solid_depth->native); solid_depth = nullptr; } }
 
     lap(2);
     // textures
@@ -651,7 +654,7 @@ void post_wait() { // the handler's thread, before the SPUs do a frame's effects
 }
 static bool release(u32 ea, u32 v) { // true: the label is stored later, when the results before it exist
     chores_settle();                                                     // after the label the game may use the memory of the draws before it again
-    if (ea == 0xE0010480) program_blocks++;
+    if (ea == 0xE0010480) program_blocks++; else if (ea == 0xE0000048 && rsx_depth_ready) { farthest_frame(v); solid_depth = nullptr; } // the end of the frame's commands: its number
     guest_tick++;                                                        // ... and may have done so by the time the queue gets to the next draw
     if (early_label(ea, v)) return true;
     if (ea == RSX_USER_SIGNAL && signal_at_once()) { if (cur->draws.size() > 256) batch_submit(); return false; } // else when the queue idles, at the gate behind it

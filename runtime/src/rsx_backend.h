@@ -1,5 +1,6 @@
 // A renderer as seen by rsx_main.cpp. KZ_GPU selects one: vulkan (default) or null.
 #pragma once
+#include <atomic>
 #include "runtime.h"
 enum { RSX_IDLE, RSX_NEW_COMMANDS, RSX_ACQUIRED };                     // reasons for tick
 struct RsxBackend {
@@ -19,6 +20,7 @@ struct RsxBackend {
     void (*constants)(const u32* values, u32 count);                   // vertex constants, the next ones; values as numbers of this processor
     void (*state)(void (*reg)(u32 method, u32 value), u32* code, u32& code_at, u32* constants, u32& constants_at); // for a recording: the registers below 2000, and what was sent through the moving windows (2048 words each)
 };
+constexpr u32 FAR_W = 512, FAR_H = 288; inline void (*rsx_depth_ready)(u32 frame, const float* depths); inline std::atomic<bool> rsx_depth_wanted{ true }; // set before the first draw, or null. The farthest depth in each cell of a frame's solid scene, top row first; kept for the next seven frames. wanted: does anybody look at it just now?
 inline void (*rsx_need_aside)();                                       // the renderer needs that part done: waits for the job and runs it
 constexpr u32 RSX_USER_SIGNAL = 1;                                      // in place of a label: the user interrupt with this value, through rsx_user_signal
 inline void (*rsx_user_signal)(u32 value);

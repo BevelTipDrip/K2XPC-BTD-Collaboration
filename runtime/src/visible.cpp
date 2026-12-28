@@ -5,6 +5,7 @@
 #include "spu.h"
 #include "before.h"
 #include "runtime.h"
+#include "hzb.h"
 #include "native.h"
 #include "spurs.h"
 #include <algorithm>
@@ -181,8 +182,11 @@ void Work::run() {
         if (!all_in && way_in.n) { Box b; b.set(lo, hi); if (outside(way_in, b)) continue; }
         if (const u32 r = ld32(p + 12)) _mm_prefetch((const char*)g_mem + (r - 4), _MM_HINT_T0); left[n_left++] = (u16)i;
     }
+    const hzb::Hide* const hide = hzb::on() && bits == 0x100 && !w(way) ? hzb::find(w(cx + 20)) : nullptr; u32 behind_something = 0, parts_behind = 0; // for the picture only, not for shadow maps
     for (u32 q = 0; q < n_left; q++) {
         u8* const p = ls + (boxes + left[q] * 32 & kSpuLsMask); const __m128 lo = quad(p), hi = quad(p + 16); Box box; box.set(lo, hi); const u32 kind = ld32(p + 28), record = ld32(p + 12) ? ld32(p + 12) - 4 : 0;
+
+        if (hide && !(kind >> 28) && hide->hidden(lo, hi)) { behind_something++; hzb::gone(*hide, lo, hi); continue; }
 
         // ---- wholly inside something hidden?
         bool gone = false; for (u32 i = 0; i < hidden_n && !gone; i++) { const Planes& h = planes(hidden_planes[i], hidden_at + i * 208, hidden_at + i * 208 + 192); gone = !h.n || !cut(h, box); }
@@ -232,18 +236,22 @@ void Work::run() {
         const u32 wanted = w(cx + 16);
         auto draw = [&](u32 node, u32 detail, u32 flags) { // a node that draws: entries of 12 bytes {mesh, .., bits}
             const s32 entries = (s16)(ls[node + 4 & kSpuLsMask] << 8 | ls[node + 5 & kSpuLsMask]); const u32 list = w(node + 32) ? node + 32 + w(node + 32) : 0; const bool remember = ls[node + 7 & kSpuLsMask] & 1 && flags & 1;
-            if (!inside) for (s32 e = 0; e < entries; e++) if (w(list + (u32)e * 12 + 8) & wanted) { const char* const mesh = (const char*)g_mem + w(list + (u32)e * 12); _mm_prefetch(mesh, _MM_HINT_T0); _mm_prefetch(mesh + 128, _MM_HINT_T0); }
+            if (!inside || hide) for (s32 e = 0; e < entries; e++) if (w(list + (u32)e * 12 + 8) & wanted) { const char* const mesh = (const char*)g_mem + w(list + (u32)e * 12); _mm_prefetch(mesh, _MM_HINT_T0); _mm_prefetch(mesh + 128, _MM_HINT_T0); }
             for (s32 e = 0; e < entries; e++) {
                 const u32 at = list + (u32)e * 12, mesh = w(at); if (!(w(at + 8) & wanted)) continue;
                 if (remember) { const u32 old = look(mesh + 180), now_so = (old & 0x00FFFFFF) | ((old >> 24 & 7) | (detail & 31) << 3) << 24; if (now_so != old || !quality::how) exchange(mesh + 180, now_so); if (detail == 15) continue; } // (nearly always so already: other cores are reading that line)
-                if (!inside) { // its own box, turned into the world
+                if (!inside || hide) { // its own box, turned into the world
                     alignas(64) u8 m[160]; read(m, mesh, 64); read(m + 128, mesh + 128, 32); const __m128 a = quad(m + 128), b = quad(m + 144); __m128 l = a, h = b;
                     if (!upside_down(a, b)) {
                         const __m128 r0 = quad(m), r1 = quad(m + 16), r2 = quad(m + 32), o = quad(m + 48);
                         const __m128 x0 = _mm_mul_ps(r0, _mm_shuffle_ps(a, a, 0)), x1 = _mm_mul_ps(r0, _mm_shuffle_ps(b, b, 0)), y0 = _mm_mul_ps(r1, _mm_shuffle_ps(a, a, 0x55)), y1 = _mm_mul_ps(r1, _mm_shuffle_ps(b, b, 0x55)), z0 = _mm_mul_ps(r2, _mm_shuffle_ps(a, a, 0xAA)), z1 = _mm_mul_ps(r2, _mm_shuffle_ps(b, b, 0xAA));
                         h = _mm_add_ps(_mm_add_ps(_mm_add_ps(o, _mm_max_ps(x0, x1)), _mm_max_ps(y0, y1)), _mm_max_ps(z0, z1)); l = _mm_add_ps(_mm_add_ps(_mm_add_ps(o, _mm_min_ps(x0, x1)), _mm_min_ps(y0, y1)), _mm_min_ps(z0, z1));
                     }
-                    Box own; own.set(l, h); bool in = false; for (u32 k = 0; k < n && !in; k++) { const Planes& v = view(seen[k]); in = !v.n || !outside(v, own); } if (!in) continue;
+                    if (!inside) { Box own; own.set(l, h); bool in = false; for (u32 k = 0; k < n && !in; k++) { const Planes& v = view(seen[k]); in = !v.n || !outside(v, own); } if (!in) continue; }
+                    if (hide) { float x[4][3]; if (upside_down(a, b)) goto drawn; { alignas(16) float q[7][4]; for (int i = 0; i < 4; i++) _mm_store_ps(q[i], quad(m + i * 16)); _mm_store_ps(q[4], a); _mm_store_ps(q[5], b); // as it lies: middle and half sides, turned
+                        for (int i = 0; i < 3; i++) { x[0][i] = q[3][i]; for (int k = 0; k < 3; k++) { x[0][i] += q[k][i] * (q[4][k] + q[5][k]) / 2; x[k + 1][i] = q[k][i] * (q[5][k] - q[4][k]) / 2; } } }
+                        if (hide->hidden(x)) { parts_behind++; hzb::gone(*hide, x); continue; } }
+                    drawn:; // an object that can be seen may have parts that cannot
                 }
                 meshes.add(mesh);
             }
@@ -272,7 +280,7 @@ void Work::run() {
         }
     }
     for (u32 i = 0; i < volumes_n; i++) w(volume[i] + 136, result[first[i]]);
-    objects.done(); others.done(); meshes.done(); c.r[1] = caller;
+    objects.done(); others.done(); meshes.done(); c.r[1] = caller; if (hide) hzb::tested(n_left, behind_something, parts_behind);
 }
 
 }
