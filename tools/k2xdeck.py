@@ -1,6 +1,6 @@
 """Automatic runs on the Steam Deck, started from the PC: as k2xauto.py, but there.
 
-    py -3.14 kb/tools/k2xdeck.py run NAME [--set KZ_A=1,KZ_B=2] [--settings fps=60] [--seconds 20] [--views still,swing,fire] [--save heavy-level2]
+    py -3.14 kb/tools/k2xdeck.py run NAME [--set KZ_A=1,KZ_B=2] [--settings fps=60] [--seconds 20] [--views still,swing,fire] [--save heavy-level2] [--gpu auto]
     py -3.14 kb/tools/k2xdeck.py show NAME [NAME ...]      what the runs measured: when frames were really shown (gamescope says so)
     py -3.14 kb/tools/k2xdeck.py setup                     the script that plays there, and the kept saves
 
@@ -54,7 +54,7 @@ def run(a):
         sys.exit('a game runs on the Deck: left alone')
     number = shortcut()
     pairs = lambda t: dict(x.split('=', 1) for x in t.split(',') if x)
-    job = {'name': a.name, 'set': pairs(a.set), 'settings': pairs(a.settings), 'seconds': a.seconds, 'views': a.views.split(','), 'save': a.save}
+    job = {'name': a.name, 'set': pairs(a.set), 'settings': pairs(a.settings), 'seconds': a.seconds, 'views': a.views.split(','), 'save': a.save, 'gpu': a.gpu, 'player': a.player, 'jobs': a.jobs}
     ssh('cat > %s/next.json' % THERE, data=json.dumps(job))
     ssh(SESSION + 'timeout 15 steam steam://rungameid/%d >/dev/null 2>&1 < /dev/null' % number)
     limit, t0, seen = 300 + (a.seconds + 5) * len(job['views']), time.time(), False
@@ -70,7 +70,7 @@ def run(a):
     else:
         sys.exit('no result after %d s' % limit)
     os.makedirs(OUT, exist_ok=True)
-    for kind in ('json', 'log', 'pace'):
+    for kind in ('json', 'log', 'pace') + (('waits',) if a.jobs else ()):
         subprocess.run(['scp', '-q', 'deck:%s/out/%s.%s' % (THERE, a.name, kind), OUT], check=False)
     r = json.load(open(os.path.join(OUT, a.name + '.json'), encoding='utf-8'))
     print(a.name, 'ok' if r['ok'] else 'NOT OK: ' + r.get('why', ''), '%.0f s' % (time.time() - t0))
@@ -94,7 +94,12 @@ def show(names):
                     continue
                 mid = np.median(d)
                 print(' | %s: average %5.1f fps, 1 %% %5.1f, longest %5.1f ms, off the middle (%.2f ms) by over 2 ms %4.1f %%' % (what, 1000 / d.mean(), 1000 / np.percentile(d, 99), d.max(), mid, 100 * (np.abs(d - mid) > 2).mean()), end='')
-            print()
+            g = np.array([x for x in r.get('gpu', []) if v['from'] <= x[0] < v['to']])
+            print(' | GPU %4.0f MHz, %3.0f %% busy' % (np.median(g[:, 1]), g[:, 2].mean()) if len(g) else '', end='')
+            print(', %.1f W, processor %4.0f MHz (highest %4.0f)' % (g[:, 3].mean(), np.median(g[:, 4]), np.median(g[:, 5])) if len(g) and g.shape[1] > 3 else '')
+            t = v.get('threads')
+            if t:
+                print('           threads busy, of 8: %.2f in all; %s' % (sum(x[1] for x in t), ', '.join('%s %.0f %%' % (x[0], 100 * x[1]) for x in t[:16])))
 
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -106,6 +111,9 @@ q.add_argument('--settings', default='')
 q.add_argument('--seconds', type=float, default=20)
 q.add_argument('--views', default='still,swing')
 q.add_argument('--save', default='heavy-level2')
+q.add_argument('--player', action='store_true', help='the build without tools for development')
+q.add_argument('--jobs', action='store_true', help='every job of the SPUs and every wait as well: <captures>/deck/NAME.waits')
+q.add_argument('--gpu', default='', help='the graphics clock of this run: auto or MHz (200 to 1600); else as the user has it. Put back after it')
 sub.add_parser('show').add_argument('names', nargs='+')
 sub.add_parser('setup')
 o = ap.parse_args()

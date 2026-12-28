@@ -61,3 +61,4 @@ empty recorder, `state.cpp` no timer (nine readings of the processor's clock in 
 ## History and pitfalls
 
 - 2026-12-26: a lead that was none: the counts for profile-guided optimisation are upstream's and do not fit our code (E). In a replay they cost 5 %, in the game nothing that could be measured, and counts of our own gained nothing.
+- 2026-12-28, on the Steam Deck (the user: "would be more likely to impact performance on the deck than anywhere else"): no difference in two views at 60 fps, 54.2 against 54.0 and 56.2 against 56.6 fps ([data](../../docs/data/deck-presenting-2026-12-28.txt)).

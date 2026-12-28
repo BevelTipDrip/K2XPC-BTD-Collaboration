@@ -27,3 +27,24 @@ Where the Deck has time to spare: first level (Corinth Sands), FRAME RATE 60, an
                     swinging               3.1                                       20.5      52.4      2.7
 So the user was right (2026-12-28: "In my testing, the dedicated present thread made it easier to get that second graph flat", and "The first graph can swing wildly while still giving flat frametimes on the second graph"): at 60 the calls come
 less evenly with the thread, and what is shown comes far more evenly. The shared queue does it as well as one for computing: gamescope does not sleep inside of the call. At 30 while turning it was worse with the thread: one run, to be repeated.
+
+THE GRAPHICS CLOCK, POWER, THREADS (the user: "I just realized the deck has its GPU clock set to 800MHZ"). Automatic clock (the script sets it for a run and puts it back; 1,000 MHz in all runs), 25 s a view, thread that presents on the shared queue.
+Shown more than 2 ms off, %:                     standing   turning
+  second level, 30   with the thread             0.7, 0.0   22.3,  8.6    [d3-t1, d3-t2]     fixed 800 MHz: 0.0, 8.2 (compute queue)
+                     without                     0.3, 0.4   17.6, 14.2    [d3-n1, d3-n2]                    0.5, 2.7
+  first level, 60    with                        1.9        3.7           [d6-t1]                           0.5, 1.2
+                     without                     4.2        2.6           [d6-n1]                           4.1, 3.5
+  So at 30 the thread neither helps nor harms beyond what runs differ by; and the frames came no more evenly with the automatic clock.
+Second level at 60, automatic clock:
+                          average        shown off      power    threads busy of 8   card busy
+  work (dw-60)            54.0 / 56.6    14.6 / 10.9 %  15.4 / 13.0 W   6.06 / 4.92   64 / 43 %
+  players' build (dw-p60) 54.2 / 56.2    14.2 / 11.2    14.6 / 13.1     6.04 / 4.98   59 / 58
+  jobs recorded (dw-jobs) 53.7 / 56.4    14.8 / 14.3    14.2 / 13.2                   64 / 61
+  HALF RATE FOR THE PARTICLES FROM ~55 FPS (KZ_PARTICLES_HALF=2, dw-half)
+                          59.6 / 59.0     1.8 /  5.5    14.4 / 12.6     5.54 / 4.49   72 / 65
+At 30 (dw-30): 9.1 / 7.9 W, 4.43 / 3.44 threads busy.
+The chip's limit is 15 W: standing at 60 it is there. Threads (dw-60, standing): six SPU workers 65 % each, one more SPURS instance 37 %, main 49 %, renderer 42, recorder 32, reader 27. None spins: upstream's waits sleep on Linux.
+The players' build (test/deck-player: without all recorders and checks but the two the script needs) makes no difference here either.
+SPU work a frame (tools/k2xspu.py dw-jobs --deck), standing 73 ms, turning 64, on six workers. ms of work / ms held up (each moment shared among the programs running): wws02 particle update 10.6 / 2.0, elf08 geometry's list 8.3 / 1.4,
+wws23 skinning 6.2 / 1.2, wws01 particle vertices 5.7 / 1.1, wws04 particle rays 5.5 / 0.9, elf13 visibility 4.2 / 0.7, wws05 light probes 4.2 / 1.0, wws03 particle manager 3.6 / 0.9, wws24 animation 3.3 / 1.6, elf04 physics rays 3.0 / 0.7,
+elf07 forward list 2.8 / 0.5, elf01 collision 2.6 / 0.5, wws27 sound 2.1 / 0.8, elf06 shadow lists 1.5 / 0.3, elf21 and elf22 MP3 2.7 / 1.0. Particles together 25 of 73.

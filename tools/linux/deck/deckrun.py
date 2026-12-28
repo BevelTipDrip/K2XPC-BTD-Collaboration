@@ -1,7 +1,7 @@
 """One automatic run on the Steam Deck. Runs there: the test app (AppRun-test) starts it in place of the game when ~/K2XPC-BTD/auto/next.json is there, so the game is Steam's child and gamescope shows it.
 kb/tools/k2xdeck.py on the PC writes that file, starts the app through Steam and fetches what comes out. As k2xauto.py: through the menus to the last checkpoint of a kept save, on a copy; then the views.
 
-next.json: {"name": .., "set": {"KZ_..": ".."}, "seconds": 20, "views": ["still", "swing", "fire"], "save": "heavy-level2", "settings": {"fps": "60"}}
+next.json: {"name": .., "set": {"KZ_..": ".."}, "seconds": 20, "views": ["still", "swing", "fire"], "save": "heavy-level2", "settings": {"fps": "60"}, "gpu": "auto"}
 Out: ~/K2XPC-BTD/auto/out/NAME.json, .log, .pace"""
 import json
 import math
@@ -34,6 +34,51 @@ def userdata(save, settings):
     return dst
 
 
+def steamos(*what):
+    r = subprocess.run(['steamosctl', *what], capture_output=True, text=True)
+    return r.stdout.split(':')[-1].strip()
+
+
+def gpu_as(how):
+    """The graphics clock: 'auto' or MHz. Returns what it was, for the end of the run."""
+    was = steamos('get-gpu-performance-level')
+    was = steamos('get-manual-gpu-clock') if was == 'manual' else was
+    if how == 'auto' or not how.isdigit():
+        steamos('set-gpu-performance-level', how)
+    else:
+        steamos('set-gpu-performance-level', 'manual')
+        steamos('set-manual-gpu-clock', how)
+    return was
+
+
+def threads_of(pid):
+    """The processor time of each thread so far, s: {number: (name, time)}."""
+    tick, out = os.sysconf('SC_CLK_TCK'), {}
+    for t in os.listdir('/proc/%d/task' % pid):
+        try:
+            s = open('/proc/%d/task/%s/stat' % (pid, t)).read()
+        except OSError:
+            continue
+        f = s[s.rindex(')') + 2:].split()
+        out[t] = (s[s.index('(') + 1:s.rindex(')')], (int(f[11]) + int(f[12])) / tick)
+    return out
+
+
+def watch_gpu(rows, stop):
+    """Twice a second: when, the graphics clock in MHz, how busy (%), the power of the chip (W), the processor's clocks: the middle one and the highest (MHz)."""
+    watts = next((os.path.join('/sys/class/hwmon', d, f) for d in os.listdir('/sys/class/hwmon') for f in ('power1_average', 'power1_input')
+                  if os.path.exists(os.path.join('/sys/class/hwmon', d, f)) and open(os.path.join('/sys/class/hwmon', d, 'name')).read().strip() == 'amdgpu'), None)
+    cores = ['/sys/devices/system/cpu/cpu%d/cpufreq/scaling_cur_freq' % i for i in range(os.cpu_count())]
+    card = next(d for d in ('/sys/class/drm/card0/device', '/sys/class/drm/card1/device') if os.path.exists(d + '/pp_dpm_sclk'))
+    while not stop.wait(0.5):
+        try:
+            m = re.search(r'(\d+)Mhz \*', open(card + '/pp_dpm_sclk').read())
+            c = sorted(int(open(f).read()) // 1000 for f in cores)
+            rows.append((time.monotonic_ns(), int(m[1]) if m else 0, int(open(card + '/gpu_busy_percent').read()), int(open(watts).read()) / 1e6 if watts else 0, c[len(c) // 2], c[-1]))
+        except (OSError, ValueError):
+            pass
+
+
 def disc():
     top = next(x.split(None, 1)[1].strip() for x in open(os.path.join(ROOT, 'k2xpc.cfg'), encoding='utf-8') if x.startswith('scan_folder'))
     for d, dirs, files in os.walk(top):
@@ -47,6 +92,7 @@ def disc():
 def main(program):
     spec = os.path.join(AUTO, 'next.json')
     job = json.load(open(spec, encoding='utf-8'))
+    program += '-player' if job.get('player') else ''
     os.replace(spec, os.path.join(AUTO, 'current.json'))        # one start only: the next one is the user's again
     os.makedirs(OUT, exist_ok=True)
     name, seconds = job['name'], float(job.get('seconds', 20))
@@ -55,7 +101,11 @@ def main(program):
     open(live, 'w').close()
     env = dict(os.environ, KZ_DISC=game, KZ_PROGRAMS=os.path.join(ROOT, 'game', 'shaders', 'programs.bin'), KZ_GPU_CACHE=os.path.join(ROOT, 'userdata', 'gpu'), KZ_KBM_LIVE=live, KZ_KBM_LOG='1', KZ_LOG_TIME='1',
                KZ_MUTE='1', KZ_PACE_LOG=os.path.join(OUT, name + '.pace'))
+    if job.get('jobs'):                                         # every job of the SPUs and every wait, the last KZ_WAITS_LAST seconds: k2xjobs.py and others read it
+        env.update(KZ_WAITS=os.path.join(OUT, name + '.waits'), KZ_WAITS_JOBS='1', KZ_WAITS_HASH='0', KZ_WAITS_LAST='90')
     env.update(job.get('set', {}))
+    gpu_was, gpu, stop = gpu_as(job['gpu']) if job.get('gpu') else None, [], threading.Event()
+    threading.Thread(target=watch_gpu, args=(gpu, stop), daemon=True).start()
     lines, lock = [], threading.Lock()
     p = subprocess.Popen([program, os.path.join(game, 'BCUS98116', 'USRDIR', 'EBOOT.elf'), user], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     result = {'name': name, 'set': job.get('set', {}), 'settings': job.get('settings', {}), 'at': time.strftime('%Y-%m-%d %H:%M:%S'), 'stretches': [], 'ok': False}
@@ -120,7 +170,7 @@ def main(program):
         for view in job.get('views', ['still']):
             m = last(ME)
             x, y, mid = float(m[1]), float(m[2]), float(m[4])
-            a = time.monotonic_ns()
+            before, a = threads_of(p.pid), time.monotonic_ns()
             if view == 'still':
                 nap(seconds, 'measuring')
             elif view in ('swing', 'fire'):
@@ -132,7 +182,9 @@ def main(program):
                 put('')
             else:
                 raise Stuck('no such view: ' + view)
-            result['stretches'].append({'view': view, 'from': a, 'to': time.monotonic_ns()})
+            b, after = time.monotonic_ns(), threads_of(p.pid)
+            used = sorted(((n, round((t - before.get(k, (n, 0))[1]) / ((b - a) / 1e9), 3)) for k, (n, t) in after.items()), key=lambda x: -x[1])
+            result['stretches'].append({'view': view, 'from': a, 'to': b, 'threads': [u for u in used if u[1] >= .005]})      # of one processor thread, 1.0 is all of it
             nap(2, 'between two views')
         put('quit')
         p.wait(60)
@@ -147,12 +199,16 @@ def main(program):
             except subprocess.TimeoutExpired:
                 p.kill()                                        # our own process
         awake.terminate()
+        stop.set()
+        if gpu_was:
+            gpu_as(gpu_was)
+        result['gpu'], result['gpu_was'] = gpu, gpu_was
     th.join(10)
     result['exit'] = p.returncode
     with open(os.path.join(OUT, name + '.log'), 'w', encoding='utf-8') as f:
         f.write('\n'.join(lines))
     with open(os.path.join(OUT, name + '.json'), 'w', encoding='utf-8') as f:
-        json.dump(result, f, indent=1)
+        json.dump(result, f)
 
 
 main(sys.argv[1])
