@@ -22,7 +22,7 @@ issues:
 "Long term, I think we truly do want to fully re-write the SPUs, unless we have a breakthrough that makes the overhead negligible, it's "death by 1000 cuts", it all adds up. Your idea to make running then cheaper is probably a good idea, though we
 should make sure it makes way for fully re-writes, ideally informing our framework. I am also not opposed to deploying sub-agents to help with the SPU re-writes."
 
-On the Deck a fifth of all processor time runs the SPU machine itself ([data](../docs/data/deck-pull-requests-2026-12-28.txt)). Proposed, not begun: (1) a recorder of real jobs with what goes in and what comes out, and a program that runs them without
+On the Deck a fifth of all processor time runs the SPU machine itself ([data](../docs/data/deck-pull-requests-2026-12-28.txt)). The user on this order: "Yes, everything you mentioned sounds like the right path." **(1) is done** (2026-12-28, branch `feature/job-tapes`, `tools/k2xtapes.py`, [how to](../docs/spu-rewrite.md)): 1,468 jobs of 14 programs from the second level run again exactly, in seven seconds. The order: (1) a recorder of real jobs with what goes in and what comes out, and a program that runs them without
 the game, the translated one against the native one: so several can work at once, and no launch is needed to check. Recordings hold game data: never in git. (2) The job manager (policy0) natively, handing jobs it knows straight to a function that
 works on the game's memory, as [[skin-native]] does by hand (5.7 to 1.8 ms). (3) Program after program, by what each costs on the Deck.
 

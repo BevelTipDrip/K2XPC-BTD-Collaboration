@@ -84,3 +84,4 @@ game; `deckrun.py` there goes through the menus to a kept save **on a copy of th
 - **The main thread sets the pace there**, 10 of 16.7 ms. A core of its own does harm (`--pin main`): it gets 4 to 8 % faster, all others lose more. With the queue thread on the other half of that core (`--pin pair`): turning 5.7 to 3.6 % late frames, standing 0.9 to 1.3: one run, to be repeated.
 - About a fifth of all the time goes into running the SPU machine (job manager, transfers, signals), more than into any single program. The clock is read with four divisions each time: some 2 %.
 - `perf` is there and works for our own programs without rights: `~/K2XPC-BTD/auto/perf.sh NAME PROGRAM` beside a run writes tables by file, thread and function.
+- `count.sh NAME PROGRAM` beside a run reads the processor's own counters by thread. [The main thread waits for data](data/main-thread-code-2026-12-28.txt), not for code: large pages for the code are worth 2 to 4 %.

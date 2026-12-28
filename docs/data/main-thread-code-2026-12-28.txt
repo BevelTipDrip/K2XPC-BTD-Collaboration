@@ -8,6 +8,12 @@ WHERE THE CODE IS. 60 MB. Samples of the main thread on the PC (blast-main, obj-
   lines of 64 bytes   50 %: 786    80 %: 4,444 (284 KB)    99 %: 13,796 to 16,742 (1 MB)     the first cache for code holds 32 KB, on the Deck and on the PC
   pages of 4 KB       50 %: 78     80 %: 361   90 %: 675   99 %: 1,670 to 1,755              the Deck's processor remembers 64, then 512
   pages of 2 MB       50 %: 6      80 %: 12    90 %: 16    99 %: 17 to 22
-Built, not yet run (test/deck-lean debf732, on the pull requests): the game's code on pages of 2 MB under Linux (KZ_LARGE_PAGES), the clock without divisions (same numbers, 2,000,000 values), a wait of the main thread that sleeps (KZ_ENTRY_WAIT).
-To be measured: tools/linux/deck/count.sh, the processor's own counters by thread.
+RUN (test/deck-lean debf732, on the pull requests; second level, standing, 60, half-rate particles; count.sh). ln-2 with, ln-3 without the code on pages of 2 MB (KZ_LARGE_PAGES) and the wait that sleeps (KZ_ENTRY_WAIT); clock without divisions in both.
+  per 1,000 instructions     IPC           place of the code not known: of 64     of 512          code not in 32 KB   data not in 32 KB   branches wrong   nothing to decode
+  main thread                0.54 -> 0.56  1.28 -> 0.21                           0.37 -> 0.07    1.6 -> 1.7          20.0 -> 19.9        2.3              34 % of the clocks
+  SPU workers                1.16 -> 1.18  0.86 -> 0.18                           0.08 -> 0.02    1.3 -> 0.8          21.7 -> 20.9        1.4              20 -> 18
+  queue thread               0.98 -> 1.00  0.66 -> 0.47                           0.04 -> 0.03    0.9                 31.3 -> 30.8        1.7              12
+So the pages do what they should, and are worth 2 to 4 %. Frames: two pairs, 53.8 and 51.2 fps without, 51.8 and 57.9 with: nothing to be seen, more than that lies between two runs (and the counting itself slows them down).
+**What holds the main thread up is data, not code and not the translation:** 20 of 1,000 instructions miss the first cache for data, and it does 0.56 instructions a clock where the sound programs do 1.55. The PC has 96 MB of cache behind that, the Deck 4 MB,
+which the SPU workers fill with what they copy into their local stores and back. Not yet measured: how many of these come from memory (ls_refills_from_sys).
 Windows cannot do large pages without a right that players do not have. There the hot functions could be put side by side when the game code is linked: a list of addresses, one new build of the game code.
