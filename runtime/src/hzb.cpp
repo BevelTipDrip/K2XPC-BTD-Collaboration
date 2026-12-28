@@ -8,6 +8,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
+#include <mutex>
 #include <thread>
 #include <vector>
 
@@ -20,7 +21,7 @@ static const int side = [] { const char* e = getenv("KZ_HZB_CELLS"); return e ? 
 constexpr u32 KEEP = 16, OLDEST = 5; // the renderer has eight pictures in turn
 static std::atomic<u32> newest{ 0 };
 static Camera cameras[KEEP]; static Hide ready[KEEP]; struct Map { std::atomic<u32> frame{ 0 }; std::vector<float> level[5], front[5]; int arms[4]; }; static Map maps[KEEP];
-struct Gone { u32 frame = 0; std::vector<std::array<float, 12>> boxes; }; static Gone gones[KEEP]; static u32 checked;
+struct Gone { u32 frame = 0; std::vector<std::array<float, 12>> boxes; }; static Gone gones[KEEP]; static u32 checked; static std::mutex gones_lock; // (KZ_VIEW_SHARE: several workers find something hidden at the same time)
 static struct { double ms = 0; u64 frames, with, age, boxes, hidden, parts, late, late_large, looked; } tally;
 
 // Depth as near / distance: 1 at the near plane, 0 infinitely far. level: the smallest of four of the level below, how far one can see at most. front: the largest, how near the nearest thing is, but for the player's own weapon.
@@ -105,7 +106,7 @@ static void look_back() { // what was left out of a frame, held against that fra
 static const float walking = [] { const char* e = getenv("KZ_HZB_MOVING"); return e ? (float)atof(e) : 5.f; }(); // KZ_HZB_MOVING=0: only the camera's way counts, as before
 void view(u8* k) {
     if (ld32(k + 0xF4) != 0x100 || ld32(k + 0xE0) || ld32(k + 0xC0) != 6) return; Camera c; if (!camera_of(k, c)) { static u32 n; if (n++ < 5) kz_log("KZ_HZB: a view that is no camera, frame %u", ld32(k + 0x118)); return; }
-    const u32 n = c.frame; Camera& mine = cameras[n % KEEP]; mine.frame = 0; c.at = gcm_time_ns(); mine = c; Hide& h = ready[n % KEEP]; h.frame = 0; tally.frames++; if (check) { gones[n % KEEP].frame = n; gones[n % KEEP].boxes.clear(); look_back(); }
+    const u32 n = c.frame; Camera& mine = cameras[n % KEEP]; mine.frame = 0; c.at = gcm_time_ns(); mine = c; Hide& h = ready[n % KEEP]; h.frame = 0; tally.frames++; if (check) { std::lock_guard lock(gones_lock); gones[n % KEEP].frame = n; gones[n % KEEP].boxes.clear(); look_back(); }
     u32 from = newest.load(std::memory_order_acquire); if (from >= n) from = n - 1; while (from && n - from <= OLDEST && !there(from)) from--; if (!from || n - from > OLDEST) return;
     const Camera& o = cameras[from % KEEP]; float moved[3]; for (int i = 0; i < 3; i++) moved[i] = c.pos[i] - o.pos[i]; const float way = std::sqrt(dot(moved, moved)); if (way > 2 || dot(c.f, o.f) < .7f || std::fabs(c.tx / o.tx - 1) > .3f) return; // another camera
     set(h, from); h.margin = least; h.moved = way < .0005f ? 0 : way * FAR_W / (2 * o.tx); const double age = std::min((double)(c.at - o.at) / 1e9, .25); h.walks = walking * (float)age * FAR_W / (2 * o.tx); tally.ms += age * 1e3;
@@ -115,7 +116,7 @@ void view(u8* k) {
     if (tally.frames % (check ? 300 : 2000) == 0) { const double w = (double)std::max<u64>(tally.with, 1); kz_log("KZ_HZB: %llu frames, %llu with an older picture, %.2f frames, %.1f ms old; each: %.0f objects in view, %.0f of them hidden and %.0f parts of others; held against their own frame (%llu): %.2f could be seen, %.2f of them large", (unsigned long long)tally.frames, (unsigned long long)tally.with, tally.age / w, tally.ms / w, tally.boxes / w, tally.hidden / w, tally.parts / w, (unsigned long long)tally.looked, tally.late / (double)std::max<u64>(tally.looked, 1), tally.late_large / (double)std::max<u64>(tally.looked, 1)); }
 }
 const Hide* find(u32 frame) { const Hide& h = ready[frame % KEEP]; return on && h.frame == frame ? &h : nullptr; }
-void gone(const Hide& h, const float (&box)[4][3]) { if (!check) return; Gone& g = gones[h.frame % KEEP]; if (g.frame == h.frame) memcpy(g.boxes.emplace_back().data(), box, sizeof box); }
+void gone(const Hide& h, const float (&box)[4][3]) { if (!check) return; std::lock_guard lock(gones_lock); Gone& g = gones[h.frame % KEEP]; if (g.frame == h.frame) memcpy(g.boxes.emplace_back().data(), box, sizeof box); }
 void gone(const Hide& h, __m128 lo, __m128 hi) { if (!check) return; float x[4][3]; upright(lo, hi, x); gone(h, x); }
 void tested(u32 boxes, u32 hidden, u32 parts) { tally.boxes += boxes; tally.hidden += hidden; tally.parts += parts; }
 }
