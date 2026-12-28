@@ -103,6 +103,8 @@ its time step, so its speed stays the same.
 CUTSCENE FRAME RATE (below FRAME RATE; `cut_fps` 30 or 1): ORIGINAL keeps cut scenes, and the 2 s after one, at 30 frames a second, as the console ran them; UNLOCKED lets them run at FRAME RATE and
 asks first: the console never ran them faster, and one crashed above 30 until its cause was found and fixed (The Cruiser's Landing Bay: STATUS.md, 19 December 2026); the others were not tried at high rates. The question is the game's own popup (`cut_functions` in port_menu.cpp; "PORTX" asks whether it is due, "PORTU" undoes the choice).
 
+EVEN FRAME TIMES (below CUTSCENE FRAME RATE; `even` 0 or 1, off at first): for a frame cap (RTSS, the driver's). A thread of its own hands the frames over and sleeps in the limiter, with one finished frame waiting behind the one it holds, and the game's clocks go by the limiter's pace. It costs one frame of delay. It takes hold at once. On Windows it needs a card with two queues that can draw; elsewhere the row says NOT AVAILABLE. `KZ_PRESENT_THREAD=1` or `0` overrides the menu, `KZ_PRESENT_RESERVE=0` leaves out the waiting frame (next to no delay, not quite as even).
+
 FRAME RATE goes 30, 45, 60, 75, 90, 120, MONITOR (the monitor's refresh, e.g. MONITOR 144; `fps 0`), half of it (MONITOR 72 on 144 Hz; `fps -2`) and UNCAPPED (`fps -1`).
 45 keeps the engine's own count of two blanks a frame, with blanks at 89.91 Hz (30: two at 59.94); the others let every blank go, at their rate times 1000/1001. UNCAPPED gives a blank 1000 times a second
 from a timer that sleeps only (nothing spins), is never matched to the monitor, and shows each image at once (present mode IMMEDIATE: it may tear). With MAILBOX NVIDIA's driver held a window to the

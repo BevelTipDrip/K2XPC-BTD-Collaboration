@@ -263,7 +263,7 @@ void pre_upload(Image* i, const VkBufferImageCopy& region) { Upload u{}; u.one =
 // ---- window and swapchain, owned by the recorder thread except for the message loop
 static std::atomic<u32> win_size{ 0 }; static VkSurfaceKHR surface; static VkSwapchainKHR swap; static std::vector<VkImage> swap_images; static std::vector<VkSemaphore> sem_render; static VkSemaphore sem_acquire[BATCHES + 1]; static u32 swap_w, swap_h;
 static bool fullscreen;
-bool present_thread;                                                    // see "a thread that presents"
+std::atomic<bool> present_thread{ false };                                                    // see "a thread that presents"
 static const size_t RESERVE = [] { const char* e = getenv("KZ_PRESENT_RESERVE"); return (size_t)(e ? *e != '0' : 1); }(); // done frames behind the one that is being presented, 1 or 0. With 0 all but a frame's last batch goes to the card meanwhile
 // The FPS counter is drawn over the picture in a pass of its own (counter.cpp): the swapchain's images are also attachments.
 std::atomic<u32> present_height{ 0 }; static VkRenderPass over_rp; static std::vector<VkImageView> swap_views; static std::vector<VkFramebuffer> swap_fbs;
@@ -400,12 +400,12 @@ static void swap_create() {
     VkSemaphoreCreateInfo si{ VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; while (sem_render.size() < n) { VkSemaphore s; VKC(vkCreateSemaphore(vk.dev, &si, nullptr, &s)); sem_render.push_back(s); }
 }
 
-// ---- a thread that presents (KZ_PRESENT_THREAD=0: the recorder, as before)
+// ---- a thread that presents (EVEN FRAME TIMES in the menu, off at first; KZ_PRESENT_THREAD=1 or 0 whatever the menu says)
 // A limiter (RTSS, the driver's) holds a frame inside the present call, or lets the next call wait there: some 2 of 4.2 ms at 237 a second. That was the recorder's time. What it had to send lay there meanwhile, the card began
 // late, and what a frame took more than the one before was to be seen, as RTSS hands a frame over first and sleeps then. Now another thread presents and sleeps, and the recorder goes on: it draws to an image that the thread has
 // got from the swapchain before. One done frame waits behind the one in the call (RESERVE), so the next call comes as evenly as the limiter lets go. That costs one frame of delay; with KZ_PRESENT_RESERVE=0 next to none, and it is
 // nearly as even. And the post effects no longer wait for the picture (state.cpp, signal_at_once).
-// Only where the card has two queues that can draw: with one, the call would keep the recorder from sending. (KZ_PRESENT_THREAD=1: there too.)
+// On Windows only where the card has two queues that can draw: with one, the call would keep the recorder from sending.
 // For the picture to be as even as the calls (measured at the monitor's refreshes; NVIDIA, Windows, variable refresh rate): the driver shows a Vulkan picture through a copy on a queue of its own. Our work runs at low priority, or
 // the copy waits for the next frame's draws. And it hands the picture on in threads of its own: those are raised, or they wait for a processor behind the game's workers. The game's clocks go by the limiter's pace while it holds
 // (kz_pace_us, ppu_native.cpp), or what moves does so unevenly on even pictures.
@@ -444,8 +444,17 @@ static void presenter_main() {
         if (shown % 6000 == 0) { kz_log("gpu: a thread presents: %.2f ms a frame, none in reserve %u times in the last 6000", passes / 1e6, empty); empty = 0; }
     }
 }
+static bool queue_two; // the card has a second queue that can draw
+bool even_possible() {
+#ifdef _WIN32
+    return queue_two;
+#else
+    return true;
+#endif
+}
+static bool even_wanted() { static const char* const e = getenv("KZ_PRESENT_THREAD"); return e ? *e != '0' : port_settings().even && even_possible(); }
 static void pace_pause() { // the recorder, before it touches the swapchain
-    { std::unique_lock g(swap_mutex); pace_stop = true; swap_cv.notify_all(); swap_cv.wait(g, [] { return pace_parked; }); } vkDeviceWaitIdle(vk.dev); images_free.clear(); images_held = pace_acquire_at = 0;
+    { std::unique_lock g(swap_mutex); pace_stop = true; swap_cv.notify_all(); swap_cv.wait(g, [] { return pace_parked; }); to_show.clear(); /* it may have parked by itself, before the recorder handed over the image that it still had: one of the old swapchain */ } vkDeviceWaitIdle(vk.dev); images_free.clear(); images_held = pace_acquire_at = 0;
     VkSemaphoreCreateInfo si{ VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; auto anew = [&](VkSemaphore& s) { vkDestroySemaphore(vk.dev, s, nullptr); VKC(vkCreateSemaphore(vk.dev, &si, nullptr, &s)); }; for (VkSemaphore& s : sem_acquire) anew(s); for (VkSemaphore& s : sem_render) anew(s); // some were signalled for images that nobody will show
 }
 static void pace_go() {
@@ -535,8 +544,8 @@ static void record(Batch& b) {
     VkSubmitInfo si{ VK_STRUCTURE_TYPE_SUBMIT_INFO }; VkCommandBuffer cbs[2] = { b.pre_cb, b.cb }; si.commandBufferCount = 2; si.pCommandBuffers = cbs; u32 image = ~0u; VkSemaphore acquire = VK_NULL_HANDLE; static u32 acquire_at;
     if (b.present.src && surface) {
         static u32 shown; u32 want = win_size; bool stale = false, gone = false; if (present_thread) { std::lock_guard g(swap_mutex); stale = swap_stale; gone = surface_gone; }
-        if (!swap || want != shown || swap_again.exchange(false) || b.present.hdr != hdr_asked || present_free != (port_settings().fps == -1) || stale) {
-            hdr_asked = b.present.hdr; if (present_thread) pace_pause(); if (gone) surface_again(); swap_create(); shown = want; if (present_thread && swap && swap_w && swap_h) pace_go(); }
+        if (!swap || want != shown || swap_again.exchange(false) || b.present.hdr != hdr_asked || present_free != (port_settings().fps == -1) || stale || present_thread != even_wanted()) {
+            hdr_asked = b.present.hdr; if (present_thread) pace_pause(); present_thread = even_wanted(); if (gone) surface_again(); swap_create(); shown = want; if (present_thread && swap && swap_w && swap_h) pace_go(); }
         if (present_thread) { if (swap && swap_w && swap_h) image = pace_take(acquire); }
         else if (swap_w && swap_h) {
             acquire = sem_acquire[acquire_at++ % (BATCHES + 1)]; VkResult r = vkAcquireNextImageKHR(vk.dev, swap, 1000000000, acquire, VK_NULL_HANDLE, &image);
@@ -652,8 +661,8 @@ void vk_init(const InitOptions& o) {
 
     float prio = 1; VkDeviceQueueCreateInfo qi{ VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO }; qi.queueFamilyIndex = vk.family; qi.queueCount = 1; qi.pQueuePriorities = &prio;
     const float both[2] = { 1, 1 }; VkDeviceQueueGlobalPriorityCreateInfoEXT below{ VK_STRUCTURE_TYPE_DEVICE_QUEUE_GLOBAL_PRIORITY_CREATE_INFO_EXT }; below.globalPriority = VK_QUEUE_GLOBAL_PRIORITY_LOW_EXT;
-    { u32 m = 0; vkGetPhysicalDeviceQueueFamilyProperties(vk.phys, &m, nullptr); std::vector<VkQueueFamilyProperties> q(m); vkGetPhysicalDeviceQueueFamilyProperties(vk.phys, &m, q.data()); const char* e = getenv("KZ_PRESENT_THREAD"); const bool two = q[vk.family].queueCount > 1; present_thread = e ? *e != '0' : two;
-        if (present_thread && two) { present_alone = true; qi.queueCount = 2; qi.pQueuePriorities = both; }
+    { u32 m = 0; vkGetPhysicalDeviceQueueFamilyProperties(vk.phys, &m, nullptr); std::vector<VkQueueFamilyProperties> q(m); vkGetPhysicalDeviceQueueFamilyProperties(vk.phys, &m, q.data()); queue_two = q[vk.family].queueCount > 1; present_thread = even_wanted();
+        if (queue_two) { present_alone = true; /* also while the option is off: it can be switched on at any time */ qi.queueCount = 2; qi.pQueuePriorities = both; }
         if (present_thread) if (const char* e = getenv("KZ_QUEUE_LOW"); (e ? *e == '1' : vk.props.vendorID == 0x10DE) && has(VK_EXT_GLOBAL_PRIORITY_EXTENSION_NAME)) { ext.push_back(VK_EXT_GLOBAL_PRIORITY_EXTENSION_NAME); qi.pNext = &below; } } // KZ_QUEUE_LOW: our work at low priority, 1 or 0 instead of by the maker
     // Mesa on AMD cuts packHalf2x16 off where the RSX rounds to the nearest (every step a little too dark); its conversion to a real 16-bit number rounds as it should, so its shaders use that
     VkPhysicalDeviceShaderFloat16Int8Features f16{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT16_INT8_FEATURES }; if (vk.props.apiVersion >= VK_API_VERSION_1_2) {
@@ -702,7 +711,7 @@ void vk_shutdown() {
     batch_wait(cur->id); { std::lock_guard g(work_mutex); quit = true; } work_cv.notify_all(); recorder.join(); vkDeviceWaitIdle(vk.dev);
 }
 }
-void display_mode_changed() { rsx::display_mode_post(); } void picture_shape_changed() { rsx::picture_shape_post(); }
+bool even_frames_possible() { return rsx::even_possible(); } void display_mode_changed() { rsx::display_mode_post(); } void picture_shape_changed() { rsx::picture_shape_post(); }
 
 // Before the settings are read, long before vk_init: will the game run on graphics built into the processor? The same choice as there (a card of its own goes first), with an
 // instance of its own that is gone again afterwards. KZ_INTEGRATED=1 or 0: tests.
