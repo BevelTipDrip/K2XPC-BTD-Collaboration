@@ -336,6 +336,21 @@ struct RayJob { Worker& me; SpuThread& s; const SpuProgram& p; u32 cx = 0, u = 0
     }
 };
 static bool ray_dma(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) { Piece& p = *(Piece*)((Worker*)t.owner)->piece; return p.job.dma(p, t, put, lsa, ea, size); }
+// KZ_VIEW_SHARE: batches of elf13 (visible.cpp), on the thread of by, with its spare local store
+static void sights_cast(Worker& by, const void* what, u32 first, u32 n, bool other) {
+    if (!by.sight) { by.sight = spu_new("elf13"); by.sight->id = by.id; by.sight->owner = &by; } SpuThread& h = *by.sight; const u64 from = audit::jobs_now.load(std::memory_order_relaxed) ? audit::now() : 0;
+    SpuThread* const was = by.active.load(); by.active = &h; spu_bind(&h); sights_piece(what, h, by.sight_at, first, n, other); spu_bind(was); by.active = was;
+    if (from) audit::put(audit::JOB, from, audit::now(), (u32)by.wid << 16 | by.index, 0, 0, other ? "elf13 helped" : "elf13 own share");
+}
+void sights_offer(SpuThread& owner, Shared& j, u32 wake) { Inst& in = *((Worker*)owner.owner)->in; in.sights.offer(j); for (u32 g = 0; g < GROUPS && wake; g++) { const u32 w = std::min(wake, in.bells[g].sleepers.load()); if (w) kick(in, w, 1u << g); wake -= w; } }
+void sights_work(SpuThread& owner, Shared& j) { Worker& me = *(Worker*)owner.owner; for (u32 a, n; me.in->sights.take_own(j, a, n); Shares::done(j)) sights_cast(me, j.what, a, n, false); }
+static bool help_sights(Worker& me, u32 epoch) { // stays with the run while it goes on, unless there is work of its own
+    Inst& in = *me.in; auto& bell = in.bells[me.group]; const void* what = nullptr; bool any = false; u64 idle = 0;
+    for (;;) {
+        u32 a, n; if (Shared* j = in.sights.any() ? in.sights.take(a, n) : nullptr) { what = j->what; sights_cast(me, what, a, n, true); Shares::done(*j); any = true; idle = 0; if (bell.epoch.load(std::memory_order_relaxed) != epoch) return true; continue; }
+        if (!what || !sights_more(what) || bell.epoch.load(std::memory_order_relaxed) != epoch) return any; const u64 t = audit::now(); if (!idle) idle = t; else if (t - idle > 40000) return any; _mm_pause();
+    }
+}
 static bool help_rays(Worker& me) { // a worker that has nothing to do: a piece of another's rays, if there is one
     u32 a, c; Shared* j = me.in->rays.take(a, c); if (!j) return false;
     ((const RayJob*)j->what)->cast(me, a, c); Shares::done(*j); return true;
@@ -507,6 +522,8 @@ static void run_taskset(Worker& me, u32 wid) {
             if (!(ran->half = halves_part(info))) { alignas(16) u8 all[64]; if (const u32 parts = halves_make(info, all); parts > 1) { const u64 elf = ld64(info + 16); memcpy(info, all, 16);
                 if (!task_places(ts, parts - 1)) halves_undo(all, 1, parts); else for (u32 k = 1; k < parts; k++) if (!task_add(in, wid, ts, all + k * 16, elf)) kz_fatal(nullptr, "KZ_LIST_HALVES: no place for a task");
                 ran->half = halves_part(info); if ((ran->half & 255) < 2) ran->half = 0; memcpy(ran->ls + LS_TASKSET + 0x80, info, 16); ran->c.r[3] = _mm_set_epi64x((s64)ld64(info), (s64)ld64(info + 8)); } } }
+        if (shadow_parts && !strcmp(p->name, "elf06")) ran->half = shadows_later(info) ? SHADOW_LATER : 0; if (shadow_parts && !strcmp(p->name, "elf06") && task_places(ts, 2)) { alignas(16) u8 all[48]; if (const u32 parts = shadows_make(info, all); parts > 1) { const u64 elf = ld64(info + 16); memcpy(info, all, 16);
+            for (u32 k = 1; k < parts; k++) if (!task_add(in, wid, ts, all + k * 16, elf)) kz_fatal(nullptr, "KZ_SHADOW_PARTS: no place for a task"); memcpy(ran->ls + LS_TASKSET + 0x80, info, 16); ran->c.r[3] = _mm_set_epi64x((s64)ld64(info), (s64)ld64(info + 8)); } }
         const bool is_lights = lights_early && !strcmp(p->name, "elf09"), schedules = lights_early && !strcmp(p->name, "elf11"); u8 given[16]; u32 lights_run = 0; if (schedules) { memcpy(given, info, 16); lights_run = lights_frame(ts, given); }
         if (is_lights && lights_done(ts, (u32)id, info)) { line_update(ts.ea, [&](u8* l) { for (u32 o : { T_RUNNING, T_READY, T_PENDING, T_ENABLED, T_SIGNALLED, T_WAITING }) set_store(l + o, set_load(l + o) & ~b); return true; }); return; }
         // The engine's tasks (visible surfaces, then the lists of drawing commands) run one after the other, and the next frame cannot start before the last is done. So they come before
@@ -564,6 +581,7 @@ static unsigned __stdcall worker_main(void* p) {
             }
         }
         if (me.wid < 0) {
+            if (in.sights.any() && help_sights(me, epoch)) continue;
             if (ray_split && in.rays.any() && help_rays(me)) continue; // what came meanwhile is seen after the piece: the bell is read again
             for (int i = 0; i < spins && bell.epoch.load(std::memory_order_relaxed) == epoch; i++) _mm_pause();
             if (jobs_on && in.nspus > 1) timeline("sleep", 0, me.index);

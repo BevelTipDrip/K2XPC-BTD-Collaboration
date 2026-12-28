@@ -10,6 +10,7 @@
 #include "gcm.h"
 #include "hzb.h"
 #include "native.h"
+#include "spurs.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -106,7 +107,9 @@ struct Eye { // where the distances are taken from, and what is made of them
 }
 
 struct Box8 { __m128 lo, hi; };
+struct Found { std::vector<u32> objects, others, meshes; std::vector<u32>& of(int i) { return i == 0 ? objects : i == 1 ? others : meshes; } void clear() { objects.clear(); others.clear(); meshes.clear(); } bool operator==(const Found&) const = default; };
 struct Work {
+    Found *apart = nullptr, *mirror = nullptr; // apart: what is found goes there and not into the program's lists (KZ_VIEW_SHARE, below); mirror: there as well
     SpuContext& c; SpuThread& t; u8* const ls; const bool dry; // dry: nothing is written to the game's memory
     std::unordered_map<u32, u32> swapped; std::vector<std::pair<u32, std::vector<u8>>> sent; // dry: what would have been
     u32 w(u32 a) const { return ld32(ls + (a & kSpuLsMask)); }
@@ -117,6 +120,7 @@ struct Work {
         Work& k; const u32 count_at, state_at, buffer, room; u32 count, most, used, base, gone;
         List(Work& k, u32 count_at, u32 buffer, u32 room) : k(k), count_at(count_at), state_at(buffer + room * 4), buffer(buffer), room(room), count(k.w(count_at)), most(k.w(state_at)), used(k.w(state_at + 4)), base(k.w(state_at + 8)), gone(k.w(state_at + 12)) {}
         void add(u32 v) {
+            if (k.apart) { k.apart->of(this == &k.objects ? 0 : this == &k.others ? 1 : 2).push_back(v); return; } if (k.mirror) k.mirror->of(this == &k.objects ? 0 : this == &k.others ? 1 : 2).push_back(v);
             if ((s32)most <= (s32)count) return; k.w(buffer + used * 4, v); count++; if (++used != room) return;
             k.put(buffer, base + gone * 4, room * 4); gone += room; used = 0;
         }
@@ -319,12 +323,90 @@ void compare(SpuContext& c, SpuThread& t) {
 }
 }
 
+// KZ_VIEW_SHARE: a run of elf13 is up to a hundred batches one after the other, half a millisecond and more on one worker while others have nothing to do, and the draw lists wait for it. No batch needs anything of another (counted
+// over 24 million objects: in the picture's run none comes twice, and in the shadows' runs it does not matter who comes first), and the program looks at its lists only when all are done, at 0D460. So what a batch reads is put aside and
+// the program goes on; workers with nothing to do take the batches, and so does this one in the end. Each has a local store of its own with the same places in it. The first call of 0DDC0, which stores the number of objects, is where
+// all is put into the lists, in the order of the batches. A batch of many boxes goes in pieces: some take 0.15 ms. Nobody is woken for the few boxes that many runs have (lamps).
+// KZ_VIEW_SHARE=0: one after the other; 2: each batch is also done on such a copy, without writing, and compared; 3 (for measuring): by turns of two seconds.
+namespace {
+const int share_how = [] { const char* e = getenv("KZ_VIEW_SHARE"); return e ? atoi(e) : 1; }();
+constexpr u32 PIECE = 48, ENOUGH = 96, GROUP = 4, BATCHES = 2048, // boxes to a piece; boxes from which on others are asked; pieces that are offered together
+              CONSTANTS = 0xE810; // up to there: the program and what it does not change
+struct Scene { std::vector<std::pair<u32, u32>> where; std::vector<u8> bytes; }; // what stays from batch to batch: places in the local store and their contents
+struct Batch { const Scene* scene = nullptr; u32 z = 0, boxes = 0, number = 0; SpuVec r1, r3, r4, r5, r6; std::vector<u8> box; Found found; };
+struct Run { // of one worker, used again and again. While batches are open to others, nothing that they look at moves: batch has all its places from the beginning
+    SpuThread* of = nullptr; u32 boxes = 0, batches = 0, offered = 0, scenes = 0; u64 number = 0; std::atomic<bool> open{ false };
+    std::vector<std::unique_ptr<Batch>> batch{ BATCHES }; std::vector<std::unique_ptr<Scene>> scene; std::vector<std::unique_ptr<Shared>> group;
+};
+struct { std::atomic<u64> runs, batches, helped, scenes, wrong, compared; } shared_tally;
+thread_local std::unique_ptr<Run> run_here; // (between the first batch and the end the task does not give its thread away: it only waits for transfers)
+
+void places(const SpuThread& t, u32 z, std::vector<std::pair<u32, u32>>& to) { // what Work::run reads of the local store, but the boxes
+    auto w = [&](u32 a) { return ls32(t, a & kSpuLsMask); }; to.clear(); auto add = [&](u32 a, u32 n) { if (n) to.push_back({ a & kSpuLsMask, n }); };
+    const u32 vn = w(z + 8), va = w(z + 12), wn = w(z + 16), wa = w(z + 20), way = w(z + 24), cx = w(z + 28), hn = w(z + 32), ha = w(z + 36);
+    add(z, 40); add(way, 0x218); add(cx, 32); add(va, vn * 4); for (u32 i = 0; i < vn; i++) add(w(va + i * 4), 144); add(wa, wn * 224); add(ha, hn * 208);
+    for (u32 j = 0; j < wn; j++) add(w(wa + j * 224 + 208) + 128, 12);
+}
+const Scene* scene_of(Run& r, const SpuThread& t, u32 z) {
+    static thread_local std::vector<std::pair<u32, u32>> now; places(t, z, now);
+    if (r.scenes) if (const Scene& l = *r.scene[r.scenes - 1]; l.where == now) { const u8* p = l.bytes.data(); bool same = true; for (auto& [a, n] : now) { if (memcmp(p, t.ls + a, n)) { same = false; break; } p += n; } if (same) return &l; }
+    if (r.scenes == r.scene.size()) r.scene.push_back(std::make_unique<Scene>()); Scene& s = *r.scene[r.scenes++]; s.where = now; u32 all = 0; for (auto& [a, n] : now) all += n; s.bytes.resize(all); u8* p = s.bytes.data(); for (auto& [a, n] : now) { memcpy(p, t.ls + a, n); p += n; }
+    return &s;
+}
+Batch& put_aside(Run& r, SpuContext& c, const SpuThread& t, const Scene* scene, u32 first, u32 n) { // the boxes from first on
+    auto& at = r.batch[r.batches]; if (!at) at = std::make_unique<Batch>(); Batch& b = *at; b.z = spu_word0(c.r[3]) & kSpuLsMask; b.boxes = spu_word0(c.r[4]) + first * 32 & kSpuLsMask; b.number = n;
+    b.r1 = c.r[1]; b.r3 = c.r[3]; b.r4 = spu_pref(b.boxes); b.r5 = spu_pref(n); b.r6 = c.r[6]; b.scene = scene; b.box.assign(t.ls + b.boxes, t.ls + b.boxes + b.number * 32); b.found.clear(); r.batches++; return b;
+}
+void do_batch(Batch& b, SpuThread& h, const Scene*& there, bool dry) { // on a store of its own that has the program's constants. there: the scene that is in it
+    if (there != b.scene) { const u8* p = b.scene->bytes.data(); for (auto& [a, n] : b.scene->where) { memcpy(h.ls + a, p, n); p += n; } there = b.scene; }
+    memcpy(h.ls + b.boxes, b.box.data(), b.box.size()); h.c.r[1] = b.r1; h.c.r[3] = b.r3; h.c.r[4] = b.r4; h.c.r[5] = b.r5; h.c.r[6] = b.r6; Work k(h.c, h, dry); k.apart = &b.found; k.run();
+}
+void prepare(SpuThread& h, const SpuThread& t) { spu_reset(h); h.name = t.name; h.c.program = t.c.program; h.c.mem = t.c.mem; h.before = t.before; h.viewed = false; const u32 from = t.c.program->link_base; memcpy(h.ls + from, t.ls + from, CONSTANTS - from); }
+void offer(Run& r) {
+    if (r.offered == r.batches) return; const size_t n = r.boxes < ENOUGH ? 2 : r.group.size(); r.group.push_back(std::make_unique<Shared>(&r, r.offered, r.batches, 1)); r.offered = r.batches; sights_offer(*r.of, *r.group.back(), n == 0 ? 3 : 0);
+}
+void all_done(SpuThread& t) { // everything that was put aside, into the program's lists
+    Run* r = run_here.get(); if (!r || !r->batches) return; offer(*r); r->open.store(false, std::memory_order_release);
+    for (auto& g : r->group) sights_work(t, *g); for (auto& g : r->group) Shares::wait(*g);
+    Work k(t.c, t, false); for (u32 i = 0; i < r->batches; i++) { const Found& f = r->batch[i]->found; for (u32 v : f.objects) k.objects.add(v); for (u32 v : f.others) k.others.add(v); for (u32 v : f.meshes) k.meshes.add(v); } k.objects.done(); k.others.done(); k.meshes.done();
+    shared_tally.batches += r->batches; shared_tally.scenes += r->scenes; if (const u64 n = ++shared_tally.runs; !(n & (n - 1)) && n >= 1024) kz_log("KZ_VIEW_SHARE: %llu runs shared, %.1f batches each, %.1f of them by others; what they have in common put aside %.1f times", (unsigned long long)n, double(shared_tally.batches) / n, double(shared_tally.helped) / n, double(shared_tally.scenes) / n);
+    r->group.clear(); r->batches = r->offered = r->scenes = r->boxes = 0;
+}
+void compare_copy(SpuContext& c, SpuThread& t) { // KZ_VIEW_SHARE=2
+    static thread_local std::unique_ptr<Run> own; static thread_local SpuThread* h; if (!h) { h = spu_new("elf13"); own = std::make_unique<Run>(); } Run& r = *own; r.batches = r.scenes = 0; const u32 number = spu_word0(c.r[5]); const Scene* const scene = scene_of(r, t, spu_word0(c.r[3]) & kSpuLsMask); for (u32 i = 0; i < number; i += PIECE) put_aside(r, c, t, scene, i, std::min(PIECE, number - i)); prepare(*h, t); h->owner = t.owner; h->id = t.id;
+    const Scene* there = nullptr; std::vector<std::pair<u32, std::array<u8, 256>>> undo; h->undo = &undo; Found copy; for (u32 i = 0; i < r.batches; i++) { Batch& b = *r.batch[i]; do_batch(b, *h, there, true); for (int k = 0; k < 3; k++) copy.of(k).insert(copy.of(k).end(), b.found.of(k).begin(), b.found.of(k).end()); } h->undo = nullptr;
+    for (size_t i = undo.size(); i--;) { // as in compare()
+        const u32 ea = undo[i].first; const u8* was = undo[i].second.data(); line_update(ea, [&](u8* p) { for (u32 q = 0; q < 128; q += 4) if (memcmp(was + q, was + 128 + q, 4) && !memcmp(p + q, was + 128 + q, 4)) memcpy(p + q, was + q, 4); return true; });
+        if (t.before >= before::READS) before::add_kept(ea, was, was + 128, 128);
+    }
+    Found real; Work k(c, t, false); k.mirror = &real; k.run(); const u64 n = ++shared_tally.compared;
+    if (!(real == copy)) if (const u64 w = ++shared_tally.wrong; w <= 10) kz_log("KZ_VIEW_SHARE=2: a batch of %u boxes came to something else on the copy: %zu %zu %zu, not %zu %zu %zu", number, copy.objects.size(), copy.others.size(), copy.meshes.size(), real.objects.size(), real.others.size(), real.meshes.size());
+    if (n % 500000 == 0) kz_log("KZ_VIEW_SHARE=2: %llu batches compared, %llu differ", (unsigned long long)n, (unsigned long long)shared_tally.wrong.load());
+}
+bool share(SpuContext& c, SpuThread& t) { // true: put aside
+    if (!run_here) run_here = std::make_unique<Run>(); Run& r = *run_here; r.of = &t; const u32 number = spu_word0(c.r[5]); if (share_how == 3 && !r.batches && gcm_time_ns() / 2000000000 % 2 == 0) return false;
+    if (r.batches + number / PIECE + 1 > BATCHES) all_done(t); if (!r.batches) { static std::atomic<u64> numbers; r.number = ++numbers; r.open.store(true, std::memory_order_release); }
+    const Scene* const scene = scene_of(r, t, spu_word0(c.r[3]) & kSpuLsMask); r.boxes += number; for (u32 i = 0; i < number; i += PIECE) { put_aside(r, c, t, scene, i, std::min(PIECE, number - i)); if (r.boxes >= ENOUGH && r.batches - r.offered >= GROUP) offer(r); } return true;
+}
+}
+void sights_piece(const void* what, SpuThread& h, SightsAt& at, u32 first, u32 n, bool other) { // spurs.cpp: a worker does these batches, on its spare store
+    Run& r = *(Run*)what; if (at.run != r.number) { prepare(h, *r.of); at.run = r.number; at.scene = nullptr; } const Scene* there = (const Scene*)at.scene; for (u32 i = first; i < first + n; i++) do_batch(*r.batch[i], h, there, false); at.scene = there; if (other) shared_tally.helped += n;
+}
+bool sights_more(const void* what) { return ((const Run*)what)->open.load(std::memory_order_acquire); } // is the run still putting batches aside?
+
 static bool visible(native::Call& call) {
     if (original) return false; SpuContext& c = call.c; SpuThread& t = call.t;
-    { const u32 z = spu_word0(c.r[3]) & kSpuLsMask, a = ls32(t, z + 8), b = ls32(t, z + 16), d = ls32(t, z + 32), n = spu_word0(c.r[5]); if (a > MOST || b > MOST || d > MOST || n > 4096) { static std::atomic<u32> many; if (many++ < 5) kz_log("KZ_VISIBLE: left to the engine: %u volumes, %u views, %u hidden ones, %u boxes", a, b, d, n); return false; } }
+    { const u32 z = spu_word0(c.r[3]) & kSpuLsMask, a = ls32(t, z + 8), b = ls32(t, z + 16), d = ls32(t, z + 32), n = spu_word0(c.r[5]); if (a > MOST || b > MOST || d > MOST || n > 4096) { static std::atomic<u32> many; if (many++ < 5) kz_log("KZ_VISIBLE: left to the engine: %u volumes, %u views, %u hidden ones, %u boxes", a, b, d, n); all_done(t); return false; } }
     static bool said; if (!said) { said = true; kz_log("KZ_VISIBLE=%d%s", mode, check ? ", checked" : ""); }
     const SpuVec back = c.r[0]; static std::atomic<u32> n; // the calls in between leave another return address there
-    if (check) occluders(t, spu_word0(c.r[3]) & kSpuLsMask); if (check && n++ % check == 0) compare(c, t); else { Work k(c, t, false); k.run(); }
+    if (check) occluders(t, spu_word0(c.r[3]) & kSpuLsMask); if (check && n++ % check == 0) compare(c, t); else if (share_how == 2 && !check) compare_copy(c, t); else if (!share_how || check || t.undo || !share(c, t)) { all_done(t); Work k(c, t, false); k.run(); }
     c.r[0] = back; return true;
 }
 static const native::Add mine({ "elf13", FUNCTION, "KZ_VISIBLE", "which objects are to be seen", visible }); // (its check compares lists, and what it swaps in the game's memory: KZ_VISIBLE_CHECK)
+// 0DDC0 stores a word; the first time in a run it is the number of objects, which the program has read just before (0D4DC), as it has the state of that list (0D460: none in it, so it was not stored)
+static bool finished(native::Call& call) {
+    Run* const r = run_here.get(); if (!r || !r->batches || r->of != &call.t) return false; SpuThread& t = call.t; all_done(t); const u32 used = ls32(t, 0xF820 + 4);
+    if (used) { Work k(call.c, t, false); k.put(0xE820, ls32(t, 0xF820 + 8) + ls32(t, 0xF820 + 12) * 4, used * 4 + 15 & ~15u); } const u32 ea = ls32(t, 0xF830), at = spu_word0(call.c.r[3]) & kSpuLsMask, to = (u32)_mm_extract_epi32(call.c.r[4], 2); // (an address of 64 bits)
+    if (to != ea || (at & 15) != (ea & 15)) spu_die(t, "KZ_VIEW_SHARE: the first number stored is not that of the objects: %08X, not %08X", to, ea); ls_w32(t, at, ls32(t, 0xE810)); return false; // the original stores it
+}
+static const native::Add last_one({ "elf13", 0xDDC0, "KZ_VISIBLE", "the end of a run of batches", finished });
