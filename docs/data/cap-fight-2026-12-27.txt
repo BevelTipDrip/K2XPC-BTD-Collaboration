@@ -1,0 +1,21 @@
+The user's captures of 2026-12-27, 23:46 to 23:49, at the limit of 237 fps (RTSS, Reflex mode), two frames ahead, second level: PresentMon (60 s), two WPR traces (JitterGpu), our own recording, all on one clock (QPC).
+Fight: 23:47:20 to 56. Wall: the camera at a wall, hardly any load, 23:48:02 to 17.
+
+1. WHAT IS EVEN AND WHAT IS NOT, 1 % / 0.1 % low, fps          fight        wall
+   our present call, begin to begin (RTSS's graph)              209 / 178    212 / 205
+   our present call, return to return                           236 / 227    237 / 235
+   PresentMon msBetweenPresents                                 204 / 177    210 / 202
+   PresentMon msBetweenDisplayChange (the monitor)              211 / 175    218 / 206
+   So RTSS hands the frame over first and sleeps after that: the monitor follows the begin of the call. "Behind the limiter" says nothing about the picture.
+   Hardware: Independent Flip, no dropped frames; card active 2.97 / 2.57 ms.
+2. THE WALL: from the return to the next call either 1.6 (34 %) or 2.1 ms (66 %), 21 % of the frames over 4.6 ms. The limiter never holds less than 2.0 ms.
+   Not a timer's grid: the main thread's releases have no place on 1 ms or 0.5 ms (strength 0.10, 0.02).
+   A frame: present, asleep in the limiter 2.2 to 2.6 ms, twelve batches pile up; awake: all twelve recorded and sent in 0.37 ms; the card works on them for 1.42 or 1.85 ms (depending on which batch the labels fall into);
+   labels and the user interrupt are handed over; 0.03 ms later the gate at 1A8424C/444C/464C/484C opens; 0.04 ms later the flip; 0.1 ms later the next present.
+3. THE GATE before the flip, in 3,576 of 3,579 frames (wall) and 7,059 of 7,132 (fight): opens 0.03 ms after held labels and the user interrupt are handed over; waited for 3.84 / 3.02 ms (p50).
+   The user interrupt (method EB00) waits for the card like a label (docs/RENDERER.md): its handler (sub_0054CE18) starts the post effects, which on the console the SPUs worked out from the finished picture. Here the card does them
+   (post.cpp: post_submit), and what is left is the job that opens the gate. KZ_SIGNAL_NOW (upstream's, any value) hands it over at once. Not tried yet.
+4. WITHOUT THAT WAIT the frame would be finished before the limiter wakes in 99.9 % (wall, 1.86 ms before) and 98.0 % (fight, 1.14 ms before) of the frames.
+   Alone it does not make the calls even (model: wall 216/203, fight 197/180): the batches still pile up behind the sleeping thread. With a presenting thread of its own: 237/230 and 237/235; the thread alone, with more delay, 237/237.
+5. THE WHOLE PC (WPR, 2 s at the wall): the game 5.9 cores, all else 0.2 (System 0.07 to 0.10, dwm 0.05). No kernel lock waits of 0.2 ms or more. Of the 5.9: the reader, the drawing thread and the main thread one whole core each,
+   though they wait 90, 72 to 89 and 62 % of the time: they poll. The recorder 0.63.

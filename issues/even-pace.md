@@ -5,7 +5,7 @@ title: "Even frames on the screen: when each is shown, what the driver does with
 state: open
 priority: high
 opened: 2026-12-24
-updated: 2026-12-27
+updated: 2026-12-28
 cards:
   - "[[queue-stages]]"
   - "[[frames-ahead]]"
@@ -15,9 +15,21 @@ issues:
 docs:
   - data/even-pace-2026-12-24.txt
   - data/cap-2026-12-27.txt
+  - data/cap-fight-2026-12-27.txt
   - study-medievil-performance.md
 ---
-## Now (2026-12-27, night): why the lows fall at the cap
+## Now (2026-12-28): a wait for the card at the end of every frame
+
+The user took a WPR and PresentMon capture of a fight and one "where a persistent jitter is visible while just looking at a wall (very very low load)"; "I think we more than enough headroom, especially with any type of buffering, to present evenly."
+[Data](../docs/data/cap-fight-2026-12-27.txt).
+
+- **The monitor is as uneven as RTSS's graph** (218/206 fps at the wall): RTSS hands the frame over and sleeps after that. Below, "behind it 237" is the return of our call and says nothing about the picture.
+- **Every frame ends with a round trip to the card:** the user interrupt waits until the card is done with what was drawn; its handler starts the post effects, which the card itself does now, and opens the gate that the flip waits behind. On the
+  console the SPUs needed the picture. With the thread that sends asleep in the limiter, the card begins only when it wakes: so the frame's length is the card's time, which falls on one of two batches, 0.4 ms apart. That is the jitter at the wall.
+- **To do, in this order:** (1) `KZ_SIGNAL_NOW=1`, upstream's own test switch: hand it over at once; safe only while the card does the post effects (not in frames left to the SPUs: `sub_0054CE18` decides after the interrupt, so it has to wait there then);
+  (2) a presenting thread of its own. (3) Three threads poll, about two and a half cores of waiting: for six-core processors.
+
+## Before that (2026-12-27, night): why the lows fall at the cap
 
 **The user:** "the 1% and .1 lows going down because of the cap strikes me as odd. A proper cap should help frametime stability if anything, but we dealt with a similar issue in MediEvil. [...] one thing that helped a lot was "present on vblank
 thread" and another thing that might help would be trying to sync present to acomodate the events that are known long frames (15hz tick)." And: "it's worth using an external CPU and/or GPU profiler to look at the entire stack".

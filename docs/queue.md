@@ -13,7 +13,7 @@ newest update. Change a record, not this page.
 
 ## Open (19)
 
-- [even-pace](../issues/even-pace.md) [high]: Even frames on the screen: when each is shown, what the driver does with it, and the game's own steps of time (updated 2026-12-27)
+- [even-pace](../issues/even-pace.md) [high]: Even frames on the screen: when each is shown, what the driver does with it, and the game's own steps of time (updated 2026-12-28)
 - [upstream-1-1-1](../issues/upstream-1-1-1.md) [high]: Upstream 1.1.1 against ours: what both have, what only one has, and the move of our work to it (updated 2026-12-27)
 - [drawing-thread](../issues/drawing-thread.md) [high]: The drawing thread sets the pace in heavy places: 2,500 draws and 560 small textures, one by one (updated 2026-12-26)
 - [drop-in-long-play](../issues/drop-in-long-play.md) [high]: After ten minutes and more of play the frame rate drops, and stays down even with nothing going on (updated 2026-12-26)
