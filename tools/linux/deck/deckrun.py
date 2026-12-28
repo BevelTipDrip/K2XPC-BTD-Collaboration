@@ -92,7 +92,8 @@ def disc():
 def main(program):
     spec = os.path.join(AUTO, 'next.json')
     job = json.load(open(spec, encoding='utf-8'))
-    program += '-player' if job.get('player') else ''
+    program += '-player' if job.get('player') else '-' + job['program'] if job.get('program') else ''      # program: up, the author's version; prs, the pull requests. Both with the author's game code, and none of our switches
+    here = os.path.dirname(program)
     os.replace(spec, os.path.join(AUTO, 'current.json'))        # one start only: the next one is the user's again
     os.makedirs(OUT, exist_ok=True)
     name, seconds = job['name'], float(job.get('seconds', 20))
@@ -103,6 +104,13 @@ def main(program):
                KZ_MUTE='1', KZ_PACE_LOG=os.path.join(OUT, name + '.pace'))
     if job.get('jobs'):                                         # every job of the SPUs and every wait, the last KZ_WAITS_LAST seconds: k2xjobs.py and others read it
         env.update(KZ_WAITS=os.path.join(OUT, name + '.waits'), KZ_WAITS_JOBS='1', KZ_WAITS_HASH='0', KZ_WAITS_LAST='90')
+    if job.get('program'):
+        for k in [k for k in env if k.startswith('KZ_') and k not in ('KZ_SDK_ROOT', 'KZ_DISC', 'KZ_PROGRAMS', 'KZ_GPU_CACHE', 'KZ_KBM_LIVE', 'KZ_KBM_LOG', 'KZ_LOG_TIME', 'KZ_MUTE', 'KZ_PACE_LOG')]:
+            del env[k]
+        env['KZ_GAME_MODULE'], env['KZ_BUGS'] = os.path.join(here, 'k2xpc_game-up.so'), os.path.join(AUTO, 'bugs')      # KZ_BUGS: as the launcher has it for a player
+        env['KZ_GPU_CACHE'] = os.path.join(AUTO, 'gpu-' + job['program'])
+        if not os.path.isdir(env['KZ_GPU_CACHE']):
+            shutil.copytree(os.path.join(ROOT, 'userdata', 'gpu'), env['KZ_GPU_CACHE'])
     env.update(job.get('set', {}))
     gpu_was, gpu, stop = gpu_as(job['gpu']) if job.get('gpu') else None, [], threading.Event()
     threading.Thread(target=watch_gpu, args=(gpu, stop), daemon=True).start()
