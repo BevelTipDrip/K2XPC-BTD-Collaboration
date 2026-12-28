@@ -27,9 +27,9 @@ static struct { double ms = 0; u64 frames, with, age, boxes, hidden, parts, late
 // Depth as near / distance: 1 at the near plane, 0 infinitely far. level: the smallest of four of the level below, how far one can see at most. front: the largest, how near the nearest thing is, but for the player's own weapon.
 // That has the first tenth of the depths to itself (up to .28 m), and arms says where it is.
 // The player's own weapon hides nothing: it kicks with every shot, sways and comes up to the eye, and what it covered then lies beside it. Where it was one can see as far as one likes.
-static const bool arms_hide = [] { const char* e = getenv("KZ_HZB_WEAPON"); return e && *e == '1'; }(); // KZ_HZB_WEAPON=1: it does, as before
+static const int arms_way = [] { const char* e = getenv("KZ_HZB_WEAPON"); return e ? atoi(e) : 0; }(); // KZ_HZB_WEAPON=1: it does, as before; 2: in turns of two seconds, as before in the even ones
 static void make(Map& m, u32 frame, const float* px) {
-    const float k = cameras[frame % KEEP].inverse; for (u32 l = 0, w = FAR_W, h = FAR_H; l < 5; l++, w /= 2, h /= 2) { m.level[l].resize(w * h); m.front[l].resize(w * h); }
+    const bool arms_hide = arms_way == 1 || (arms_way == 2 && !(gcm_time_ns() / 2000000000 & 1)); const float k = cameras[frame % KEEP].inverse; for (u32 l = 0, w = FAR_W, h = FAR_H; l < 5; l++, w /= 2, h /= 2) { m.level[l].resize(w * h); m.front[l].resize(w * h); }
     float *a = m.level[0].data(), *b = m.front[0].data(); int x0 = FAR_W, x1 = -1, y0 = FAR_H, y1 = -1; for (u32 y = 0; y < FAR_H; y++) { bool any = false; for (u32 x = 0, i = y * FAR_W; x < FAR_W; x++, i++) { const float q = 1 - px[i] * k; a[i] = q > .9f && !arms_hide ? 0 : q; b[i] = q > .9f ? 0 : q; any |= q > .9f; }
         if (any) { y0 = std::min(y0, (int)y); y1 = (int)y; for (int x = 0; x < x0; x++) if (a[y * FAR_W + x] > .9f) { x0 = x; break; } for (int x = FAR_W - 1; x > x1; x--) if (a[y * FAR_W + x] > .9f) { x1 = x; break; } } }
     m.arms[0] = x0; m.arms[1] = x1; m.arms[2] = y0; m.arms[3] = y1;
