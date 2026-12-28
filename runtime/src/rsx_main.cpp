@@ -148,6 +148,16 @@ void rsx_flip(u32 offset, u32 pitch, u32 w, u32 h) {
     if (cap && flips_seen >= cap_from + cap_flips) cap_stop(); else if (!cap && flips_seen == cap_from && !bug_dir) cap_start(); if (!replaying) bug_key(); // a capture starts where the commands run in order
 }
 void rsx_tick(int why) { static bool named; if (!named) { named = true; SetThreadDescription(GetCurrentThread(), L"gpu queue"); } now_m = 0xFFFF0000 + why; beat++; be->tick(why); if (cap && why != RSX_IDLE) rec(REC_TICK, why, 0); }
+bool rsx_stages_possible() { return be->plain && (!cap_path || bug_dir); } // two threads (gcm.cpp). A recording from the start on (KZ_CAPTURE) wants the commands as they were written
+int rsx_plain(u32 m) { return be->plain(m); }
+void rsx_set(const u32* p, u32 n) {
+    if (cap) { for (u32 i = 0; i < n; i += 2) rsx_method(p[i], p[i + 1]); return; }
+    beat.store(beat.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed); be->set(p, n);
+}
+void rsx_constants(const u32* v, u32 n) {
+    if (cap) { for (u32 i = 0; i < n; i++) rsx_method(0x1F00, v[i]); return; }
+    be->constants(v, n);
+}
 void rsx_report() { cap_stop(); be->report(); }
 bool rsx_release(u32 ea, u32 v) { bool later = be->release(ea, v); if (cap) rec(REC_SYNC, 0, 0); return later; }
 void rsx_discard(u32 ea, u32 size) { be->discard(ea, size); }
