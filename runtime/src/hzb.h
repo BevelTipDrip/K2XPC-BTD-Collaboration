@@ -6,9 +6,9 @@
 
 namespace hzb {
 extern const bool on;
-struct Camera { u32 frame = 0; float pos[3], f[3], r[3], u[3], tx, ty, nearest, inverse; }; // f, r, u: forward, right, up; tx, ty: tangents of half the angles of view; inverse: (far - near) / far
+struct Camera { unsigned long long at = 0; /* when it was taken (ns) */ u32 frame = 0; float pos[3], f[3], r[3], u[3], tx, ty, nearest, inverse; }; // f, r, u: forward, right, up; tx, ty: tangents of half the angles of view; inverse: (far - near) / far
 struct Hide { // everything needed to test the boxes of one frame
-    u32 frame = 0, from = 0; Camera c; const float *level[5], *front[5]; const int* arms = nullptr; /* where the weapon is: first and last column and row */ int margin = 0; float moved = 0, turned = 0; /* since then: how far the eye has come, as cells for something one metre away; how far the view has turned, in cells */ bool left = false, right = false, bottom = false, top = false; // the sides where the new view shows more than the old one did
+    u32 frame = 0, from = 0; Camera c; const float *level[5], *front[5]; const int* arms = nullptr; /* where the weapon is: first and last column and row */ int margin = 0; float walks = 0, moved = 0, turned = 0; /* since then: how far the eye has come, as cells for something one metre away; how far the view has turned, in cells */ bool left = false, right = false, bottom = false, top = false; // the sides where the new view shows more than the old one did
     bool hidden(__m128 lo, __m128 hi, int* cells = nullptr) const;
     bool hidden(const float (&box)[4][3], int* cells = nullptr) const; // its middle and the ways from there to three of its sides: a box that need not stand upright
 };
