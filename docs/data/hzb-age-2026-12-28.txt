@@ -45,3 +45,18 @@ Probe (mp-1, mp-2): every box in elf13's list has the address of a record, none 
                  both (mi-c)                       238      0.639 (0.449)
   In turns within one fight at 237, moved only against the margin only (mh-t): late 29 and 16, 225.7 / 197.5 and 226.7 / 197.1.
 So with soldiers only it brings nothing that can be measured and costs a third of what is hidden at 30. Whether vehicles need it: route `dropship`, to be recorded by the user.
+
+THE SAME, LOOKED AT AGAIN (2026-12-28, noon; the user doubted the third: "Does the camera rotation itself cause an object to be detected as "fast"?"; and: "There's a bunch of very fast moving vehicles on the sky on your tests")
+In turns within one run (tn-30, FRAME RATE 30), hidden without / with the rule: standing 119.7 / 78.2, swinging 92.0 / 86.8, shooting 109.8 / 83.6. Not the camera: boxes that only change their size (banners in the wind, boxes that
+  jump by metres) counted as moved. Since then only what has gone the same way with both sides of its box: 244 / 246 at 237, 106 / 103 at 30 (mk-*).
+The aircraft over the beach (12 x 12 x 5 m, 40 to 180 m away, 60 to 130 m/s): their boxes go on every 67 ms, with the logic, by 5 to 8 m; what is drawn moves in every frame. Against a still background (fl-2, 5,062 pairs), the picture
+  ahead of the box along its way: 0-8 ms after the step -1.3 m, 24-32 ms 0.0, 56-64 ms +1.6 m, for steps of 3.2 m across the screen (median). So up to half a step off.
+What that does (standing at the beach, things that move and their parts held against their own frame where they are DRAWN; KZ_HZB_CHECK could not see this before):
+                                       that move, hidden a frame   of them could be seen       all, wrongly hidden a frame
+  237, as in work        (mq-2)        13.03                       0.0001 (one in 10,499)      0.000
+  237, boxes longer by half a step (mq-4)  1.45 (parts not tested) 0.0000                      0.000
+  30,  as in work        (mq-302)      1.46                        0.0000                      0.000
+  30,  longer boxes      (mq-304)      0.24                        0.0000                      0.000
+  (mn-2, as in work: 0.027 a frame, 283 cases in 10,499 frames, not of things that move; mq-2 did not have them again.)
+Late frames at 237, shooting, in turns: both halves 38 / 5 (60 s, mk-t), 28 / 52 (90 s, mn-t3); longer boxes only 54 / 45 (mn-t5): no pattern, the fight.
+So neither is needed there. Branch feature/moved-hides, not in work. Open: something large, near and fast (route `dropship`).
