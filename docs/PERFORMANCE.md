@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**42 changes in use**, 6 built but not used, 8 tried and dropped, 7 for measuring. Last card changed: 2026-12-27.
+**43 changes in use**, 6 built but not used, 8 tried and dropped, 7 for measuring. Last card changed: 2026-12-27.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -106,6 +106,7 @@ to move in every frame, so this only fits work behind the picture, or work that 
 | [particle-feeders](../changes/spurs/particle-feeders.md) | One program went through all particle systems and handed out their jobs. It became the slowest link, so now two do it, half each. | frame 5.9 → 5.3 ms, 1 % low 135 → 142 fps | `KZ_PARTICLE_FEEDERS=2` |
 | [queue-stages](../changes/renderer/queue-stages.md) | One thread read the game's graphics commands and also recorded them for Vulkan. Now one reads and one records. | that thread's work 4.6 → 3.5 ms a frame; helps only where it is the limit | `KZ_QUEUE_STAGES=1`, `KZ_STAGES_CORE=5` |
 | [ray-split](../changes/spurs/ray-split.md) | A job could have hundreds of rays, and one worker cast them all while the main thread waited. Now idle workers take pieces of 32. | the main thread's wait in long frames 2.95 → 1.15 ms | `KZ_RAY_SPLIT=32` |
+| [views-shared](../changes/spurs/views-shared.md) | Finding out what can be seen was done batch by batch on one core while others had nothing to do. Now idle cores take batches, and the results are put together in the old order. | The two long visibility runs of a frame 1.0 to 0.63 ms together, the chain of draw lists about 0.3 ms shorter; exact. The lows do not show it yet: one shadow job is last | always on |
 <!-- end -->
 
 ### SPU code written anew in C++

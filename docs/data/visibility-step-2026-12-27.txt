@@ -35,3 +35,12 @@ KZ_QUALITY_KEEP (card quality-keep; feature/quality-memory), the same route
      frames: 1 % low 146 / 140, 196 / 193, 164 / 169 fps; 0.1 % 119 / 112, 167 / 164, 138 / 139: no difference
   Suites: text, pad, renderer (9 variants, 762 checks), SPURS (627 checks): none failed
 Two long runs of elf13 in a frame (qk3-t1, qk3-t2), 0.47 to 0.69 ms each: never at the same time; the second begins 0.2 to 1.8 ms after the end of the first.
+
+KZ_VIEW_SHARE (card views-shared; feature/views-shared), the same route
+  each batch on a copy as well (2): 3.0 and 4.0 million batches, 0 differ
+  by turns (3), every job recorded, the two longest runs of elf13 in a frame together, alone / shared: 0.941 / 0.635 (vs2-t1)   1.007 / 0.629 (vs3-t1)   0.991 / 0.662 ms (vs3-t2)
+  from the first elf13 to the end of the last draw list, alone / shared: 2.10 / 1.84   2.39 / 1.98   2.24 / 1.96 ms; the last one is elf06 (shadow lists) in 97 to 100 %, one job of 0.71 to 0.82 ms
+  by turns without any recording, frames before the limiter, alone / shared:
+    eight cores  1 % 208 / 205 and 203 / 209   0.1 % 168 / 167 and 159 / 176   over 5.5 ms a second 0.5 / 0.7 and 0.9 / 0.4
+    six cores    1 % 180 / 187 and 179 / 178   0.1 % 144 / 163 and 153 / 152   over 5.5 ms a second 2.8 / 1.5 and 2.9 / 3.4
+    no clear difference

@@ -33,7 +33,11 @@ issues:
 really lost comes within 13 ms after a tick. There the main thread has no slack left, and after the tick the draw lists come one after the other on the critical path: visibility (elf13) 1.1 ms, shadow lists 0.7, the rest 0.5.
 In ordinary frames the main thread stands still for 1.5 to 2.9 ms at the end, waiting for the frame before.
 
+**The chain of draw lists after a tick** (2026-12-27): the visibility runs are shorter ([[quality-keep]], [[views-shared]]), the whole chain 2.2 to 1.9 ms. Now it ends with one job of elf06, the shadow lists, 0.7 to 0.8 ms on one worker.
+
 ## Next
+
+0. Proposed: the shadow lists (elf06) in parts, as [[list-halves]] does with the geometry's.
 
 0. Noted for later (the user, 2026-12-27: "Let's note the idea, we can look into it later."): do the tick in that slack, at the end of the frame before, instead of at the start of the next one. Without the extra frame of delay of KZ_FRAMES_AHEAD=2. To find out first: whether the scheduler (sub_2578D0) can be
    called there, and what reads the time and the input in between.
