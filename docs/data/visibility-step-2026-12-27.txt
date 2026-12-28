@@ -55,3 +55,20 @@ KZ_SHADOW_PARTS (card shadow-parts) with KZ_VIEW_SHARE, both on and off together
     3, six cores      169/162 -> 160/149   168/147 -> 172/153   196/176 -> 160/136   181/155 -> 183/166
   No clear difference: averages are 231 to 237 fps everywhere, the limit; what is left there is jitter around the limiter (all-long-frames-2026-12-27.txt). The swinging view was biased in these runs (its 8 s against the switch's 4 s).
   Draws, clears and passes a frame, one task / two / three: 2,113 to 2,160, 7 to 8, 71 to 77 / 2,120 to 2,143, 7 to 8, 72 to 77 / 2,116 to 2,139, 7 to 8, 76 to 81. Pictures looked at side by side: all shadows there.
+
+WITHOUT THE LIMIT (RTSS off, the user, 22:00), both changes by turns of two seconds, 36 s a view, off -> on, 1 % / 0.1 % low, fps
+                                    standing             slow turn            swinging             shooting
+  8 cores, two frames ahead         223/197 -> 251/216   207/178 -> 234/209   204/176 -> 227/197   211/183 -> 235/203 (fx-82, later)
+  8 cores, one frame ahead          191/166 -> 188/162   193/168 -> 196/161   191/167 -> 190/162   183/149 -> 180/152
+  6 cores, two frames ahead         184/160 -> 187/166   172/156 -> 180/152   176/152 -> 184/161   173/145 -> 183/154
+  6 cores, one frame ahead          174/154 -> 169/151   167/153 -> 169/146   168/144 -> 170/145   166/149 -> 165/142
+  averages on 8 cores, two ahead: 308 -> 327, 338 -> 344, 331 -> 337 fps; on 6 cores 3 to 7 % more.
+  Whole runs of 130 s of shooting, two frames ahead, 8 cores: both off 187/152 (one run); both on 224 to 234 / 188 to 201 (four) and 205/160 (one); only KZ_VIEW_SHARE 226/187 and 222/191.
+TWO CRASHES in these runs, never seen before in 1,270 logs, all of them with the limit or shorter:
+  un-82, 160 s, shooting, by turns: "SPU 04000003 (policy0): waits for events 2 but holds no reservation"
+  st-on5, 88 s, shooting, both on: "SPU 04000001 (wws05): DMA write of unmapped guest address AE803B00"
+  In the second the original 044B0 ran although KZ_LIGHT_PROBES does it (return address 044EC in $0): ours hands back only when no point is near, and the search has no limit (reach 7F7FFFFF): the object's place was
+  no number. So the job had wrong parameters from the start. Handing back by itself does no harm: forced for every 300th call, 9,000 and more calls, no error.
+  CAUSE, found the same evening: KZ_SHADOW_PARTS made old marks of our blocks free in the middle of a frame with a plain store; a block just taken was given out twice (card shadow-parts).
+    gap of 2 us between reading and storing, 25 s of shooting: old way with the split: crash while loading in, "wws05: DMA write of unmapped guest address 06020300", size 100, tag 31, as in st-on5; old way without the split: 8,098 frames, none; corrected: 7,882 frames, none
+  CORRECTED, both on, 130 s of shooting each, no limit, 1 % / 0.1 % low: 230/200, 233/200, 230/200, 231/195, 232/198; 211,000 frames, no crash

@@ -4,7 +4,7 @@ title: "KZ_VIEW_SHARE: idle workers take batches of a long visibility run"
 digest: "All is joined at the first 0DDC0 of a run (its $4 is 64 bits: the address is word 1). What helpers read must not move: batch has all its places from the start."
 chapter: split
 plain: "Finding out what can be seen was done batch by batch on one core while others had nothing to do. Now idle cores take batches, and the results are put together in the old order."
-gain: "The two long visibility runs of a frame 1.0 to 0.63 ms together, the chain of draw lists about 0.3 ms shorter; exact. The lows do not show it yet: one shadow job is last"
+gain: "The two long visibility runs of a frame 1.0 to 0.63 ms together, the chain of draw lists about 0.3 ms shorter; exact. With [[shadow-parts]] and no frame limit the lows gain 23 to 28 fps on 8 cores"
 area: spurs
 status: active
 default: on
@@ -57,7 +57,7 @@ The first call of 0DDC0 in a run stores the number of objects: there all is put 
 
 ## Evidence
 
-[Data](../../docs/data/visibility-step-2026-12-27.txt). On `feature/views-shared`, this PC only, not in `work`.
+[Data](../../docs/data/visibility-step-2026-12-27.txt). On `feature/views-shared`, this PC only, not in `work`. The lows without a limit: measured together with [[shadow-parts]]. Alone, two runs of 130 s of shooting without a limit: 226/187 and 222/191 fps, no crash.
 
 ## History and pitfalls
 

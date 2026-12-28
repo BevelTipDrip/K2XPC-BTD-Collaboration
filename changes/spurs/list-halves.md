@@ -54,7 +54,8 @@ The second half gets a block with a gate; the first half's last command jumps to
 
 - **Marks:** a block is free when the card's label has passed its mark (frame << 28 | place). Both halves with marks from 100 on would free the second one's blocks while the card still needs them: 100 to 27F and 280 to 400.
 - **Blocks of their own** (2D000000 to 2E000000, since b024a2d): all parts but the first get a description with other memory, another table of marks and the card's own label. Marks older than the label are made free at each start, as the
-  engine does for its table; one that grew more than ten frames old would count as taken.
+  engine does for its table; one that grew more than ten frames old would count as taken. **Only before a frame's tasks, and only by comparing (`line_update`): never in the middle of a frame** ([[shadow-parts]], the crashes of 2026-12-27).
+- **Not only commands for the card lie in these blocks:** the parts put the job lists of the light probes (wws05, B0 bytes each) at their upper end, which workers read some 0.1 ms later. A block given out twice shows as a crash in a job.
 - **The first gate stays at 1:** only the first half counts it down. The two counters at the task's end (parameters +AD8, +308) go up by one before either runs.
 - Only one of the two starts the lights: +ADC is 0 in the second's copy of the parameters.
 - Anything unexpected (flags, a gate not at 1, other block sizes, no free block, under 128 objects): one task as always, ten log lines at most.

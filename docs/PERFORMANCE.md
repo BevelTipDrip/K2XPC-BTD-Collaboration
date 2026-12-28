@@ -106,7 +106,7 @@ to move in every frame, so this only fits work behind the picture, or work that 
 | [particle-feeders](../changes/spurs/particle-feeders.md) | One program went through all particle systems and handed out their jobs. It became the slowest link, so now two do it, half each. | frame 5.9 → 5.3 ms, 1 % low 135 → 142 fps | `KZ_PARTICLE_FEEDERS=2` |
 | [queue-stages](../changes/renderer/queue-stages.md) | One thread read the game's graphics commands and also recorded them for Vulkan. Now one reads and one records. | that thread's work 4.6 → 3.5 ms a frame; helps only where it is the limit | `KZ_QUEUE_STAGES=1`, `KZ_STAGES_CORE=5` |
 | [ray-split](../changes/spurs/ray-split.md) | A job could have hundreds of rays, and one worker cast them all while the main thread waited. Now idle workers take pieces of 32. | the main thread's wait in long frames 2.95 → 1.15 ms | `KZ_RAY_SPLIT=32` |
-| [views-shared](../changes/spurs/views-shared.md) | Finding out what can be seen was done batch by batch on one core while others had nothing to do. Now idle cores take batches, and the results are put together in the old order. | The two long visibility runs of a frame 1.0 to 0.63 ms together, the chain of draw lists about 0.3 ms shorter; exact. The lows do not show it yet: one shadow job is last | always on |
+| [views-shared](../changes/spurs/views-shared.md) | Finding out what can be seen was done batch by batch on one core while others had nothing to do. Now idle cores take batches, and the results are put together in the old order. | The two long visibility runs of a frame 1.0 to 0.63 ms together, the chain of draw lists about 0.3 ms shorter; exact. With [[shadow-parts]] and no frame limit the lows gain 23 to 28 fps on 8 cores | always on |
 <!-- end -->
 
 ### SPU code written anew in C++
@@ -211,7 +211,7 @@ These work, but are not in the set we use, because the gain was too small or was
 | [physics-first](../changes/spurs/physics-first.md) | In the physics step the main thread waits for Havok's jobs and ray casts while other jobs are ahead of them in line. Now they go first. | 3 fps when it was built; with everything else in it costs 11 to 15 fps of the 1 % low, so it is off again |
 | [plain-jump](../changes/runtime/plain-jump.md) | Switching from one game object to the next unwound the whole stack. Now it only sets the registers. | 0.1 ms of a logic tick at most |
 | [ring-vram](../changes/renderer/ring-vram.md) | Index and constant data written straight into video memory. | not measured in the game |
-| [shadow-parts](../changes/spurs/shadow-parts.md) | The commands for the sun's shadows were written by one core and were the last thing a frame waited for. Now two or three cores each write a part of them. | The longest shadow job 0.98 to 0.46 ms; with shared visibility the chain of draw lists 2.27 to 1.29 ms. At the 237 fps limit no difference in the lows can be seen |
+| [shadow-parts](../changes/spurs/shadow-parts.md) | The commands for the sun's shadows were written by one core and were the last thing a frame waited for. Now two or three cores each write a part of them. | With shared visibility, without a limit, 8 cores, two frames ahead: 1 % low 223 to 251 standing, 204 to 227 swinging, 211 to 235 fps shooting. One frame ahead: nothing |
 <!-- end -->
 
 ## How to repeat this
