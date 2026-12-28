@@ -1,4 +1,4 @@
-The small pull requests each by itself on plain 1.1.2 (2d95fd5). 2026-12-28. Start of the second level, 4K, detail 200 %, KZ_BUGS set, no other switch, before RTSS; frames as drawn. One run each.
+The small pull requests each by itself on plain 1.1.2 (2d95fd5). 2026-12-28. Start of the second level, 4K, detail 250 %, KZ_BUGS set, no other switch, before RTSS; frames as drawn. One run each.
 
 run         program                    standing, 40 s: average, 1 % / 0.1 % low, longest   swinging, 40 s
 p1-plain    1.1.2                      116.5   95.4 / 88.5   11.9 ms                       166.6   87.3 / 78.3   14.1 ms
