@@ -299,6 +299,7 @@ void pre_upload(Image* i, const VkBufferImageCopy& region) { Upload u{}; u.one =
 // ---- window and swapchain, owned by the recorder thread except for the message loop
 static std::atomic<u32> win_size{ 0 }; static VkSurfaceKHR surface; static VkSwapchainKHR swap; static std::vector<VkImage> swap_images; static std::vector<VkSemaphore> sem_render; static VkSemaphore sem_acquire[BATCHES + 1]; static u32 swap_w, swap_h;
 static bool fullscreen;
+static std::mutex shown_mutex, to_wait_mutex; static std::condition_variable to_wait_cv; static std::deque<std::pair<u64, u32>> to_wait; static u64 present_id; // shown_mutex: held while it waits, and by whoever makes the swapchain anew
 static const bool own_pace = [] { const char* e = getenv("KZ_EVEN_PACE"); return e && *e == '1'; }(), limiter_paces = !own_pace && [] { const char* e = getenv("KZ_PRESENT_THREAD"); return e && *e == '1'; }(), even_pace = own_pace || limiter_paces; // see "an even pace"; even_pace: a thread of its own presents
 static const size_t RESERVE = [] { const char* e = getenv("KZ_PRESENT_RESERVE"); return (size_t)(e ? *e != '0' : 1); }(); // KZ_PRESENT_THREAD: done frames behind the one that is being presented, 1 or 0. With 0 all but a frame's last batch goes to the card meanwhile
 // The FPS counter is drawn over the picture in a pass of its own (counter.cpp): the swapchain's images are also attachments.
@@ -393,6 +394,7 @@ static void shot_copy(VkCommandBuffer cb, VkImage t) { // after the frame is dra
 }
 static void shot_write(const Present& p) { if (!shot_due) return; shot_due = false; vkQueueWaitIdle(vk.queue); char n[80]; snprintf(n, sizeof n, "%06llu_%s%s_%ux%u.raw", (unsigned long long)shot_n - 1, swap_hdr ? "hdr" : "sdr", p.scene ? "_scene" : "", swap_w, swap_h); if (FILE* f = fopen((std::string(screen_shot()) + n).c_str(), "wb")) { fwrite(shot_buffer.mem.map, 1, (size_t)swap_w * swap_h * 4, f); fclose(f); } }
 static void swap_create() {
+    std::lock_guard nobody_waits(shown_mutex); { std::lock_guard g(to_wait_mutex); to_wait.clear(); present_id = 0; }
     vkDeviceWaitIdle(vk.dev); VkSurfaceCapabilitiesKHR c; VkResult cr = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(vk.phys, surface, &c);
     if (cr == VK_ERROR_SURFACE_LOST_KHR) { surface_again(); cr = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(vk.phys, surface, &c); }
     if (cr == VK_ERROR_SURFACE_LOST_KHR) { surface_again(); return; } // the next frame tries again (swap is none)
@@ -441,6 +443,12 @@ static void swap_create() {
 struct PaceRow { u32 kind, frame; u64 a, b, c, d, e; }; // 1: a frame: flip, done, due, call, return. 2: a refresh: a. 3: a step of the game: a: the clock, b: the game's time in us
 static FILE* pace_file; static std::mutex pace_file_mutex;
 static void pace_row(const PaceRow& r) { std::lock_guard g(pace_file_mutex); fwrite(&r, sizeof r, 1, pace_file); }
+// When a frame was really shown: a thread of its own waits for each (VK_KHR_present_wait) and looks at the clock. (VK_GOOGLE_display_timing says it more exactly, but with it the game crashed in the Deck's driver.)
+static PFN_vkWaitForPresentKHR wait_shown; struct Timed { VkPresentIdKHR info; u64 id; };
+static const void* timed(Timed& t, u32) { if (!wait_shown || !pace_file) return nullptr; t.id = ++present_id; t.info = { VK_STRUCTURE_TYPE_PRESENT_ID_KHR, nullptr, 1, &t.id }; return &t.info; } // for the call's pNext
+static void shown_rows(u32 frame) { if (!wait_shown || !pace_file) return; { std::lock_guard g(to_wait_mutex); to_wait.push_back({ present_id, frame }); } to_wait_cv.notify_one(); }
+static void shown_main() { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST); for (;;) { std::pair<u64, u32> w; { std::unique_lock g(to_wait_mutex); to_wait_cv.wait(g, [] { return !to_wait.empty(); }); w = to_wait.front(); to_wait.pop_front(); }
+    std::lock_guard g(shown_mutex); if (swap && wait_shown(vk.dev, swap, w.first, 100000000) == VK_SUCCESS) pace_row({ 4, w.second, gcm_time_ns(), 0, 0, 0, 0 }); } }
 static void pace_log_start() {
     const char* e = getenv("KZ_PACE_LOG"); if (!e || !(pace_file = fopen(e, "wb"))) return; static std::vector<char> room(256u << 20); setvbuf(pace_file, room.data(), _IOFBF, room.size());
     kz_step_note = [](u64 us) { pace_row({ 3, 0, gcm_time_ns(), us, 0, 0, 0 }); };
@@ -497,7 +505,7 @@ static void presenter_for_limiter() {
         { audit::Span s(audit::PRESENT, f.frame); if (present_alone) r = vkQueuePresentKHR(present_queue, &p); else { std::lock_guard g(queue_mutex); r = vkQueuePresentKHR(vk.queue, &p); } }
         const u64 back = gcm_time_ns(); empty += waited;
         if (last_back) { const double x = (double)(back - last_back); held_by = back - call > 500000 || pace_cap > 0 ? std::min(held_by + 1, 8) : std::max(held_by - 1, 0); passes = passes < 1e6 ? x : passes + (std::clamp(x, .5 * passes, 2 * passes) - passes) / 6; kz_pace_us.store(held_by >= 4 && x < 60e6 ? (u32)(passes / 1000) : 0, std::memory_order_relaxed); }
-        last_back = back; if (pace_file) pace_row({ 1, f.frame, f.flip, 0, 0, call, back });
+        last_back = back; if (pace_file) pace_row({ 1, f.frame, f.flip, 0, 0, call, back }); shown_rows(f.frame);
         { std::lock_guard g(swap_mutex); to_show.pop_front(); images_held--; if (r == VK_ERROR_SURFACE_LOST_KHR) surface_gone = swap_stale = true; else if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) swap_stale = true; else if (r < 0) VKC(r); else surface_lost_in_a_row = 0; } swap_cv.notify_all();
         if (++shown == 200) std::thread([] { for (int n = 0; n < 6; n++) { raise_driver(); sleep_us(5000000); } }).detach();
         if (shown % 6000 == 0) { kz_log("gpu: a thread presents: %.2f ms a frame, none in reserve %u times in the last 6000", passes / 1e6, empty); empty = 0; }
@@ -679,7 +687,7 @@ static void record(Batch& b) {
     if (audit::on) b.sent_ns = audit::now(); if (screen_shot()) shot_write(b.present);
     if (even_pace) { if (image != ~0u) { { std::lock_guard g(swap_mutex); to_show.push_back({ image, frame++, b.present.flip, held }); } swap_cv.notify_all(); } return; }
     if (static const bool log = getenv("KZ_PRESENT_LOG") != nullptr; log && image != ~0u) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("present %lld", q.QuadPart); } // pacing measurements
-    if (image != ~0u) { VkPresentInfoKHR p{ VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; p.waitSemaphoreCount = 1; p.pWaitSemaphores = &sem_render[image]; p.swapchainCount = 1; p.pSwapchains = &swap; p.pImageIndices = &image; const u64 call = pace_file ? gcm_time_ns() : 0; VkResult r; { audit::Span s(audit::PRESENT, (u32)b.id); r = vkQueuePresentKHR(vk.queue, &p); } if (pace_file) pace_row({ 1, frame++, b.present.flip, 0, 0, call, gcm_time_ns() }); if (static const bool lat = getenv("KZ_LATENCY") != nullptr; lat) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("lat present %lld", q.QuadPart); } /* KZ_LATENCY: when each frame went to the screen */ if (r == VK_ERROR_SURFACE_LOST_KHR) surface_again(); else if (r == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) swap_again = true; else if (r < 0 && r != VK_ERROR_OUT_OF_DATE_KHR) VKC(r); else if (r >= 0) surface_lost_in_a_row = 0; }
+    if (image != ~0u) { VkPresentInfoKHR p{ VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; p.waitSemaphoreCount = 1; p.pWaitSemaphores = &sem_render[image]; p.swapchainCount = 1; p.pSwapchains = &swap; p.pImageIndices = &image; Timed times; p.pNext = timed(times, frame); const u64 call = pace_file ? gcm_time_ns() : 0; VkResult r; { audit::Span s(audit::PRESENT, (u32)b.id); r = vkQueuePresentKHR(vk.queue, &p); } if (pace_file) pace_row({ 1, frame++, b.present.flip, 0, 0, call, gcm_time_ns() }); shown_rows(frame - 1); if (static const bool lat = getenv("KZ_LATENCY") != nullptr; lat) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("lat present %lld", q.QuadPart); } /* KZ_LATENCY: when each frame went to the screen */ if (r == VK_ERROR_SURFACE_LOST_KHR) surface_again(); else if (r == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) swap_again = true; else if (r < 0 && r != VK_ERROR_OUT_OF_DATE_KHR) VKC(r); else if (r >= 0) surface_lost_in_a_row = 0; }
 }
 static void recorder_main() {
     SetThreadDescription(GetCurrentThread(), L"gpu recorder"); thread_critical();
@@ -734,6 +742,8 @@ void vk_init(const InitOptions& o) {
 #endif
     VkPhysicalDeviceExtendedDynamicStateFeaturesEXT ed{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_FEATURES_EXT }; VkPhysicalDeviceFeatures2 f2{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 }; const char* no = getenv("KZ_NO_EDS");
 #ifndef _WIN32
+    VkPhysicalDevicePresentIdFeaturesKHR ids{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR }; VkPhysicalDevicePresentWaitFeaturesKHR waits_{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR }; ids.presentId = waits_.presentWait = VK_TRUE; ids.pNext = &waits_;
+    const char* pace_to = getenv("KZ_PACE_LOG"); const bool tells = pace_to && *pace_to && has(VK_KHR_PRESENT_ID_EXTENSION_NAME) && has(VK_KHR_PRESENT_WAIT_EXTENSION_NAME); if (tells) { ext.push_back(VK_KHR_PRESENT_ID_EXTENSION_NAME); ext.push_back(VK_KHR_PRESENT_WAIT_EXTENSION_NAME); }
     const bool clocks = has(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME); if (clocks) ext.push_back(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME);
 #endif
     if (has(VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME) && !(no && *no == '1')) { f2.pNext = &ed; vkGetPhysicalDeviceFeatures2(vk.phys, &f2); vk.eds = ed.extendedDynamicState; } if (vk.eds) ext.push_back(VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME);
@@ -757,12 +767,19 @@ void vk_init(const InitOptions& o) {
     // D32S8 as well with Mesa's driver (on a Steam Deck the copies took 2.2 of 20 ms). AMD's own driver keeps the copy: it has read this depth wrongly on several cards (depth_test.cpp).
     vk.depth_direct |= d24; if (const char* e = getenv("KZ_MS_DEPTH")) vk.depth_direct = *e != '0';
     VkDeviceCreateInfo di{ VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO }; di.queueCreateInfoCount = 1; di.pQueueCreateInfos = &qi; di.enabledExtensionCount = (u32)ext.size(); di.ppEnabledExtensionNames = ext.data(); di.pEnabledFeatures = &f; void* chain = nullptr; if (vk.real_half) chain = &f16; if (vk.eds) { ed.pNext = chain; chain = &ed; } if (vk.conditional) { cr.pNext = chain; chain = &cr; } di.pNext = chain;
+#ifndef _WIN32
+    if (tells) { waits_.pNext = chain; di.pNext = &ids; }
+#endif
     VKC(vkCreateDevice(vk.phys, &di, nullptr, &vk.dev));
 #ifndef _WIN32
     if (clocks) calibrate = (PFN_vkGetCalibratedTimestampsEXT)vkGetDeviceProcAddr(vk.dev, "vkGetCalibratedTimestampsEXT");
 #endif
     vkGetDeviceQueue(vk.dev, vk.family, 0, &vk.queue); if (metadata) hdr_metadata = (PFN_vkSetHdrMetadataEXT)vkGetDeviceProcAddr(vk.dev, "vkSetHdrMetadataEXT");
-    if (present_alone) vkGetDeviceQueue(vk.dev, vk.family, 1, &present_queue); pace_log_start(); if (audit::on && has(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME)) calibrated = (PFN_vkGetCalibratedTimestampsEXT)vkGetDeviceProcAddr(vk.dev, "vkGetCalibratedTimestampsEXT"); if (audit::on && !calibrated) kz_log("waits: this driver has no calibrated clock, so when the card worked is not known");
+    if (present_alone) vkGetDeviceQueue(vk.dev, vk.family, 1, &present_queue); pace_log_start();
+#ifndef _WIN32
+    if (tells && pace_file && (wait_shown = (PFN_vkWaitForPresentKHR)vkGetDeviceProcAddr(vk.dev, "vkWaitForPresentKHR"))) std::thread(shown_main).detach(); if (pace_file) kz_log("KZ_PACE_LOG: this driver %s when a frame was shown", wait_shown ? "tells" : "does not tell");
+#endif
+    if (audit::on && has(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME)) calibrated = (PFN_vkGetCalibratedTimestampsEXT)vkGetDeviceProcAddr(vk.dev, "vkGetCalibratedTimestampsEXT"); if (audit::on && !calibrated) kz_log("waits: this driver has no calibrated clock, so when the card worked is not known");
     if (exclusive_ok) surface_caps2 = (PFN_vkGetPhysicalDeviceSurfaceCapabilities2KHR)vkGetInstanceProcAddr(vk.inst, "vkGetPhysicalDeviceSurfaceCapabilities2KHR");
     if (vk.conditional) { vk.BeginConditional = (PFN_vkCmdBeginConditionalRenderingEXT)vkGetDeviceProcAddr(vk.dev, "vkCmdBeginConditionalRenderingEXT"); vk.EndConditional = (PFN_vkCmdEndConditionalRenderingEXT)vkGetDeviceProcAddr(vk.dev, "vkCmdEndConditionalRenderingEXT"); }
 #define FN(x) vk.x = (PFN_vkCmd##x##EXT)vkGetDeviceProcAddr(vk.dev, "vkCmd" #x "EXT")
