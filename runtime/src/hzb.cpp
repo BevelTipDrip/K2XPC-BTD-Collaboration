@@ -20,7 +20,7 @@ static const int least = [] { const char* e = getenv("KZ_HZB_MARGIN"); return e 
 static const int side = [] { const char* e = getenv("KZ_HZB_CELLS"); return e ? std::clamp(atoi(e), 1, 32) : 32; }(); // so many cells across at most are looked at, else a coarser level
 constexpr u32 KEEP = 16, OLDEST = 5; // the renderer has eight pictures in turn
 static std::atomic<u32> newest{ 0 };
-static Camera cameras[KEEP]; static Hide ready[KEEP]; struct Map { std::atomic<u32> frame{ 0 }; std::vector<float> level[5], front[5]; int arms[4]; }; static Map maps[KEEP];
+static Camera cameras[KEEP]; static Hide ready[KEEP]; struct Map { std::atomic<u32> frame{ 0 }; std::vector<float> level[5], front[5], whole[5]; int arms[4]; }; /* whole: level with the weapon as something that covers, for the check against a frame's own depth only */ static Map maps[KEEP];
 struct Gone { u32 frame = 0; std::vector<std::array<float, 12>> boxes; }; static Gone gones[KEEP]; static u32 checked; static std::mutex gones_lock; // (KZ_VIEW_SHARE: several workers find something hidden at the same time)
 static struct { double ms = 0; u64 frames, with, age, boxes, hidden, parts, late, late_large, looked; } tally;
 
@@ -36,6 +36,8 @@ static void make(Map& m, u32 frame, const float* px) {
     for (u32 l = 1, w = FAR_W / 2, h = FAR_H / 2; l < 5; l++, w /= 2, h /= 2) for (u32 y = 0; y < h; y++) {
         const float *p = m.level[l - 1].data() + y * 2 * w * 2, *q = p + w * 2, *r = m.front[l - 1].data() + y * 2 * w * 2, *t = r + w * 2; float *to = m.level[l].data() + y * w, *near_to = m.front[l].data() + y * w;
         for (u32 x = 0; x < w; x++) { to[x] = std::min(std::min(p[x * 2], p[x * 2 + 1]), std::min(q[x * 2], q[x * 2 + 1])); near_to[x] = std::max(std::max(r[x * 2], r[x * 2 + 1]), std::max(t[x * 2], t[x * 2 + 1])); } }
+    if (check) for (u32 l = 0, w = FAR_W, h = FAR_H; l < 5; l++, w /= 2, h /= 2) { m.whole[l].resize(w * h); float* to = m.whole[l].data(); if (!l) { for (u32 i = 0; i < w * h; i++) to[i] = 1 - px[i] * k; continue; }
+        const float* p = m.whole[l - 1].data(); for (u32 y = 0; y < h; y++) for (u32 x = 0; x < w; x++) { const float* q = p + y * 2 * w * 2 + x * 2; to[y * w + x] = std::min(std::min(q[0], q[1]), std::min(q[w * 2], q[w * 2 + 1])); } }
 }
 static struct { std::atomic<u32> frame{ 0 }; std::atomic<const float*> px{ nullptr }; } next_one; // from the renderer's thread to the one that makes the maps: neither the renderer nor the engine's tasks wait for that
 static void publish(u32 frame, const float* px) {
@@ -101,7 +103,7 @@ static bool camera_of(u8* k, Camera& c) { // near, far, left, top, right, bottom
 static void set(Hide& h, u32 from) { h.from = from; h.moved = h.walks = 0; h.turned = -1; h.c = cameras[from % KEEP]; const Map& m = maps[from % KEEP]; for (u32 l = 0; l < 5; l++) { h.level[l] = m.level[l].data(); h.front[l] = m.front[l].data(); } h.arms = m.arms; }
 static void look_back() { // what was left out of a frame, held against that frame's own depth
     const u32 last = newest.load(std::memory_order_acquire); if (last > checked + 6) checked = last - 6;
-    while (checked < last) { const u32 f = ++checked; Gone& g = gones[f % KEEP]; if (g.frame != f || !there(f)) continue; Hide h; set(h, f); for (auto& b : g.boxes) { int cells = 0; float x[4][3]; memcpy(x, b.data(), sizeof x); if (!h.hidden(x, &cells) && cells) { tally.late++; tally.late_large += cells > 160; } } tally.looked++; }
+    while (checked < last) { const u32 f = ++checked; Gone& g = gones[f % KEEP]; if (g.frame != f || !there(f)) continue; Hide h; set(h, f); for (u32 l = 0; l < 5; l++) h.level[l] = maps[f % KEEP].whole[l].data(); for (auto& b : g.boxes) { int cells = 0; float x[4][3]; memcpy(x, b.data(), sizeof x); if (!h.hidden(x, &cells) && cells) { tally.late++; tally.late_large += cells > 160; } } tally.looked++; }
 }
 // What stands in front may have moved since the older picture as well: a door, a vehicle. How far, nobody says; so everything is taken to move at this speed (m/s), and around an object as much more has to be covered as that is in the
 // picture's age, seen from where the nearest thing in front stands. What is behind a door is drawn before the door is out of the way. Only something that vanishes from one frame to the next still hides for the age of the picture.
