@@ -32,3 +32,18 @@ The same with RTSS at 120 (set by the user; "it looks like the framerate is more
   Corinth Sands, away from the smoke (does not hold 120)   1.1.2 90.2 / 79.0 (average 118.6), both 94.0 / 84.2 (118.0)      [e2-2, e2-3]
   Corinth Sands, towards the smoke                         1.1.2 109.5 / 105.9, 1.53, 17.8 %;  both 119.9 / 119.9, 0.01, 0.0 %
 The user, watching: "It looks like the end of frame wait for post processing is likely holding the .1% lows back here." Not here: the thread alone does all of it, as at 237 in our build (present-thread-2026-12-28.txt).
+
+THE TWO QUEUE THREADS BY THEMSELVES (ab10a65 on 1.1.2 with pr/f9-recorder; the freeze put right; by itself from 16 processors on), second level, frames as drawn, one run each:
+              1.1.2                                    with them
+  standing    116.5 fps  95.4 / 88.5   2.30 ms         103   84 / 72   2.63      [p1-plain, q1-queue]
+  swinging    166.6      87.3 / 78.3   2.34            157   78 / 73   2.93
+  shooting    143        80 / 74       2.62            137   76 / 71   2.80      [q1-plainf, q1-queuef]
+Worse in all three. Not a pull request of its own: it pays once nothing waits for the particles and decals.
+
+ALL OF PULL REQUEST 133 WITHOUT NEW GAME CODE (test/no-rebuild a6fd7c8: its twelve hooks set at load by replace_function, at_load.h; the marker in elf08 as a native function that leaves the work to the original; without
+spu_clear and the registers in Havok's programs, which are the translator's), with the game module of plain 1.1.2, second level, 14 s a view, one run each:
+              133 as it is, its own game code [ev-A-1]      the same without new game code [nr-1]
+  standing    237 fps  210 / 197                            237  185 / 141
+  swinging    237      208 / 165                            237  196 / 169
+  shooting    236      180 / 128                            237  214 / 202
+None of the twelve functions is called from its own file of the generated code but 2578D0 (646 lines): the compiler built none of them into its callers.

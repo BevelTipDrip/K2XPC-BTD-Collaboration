@@ -57,6 +57,8 @@ All five points hold (branch `pr/performance-1.1.2`; the same code is in `work`)
 
 | `pr/even-frames` | 0ddc4e4, 6b65971 | [[post-at-once]] and [[present-thread]], cut out anew: no KZ_EVEN_PACE, no measuring code. On by itself where the card has two queues that can draw, else all is as before. **No rebuild:** the game's clock (66D468) is replaced at load (`replace_function`), not by a hook | renderer suite 535 checks in 4 variants |
 
+**2026-12-28, 16:00: nearly nothing needs a rebuild.** All of #133 but two changes of the translator (`spu_clear`, the registers in Havok's programs) runs with the author's own game module: the hooks are set when it has been loaded (`test/no-rebuild` a6fd7c8, `at_load.h`; [data](../docs/data/small-prs-2026-12-28.txt)). So the set becomes: the five small ones; the rest of #133 as one series without a rebuild, with the two queue threads in it (alone they do harm); hidden objects and particles at half rate with a menu switch each; the translator last, the only one with a rebuild.
+
 **To look at for every part:** a PPU function can be replaced at load and its original still called (upstream's replace.h), so many of our hooks may need no rebuild either. Not possible where a function was inlined, or where the translator itself changed.
 
 Each by itself on plain 1.1.2 shows no gain ([data](../docs/data/small-prs-2026-12-28.txt)); the texts say so. F9 recordings replay as before.
