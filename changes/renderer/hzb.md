@@ -37,6 +37,7 @@ tests:
   - "tests/rsx: farthest depths"
 docs:
   - data/hzb-2026-12-25.txt
+  - data/hzb-age-2026-12-28.txt
   - data/second-level-2026-12-25.txt
 issues:
   - "[[hidden-objects]]"
@@ -77,6 +78,8 @@ What is left out never reaches elf08, the command list, the drawing thread or th
 - [[draws-seen]] tells how many solid draws are still hidden.
 
 ## Evidence
+
+**The picture's age and what is hidden wrongly** ([data](../../docs/data/hzb-age-2026-12-28.txt), `feature/age-and-rate`, this PC only): at 237 fps 2.1 frames, 9 ms, 0.25 objects a frame; with a margin that grows with the age (`KZ_HZB_MOVING`, 5 m/s) 0.15. **At FRAME RATE 30 three frames, 100 ms, 1.35 and 0.76 to 1.28.** On a Steam Deck at 60: 2.2 frames, 36 ms. The user: "pop-in is better than the game suddenly lagging (imo)". Proposed: nothing hidden while FRAME RATE is 30 or 45, where a PC has time to spare.
 
 [Data](../../docs/data/hzb-2026-12-25.txt). 3649cfb on 1.1.0, all our switches, level of detail 200 %, raw frames, 20 s a view, one run each.
 

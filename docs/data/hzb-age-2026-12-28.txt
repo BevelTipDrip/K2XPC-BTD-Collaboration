@@ -1,0 +1,13 @@
+Hidden objects: how old the depth picture is, and what is hidden wrongly (KZ_HZB_CHECK=1: everything left out is held against the depth of its own frame). Start of the second level, standing, swinging, shooting together.
+feature/age-and-rate (fb09dfa, check corrected in 68387c0), the play command's switches, 2026-12-28. "margin": KZ_HZB_MOVING, what stands in front is taken to move at 5 m/s for the age of the picture.
+
+                                              picture's age        objects in view, hidden, parts hidden   wrongly hidden a frame (large ones)
+237 fps (RTSS), without the margin            2.10 frames, 9.0 ms  964, 280, 169                            0.251 (0.158)
+237 fps, with it                              2.20 frames, 9.4 ms  923, 252, 139                            0.148 (0.094)
+FRAME RATE 30, without                        3.00 frames, 100 ms  815, 190, 109                            1.354 (0.859)
+FRAME RATE 30, with                           3.00 frames, 100 ms  890, 110, 70                             0.764 (0.360)
+FRAME RATE 30, with, one frame ahead and no presenting thread (upstream's default)   3.00, 100 ms   771, 102, 59   1.278 (0.815)
+Steam Deck, 60 fps, one frame ahead (the user's session, no check)   2.16 frames, 36 ms   893, 477, 124   -
+Without the check, 237: hidden 266 and 160 parts without the margin, 248 and 143 with it; the present calls no worse (standing 237/236 both, swinging 236/236 and 235/203, shooting 208/175 and 213/188: another fight).
+So the upstream author's worry holds at 30: one or two objects a frame are missing for a tenth of a second. The queue begins a frame's commands at the blank, so with a slow blank the depth is late although the card is idle.
+The first four runs with the check broke off: its list was written by several workers at once since KZ_VIEW_SHARE (the check only).
