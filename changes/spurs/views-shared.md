@@ -57,7 +57,7 @@ The first call of 0DDC0 in a run stores the number of objects: there all is put 
 
 ## Evidence
 
-[Data](../../docs/data/visibility-step-2026-12-27.txt). On `feature/views-shared`, this PC only, not in `work`. The lows without a limit: measured together with [[shadow-parts]]. Alone, two runs of 130 s of shooting without a limit: 226/187 and 222/191 fps, no crash.
+[Data](../../docs/data/visibility-step-2026-12-27.txt). In `work` since 2026-12-28. The lows without a limit: measured together with [[shadow-parts]]. Alone, two runs of 130 s of shooting without a limit: 226/187 and 222/191 fps, no crash.
 
 ## History and pitfalls
 

@@ -96,6 +96,7 @@ The most there is to win (no updates at all, but a fifth of the draws missing to
 
 ## History and pitfalls
 
+- **2026-12-28, open, from the upstream author:** nothing asks for the frame rate: at 30 fps particles are worked out 15 times a second. To do: only while frames are short; upstream wants it as an option, off.
 - **2026-12-26: another way for systems taken out, built and not merged** (888343c, `feature/particle-put-off`): the engine's own. While the byte at +30175 of the manager is 1, what is put in or taken out goes into two lists (+178, +184) and is done after the queue. No wait, nothing struck out, no
   early end: exactly every second frame starts an update. Forced: 2,500 systems taken out, none ended. **But no faster:** 1 % / 0.1 % low 223 / 202 fps against 222 / 197 with some 60 a second taken out. It was built as the cause of [[drop-in-long-play]], which it is not. To be merged when that is
   closed, as it is simpler and spares the workers.

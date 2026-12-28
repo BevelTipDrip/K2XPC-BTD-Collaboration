@@ -4,7 +4,7 @@ kind: issue
 title: "How changes go to upstream K2XPC: licence, rules, form, whose words"
 state: open
 opened: 2026-12-22
-updated: 2026-12-26
+updated: 2026-12-28
 cards:
   - "[[game-stamp-pycache]]"
   - "[[ray-split]]"
@@ -26,7 +26,24 @@ docs:
   - data/ladder-2026-12-24.txt
   - data/series-second-half-2026-12-24.txt
 ---
-## Now (2026-12-27)
+## Now (2026-12-28): the author's answer to pull request 133, checked in the code
+
+"Thanks, this is really good work [...] I can't merge it as one piece. It changes a lot at once, forces a rebuild of the game code, and hasn't been tried on AMD, Intel, Linux or the Steam Deck. I'd like to take it in smaller parts instead." The user: "I want to check the validity of their comments there."
+All five points hold (branch `pr/performance-1.1.2`; the same code is in `work`):
+
+| Point | In the code | To do |
+|---|---|---|
+| Two queue threads can freeze for good | **Yes.** `rd()` in `fifo_main` reads commands with `waiting` false; on a page the card owns it sleeps in `on_fault` until `watch_service`; `stage_main` with an empty pipe calls that only while `waiting` is set. Never seen (868 logs with two threads, not one such read) | the empty renderer also looks at `watch_waiting` |
+| ... on for every processor | **Yes**, only the placing on one core asks for two processors to a core | by the number of processors |
+| Particles: 15 times a second at 30 fps | **Yes**, `half_rate` never asks for the frame rate | only while frames are short enough; an option, off |
+| Hidden objects: doors, vehicles, walls; depth up to 5 frames old, 167 ms at 30 fps | **Yes**: `OLDEST` = 5, the margins know the camera only. Nobody has seen it; at 237 fps it is at most 21 ms | an age in ms, not in frames; an option, off |
+| `kGameLinkVersion` still 2 | **Yes, by the rule in game_link.h.** The launcher rebuilds all the same, as its stamp counts `tools/` (hooks.txt, spurecomp); only a start past the launcher would take an old module. Upstream changed hooks.txt in 1.0.3 and 1.0.5 without a new number | 3, in the first part that needs a rebuild |
+| Unmapping: `alone` cleared after the unmap | **Yes**: `section_unmap` unmaps, then `rsx_discard`, then `view_gone`. A renderer that arms the page in between ends in `kz_fatal` ("cannot change the protection"). Upstream has the same order for ordinary memory (runtime.cpp: VirtualFree, then rsx_discard) | `view_gone` and the discard first, then the unmap |
+
+**Asked for:** separate pull requests for the F9 recorder (484d425) and the input memory (e71750a), "small, need no rebuild": both apply to 1.1.2 by themselves (9 and 12 lines). Then the tables (425e11b), "rebased so it stands alone": conflicts in pipeline.cpp and both test files.
+**The rule:** "Anything that changes how the game looks needs to be a menu option that's off by default." The author will make a new Discord. Nothing answered or opened yet: each needs the user's go.
+
+## Before that (2026-12-27)
 
 **Open since 2026-12-27: https://github.com/dodoflump/K2XPC/pull/133**, 23 commits on 1.1.2, with the user's own note in front (the user: "Yes, you can open the PR once you add that note about the 2 frames setting."). Waits for the author. Every answer there, every push to the branch `pr/performance-1.1.2` (it changes the pull request) needs its own go.
 If upstream releases again before it is taken: move the branch to it (conflicts so far: 13 files for 1.1.1, none for 1.1.2). The user will play the version longer (package `pr-perf`: `k2xplay.py --package pr-perf --set= --name pr`).

@@ -55,7 +55,7 @@ While the limiter holds (4 calls in a row over 0.5 ms) the game's clocks go by t
 
 ## Evidence
 
-[Data](../../docs/data/present-thread-2026-12-28.txt). On `feature/post-at-once`, this PC only.
+[Data](../../docs/data/present-thread-2026-12-28.txt). In `work` and in the play command since 2026-12-28. The user had played both forms: "both run quite good, the "middle" one [none in reserve] was smooth when I was actually in-game, with only a small blip here or there."
 
 ## History and pitfalls
 

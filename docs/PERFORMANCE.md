@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**44 changes in use**, 8 built but not used, 8 tried and dropped, 7 for measuring. Last card changed: 2026-12-28.
+**46 changes in use**, 6 built but not used, 8 tried and dropped, 7 for measuring. Last card changed: 2026-12-28.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -106,6 +106,7 @@ to move in every frame, so this only fits work behind the picture, or work that 
 | [particle-feeders](../changes/spurs/particle-feeders.md) | One program went through all particle systems and handed out their jobs. It became the slowest link, so now two do it, half each. | frame 5.9 → 5.3 ms, 1 % low 135 → 142 fps | `KZ_PARTICLE_FEEDERS=2` |
 | [queue-stages](../changes/renderer/queue-stages.md) | One thread read the game's graphics commands and also recorded them for Vulkan. Now one reads and one records. | that thread's work 4.6 → 3.5 ms a frame; helps only where it is the limit | `KZ_QUEUE_STAGES=1`, `KZ_STAGES_CORE=5` |
 | [ray-split](../changes/spurs/ray-split.md) | A job could have hundreds of rays, and one worker cast them all while the main thread waited. Now idle workers take pieces of 32. | the main thread's wait in long frames 2.95 → 1.15 ms | `KZ_RAY_SPLIT=32` |
+| [shadow-parts](../changes/spurs/shadow-parts.md) | The commands for the sun's shadows were written by one core and were the last thing a frame waited for. Now two or three cores each write a part of them. | With shared visibility, without a limit, 8 cores, two frames ahead: 1 % low 223 to 251 standing, 204 to 227 swinging, 211 to 235 fps shooting. One frame ahead: nothing | `KZ_SHADOW_PARTS=3` |
 | [views-shared](../changes/spurs/views-shared.md) | Finding out what can be seen was done batch by batch on one core while others had nothing to do. Now idle cores take batches, and the results are put together in the old order. | The two long visibility runs of a frame 1.0 to 0.63 ms together, the chain of draw lists about 0.3 ms shorter; exact. With [[shadow-parts]] and no frame limit the lows gain 23 to 28 fps on 8 cores | always on |
 <!-- end -->
 
@@ -139,6 +140,7 @@ translated code still does. C++ can read the game's memory where it is, and use 
 | [hzb](../changes/renderer/hzb.md) | The game does not skip what stands behind a wall in the same area. Now each object is tested against the depth picture of two to three frames ago, before its commands are written. | facing a wall: 1 % low 169 → 216 fps | `KZ_HZB=1` |
 | [newest-count](../changes/renderer/newest-count.md) | For each light the processor asks the graphics card how much of it can be seen. After a heavy tick it stood still until the answer came; now it takes the newest answer it has. | Firing a machine gun, without the extra frame of delay: 0.1 % low 129 to 174 and 123 to 151 fps, long frames 2.6 to 0.9 a second | always on |
 | [post-at-once](../changes/renderer/post-at-once.md) | At the end of every frame the processor waited until the graphics card had finished the picture, for post effects that the card itself now makes. Nothing on the processor's side needs it any more. | With present-thread: what moves is shown wrong by over 0.25 ms in 0.2 to 0.4 % of the frames, not in 27 to 39 %. The frame's work is done 6 ms earlier | always on |
+| [present-thread](../changes/renderer/present-thread.md) | At a frame limit the thread that sends work to the graphics card slept in the limiter, and the work lay there. Now another thread presents and sleeps, and the next frame is made meanwhile. | At RTSS's 237: present calls 1 % / 0.1 % low 212 to 218 / 195 to 214, now 237 / 236 in every view; the game's steps uneven by 0.06 to 0.24 ms, now 0.01 | `KZ_PRESENT_THREAD=1` |
 | [script-refs](../changes/runtime/script-refs.md) | Each time an object disappeared, the game went through all objects of its script engine to clear the references to it. Now a small table leads straight to them. | A tick in which something is deleted: 4.3 to 3.6 ms on average; one search 576 us, the table 4 us. Nothing in ticks without a deletion | always on |
 <!-- end -->
 
@@ -211,9 +213,7 @@ These work, but are not in the set we use, because the gain was too small or was
 | [occlusion-old-counts](../changes/renderer/occlusion-old-counts.md) | The card stopped about eight times a frame to decide by a pixel count whether a light is drawn. With this it uses the counts of two frames ago, or draws the light anyway. | none shown |
 | [physics-first](../changes/spurs/physics-first.md) | In the physics step the main thread waits for Havok's jobs and ray casts while other jobs are ahead of them in line. Now they go first. | 3 fps when it was built; with everything else in it costs 11 to 15 fps of the 1 % low, so it is off again |
 | [plain-jump](../changes/runtime/plain-jump.md) | Switching from one game object to the next unwound the whole stack. Now it only sets the registers. | 0.1 ms of a logic tick at most |
-| [present-thread](../changes/renderer/present-thread.md) | At a frame limit the thread that sends work to the graphics card slept in the limiter, and the work lay there. Now another thread presents and sleeps, and the next frame is made meanwhile. | At RTSS's 237: present calls 1 % / 0.1 % low 212 to 218 / 195 to 214, now 237 / 236 in every view; the game's steps uneven by 0.06 to 0.24 ms, now 0.01 |
 | [ring-vram](../changes/renderer/ring-vram.md) | Index and constant data written straight into video memory. | not measured in the game |
-| [shadow-parts](../changes/spurs/shadow-parts.md) | The commands for the sun's shadows were written by one core and were the last thing a frame waited for. Now two or three cores each write a part of them. | With shared visibility, without a limit, 8 cores, two frames ahead: 1 % low 223 to 251 standing, 204 to 227 swinging, 211 to 235 fps shooting. One frame ahead: nothing |
 <!-- end -->
 
 ## How to repeat this
@@ -358,6 +358,8 @@ KZ_RAYS_NATIVE=1
 KZ_PHYSICS_RAYS=1
 KZ_COLLIDE=1
 KZ_TRIANGLES=1
+KZ_SHADOW_PARTS=3
+KZ_PRESENT_THREAD=1
 ```
 <!-- end -->
 

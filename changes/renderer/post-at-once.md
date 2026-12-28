@@ -53,7 +53,7 @@ Now `release` hands it over when the queue gets to it, while `post_on_gpu` says 
 
 ## Evidence
 
-[The captures that led to it](../../docs/data/cap-fight-2026-12-27.txt), [the runs](../../docs/data/present-thread-2026-12-28.txt). On `feature/post-at-once`, this PC only. The user, 2026-12-28: "The post effects should just be part of the GPU
+[The captures that led to it](../../docs/data/cap-fight-2026-12-27.txt), [the runs](../../docs/data/present-thread-2026-12-28.txt). In `work` since 2026-12-28. The user, 2026-12-28: "The post effects should just be part of the GPU
 generating its frame, if the CPU doesn't touch it, there's no reason to make it wait."
 
 ## History and pitfalls

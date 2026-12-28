@@ -99,5 +99,6 @@ Upstream never protected shared memory, because one object can be mapped at seve
 
 ## History and pitfalls
 
+- **2026-12-28, open, found by the upstream author by reading:** `section_unmap` clears `alone` after the unmap: a renderer that protects the page in between stops the game (`protect`: "cannot change the protection"). To do: `view_gone` and the discard before the unmap.
 - 2026-12-23: built on branch `feature/vertex-keep`, from `feature/ray-split`.
 - What the SPU jobs write stays as it is: to know that it did not change, all of it would have to be read.

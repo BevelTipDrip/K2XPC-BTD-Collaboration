@@ -55,7 +55,7 @@ In parts: the list is cut in two or three, each part writes all steps for its pi
 
 ## Evidence
 
-[Data](../../docs/data/visibility-step-2026-12-27.txt). On `feature/views-shared`, this PC only, not in `work`. After the correction of 2026-12-27: five runs of 130 s of shooting without a limit, 211,000 frames, no crash, 1 % / 0.1 % low 230 to 233 / 195 to 200 fps
+[Data](../../docs/data/visibility-step-2026-12-27.txt). In `work` and in the play command (3) since 2026-12-28. After the correction of 2026-12-27: five runs of 130 s of shooting without a limit, 211,000 frames, no crash, 1 % / 0.1 % low 230 to 233 / 195 to 200 fps
 (one run without both changes: 187 / 152). Suites: text 230, pad, renderer 762 checks in nine variants, SPURS 627: 0 failed.
 
 ## History and pitfalls

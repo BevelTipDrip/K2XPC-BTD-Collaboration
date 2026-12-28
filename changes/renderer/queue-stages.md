@@ -81,6 +81,7 @@ The core is chosen by itself there (the third from the end of the fast ones), an
 
 ## History and pitfalls
 
+- **2026-12-28, open, found by the upstream author by reading (pull request 133): can freeze for good.** The reader touches a page the card owns and sleeps until `watch_service`; a renderer with an empty pipe calls that only while the reader has said `waiting`. Not seen in 868 logs. To do: it also looks at `watch_waiting`.
 - 2026-12-24: built. Where the renderer's time goes, before: 27 % reading and decoding commands, some 15 % constants and indices, 2.6 % asking the driver 100 times a frame whether a batch is done (`batch_poll` in draw_now).
 - To move to the reader next, if draws become the limit: vertex constants and indices (they need only registers and the game's memory).
 - MediEvil's and Bloodborne's gain (18 to 19 %) came where that thread was the only limit.
