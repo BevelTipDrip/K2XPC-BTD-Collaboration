@@ -28,6 +28,21 @@ static void wait_chain(PPUContext& __restrict ctx, u8* base) {
     chain_wait(ctx, base);
 }
 
+// sub_003C9760(chain, queue, entry): the same up to one entry: until the SPUs have taken it. The main thread waits here for its animation jobs, half a millisecond a frame on a Steam Deck. KZ_ENTRY_WAIT=0: as it was.
+static PPUFunc* entry_wait;
+static void wait_entry(PPUContext& __restrict ctx, u8* base) {
+    const u32 chain = (u32)ctx.r[3], queue = (u32)ctx.r[4], entry = (u32)ctx.r[5];
+    for (u32 i = 0; chain_taken(base, ld32(base + chain) + queue * 16 + 64) < entry; i++) {
+        std::atomic_thread_fence(std::memory_order_seq_cst);
+#ifdef _WIN32
+        _mm_pause();
+#else
+        if (i < 64) _mm_pause(); else nap(20);
+#endif
+    }
+    entry_wait(ctx, base);
+}
+
 // sub_003C8E40(queue, packed, its size, to, size, counter, flag, bits; kind): one more piece for the task that unpacks (EDGE zlib). Every file of the game comes this way, in pieces of 64 KB, and the one who gives a piece waits
 // for it, holding the lock that the next one needs: more SPUs would not help. So the piece is unpacked at once, on the thread that would only wait. It then finds the counter where it should be.
 bool event_flag_from_task(u32 flag); void event_flag_set(u32 flag, u16 bits); // spurs_sync.cpp
@@ -123,6 +138,8 @@ void ppu_native_start() {
     if (getenv("KZ_LOAD_LOG")) if (PPUFunc* f = function_at(0x256EE0)) part_due = (PPUFunc*)kz::replace_function((void*)f, (void*)&part_logged);
     const char* how = getenv("KZ_NATIVE"); unpack_check = how && strstr(how, "check"); if (!how || unpack_check || strstr(how, "unpack")) if (PPUFunc* f = function_at(0x3C8E40)) unpack_later = (PPUFunc*)kz::replace_function((void*)f, (void*)&unpack_now);
     kz_log("native code: %s", unpack_later ? "files are unpacked where they are read" : "files are unpacked by the SPU task");
+    if (const char* w = getenv("KZ_ENTRY_WAIT"); !(w && *w == '0')) if (PPUFunc* f = function_at(0x3C9760)) entry_wait = (PPUFunc*)kz::replace_function((void*)f, (void*)&wait_entry);
+    kz_log("native code: %s", entry_wait ? "waits for one job pause" : "the wait for one job is as it was");
 #ifndef _WIN32                                          // Windows does not sleep for so short a time
     const char* e = getenv("KZ_NATIVE"); if (e && *e == '0') return;
     if (PPUFunc* f = function_at(0x3CA678)) chain_wait = (PPUFunc*)kz::replace_function((void*)f, (void*)&wait_chain);

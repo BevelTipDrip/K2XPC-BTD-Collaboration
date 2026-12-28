@@ -81,9 +81,11 @@ void kz_clock_stop(bool stop) {
     std::lock_guard g(clock_lock); const GuestClock* c = clock_now.load(); if (stop == (c->stopped != 0)) return; static u32 n = 0; GuestClock& next = clocks[++n % 64];
     next = stop ? GuestClock{ qpc(), c->lost } : GuestClock{ 0, c->lost + (qpc() - c->stopped) }; clock_now.store(&next, std::memory_order_release);
 }
-u64 kz_guest_us() { const u64 q = guest_qpc(); return q / qpc_hz * 1000000ull + q % qpc_hz * 1000000ull / qpc_hz; }
+// Both counters nearly always run at 10 MHz (Windows, and always on Linux). Then these are the same numbers without a division by something that only we know to be constant: SPU programs read the clock at both ends of each job.
+static const bool ten_mhz = qpc_hz == 10000000;
+u64 kz_guest_us() { const u64 q = guest_qpc(); if (ten_mhz) [[likely]] return q / 10; return q / qpc_hz * 1000000ull + q % qpc_hz * 1000000ull / qpc_hz; }
 u64 kz_timebase() { // 79.8 MHz, the rate the engine is told by sys_time_get_timebase_frequency
-    const u64 q = guest_qpc(); return q / qpc_hz * 79800000ull + q % qpc_hz * 79800000ull / qpc_hz;
+    const u64 q = guest_qpc(); if (ten_mhz) [[likely]] return q * 399 / 50; return q / qpc_hz * 79800000ull + q % qpc_hz * 79800000ull / qpc_hz;
 }
 
 // ---- memory
