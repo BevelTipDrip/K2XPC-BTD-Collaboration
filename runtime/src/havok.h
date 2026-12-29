@@ -21,6 +21,7 @@ struct Run {
     void copy(u32 to, u32 from, u32 n) const { for (u32 i = 0; i < n; i += 16) _mm_store_si128((V*)(at(to) + i), _mm_load_si128((const V*)(at(from) + i))); }
     void get(u32 to, u32 ea, u32 n) const { if (line_others) [[unlikely]] line_others(ea, n); memcpy(ls + to, g_mem + ea, n); }
     void put(u32 from, u32 ea, u32 n) const { memcpy(g_mem + ea, ls + from, n); spu_lines_written(ea, n); }
+    void unread(u32 ea, u32 n) const { if (n && native::Job::leftovers) native::Job::leftovers->push_back({ ea, n }); } // what lies there is left over from something else, and nobody reads it: not compared (job_tapes.cpp)
     // A function of the program, with these arguments; it has its stack below ours
     template <class... A> u32 call(u32 fn, A... args) const {
         u32 k = 3; ((c.r[k++] = arg(args)), ...); c.r[0] = pref(native::Job::HERE); c.r[1] = stack; u32 pc = fn; c.depth++;

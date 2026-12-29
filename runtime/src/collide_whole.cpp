@@ -114,6 +114,77 @@ bool list_against(Run& r, u32 track, u32 input, u32 mesh, u32 names, u32 out) { 
     l.close(w0(before)); return true;
 }
 
+// ---- a store for what is fetched: +10 bytes of a line, +20 which bits of an address / 8 choose the row, +30 rows of four, +40 where the lines are, +50 the rows: where each of the four is, whose it is, how long ago it was asked for
+void new_store(const Run& r, u32 s, u32 line, u32 bits, u32 rows, u32 room) {
+    r.all(s, 1); r.all(s + 16, line); r.all(s + 32, bits); r.all(s + 48, rows); r.all(s + 64, room); u32 row = room + rows * 4 * line; r.all(s + 80, row); const V ages = r.q(0x25840); V at = _mm_add_epi32(num(room), _mm_mullo_epi32(ages, num(line)));
+    for (u32 i = 0; i < rows; i++, row += 64) { r.q(row, at); r.q(row + 16, _mm_setzero_si128()); r.q(row + 32, ages); at = ai(at, (int)line * 4); }
+}
+u32 stored(const Run& r, u32 s, u32 ea) {
+    const u32 row = r.w(s + 80) + (ea >> 3 & r.w(s + 32)); u32 found = 0, oldest = 0; for (u32 i = 0; i < 4; i++) { const u32 age = r.w(row + 32 + i * 4) + 1, mine = r.w(row + 16 + i * 4) == ea; if (mine) found = r.w(row + i * 4); r.w(row + 32 + i * 4, mine ? 0 : age); if (age > r.w(row + 32 + oldest * 4)) oldest = i; }
+    if (found) return found; oldest = 0; for (u32 i = 1; i < 4; i++) if (r.w(row + 32 + i * 4) > r.w(row + 32 + oldest * 4)) oldest = i; r.w(row + 16 + oldest * 4, ea); r.w(row + 32 + oldest * 4, 0); found = r.w(row + oldest * 4); r.get(found, ea, r.w(s + 16)); return found;
+}
+
+// ---- a job: pairs of bodies (program: 43F0)
+// The job, 128 bytes: +C where in the list it begins (16 bytes each), +14 how many pieces, +18 the list: the address of each piece; a piece has up to four pairs, +1C the bytes of the last one; +24 where the address for the result is; +30 to +6F what goes for this step.
+// A pair, 128 bytes: +0 2 or 4 as with the entries above, +1 which way, +2 how many contacts, +8 its contacts, +C what matters for these two, +10 and +14 the two bodies, 16 bytes in; +18 when they were last seen apart, +20 along what and how far, and the memory of the way.
+// The contacts, 128 bytes: +12 how often to ask the game, +20 the numbers of the points (where, how many, for how many), eight of them right here at +2C, +38 a word that is lent, +3C the points, +40 their bytes, +6C 48 bytes more.
+void ahead(u32 ea, u32 size) { for (u32 l = ea & ~63u; l < ea + size; l += 64) _mm_prefetch((const char*)g_mem + l, _MM_HINT_T0); }
+u32 there(u32 ea) { return ld32(g_mem + ea); }
+void store_numbers(const Run& r, u32 from, u32 list, u32 here, u32 here_ea) { // the numbers of the points back to their list: up to eight right there, else a block of memory (program: F150)
+    const u32 n = r.w(from); r.w(list + 4, n); u32 flags = r.w(list + 8), have = flags & 0x3FFFFFFF; const u32 numbers = r.w(from + 32);
+    if ((int)n <= 8) { for (u32 i = 0; i < (n + 3) >> 2; i++) r.w(here + i * 4, r.w(numbers + i * 4)); r.unread(here_ea + n, 0 - n & 3); if ((int)flags >= 0) { give(r, r.w(list), have); flags = 0x80000008; } r.w(list, here_ea); }
+    else { u32 to = r.w(list); if ((int)n > (int)have) { if ((int)flags >= 0) give(r, to, have); do have *= 2; while ((int)n > (int)have); to = take(r, have); flags = have; r.w(list, to); } r.put(numbers, to, n + 15 & ~15u); r.unread(to + n, 0 - n & 15); }
+    r.w(list + 8, flags);
+}
+V approach(const Run& r, u32 all, u32 a, u32 b) { // how the two move towards each other in this step; in the last place, how much turning may add
+    const V step = r.q(all + 176), a0 = r.q(a + 64), a1 = r.q(a + 80), b0 = r.q(b + 64), b1 = r.q(b + 80), ka = fm(step, u(a1)), kb = fm(step, u(b1)), v = fma(fs(b1, b0), x(kb), fm(fs(a0, a1), x(ka)));
+    return set_w(v, fma(fm(ka, r.one(a + 156)), r.one(a + 160), fm(fm(kb, r.one(b + 156)), r.one(b + 160))));
+}
+bool pairs(Run& r, u32 all, u32 queue, u32 params, u32 job, u32& result) {
+    const V before = r.q(ROOM); const u32 S = w0(before); Frame frame(r, 1664); const u32 F = frame.at, out = S + 0x230, events = S + 192, B = S + 0xF80, points = S + 0x2D80, C = B + 128, none = 0x7F7FFFED; r.q(ROOM, ai(before, 0x5980));
+    const u32 pieces = r.w(job + 0x14), list = r.w(job + 0x18) + r.w(job + 0xC) * 16; r.get(F + 32, list, pieces * 4 + 15 & ~15u);
+    r.w(events, 0x25548); r.h(events + 6, 1); for (u32 i = 8; i < 24; i += 4) r.w(events + i, 0); r.w(S + 288, 0x10); r.w(S + 292, 0); r.w(S + 296, 0x100); r.all(events + 32, 0); r.all(events + 80, 0); r.all(out + 0xC40, none); r.w(out + 0xC70, 0); r.w(out + 0xC74, 0); r.all(out + 16, events);
+    const V room = r.q(ROOM); new_store(r, S, 0x100, 0x40, 2, w0(room)); r.q(ROOM, ai(room, 0x880)); const V room2 = r.q(ROOM); r.w(S + 0x5900, w0(room2)); r.q(ROOM, ai(room2, 0x1200)); new_store(r, S + 96, 0x100, 0xC0, 4, w0(room2) + 255 & ~255u); r.all(0x26E80, S + 96);
+    r.copy(all + 144, job + 48, 64); const u32 L = S + 0xEE0; u32 count = 0; for (u32 i = 0; i < pieces; i++) for (u32 e = r.w(F + 32 + i * 4), end = e + ((int)i < (int)pieces - 1 ? 0x200 : r.w(job + 0x1C)); e < end; e += 128) r.w(L + count++ * 4, e);
+    const u32 ways = r.w(all); for (u32 i = 0; i < count && i < 4; i++) ahead(r.w(L + i * 4), 128); if (count > 1) { const u32 e = r.w(L + 4); ahead(there(e + 16) - 16, 512); ahead(there(e + 20) - 16, 512); ahead(there(e + 8), 128); }
+    for (u32 i = 0; i < count; i++) {
+        if (i + 4 < count) ahead(r.w(L + i * 4 + 16), 128); if (i + 2 < count) { const u32 e = r.w(L + i * 4 + 8); ahead(there(e + 16) - 16, 512); ahead(there(e + 20) - 16, 512); ahead(there(e + 8), 128); }
+        if (i + 1 < count) { const u32 e = r.w(L + i * 4 + 4), c = there(e + 8); ahead(there(there(e + 16)), 256); ahead(there(there(e + 20)), 256); ahead(there(c + 0x3C), there(c + 0x40)); if (const u32 m = there(c + 0x6C)) ahead(m, 48); if (g_mem[e] == 2 && there(e + 36)) if ((int)there(e + 40) >= 0) ahead(there(e + 32), 16); else ahead(there(e + 44), 512); }
+        const u32 ea = r.w(L + i * 4); r.get(B, ea, 128); const u32 bodies[2] = { r.w(B + 16) - 16, r.w(B + 20) - 16 }, contacts = r.w(B + 8); r.get(B + 0x100, bodies[0], 512); r.get(B + 0x300, bodies[1], 512); r.get(C, contacts, 128);
+        const u32 shapes[2] = { stored(r, S, r.w(B + 0x110)), stored(r, S, r.w(B + 0x310)) }, T = points, lent = r.w(C + 56), more_ea = r.w(C + 108); r.get(T, r.w(C + 60), r.w(C + 64)); if (more_ea) r.get(T + 0xD80, more_ea, 48); r.w(C + 56, C + 68); r.all(T + 0xDF0, more_ea ? T + 0xD80 : 0);
+        r.all(all + 208, ways + 0x4F0 + (int)(signed char)r.b(B + 12) * 80); r.all(all + 224, B + 0x520); r.q(all + 80, r.q(r.w(all + 208) + 16));
+        const u32 things[2] = { F + 448, F + 640 }; for (u32 k = 0; k < 2; k++) { const u32 t = things[k], b = B + 0x100 + k * 0x200; r.all(t, shapes[k]); r.all(t + 16, ~0u); r.all(t + 32, b + 224); r.all(t + 48, 0); r.all(t + 64, b); r.all(t + 80, r.w(b + 0x58)); r.all(t + 112, r.w(b + 0x2C)); r.copy(t + 128, b + 48, 48); r.all(B + 0x520 + k * 16, t); }
+        r.all(B + 0x540, C); r.w(C + 108, r.w(T + 0xDF0)); r.all(0x26120, T); r.all(0x26130, bodies[0]); r.all(0x26140, bodies[1]); r.all(0x26150, B + 0x100); r.all(0x26160, B + 0x300); r.all(0x26170, contacts);
+        const u32 numbers = T + 0xDB0, n = r.w(C + 36); r.all(F + 80, numbers); r.all(F + 64, 0x40); r.all(F + 48, n); if ((int)r.w(C + 40) >= 0) r.get(numbers, r.w(C + 32), n + 15 & ~15u); else for (u32 k = 0; k < (n + 3) >> 2; k++) r.w(numbers + k * 4, r.w(C + 44 + k * 4));
+        r.all(0x261E0, F + 48); r.all(events + 64, lent); const u32 had = r.b(B + 2), diff = ea - B, way = ways + r.b(B + 1) * 32 + WAYS; r.all(out + 0xC40, none); r.all(out, out + 32); r.all(out + 0xCA0, C);
+        const u32 a = r.w(things[0] + 32), b = r.w(things[1] + 32); const auto input = [&](u32 at) { r.all(at, things[0]); r.all(at + 16, things[1]); r.all(at + 48, C); r.all(at + 32, all); r.q(at + 160, approach(r, all, a, b)); r.all(at + 144, diff); };
+        if (const u32 kind = r.b(B); kind == 2) { input(F + 96); turned_back(r, F + 160, a, b); r.call(r.w(way), F + 96, B, B + 32, 0u, out); }
+        else if (kind == 4) {
+            const u32 in = F + 272; input(in); V d; bool near_ = false;
+            if (!same_number(r.one(B + 24), r.one(all + 144))) {
+                if (!r.w(r.w(all + 208) + 16)) { r.w(B + 24, r.w(all + 160)); d = num(0xFF7FFFED); r.q(B + 32, _mm_setzero_si128()); r.w(B + 44, 0xFF7FFFED); near_ = true; }
+                else { const u32 G = F + 832; const V t = r.one(all + 144), no = _mm_setzero_si128(); at_time(r, a + 64, t, no, G + 128); at_time(r, b + 64, t, no, G + 192); r.all(F + 96, G); r.all(F + 112, G + 64); r.all(F + 144, C); r.all(F + 128, all); r.all(G + 32, G + 128); r.all(G + 48, things[0]); r.all(G + 96, G + 192); r.copy(G, things[0], 32); r.all(G + 112, things[1]); r.copy(G + 64, things[1], 32);
+                    turned_back(r, F + 160, G + 128, G + 192); r.call(r.w(way - 4), F + 96, B, B + 48, B + 32); }
+            }
+            if (!near_) { r.w(B + 24, r.w(all + 160)); const V m = r.q(in + 160); d = fs(r.one(B + 44), fa(sum842(fm(m, r.q(B + 32))), u(m))); near_ = more(r.one(all + 32), d); if (!near_) { r.w(B + 44, w0(d)); if (r.b(B + 2)) r.call(r.w(way - 8), B, B + 48, C, r.w(out + 16)); } }
+            if (near_) { r.all(in + 128, w0(d)); turned_back(r, in + 64, a, b); r.call(r.w(way), in, B, B + 48, B + 32, out); }
+        }
+        if (!same_number(r.one(out + 0xC40), num(none))) { // they will touch in this step: a list that all workers write to
+            const u32 q = r.w(params + 32), h = F + 272, e = F + 96; const V lock = K(0, q + 0x340, 0, 0); r.call(0x126E8, lock); r.get(h, q + 48, 16); if (const u32 k = r.w(h + 4); (int)(r.w(h + 8) & 0x3FFFFFFF) > (int)k) {
+                r.w(e, r.w(out + 0xC40)); r.w(e + 4, bodies[0]); r.w(e + 8, bodies[1]); r.w(e + 12, r.w(out + 0xC50)); r.w(e + 16, contacts); r.q(e + 32, r.q(out + 0xC20)); r.q(e + 48, r.q(out + 0xC30)); r.copy(e + 64, out + 0xC70, 48); r.put(e, r.w(h) + k * 112, 112); r.unread(r.w(h) + k * 112 + 20, 12); r.w(h + 4, k + 1); r.put(h, q + 48, 16); }
+            r.call(0x128B8, lock); }
+        if (r.w(out) != out + 32) {
+            const u32 left = r.h(C + 18) - 1 & 0xFFFF; r.h(C + 18, left); if (left == 0xFFFF) { Frame f2(r, 128); const u32 s = f2.at + 32, ba = r.w(things[0] + 64), bb = r.w(things[1] + 64), na = r.h(ba + 150), nb = r.h(bb + 150); r.all(s, things[0]); r.all(s + 16, things[1]); r.all(s + 48, out); r.all(s + 64, C); r.h(C + 18, nb > na ? na : nb); r.call(r.w(0x26190), r.w(C + 12), ba, bb, s); }
+            const u32 to = r.w(0x26120) + 48, where = r.w(r.w(0x261E0) + 32); for (u32 p = out + 32; p < r.w(out); p += 48) r.copy(to + r.b(where + r.w(p + 32)) * 32, p, 32); }
+        store_numbers(r, F + 48, C + 32, C + 44, contacts + 44); r.w(C + 56, lent); r.w(C + 108, more_ea); r.put(T, r.w(C + 60), r.h(T + 2)); r.put(C, contacts, 128); if (r.w(T + 0xDF0)) r.put(T + 0xD80, more_ea, 32);
+        if (const int k = (int)r.w(events + 32)) { const u32 e = S + 288 + r.w(S + 288) + r.w(S + 292); if (k > 0) { r.w(e + 8, r.w(events + 80)); r.w(e + 4, r.w(events + 48)); r.b(e, 0); r.all(events + 80, 0); } else { r.w(e + 4, r.w(events + 48)); r.b(e, 1); } r.w(S + 292, r.w(S + 292) + 16); }
+        r.all(events + 32, 0); if (r.b(B + 2) != had) { g_mem[ea + 2] = (u8)r.b(B + 2); spu_lines_written(ea + 2, 1); } r.put(B + 16, ea + 16, 112);
+    }
+    r.all(0x26E80, 0); r.q(ROOM, r.q(S + 64)); const u32 R = points, used = r.w(S + 292); r.w(R + 16, 0x10); r.w(R + 20, 0); r.w(R + 24, 0x100); for (u32 i = 0; i < 16; i += 4) r.w(R + i, r.w(events + 8 + i)); for (u32 i = 0; i < used >> 4; i++) r.q(R + 32 + i * 16, r.q(S + 288 + r.w(S + 288) + i * 16)); r.w(R + 20, used);
+    const u32 from = r.w(job + 0x24) + 8 + r.w(job + 0xC) * 4; if (line_others) [[unlikely]] line_others(from, 4); const u32 to = there(from); r.put(R, to, 0x120); r.unread(to + 28, 4); r.unread(to + 32 + used, 0x100 - used); r.q(ROOM, before); (void)queue; (void)result; return true;
+}
+
 bool f15688(native::Call& a) { Run r(a); return list_against(r, a.word(3), a.word(5), a.word(6), a.word(7), a.word(8)); }
-const native::Add all[] = { native::Function{ "elf01", 0x15688, "KZ_COLLIDE_WHOLE", "collisions, a list of triangles against a thing", f15688 } };
+bool f43f0(native::Call& a) { const u32 all = a.word(3), queue = a.word(4), params = a.word(5), job = a.word(6); u32 what = 0; { Run r(a); pairs(r, all, queue, params, job, what); what = r.call(0x11970, queue, 3u, job, job, 0u, 0u); } a.c.r[3] = kz::spu_pref(what); return true; }
+const native::Add all[] = { native::Function{ "elf01", 0x43F0, "KZ_COLLIDE_WHOLE", "collisions, a job", f43f0 }, native::Function{ "elf01", 0x15688, "KZ_COLLIDE_WHOLE", "collisions, a list of triangles against a thing", f15688 } };
 }
