@@ -231,9 +231,18 @@ static void copy_image(SpuThread& t, u32 lsa, u32 ea, u32 size) {
 static void settle(SpuThread& t, u32 k) { auto& l = t.later[k]; if (dma_stats) dma_count((std::string("settled for ") + (l.of ? l.of->name : "?") + " by " + t.name).c_str(), false, l.ea, l.size); memcpy(t.ls + l.ls, g_mem + l.ea, l.size); l = t.later[--t.later_n]; }
 void spu_settle(SpuThread& t) { while (t.later_n) settle(t, t.later_n - 1); }
 static const bool settle_all = [] { const char* e = getenv("KZ_SETTLE_ALL"); return e && *e == '1'; }();
-static bool strange_to(const SpuThread::Later& l, const SpuProgram& p) { return !settle_all && l.of && l.of != &p && (native::takes(*l.of) || (spu_probes_in_place && !strcmp(l.of->name, "wws05"))); }
-void spu_forget_used(SpuThread& t, const SpuProgram& p) { if (!settle_all) for (u32 k = t.later_n; k--;) if (t.later[k].used && t.later[k].of != &p) t.later[k] = t.later[--t.later_n]; }
-void spu_settle_for(SpuThread& t, const SpuProgram& p) { for (u32 k = t.later_n; k--;) if (!strange_to(t.later[k], p)) settle(t, k); }
+// What the job that runs now has at this place: nothing, this very input, or something else. The job manager does not order again what is still there from an earlier job, also if that was a job of another program: the sound's programs hand the
+// mix, its buses and their block on like this. So such a note is good until something else comes to its place, and the next job finds the input in main memory, or has it brought. (The job manager's notes in the local store: at DF0 16 words
+// for each of three jobs, a buffer's set, KB and first page; at EB0 what is in each buffer, size and address.)
+enum Use { NOTHING, THIS, OTHER };
+static Use use_of(const SpuThread& t, const SpuThread::Later& l) {
+    const auto w = [&](u32 a) { return ld32(t.ls + a); }; const u32 set = w(0x12E0); Use u = NOTHING; if (set > 2) return u;
+    for (u32 k = 0; k < 16; k++) if (const u32 e = w(0xDF0 + set * 64 + k * 4)) { const u32 kb = e >> 16 & 0xFF, at = (t.ls[0x11B0 + (e & 0xFF)] * kb + (e >> 24)) << 10, ea = w(0xEB0 + (e & 0xFF) * 8 + 4) & ~15u; if (at < l.ls + l.size && l.ls < at + (kb << 10)) { if (ea && l.ea - l.ls == ea - at) return THIS; u = OTHER; } }
+    return u;
+}
+static bool strange_to(const SpuThread& t, const SpuThread::Later& l, const SpuProgram& p) { return !settle_all && l.of && l.of != &p && use_of(t, l) != THIS && (l.used || native::takes(*l.of) || (spu_probes_in_place && !strcmp(l.of->name, "wws05"))); }
+void spu_forget_used(SpuThread& t, const SpuProgram& p) { if (!settle_all) for (u32 k = t.later_n; k--;) if (t.later[k].used && t.later[k].of != &p && use_of(t, t.later[k]) == OTHER) t.later[k] = t.later[--t.later_n]; }
+void spu_settle_for(SpuThread& t, const SpuProgram& p) { for (u32 k = t.later_n; k--;) if (!strange_to(t, t.later[k], p)) settle(t, k); }
 const u8* spu_input(SpuThread& t, u32 ls, u32 size) {
     ls &= kSpuLsMask; for (u32 k = t.later_n; k--;) { const auto& l = t.later[k]; if (ls >= l.ls && ls + size <= l.ls + l.size) return g_mem + l.ea + (ls - l.ls); if (ls < l.ls + l.size && l.ls < ls + size) settle(t, k); } return t.ls + ls;
 }
@@ -243,6 +252,10 @@ static bool put_off(SpuThread& t, u32 lsa, u32 ea, u32 size) { // true: it stays
 }
 // True: done
 static bool load(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) {
+    if (put) { // what was never brought is put back: a native job has changed it where it lies (Job::inout), or nobody has. It is there already
+        for (u32 k = t.later_n; k--;) if (const auto& l = t.later[k]; lsa >= l.ls && lsa + size <= l.ls + l.size && ea - lsa == l.ea - l.ls) { lines_written(ea, size); return true; }
+        for (u32 k = t.later_n; k--;) if (auto& l = t.later[k]; lsa < l.ls + l.size && l.ls < lsa + size) { if (l.used && !settle_all) l = t.later[--t.later_n]; else settle(t, k); } return false;
+    }
     for (u32 k = t.later_n; k--;) if (auto& l = t.later[k]; lsa < l.ls + l.size && l.ls < lsa + size) { if ((l.used && !settle_all) || (!put && lsa <= l.ls && lsa + size >= l.ls + l.size)) l = t.later[--t.later_n]; else settle(t, k); } // (used: something else comes to its place, so nobody looks for it there any more. It was brought first, 183 KB each time, to have a piece of it written over)
     if (!t.loads || put || size < 256) return false;
     if (!(t.image && ea - t.image_ea < t.image->mem_size && ea - t.image_ea == lsa - t.image_ls)) { t.image = image_at(ea); t.image_ea = ea; t.image_ls = lsa; }
@@ -260,7 +273,7 @@ u32 spu_job_check(SpuThread& t, const SpuProgram& p, u32 base, u32 target, u32 r
     const auto back = [&](const Half& h) { t.c = h.c; memcpy(t.ls, h.ls, kSpuLsSize); t.res_ea = h.a[0]; t.res_ver = h.a[1]; t.atomic_status = h.a[2]; t.stalled = h.a[3]; t.stall_notify = h.a[4]; t.ev_status = h.a[5]; t.ev_mask = h.a[6]; t.out_mbox = h.a[7]; t.atomic_ready = h.b[0]; t.out_full = h.b[1]; t.dec_base = h.dec; };
     SpuThread::Later later[std::size(t.later)]; const u32 n = t.later_n; memcpy(later, t.later, sizeof later); spu_settle(t); t.c.mem = nullptr; const int loads = t.loads; t.loads = 0; keep(*h0); Tape tape; t.tape = &tape; const u32 r = spu_run(t.c, p, base, target, ret); keep(*h1);
     static thread_local u32 seed = 0x9E3779B9u * (count + 1); u32 kind = 0; const auto junk = [&](u32 from, u32 size) { static const u32 fixed[4] = { 0xFFFFFFFF, 0, 0x7FC00000, 0x01010101 }; for (u32 i = 0; i < size; i += 4) { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; *(u32*)(t.ls + from + i) = kind < 4 ? fixed[kind] : seed; } };
-    const bool grid = n && spu_probes_in_place && !strcmp(p.name, "wws05"); Unread left_out; for (u32 k = 0; k < n; k++) if (strange_to(later[k], p)) left_out.push_back({ later[k].ls, later[k].ls + later[k].size }); // what spu_settle_for would leave: junk there as well
+    const bool grid = n && spu_probes_in_place && !strcmp(p.name, "wws05"); Unread left_out; for (u32 k = 0; k < n; k++) if (strange_to(t, later[k], p)) left_out.push_back({ later[k].ls, later[k].ls + later[k].size }); // what spu_settle_for would leave: junk there as well
     const auto again = [&](const Unread& where, bool inputs) { // what is other this time
         back(*h0); kind = (seed >> 7) % 8; tape.at = 0; tape.replay = true; tape.lost = false; tape.other = 0; tape.say.clear(); for (auto [a, b] : where) junk(base + a, b - a & ~3u); for (auto [a, b] : left_out) junk(a, b - a);
         if (inputs) { for (u32 k = 0; k < n; k++) junk(later[k].ls, later[k].size); memcpy(t.later, later, sizeof later); t.later_n = n; }
