@@ -15,6 +15,8 @@
   changes: ask before making them.
 - **The aim is pull requests to upstream that improve performance, not a version of our own** (the user, 2026-12-23): keep each change small and
   separable: [upstream-contributions](issues/upstream-contributions.md).
+  **Since 2026-12-29:** the open pull requests (#150 to #155) stay as they are and are not moved to new releases. The base of further work is our own branch (`setup/all-native-2026-12-29` and what follows it), with single corrections taken over from upstream where they are worth it (asked in these words,
+  the user: "Yes, carry on like that"): [upstream-contributions](issues/upstream-contributions.md).
 - **The fork is public** (github.com/BevelTipDrip/K2XPC-BTD-Collaboration), and branch `kb` goes there too (the user,
   2026-12-22: "as long as there's no private information"). Nothing private in git or these docs: no names, e-mail
   addresses or user paths (write `<workspace>`, `%USERPROFILE%`); commits use GitHub's no-reply address (this repo's
