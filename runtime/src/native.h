@@ -52,6 +52,8 @@ struct Job : Call {
     u32 ls32(u32 address) const { return ::ld32(at(address)); }
     static const u8* in(u32 ea) { return g_mem + ea; }
     const u8* input(u32 address, u32 size) { return spu_input(t, address, size); } // what the job manager was to load to this local store address: always ask here, never at(): it mostly still lies in main memory, and is read there
+    u8* inout(u32 address, u32 size) { return const_cast<u8*>(input(address, size)); } // the same for what the job changes and the job manager puts back afterwards: changed where it lies, in main memory or here
+    u32 buffer(u32 k) const { const u32 e = ls32(0xDF0 + (ls32(0x12E0) & 3) * 64 + k * 4); return *at(0x11B0 + (e & 0xFF)) * (e >> 16 & 0xFF) + (e >> 24) << 10; } // where buffer k of the job is, as the job manager answers when it is asked (slot 34), but without asking: so a job can look at its input and still be given back
     u8* out(u32 ea, u32 size) { if (t.before == before::WRITES) before::keep(ea, size); return g_mem + ea; }
     void wrote(u32 ea, u32 size) { kz::spu_lines_written(ea, size); }
     u32 manager(u32 slot, std::initializer_list<u32> args); // returns $3; what else it gives back is in the registers
