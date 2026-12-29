@@ -313,7 +313,7 @@ struct World {
 };
 // Up to eight rays through the world. False: something on their way is not known here.
 bool cast(const World& w, const u8* const* ray, u32 n, raycast::Answer* const* answer) {
-    F p[8], q[8]; u32 is[8]; for (u32 i = 0; i < 8; i++) { const u8* r = ray[i < n ? i : 0]; p[i] = quad(r); q[i] = quad(r + 16); is[i] = word(r + 36); } for (u32 i = 0; i < n; i++) answer[i]->hit = false;
+    F p[8], q[8]; u32 is[8]; for (u32 i = 0; i < 8; i++) { const u8* r = ray[i < n ? i : 0]; p[i] = quad(r); q[i] = quad(r + 16); is[i] = word(r + 36); } for (u32 i = 0; i < n; i++) answer[i]->hit = 0;
     const Points from = across(p), to = across(q); const W zero = _mm256_setzero_ps(), one_ = all8(1); Points way; for (u32 k = 0; k < 3; k++) way.x[k] = sub(to.x[k], from.x[k]); Caster c; alignas(32) float best[8] = { 1, 1, 1, 1, 1, 1, 1, 1 };
     const W l2 = add(add(mul(way.x[0], way.x[0]), mul(way.x[2], way.x[2])), mul(way.x[1], way.x[1])), somewhere = _mm256_cmp_ps(l2, zero, _CMP_NEQ_UQ), r = _mm256_div_ps(one_, _mm256_sqrt_ps(l2)), o = fma(less(l2, mul(r, r), one_), mul(r, all8(.5f)), r), length = both(somewhere, mul(l2, o));
     alignas(16) float lows[4], widths[4]; _mm_store_ps(lows, w.low); _mm_store_ps(widths, w.width); Points slope, start, over; W forward[3], none[3]; Set stands[3], up[3], moves = 0; const Set all_ = (1u << n) - 1;
@@ -323,6 +323,11 @@ bool cast(const World& w, const u8* const* ray, u32 n, raycast::Answer* const* a
     }
     struct Later { W least, most; const u8* node; Set set, again; }; Later later[256]; // (as in tree())
     u32 waiting = 0; const u8* node = w.root; Set set = all_; W least = zero, most = length, reach = length;
+    const auto place = [&](u32 i, float t) -> raycast::Answer* { // where this answer goes, and how far the ray still has to look
+        raycast::Answer& one = *answer[i]; if (one.most == 1) { if (one.hit && !(one.t > t)) return nullptr; one.hit = 1; best[i] = t; return &one; }
+        raycast::Answer* const more = &one + one.more; if (one.hit < one.most) { best[i] = 1; return one.hit++ ? more + one.hit - 2 : &one; }
+        raycast::Answer* far_ = &one; for (u32 k = 0; k + 1 < one.most; k++) if (more[k].t > far_->t) far_ = more + k; if (!(far_->t > t)) return nullptr; best[i] = far_->t; return far_; // instead of the farthest. (As the program has it: up to where that one was, not to the farthest that is left)
+    };
     const auto limit = [&] { reach = lesser(most, mul(length, _mm256_load_ps(best))); };
     for (;;) {
         const u32 v = word(node), v2 = word(node + 4);
@@ -345,7 +350,7 @@ bool cast(const World& w, const u8* const* ray, u32 n, raycast::Answer* const* a
                 const Frame f = frame(at(word(thing + 8))); Eight e; alignas(16) float at_[4], axes[3][4]; _mm_store_ps(at_, f.at); _mm_store_ps(axes[0], f.x); _mm_store_ps(axes[1], f.y); _mm_store_ps(axes[2], f.z); Points d, g; for (u32 k = 0; k < 3; k++) { d.x[k] = sub(from.x[k], all8(at_[k])); g.x[k] = sub(to.x[k], all8(at_[k])); }
                 for (u32 k = 0; k < 3; k++) { const W x = all8(axes[k][0]), y = all8(axes[k][1]), z = all8(axes[k][2]); e.from.x[k] = fma(d.x[2], z, fma(d.x[1], y, mul(d.x[0], x))); e.to.x[k] = fma(g.x[2], z, fma(g.x[1], y, mul(g.x[0], x))); }
                 _mm256_store_ps(e.t, _mm256_load_ps(best)); each(in, [&](u32 i) { e.f[i].name[0] = ~0u; }); const Set hit = c.shapes(at(word(thing)), e, in); if (!c.known) return false;
-                each(hit, [&](u32 i) { const Found& found = e.f[i]; raycast::Answer& a = *answer[i]; const float t = e.t[i]; if (a.hit && !(a.t > t)) return; a.hit = true; best[i] = t; a.normal = out_of(f, found.normal); a.t = ray[i][48] ? 0 : t; a.side = found.side; a.of = found.of; a.says = found.says; a.thing = v; a.named = found.named; memcpy(a.name, found.name, sizeof a.name); });
+                each(hit, [&](u32 i) { const Found& found = e.f[i]; const float t = e.t[i]; raycast::Answer* const to_ = place(i, t); if (!to_) return; raycast::Answer& a = *to_; a.normal = out_of(f, found.normal); a.t = ray[i][48] ? 0 : t; a.side = found.side; a.of = found.of; a.says = found.says; a.thing = v; a.named = found.named; memcpy(a.name, found.name, sizeof a.name); });
             } }
         }
         for (set = 0; !set;) { if (!waiting) return true; const Later& l = later[--waiting]; least = l.least; most = l.most; node = l.node; limit(); set = l.set & (~l.again | set_of(more(reach, least))); }
@@ -358,20 +363,32 @@ const bool on = [] { const char* e = getenv("KZ_RAYCAST_NATIVE"); return e && *e
 void Answer::store(u8* p) const {
     put(p, normal); st32(p + 16, std::bit_cast<u32>(t + 0.f)); st32(p + 20, side); st32(p + 24, says ? of : 0); st32(p + 28, 0); for (u32 k = 0; k < 8; k++) st32(p + 32 + k * 4, named >> k & 1 ? name[k] : 0); st32(p + 64, 0); st32(p + 68, thing); st32(p + 72, 0); st32(p + 76, 0);
 }
-static __declspec(noinline) bool cast_all(const u8* par, const u8* ray, u32 n, Answer* answers) {
-    const World w(par); if (w.deepest > 512) return false;
+static __declspec(noinline) bool cast_all(const u8* par, const u8* ray, u32 n, std::vector<Answer>& all_answers, bool several) {
+    const World w(par); if (w.deepest > 512) return false; all_answers.resize(n); u32 places = n;
     F low = _mm_setzero_ps(), high = low;
     for (u32 i = 0; i < n; i++) { // numbers beyond any world, more than one answer: left to the program
-        const u8* const r = ray + i * 64; const F from = quad(r), far_ = _mm_max_ps(_mm_andnot_ps(all(-0.f), from), _mm_andnot_ps(all(-0.f), quad(r + 16))); if ((_mm_movemask_ps(_mm_cmp_ps(far_, all(0x1p20f), _CMP_NLT_UQ)) & 7) || word(r + 56) != 1 || word(r + 60)) return false;
+        const u8* const r = ray + i * 64; const F from = quad(r), far_ = _mm_max_ps(_mm_andnot_ps(all(-0.f), from), _mm_andnot_ps(all(-0.f), quad(r + 16))); if ((_mm_movemask_ps(_mm_cmp_ps(far_, all(0x1p20f), _CMP_NLT_UQ)) & 7) || word(r + 60)) return false;
+        const u32 k = word(r + 56); if (k != 1 && (!several || k - 1 >= 16)) return false; all_answers[i].most = k; all_answers[i].more = places - i; places += k - 1;
         low = i ? _mm_min_ps(low, from) : from; high = i ? _mm_max_ps(high, from) : from;
     }
+    all_answers.resize(places); Answer* const answers = all_answers.data();
     static thread_local std::vector<u64> order; order.resize(n); const F size = _mm_max_ps(sub(high, low), all(0x1p-10f)), cells = _mm_div_ps(all(1023), size); // neighbours together: by the bits of x, y and z in turns. No ray knows of the others, so their order changes nothing
     for (u32 i = 0; i < n; i++) { alignas(16) u32 c[4]; _mm_store_si128((I*)c, _mm_cvttps_epi32(mul(sub(quad(ray + i * 64), low), cells))); u64 key = 0; for (u32 b = 0; b < 10; b++) for (u32 k = 0; k < 3; k++) key |= (u64)(c[k] >> b & 1) << (b * 3 + k); order[i] = key << 32 | i; }
     std::sort(order.begin(), order.end());
     for (u32 i = 0; i < n; i += 8) { const u32 k = std::min(n - i, 8u); const u8* r[8]; Answer* a[8]; for (u32 q = 0; q < k; q++) { const u32 x = (u32)order[i + q]; r[q] = ray + x * 64; a[q] = &answers[x]; } if (!cast(w, r, k, a)) return false; }
     return true;
 }
-bool cast(const u8* par, const u8* ray, u32 n, std::vector<Answer>& answers) { answers.resize(n); const u32 mode = _mm_getcsr(); _mm_setcsr(kSpuMxcsr); const bool all_known = cast_all(par, ray, n, answers.data()); _mm_setcsr(mode); return all_known; } // numbers are cut off, not rounded
+bool cast(const u8* par, const u8* ray, u32 n, std::vector<Answer>& answers, bool several) { const u32 mode = _mm_getcsr(); _mm_setcsr(kSpuMxcsr); const bool all_known = cast_all(par, ray, n, answers, several); _mm_setcsr(mode); return all_known; } // numbers are cut off, not rounded
+void write(native::Job& j, u32 rays, u32 n, const std::vector<Answer>& answers) {
+    for (u32 i = 0; i < n; i++) {
+        const u32 ray = rays + i * 64, hits = answers[i].hit, to_ = word(j.in(ray + 52));
+        for (u32 q = 0; q < hits; q++) {
+            const Answer& a = answers[q ? i + answers[i].more + q - 1 : i]; const u32 to = to_ + q * 80; a.store(j.out(to, 80)); j.wrote(to, 80);
+            j.unread(to + 28, 4); if (!a.says) j.unread(to + 24, 4); for (u32 k = 0; k < 8; k++) if (!(a.named >> k & 1)) j.unread(to + 32 + k * 4, 4); j.unread(to + 64, 4); j.unread(to + 72, 8);
+        }
+        st32(j.out(ray + 60, 4), hits); j.wrote(ray + 60, 4);
+    }
+}
 }
 
 namespace {
@@ -382,11 +399,7 @@ bool whole(native::Job& j) {
     // as the program asks, and what came in between is dealt with after each call
     const auto ask = [&](u32 slot, std::initializer_list<u32> args) { j.c.int_enabled = 0; j.manager(slot, args); j.c.int_enabled = 1; if (j.c.int_pending) { j.c.r[0] = spu_pref(native::Job::HERE); spu_interrupts_enabled(j.c, native::Job::HERE); } };
     ask(0x34, { 0, 1, 0, 0 });
-    for (u32 i = 0; i < n; i++) {
-        const u32 ray = rays_ea + i * 64; const raycast::Answer& a = answers[i];
-        if (a.hit) { const u32 to = word(j.in(ray + 52)); a.store(j.out(to, 80)); j.wrote(to, 80); j.unread(to + 28, 4); if (!a.says) j.unread(to + 24, 4); for (u32 k = 0; k < 8; k++) if (!(a.named >> k & 1)) j.unread(to + 32 + k * 4, 4); j.unread(to + 64, 4); j.unread(to + 72, 8); }
-        st32(j.out(ray + 60, 4), a.hit); j.wrote(ray + 60, 4);
-    }
+    raycast::write(j, rays_ea, n, answers);
     ask(0x44, { 0, j.ls32(j.context + 0x44) }); line_update(done, [&](u8* l) { u8* const q = l + (done & 127); st32(q, ld32(q) + 1); return true; }); return true;
 }
 const native::AddJob mine({ "wws04", 0x30, "KZ_RAYCAST_NATIVE", "the particles' ray casts", whole });
