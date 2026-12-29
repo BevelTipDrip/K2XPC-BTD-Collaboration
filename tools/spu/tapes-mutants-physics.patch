@@ -1,0 +1,77 @@
+diff --git a/runtime/src/job_tapes.cpp b/runtime/src/job_tapes.cpp
+index 4ddbad3..8995861 100644
+--- a/runtime/src/job_tapes.cpp
++++ b/runtime/src/job_tapes.cpp
+@@ -150,8 +150,58 @@ static std::unordered_map<u32, std::array<u8, 128>> kept_end(SpuThread& t, const
+     for (const u8* p = j.tape.data(), * end = p + j.tape.size(); p + 16 <= end;) { u32 h[4]; memcpy(h, p, 16); p += 16 + h[3]; if (h[0] == 5) for (auto& n : not_drawn) if (!strcmp(n.program, j.program->name) && h[1] >= n.from && h[1] < n.to) for (u32 i = 0; i < h[3]; i++) if (const auto l = r.find(h[2] + i & ~127u); l != r.end()) l->second[h[2] + i & 127] = 0; }
+     return r;
+ }
++// LOCAL-BEGIN: not to be committed
++} const char* why_left; namespace job_tapes {
++struct Rng { u64 s; u32 u() { s ^= s << 13; s ^= s >> 7; s ^= s << 17; return (u32)(s >> 16); } u32 n(u32 k) { return u() % k; } float f() { return (u() & 0xFFFFFF) / 16777216.f; } float c() { return f() * 2 - 1; } };
++static void wf(u32 ea, float f) { u32 v; memcpy(&v, &f, 4); st32(g_mem + ea, v); } static float rf(u32 ea) { const u32 v = ld32(g_mem + ea); float f; memcpy(&f, &v, 4); return f; }
++static void spin(Rng& r, float M[9], float by) { float q[4] = { r.c() * by, r.c() * by, r.c() * by, 1 }, d = 0; for (float x : q) d += x * x; d = 1 / sqrtf(d); for (float& x : q) x *= d; const float x = q[0], y = q[1], z = q[2], w = q[3], m[9] = { 1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y), 2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x), 2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y) }; memcpy(M, m, 36); }
++static void mutate(const Job& j, const Image& m, u32 seed) { // a few things of one kind are other than on the tape
++    Rng r{ seed * 0x9E3779B97F4A7C15ull + 12345 }; for (int i = 0; i < 8; i++) r.u(); static const u32 what = getenv("KZ_MUT") ? strtoul(getenv("KZ_MUT"), 0, 0) : ~0u; if (!(what & 0xFF)) return;
++    const bool collide = !strcmp(j.program->name, "elf01"); std::unordered_set<u32> done; std::vector<u32> bodies, pairs, entries; const float much = (const float[]){ .0005f, .003f, .02f, .1f }[r.n(4)], turn = (const float[]){ .0005f, .005f, .03f, .3f }[r.n(4)];
++    for (const u8* p = j.tape.data(), * end = p + j.tape.size(); p + 16 <= end;) { u32 h[4]; memcpy(h, p, 16); p += 16 + h[3]; if (h[0] != 6 || !done.insert(h[2]).second) continue; const u32 ea = h[2]; if (m.moved.contains(ea & ~127u)) continue;
++        if (collide && h[3] == 512 && (h[1] == 0x2C980 || h[1] == 0x2CB80)) bodies.push_back(ea); else if (collide && h[3] == 128 && h[1] == 0x2C880) pairs.push_back(ea);
++        else if (collide && h[3] == 512) { const u32 bytes = ld32(g_mem + ea); for (u32 e = ea + 16; bytes < 497 && e < ea + 16 + bytes;) { const u32 n = g_mem[e + 3]; if (!n) break; if ((g_mem[e] & 14) == 4) entries.push_back(e); e += n; } } }
++    if (!collide || what >> 8) { // numbers among what it reads are other than on the tape
++        struct Got { u32 ea, n; }; std::vector<Got> got; u32 all = 0; done.clear(); for (const u8* p = j.tape.data(), * end = p + j.tape.size(); p + 16 <= end;) { u32 h[4]; memcpy(h, p, 16); p += 16 + h[3]; if (h[0] == 6 && h[3] >= 64 && h[3] < 0x4000 && !m.moved.contains(h[2] & ~127u) && done.insert(h[2]).second) { got.push_back({ h[2], h[3] }); all += h[3]; } } if (got.empty()) return;
++        const float by = (const float[]){ 1e-4f, 1e-2f, .3f, 2.f }[r.n(4)]; for (u32 n = (const u32[]){ 3, 20, 100, 400 }[r.n(4)], tries = n * 20; n && tries--;) { u32 at = r.n(all) & ~3u; size_t g = 0; while (at >= got[g].n) at -= got[g++].n; const u32 ea = got[g].ea + at; if (!m.before.contains(ea & ~127u)) continue; const float f = rf(ea), a = std::fabs(f); if (a < 1e-6f || a > 1e4f) continue; wf(ea, r.n(12) ? f * (1 + r.c() * by) : r.n(2) ? -f : 0.f); n--; }
++        return; }
++    u32 kind; do kind = r.n(8); while (!(what >> kind & 1)); const auto& of = kind < 3 ? bodies : kind < 5 ? pairs : entries; if (of.empty()) return;
++    for (u32 n = (const u32[]){ 1, 1, 2, 5 }[r.n(4)]; n--;) { const u32 ea = of[r.n((u32)of.size())], t = ea + 0xE0; switch (kind) {
++        case 0: { float by[3]; for (float& x : by) x = r.c() * much; for (u32 k = 0; k < 3; k++) for (u32 o : { 48, 64, 80 }) wf(t + o + k * 4, rf(t + o + k * 4) + by[k]); break; } // it lies elsewhere
++        case 1: { float M[9]; spin(r, M, turn); for (u32 c = 0; c < 3; c++) { float v[3]; for (u32 k = 0; k < 3; k++) v[k] = rf(t + c * 16 + k * 4); for (u32 k = 0; k < 3; k++) wf(t + c * 16 + k * 4, M[k] * v[0] + M[3 + k] * v[1] + M[6 + k] * v[2]); } break; } // turned
++        case 2: for (u32 k = 0; k < 3; k++) wf(t + 80 + k * 4, rf(t + 80 + k * 4) + r.c() * much * 4); break; // it moves otherwise
++        case 3: g_mem[ea + 12] = (u8)r.n(4); break; // what matters for the two
++        case 4: if (r.n(2)) wf(ea + 0x18, -1.f); else if (g_mem[ea] == 4) wf(ea + 0x2C, r.c() * .1f); break; // when last apart, how far
++        case 5: if (r.n(2)) wf(ea + 12, -1.f); else wf(ea + 28, r.c() * .1f); break;
++        case 6: if (r.n(2)) g_mem[ea + 32 + 10] = (u8)r.u(); else g_mem[ea + 32 + 11] = (u8)(r.n(2) ? 1 : 17); break; // which corners need not be asked for again, flags
++        case 7: { const u32 o = ea + 32, na = g_mem[o + 8], nb = g_mem[o + 9]; if (na && nb && na + nb <= 4) { const u32 b = ld16(g_mem + o + na * 2); st16(g_mem + o + 2, (u16)b); g_mem[o + 8] = g_mem[o + 9] = 1; } break; } // it ended with one corner of each
++        } }
++}
++static std::unordered_set<u32> extra; static void guard_loose(u32 ea, u32 size) { // what is not on the tape is all 0, for the program and for ours
++    if (++steps > 1000 + 4 * current->steps || ea < 0x40000 || ea >= 0x40000000) { strange = ea; throw Left(); } for (u32 l = ea & ~127u; l < ea + size; l += 128) if (!current->before.contains(l) && !current->after.contains(l) && extra.insert(l).second) memset(page_at(l), 0, 128); }
++static std::atomic<u32> dog{ 0 }; static u32 same, wrong, off_tape, only_ours, only_theirs, empty[2]; static void counts() { printf("changed runs: %u the same, %u wrong, %u where only ours leaves the tape; not to be judged: %u where both leave it, %u where only the program does; %u the same and %u not with memory that is not on the tape\n", same, wrong, only_ours, off_tape, only_theirs, empty[0], empty[1]); fflush(stdout); } 
++static void mutants(const std::vector<Job>& jobs, Stage* stage) {
++    std::thread([] { u32 was = 0, still = 0; for (u32 n = 0; n < 1000; n++) { Sleep(100); const u32 v = dog; still = v == was ? still + 1 : 0; was = v; if (still > 12) break; } printf("changed runs: stopped at %u job %u seed %u pass %u%s\n", (u32)dog, dog >> 16, dog >> 2 & 0x3FFF, dog & 3, still > 20 ? "" : " (time)"); counts(); TerminateProcess(GetCurrentProcess(), 0); }).detach();
++    const u32 N = atoi(getenv("KZ_MUTANTS")), from = getenv("KZ_MUT_FROM") ? atoi(getenv("KZ_MUT_FROM")) : 1; const int only = getenv("KZ_MUT_JOB") ? atoi(getenv("KZ_MUT_JOB")) : -1, part = getenv("KZ_MUT_PART") ? atoi(getenv("KZ_MUT_PART")) : 0; u32 shown = 0; const u32 after = getenv("KZ_MUT_AFTER") ? strtoul(getenv("KZ_MUT_AFTER"), 0, 0) : 0; std::vector<std::pair<u32, u32>> unread; native::Job::leftovers = &unread; static const u32 csr = _mm_getcsr();
++    for (const Job& j : jobs) { const int at = (int)(&j - jobs.data()); if ((only >= 0 && at != only) || (part && at % 4 != part - 1)) continue; const Image m = image_of(j); current = &m; extra.clear();
++        for (u32 seed = from; seed < from + N; seed++) { if (after >= ((u32)at << 16 | seed << 2)) continue;
++            using Pages = std::unordered_map<u32, std::array<u8, 128>>; Pages got[3]; bool left[3]; u32 asked[3], steps_[3], had = 0;
++            for (u32 pass = 0; pass < 3; pass++) { // the program, the program with rubbish where it sets nothing, ours
++                if (pass && left[0]) { left[pass] = true; if (pass == 1) continue; } _mm_setcsr(csr); native::aside = pass == 0 ? 1 : pass == 1 ? 2 : 0; lay_out(m); if (!pass) extra.clear(); for (u32 l : extra) memset(page_at(l), 0, 128); mutate(j, m, seed * 1000 + at); SpuThread& t = stage_set(*stage, j, &m.answers, &m.events); t.c.mem = nullptr; t.guard = guard_loose; steps = strange = outside = 0;
++                if (t.res_ea) { if (const auto l = m.before.find(t.res_ea); l != m.before.end() && l->second.known[0] == ~0ull && l->second.known[1] == ~0ull) t.res_ver = line_read(t.res_ea, t.res_data); else t.res_ea = 0; }
++                dog = at << 16 | seed << 2 | pass; unread.clear(); left[pass] = false; with_others(t, true); try { spu_run(t.c, *j.program, j.base, j.target, j.ret); } catch (Left&) { left[pass] = true; } with_others(t, false); t.guard = nullptr; native::aside = 0; asked[pass] = strange; steps_[pass] = steps; if (!pass) had = (u32)extra.size();
++                for (auto* mm : { &m.before, &m.after }) for (auto& [ea, l] : *mm) memcpy(got[pass][ea].data(), page_at(ea), 128); for (u32 l : extra) memcpy(got[pass][l].data(), page_at(l), 128);
++            }
++            if (getenv("KZ_MUT_WHY") && left[0]) printf("changed run %d seed %u leaves: %08X, %u steps, %s\n", at, seed, asked[0], steps_[0], why_left ? why_left : "-"); why_left = nullptr; if (left[0] || left[1]) { if (left[2]) off_tape++; else only_theirs++; continue; } if (left[2] && had) { empty[1]++; continue; } if (left[2]) { only_ours++; if (shown++ < 60) printf("changed run %d seed %u: ours asks for %08X (%u steps, not %u; %u lines not on the tape, %u in the program)\n", at, seed, asked[2], steps_[2], steps_[0], (u32)extra.size(), had); continue; }
++            std::unordered_set<u32> skip; for (auto [a, n] : unread) for (u32 i = 0; i < n; i++) skip.insert(a + i);
++            u32 bad = 0; std::string say; for (u32 l : extra) if (!got[0].contains(l)) got[0][l] = got[1][l] = {}; for (auto& [ea, l] : got[0]) for (u32 i = 0; i < 128; i++) if (l[i] != got[2][ea][i] && !memcmp(&l[i & ~15u], &got[1][ea][i & ~15u], 16) && !skip.contains(ea + i) && (ea + i & ~3u) != 0x22BBF174 /* junk of a message */) { if (bad++ < 3) { char b[64]; snprintf(b, sizeof b, " %08X: %08X, not %08X", ea + (i & ~3u), ld32(&got[2][ea][i & ~3u]), ld32(&l[i & ~3u])); say += b; if (getenv("KZ_MUT_SHOW")) for (u32 w = 0; w < 2; w++) { printf("  %s %08X:", w ? "program" : "ours   ", ea); for (u32 k = (i & ~15u) < 32 ? 0 : (i & ~15u) - 32; k < std::min(128u, (i & ~15u) + 32); k += 4) printf("%s%08X", k & 15 ? " " : " | ", ld32(&got[w ? 0 : 2][ea][k])); printf("\n"); } } i |= 3; }
++            if (had) empty[bad != 0]++; else if (bad) { wrong++; if (shown++ < 60) printf("changed run %d seed %u: %u words wrong (%u lines not on the tape, %u in the program);%s\n", at, seed, bad, (u32)extra.size(), had, say.c_str()); } else same++;
++        } }
++    dog = 0; counts();
++}
++// LOCAL-END
+ int play(int argc, char** argv) {
+-    const char* only = argc > 3 ? argv[3] : nullptr; const std::vector<Job> jobs = read(argv[2], only); if (jobs.empty()) return 1; Stage* const stage = stage_new(); const u32 rounds = [] { const char* e = getenv("KZ_ROUNDS"); return e ? std::max(1, atoi(e)) : 12; }();
++    const char* only = argc > 3 ? argv[3] : nullptr; const std::vector<Job> jobs = read(argv[2], only); if (jobs.empty()) return 1; Stage* const stage = stage_new(); if (getenv("KZ_MUTANTS")) { mutants(jobs, stage); return 0; } const u32 rounds = [] { const char* e = getenv("KZ_ROUNDS"); return e ? std::max(1, atoi(e)) : 12; }();
+     static const bool cold = getenv("KZ_TAPE_COLD") != nullptr, why = getenv("KZ_TAPE_WHY") != nullptr, each = getenv("KZ_TAPE_EACH") != nullptr, differs = getenv("KZ_TAPE_DIFFERS") != nullptr; const double part = near_ ? atof(near_) : 0; struct Sum { double worst = 0; u64 unread = 0, took = 0, slept = 0, looks = 0; u32 ours = 0, unset = 0, jobs = 0, same = 0, moved = 0, right = 0, timed = 0; double us = 0, first = 0; u64 in = 0, out = 0; std::vector<u32> entry; std::string say; }; std::map<std::string, Sum> sums;
+     for (const Job& j : jobs) {
+         static const u32 csr = _mm_getcsr(); _mm_setcsr(csr); // a job that was stopped (Left) leaves the program's rounding behind
+diff --git a/runtime/src/spu.cpp b/runtime/src/spu.cpp
+index fddddb3..edf8975 100644
+--- a/runtime/src/spu.cpp
++++ b/runtime/src/spu.cpp
+@@ -29,7 +29,7 @@ static thread_local SpuThread* tl_spu;
+ void spu_bind(SpuThread* t) { tl_spu = t; }
+ 
+ // ---- fatal errors
+-void spu_die(SpuThread& t, const char* fmt, ...) {
++void spu_die(SpuThread& t, const char* fmt, ...) { if (t.guard) { t.res_ver = 0; extern const char* why_left; why_left = fmt; throw Left(); } /*LOCAL*/
+     char b[1024]; va_list v; va_start(v, fmt); vsnprintf(b, sizeof b, fmt, v); va_end(v);
+     char regs[512]; int n = 0;
+     for (int i = 0; i < 12; i++) n += snprintf(regs + n, sizeof regs - n, "%s$%d %08X%08X%08X%08X", i % 2 ? "  " : "\n    ", i, ((u32*)&t.c.r[i])[3], ((u32*)&t.c.r[i])[2], ((u32*)&t.c.r[i])[1], ((u32*)&t.c.r[i])[0]);

@@ -28,7 +28,7 @@ One spike on the graph is three things:
 |---|---|---|---|
 | 1 | The screen repeats a picture, some 8 times a minute, with two or three done frames waiting (104 in 739 s) | SteamOS: gamescope or the kernel | open, leads below |
 | 2 | Some 65 ms later the game is held for a frame, as the queue is full: the larger spike | ours | `KZ_LEAVE_OUT=2`: 1 echo after 118 repeats in ten minutes, 17 ms less delay (test branch) |
-| 3 | 4 to 28 frames in a row at 33 ms in explosions, the card done after 6 ms | ours | **no such run any more in the user's session of 2026-12-29, 12:24**; single frames are left. They wait for physics (`elf00`, `elf01`: 1.4 to 8.8 ms of work, without their own waiting) while the ray casts (`wws04`: 2.4 to 10.5) fill the workers. **The ray casts are native as a whole now ([[raycast-native]]): 2 missed refreshes instead of 50 in an explosion.** Physics is being written |
+| 3 | 4 to 28 frames in a row at 33 ms in explosions, the card done after 6 ms | ours | **no such run any more in the user's session of 2026-12-29, 12:24**; single frames are left. They wait for physics (`elf00`, `elf01`: 1.4 to 8.8 ms of work, without their own waiting) while the ray casts (`wws04`: 2.4 to 10.5) fill the workers. **The ray casts are native as a whole now ([[raycast-native]]): 2 missed refreshes instead of 50 in an explosion.** With the tree ([[kdtree-native]]) and the physics ([[physics-native]]) native, too: 0 (one run) |
 
 ## Found in a trace (2026-12-29): most of what is left is ours
 

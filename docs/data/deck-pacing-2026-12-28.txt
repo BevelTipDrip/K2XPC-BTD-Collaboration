@@ -337,3 +337,6 @@ What is left there, by size (re-on): ray casts 5.7, visibility (elf13) 4.4, kd-t
 THE COLLISION TREE NATIVE, TOO (15:03 to 15:07; d42a0a3, the ray casts native in both; one run each; route.py, programs.py), KZ_KDTREE_NATIVE 0 -> 1:
   in the explosion: elf04 3.85 -> 1.14 ms of work a frame, missed refreshes 3 -> 1 (without it 2 and 2 in the runs before: too few to tell), longest 34.1 -> 32.7 ms; over the whole route 6 -> 3. All SPU work 37.2 -> 36.1 (other programs had more to do in the second run). The main thread waits for physics as long as before (1.8).
   else: elf04 2.22 ms -> under 1. No error.
+THE PHYSICS' COMMON PART NATIVE (15:16 to 15:20; KZ_COLLIDE_WHOLE and KZ_INTEGRATE_NATIVE 0 -> 1, rays and tree native in both; one run each):
+  in the explosion: missed refreshes 2 -> 0, 1 % / 0.1 % low 56.4 / 31.3 -> 58.2 / 55.0, longest 32.3 -> 18.8 ms; collide 2.99 -> 1.64 ms of work a frame, the main thread waits for physics 1.7 -> 1.3 ms. The whole route: 6 -> 2 missed. No error.
+  The same explosion before today's three rewrites: 50 and 54 missed, 29.4 / 22.5 to 28.2 fps.
