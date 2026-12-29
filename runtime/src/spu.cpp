@@ -211,33 +211,44 @@ static void copy_image(SpuThread& t, u32 lsa, u32 ea, u32 size) {
     if (!spu_jobs_checked) for (auto [a, b] : unread(*t.image)) { if (b <= at) continue; if (a >= end) break; copy(a); at = std::min(b, end); } copy(end);
 }
 static void settle(SpuThread& t, u32 k) { auto& l = t.later[k]; if (dma_stats) dma_count("settled", false, l.ea, l.size); memcpy(t.ls + l.ls, g_mem + l.ea, l.size); l = t.later[--t.later_n]; }
-void spu_settle(SpuThread& t) { while (t.later_n) settle(t, t.later_n - 1); }
+void spu_settle(SpuThread& t) { for (u32 k = t.later_n; k--;) if (t.later[k].job != SpuThread::OVER) settle(t, k); }
+// An input that a job has read in main memory stays noted when the job is over: the job manager does not order it again for a later job that names the same address and size for the same buffer, also if other programs had jobs in between. It is
+// brought only if such a job wants it in the local store, and forgotten when something else comes to its place (load, below). The job manager's own lists: at 12E0 the running job's set of buffers; at DF0 16 words for each set {first KB, KB, ..,
+// buffer}, the first counted from 11B0 + buffer; at EB0 for each buffer {what it is, how large; address}.
+static bool wanted(const SpuThread& t, const SpuThread::Later& l) {
+    const u32 set = ld32(t.ls + 0x12E0); if (set > 2) return true;
+    for (u32 k = 0; k < 16; k++) if (const u32 e = ld32(t.ls + 0xDF0 + set * 64 + k * 4)) { const u32 b = e & 0xFF, kb = e >> 16 & 0xFF, at = (t.ls[0x11B0 + b] * kb + (e >> 24)) << 10, ea = ld32(t.ls + 0xEB4 + b * 8) & ~15u; if (at < l.ls + l.size && l.ls < at + (kb << 10) && ea - at == l.ea - l.ls) return true; }
+    return false;
+}
+void spu_inputs_for(SpuThread& t, bool in_place) { for (u32 k = t.later_n; k--;) if (auto& l = t.later[k]; l.job != SpuThread::OVER || wanted(t, l)) { if (in_place) l.job = SpuThread::RUNNING; else settle(t, k); } }
+void spu_inputs_over(SpuThread& t) { for (u32 k = 0; k < t.later_n; k++) if (t.later[k].job == SpuThread::RUNNING) t.later[k].job = SpuThread::OVER; } // not those that the job manager has noted for the next job meanwhile
 // True: done
 static bool load(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) {
-    for (u32 k = t.later_n; k--;) if (auto& l = t.later[k]; lsa < l.ls + l.size && l.ls < lsa + size) { if (!put && lsa <= l.ls && lsa + size >= l.ls + l.size) l = t.later[--t.later_n]; else settle(t, k); }
+    for (u32 k = t.later_n; k--;) if (auto& l = t.later[k]; lsa < l.ls + l.size && l.ls < lsa + size) { if (l.job == SpuThread::OVER || (!put && lsa <= l.ls && lsa + size >= l.ls + l.size)) l = t.later[--t.later_n]; else settle(t, k); }
     if (!t.loads || put || size < 256) return false;
     if (!(t.image && ea - t.image_ea < t.image->mem_size && ea - t.image_ea == lsa - t.image_ls)) { t.image = image_at(ea); t.image_ea = ea; t.image_ls = lsa; }
     if (t.image) { copy_image(t, lsa, ea, size); return true; }
     if (t.loads < 2 || lsa < 0x4000 || size <= 4096) return false;
-    if (t.later_n) if (auto& l = t.later[t.later_n - 1]; l.ls + l.size == lsa && l.ea + l.size == ea) { l.size += size; return true; }
-    if (t.later_n == 16) return false; t.later[t.later_n++] = { lsa, ea, size }; return true;
+    if (t.later_n) if (auto& l = t.later[t.later_n - 1]; l.job == SpuThread::COMING && l.ls + l.size == lsa && l.ea + l.size == ea) { l.size += size; return true; }
+    if (t.later_n == 16) return false; t.later[t.later_n++] = { lsa, ea, size, SpuThread::COMING }; return true;
 }
 u32 spu_job_check(SpuThread& t, const SpuProgram& p, u32 base, u32 target, u32 ret) {
     static const u32 every = std::max(1, atoi(getenv("KZ_JOBCHECK"))); static thread_local u32 count; if (t.tape || !t.held.empty() || ++count % every) { if (!(spu_probes_in_place && !strcmp(p.name, "wws05"))) spu_settle(t); return spu_run(t.c, p, base, target, ret); }
     struct Half { SpuContext c; u8 ls[kSpuLsSize]; u32 a[8]; bool b[2]; u64 dec; }; static thread_local Half* h0 = (Half*)_mm_malloc(sizeof(Half), 64), * h1 = (Half*)_mm_malloc(sizeof(Half), 64);
     const auto keep = [&](Half& h) { h.c = t.c; memcpy(h.ls, t.ls, kSpuLsSize); const u32 a[8] = { t.res_ea, t.res_ver, t.atomic_status, t.stalled, t.stall_notify, t.ev_status, t.ev_mask, t.out_mbox }; memcpy(h.a, a, 32); h.b[0] = t.atomic_ready; h.b[1] = t.out_full; h.dec = t.dec_base; };
     const auto back = [&](const Half& h) { t.c = h.c; memcpy(t.ls, h.ls, kSpuLsSize); t.res_ea = h.a[0]; t.res_ver = h.a[1]; t.atomic_status = h.a[2]; t.stalled = h.a[3]; t.stall_notify = h.a[4]; t.ev_status = h.a[5]; t.ev_mask = h.a[6]; t.out_mbox = h.a[7]; t.atomic_ready = h.b[0]; t.out_full = h.b[1]; t.dec_base = h.dec; };
+    struct Aside { SpuThread& t; SpuThread::Later l[16]; u32 n = 0; ~Aside() { for (u32 k = 0; k < n; k++) t.later[t.later_n++] = l[k]; } } aside{ t }; for (u32 k = t.later_n; k--;) if (t.later[k].job == SpuThread::OVER) { aside.l[aside.n++] = t.later[k]; t.later[k] = t.later[--t.later_n]; } // what an earlier job had: not there, and nobody may miss it
     SpuThread::Later later[16]; const u32 n = t.later_n; memcpy(later, t.later, sizeof later); spu_settle(t); t.c.mem = nullptr; const int loads = t.loads; t.loads = 0; keep(*h0); Tape tape; t.tape = &tape; const u32 r = spu_run(t.c, p, base, target, ret); keep(*h1);
     static thread_local u32 seed = 0x9E3779B9u * (count + 1); u32 kind = 0; const auto junk = [&](u32 from, u32 size) { static const u32 fixed[4] = { 0xFFFFFFFF, 0, 0x7FC00000, 0x01010101 }; for (u32 i = 0; i < size; i += 4) { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; *(u32*)(t.ls + from + i) = kind < 4 ? fixed[kind] : seed; } };
     const bool grid = n && spu_probes_in_place && !strcmp(p.name, "wws05");
     const auto again = [&](const Unread& where, bool inputs) { // what is other this time
-        back(*h0); kind = (seed >> 7) % 8; tape.at = 0; tape.replay = true; tape.lost = false; tape.other = 0; tape.say.clear(); for (auto [a, b] : where) junk(base + a, b - a & ~3u);
+        back(*h0); kind = (seed >> 7) % 8; tape.at = 0; tape.replay = true; tape.lost = false; tape.other = 0; tape.say.clear(); for (auto [a, b] : where) junk(base + a, b - a & ~3u); for (u32 k = 0; k < aside.n; k++) junk(aside.l[k].ls, aside.l[k].size);
         if (inputs) { for (u32 k = 0; k < n; k++) junk(later[k].ls, later[k].size); memcpy(t.later, later, sizeof later); t.later_n = n; }
         t.tape = &tape; const u32 r2 = spu_run(t.c, p, base, target, ret); t.tape = nullptr; t.later_n = 0;
         if (r != r2) tape.say += " returns to another place;"; if (!tape.lost && tape.at != tape.d.size()) tape.say += " ends early;"; bool regs = false; for (u32 k = 80; k < 128; k++) regs |= memcmp(&t.c.r[k], &h1->c.r[k], 16) != 0; if (regs) tape.say += " other registers;";
         const u32 sp = spu_word0(h0->c.r[1]) & kSpuLsMask; u32 other = 0; char q[140]; // the memory it leaves, less its image, inputs that were not loaded and the part below its stack
         for (u32 a = 0xA00; a < kSpuLsSize; a += 16) {
-            if (a - base < p.mem_size || (a < sp && a > sp - 0x3000) || !memcmp(t.ls + a, h1->ls + a, 16)) continue; bool in = false; if (inputs) for (u32 k = 0; k < n; k++) in |= a - later[k].ls < later[k].size; if (in || other++ > 7) continue;
+            if (a - base < p.mem_size || (a < sp && a > sp - 0x3000) || !memcmp(t.ls + a, h1->ls + a, 16)) continue; bool in = false; if (inputs) for (u32 k = 0; k < n; k++) in |= a - later[k].ls < later[k].size; for (u32 k = 0; k < aside.n; k++) in |= a - aside.l[k].ls < aside.l[k].size; if (in || other++ > 7) continue;
             const u32* x = (const u32*)(t.ls + a), * y = (const u32*)(h1->ls + a); snprintf(q, sizeof q, " [%X: %08X %08X %08X %08X, not %08X %08X %08X %08X]", a, _byteswap_ulong(x[0]), _byteswap_ulong(x[1]), _byteswap_ulong(x[2]), _byteswap_ulong(x[3]), _byteswap_ulong(y[0]), _byteswap_ulong(y[1]), _byteswap_ulong(y[2]), _byteswap_ulong(y[3])); tape.say += q;
         }
         if (other) { snprintf(q, sizeof q, " leaves %u other quadwords (stack at %X)", other, sp); tape.say += q; } return !tape.say.empty();

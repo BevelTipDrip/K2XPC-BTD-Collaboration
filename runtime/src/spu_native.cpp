@@ -301,7 +301,7 @@ __forceinline V i_(__m128 x) { return _mm_castps_si128(x); }
 u32 probes(SpuContext& c, u8* ls, u32 pc) { // (description, out, point)
     SpuThread& t = *(SpuThread*)c.user; const u32 d = w0(c.r[3]), n = lw(ls, d + 12), base = lw(ls, d + 20) & LS; const V point = c.r[5]; const u8* nodes = ls + base; bool away = false;
     if (n > 1 << 16 || base & 15 || base + 96 * n > 0x40000 || !n) { spu_settle(t); return given_up++, probes_original(c, ls, pc); }
-    for (u32 k = 0; k < t.later_n; k++) if (const auto& l = t.later[k]; base < l.ls + l.size && l.ls < base + 96 * n) { if (base < l.ls || base + 96 * n > l.ls + l.size) { spu_settle(t); break; } nodes = g_mem + l.ea + (base - l.ls); away = true; }
+    for (u32 k = 0; k < t.later_n; k++) if (const auto& l = t.later[k]; l.job != SpuThread::OVER && base < l.ls + l.size && l.ls < base + 96 * n) { if (base < l.ls || base + 96 * n > l.ls + l.size) { spu_settle(t); break; } nodes = g_mem + l.ea + (base - l.ls); away = true; }
     const auto fetch = [&](u32 a) { if (away && a) memcpy(ls + a, nodes + (a - base), 96); };
     if (n <= 5) { for (u32 k = 1; k < n; k++) fetch(base + 96 * k); return given_up++, probes_original(c, ls, pc); } // takes them all
     const float far_ = std::bit_cast<float>(lw(ls, d + 8)); if (!usual(point) || !(far_ <= 3.40282347e38f)) [[unlikely]] { // far_ is the largest number there is
