@@ -137,10 +137,10 @@ u32 free_block(native::Job& j, u32 heap) { // waits until there is one
         }
     }
 }
-u32 take(native::Job& j, u32 heap, u32 size, Marks& m) {
+u32 take(native::Job& j, u32 heap, u32 size, Marks& m) { // 0: more than a block
     enter(j, heap + 0x50); u8* h = j.out(heap + 0x30, 24) - 0x30; const u32 block = word(h + 4), a = word(h + 0x48), b = word(h + 0x4C), until = a > LAST ? a : std::min(b, LAST); u32 at = 0;
-    for (u32 k = 0; k < 2 && !at; k++) { u8* w = h + 0x30 + k * 12; const u32 from = word(w), to = word(w + 4) + 127 & ~127u; if (to + size > (from ? from + block : 0)) continue; st32(w + 8, std::max(word(w + 8), until)); st32(w + 4, to + size); at = to; }
-    if (!at) { // the fuller of the two makes room for another block
+    const bool fits = size <= block; for (u32 k = 0; fits && k < 2 && !at; k++) { u8* w = h + 0x30 + k * 12; const u32 from = word(w), to = word(w + 4) + 127 & ~127u; if (to + size > (from ? from + block : 0)) continue; st32(w + 8, std::max(word(w + 8), until)); st32(w + 4, to + size); at = to; }
+    if (fits && !at) { // the fuller of the two makes room for another block
         auto used = [&](const u8* w) { return word(w) ? word(w + 4) - word(w) : 0xFFFFFF00u; }; u8* w = h + (used(h + 0x3C) > used(h + 0x30) ? 0x3C : 0x30); if (word(w)) mark(j, heap, { { word(w), 0 }, { word(w + 8), 0 } });
         const u32 from = free_block(j, heap); at = from + 127 & ~127u; st32(w, from); st32(w + 4, at + size); st32(w + 8, until);
     }
@@ -345,7 +345,7 @@ bool known(native::Job& j, Sys& s) { // is it one that is done here? Nothing is 
     if (s.emitters - 1 > 15 || (s.born && (int)word(e + 0x7C) > 0) || s.extra > 31 || s.born > s.parts || (s.parts && !(word(s.is + 0x90) ? objects(j, s) : word(s.is + 0x94) == SMALL && !(word(e + 0xA40) & 0x40))) || word(s.is + 0x154) || !(num(o + 0xE0) > num(o + 0xD0)) || (int)s.parts < 0 || word(e + 0x9E4) == 2 || word(s.is + 0x14) != s.object_ea) return false;
     const u8* list = j.in(word(e + 0xCB0)); u32 due = 0; for (u32 i = 0; i < s.emitters; i++) { const u8 *r = s.emitter[i] = j.in(word(list + i * 4)), *st = s.from + i * 80; if (!word(st) || word(r + 0xC) & 0x40 || (word(r + 0x1010) && word(s.par + 8) && st[0x40]) || (s.born && (word(r + 0xC) & 0x22) == 2)) return false; if (!s.born) continue; if (!e[0xCA8]) due += (u32)std::max((int)num(st + 12), 0); else for (u32 k = 0; k < s.extra; k++) { const u32 n = at_spot(r, s.spots + k * 48); if (!n) return false; due += n; } } if (due < s.born) return false; // (+1010: it tells the sound what it does)
     if (!word(s.is + 8) || !word(s.is + 4) || !o[0x124] || !s.parts) { s.vertices = 0; return true; }
-    s.vertices = word(e + 0x9E4) == 1 ? 12 : 4; return s.parts * s.vertices * j.in(word(s.is + 4))[0x58] <= word(j.in(word(s.par + 4)) + 4);
+    s.vertices = word(e + 0x9E4) == 1 ? 12 : 4; return true;
 }
 void cast(native::Job& j, const Sys& s, u32 n) { // a job for the ray casts (wws04)
     const u32 done = word(s.is + 0x15C), job = s.after + 0xE0; st32(j.out(done, 4), ((n - 1) >> 8) + 1); j.wrote(done, 4); set(j, s.after + 0x158, 0);
@@ -377,9 +377,10 @@ void work(native::Job& j, const Sys& s) {
     u8* const is = j.out(s.after, 384); const Matrix body = matrix(o + 0x20); if (at.in_world) { if (box.empty()) box = emitters; } else if (box.empty()) box = { add(emitters.lo, body.r[3]), add(emitters.hi, body.r[3]) };
     const Box other = moved(at.in_world ? body : inverse(body), box); const Box &world = at.in_world ? other : box, &own = at.in_world ? box : other; put(is + 0x30, world.lo); put(is + 0x40, world.hi); put(is + 0x50, own.lo); put(is + 0x60, own.hi); st32(is + 0x70, due); st32(is + 0x9C, old - left); left += s.born; if (rays.n) st32(is + 0x154, rays.n);
     if (hits) for (u32 k = 5; k < 7; k++) j.manager(0x40, { tag[k] }); j.wrote(s.after, 384); if (rays.n) cast(j, s, rays.n);
-    const u32 scene = word(is + 12); if (s.vertices && left) { // a job for wws01
-        const u32 n = left * s.vertices, heap = word(s.par + 4), how = word(is + 4), draw = word(is + 8); Marks m; const u32 place = take(j, heap, n * j.in(how)[0x58], m); mark(j, heap, m);
-        { u8* v = j.out(how, 144); st32(v + 8, n); st32(v + 0x64, place); st32(v + 0x80, word(s.par)); j.wrote(how, 144); u8* d = j.out(draw, 240); st32(d + 0xD4, 0); st32(d + 0xD8, n); put(d + 0x80, world.lo); put(d + 0x90, world.hi); const F t = body.r[3]; put(d + 0xA0, _mm_permute_ps(t, 0xA4)); j.wrote(draw, 240); }
+    const u32 scene = word(is + 12), n = left * s.vertices, heap = word(s.par + 4); Marks m; u32 place = 0;
+    if (n) { const u32 how = word(is + 4); place = take(j, heap, n * j.in(how)[0x58], m); mark(j, heap, m); u8* v = j.out(how, 144); st32(v + 8, place ? n : 0); if (place) { st32(v + 0x64, place); st32(v + 0x80, word(s.par)); } j.wrote(how, 144); }
+    if (place) { // a job for wws01
+        const u32 draw = word(is + 8); { u8* d = j.out(draw, 240); st32(d + 0xD4, 0); st32(d + 0xD8, n); put(d + 0x80, world.lo); put(d + 0x90, world.hi); put(d + 0xA0, _mm_permute_ps(body.r[3], 0xA4)); j.wrote(draw, 240); }
         if (word(is) != ~0u) set(j, scene + 8, 15); set(j, s.after + 0x20, 2); count(j, s.object_ea + 0x220, 1); count(j, word(s.par + 0x74) + 4, 1);
         const u32 job = take(j, heap, 48, m); u8* w = j.out(job, 48); const u32 q[12] = { 0x200, 0x10000100u | (u32)s.par[0x9B] << 16, (word(s.par + 0x9C) >> 4 & 0x3FFF) << 18 | 0xA400, word(s.par + 0x94) & ~15u, 0x600, 1, 0xA00, 0, s.after, word(s.par + 0x78), word(e + 0xCD4), word(e + 0xCD0) }; for (u32 k = 0; k < 12; k++) st32(w + k * 4, q[k]); j.wrote(job, 48);
         add_job(j, word(s.par + 0x8C), job, 0x300001); ready(j, word(s.par + 0x90), 8); mark(j, heap, m);
