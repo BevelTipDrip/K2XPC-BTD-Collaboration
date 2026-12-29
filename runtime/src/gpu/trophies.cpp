@@ -28,6 +28,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace rsx {
@@ -87,6 +88,8 @@ static bool paint_toast(const TrophyNotice& n, float u, Picture& out) { // the s
     out.w = (u32)w; out.h = (u32)h; out.px = std::move(c.px); return true;
 }
 #endif
+#include "notice.h"
+#include "notice.inc"
 static void toast_painter() { // asleep until a trophy is completed
     SetThreadDescription(GetCurrentThread(), L"trophy pop-ups"); SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
     for (;;) {
@@ -143,7 +146,7 @@ void trophies_present(Present& p) {
     // the pop-up: slides in from the right, stays, slides out. Its clock stands still while no frame is shown (loading), so that none is missed
     static bool active = false; static double t = 0; static u64 last = 0; const u64 now = gcm_time_ns(); static constexpr double COME = .30, STAY = 5.0, LEAVE = .30;
     if (!active && toast_ready.load(std::memory_order_acquire)) {
-        const bool on = port_settings().trophies; { std::lock_guard g(toast_lock); if (on) { upload(ti, toast); active = true; t = 0; last = now; } toast_ready = false; } toast_cv.notify_one(); // switched off meanwhile: not shown
+        bool on = port_settings().trophies; { std::lock_guard g(toast_lock); on |= std::exchange(toast_always, false); if (on) { upload(ti, toast); active = true; t = 0; last = now; } toast_ready = false; } toast_cv.notify_one(); // switched off meanwhile: not shown
         if (on) kz_log("trophy pop-up: %u x %u at flip %llu", ti->w, ti->h, stat_flips);
     }
     const u64 serial = sheet_serial.load(std::memory_order_relaxed); static std::vector<TrophyRow> mine; mine.clear(); static u64 have = 0; static u32 cell = 0;
