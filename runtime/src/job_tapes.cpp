@@ -88,19 +88,24 @@ static int native_job(SpuThread& t, const Job& j) { spu_bind(nullptr); int r; __
 #else
 static int native_job(SpuThread& t, const Job& j) { return native::job(t, *j.program, j.base, j.target); }
 #endif
-static u32 run(SpuThread& t, const Job& j) { if (near_) if (const int r = native_job(t, j)) { if (r < 0) throw Left(); return j.ret; } return spu_run(t.c, *j.program, j.base, j.target, j.ret); }
+static u32 natively; static u32 run(SpuThread& t, const Job& j) { if (near_) if (const int r = native_job(t, j)) { if (r < 0) throw Left(); natively++; return j.ret; } return spu_run(t.c, *j.program, j.base, j.target, j.ret); }
 static void lock_pages(const Image& m, bool on) { // what the program did not write, the new one must not write either
     std::unordered_map<u32, bool> p; for (auto& [ea, l] : m.before) p.try_emplace(ea >> 12, false); for (auto& [ea, l] : m.after) p[ea >> 12] = true; DWORD was; for (auto& [k, w] : p) if (!w) VirtualProtect(g_mem + ((u64)k << 12), 4096, on ? PAGE_READONLY : PAGE_READWRITE, &was);
 }
+// The job's buffers that the job manager puts back into memory after it: what a job leaves there is not on its tape, so it is held against what the translated program leaves. (Its lists: for each of two jobs 16 words from DF0, which buffer
+// set, how large, where it starts; at EB0 what is in each buffer: flags, size, address.)
+template <class F> static void put_back(const u8* ls, F f) { const auto w = [&](u32 a) { return ld32((u8*)ls + a); }; const u32 set = w(0x12E0); if (set < 3) for (u32 k = 1; k < 16; k++) if (const u32 e = w(0xDF0 + set * 64 + k * 4)) { const u32 d = w(0xEB0 + (e & 0xFF) * 8), at = ls[0x11B0 + (e & 0xFF)] * (e >> 16 & 0xFF) + (e >> 24) << 10, size = (d & 0x3FFF00) >> 4; if (d & 0x20000000 && at + size <= kSpuLsSize) f(at, size); } }
 int play(int argc, char** argv) {
     const char* only = argc > 3 ? argv[3] : nullptr; const std::vector<Job> jobs = read(argv[2], only); if (jobs.empty()) return 1; Stage* const stage = stage_new(); const u32 rounds = [] { const char* e = getenv("KZ_ROUNDS"); return e ? std::max(1, atoi(e)) : 12; }();
-    const double part = near_ ? atof(near_) : 0; struct Sum { double worst = 0; u32 jobs = 0, same = 0, moved = 0, right = 0, timed = 0; double us = 0, first = 0; u64 in = 0, out = 0; std::vector<u32> entry; std::string say; }; std::map<std::string, Sum> sums;
+    const double part = near_ ? atof(near_) : 0; struct Sum { double worst = 0; u32 ours = 0, jobs = 0, same = 0, moved = 0, right = 0, timed = 0; double us = 0, first = 0; u64 in = 0, out = 0; std::vector<u32> entry; std::string say; }; std::map<std::string, Sum> sums;
     for (const Job& j : jobs) {
         Sum& s = sums[j.program->name]; s.jobs++; if (const u32 e = j.target - j.base; std::find(s.entry.begin(), s.entry.end(), e) == s.entry.end()) s.entry.push_back(e);
         if (!near_) { SpuThread& t = stage_set(*stage, j, nullptr); Tape tape; tape.d = j.tape; tape.replay = tape.strict = true; t.tape = &tape; t.c.mem = nullptr; u32 back = ~0u; try { back = spu_run(t.c, *j.program, j.base, j.target, j.ret); } catch (Left&) {} t.tape = nullptr;
           bool regs = true; for (u32 k = 80; k < 128; k++) regs &= !memcmp(&t.c.r[k], &j.end.r[k], 16); const bool same = !tape.lost && tape.at == tape.d.size() && !tape.other && back == j.back && regs; s.same += same; if (!same && s.say.empty()) s.say = " again:" + (tape.say.empty() ? std::string(regs ? " ends early" : " other registers") : tape.say); }
         const Image m = image_of(j); s.in += m.gets; s.out += m.puts; s.moved += !m.moved.empty();
-        current = &m; double least = 1e9, first = 0; bool right = true; for (u32 k = 0; k < rounds; k++) {
+        current = &m; double least = 1e9, first = 0; bool right = true; const u32 ours = natively; std::vector<u8> end; // the local store after the translated program
+        if (near_) { lay_out(m); SpuThread& t = stage_set(*stage, j, &m.answers); t.c.mem = nullptr; t.guard = guard; steps = strange = 0; if (t.res_ea) { if (m.before.contains(t.res_ea)) t.res_ver = line_read(t.res_ea, t.res_data); else t.res_ea = 0; } try { spu_run(t.c, *j.program, j.base, j.target, j.ret); end.assign(t.ls, t.ls + kSpuLsSize); } catch (Left&) {} t.guard = nullptr; }
+        for (u32 k = 0; k < rounds; k++) {
             lay_out(m); SpuThread& t = stage_set(*stage, j, &m.answers); if (t.res_ea) { if (const auto l = m.before.find(t.res_ea); l != m.before.end() && l->second.known[0] == ~0ull && l->second.known[1] == ~0ull) t.res_ver = line_read(t.res_ea, t.res_data); else t.res_ea = 0; } // a line it was watching
             if (!k) { // once with care: a job that goes another way than on the tape may ask for anything
                 t.c.mem = nullptr; t.guard = guard; bool left = false; strange = outside = steps = 0; const bool lock = near_ && m.moved.empty(); if (lock) lock_pages(m, true); try { run(t, j); } catch (Left&) { left = true; } if (lock) lock_pages(m, false); t.guard = nullptr;
@@ -114,11 +119,13 @@ int play(int argc, char** argv) {
                     if (all4 && std::isfinite(x) && std::isfinite(y) && off <= part * big) { s.worst = std::max(s.worst, big > 0 ? off / big : 0); i = w + 3; continue; } }
                 if (wrong++ || !s.say.empty()) continue; char b[96]; snprintf(b, sizeof b, " leaves %08X at %08X, not %08X", ld32((u8*)g + (i & ~3u)), ea + (i & ~3u), ld32((u8*)l.d + (i & ~3u))); s.say = b; } }
             for (auto& [ea, l] : m.before) { if (m.moved.contains(ea)) continue; const u8* g = page_at(ea); const auto a = m.after.find(ea); for (u32 i = 0; i < 128; i++) if (l.has(i) && g[i] != l.d[i] && !(a != m.after.end() && a->second.has(i))) { if (!wrong++ && s.say.empty()) { char b[96]; snprintf(b, sizeof b, " writes to %08X, which the program did not", ea + i); s.say = b; } } }
+            if (!end.empty()) put_back(j.ls.data(), [&](u32 at, u32 size) { for (u32 i = 0; i < size; i += 4) { const u32 a = ld32(t.ls + at + i), b = ld32(end.data() + at + i); if (a == b) continue; float x, y; memcpy(&x, &a, 4); memcpy(&y, &b, 4); const double off = std::fabs((double)x - y), big = std::max(std::fabs((double)x), std::fabs((double)y));
+                if (std::isfinite(x) && std::isfinite(y) && off <= part * big) { s.worst = std::max(s.worst, off / big); continue; } if (!wrong++ && s.say.empty()) { char c[96]; snprintf(c, sizeof c, " leaves %08X at %05X of the local store, not %08X", a, at + i, b); s.say = c; } } });
             right &= !wrong; }
-        if (least < 1e9) { s.us += least; s.first += first; s.timed++; } s.right += right;
+        if (least < 1e9) { s.us += least; s.first += first; s.timed++; } s.right += right; s.ours += natively != ours;
     }
     printf("%-9s %6s %5s  %10s  %12s  %12s  %9s %9s  %8s %8s\n", "program", "entry", "jobs", "same again", "moved", "memory right", "us, least", "us, first", "KB in", "KB out");
-    for (auto& [name, s] : sums) { const u32 n = std::max(1u, s.timed); std::string at; for (u32 e : s.entry) { char b[12]; snprintf(b, sizeof b, "%s%X", at.empty() ? "" : ",", e); at += b; } printf("%-9s %6s %5u  %10u  %12u  %5u of %-4u  %9.2f %9.2f  %8.1f %8.1f %s\n", name.c_str(), at.c_str(), s.jobs, s.same, s.moved, s.right, s.jobs, s.us / n, s.first / n, s.in / 1024. / s.jobs, s.out / 1024. / s.jobs, ((near_ && s.worst > 0 ? " numbers off by at most " + [&] { char b[32]; snprintf(b, sizeof b, "%.1e", s.worst); return std::string(b); }() + ";" : std::string()) + s.say.substr(0, 200)).c_str()); }
+    for (auto& [name, s] : sums) { const u32 n = std::max(1u, s.timed); std::string at; for (u32 e : s.entry) { char b[12]; snprintf(b, sizeof b, "%s%X", at.empty() ? "" : ",", e); at += b; } printf("%-9s %6s %5u  %10u  %12u  %5u of %-4u  %9.2f %9.2f  %8.1f %8.1f %s\n", name.c_str(), at.c_str(), s.jobs, s.same, s.moved, s.right, s.jobs, s.us / n, s.first / n, s.in / 1024. / s.jobs, s.out / 1024. / s.jobs, ((s.ours ? " natively " + std::to_string(s.ours) + ";" : std::string()) + (near_ && s.worst > 0 ? " numbers off by at most " + [&] { char b[32]; snprintf(b, sizeof b, "%.1e", s.worst); return std::string(b); }() + ";" : std::string()) + s.say.substr(0, 200)).c_str()); }
     return 0;
 }
 }
