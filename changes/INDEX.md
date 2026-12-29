@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-72 card(s).
+74 card(s).
 
 ## runtime
 
@@ -33,6 +33,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [aside-default](spurs/aside-default.md) | active | off | submitted | KZ_ASIDE=1 (upstream's switch): only the particles' ray casts go to the task workers, skinning and vertices stay with the jobs |
 | [collide-native](spurs/collide-native.md) | active | off | submitted | KZ_COLLIDE=1: the largest function of Havok's collision program (elf01 23878), natively: the triangles of a shape near a box |
 | [frame-ahead](spurs/frame-ahead.md) | rejected | off | no | KZ_FRAME_AHEAD: the main thread begins its next frame while the draw lists of this one are written (rejected) |
+| [geometry-native](spurs/geometry-native.md) | active | off | candidate | KZ_GEOMETRY_NATIVE: the geometry pass's draw list (elf08) as a whole in C++, written where the card reads it |
 | [job-tapes](spurs/job-tapes.md) | diagnostic | off | no | KZ_JOB_TAPES: real SPU jobs are recorded with all they read and wrote, and run again without the game |
 | [light-probes](spurs/light-probes.md) | active | off | submitted | KZ_LIGHT_PROBES=1: the light on moving objects (wws05), natively |
 | [lights-early](spurs/lights-early.md) | active | off | submitted | KZ_LIGHTS_EARLY: the lights task and the shadow map tasks run beside the geometry task, not after it |
@@ -43,6 +44,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [native-functions](spurs/native-functions.md) | active | on | submitted | native.h: write a function of an SPU program in C++, and check it against the original in the game |
 | [particle-feeders](spurs/particle-feeders.md) | active | off | submitted | KZ_PARTICLE_FEEDERS: two programs hand out the particle update's jobs, each from its own part of the list |
 | [particle-rays](spurs/particle-rays.md) | active | off | no | KZ_PARTICLE_RAYS=0: the particles' rays (wws04) hit nothing, without a look: a test of how much the frames wait for them |
+| [particle-update](spurs/particle-update.md) | active | off | candidate | KZ_UPDATE_NATIVE: the update of a particle system (wws02) as a whole job in C++, on the game's memory |
 | [particles-half](spurs/particles-half.md) | active | off | submitted | KZ_PARTICLES_HALF=1: the particles are worked out in every second frame, spread over two |
 | [particles-late](spurs/particles-late.md) | rejected | off | no | KZ_PARTICLES_LATE: the draw lists begin without waiting for the particle update (rejected) |
 | [physics-awake](spurs/physics-awake.md) | rejected | n/a | no | KZ_PHYSICS_AWAKE=us: the physics' tasks look longer for their next job before they sleep |

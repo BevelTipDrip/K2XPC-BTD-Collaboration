@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**47 changes in use**, 9 built but not used, 8 tried and dropped, 8 for measuring. Last card changed: 2026-12-28.
+**47 changes in use**, 11 built but not used, 8 tried and dropped, 8 for measuring. Last card changed: 2026-12-28.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -90,7 +90,7 @@ to move in every frame, so this only fits work behind the picture, or work that 
 <!-- cards: often -->
 | Change | What was wrong, and what we did | Measured | Switch |
 |---|---|---|---|
-| [loads-used](../changes/spurs/loads-used.md) | The lighting jobs read their large input where it lies. Afterwards it was copied all the same, 183 KB at a time, only to be written over at once. That copy is gone. | copied per frame: 43.9 → 24.8 MB; on 1.1.2 alone 69.7 → 62.5 MB | always on |
+| [loads-used](../changes/spurs/loads-used.md) | The lighting jobs read their large input where it lies. Afterwards it was copied all the same, 183 KB at a time, only to be written over at once. That copy is gone. | copied per frame: 43.9 → 26 MB; on 1.1.2 alone 69.7 → 63.7 MB | always on |
 | [particles-half](../changes/spurs/particles-half.md) | The particles were worked out in every frame. Now an update starts in every second one, with the time of both, and has two frames to finish, so the work is spread evenly. | SPU work 27 → 20 ms a frame; on six cores 1 % low 118 → 149 fps | `KZ_PARTICLES_HALF=1` |
 | [quality-keep](../changes/spurs/quality-keep.md) | In every frame the game worked out anew how detailed each of some 1,200 objects should be. It nearly always comes to the same, so the answer is kept until something changes. | The visibility step 11 to 22 % shorter, its long runs after a logic tick 9 to 17 %; exact in 21 million cases. The frame rate alone shows nothing | always on |
 | [ray-memory](../changes/spurs/ray-memory.md) | Every particle asked the world what it hits in every frame: 230 times a second instead of the console's 30. Now it asks about every 33 ms; in between, the surface it hit last or one longer ray answers. | about 64 % fewer rays; SPU work 49 → 42 ms a frame, 1 % low 126 → 133 fps in a heavy view, none in a light one | `KZ_RAY_MEMORY=33` |
@@ -212,12 +212,14 @@ These work, but are not in the set we use, because the gain was too small or was
 | [animation-native](../changes/spurs/animation-native.md) | The jobs that work out every figure's pose copied their data in and out and ran as translated SPU code. Now they are written in C++ and work where the data lies. | 63 → 11 us a job |
 | [early-block-labels](../changes/renderer/early-block-labels.md) | Give frame memory back to the game a little sooner. | 1 % low moving 205 → 213, shooting 179 → 196 fps; not played with, as a draw could be lost |
 | [game-arch](../changes/launcher/game-arch.md) | Build the game code for processors with AVX-512. | none in the frames, though some programs need up to 45 % fewer cycles: no frame waits for them |
+| [geometry-native](../changes/spurs/geometry-native.md) | The list of what to draw was made from 4 MB of data that was copied in and 2 MB copied out again, each frame. Now it is C++ that reads and writes where the data lies. | 4.4 → 0.6 ms a run (on tape) |
 | [occlusion-old-counts](../changes/renderer/occlusion-old-counts.md) | The card stopped about eight times a frame to decide by a pixel count whether a light is drawn. With this it uses the counts of two frames ago, or draws the light anyway. | none shown |
+| [particle-update](../changes/spurs/particle-update.md) | Every particle system is moved on by a job that copied up to 9 KB in for a few particles, half of the time for none. Now it is C++ that works where the data lies. | 4.9 → 1.3 us a job (on tape) |
 | [physics-first](../changes/spurs/physics-first.md) | In the physics step the main thread waits for Havok's jobs and ray casts while other jobs are ahead of them in line. Now they go first. | 3 fps when it was built; with everything else in it costs 11 to 15 fps of the 1 % low, so it is off again |
 | [plain-jump](../changes/runtime/plain-jump.md) | Switching from one game object to the next unwound the whole stack. Now it only sets the registers. | 0.1 ms of a logic tick at most |
 | [reverb-native](../changes/spurs/reverb-native.md) | The reverb copied a piece of each delay line in and out for every 5 ms of sound. Now it works where the lines lie in memory. | 80 → 7.5 us a job |
 | [ring-vram](../changes/renderer/ring-vram.md) | Index and constant data written straight into video memory. | not measured in the game |
-| [synth-native](../changes/spurs/synth-native.md) | Every sound that plays was unpacked, filtered and mixed by translated SPU code on copies. Now it is C++ that reads the samples where they lie. | measured on tape, see the card |
+| [synth-native](../changes/spurs/synth-native.md) | Every sound that plays was unpacked, filtered and mixed by translated SPU code on copies. Now it is C++ that reads the samples where they lie. | 60 → 6 us a job |
 <!-- end -->
 
 ## How to repeat this

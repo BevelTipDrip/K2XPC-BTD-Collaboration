@@ -1,0 +1,1 @@
+clang++ -O2 -std=c++20 -march=x86-64-v3 -w -fexceptions -ffp-contract=off -frounding-math -fdenormal-fp-math=preserve-sign -fms-extensions -I"<workspace>/spu-work/sound/runtime/include" "$1".cpp -o "$1".exe

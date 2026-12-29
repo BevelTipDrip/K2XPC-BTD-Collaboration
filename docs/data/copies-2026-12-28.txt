@@ -20,3 +20,10 @@ jc-2    ours + the fix, KZ_JOBCHECK=60, smoky and fire, 30 s each: 262,144 jobs 
 lu-jc   1.1.2 + the fix, the same: 262,144 jobs, 0 differ, no FATAL (upstream's check: no junk where other programs' inputs were)
 ld-1    ours + the fix, smoky, swing, fire, 30 s each, all switches: no FATAL, pictures as before
 Not measured: frame rates. The agents' builds ran at the same time, and the PC's 96 MB of cache hide such copies; the Deck's 4 MB may not.
+
+THE RULE CORRECTED (evening): a note stays after jobs of other programs, until something else is at its place (card loads-used)
+lu-dma2  1.1.2 + the fix (pr/loads-used 4b134bb)                    85,579      63.7       1.6
+nj-dma   ours + the fix (feature/native-jobs)                       37,508      26.1       1.5
+KZ_LOADS_CHECK=1 (is what the job manager believes to be in a buffer there, or noted?), jobs of wws05 with their points noted: lc-old (first rule) 1,123,389 of 1,123,389; lc-new 1,168,280 of 1,168,280; lu-lc (1.1.2 + the fix) 1,219,653 of
+1,219,653. So the first rule did no harm here: the points are ordered anew each time. The buffers that programs hand on (elf19, elf20: the mix, buses) differ from memory, as they are newer.
+lu-jc2   1.1.2 + the fix as it is now, KZ_JOBCHECK=30: 262,144 jobs, 0 differ, with junk where earlier jobs' inputs were. SPURS suite 627 checks, 0 failed; links for Linux.

@@ -1,0 +1,1 @@
+cd "<workspace>/spu-work/sound"; P="<workspace>/K2XPC-upstream/build/package/test-tapes/game/k2xpc_game.dll"; mkdir -p build/svc/tapes; cp build/svc/kz2.exe build/svc/tapes/K2XPC.exe; env FUZZ=$3 SEED=${4:-0} KZ_NATIVE=0 KZ_GAME_MODULE="$P" KZ_TAPE_NEAR=0 $2=1 ./build/svc/tapes/K2XPC.exe --play-tapes "<workspace>/captures/tapes/level2.tapes" $1 2>&1 | grep -v "native code"

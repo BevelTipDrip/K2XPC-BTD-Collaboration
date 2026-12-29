@@ -1,0 +1,53 @@
+static std::mt19937 rng; static u32 R(u32 n) { return rng() % n; } static float F(float a, float b) { return a + (b - a) * (rng() >> 8) / 16777216.f; } static bool P(u32 pct) { return R(100) < pct; }
+static void W4(std::vector<u8>& ls, u32 a, u32 v) { st32(&ls[a & 0x3ffff], v); } static void WF(std::vector<u8>& ls, u32 a, float v) { W4(ls, a, std::bit_cast<u32>(v)); } static u32 L4(const std::vector<u8>& ls, u32 a) { return ld32((u8*)&ls[a & 0x3ffff]); }
+static u32 buf(const std::vector<u8>& ls, u32 k) { const u32 e = L4(ls, 0xDF0 + (L4(ls, 0x12E0) & 3) * 64 + k * 4); return ls[0x11B0 + (e & 0xFF)] * (e >> 16 & 0xFF) + (e >> 24) << 10; }
+static u32 MU() { static const char* e = getenv("MUT"); return e ? atoi(e) : 255; } static bool C(u32 bit, u32 pct) { const bool r = P(pct); return r && (MU() & bit); }
+static void any_filter(std::vector<u8>& ls, u32 a) { static const u32 kinds[] = { 0, 0, 1, 2, 3, 4, 5, 6, 7, 8 }; u32 kd = kinds[R(10)]; if (getenv("KIND") && kd) kd = atoi(getenv("KIND")); W4(ls, a, kd); struct Fix { std::vector<u8>& ls; u32 a, k; ~Fix() { if (k >= 4 && k <= 6) { WF(ls, a + 8, F(10, 6000)); WF(ls, a + 12, F(0.1f, 1.f)); } } } fix{ ls, a, kd }; WF(ls, a + 4, F(0.05f, 4.f)); WF(ls, a + 8, P(10) ? F(0, 30000) : F(10, 12000)); WF(ls, a + 12, F(0.1f, 3.f)); }
+static void mutate19(std::vector<u8>& ls) {
+    const u32 user = L4(ls, 0x1350) & 0x3ffff, b3 = buf(ls, 3), n = L4(ls, user + 8), fl = L4(ls, user + 12);
+    if (fl & 4) { if (MU() & 8) for (u32 k = 1; k < 6; k++) if (P(60)) any_filter(ls, b3 + k * 16); return; }
+    if (P(20)) W4(ls, user + 12, fl ^ 1); if (P(10)) W4(ls, user + 8, R(n + 1));
+    u32 kindof = 9; for (u32 i = 0; i < 8; i++) { const u32 p = b3 + i * 0x200, s = b3 + 0x1000 + i * 0x300; if (i >= n) continue;
+        if (C(1, 15)) W4(ls, p + 0x80, R(8)); if (C(1, 30)) WF(ls, p + 4, F(0.05f, 2.8f)); if (!(i & 3)) kindof = C(64, 10) ? R(2) : 9; if (kindof < 2) W4(ls, p, kindof);
+        if (C(2, 30)) { const u32 pos = L4(ls, s + 0x10), loop = R(2000); W4(ls, p + 0x14, loop); W4(ls, p + 0x18, P(50) ? pos + R(600) : loop + 100 + R(1500)); W4(ls, p + 0x20, L4(ls, s + 0x14)); } else if (C(2, 20)) { W4(ls, p + 0x14, ~0u); W4(ls, p + 0x18, L4(ls, s + 0x10) + R(500)); }
+        if (C(4, 40)) { if (P(60)) W4(ls, s + 0x190, P(50) ? 0 : R(600)); W4(ls, s + 0x194, R(8)); for (u32 k = 0; k < 8; k++) { WF(ls, p + 0xD0 + k * 16, F(0, 1)); WF(ls, p + 0xD4 + k * 16, P(40) ? 0.f : F(-8, 8)); WF(ls, p + 0xD8 + k * 16, P(30) ? 0.f : P(50) ? F(0, 0.01f) : F(0, 2)); W4(ls, p + 0xDC + k * 16, P(20) ? 8 : k + 1 + R(8 - k)); }
+            WF(ls, s + 0x1A0, F(-0.01f, 0.01f)); WF(ls, s + 0x1A4, P(30) ? 1.f : F(0.9f, 1.05f)); WF(ls, s + 0x1AC, F(0, 1)); const float is = F(0, 1); for (u32 k = 0; k < 4; k++) WF(ls, s + 0x1B0 + k * 4, is + k * 0.001f); }
+        for (u32 k = 0; k < 5; k++) if (C(8, 40)) { any_filter(ls, p + 0x150 + k * 16); if (P(50)) for (u32 q = 0; q < 4; q++) WF(ls, s + 0x1C0 + k * 0x30 + 20 + q * 4, F(-0.5f, 0.5f)); }
+        if (C(16, 20)) { W4(ls, p + 0x1A0, R(2)); WF(ls, p + 0x1A4, F(0.5f, 6)); WF(ls, p + 0x1B0, F(0.3f, 1)); WF(ls, p + 0x1B4, F(-1, -0.3f)); WF(ls, p + 0x1B8, F(0.5f, 1)); WF(ls, p + 0x1BC, F(-1, -0.5f)); for (u32 k = 0; k < 4; k++) WF(ls, p + 0x1C0 + k * 4, F(-2, 2)); }
+        for (u32 k = 0; k < 8; k++) { if (P(30)) WF(ls, p + 0x90 + k * 4, P(30) ? 0.f : F(-1, 1)); if (P(30)) WF(ls, p + 0xB0 + k * 4, P(30) ? 0.f : F(-1, 1)); if (P(20)) WF(ls, s + 0x110 + k * 4, F(-1, 1)); if (P(20)) WF(ls, s + 0x150 + k * 4, F(-1, 1)); }
+    }
+    if (C(32, 20)) W4(ls, buf(ls, 5) + 0x20, 1 + R(255));
+}
+static void mutate20(std::vector<u8>& ls, Image& m) {
+    const u32 b3 = buf(ls, 3), p = b3 + 0x10, s = b3 + 0x790; auto f = [&](u32 o, float a, float b, u32 pct) { if (P(pct)) WF(ls, p + o, F(a, b)); };
+    f(4, 0.01f, 2, 30); if (P(50)) { const float z = F(0, 0.6f); WF(ls, p + 8, z); WF(ls, p + 12, F(0, 1 - z)); } f(0x10, 0, 2, 40); f(0x14, 0.01f, 1, 40); f(0x18, 0.01f, 1, 40); f(0x1C, 0.05f, 9.9f, 40); f(0x20, 0.01f, 2, 40); f(0x24, 0, 1, 40); f(0x2C, 0, 1, 40); f(0x30, 0, 0.05f, 50);
+    if (P(40)) for (u32 k = 0; k < 4; k++) { const u32 q = s + 0x1490 + R(4) * 0x60; const float a = F(0, 3.1f); for (u32 i = 0; i < 4; i++) { WF(ls, q + 0x30 + i * 4, std::sin(a + i)); WF(ls, q + 0x40 + i * 4, std::sin(a + i - 0.03f)); } }
+    if (P(40)) for (u32 k = 0; k < 16; k++) { const u32 d = s + 0x3D0 + k * 0x80, b = L4(ls, d), n = L4(ls, d + 8); W4(ls, d + 0x28, b + R(n) * 4); }
+    if (P(40)) { const u32 b = L4(ls, s), n = L4(ls, s + 12) / 1024; W4(ls, s + 0x10, b + R(n) * 1024); for (u32 k = 0; k < 4; k++) if (P(50)) WF(ls, s + 0xA0 + k * 4, F(0, 1)); }
+    if (P(30)) for (u32 i = 0; i < 0x80; i += 4) if (P(50)) WF(ls, s + 0x1610 + 0x50 + i % 0x40, F(-1, 1));
+    if (P(40)) for (u32 k = 0; k < 2; k++) WF(ls, b3 + 0x6F0 + k * 4, F(0, 2)); if (P(30)) { static const u32 sp[] = { 0x42, 0x47, 0x7F, 0x03, 0x01, 0x62 }; const u32 v = sp[R(6)], b = buf(ls, 5); W4(ls, b + 0x20, v); W4(ls, b + 0x1C, v); }
+    if (P(20)) WF(ls, b3 + 0x6E0, F(-1, 1)), WF(ls, b3 + 0x6E4, F(6.2831850f, 7)); 
+}
+// PLACE=1: the inputs lie in main memory, as in the game when the job manager puts their loading off; junk in the local store
+struct Note { u32 at, ea, size; bool back; }; static std::vector<Note> notes_of(const Job& j, bool nineteen) {
+    const auto& ls = j.ls; const u32 u = L4(ls, 0x1350) & 0x3ffff; std::vector<Note> n; const bool last = nineteen && (L4(ls, u + 12) & 4); n.push_back({ buf(ls, 1), L4(ls, u), 0x2000, !last }); n.push_back({ buf(ls, 2), L4(ls, u + 4), 0x2000, !last }); n.push_back({ buf(ls, 5), 0x01092D80, 0x100, true }); const u32 b3 = buf(ls, 3);
+    if (!nineteen) { n.push_back({ b3, 0x50000000, 0x780, false }); n.push_back({ b3 + 0x780, L4(ls, u + 12), 0x1900, false }); } else if (last) { n.push_back({ b3, 0x50000000, 0x80, false }); n.push_back({ b3 + 0x80, L4(ls, b3 + 0x80), 0x700, false }); }
+    else { const u32 c = L4(ls, u + 8); if (c) n.push_back({ b3, 0x50000000, c * 0x200, false }); for (u32 i = 0; i < c; i++) n.push_back({ b3 + 0x1000 + i * 0x300, L4(ls, b3 + 0x1000 + i * 0x300 + 0x100), 0x300, false }); } return n; }
+static void place(SpuThread& t, const std::vector<Note>& n, const kz::SpuProgram* of) { for (auto& x : n) { for (u32 a = x.ea & ~4095u; a < x.ea + x.size; a += 4096) page_at(a); memcpy(g_mem + x.ea, t.ls + x.at, x.size); } for (auto& x : n) { memset(t.ls + x.at, 0x7F, x.size); t.later[t.later_n++] = { x.at, x.ea, x.size, of, 0, false }; } }
+static void store(SpuThread& t, const std::vector<Note>& n) { t.loads = 1; t.guard = nullptr; t.c.mem = nullptr; for (auto& x : n) if (x.back) { t.c.mfc = { x.at, 0, x.ea, x.size, 3 }; kz::spu_mfc_command(t.c, 0x20); } t.loads = 0; t.later_n = 0; }
+static int fuzz(int argc, char** argv) { const bool in_place = getenv("PLACE") != nullptr;
+    const char* only = argv[3]; const std::vector<Job> jobs = read(argv[2], only); Stage* const stage = stage_new(); const u32 times = atoi(getenv("FUZZ")), first = getenv("SEED") ? atoi(getenv("SEED")) : 0; const bool nineteen = !strcmp(only, "elf19"); u32 ours = 0, wrong = 0, left = 0, other = 0; std::map<std::string, u32> places;
+    for (u32 seed = first; seed < first + times; seed++) {
+        if (getenv("TELL")) { printf("%u\n", seed); fflush(stdout); } rng.seed(seed); Job j = jobs[seed % jobs.size()]; Image m = image_of(j); for (auto& [ea, l] : m.after) { Line& b = m.before[ea]; for (u32 i = 0; i < 128; i++) if (l.has(i) && !b.has(i)) b.set(i, i & 3 ? (u8)((ea + i) * 2654435761u >> 24) : 0x3D); } if (nineteen) mutate19(j.ls); else mutate20(j.ls, m); m.after.clear();
+        const std::vector<Note> where = notes_of(j, nineteen); current = &m; wide_ = &m; auto go = [&](bool native) { lay_out(m); SpuThread& t = stage_set(*stage, j, &m.answers); t.res_ea = 0; t.c.mem = nullptr; if (native && in_place) { place(t, where, j.program); if (const char* o = getenv("OTHER")) { const kz::SpuProgram* before = nullptr; for (u32 k = 0; k < kSpuProgramCount; k++) if (!strcmp(kSpuPrograms[k]->name, nineteen ? "elf20" : "elf19")) before = kSpuPrograms[k]; for (u32 k = 0; k < t.later_n; k++) if (where[k].at >= 0x39C00) { t.later[k].of = before; t.later[k].used = true; }
+            t.later[t.later_n++] = { 0x12000, 0x50010000, 0x100, before, 0, true }; t.later[t.later_n++] = { 0x30000, 0x50010000, 0x100, before, 0, true }; const u32 n = t.later_n; spu_forget_used(t, *j.program); if (t.later_n != n - 1) printf("seed %u: %u of %u notes left\n", seed, t.later_n, n); if (*o == '2') spu_settle_for(t, *j.program); } } t.guard = guard; steps = 0; strange = outside = 0; int r = 1; try { if (native && !(getenv("OTHER") && *getenv("OTHER") == '2')) r = native_job(t, j); else spu_run(t.c, *j.program, j.base, j.target, j.ret); } catch (Left&) { r = -2; } t.guard = nullptr; return std::pair<int, SpuThread*>(r, &t); };
+        auto [r, t] = go(false); if (r < 0) { left++; continue; } std::vector<u8> end(t->ls, t->ls + kSpuLsSize); Memory made; for (auto& [ea, l] : m.before) { Line x; memcpy(x.d, g_mem + ea, 128); made[ea] = x; }
+        auto [q, u] = go(true); if (q == 0) { other++; continue; } ours++; if (q < 0) { wrong++; if (places["left"]++ < 4) printf("seed %u: %d, %s %08X\n", seed, q, outside_put ? "writes" : "reads", outside); continue; }
+        if (in_place) store(*u, where);
+        std::string say; char b[120]; if (in_place) for (auto& x : where) if (x.back) for (u32 i = 0; i < x.size; i += 4) if (say.empty() && memcmp(g_mem + x.ea + i, &end[x.at + i], 4)) { snprintf(b, sizeof b, "put back %08X: %08X not %08X", x.ea + i, ld32(g_mem + x.ea + i), ld32(&end[x.at + i])); say = b; }
+ for (auto& [ea, l] : made) { bool skip = false; if (in_place) for (auto& x : where) skip |= x.back && ea + 128 > x.ea && ea < x.ea + x.size; if (skip) continue; for (u32 i = 0; i < 128; i += 4) if (memcmp(g_mem + ea + i, l.d + i, 4)) { const u32 a = ld32(g_mem + ea + i), c = ld32(l.d + i); if (say.empty() || getenv("ALL")) { snprintf(b, sizeof b, "%s%08X: %08X not %08X (%g %g)", say.empty() ? "" : "\n   ", ea + i, a, c, std::bit_cast<float>(a), std::bit_cast<float>(c)); say += b; } } }
+        if (!in_place) put_back(j.ls.data(), [&](u32 at, u32 size) { for (u32 i = 0; i < size; i += 4) if (memcmp(u->ls + at + i, &end[at + i], 4) && (say.empty() || getenv("ALL"))) { snprintf(b, sizeof b, "\n   ls %05X: %08X not %08X", at + i, ld32(u->ls + at + i), ld32(&end[at + i])); say += b; } });
+        if (!say.empty()) { wrong++; if (wrong < 12) printf("seed %u: %s\n", seed, say.c_str()); }
+    }
+    printf("%u jobs: %u not run, %u given back, %u natively, %u of them wrong\n", times, left, other, ours, wrong); return 0;
+}
