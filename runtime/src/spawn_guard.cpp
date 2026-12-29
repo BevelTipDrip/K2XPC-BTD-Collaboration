@@ -3,12 +3,17 @@
 // Tharsis Refinery gets there: whoever is seen on the cart ride and comes past the same place again has the script make the two spawners of the stairs a second time (S04_Processing, state 76036). It knows only the newer pair and switches
 // that off; the older pair stays on, is saved with every checkpoint, and stops the game when the refinery is unloaded behind the player.
 // A spawner like that waits here: its timer (B86380, HasElapsed) says "not yet" for as long as the marker is not there. Nothing in the script or in a save is changed, and with the marker loaded the engine answers for itself.
+#include "replace.h"
 #include "runtime.h"
 #include "services.h"
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
+#include <vector>
 constexpr u32 ELAPSED = 0xB86380, SCRIPT_CALL = 0x5595D8, RESOURCES = 0xF2A930; // SCRIPT_CALL: through it the script calls anything of an object of the engine
 constexpr u32 GETFIELD = 0x3FD6F0, RAWGETI = 0x3FD780, OBJLEN = 0x3FCF10, TOOBJECT = 0x3F1928, GLOBALS = (u32)-10002; // Lua 5.1; numbers are floats
 enum : u32 { BOOLEAN = 1, NUMBER = 3, STRING = 4, TABLE = 5 };
@@ -65,11 +70,12 @@ static void script_call(PPUContext& ctx, u8* base) { const u32 was = script; scr
 // order the script itself uses there. The check stays the game's own; nothing is written into the script, so nothing gets into a save. Whoever is still on his way or fighting elsewhere is left alone.
 constexpr u32 GAME_TIME = 0x2B9B80, PUSHSTRING = 0x3FD220, LOADSTRING = 0x404180, PCALL = 0x404BE8; // GAME_TIME: every script asks for it in every update
 constexpr int LOOK_MS = 500, PATIENCE = 8, AGAIN = 12; // in looks
-static PPUFunc* time_orig;
-static int run(PPUContext& ctx, u8* base, u32 L, const char* text) { // the number the text returns; the stack is empty before and after
+static PPUFunc* time_orig; static bool airlock_on = true, speech_on = true;
+static int run(PPUContext& ctx, u8* base, u32 L, const char* text, std::string* words = nullptr) { // the number the text returns, or its words; the stack is empty before and after
     static const u32 at = svc_alloc(1024, 16); Stack s(ctx, base, L); const u32 bottom = ld32(P(L + 12)); if (strlen(text) > 1023) return 0; memcpy(P(at), text, strlen(text) + 1);
-    s.call(PUSHSTRING, L, at); if (s.call(LOADSTRING, L) != 1) { kz_log("script: the airlock's lines are not understood"); return 0; }
+    s.call(PUSHSTRING, L, at); if (s.call(LOADSTRING, L) != 1) { kz_log("script: the port's lines are not understood"); return 0; }
     memcpy(P(bottom), P(s.last()), 8); st32(P(L + 8), bottom + 8); const int n = (int)s.call(PCALL, L); // the function alone on the stack
+    if (words && n >= 2 && s.type() == STRING) { *words = (const char*)P(s.value() + 16); return 1; }
     return n >= 2 && s.type() == NUMBER ? (int)s.number() : 0;
 }
 static void airlock(PPUContext& ctx, u8* base, u32 L) {
@@ -84,16 +90,48 @@ static void airlock(PPUContext& ctx, u8* base, u32 L) {
         kz_log("script: %s stands in the doorway of the airlock and is sent inside%s", name[i], run(ctx, base, L, b) ? "" : ": the order failed");
     }
 }
+
+// Lines a checkpoint was written in the middle of (GitHub issue 145). The scripts of all levels speak through one state machine, SpeechSequence: it has a soldier say a line and waits, in state 13, for the message end_talk_LINE that the voice
+// sends when it is over. A save holds that state but not the voice, so after a load the message never comes. Whatever waits for the conversation then waits for ever: in the academy at the end of Salamun Bridge the checkpoint is
+// written as soon as the door is open, a few tenths of a second after Natko's last line, or before its end, and the ambush comes only after it.
+// So after a load the lines the save calls spoken get their message from here, sent as the scripts send theirs. A conversation goes on with its next line. (State 0: spoken in the very update the save was made in, 13 follows.)
+constexpr u32 RESTORE = 0x55C120; // reads the script's state from a save
+constexpr int SEND_MS = 50, TRIES = 100;
+static PPUFunc* restore_orig; static std::atomic<bool> restored;
+static void restore(PPUContext& __restrict ctx, u8* base) { restore_orig(ctx, base); restored = true; }
+static void speech(PPUContext& ctx, u8* base, u32 L) {
+    static std::vector<std::string> lines; static int tries;
+    if (restored) {
+        std::string t; if (!run(ctx, base, L, "if not gStateMachines then return 0 end local o='' for i=1,#gStateMachines do local m=gStateMachines[i] "
+            "if m.speechID and m.said and m.endTalkMessage and (m.currentStateID==13 or m.currentStateID==0) then o=o..m.speechID..' ' end end return o", &t)) return; // not the level's script
+        restored = false; lines.clear(); tries = 0;
+        for (size_t i = 0, e; (e = t.find(' ', i)) != std::string::npos; i = e + 1) if (e > i && e - i < 64 && std::all_of(t.begin() + i, t.begin() + e, [](unsigned char c) { return c == '_' || (c < 128 && isalnum(c)); })) lines.push_back(t.substr(i, e - i));
+        for (const std::string& l : lines) kz_log("script: the save was made while %s was being said; it counts as said", l.c_str());
+    }
+    if (lines.empty()) return;
+    for (size_t i = 0; i < lines.size();) { // until nobody waits for it any more
+        char b[600]; snprintf(b, sizeof b, "local n=0 for i=1,#gStateMachines do local m=gStateMachines[i] if m.speechID=='%s' and m.said and (m.currentStateID==13 or m.currentStateID==0) then n=1 "
+            "if m.currentStateID==13 then AddDelayedMessage(0,m.endTalkMessage) end end end return n", lines[i].c_str());
+        if (run(ctx, base, L, b)) i++; else lines.erase(lines.begin() + i);
+    }
+    if (++tries >= TRIES && !lines.empty()) { kz_log("script: %s is still waited for", lines[0].c_str()); lines.clear(); }
+}
 static void game_time(PPUContext& ctx, u8* base) {
-    static u64 looked; static bool inside; const u32 L = (u32)ctx.r[3];
-    if (const u64 t = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); !inside && t - looked >= LOOK_MS && ld32(P(L + 8)) == ld32(P(L + 12))) { looked = t; inside = true; const PPUContext keep = ctx; airlock(ctx, base, L); ctx = keep; inside = false; }
+    static u64 looked, sent; static bool inside; const u32 L = (u32)ctx.r[3];
+    const u64 t = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    if (!inside && (t - looked >= LOOK_MS || t - sent >= SEND_MS) && ld32(P(L + 8)) == ld32(P(L + 12))) {
+        inside = true; const PPUContext keep = ctx; if (t - looked >= LOOK_MS) { looked = t; if (airlock_on) airlock(ctx, base, L); }
+        ctx = keep; sent = t; if (restore_orig) speech(ctx, base, L); ctx = keep; inside = false;
+    }
     time_orig(ctx, base);
 }
 void spawn_guard_init() {
     if (ld32(P(ELAPSED)) != 0x3C8000B8 || !code(ELAPSED) || !code(SCRIPT_CALL)) { kz_log("script: %06X is not what it should be: spawners do not wait", ELAPSED); return; }
     elapsed_orig = code(ELAPSED); code(ELAPSED) = elapsed; script_orig = code(SCRIPT_CALL); code(SCRIPT_CALL) = script_call;
 #ifndef K2XPC_GUI
-    if (getenv("KZ_NO_AIRLOCK")) return; // tests: the level as it was
+    airlock_on = !getenv("KZ_NO_AIRLOCK"); speech_on = !getenv("KZ_NO_SPEECH_ENDS"); // tests: the level as it was
 #endif
-    if (code(GAME_TIME) && code(LOADSTRING) && code(PCALL) && code(PUSHSTRING)) { time_orig = code(GAME_TIME); code(GAME_TIME) = game_time; }
+    if (code(GAME_TIME) && code(LOADSTRING) && code(PCALL) && code(PUSHSTRING)) { time_orig = code(GAME_TIME); code(GAME_TIME) = game_time;
+        if (speech_on && code(RESTORE)) restore_orig = (PPUFunc*)kz::replace_function((void*)code(RESTORE), (void*)&restore); // called directly, not through the table
+        if (speech_on && !restore_orig) kz_log("script: %06X could not be replaced: lines cut by a save stay unsaid", RESTORE); }
 }
