@@ -516,8 +516,13 @@ static void lag_marker(u64 id, VkLatencyMarkerNV what) { VkSetLatencyMarkerInfoN
 struct ToShow { u32 image, frame; u64 flip, held; }; // held: how long the recorder had to wait for its image
 static std::mutex swap_mutex, queue_mutex; static std::condition_variable swap_cv; static std::deque<ToShow> to_show; static std::deque<std::pair<u32, VkSemaphore>> images_free; // under swap_mutex
 static bool pace_stop, pace_parked = true, swap_stale, surface_gone; static VkQueue present_queue; static bool present_alone; static VkFence image_done[16]; static u32 images_held, pace_acquire_at; // images_held: those we have, free or not
+// KZ_PACE_LOG, rows 7: when an image was asked for (a), and when the compositor had really let go of it (b): the card waits for that before it draws the picture into it. Looked at every few tenths of a millisecond. c: which image, d: how many we had then
+static VkFence given[16]; static u64 given_asked[16]; static bool given_open[16];
+static void pace_given() { if (!pace_file) return; for (u32 i = 0; i < 16; i++) if (given_open[i] && vkGetFenceStatus(vk.dev, given[i]) == VK_SUCCESS) { given_open[i] = false; pace_row({ 7, 0, given_asked[i], gcm_time_ns(), i, images_held, 0 }); } }
 static void pace_images() { // the presenter: takes what the swapchain gives back
-    while (images_held + 1 < swap_images.size() && !swap_stale) { u32 i = 0; VkSemaphore s = sem_acquire[pace_acquire_at % (BATCHES + 1)]; const VkResult r = vkAcquireNextImageKHR(vk.dev, swap, 0, s, VK_NULL_HANDLE, &i);
+    pace_given();
+    while (images_held + 1 < swap_images.size() && !swap_stale) { u32 i = 0; VkSemaphore s = sem_acquire[pace_acquire_at % (BATCHES + 1)]; u32 g = 16; if (pace_file) for (g = 0; g < 16 && given_open[g]; g++) {} if (g < 16) { if (!given[g]) { VkFenceCreateInfo fi{ VK_STRUCTURE_TYPE_FENCE_CREATE_INFO }; VKC(vkCreateFence(vk.dev, &fi, nullptr, &given[g])); } else VKC(vkResetFences(vk.dev, 1, &given[g])); }
+        const VkResult r = vkAcquireNextImageKHR(vk.dev, swap, 0, s, g < 16 ? given[g] : VK_NULL_HANDLE, &i); if (g < 16 && (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR)) { given_open[g] = true; given_asked[g] = gcm_time_ns(); }
         if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) { pace_acquire_at++; { std::lock_guard g(swap_mutex); images_held++; images_free.push_back({ i, s }); } swap_cv.notify_all(); continue; }
         if (r == VK_NOT_READY || r == VK_TIMEOUT) return; std::lock_guard g(swap_mutex); if (r == VK_ERROR_SURFACE_LOST_KHR) surface_gone = true; else if (r != VK_ERROR_OUT_OF_DATE_KHR && r != VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) VKC(r); swap_stale = true; }
     if (swap_stale) swap_cv.notify_all();
