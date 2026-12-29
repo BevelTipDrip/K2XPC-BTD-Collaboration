@@ -4,6 +4,9 @@
 // 1. From the volume (or volumes) that the view begins in it goes through the portals from volume to volume, and cuts the view down at each: what comes out are views, each into one volume (walk).
 // 2. All things of the level lie in a tree of boxes. Its leaves that the whole view reaches are looked at box by box: beside the view, in which volumes, in which of the views into those (Look::piece).
 // 3. A thing with meshes has a small program that says which of them are drawn, by distance (Steps). Each of those has a box of its own.
+//    The program holds that against the openings again. They are flat, laid by hand and somewhat smaller than the real windows: the large box of a building always reaches into one, a single plate of it beside the edge does not, and is
+//    missing though one can see it. On the console a building is one mesh from some 20 m on, so it hardly showed; with LEVEL OF DETAIL above 100 % the near version, of up to 100 meshes, is there at 50 m (issue 164). So here what an
+//    opening shows is the thing as a whole: its meshes are held against the whole view (one that is not in it, against the openings as ever), and against the depth picture (KZ_HZB), each with its own box. KZ_VISIBILITY_PIECES=0: as the program does it; 3: in turns of two seconds.
 // 4. Three lists come out, the things, others (lamps), meshes, and how long each is; then the next task is started.
 // Nothing is copied: the level's data is read where it lies, the lists are written where the next task reads them. Of a program (1.3 KB on average) only the nodes that are passed are looked at, so remembering what it came to the last
 // time (KZ_QUALITY_KEEP) has nothing left to save.
@@ -43,7 +46,7 @@ namespace spu = kz::spu;
 
 namespace {
 using native::Job; using V = __m128i; // four words, the first in the highest place, as the SPU's registers lie in spu_ops.h
-const int mode = [] { const char* e = getenv("KZ_VISIBILITY_NATIVE"); return e ? atoi(e) : 0; }(); const bool check = mode == 2 || mode == 3;
+const int mode = [] { const char* e = getenv("KZ_VISIBILITY_NATIVE"); return e ? atoi(e) : 0; }(); const bool check = mode == 2 || mode == 3; const int pieces_how = [] { const char* e = getenv("KZ_VISIBILITY_PIECES"); return e ? atoi(e) : 1; }();
 constexpr u32 IN_FILE = 1024, VOLUMES = 256, VIEWS = 192, SIDES = 12, CORNERS = 11, FILE_MOST = 0x40000, DEEP = 48, BATCH = 256, NONE = ~0u;
 inline u32 w(const u8* p) { return ld32((u8*)p); }
 inline s32 h(const u8* p) { return (s16)ld16((u8*)p); }
@@ -198,7 +201,7 @@ struct Planes { // of one view
 inline bool upside_down(__m128 lo, __m128 hi) { return _mm_movemask_ps(_mm_cmpgt_ps(lo, hi)) & 7; }
 template <class T> struct Rows { std::unique_ptr<T[]> p; u32 n = 0, room = 0; void add(const T& v) { if (n == room) [[unlikely]] grow(); p[n++] = v; } __declspec(noinline) void grow() { room = room ? room * 2 : 1024; auto q = std::make_unique<T[]>(room); if (n) memcpy(q.get(), p.get(), n * sizeof(T)); p = std::move(q); } };
 using Row = Rows<u32>;
-struct Found { Row things, others, meshes; u32 behind = 0, parts = 0; void clear() { things.n = others.n = meshes.n = behind = parts = 0; } };
+struct Found { Row things, others, meshes; u32 behind = 0, parts = 0; Row beyond; u32 beyond_behind = 0, wholes = 0, wholes_behind = 0; /* only for KZ_VISIBILITY_NATIVE=2, 3: which of the meshes no opening shows (places in the list), how many more of those the depth picture hides; whole things that no opening shows, and that it hides */ void clear() { things.n = others.n = meshes.n = behind = parts = beyond.n = beyond_behind = wholes = wholes_behind = 0; } };
 struct Candidate { __m128 lo, hi; u32 kind, record; }; // a box that the whole view reaches
 
 // ---- 3. the small program of a thing with meshes. It goes on node by node, so that several can take turns while the next node of each is on its way from memory
@@ -248,9 +251,9 @@ template <bool NOTED> struct Steps {
     }
 };
 
-// What does not change while the boxes of a run are looked at: workers with nothing to do may take pieces of them (KZ_VIEW_SHARE)
+// What does not change while the boxes of a run are looked at: workers with nothing to do may take pieces of them (KZ_VIEW_SHARE). follow: a mesh is shown where its thing is (KZ_VISIBILITY_PIECES)
 struct Look {
-    Planes whole; bool sun, only_things, fresh; u32 bits, wanted, frame, before; __m128 eye, scale; const hzb::Hide* hide;
+    Planes whole; bool sun, only_things, fresh, follow; u32 bits, wanted, frame, before; __m128 eye, scale; const hzb::Hide* hide;
     u32 volumes; u16 level_start[VOLUMES], level_end[VOLUMES]; Eight volume[(VOLUMES + 7) / 8][6], walls[VOLUMES]; u8 full[(VOLUMES + 7) / 8]; struct Set { alignas(32) u64 b[4]; } into[VOLUMES]; // the volumes that the view reaches, larger levels first; for each the views into it
     u32 views; Planes view[VIEWS];
 
@@ -280,6 +283,7 @@ struct Look {
         if (sun) { for (; k != NONE; take(k), k = lowest()) if (!view[k].behind(box)) { inside = !view[k].cut(box); return true; } return false; }
         if (!view[k].behind(box)) return true; take(k); for (u32 q = std::size(s.b); q--;) while (s.b[q]) { k = q * 64 + 63 - (u32)_lzcnt_u64(s.b[q]); if (!view[k].behind(box)) return true; take(k); } return false; // the program puts the last one in the place of the first
     }
+    bool shown_by(const Set& s, const Box8& box) const { for (u32 g = 0; g < std::size(s.b); g++) for (u64 v = s.b[g]; v; v &= v - 1) if (!view[g * 64 + (u32)_tzcnt_u64(v)].behind(box)) return true; return false; } // by one of these openings
     template <bool NOTED> void piece(const Candidate* c, u32 n, Found& f, Hand& hand) const;
 };
 
@@ -289,9 +293,9 @@ template <bool NOTED> void Look::piece(const Candidate* c, u32 n, Found& f, Hand
     for (const Candidate* const end = c + n; c < end;) {
         Thing things[MANY]; u32 m = 0; const Candidate* const stop = std::min(c + MANY, end); for (const Candidate* q = c; q < stop; q++) if (q->record) { const char* const r = (const char*)g_mem + q->record; _mm_prefetch(r + 0x14, _MM_HINT_T0); _mm_prefetch(r + 0x3F, _MM_HINT_T0); }
         for (; c < stop; c++) {
-            if (hide && !(c->kind >> 28) && hide->hidden(c->lo, c->hi)) { f.behind++; hzb::gone(*hide, c->lo, c->hi); continue; } // KZ_HZB
+            if (hide && !(c->kind >> 28) && hide->hidden(c->lo, c->hi)) { if constexpr (NOTED) { const Box8 b(c->lo, c->hi); Set s; bool in; f.wholes_behind += reaches(b, s) && !seen(b, s, in); } f.behind++; hzb::gone(*hide, c->lo, c->hi); continue; } // KZ_HZB
             const Box8 box(c->lo, c->hi); Thing& t = things[m]; bool some; if (c->kind >> 28 == 1 && c->kind >> 16 & 1) { u8 b[16]; Hand::on_tape(c->record, 64); const __m128 at = floats(hand.take(c->record + 0x30, 16, b)); if constexpr (NOTED) hand.notes->add(Notes::RECORD, c->record + 0x30, b, 16); some = reaches(Box8(at, at), t.views); } else some = reaches(box, t.views);
-            t.inside = false; if (!some || !seen(box, t.views, t.inside)) continue; if (c->kind >> 28) { if (!only_things) f.others.add(c->record); continue; } t.c = c; f.things.add(c->record); m++;
+            t.inside = false; if (!some || !seen(box, t.views, t.inside)) { if constexpr (NOTED) f.wholes += some && !(c->kind >> 28); continue; } if (c->kind >> 28) { if (!only_things) f.others.add(c->record); continue; } t.c = c; f.things.add(c->record); m++;
         }
         // ---- their records, then their programs in turns
         Steps<NOTED> steps[MANY]; u8 going[MANY]; u32 on = 0; drawn.n = parts.n = 0; copies.clear(); u32 programs[MANY];
@@ -324,10 +328,10 @@ template <bool NOTED> void Look::piece(const Candidate* c, u32 n, Found& f, Hand
                 const __m128 x0 = _mm_mul_ps(r0, _mm_shuffle_ps(a, a, 0)), x1 = _mm_mul_ps(r0, _mm_shuffle_ps(b, b, 0)), y0 = _mm_mul_ps(r1, _mm_shuffle_ps(a, a, 0x55)), y1 = _mm_mul_ps(r1, _mm_shuffle_ps(b, b, 0x55)), z0 = _mm_mul_ps(r2, _mm_shuffle_ps(a, a, 0xAA)), z1 = _mm_mul_ps(r2, _mm_shuffle_ps(b, b, 0xAA));
                 hi = _mm_add_ps(_mm_add_ps(_mm_add_ps(o, _mm_max_ps(x0, x1)), _mm_max_ps(y0, y1)), _mm_max_ps(z0, z1)); lo = _mm_add_ps(_mm_add_ps(_mm_add_ps(o, _mm_min_ps(x0, x1)), _mm_min_ps(y0, y1)), _mm_min_ps(z0, z1));
             }
-            if (!t.inside) { const Box8 own(lo, hi); bool in = false; for (u32 g = 0; g < std::size(t.views.b) && !in; g++) for (u64 s = t.views.b[g]; s && !in; s &= s - 1) in = !view[g * 64 + (u32)_tzcnt_u64(s)].behind(own); if (!in) continue; }
+            bool beyond = false; if (!t.inside) { const Box8 own(lo, hi); if ((!follow || whole.behind(own)) && !shown_by(t.views, own)) continue; if constexpr (NOTED) beyond = follow && !shown_by(t.views, own); } // (what lies beyond an opening may go past the ends of the whole view, near and far: shown as ever)
             if (hide && !none) { alignas(16) float v[6][4], y[4][3]; _mm_store_ps(v[0], r0); _mm_store_ps(v[1], r1); _mm_store_ps(v[2], r2); _mm_store_ps(v[3], o); _mm_store_ps(v[4], a); _mm_store_ps(v[5], b); // as it lies: middle and half sides, turned
-                for (u32 i = 0; i < 3; i++) { y[0][i] = v[3][i]; for (u32 k = 0; k < 3; k++) { y[0][i] += v[k][i] * (v[4][k] + v[5][k]) / 2; y[k + 1][i] = v[k][i] * (v[5][k] - v[4][k]) / 2; } } if (hide->hidden(y)) { f.parts++; hzb::gone(*hide, y); continue; } }
-            f.meshes.add(p.mesh);
+                for (u32 i = 0; i < 3; i++) { y[0][i] = v[3][i]; for (u32 k = 0; k < 3; k++) { y[0][i] += v[k][i] * (v[4][k] + v[5][k]) / 2; y[k + 1][i] = v[k][i] * (v[5][k] - v[4][k]) / 2; } } if (hide->hidden(y)) { f.parts++; f.beyond_behind += beyond; hzb::gone(*hide, y); continue; } }
+            if (beyond) f.beyond.add(f.meshes.n); f.meshes.add(p.mesh);
         }
     }
 }
@@ -396,7 +400,7 @@ bool Run::whole(const V* planes, u32 n, V eye, V towards) { // all views
     for (u32 i = 0; i < n_views; i++) order[i] = i; u32 seed = 0; sort(0, (s32)n_views - 1, seed); return true;
 }
 bool Run::prepare(const Hand& hand) { // what the boxes are held against, and the boxes that the whole view reaches
-    Look& k = look; const u32 n = w(block + 0xC0); V planes[SIDES]; for (u32 i = 0; i < n; i++) planes[i] = quad(block + i * 16); k.whole.set(planes, n); k.sun = w(block + 0xE0); k.only_things = w(block + 0xE8); k.fresh = block[0x11C]; k.bits = w(block + 0xF4); k.wanted = w(block + 0x114); k.frame = w(block + 0x118);
+    Look& k = look; const u32 n = w(block + 0xC0); V planes[SIDES]; for (u32 i = 0; i < n; i++) planes[i] = quad(block + i * 16); k.whole.set(planes, n); k.sun = w(block + 0xE0); k.only_things = w(block + 0xE8); k.fresh = block[0x11C]; k.follow = pieces_how == 3 ? gcm_time_ns() / 2000000000 & 1 : pieces_how != 0; k.bits = w(block + 0xF4); k.wanted = w(block + 0x114); k.frame = w(block + 0x118);
     k.before = hand.before; k.eye = floats(block + 0x100); k.scale = _mm_castsi128_ps(_mm_set1_epi32((int)w(block + 0x110))); k.hide = hzb::on && mode != 2 && k.bits == 0x100 && !k.sun ? hzb::find(k.frame) : nullptr;
     u16 as[IN_FILE]; k.volumes = k.views = 0; s32 last = INT32_MAX; u32 first = 0; for (u32 v = 0; v < level.count; v++) { // the volumes that the whole view reaches, by their radius
         const V ball = quad(level[v]), out = spu::fneg(all(ball, 3)); bool in = true; for (u32 i = 0; i < n && in; i++) in = !over(out, before_plane(planes[i], ball)); as[v] = 0xFFFF; if (!in) continue;
@@ -441,6 +445,7 @@ void Run::look_all(SpuThread& t, Hand& hand) {
 // The lists are taken as the program puts them out. Later is too late: the task that it starts at its end cuts the shadows' list in parts (halves.cpp) and writes its commands over it.
 // Between the two others may change what both read: the main thread moves a thing, another view of the same frame marks it. So what is read here is noted (Notes), all that the program reads and writes goes on a tape, and a run that differs
 // counts as wrong only if nothing of it had changed. KZ_VISIBILITY_TAPE=FILE: the tapes of the runs that differ, wrong ones first, for kz2 --play-tapes: there the native run gets exactly what the program had, which settles it.
+// The meshes that are shown here because their thing is (KZ_VISIBILITY_PIECES) the program does not have: they are taken out before the lists are compared, and counted apart; so are the whole things that no opening shows.
 // 2: the program is the translated one alone, without KZ_VISIBLE and KZ_HZB, and nothing is hidden here either. 3: the program as it is switched, with both; no tape, and whether something has changed is looked up afterwards.
 struct Line { u8 first[128], now[128]; u64 read[2] = {}, known[2] = {}, put[2] = {}; static bool has(const u64* m, u32 i) { return m[i >> 6] >> (i & 63) & 1; } static void set(u64* m, u32 i) { m[i >> 6] |= 1ull << (i & 63); } }; // first: as the program found it; now: as it left it; put: by itself
 struct Given { // from a tape: what the program had and what it left
@@ -479,12 +484,15 @@ std::string at_box(const Run& r, const Notes& notes, u32 record) { // what is kn
     return " It is in none of the boxes read here.";
 }
 void compare(Job& j, Run& r, Hand& hand, u32 results) {
-    static struct { std::atomic<u64> runs, wrong, changed, length, what[Notes::KINDS], during; } tally; static const char* const name[] = { "things", "others", "meshes" }, *const from[] = { "the view", "the level", "the tree", "boxes", "records", "programs", "meshes", "marks" }; static constexpr u32 at[3][3] = { { 0, 4, 8 }, { 0xC, 0x10, 0x14 }, { 0x18, 0x1C, 0x20 } };
+    static struct { std::atomic<u64> runs, wrong, changed, length, what[Notes::KINDS], during; } tally; static struct { std::atomic<u64> runs, more, behind, wholes, wholes_behind; } extra[2]; /* the pictures, the shadows */ static const char* const name[] = { "things", "others", "meshes" }, *const from[] = { "the view", "the level", "the tree", "boxes", "records", "programs", "meshes", "marks" }; static constexpr u32 at[3][3] = { { 0, 4, 8 }, { 0xC, 0x10, 0x14 }, { 0x18, 0x1C, 0x20 } };
     SpuThread& t = j.t; auto& c = t.c; const Notes& notes = *hand.notes; u8* const mem = c.mem; c.mem = nullptr; auto k = std::make_unique<Tapes::Kept>(); if (mode == 2) { k->ls.assign(t.ls, t.ls + kz::kSpuLsSize); k->c = c; k->h.state = { t.res_ea, t.ev_status, t.ev_mask, t.stalled, t.stall_notify, t.out_mbox, t.out_full }; }
     static thread_local std::vector<u8> room; Tape tape; tape.d.swap(room); const u32 ret = kz::spu_word0(c.r[0]) & kz::kSpuLsMask; const auto dma = t.dma; if (mode == 2) t.tape = &tape; else { puts = &tape.d; t.dma = put_out; } { Rounding as_it_was; k->h.back = kz::spu_run(c, *program(), program()->link_base, 0x3078, ret); } t.tape = nullptr; t.dma = dma; c.mem = mem; const Given theirs(tape.d, results + 0x24, false); tapes();
 
+    static thread_local Row told; if (r.n_views) { // the meshes without those
+        const Found& f = *r.found[0]; told.n = 0; for (u32 i = 0, k = 0; i < f.meshes.n; i++) if (k < f.beyond.n && f.beyond.p[k] == i) k++; else told.add(f.meshes.p[i]);
+        auto& e = extra[r.look.bits != 0x100]; e.runs++; e.more += f.beyond.n; e.behind += f.beyond_behind; e.wholes += f.wholes; e.wholes_behind += f.wholes_behind; }
     bool same = true; std::string say; char b[300]; for (u32 q = 0; q < 3; q++) {
-        if (q == 1 && w(r.block + 0xE8) == 1) continue; const Row* const mine = !r.n_views ? nullptr : q == 0 ? &r.found[0]->things : q == 1 ? &r.found[0]->others : &r.found[0]->meshes; const u32 list = w(r.results + at[q][1]), n = mine ? std::min(mine->n, (u32)std::max((s32)w(r.results + at[q][2]), 0)) : 0; u32 count = 0, i = 0; const bool put = theirs.word(results + at[q][0], count) && Line::has(theirs.lines.at(results + at[q][0] & ~127u).put, results + at[q][0] & 127);
+        if (q == 1 && w(r.block + 0xE8) == 1) continue; const Row* const mine = !r.n_views ? nullptr : q == 0 ? &r.found[0]->things : q == 1 ? &r.found[0]->others : &told; const u32 list = w(r.results + at[q][1]), n = mine ? std::min(mine->n, (u32)std::max((s32)w(r.results + at[q][2]), 0)) : 0; u32 count = 0, i = 0; const bool put = theirs.word(results + at[q][0], count) && Line::has(theirs.lines.at(results + at[q][0] & ~127u).put, results + at[q][0] & 127);
         std::vector<u32> its; if (put) for (u32 e = 0, v; e < count && theirs.word(list + e * 4, v); e++) its.push_back(v); while (i < n && i < its.size() && its[i] == mine->p[i]) i++; tally.length += n; if (i == n && i == its.size() && (put || !mine)) continue; same = false;
         snprintf(b, sizeof b, " %u %s, the program %zu;", n, name[q], its.size()); say += b; std::unordered_map<u32, int> more; for (u32 e = 0; e < n; e++) more[mine->p[e]]++; for (u32 v : its) more[v]--; u32 shown = 0, only = 0; for (auto [v, m_] : more) if (m_) { only++; if (shown++ < 3) { snprintf(b, sizeof b, " %08X only %s.", v, m_ > 0 ? "here" : "there"); say += b; if (q == 0) say += at_box(r, notes, v); } }
         if (!only) { snprintf(b, sizeof b, " the same ones in another order from number %u on.", i); say += b; }
@@ -503,7 +511,8 @@ void compare(Job& j, Run& r, Hand& hand, u32 results) {
             kz_log("KZ_VISIBILITY_NATIVE=%d: a run for %X, frame %X, differs; what it reads %s:%s", mode, w(r.block + 0xF4), w(r.block + 0x118), why.c_str(), say.substr(0, 900).c_str()); }
     }
     if (tape.d.capacity()) { tape.d.clear(); room.swap(tape.d); } if (n >= 256 && !(n & (n - 1))) { std::string s; for (u32 q = 0; q < Notes::KINDS; q++) if (const u64 v = tally.what[q]) s += std::string(s.empty() ? ": " : ", ") + from[q] + " " + std::to_string(v); if (const u64 v = tally.during) s += (s.empty() ? ": " : ", ") + std::string("while the program ran ") + std::to_string(v);
-        kz_log("KZ_VISIBILITY_NATIVE=%d: %llu runs compared, %.0f entries each; %llu differ though nothing had changed; %llu more differ where something had%s", mode, (unsigned long long)n, (double)tally.length / n, (unsigned long long)tally.wrong.load(), (unsigned long long)tally.changed.load(), s.c_str()); }
+        kz_log("KZ_VISIBILITY_NATIVE=%d: %llu runs compared, %.0f entries each; %llu differ though nothing had changed; %llu more differ where something had%s", mode, (unsigned long long)n, (double)tally.length / n, (unsigned long long)tally.wrong.load(), (unsigned long long)tally.changed.load(), s.c_str());
+        for (u32 q = 0; q < 2; q++) if (const auto& e = extra[q]; const u64 v = e.runs) kz_log("KZ_VISIBILITY_NATIVE=%d: %s: %.2f meshes each that no opening shows, but their thing (KZ_VISIBILITY_PIECES), %.2f more of them behind something; %.2f whole things that no opening shows, %.2f more behind something%s", mode, q ? "shadows" : "pictures", (double)e.more / v, (double)e.behind / v, (double)e.wholes / v, (double)e.wholes_behind / v, q || (mode == 3 && hzb::on) ? "" : " (nothing is held against the depth here)"); }
 }
 
 bool visibility(Job& j) {
