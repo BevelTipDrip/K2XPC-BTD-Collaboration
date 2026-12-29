@@ -391,6 +391,7 @@ bool share(SpuContext& c, SpuThread& t) { // true: put aside
 }
 }
 void Run::piece(SpuThread& h, SightsAt& at, u32 first, u32 n, bool other) { // spurs.cpp: a worker does these batches, on its spare store
+    const u32 was = _mm_getcsr(); _mm_setcsr(kSpuMxcsr); struct Back { u32 m; ~Back() { _mm_setcsr(m); } } back{ was }; // numbers are cut off, not rounded: a helper comes from outside any program
     Run& r = *this; if (at.run != r.number) { prepare(h, *r.of); at.run = r.number; at.scene = nullptr; } const Scene* there = (const Scene*)at.scene; for (u32 i = first; i < first + n; i++) do_batch(*r.batch[i], h, there, false); at.scene = there; if (other) shared_tally.helped += n;
 }
 
