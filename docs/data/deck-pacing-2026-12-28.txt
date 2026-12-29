@@ -259,3 +259,13 @@ The moment comes from upstream's choose() (linux/src/display_sync.cpp): nine fra
 
 GFXOFF OFF: NO FEWER (11:07 to 11:12; id-nogfx; as id-base, `amdgpu_gfxoff` 0, five minutes): 58 repeats, 11.6 a minute (95 %: 8.6 to 14.6) against 11.8. After none of them did the game have a frame of over 25 ms at once (0 of 58).
 id-trace itself does not count as a run: from 30 to 75 s into the view, before the trace began, the game had 49 to 56 frames a second, the chip 14.8 W and its clock fell to 580 MHz: something else took the power for 45 s (not known what). The trace begins at 73.8 s.
+
+THE FRAMES EARLIER: 42 % FEWER REPEATS AND HALF THE DELAY (2026-12-29, 11:18 to 11:24; ar-11: KZ_ARRIVE=11, else as id-base, five minutes; when.py):
+             repeats a minute (95 %)      our calls, ms before the refresh (middle; within 2 ms of it)    call to screen    last commands to the screen
+  id-base    11.8 (9.7 to 13.9)           3.5   85 %                                                      20 ms             30 ms
+  id-nogfx   11.6 (8.6 to 14.6)           3.6   91 %                                                      20
+  ar-11       6.8 (4.5 to 9.1)            5.6   94 %                                                       6.3              15.6
+- The calls moved by 2 ms only, not by five: 11 is where nine of ten frames are to be done by the card, and call and margin come after it.
+- LESS delay, not more: at 3.5 ms nearly every frame just missed the refresh it could have had and lay there for the next one. Now most make it.
+- 34 repeats, 1 with a frame of the game over 25 ms after it. The calls between 3 and 5 ms before the refresh (some 8 %) are still too late for gamescope at times: earlier yet (KZ_ARRIVE 13 to 15) is to be tried.
+(The refresh is taken from the shown times here, which come up to 1 ms after it: compare the lines with each other, not with the trace.)

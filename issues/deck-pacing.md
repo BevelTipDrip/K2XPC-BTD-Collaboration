@@ -33,8 +33,8 @@ One spike on the graph is three things:
 ## Found in a trace (2026-12-29): most of what is left is ours
 
 48 s, 17 refreshes without a new picture: **10 times our frame came after gamescope had chosen** (its choice: 2 to 5 ms before the refresh; our call: 6 to 7 ms as a rule, and gamescope takes note of it up to 4 ms later). 4 times the kernel's worker began
-too late, twice gamescope was woken 2 ms late, once open. With the deep queue of before another frame covered for a late one; with `KZ_LEAVE_OUT` none does. **Next: `KZ_ARRIVE=11`** (built, on this PC): the frames 11 ms before the refresh, for 4 to 5 ms
-of delay. Expected, if the trace is typical: some 5 a minute instead of 12.
+too late, twice gamescope was woken 2 ms late, once open. With the deep queue of before another frame covered for a late one; with `KZ_LEAVE_OUT` none does. **`KZ_ARRIVE=11`: 6.8 a minute instead of 11.8, and
+15.6 ms from the last commands to the screen instead of 30.** Next: 13 to 15, then turning and shooting.
 
 ## Leads for 1, in the order to try
 
