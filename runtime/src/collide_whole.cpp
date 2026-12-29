@@ -1,4 +1,5 @@
 // Havok's program for collisions (elf01, hkpCollide), done natively: KZ_COLLIDE_WHOLE=1. After an explosion the main thread waits for it: each piece of debris is held against the level around it.
+// Right to the last bit, but for Havok's stopwatch: the program notes the time at some 160 places of a run and puts the notes out if there is room for them. These functions make no notes, so now and then there is.
 #include "havok.h"
 #include <algorithm>
 #include <utility>
