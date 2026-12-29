@@ -39,7 +39,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [frame-ahead](spurs/frame-ahead.md) | rejected | off | no | KZ_FRAME_AHEAD: the main thread begins its next frame while the draw lists of this one are written (rejected) |
 | [geometry-native](spurs/geometry-native.md) | active | off | candidate | KZ_GEOMETRY_NATIVE: the geometry pass's draw list (elf08) as a whole in C++, written where the card reads it |
 | [job-tapes](spurs/job-tapes.md) | diagnostic | off | no | KZ_JOB_TAPES: real SPU jobs are recorded with all they read and wrote, and run again without the game |
-| [kdtree-native](spurs/kdtree-native.md) | active | off | candidate | KZ_KDTREE_NATIVE: the rays of sounds, logic and physics (elf04) natively |
+| [kdtree-native](spurs/kdtree-native.md) | active | off | candidate | KZ_KDTREE_NATIVE: the rays of sounds, logic and physics, and the tree over the world (elf04), natively |
 | [light-probes](spurs/light-probes.md) | active | off | submitted | KZ_LIGHT_PROBES=1: the light on moving objects (wws05), natively |
 | [lights-early](spurs/lights-early.md) | active | off | submitted | KZ_LIGHTS_EARLY: the lights task and the shadow map tasks run beside the geometry task, not after it |
 | [list-halves](spurs/list-halves.md) | active | off | submitted | KZ_LIST_HALVES=1: the geometry pass's draw list is written by two tasks, half each |
