@@ -62,10 +62,13 @@ struct Job : Call {
     static inline std::vector<std::pair<u32, u32>>* leftovers = nullptr; void unread(u32 ea, u32 size) { if (leftovers) leftovers->push_back({ ea, size }); } // here the program leaves what happened to lie in its local store, and nobody reads it: not compared (job_tapes.cpp)
     u32 manager(u32 slot, std::initializer_list<u32> args); // returns $3; what else it gives back is in the registers
 };
-struct Whole { const char* program; u32 entry; const char *setting, *name; bool (*run)(Job&); };
+struct Whole { const char* program; u32 entry; const char *setting, *name; bool (*run)(Job&);
+    u32 from = 0, to = ~0u; // a task only: the part of its image that run reads in the local store (from == to: nothing). The rest is brought there, and the room behind it cleared, only for a run that is given back: some 220 KB for each run of a draw list. Default: all of it, as always
+};
 struct AddJob { AddJob(const Whole& w); };
 bool job(SpuThread& t, const kz::SpuProgram& p, u32 base, u32 target); // true: it was done natively
 bool takes(const kz::SpuProgram& p);          // is one of those switched on for this program? Then the job manager does not bring its inputs into the local store
+bool image(const kz::SpuProgram& p, u32& from, u32& to); // true: a task that needs only this part of its image, as long as it is not given back
 
 void install();                               // puts those that are switched on in their places; before upstream's own (spu_native.cpp), so that ours is the one where both have the same function
 bool originals();                             // the original runs, for a comparison: nothing is done natively inside it

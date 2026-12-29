@@ -399,9 +399,9 @@ bool Run::prepare(const Hand& hand) { // what the boxes are held against, and th
 }
 
 void put(Job& j, const Hand& hand, u32 ea, const u8* from, u32 n) { if (from) memcpy(g_mem + ea, from, n); j.wrote(ea, n); if (hand.before >= before::READS) before::add_kept(ea, g_mem + ea, nullptr, n); }
-template <Row Found::* WHICH> u32 store(Job& j, const Hand& hand, const Run& r, u32 ea, u32 most, u32 buffer, u32 room) { // one list. The program's last transfer is filled up to 16 bytes with what its buffer held before
+template <Row Found::* WHICH> u32 store(Job& j, const Hand& hand, const Run& r, u32 ea, u32 most, u32 room) { // one list. The program's last transfer is filled up to 16 bytes with what its buffer held before: 0, or what went out of it
     u32 n = 0; for (u32 i = 0; i < r.pieces; i++) { const Row& f = (*r.found[i]).*WHICH; const u32 k = std::min(f.n, (s32)most > (s32)n ? most - n : 0); for (u32 q = 0; q < k; q++) st32(g_mem + ea + (n + q) * 4, f.p[q]); n += k; }
-    const u32 full = n / room * room; u32 end = n; if (n > full) for (; end & 3; end++) st32(g_mem + ea + end * 4, full ? w(g_mem + ea + (end - room) * 4) : j.ls32(buffer + end * 4)); if (end) put(j, hand, ea, nullptr, end * 4); return n;
+    const u32 full = n / room * room; u32 end = n; if (n > full) for (; end & 3; end++) st32(g_mem + ea + end * 4, full ? w(g_mem + ea + (end - room) * 4) : 0); if (end) put(j, hand, ea, nullptr, end * 4); return n;
 }
 const kz::SpuProgram* program() { static const kz::SpuProgram* const p = [] { using namespace kz; for (u32 i = 0; i < kSpuProgramCount; i++) if (!strcmp(kSpuPrograms[i]->name, "elf13")) return kSpuPrograms[i]; return (const kz::SpuProgram*)nullptr; }(); return p; }
 void next_task(Job& j, const u8* what) { // with the program's own function, which is in the local store
@@ -430,9 +430,9 @@ bool visibility(Job& j) {
     if (r.n_views) {
         r.look_all(t, hand);
         const u8* const o = r.results; const u32 others_ = w(r.block + 0xE8); u8 n[4]; auto count = [&](u32 at, u32 v) { st32(n, v); put(j, hand, a[1] + at, n, 4); };
-        const u32 x = store<&Found::things>(j, hand, r, w(o + 4), w(o + 8), 0xE820, 1024); count(0, x); if (others_ != 1) { const u32 y = store<&Found::others>(j, hand, r, w(o + 0x10), w(o + 0x14), 0xF850, 256); count(0xC, y); } const u32 z = store<&Found::meshes>(j, hand, r, w(o + 0x1C), w(o + 0x20), 0xFC80, 1024); count(0x18, z);
+        const u32 x = store<&Found::things>(j, hand, r, w(o + 4), w(o + 8), 1024); count(0, x); if (others_ != 1) { const u32 y = store<&Found::others>(j, hand, r, w(o + 0x10), w(o + 0x14), 256); count(0xC, y); } const u32 z = store<&Found::meshes>(j, hand, r, w(o + 0x1C), w(o + 0x20), 1024); count(0x18, z);
     }
     hand.exchange(a[1] + 0x24, 1); if (w(r.block + 0x120)) next_task(j, r.block + 0x120); st32(t.ls + 0x2FD0, 0); return true;
 }
-const native::AddJob mine({ "elf13", 0x78, "KZ_VISIBILITY_NATIVE", "what each view shows", visibility });
+const native::AddJob mine({ "elf13", 0x78, "KZ_VISIBILITY_NATIVE", "what each view shows", visibility, mode == 2 ? 0u : 0xE700u, mode == 2 ? ~0u : 0xE740u }); // (of the image: constants of 0E120)
 }

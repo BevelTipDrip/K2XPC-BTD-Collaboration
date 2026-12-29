@@ -445,18 +445,19 @@ static u32 task_ext(SpuThread& s, u32 target) {
     }
     spu_die(s, "task system call %u is not implemented", what);
 }
-static void task_load(SpuThread& s, Worker& me, u32 wid, Taskset& ts, u32 id, u32& entry, const SpuProgram*& prog) {
+static void task_image(SpuThread& s, const u8* e) { for (u32 i = 0, ph = ld32((u8*)e + 28), n = ld16((u8*)e + 44); i < n; i++) { u8* p = (u8*)e + ph + i * 32; if (ld32(p) != 1) continue; const u32 va = ld32(p + 8), fs = ld32(p + 16); memcpy(s.ls + va, e + ld32(p + 4), fs); memset(s.ls + va + fs, 0, ld32(p + 20) - fs); } }
+static void task_load(SpuThread& s, Worker& me, u32 wid, Taskset& ts, u32 id, u32& entry, const SpuProgram*& prog, bool* bare = nullptr) { // bare: given, and set, if the task may do with a part of its image (native.h, Whole::from); then task_image brings the rest should it be needed
     u8* info = P(ts.ea + T_INFO + id * T_INFO_SIZE); u32 elf = (u32)ld64(info + 16); u8* e = P(elf);
-    u32 ph = ld32(e + 28), n = ld16(e + 44); prog = nullptr; entry = ld32(e + 24);
+    u32 ph = ld32(e + 28), n = ld16(e + 44), from = 0, to = 0; prog = nullptr; entry = ld32(e + 24); bool part = false;
     for (u32 i = 0; i < n; i++) {
         u8* p = e + ph + i * 32; if (ld32(p) != 1) continue;
         u32 o = ld32(p + 4), va = ld32(p + 8), fs = ld32(p + 16), ms = ld32(p + 20);
         if (va < LS_IMAGE || va + (u64)ms > kSpuLsSize || fs > ms) kz_fatal(nullptr, "SPU ELF %08X: segment %X+%X does not fit", elf, va, ms);
-        memcpy(s.ls + va, e + o, fs); memset(s.ls + va + fs, 0, ms - fs);
-        if (!prog) prog = spu_find_program(s.ls + va);
+        if (!prog && (prog = spu_find_program(e + o)) && bare) { part = native::image(*prog, from, to); *bare = part && from == to; }
+        if (part) { if (from < to && from >= va && to <= va + fs) { memcpy(s.ls + from, e + o + (from - va), to - from); *bare = true; } } else { memcpy(s.ls + va, e + o, fs); memset(s.ls + va + fs, 0, ms - fs); }
     }
     if (!prog) kz_fatal(nullptr, "SPURS task: the SPU ELF at %08X was not recompiled", elf);
-    spu_reset(s); kernel_area(s, me, wid); s.name = prog->name; s.ext = task_ext; s.stop = task_stop; s.event = port_event;
+    if (part && !*bare) task_image(s, e); spu_reset(s); kernel_area(s, me, wid); s.name = prog->name; s.ext = task_ext; s.stop = task_stop; s.event = port_event;
     memset(s.ls + LS_TASKSET, 0, LS_IMAGE - LS_TASKSET);
     memcpy(s.ls + LS_TASKSET + 0x80, info, T_INFO_SIZE);                               // arguments, ELF, context save area, LS pattern
     st64(s.ls + LS_TASKSET + 0xB8, ts.ea); ls_w32(s, LS_TASKSET + 0xC4, TASK_SYSCALL);
@@ -537,7 +538,7 @@ static void run_taskset(Worker& me, u32 wid) {
     in.tasks_run++; if (trace) kz_log("SPU %08X.%u workload %u: task %d", in.ea, me.index, wid, id);
     Set b = bit_of((u32)id); u8* info = P(ts.ea + T_INFO + id * T_INFO_SIZE); Task*& slot = ts.tasks[id]; SpuThread* ran;
     if (!slot && !ld64(info + 24)) {                         // runs to completion: no second stack or local store needed
-        u32 entry; const SpuProgram* p; ran = me.spu; task_load(*ran, me, wid, ts, (u32)id, entry, p); detail_view(*ran, p);
+        u32 entry; const SpuProgram* p; ran = me.spu; bool bare = false; task_load(*ran, me, wid, ts, (u32)id, entry, p, job_tapes::on ? nullptr : &bare); const u8* const elf_of = P((u32)ld64(info + 16)); detail_view(*ran, p);
         ran->half = 0; if (halves_on && !strcmp(p->name, "elf08")) { // the geometry pass: halves.h
             if (!(ran->half = halves_part(info))) { alignas(16) u8 all[64]; if (const u32 parts = halves_make(info, all); parts > 1) { const u64 elf = ld64(info + 16); memcpy(info, all, 16);
                 if (!task_places(ts, parts - 1)) halves_undo(all, 1, parts); else for (u32 k = 1; k < parts; k++) if (!task_add(in, wid, ts, all + k * 16, elf)) kz_fatal(nullptr, "KZ_LIST_HALVES: no place for a task");
@@ -550,7 +551,7 @@ static void run_taskset(Worker& me, u32 wid) {
         // the jobs, which run beside them: Windows gives a thread of higher priority a processor at once, and one of the fast ones where there are two kinds.
         static const int prio = [] { const char* e = getenv("KZ_TPRIO"); return e ? atoi(e) : THREAD_PRIORITY_HIGHEST; }(); const bool up = prio && in.nspus > 1; if (up) SetThreadPriority(GetCurrentThread(), prio);
         struct Down { bool up; ~Down() { if (up) SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL); } } down{ up };
-        const u64 t0 = jobs_on ? gcm_time_ns() : 0; JobSpan span(me, p->name); { BeforeRun kept(*ran, p->name); TouchRun touch(*ran, me, p->name); if (const bool waits = strstr("elf00 elf01 elf04", p->name) /* the physics' tasks wait for each other, within a run */; job_tapes::on && (waits ? job_tapes::named(*p) : strstr("elf06 elf07 elf08 elf09 elf11 elf13", p->name) != nullptr) && job_tapes::due(*ran, *p)) job_tapes::record(*ran, *p, LS_IMAGE, entry, TASK_RETURN, waits); else if (!native::job(*ran, *p, LS_IMAGE, entry)) spu_run(ran->c, *p, LS_IMAGE, entry, TASK_RETURN); } span.end(); if (schedules) lights_start(in, wid, ts, lights_run); if (jobs_on) { const u64 n = gcm_time_ns() - t0; if (job_stats) job_count(p->name, n); timeline(p->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); }
+        const u64 t0 = jobs_on ? gcm_time_ns() : 0; JobSpan span(me, p->name); { BeforeRun kept(*ran, p->name); TouchRun touch(*ran, me, p->name); if (const bool waits = strstr("elf00 elf01 elf04", p->name) /* the physics' tasks wait for each other, within a run */; job_tapes::on && (waits ? job_tapes::named(*p) : strstr("elf06 elf07 elf08 elf09 elf11 elf13", p->name) != nullptr) && job_tapes::due(*ran, *p)) job_tapes::record(*ran, *p, LS_IMAGE, entry, TASK_RETURN, waits); else if (!native::job(*ran, *p, LS_IMAGE, entry)) { if (bare) task_image(*ran, elf_of); spu_run(ran->c, *p, LS_IMAGE, entry, TASK_RETURN); } } span.end(); if (schedules) lights_start(in, wid, ts, lights_run); if (jobs_on) { const u64 n = gcm_time_ns() - t0; if (job_stats) job_count(p->name, n); timeline(p->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); }
     } else {
         if (!slot) {
             auto* t = new Task; t->spu = spu_new("task"); task_load(*t->spu, me, wid, ts, (u32)id, t->entry, t->program); detail_view(*t->spu, t->program);
