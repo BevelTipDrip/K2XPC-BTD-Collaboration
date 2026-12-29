@@ -5,7 +5,7 @@
 //   kz2 --play-tapes FILE [PROGRAM]      each job twice: exactly as it went (does the program do the same again?), then on memory that looks as it did for the job (is what it leaves there the same, and how long does it take?). Lines that
 //                                        somebody else changed meanwhile (moved) are not compared; a job after which the job manager goes on to something that is not on the tape does not count as right.
 //
-//   KZ_TAPE_NEAR=0.00001                 for a program that is (in part) done natively: not run exactly as it went, as it reads and writes in an order of its own; and a number may be off by so much of itself. KZ_ROUNDS=12: how often for the time.
+//   KZ_TAPE_NEAR=0.00001                 for a program that is (in part) done natively: not run exactly as it went, as it reads and writes in an order of its own; and a number may be off by so much of itself. KZ_ROUNDS=12: how often for the time. KZ_TAPE_COLD=1: each time with nothing of the job in the cache. KZ_TAPE_WHY=1: each job that is not right, and each that is not done natively.
 //
 // A tape holds data of the game: it stays with whoever has the game, and never goes into a repository. To record, everything that is done natively has to be off (kb/tools/k2xtapes.py): what a native function reads straight from
 // memory would not be on the tape.
