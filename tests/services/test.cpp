@@ -130,6 +130,7 @@ static void test_cheats() { // the campaign of its own: a profile as the game ke
     on(GFX_LEVELS, 1); CHECK(cheats_menu()); CHECK(P(p + 0xB98)[0] == 0x22 && P(p + 0x5B0E)[0] == 3, "the other one was kept"); P(p + 0x1C)[0] = 0;
     { std::ofstream(root / own / "PROFILE.DAT", std::ios::binary) << "short"; } on(GFX_LEVELS, 0); cheats_menu(); CHECK(P(p + 0xB98)[0] == 0x22 && cheats_save_dir(s, own) == other, "a save that does not fit is not taken"); CHECK(file(own).size() == 5, "nor overwritten");
     std::vector<u8> d(0x5AEC, 7), out; st32(&d[0x30], 1); CHECK(cheats_clean("PROFILE.DAT", 0, d.data(), 0x5AEC, out) && out.size() == d.size() && !ld32(&out[0x30]) && out[0x2F] == 7 && out[0x34] == 7 && ld32(&d[0x30]) == 1, "GOD MODE does not get into the save"); st32(&d[0x30], 0);
+    st32(&d[0x30], 2); CHECK(cheats_clean("PROFILE.DAT", 0, d.data(), 0x5AEC, out) && !ld32(&out[0x30]) && out[0x2F] == 7 && out[0x34] == 7, "NO HIT EFFECTS leaves nothing in the save either"); st32(&d[0x30], 0);
     CHECK(!cheats_clean("PROFILE.DAT", 0, d.data(), 0x5AEC, out)); CHECK(!cheats_clean("CHECKPNT.DAT", 0, mine.data(), 0x5AEC, out)); CHECK(!cheats_clean("PROFILE.DAT", 0x1000, mine.data(), 0x100, out));
 }
 

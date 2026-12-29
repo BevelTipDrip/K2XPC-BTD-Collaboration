@@ -29,7 +29,7 @@ bool kbm_rows_changed();                                               // true o
 enum : int { SLIDE_MOUSE, SLIDE_AIM, SLIDE_VEHICLE, SLIDE_COUNT };
 const char* kbm_slider_label(int s); float kbm_slider_step(int s);     // one step as a part of the slider's length: 0.1, or one per cent
 float kbm_slider(int s); void kbm_slider(int s, float v);              // 0..1
-constexpr int GFX_SLIDER_WIDTH = 143; // the sliders of LEVEL OF DETAIL and, one wider, SATURATION (gfx_slider_row in port_settings.h) in the page
+constexpr int GFX_SLIDER_WIDTH = 143; // the sliders of LEVEL OF DETAIL and, each one wider, SATURATION and SHADOW DISTANCE (gfx_slider_row in port_settings.h) in the page
 float kbm_slider_width(int s);                                         // in the page
 std::string kbm_slider_value(int s);                                   // "10.0", "100%"
 struct PadState; void kbm_menu_pad(PadState& p);                       // menus take keys as the buttons they know

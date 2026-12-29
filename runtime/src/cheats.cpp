@@ -2,7 +2,7 @@
 //  - INFINITE AMMO, INFINITE GRENADES: every tick the engine tells each thing the player carries whether ammunition is without end (253E18, from the profile's +A44, which nothing in the finished game
 //    ever sets). It arrives at one function for guns and rocket launchers (19B5B0, a flag on both of the gun's ammunitions: the reserve fills itself up again on reloading) and at another for what is thrown
 //    or placed (A9AC14: throwing does not count down). So each gets the answer of its own switch. Only the player's own things are asked, never an enemy's or a comrade's.
-//  - GOD MODE: the profile's +54 is 1, "cannot die", also in a vehicle, and what a hit takes is given back in the same tick (cheats_heal), so hits are still seen and felt. (2 is "hits do nothing".) That field is part of what the game saves, so it is taken out of the save again (cheats_clean).
+//  - GOD MODE: the profile's +54 is 1, "cannot die", also in a vehicle, and what a hit takes is given back in the same tick (cheats_heal), so hits are still seen and felt. With NO HIT EFFECTS it is 2, "hits do nothing": the engine asks this before it takes anything away, throws blood on the screen or jolts the view and the weapon. That field is part of what the game saves, so it is taken out of the save again (cheats_clean).
 //  - CROSSHAIR ON ELITE: the crosshair of a weapon says itself that it hides on the highest difficulty (HideOnHighDifficulty, +25 of its resource); 29A768 draws it, and meanwhile the resource says no.
 //    The game's own DISPLAY CROSSHAIR still turns it off.
 //  - UNLOCK ALL LEVELS: the menus ask the profile "is everything unlocked" (84040). UNLOCK ELITE DIFFICULTY is the same question asked by the page of the difficulties, which asks us instead (port_menu.cpp).
@@ -29,7 +29,7 @@ static bool ok(u32 a) { return a >= 0x10000 && a < 0xE0000000 && !(a & 3); }
 static u32 profile() { const u32 p = ld32(P(PROFILE)); return ok(p) ? p : 0; }
 static PPUFunc*& code(u32 f) { return kz_func_table[(f - kz_text_begin) / 4]; }
 u32 cheats_body;                                                       // tests: the player's soldier (kbm.cpp)
-static PPUFunc *guns_orig, *thrown_orig, *crosshair_orig, *unlocked_orig;
+static PPUFunc *guns_orig, *thrown_orig, *crosshair_orig, *unlocked_orig, *effect_orig;
 
 static void full(u32 a) { // a gun's ammunition: +118 {.. +C in reserve, +10 in the gun}; its resource +C4: +170 has the larger magazine, +68 {+10 how many fit, +14 with the larger one}
     if (!ok(a)) return; const u32 n = ld32(P(a + 0x118)), r = ld32(P(a + 0xC4)); if (!ok(n) || !ok(r)) return; const u32 m = ld32(P(r + 0x68)); if (!ok(m)) return;
@@ -56,13 +56,37 @@ static void crosshair(PPUContext& ctx, u8* base) { // (the HUD's crosshair {+8, 
     }
     crosshair_orig(ctx, base); if (hides) P(hides + 37)[0] = 1;
 }
+// NO HIT EFFECTS: an explosion close by does not shake the picture either. An effect that starts puts its shake into the engine's list of them (+4 how many, +8 the entries, 52 bytes each: +8 a bit for each player it is
+// for) and keeps its number, +364. The shakes of the player's own weapon and of the story's scenes are put there by others and stay
+constexpr u32 SHAKES = 0xF194A8;
+static void effect(PPUContext& ctx, u8* base) {
+    const u32 self = (u32)ctx.r[3]; const bool none = gfx_now(GFX_GOD) == 2; if (none) st32(P(self + 364), ~0u); effect_orig(ctx, base); if (!none) return; // (without a shake the number is not written)
+    const u32 k = ld32(P(self + 364)), all = ld32(P(SHAKES)); if (ok(all) && k < ld32(P(all + 4))) if (const u32 list = ld32(P(all + 8)); ok(list)) P(list + k * 52 + 8)[0] = 0;
+}
 static void unlocked(PPUContext& ctx, u8* base) { cheats_menu(); unlocked_orig(ctx, base); if (gfx_now(GFX_LEVELS)) ctx.r[3] = 1; }
 
+#ifndef K2XPC_GUI
+void cheats_test_init();
+#endif
 void cheats_init() {
-    struct Mine { u32 at, first; PPUFunc* f, ** orig; }; static const Mine all[] = { { 0x19B5B0, 0x80A301A4, guns, &guns_orig }, { 0xA9AC14, 0x98830188, thrown, &thrown_orig }, { 0x29A768, 0xF821FF01, crosshair, &crosshair_orig }, { 0x84040, 0x88635B1C, unlocked, &unlocked_orig } };
+    struct Mine { u32 at, first; PPUFunc* f, ** orig; }; static const Mine all[] = { { 0x19B5B0, 0x80A301A4, guns, &guns_orig }, { 0xA9AC14, 0x98830188, thrown, &thrown_orig }, { 0x29A768, 0xF821FF01, crosshair, &crosshair_orig }, { 0x84040, 0x88635B1C, unlocked, &unlocked_orig }, { 0x38EEA8, 0xF821FF31, effect, &effect_orig } };
     for (auto& m : all) if (ld32(P(m.at)) != m.first || !code(m.at)) kz_log("cheats: %06X is not what it should be (%08X)", m.at, ld32(P(m.at))); else { *m.orig = code(m.at); code(m.at) = m.f; }
+#ifndef K2XPC_GUI
+    cheats_test_init();
+#endif
 }
 #ifndef K2XPC_GUI // not in the package's exe
+// Tests only, KZ_HITS=FILE: "N": the next N hits that strike anybody strike the player too, the same way. Each hit on the player is logged
+static PPUFunc* hit_orig;
+static void hit(PPUContext& ctx, u8* base) {
+    static const char* const file = getenv("KZ_HITS"); static int left, seen; static bool inside; const u32 body = (u32)ctx.r[3], h = (u32)ctx.r[4];
+    if (!inside && body != cheats_body && ok(cheats_body)) {
+        if (std::ifstream f(file); f) { int n = 0; if (f >> n && n != seen) { seen = n; left = n % 100; } }
+        if (left > 0) { left--; inside = true; PPUContext keep = ctx; ctx.r[3] = cheats_body; hit(ctx, base); ctx = keep; inside = false; }
+    } else if (body == cheats_body) kz_log("cheats: the player is hit, flags %X kind %X way %.2f %.2f %.2f", ld32(P(h + 4)), ld32(P(h + 8)), std::bit_cast<float>(ld32(P(h + 12))), std::bit_cast<float>(ld32(P(h + 16))), std::bit_cast<float>(ld32(P(h + 20))));
+    hit_orig(ctx, base);
+}
+void cheats_test_init() { if (getenv("KZ_HITS")) { hit_orig = code(0x13B9F8); code(0x13B9F8) = hit; } }
 static bool there(u32 a) { MEMORY_BASIC_INFORMATION m; return ok(a) && VirtualQuery(P(a), &m, sizeof m) && m.State == MEM_COMMIT && !(m.Protect & (PAGE_NOACCESS | PAGE_GUARD)); }
 void cheats_ride(u32 self) { // tests: what the object that steers a vehicle points at and has a health: +E0 {+C resource {+10 most}, +18 now}
     static const bool log = getenv("KZ_CHEAT_LOG") != nullptr; static u64 at; if (!log || GetTickCount64() - at < 500) return; at = GetTickCount64(); std::string s; char b[80];
@@ -73,7 +97,7 @@ void cheats_ride(u32 self) { // tests: what the object that steers a vehicle poi
 // Tests only, KZ_CHEAT_LOG=1: twice a second the player's health and what the soldier carries (guns: in the gun/in reserve; what is thrown: how many)
 static void tell() {
     static const bool on = getenv("KZ_CHEAT_LOG") != nullptr; static u64 at; const u64 t = GetTickCount64(); if (!on || t - at < 500) return; at = t; const u32 game = ld32(P(0xEFCF3C)); if (!ok(game)) return;
-    const u32 mode = ld32(P(game + 0x4C)); std::string s; if (!ok(mode)) return; const u32 body = cheats_body; if (!ok(body)) return; const u32 h = ld32(P(body + 0xE0)); if (!ok(h)) return; char b[96];
+    const u32 mode = ld32(P(game + 0x4C)); std::string s; if (!ok(mode)) return; const u32 body = cheats_body; if (!there(body) || !there(body + 0x5C4)) return; const u32 h = ld32(P(body + 0xE0)); if (!there(h + 0x18)) return; char b[96]; // (the last level's, while the next one loads)
     const u32 g = ld32(P(mode + 0x3C)); snprintf(b, 96, "health %.1f difficulty %d state %X:", std::bit_cast<float>(ld32(P(h + 0x18))), ok(g) ? (int)ld32(P(g + 8)) : -1, ld32(P(body + 0x5C4))); s = b;
     const u32 n = ld32(P(body + 1008)), list = ld32(P(body + 1012)); for (u32 i = 0; i < n && i < 16 && ok(list); i++) { const u32 it = ld32(P(list + i * 4)); if (!ok(it)) continue; const u32 f = ld32(P(ld32(P(ld32(P(it)) + 536))));
         if (f == 0x19B5B0) { const u32 a = ld32(P(it + 0x1A4)), m = ok(a) ? ld32(P(a + 0x118)) : 0; if (ok(m)) { snprintf(b, 96, " gun %X %d/%d", ld32(P(it + 0xC4)) & 0xFFFFFF, (int)ld32(P(m + 0x10)), (int)ld32(P(m + 0xC))); s += b; } }
@@ -86,8 +110,8 @@ static void tell() {}
 static bool lost;                                                      // GOD MODE: falling and falling: who has left the level has to die to get back to the checkpoint
 void cheats_play() {
     tell();
-    static bool ours; const bool god = gfx_now(GFX_GOD) && !lost; if (!god && !ours) return; const u32 p = profile(); if (!p) return;
-    st32(P(p + 0x54), god); ours = god;
+    static bool ours; const int god = lost ? 0 : gfx_now(GFX_GOD); if (!god && !ours) return; const u32 p = profile(); if (!p) return;
+    st32(P(p + 0x54), god); ours = god != 0;
 }
 void cheats_heal(u32 body) {
     static u32 whose; static float z0, z; static u64 since; const u64 t = GetTickCount64(); const float h0 = std::bit_cast<float>(ld32(P(body + 0xB8))); // the height, metres
@@ -96,7 +120,7 @@ void cheats_heal(u32 body) {
     const u32 most = ld32(P(r + 0x10)); if (ld32(P(h + 0x18)) == most) return; if (static const bool log = getenv("KZ_CHEAT_LOG") != nullptr; log) kz_log("cheats: hit, %.1f left of %.1f", std::bit_cast<float>(ld32(P(h + 0x18))), std::bit_cast<float>(most)); st32(P(h + 0x18), most);
 }
 bool cheats_clean(const std::string& file, unsigned at, const unsigned char* d, unsigned size, std::vector<unsigned char>& out) {
-    constexpr unsigned god = 0x54 - SAVED; if (file != "PROFILE.DAT" || at > god || at + size < god + 4 || ld32(const_cast<u8*>(d) + god - at) != 1) return false; // only what cheats_play puts there
+    constexpr unsigned god = 0x54 - SAVED; if (file != "PROFILE.DAT" || at > god || at + size < god + 4 || ld32(const_cast<u8*>(d) + god - at) - 1 > 1) return false; // only what cheats_play puts there
     out.assign(d, d + size); memset(&out[god - at], 0, 4); return true;
 }
 
