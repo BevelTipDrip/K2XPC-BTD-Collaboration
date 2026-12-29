@@ -179,7 +179,10 @@ struct Feeder {
     }
     void children(u32 sys) { const u8* list = in(word(system + 0x228)); for (int i = 0, n = (int)word(system + 0x224); i < n; i++) { const u32 child = word(list + i * 4); const u8* c = in(child); see(child, 560); if (c[0x121] && (int)word(c + 0xF4) <= 0) ask(7, sys, child); } } // which have come to their end
     void seen(u32 sys) { // its object in the scene is of this frame: the draw lists leave out what is not (before.h, stamp)
-        const u32 ea = sys + 0x74, marks = (look(ea) & 0xFF9FFFFF) | 0x400000; see(ea & ~127u, 128); see(ea & ~127u, 128); locked(ea, [&](u8* p) { if (keeps) { alignas(32) u8 old[128], now[128]; const u32 l = ea & ~127u; memcpy(old, in(l), 128); memcpy(now, old, 128); st32(now + (ea - l), marks); st32(now + (ea - l) + 4, frame); before::keep(l, 128, old, now); } st32(p, marks); st32(p + 4, frame); return true; });
+        const u32 ea = sys + 0x74, marks = (look(ea) & 0xFF9FFFFF) | 0x400000; store(ea, marks); store(ea + 4, frame);
+    }
+    void store(u32 ea, u32 to) { // where the draw lists look: of what they see, only the bytes that change are kept, and it is noted that this is a frame's number. One word after the other, as the program does
+        if (look(ea) == to) return; const u32 l = ea & ~127u; locked(ea, [&](u8* p) { if (keeps) { alignas(32) u8 old[128], now[128]; memcpy(old, in(l), 128); memcpy(now, old, 128); st32(now + (ea - l), to); before::keep(l, 128, old, now); } st32(p, to); return true; });
     }
     void run() {
         const u32 ea = j.ls32(j.ls32(j.context + 0x20)); j.manager(0x44, { j.context + 0x44, 0x44 }); u32 tag[7]; for (u32& k : tag) k = j.manager(0x3C, {}); memcpy(par, in(ea), 288); u8* const record = j.out(word(par + 4), 32); manager = word(par); base = word(record + 8); place = word(record + 12); frame = word(par + 0x3C); eye = quad(par + 0x20);

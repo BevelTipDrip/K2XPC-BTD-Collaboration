@@ -125,7 +125,8 @@ template <class F> static u32 never_set(Image& m, const Job& j, F again) { // th
 }
 // What the draw lists see of these lines while a particle update runs (KZ_PARTICLES_BEFORE, before.h): what a job overwrites there has to be kept first, by a native one as by the program
 // (every byte of a line, but not what goes out of these buffers: before.h keeps small pieces only, so whether a list of particles is kept depends on the size of its last piece. The draw lists read none: 843,000 reads of theirs on tape)
-static const Room not_drawn[] = { { "wws02", 0x10180, 0x20180 }, { "wws02", 0x22200, 0x24200 } }; // particles, rays
+static const Room not_drawn[] = { { "wws02", 0x10180, 0x20180 }, { "wws02", 0x22200, 0x24200 }, // particles, rays
+    { "wws03", 0x15480, 0x19480 }, { "wws03", 0x19480, 0x1D480 } }; // states and particles that stay, answers set to 0: both go into this update's half, in pieces of 16 KB (of the 843,411 reads none is in either half)
 static bool kept_begin(SpuThread& t, const Job& j) { static u32 update; t.before = before::role(j.program->name); if (t.before != before::WRITES) { t.before = before::NONE; return false; } update += 2; before::begin(update, update - 1); return true; }
 static std::unordered_map<u32, std::array<u8, 128>> kept_end(SpuThread& t, const Job& j, const Image& m) {
     std::unordered_map<u32, std::array<u8, 128>> r; for (auto& [ea, l] : m.after) { auto& b = r[ea]; memcpy(b.data(), page_at(ea), 128); if (before::any(ea, 128)) before::show_kept(b.data(), ea, 128); } before::end(); t.before = before::NONE;
