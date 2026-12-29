@@ -134,13 +134,13 @@ V across(V v, const V n[3]) { return fma(z(v), n[2], fma(y(v), n[1], fm(x(v), n[
 void box_of(const Run& r, u32 shape, u32 where, V more_, u32 to) { r.call(r.w(KINDS + r.w(shape + 12) * 64 + 24), shape, where, pref(w0(more_)), to); }
 int near_names(Run& r, u32 a, u32 b, u32 where, V move, u32 all, u32 old, u32 names) { // a: a thing, b: one with a tree. where: a as b sees it. old: a box that is kept from step to step, or 0. -1: a is still in it (program: 13270)
     Frame frame(r, 352); const u32 mb = r.w(b + 32), ma = r.w(a + 32), box = frame.at + 32; V n[3]; turned(r, mb, n); V v = across(move, n), lo, hi, wide; const V no = _mm_setzero_si128(), half = num(0x3F000000), tolerance = r.one(all + 32);
-    if (!r.w(r.w(all + 208) + 16)) { box_of(r, r.w(a), where, fm(tolerance, half), box); lo = r.q(box); hi = r.q(box + 16); wide = fs(hi, lo); }
+    const bool swept = r.w(r.w(all + 208) + 16) != 0; if (!swept) { box_of(r, r.w(a), where, fm(tolerance, half), box); lo = r.q(box); hi = r.q(box + 16); wide = fs(hi, lo); }
     else {
         const V rb = r.one(mb + 156), k = fm(fm(rb, rb), r.one(mb + 160)); box_of(r, r.w(a), where, fma(tolerance, half, fma(fa(rb, r.one(ma + 156)), r.one(ma + 160), k)), box);
         const V centre = across(fs(r.q(ma + 80), r.q(mb + 48)), n), g = x(fa(k, fma(tolerance, half, r.one(ma + 160)))), l = fs(centre, g), h = fa(centre, g); lo = r.q(box); hi = r.q(box + 16); lo = selb(l, lo, fcgt(lo, l)); hi = selb(hi, h, fcgt(hi, h)); wide = fs(hi, lo);
         if (more(rb, no)) { const V d = fs(centre, r.q(mb + 128)), s = r.q(mb + 144), p = K(0x04050607, 0x08090A0B, 0x00010203, 0x0C0D0E0F), q = K(0x08090A0B, 0x00010203, 0x04050607, 0x0C0D0E0F); v = fma(fnms(shufb(d, d, q), shufb(s, s, p), fm(shufb(d, d, p), shufb(s, s, q))), x(fm(r.q(all + 176), u(r.q(mb + 80)))), v); }
     }
-    const V back = fcgt(no, v), up = selb(v, no, back), down = selb(no, v, back); hi = fa(hi, up); lo = fa(lo, down);
+    const V back = fcgt(no, v), up = selb(v, no, back), down = selb(no, v, back); if (swept) { hi = fa(hi, up); lo = fa(lo, down); }
     if (old) {
         if ((w0(gb(kz::spu::vnot(_mm_or_si128(fcgt(r.q(old), lo), fcgt(hi, r.q(old + 16)))))) & 14) == 14) return -1;
         const V two = num(0xC0000000), margin = x(fm(tolerance, half)), most = fm(wide, num(0x3ECCCCCC)), a_ = fm(up, two), b_ = fm(down, two), least = fs(no, most); hi = fa(fa(hi, margin), selb(b_, most, fcgt(b_, most))); lo = fa(fs(lo, margin), selb(least, a_, fcgt(a_, least))); r.q(old + 16, hi); r.q(old, lo);
