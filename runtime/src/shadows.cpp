@@ -13,6 +13,7 @@
 // A record: +0 matrix, +80, +90 box; of the word at +B4 bits 13 to 6 (decimal) how large it has to look, 5, 4 which side is left out, 3, 2 which depth is added, 0 casts shadows; of the byte at +B6 bit 6 not this one; +BC more depth of its
 //   own; from +C4 as in lists.h. Attributes that only an earlier thing had are never turned off (the program's table for that is empty), so the card still has them set.
 #include "lists.h"
+#include <atomic>
 #include <kz/spu_ops.h>
 using namespace lists;
 namespace spu = kz::spu;
@@ -63,17 +64,21 @@ struct Shadows : List {
     u32 told(u32 ea) { alignas(64) u8 l[128]; for (u32 round = 0;; round++) { Job::look(ea, l); if (const u32 v = ld32(l + (ea & 127))) return v; for (int i = 0; i < 64; i++) _mm_pause(); if (round > 100) std::this_thread::yield(); } } // the engine writes these places while this runs
 };
 
+// KZ_SHADOW_SMALL=percent: how small a thing may look, from the camera and from the light, and still throw a shadow, in per cent of what the level says (100: as on the console; 25: four times smaller things; 0: everything). Below that limit
+// the console leaves a shadow out altogether, from one frame to the next: that is the shadows' popping in and out while one walks, made for a picture of 1280 x 720.
+static const bool small_set = getenv("KZ_SHADOW_SMALL") != nullptr; static const float small_things = small_set ? std::clamp((float)atof(getenv("KZ_SHADOW_SMALL")), 0.f, 400.f) / 100 : 1.f; static std::atomic<u64> small_runs, small_all, small_more;
 void Shadows::choose_all() {
     const u32 n = std::min(w(P + 0x78), READ), from_ = w(P + 0x7C); const __m128 place = vec(P + 0x30), looks = vec(P + 0x40), half = _mm_set1_ps(0.5f); const float by = f32(P + 0x50); Planes planes[STEPS]; float least[STEPS], smallest[STEPS];
-    for (u32 i = 0; i < steps; i++) { if (lamp) planes[i].are(P + 0xB0, w(P + 0x170)); else planes[i].are(P + 0x1F0 + i * 0xD0, w(P + 0x2B0 + i * 0xD0)); if (!lamp) { least[i] = f32(P + 0x1C0 + i * 4); smallest[i] = f32(P + 0x1D0 + i * 4); } }
+    for (u32 i = 0; i < steps; i++) { if (lamp) planes[i].are(P + 0xB0, w(P + 0x170)); else planes[i].are(P + 0x1F0 + i * 0xD0, w(P + 0x2B0 + i * 0xD0)); if (!lamp) { least[i] = f32(P + 0x1C0 + i * 4) * small_things; smallest[i] = f32(P + 0x1D0 + i * 4) * small_things; } }
     const __m128 lamp_place = vec(P + 0x1D0), lamp_looks = vec(P + 0x1E0); Number over[STEPS]; if (!lamp) for (u32 i = 0; i < steps; i++) over[i] = inverse(num(f32(P + 0x1E0 + i * 4)));
     for (u32 i = 0; i < n; i++) {
         const u32 a = w(g_mem + from_ + i * 4); if (i + 8 < n) { const u32 p = w(g_mem + from_ + (i + 8) * 4); for (u32 l = 0; l < RECORD; l += 64) _mm_prefetch((const char*)(g_mem + p + l), _MM_HINT_T0); }
         alignas(32) u8 b[RECORD]; const u8* r = see(a, RECORD, b); if (r[0xB6] & 0x40 || !w(r + 0xC8) || !(r[0xB7] & 1)) continue; const Box box = around(r); const float measure = (float)(w(r + 0xB4) >> 6 & 255);
         const __m128 one = _mm_set1_ps(1); const __m128 middle = _mm_mul_ps(_mm_add_ps(_mm_blend_ps(box.least, one, 8), _mm_blend_ps(box.most, one, 8)), half), across = _mm_mul_ps(_mm_sub_ps(box.most, box.least), half); const float size = root(dot(across, across)); const Number looks_ = large(middle, size, place, looks, by);
-        if (lamp) { if (above(num(f32(P + 0x1F4) * measure), looks_) || !planes[0].see(box) || above(num(f32(P + 0x1F8)), large(middle, size, lamp_place, lamp_looks, f32(P + 0x1F0)))) continue; if (count_[0] < MOST) list(0)[count_[0]++] = a; continue; }
+        if (lamp) { if (above(num(f32(P + 0x1F4) * small_things * measure), looks_) || !planes[0].see(box) || above(num(f32(P + 0x1F8) * small_things), large(middle, size, lamp_place, lamp_looks, f32(P + 0x1F0)))) continue; if (count_[0] < MOST) list(0)[count_[0]++] = a; continue; }
         for (u32 s = 0; s < steps; s++) if (P[0x594 + s] && !above(num(least[s] * measure), looks_) && !above(num(smallest[s]), spu::fm(over[s], num(size))) && count_[s] < MOST && planes[s].see(box)) list(s)[count_[s]++] = a;
     }
+    if (small_set) { u64 c = 0; for (u32 k = 0; k < steps; k++) c += count_[k]; small_all += c; small_more += n; if (const u64 q = ++small_runs; q % 8192 == 0) kz_log("KZ_SHADOW_SMALL=%.0f: %.0f things a list, %.0f of them in a map", small_things * 100, (double)small_more.exchange(0) / 8192, (double)small_all.exchange(0) / 8192); }
 }
 
 void Shadows::frame(u32 x, u32 y, u32 x2, u32 y2, u32 sx, u32 sy, u32 sx2, u32 sy2) { // where in the map, and that nothing but depth is drawn
