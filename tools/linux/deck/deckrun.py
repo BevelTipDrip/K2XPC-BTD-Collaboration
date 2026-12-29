@@ -136,6 +136,8 @@ def main(program):
     spec = os.path.join(AUTO, 'next.json')
     job = json.load(open(spec, encoding='utf-8'))
     program += '-player' if job.get('player') else '-' + job['program'] if job.get('program') else ''      # program: up, the author's version; prs, the pull requests. Both with the author's game code, and none of our switches
+    rel = os.path.expanduser('~/K2XPC-BTD-reltest') if job.get('program') == 'rel' else ''        # a release as others get it: its AppImage in a folder of its own, with its own game code and none of our switches
+    program = os.path.join(rel, 'K2XPC-BTD-x86_64.AppImage') if rel else program
     here = os.path.dirname(program)
     os.replace(spec, os.path.join(AUTO, 'current.json'))        # one start only: the next one is the user's again
     os.makedirs(OUT, exist_ok=True)
@@ -154,6 +156,9 @@ def main(program):
         env['KZ_GPU_CACHE'] = os.path.join(AUTO, 'gpu-' + job['program'])
         if not os.path.isdir(env['KZ_GPU_CACHE']):
             shutil.copytree(os.path.join(ROOT, 'userdata', 'gpu'), env['KZ_GPU_CACHE'])
+    if rel:
+        del env['KZ_GAME_MODULE']
+        env.update(KZ_SDK_ROOT=rel, KZ_PROGRAMS=os.path.join(rel, 'game', 'shaders', 'programs.bin'), KZ_GPU_CACHE=os.path.join(rel, 'userdata', 'gpu'))
     if 'route' in job.get('views', []):
         env['KZ_ROUTE'] = os.path.join(AUTO, 'routes', job.get('route', 'blast.route'))
     env.update(job.get('set', {}))

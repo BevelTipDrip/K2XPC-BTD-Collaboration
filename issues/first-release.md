@@ -35,7 +35,8 @@ docs:
 
 - Branch `release/btd-0.1` (local, db5b7cb) from feature/all-with-pieces: points 1 to 5, card [[release-defaults]]. The user on name and plan: "Yes that naming and plan are fine."
 - 6: `K2XPC-BTD-0.1.0.zip` (73 MB) and `K2XPC-BTD-x86_64.AppImage` (98 MB), both searched for paths, in `<workspace>/captures/release/0.1.0`, with the programs' debug names (kept here, not for others) and the draft of the page. Steps: `make_package.sh build/rel build/package/K2XPC-BTD`; the Deck's `build.sh` with `REL=1`.
-- 7 on this PC: done, the zip unpacked once more. **Not yet on the Deck** (asleep that evening).
+- 7 on this PC: done, the zip unpacked once more. On the Deck: an empty folder (`~/K2XPC-BTD-reltest`, `k2xdeck.py run NAME --program rel`), game code and 4,698 shaders built by the AppImage itself in 6 min 26 s, then the canisters' route and shooting, no error (rel-1, rel-2). The launcher's page on the Deck was not looked at: that needs hands.
+  A build started over SSH dies with the connection: `systemd-run --user`.
 - **Open:** where testers report: the fork has Issues switched off. The tag is `btd-0.1.0`; the launcher looks for tags that begin so.
 
 ## Ruled out

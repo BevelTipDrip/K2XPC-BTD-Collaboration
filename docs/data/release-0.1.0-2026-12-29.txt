@@ -13,3 +13,9 @@ UNCAPPED  4affcf8 (one ahead)      114 / 103   111 / 103   107 / 101   99 %, 227
           KZ_DEFAULTS=0             56 / 55        -        58 / 58    11 %,  53 / 52, 19.3        -               91 %, 112 / 112, 9.0
 30        db5b7cb, MSAA off, 100 %  29 / 28        -        29 / 29    94 %,  81 / 73, 14.4        -               98 %,  85 / 84, 12.0     (each three times)
 No FATAL in any. The package is the players' build and writes no pace file, so only the refreshes are known of the screen, not which frame each shows.
+
+ON THE STEAM DECK (18:39 to 18:50; the AppImage of db5b7cb, its own folder, no switch set; 1280x800, FRAME RATE 60, MSAA 2, automatic clocks; k2xdeck.py run NAME --program rel --save route-canisters --views route,fire)
+First build by the AppImage itself: 6 min 26 s with 4,698 shaders. rel-1: no FATAL, the route done 0.18 m from its end (no frame times). rel-2, KZ_FRAMES (8 bytes a flip, ns):
+  route, 36.7 s         1 % 53, 0.1 % 47, longest 37.4 ms, 2 of 2,200 frames over 1.5 periods (at 9.1 and 27.4 s)
+  26 to 35.5 s of it    1 % 53, 0.1 % 40, longest 31.2 ms, 1 of 568      (where the canisters go off; that they did is inferred from the place and the long frame at 27.4 s: this build records no jobs)
+  shooting, 12 s        1 % 54, 0.1 % 52, longest 19.4 ms, 0 of 720

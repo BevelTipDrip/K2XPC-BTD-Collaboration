@@ -56,6 +56,7 @@ the launcher's name, version 0.1.0, updates from our releases with a tag `btd-<v
 - The first start as a new player, in an empty folder, through the launcher (its own test aids: `KZ_LAUNCHER_SHOTS`, `KZ_LAUNCHER_KEYS`): game found, game code built with the package's own compiler in about a minute, "Shaders ready".
 - In the game, no switch set (db5b7cb, second level, one run each, no error): the monitor's refreshes, 1 % / 0.1 % low: UNCAPPED behind RTSS at 237: 227 to 229 / 217 to 224; 120: 112 to 114 / 111 to 113; 60 (each picture twice): 113 to 116 / 111 to 115.
   With `KZ_DEFAULTS=0` at 60: 53 / 52, every second gap uneven, as K2XPC without ours. Pictures alike but for the smoke's drift (six a view, each way).
+- Steam Deck, the AppImage in an empty folder: built in 6 min 26 s, then 60 fps with 1 of 568 frames late in the canisters' explosion and none of 720 while shooting.
 - [Data](../../docs/data/release-0.1.0-2026-12-29.txt).
 
 ## History and pitfalls
