@@ -4,7 +4,7 @@
 #include <immintrin.h>
 #include <vector>
 
-namespace rays {
+namespace raycast {
 extern const bool on; // KZ_RAYCAST_NATIVE
 struct Answer { // of one ray: what it met first
     __m128 normal; float t; u32 side, of, thing, name[8], named; bool hit = false, says; // side to named: see Found there. What is not set the program leaves as it lies in its local store, here it is 0

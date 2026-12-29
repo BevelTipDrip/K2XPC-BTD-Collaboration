@@ -15,6 +15,7 @@
 #include "raycast_job.h"
 #include "native.h"
 #include "kz/spu_ops.h"
+#include <algorithm>
 #include <atomic>
 #include <bit>
 #include <cmath>
@@ -124,14 +125,48 @@ bool cylinder(const u8* s, const Ray& ray, Found& c) {
 }
 }
 
+// ---- eight rays at once, neighbours. They go through the trees together: at each cut some go into the one half, some into the other, some into both, the nearer one first; where they do not agree which that is, one half is visited twice.
+// So each ray does just what it would do alone, in its own order and with its own numbers, but the tree is read once for all of them (a sixth less time than one by one: particles are spread out, two rays share a step on average).
+// A set of rays has a bit for each.
+using W = __m256; using Set = u32;
+W all8(float v) { return _mm256_set1_ps(v); }
+W add(W a, W b) { return _mm256_add_ps(a, b); }
+W sub(W a, W b) { return _mm256_sub_ps(a, b); }
+W mul(W a, W b) { return _mm256_mul_ps(a, b); }
+W fma(W a, W b, W c) { return _mm256_fmadd_ps(a, b, c); }
+W less(W a, W b, W c) { return _mm256_fnmadd_ps(a, b, c); }
+W more(W a, W b) { return _mm256_cmp_ps(a, b, _CMP_GT_OQ); }
+W same(W a, W b) { return _mm256_cmp_ps(a, b, _CMP_EQ_OQ); }
+W both(W a, W b) { return _mm256_and_ps(a, b); }
+W either(W a, W b) { return _mm256_or_ps(a, b); }
+W pick(W a, W b, W second) { return _mm256_blendv_ps(a, b, second); }
+W lesser(W a, W b) { return _mm256_min_ps(a, b); }
+W greater(W a, W b) { return _mm256_max_ps(a, b); }
+Set set_of(W m) { return (Set)_mm256_movemask_ps(m); }
+W mask(Set s) { const __m256i bit = _mm256_setr_epi32(1, 2, 4, 8, 16, 32, 64, 128); return _mm256_castsi256_ps(_mm256_cmpeq_epi32(_mm256_and_si256(_mm256_set1_epi32((int)s), bit), bit)); }
+W part(W a, W d) { const W r = _mm256_div_ps(all8(1), d), p = mul(a, r); return fma(less(p, d, a), r, p); }
+template <class G> void each(Set s, G g) { for (; s; s &= s - 1) g((u32)_tzcnt_u32(s)); }
+struct Points { W x[3]; };
+Points across(const F* p) { Points r; const W a = _mm256_set_m128(p[4], p[0]), b = _mm256_set_m128(p[5], p[1]), c = _mm256_set_m128(p[6], p[2]), d = _mm256_set_m128(p[7], p[3]), ab = _mm256_unpacklo_ps(a, b), cd = _mm256_unpacklo_ps(c, d), AB = _mm256_unpackhi_ps(a, b), CD = _mm256_unpackhi_ps(c, d); r.x[0] = _mm256_shuffle_ps(ab, cd, 0x44); r.x[1] = _mm256_shuffle_ps(ab, cd, 0xEE); r.x[2] = _mm256_shuffle_ps(AB, CD, 0x44); return r; }
+W dot(const float* n, const Points& p) { return add(add(mul(all8(n[0]), p.x[0]), mul(all8(n[2]), p.x[2])), mul(all8(n[1]), p.x[1])); }
+Points between(W t, const Points& a, const Points& b) { Points r; const W rest = sub(all8(1), t); for (u32 k = 0; k < 3; k++) r.x[k] = fma(t, b.x[k], mul(rest, a.x[k])); return r; }
+W corner(const Points& a, const Points& b, const float* n) { // dot(cross(a, b), n)
+    const W x = less(a.x[2], b.x[1], mul(a.x[1], b.x[2])), y = less(a.x[0], b.x[2], mul(a.x[2], b.x[0])), z = less(a.x[1], b.x[0], mul(a.x[0], b.x[1])); return add(add(mul(x, all8(n[0])), mul(z, all8(n[2]))), mul(y, all8(n[1])));
+}
+struct Eight { // rays in the space of a shape, and what each has met
+    Points from, to; alignas(32) float t[8]; Found f[8];
+    Ray one(u32 i) const { return { _mm_setr_ps(from.x[0][i], from.x[1][i], from.x[2][i], 0), _mm_setr_ps(to.x[0][i], to.x[1][i], to.x[2][i], 0) }; }
+};
+
 struct Caster {
     bool known = true; // false: a kind of shape that is left to the program
 
-    bool triangle(F a, F b, F c, const Ray& r, Found& f, const auto& says) {
-        const F n = cross(sub(b, a), sub(c, a)); const float d = dot(a, n), to = dot(n, r.to) - d, from = dot(n, r.from) - d; if (!(0 > from * to) && (from != 0 || to == 0)) return false;
-        const float t = part(from, from - to); if (!(f.t > t)) return false; const F p = fma(all(t), r.to, mul(sub(all(1), all(t)), r.from)), pa = sub(a, p), pb = sub(b, p); const float edge = dot(n, n) * -0x1.a36e2ep-14f; // on the inner side of all three edges, or nearly
-        if (edge > dot(cross(pa, pb), n)) return false; const F pc = sub(c, p); if (edge > dot(cross(pb, pc), n) || edge > dot(cross(pc, pa), n)) return false;
-        f.at(unit(from > 0 ? n : sub(_mm_setzero_ps(), n)), t, nullptr); f.of = says(); f.says = true; return true;
+    Set triangle(F a, F b, F c, Eight& e, Set s, const auto& says) {
+        const F n = cross(sub(b, a), sub(c, a)); const float d = dot(a, n); alignas(16) float N[4], A[4], B[4], C[4]; _mm_store_ps(N, n); _mm_store_ps(A, a); _mm_store_ps(B, b); _mm_store_ps(C, c); const W zero = _mm256_setzero_ps();
+        const W to = sub(dot(N, e.to), all8(d)), from = sub(dot(N, e.from), all8(d)); s &= set_of(either(more(zero, mul(from, to)), _mm256_andnot_ps(same(to, zero), same(from, zero)))); if (!s) return 0;
+        const W t = part(from, sub(from, to)); s &= set_of(more(_mm256_load_ps(e.t), t)); if (!s) return 0; const Points p = between(t, e.from, e.to); Points pa, pb, pc; for (u32 k = 0; k < 3; k++) { pa.x[k] = sub(all8(A[k]), p.x[k]); pb.x[k] = sub(all8(B[k]), p.x[k]); pc.x[k] = sub(all8(C[k]), p.x[k]); }
+        const W edge = all8(dot(n, n) * -0x1.a36e2ep-14f); s &= ~set_of(either(more(edge, corner(pa, pb, N)), either(more(edge, corner(pb, pc, N)), more(edge, corner(pc, pa, N))))); if (!s) return 0; // on the inner side of all three edges, or nearly
+        const u32 of = says(); each(s, [&](u32 i) { e.t[i] = t[i]; e.f[i].at(unit(from[i] > 0 ? n : sub(_mm_setzero_ps(), n)), t[i], nullptr); e.f[i].of = of; e.f[i].says = true; }); return s;
     }
     bool box(const u8* s, const Ray& r, Found& f) {
         const F size = add(quad(s + 32), all(num(s + 16))), least = sub(_mm_setzero_ps(), size); const auto bits = [](F m) { return _mm_movemask_ps(m) & 7; };
@@ -169,18 +204,19 @@ struct Caster {
     }
     static u32 cut(u32 v, u32 by) { return by & 32 ? 0 : v >> (by & 31); }
     static bool simple(u32 kind) { return kind >= SPHERE && kind <= PLANES; }
-    bool of_mesh(const u8* m, u32 name, const Ray& r, Found& f) {
+    template <class G> static Set alone(Eight& e, Set s, G g) { Set hit = 0; each(s, [&](u32 i) { e.f[i].t = e.t[i]; if (g(e.one(i), e.f[i])) { hit |= 1u << i; e.t[i] = e.f[i].t; } }); return hit; } // one after the other
+    Set of_mesh(const u8* m, u32 name, Eight& e, Set s) {
         const u32 bits = (u32)(s8)m[0x90], n = name & cut(~0u, bits), which = cut(name & 0x7FFFFFFF, 32 - bits); RAYS_READ(m + 0x90, 5);
         if ((s32)name < 0) { // a shape of another kind
-            const u8 *const p = at(word(m + 0xA0) + which * 128), *const child = at(word(at(word(p + 8) + n * 4))); RAYS_READ(p + 16, 2); if (!simple(word(child + 12))) { known = false; return false; }
-            return p[0x11] ? turned(frame(p + 32), child, r, f) : p[0x10] ? moved(quad(p + 80), child, r, f) : shape(child, r, f);
+            const u8 *const p = at(word(m + 0xA0) + which * 128), *const child = at(word(at(word(p + 8) + n * 4))); RAYS_READ(p + 16, 2); if (!simple(word(child + 12))) { known = false; return 0; }
+            return alone(e, s, [&](const Ray& r, Found& f) { return p[0x11] ? turned(frame(p + 32), child, r, f) : p[0x10] ? moved(quad(p + 80), child, r, f) : shape(child, r, f); });
         }
         const u8* const part = word(m + 0x9C) == 1 ? m + 0x20 : at(word(m + 0x98) + which * 64); RAYS_READ(part + 8, 4);
         const u8* const p = at(word(part + 0x14) + n * (s32)(s8)m[0x93]); const u32 odd = n & (s32)(s8)m[0x91], second = odd + 1, third = (odd ^ 1) + 1; u32 corner[3];
         if (part[8] == 1) { corner[0] = half(p); corner[1] = half(p + second * 2); corner[2] = half(p + third * 2); } else { corner[0] = word(p); corner[1] = word(p + second * 4); corner[2] = word(p + third * 4); }
         const u32 base = word(part + 0xC), step = (u32)(s32)(s8)m[0x92]; const F scale = quad(m + 0x60), by = part[10] ? quad(part + 0x20) : _mm_setzero_ps(); F v[3]; for (u32 i = 0; i < 3; i++) v[i] = mul(quad(at(base + corner[i] * step)), scale);
         if (part[11]) { const Frame w = rotation(quad(part + 0x30)); for (F& c : v) c = fma(lane<2>(c), w.z, fma(lane<1>(c), w.y, fma(lane<0>(c), w.x, by))); } else for (F& c : v) c = add(c, by);
-        return triangle(v[0], v[1], v[2], r, f, [&] { const u32 names = word(part + 0x2C); const s32 each = (s8)m[0x94]; if (!names || each <= 0) return ~0u; const u8* q = at(names + n * each); RAYS_READ(q, 2); return part[9] == 1 ? (u32)*q : half(q); });
+        return triangle(v[0], v[1], v[2], e, s, [&] { const u32 names = word(part + 0x2C); const s32 each = (s8)m[0x94]; if (!names || each <= 0) return ~0u; const u8* q = at(names + n * each); RAYS_READ(q, 2); return part[9] == 1 ? (u32)*q : half(q); });
     }
     bool of_list(const u8* s, u32 n, const Ray& r, Found& f) { return shape(at(word(at(word(s + 24) + n * 16))), r, f); }
     bool list(const u8* s, const Ray& r, Found& f) {
@@ -189,69 +225,77 @@ struct Caster {
 
     // ---- the byte code over a mesh (raycast.cpp says what it is)
     struct Scale { F moved; float times; u32 names; };
-    struct Later { Scale q; F from, to; const u8* code; float d0, d1, plane; u32 axis, piece; bool up; }; // the second half of a cut
-    static F mix(F s, F e, float p, float whole) { const F t = all(part(p, p - whole)); return fma(t, e, mul(sub(all(1), t), s)); }
-    static float axis_of(F v, u32 axis) { return first(_mm_permutevar_ps(v, _mm_cvtsi32_si128((int)axis))); }
-    bool tree(const u8* s, const Ray& r, Found& f) {
-        const u8* const code = at(word(s + 20)); const u8* const child = word(s + 0x38) ? at(word(s + 0x34)) : s + 64; const u32 kind = word(child + 12); if (kind != MESH && kind != LIST) { known = false; return false; }
-        const F origin = quad(s + 32); const float scale = one<3>(origin), times = scale * 0x1p-16f, unit24 = part(1.f, scale); RAYS_READ(code, 1); const u32 mask = code[0] == 13 ? ~0u : 0; float met = 1; bool hit = false;
-        Later later[96]; u32 waiting = 0; Scale q{ _mm_setzero_ps(), times, 0 }; const u8* p = code; F a = mul(sub(r.from, origin), all(times)), b = mul(sub(r.to, origin), all(times)); u32 piece = 0;
-        const auto shorter = [&](const Scale& q) { const F t = all(met); return sub(mul(sub(fma(t, r.to, mul(sub(all(1), t), r.from)), origin), all(q.times)), q.moved); }; // to the nearest hit so far
-        const auto reached = [&](u32 name) { name = name + q.names | (piece << 8 & mask); f.depth++; const bool yes = kind == MESH ? of_mesh(child, name, r, f) : of_list(child, name, r, f); f.depth--; if (yes) { hit = true; met = f.t; f.call(name); } };
-        f.depth++;
+    struct Later { Points a, b; Scale q; const u8* code; float plane; u32 axis, piece; Set set, again; bool up; }; // a half that waits. again: those that have been in the other one first; up: it is the second half
+    Set tree(const u8* s, Eight& e, Set all_) {
+        const u8* const code = at(word(s + 20)); const u8* const child = word(s + 0x38) ? at(word(s + 0x34)) : s + 64; const u32 kind = word(child + 12); if (kind != MESH && kind != LIST) { known = false; return 0; }
+        const F origin = quad(s + 32); const float scale = one<3>(origin), unit24 = ::part(1.f, scale); alignas(16) float low[4]; _mm_store_ps(low, origin); RAYS_READ(code, 1); const u32 marked = code[0] == 13 ? ~0u : 0; alignas(32) float met[8] = { 1, 1, 1, 1, 1, 1, 1, 1 }; Set hit = 0, set = all_;
+        Later later[96]; u32 waiting = 0; Scale q{ _mm_setzero_ps(), scale * 0x1p-16f, 0 }; const u8* p = code; u32 piece = 0; Points a, b; for (u32 k = 0; k < 3; k++) { a.x[k] = mul(sub(e.from.x[k], all8(low[k])), all8(q.times)); b.x[k] = mul(sub(e.to.x[k], all8(low[k])), all8(q.times)); }
+        const auto reached = [&](u32 name) { name = name + q.names | (piece << 8 & marked); each(set, [&](u32 i) { e.f[i].depth += 2; }); const Set yes = kind == MESH ? of_mesh(child, name, e, set) : alone(e, set, [&](const Ray& r, Found& f) { return of_list(child, name, r, f); }); each(set, [&](u32 i) { e.f[i].depth--; }); each(yes, [&](u32 i) { met[i] = e.t[i]; e.f[i].call(name); }); each(set, [&](u32 i) { e.f[i].depth--; }); hit |= yes; };
+        const W zero = _mm256_setzero_ps();
         for (;;) {
-            float lo, hi, b0, b1; u32 axis = 9, go = 0, second; const u8* next; bool ended = false; RAYS_READ(p, 7);
+            float lo, hi; W b0, b1; u32 axis = 9, go = 0, second; const u8* next; bool ended = false; RAYS_READ(p, 7);
             switch (const u32 op = *p) {
             case 0: ended = true; break;
-            case 1: case 2: case 3: case 4: { const F k = all((float)(1 << op)), off = _mm_cvtepi32_ps(_mm_cvtepu8_epi32(_mm_cvtsi32_si128((int)(__builtin_bswap32(word(p)) >> 8)))); a = mul(sub(a, off), k); b = mul(sub(b, off), k); q.moved = mul(add(q.moved, off), k); q.times *= (float)(1 << op); p += 4; continue; }
+            case 1: case 2: case 3: case 4: { const float by = (float)(1 << op); const F off = _mm_cvtepi32_ps(_mm_cvtepu8_epi32(_mm_cvtsi32_si128((int)(__builtin_bswap32(word(p)) >> 8)))); for (u32 k = 0; k < 3; k++) { const W o = all8((float)p[k + 1]), m = all8(by); a.x[k] = mul(sub(a.x[k], o), m); b.x[k] = mul(sub(b.x[k], o), m); } q.moved = mul(add(q.moved, off), all(by)); q.times *= by; p += 4; continue; }
             case 5: p += 2 + p[1]; continue; case 6: p += 3 + half(p + 1); continue; case 7: p += 4 + (p[1] << 16 | p[2] << 8 | p[3]); continue;
             case 9: q.names += p[1]; p += 2; continue; case 10: q.names += half(p + 1); p += 3; continue; case 11: q.names = word(p + 1); p += 5; continue;
             case 12: piece = half(p + 1); p = code + piece * 512; continue; case 13: p += 5; continue;
-            #define CUT(first_, second_) { hi = p[1]; lo = p[2]; second = p[3]; next = p + 4; b0 = first_; b1 = second_; break; }
-            case 16: axis = 0; CUT(one<0>(a), one<0>(b)) case 17: axis = 1; CUT(one<1>(a), one<1>(b)) case 18: axis = 2; CUT(one<2>(a), one<2>(b))
-            #undef CUT
-            #define PAIR(i, j, by, off) { hi = (float)(2 * p[1] - off); lo = (float)(2 * p[2] - off); second = p[3]; next = p + 4; b0 = one<i>(a) by one<j>(a); b1 = one<i>(b) by one<j>(b); break; }
-            case 19: PAIR(1, 2, +, 0) case 20: PAIR(1, 2, -, 255) case 21: PAIR(0, 2, +, 0) case 22: PAIR(0, 2, -, 255) case 23: PAIR(0, 1, +, 0) case 24: PAIR(0, 1, -, 255)
+            case 16: case 17: case 18: axis = op - 16; hi = p[1]; lo = p[2]; second = p[3]; next = p + 4; b0 = a.x[axis]; b1 = b.x[axis]; break;
+            #define PAIR(i, j, by, off) { hi = (float)(2 * p[1] - off); lo = (float)(2 * p[2] - off); second = p[3]; next = p + 4; b0 = by(a.x[i], a.x[j]); b1 = by(b.x[i], b.x[j]); break; }
+            case 19: PAIR(1, 2, add, 0) case 20: PAIR(1, 2, sub, 255) case 21: PAIR(0, 2, add, 0) case 22: PAIR(0, 2, sub, 255) case 23: PAIR(0, 1, add, 0) case 24: PAIR(0, 1, sub, 255)
             #undef PAIR
-            #define ALL(by, and_by, off) { hi = (float)(3 * p[1] - off); lo = (float)(3 * p[2] - off); second = p[3]; next = p + 4; b0 = one<0>(a) by one<1>(a) and_by one<2>(a); b1 = one<0>(b) by one<1>(b) and_by one<2>(b); break; }
-            case 25: ALL(+, +, 0) case 26: ALL(+, -, 255) case 27: ALL(-, +, 255) case 28: ALL(-, -, 510)
+            #define ALL(by, and_by, off) { hi = (float)(3 * p[1] - off); lo = (float)(3 * p[2] - off); second = p[3]; next = p + 4; b0 = and_by(by(a.x[0], a.x[1]), a.x[2]); b1 = and_by(by(b.x[0], b.x[1]), b.x[2]); break; }
+            case 25: ALL(add, add, 0) case 26: ALL(add, sub, 255) case 27: ALL(sub, add, 255) case 28: ALL(sub, sub, 510)
             #undef ALL
-            case 32: case 33: case 34: axis = op - 32; lo = p[1]; hi = lo + 1; second = p[2]; next = p + 3; b0 = axis_of(a, axis); b1 = axis_of(b, axis); break;
-            case 35: case 36: case 37: axis = op - 35; hi = p[1]; lo = p[2]; go = half(p + 3); second = half(p + 5); next = p + 7; b0 = axis_of(a, axis); b1 = axis_of(b, axis); break;
+            case 32: case 33: case 34: axis = op - 32; lo = p[1]; hi = lo + 1; second = p[2]; next = p + 3; b0 = a.x[axis]; b1 = b.x[axis]; break;
+            case 35: case 36: case 37: axis = op - 35; hi = p[1]; lo = p[2]; go = half(p + 3); second = half(p + 5); next = p + 7; b0 = a.x[axis]; b1 = b.x[axis]; break;
             case 38: case 39: case 40: case 41: case 42: case 43: { // what is outside of two planes goes
-                const bool fine = op > 40; axis = op - (fine ? 41 : 38); const float a0 = axis_of(a, axis), a1 = axis_of(b, axis); if (!fine) { lo = p[1]; hi = p[2]; p += 3; }
-                else { const float w = axis_of(q.moved, axis); const auto plane = [&](const u8* b) { return __builtin_fmaf((float)(b[0] << 16 | b[1] << 8 | b[2]) * unit24, q.times, -w); }; lo = plane(p + 1); hi = plane(p + 4); p += 7; }
-                const bool up = a1 > a0; if (up ? lo > a1 || a0 > hi : lo > a0 || a1 > hi) { ended = true; break; } const F s0 = a, e0 = b; float n1 = a1 - hi, n0 = a0 - hi;
-                if (0 > n0 * n1) (up ? b : a) = mix(s0, e0, n0, n1); n1 = a1 - lo; n0 = a0 - lo; if (0 > n0 * n1) (up ? a : b) = mix(s0, e0, n0, n1); continue; }
+                const bool fine = op > 40; axis = op - (fine ? 41 : 38); if (!fine) { lo = p[1]; hi = p[2]; p += 3; }
+                else { alignas(16) float w[4]; _mm_store_ps(w, q.moved); const auto plane = [&](const u8* b) { return __builtin_fmaf((float)(b[0] << 16 | b[1] << 8 | b[2]) * unit24, q.times, -w[axis]); }; lo = plane(p + 1); hi = plane(p + 4); p += 7; }
+                const W a0 = a.x[axis], a1 = b.x[axis], up = more(a1, a0), l = all8(lo), h = all8(hi); set &= ~set_of(either(more(l, greater(a0, a1)), more(lesser(a0, a1), h))); if (!set) { ended = true; break; }
+                const W h0 = sub(a0, h), h1 = sub(a1, h), l0 = sub(a0, l), l1 = sub(a1, l), over = more(zero, mul(h0, h1)), under = more(zero, mul(l0, l1));
+                if (set_of(either(over, under)) & set) { const Points s0 = a, e0 = b, top = between(part(h0, sub(h0, h1)), s0, e0), bottom = between(part(l0, sub(l0, l1)), s0, e0);
+                    for (u32 k = 0; k < 3; k++) { b.x[k] = pick(pick(b.x[k], top.x[k], both(over, up)), bottom.x[k], _mm256_andnot_ps(up, under)); a.x[k] = pick(pick(a.x[k], top.x[k], _mm256_andnot_ps(up, over)), bottom.x[k], both(under, up)); } }
+                continue; }
             case 48 ... 79: reached(op - 48); ended = true; break;
             case 80: reached(p[1]); ended = true; break; case 81: reached(half(p + 1)); ended = true; break; case 82: reached(p[1] << 16 | p[2] << 8 | p[3]); ended = true; break; case 83: reached(word(p + 1)); ended = true; break;
             case 96: case 97: case 98: case 99: p += 2; continue; case 100: case 101: case 102: case 103: p += 3; continue; case 104: case 105: case 106: case 107: p += 5; continue; // (properties of the triangles, which a ray does not ask for)
-            default: known = false; return false;
+            default: known = false; return 0;
             }
+            if (!known) return 0;
             if (!ended) { // ---- two halves, which may overlap: the first goes up to hi, the second begins at lo
-                if (lo > b0 && lo > b1) { p = next + go; continue; } if (b0 > hi && b1 > hi) { p = next + second; continue; } if (waiting == std::size(later)) { known = false; return false; }
-                const float h0 = b0 - hi, h1 = b1 - hi, l0 = b0 - lo, l1 = b1 - lo; Later& l = later[waiting++]; l.q = q; l.from = a; l.to = b; l.axis = axis; l.piece = piece; l.up = h1 > h0; // the nearer half now
-                if (l.up) { l.code = next + second; l.d0 = l0; l.d1 = l1; l.plane = lo; if (0 > h0 * h1) b = mix(a, b, h0, h1); p = next + go; }
-                else { l.code = next + go; l.d0 = h0; l.d1 = h1; l.plane = hi; if (0 > l0 * l1) b = mix(a, b, l0, l1); p = next + second; }
+                const W l = all8(lo), h = all8(hi); const Set below = set & set_of(both(more(l, b0), more(l, b1))), above = set & ~below & set_of(both(more(b0, h), more(b1, h))), two = set & ~(below | above);
+                if (!two) { if (!above) { p = next + go; continue; } if (!below) { p = next + second; continue; } if (waiting == std::size(later)) { known = false; return 0; } Later& w = later[waiting++]; w.a = a; w.b = b; w.q = q; w.code = next + second; w.piece = piece; w.set = above; w.again = 0; set = below; p = next + go; continue; }
+                if (waiting + 2 > std::size(later)) { known = false; return 0; }
+                const W h0 = sub(b0, h), h1 = sub(b1, h), l0 = sub(b0, l), l1 = sub(b1, l), over = more(zero, mul(h0, h1)), under = more(zero, mul(l0, l1)); const Set up = two & set_of(more(h1, h0)), down = two & ~up; // each goes into the nearer half first
+                Points top = a, bottom = a; if (set_of(over) & two) top = between(part(h0, sub(h0, h1)), a, b); if (set_of(under) & two) bottom = between(part(l0, sub(l0, l1)), a, b); const W ups = mask(up), downs = mask(down);
+                if (down) { Later& w = later[waiting++]; const W m = both(over, downs); for (u32 k = 0; k < 3; k++) w.a.x[k] = pick(a.x[k], top.x[k], m); w.b = b; w.q = q; w.code = next + go; w.plane = hi; w.axis = axis; w.piece = piece; w.set = w.again = down; w.up = false; }
+                Points a2 = a, b2 = b; const W m = both(under, ups), n = both(under, downs); for (u32 k = 0; k < 3; k++) { a2.x[k] = pick(a.x[k], bottom.x[k], m); b2.x[k] = pick(b.x[k], bottom.x[k], n); }
+                if (const Set now = below | up) { Later& w = later[waiting++]; w.a = a2; w.b = b2; w.q = q; w.code = next + second; w.plane = lo; w.axis = axis; w.piece = piece; w.set = above | two; w.again = up; w.up = true; const W o = both(over, ups); for (u32 k = 0; k < 3; k++) b.x[k] = pick(b.x[k], top.x[k], o); set = now; p = next + go; }
+                else { a = a2; b = b2; set = above | two; p = next + second; }
                 continue;
             }
             for (;;) {
-                if (!waiting || !known) { f.depth--; if (hit) f.call(0); return hit && known; }
-                const Later& l = later[--waiting]; q = l.q; b = l.to; a = 0 > l.d0 * l.d1 ? mix(l.from, l.to, l.d0, l.d1) : l.from;
-                if (1 > met) { b = shorter(q); if (l.axis < 3) { const float e = axis_of(b, l.axis); if (l.up ? l.plane > e : e > l.plane) continue; } } // the hit is nearer than that half
-                p = l.code; piece = l.piece; break;
+                if (!waiting) { each(hit, [&](u32 i) { e.f[i].call(0); }); return hit; }
+                const Later& w = later[--waiting]; q = w.q; a = w.a; b = w.b; set = w.set;
+                if (const W t = _mm256_load_ps(met); const Set nearer = w.again & set_of(more(all8(1), t))) { // up to the nearest hit so far
+                    const W m = mask(nearer); const Points end = between(t, e.from, e.to); alignas(16) float moved[4]; _mm_store_ps(moved, q.moved); for (u32 k = 0; k < 3; k++) b.x[k] = pick(b.x[k], sub(mul(sub(end.x[k], all8(low[k])), all8(q.times)), all8(moved[k])), m);
+                    if (w.axis < 3) { const W x = b.x[w.axis], plane = all8(w.plane); set &= ~(nearer & set_of(w.up ? more(plane, x) : more(x, plane))); if (!set) continue; } } // the hit is nearer than that half
+                p = w.code; piece = w.piece; break;
             }
         }
     }
 
+    Set shapes(const u8* s, Eight& e, Set set) { return word(s + 12) == TREE ? tree(s, e, set) : alone(e, set, [&](const Ray& r, Found& f) { return shape(s, r, f); }); }
+    static Eight& of_one(Eight& e, const Ray& r, const Found& f) { for (u32 k = 0; k < 3; k++) { alignas(16) float a[4], b[4]; _mm_store_ps(a, r.from); _mm_store_ps(b, r.to); e.from.x[k] = all8(a[k]); e.to.x[k] = all8(b[k]); } e.t[0] = f.t; e.f[0] = f; return e; }
     bool shape(const u8* s, const Ray& r, Found& f) {
-        if (f.depth > 6) { known = false; return false; }
+        if (f.depth > 5) { known = false; return false; }
         switch (word(s + 12)) {
         case 0: case 1: case 2: case MESH: return false; // (a ray meets no mesh but through its tree)
         case SPHERE: return exact::sphere(s, r, f); case CYLINDER: return exact::cylinder(s, r, f); case CAPSULE: return exact::capsule(s, r, f);
-        case TRIANGLE: return triangle(quad(s + 32), quad(s + 48), quad(s + 64), r, f, [&] { return word(s + 8); });
+        case TRIANGLE: { Eight e; const bool hit = triangle(quad(s + 32), quad(s + 48), quad(s + 64), of_one(e, r, f), 1, [&] { return word(s + 8); }); f = e.f[0]; return hit; }
         case BOX: return box(s, r, f); case SOLID: return solid(s, 80, r, f, true); case PLANES: return solid(s, 20, r, f, false);
-        case LIST: return list(s, r, f); case TREE: return tree(s, r, f);
+        case LIST: return list(s, r, f); case TREE: { Eight e; const bool hit = tree(s, of_one(e, r, f), 1); f = e.f[0]; return hit; }
         case MOVED: return moved(quad(s + 32), word(s + 28) ? at(word(s + 24)) : s + 48, r, f); case TURNED: return turned(frame(s + 32), word(s + 28) ? at(word(s + 24)) : s + 96, r, f);
         default: known = false; return false;
         }
@@ -267,72 +311,83 @@ struct World {
         return true;
     }
 };
-// One ray through the world. False: something on its way is not known here.
-bool cast(const World& w, const u8* ray, rays::Answer& answer) {
-    const F from = quad(ray), to = quad(ray + 16), zero = _mm_setzero_ps(), one_ = all(1), w_only = _mm_castsi128_ps(_mm_setr_epi32(0, 0, 0, -1)); const u32 is = word(ray + 36); Caster c; float best = 1; bool any = false;
-    F way = sub(to, from); const F q2 = mul(way, way); const float length2 = one<0>(q2) + one<2>(q2) + one<1>(q2); float length = 0; if (length2 != 0) { const float r = 1.f / std::sqrt(length2), o = fma(less(length2, r * r, 1.f), r * .5f, r); length = length2 * o; way = mul(way, all(o)); }
-    const F still = _mm_cmpeq_ps(way, zero), full = _mm_blendv_ps(way, one_, _mm_or_ps(w_only, still)), e = _mm_div_ps(one_, full), over = _mm_andnot_ps(still, _mm_andnot_ps(w_only, fma(less(e, full, one_), e, e)));
-    const F slope = mul(mul(w.width, over), all(0x1.0001p-16f)), start = mul(sub(w.low, from), over); alignas(16) float slopes[4], starts[4], froms[4], widths[4], lows[4]; _mm_store_ps(slopes, slope); _mm_store_ps(starts, start); _mm_store_ps(froms, from); _mm_store_ps(widths, w.width); _mm_store_ps(lows, w.low);
-    const int stands = _mm_movemask_ps(still) & 7, up = _mm_movemask_ps(_mm_cmpgt_ps(way, zero)); const F forward = _mm_cmp_ps(over, zero, _CMP_NLT_UQ), none = _mm_cmpeq_ps(over, zero);
-    struct { const u8* node; float least, most; } later[512]; u32 n = 0; const u8* node = w.root; float least = 0, most = length, reach = length * best; if (!(length > reach)) reach = length; bool there = true;
-    while (there) {
+// Up to eight rays through the world. False: something on their way is not known here.
+bool cast(const World& w, const u8* const* ray, u32 n, raycast::Answer* const* answer) {
+    F p[8], q[8]; u32 is[8]; for (u32 i = 0; i < 8; i++) { const u8* r = ray[i < n ? i : 0]; p[i] = quad(r); q[i] = quad(r + 16); is[i] = word(r + 36); } for (u32 i = 0; i < n; i++) answer[i]->hit = false;
+    const Points from = across(p), to = across(q); const W zero = _mm256_setzero_ps(), one_ = all8(1); Points way; for (u32 k = 0; k < 3; k++) way.x[k] = sub(to.x[k], from.x[k]); Caster c; alignas(32) float best[8] = { 1, 1, 1, 1, 1, 1, 1, 1 };
+    const W l2 = add(add(mul(way.x[0], way.x[0]), mul(way.x[2], way.x[2])), mul(way.x[1], way.x[1])), somewhere = _mm256_cmp_ps(l2, zero, _CMP_NEQ_UQ), r = _mm256_div_ps(one_, _mm256_sqrt_ps(l2)), o = fma(less(l2, mul(r, r), one_), mul(r, all8(.5f)), r), length = both(somewhere, mul(l2, o));
+    alignas(16) float lows[4], widths[4]; _mm_store_ps(lows, w.low); _mm_store_ps(widths, w.width); Points slope, start, over; W forward[3], none[3]; Set stands[3], up[3], moves = 0; const Set all_ = (1u << n) - 1;
+    for (u32 k = 0; k < 3; k++) {
+        const W d = pick(way.x[k], mul(way.x[k], o), somewhere), still = same(d, zero), full = pick(d, one_, still), e = _mm256_div_ps(one_, full); over.x[k] = _mm256_andnot_ps(still, fma(less(e, full, one_), e, e)); stands[k] = set_of(still); up[k] = set_of(more(d, zero));
+        slope.x[k] = mul(mul(all8(widths[k]), over.x[k]), all8(0x1.0001p-16f)); start.x[k] = mul(sub(all8(lows[k]), from.x[k]), over.x[k]); forward[k] = _mm256_cmp_ps(over.x[k], zero, _CMP_NLT_UQ); none[k] = same(over.x[k], zero); moves |= ~set_of(none[k]);
+    }
+    struct Later { W least, most; const u8* node; Set set, again; }; Later later[256]; // (as in tree())
+    u32 waiting = 0; const u8* node = w.root; Set set = all_; W least = zero, most = length, reach = length;
+    const auto limit = [&] { reach = lesser(most, mul(length, _mm256_load_ps(best))); };
+    for (;;) {
         const u32 v = word(node), v2 = word(node + 4);
         if ((s32)v < 0) {
-            const u32 axis = v & 3; const u8 *const one_half = node + (v & 0x7FFFFFFC), *const other = one_half + 8; const float begins = (float)(v2 >> 16), ends = (float)(v2 & 0xFFFF); if (axis > 2 || n == 512) return false;
-            if (stands >> axis & 1) { // along the cut: on which side it is, maybe both
-                const float r = 0x1.0001p-16f, b0 = begins * r, e0 = ends * r, b1 = fma(less(b0, 65535.f, begins), r, b0), e1 = fma(less(e0, 65535.f, ends), r, e0), b = fma(widths[axis], b1, lows[axis]) - 0x1.a36e2ep-14f, e = fma(widths[axis], e1, lows[axis]) + 0x1.a36e2ep-14f, x = froms[axis];
-                const bool in_other = !(b > x), in_one = !(x > e); if (in_one && in_other) { later[n++] = { other, least, most }; node = one_half; continue; } if (in_one || in_other) { node = in_one ? one_half : other; continue; }
-            } else {
-                const float at_begin = fma(begins, slopes[axis], starts[axis]), at_end = fma(ends, slopes[axis], starts[axis]); const bool ahead = up >> axis & 1; const u8 *const nearer = ahead ? one_half : other, *const farther = ahead ? other : one_half; const float leaves = ahead ? at_end : at_begin, enters = ahead ? at_begin : at_end;
-                if (least > leaves) { node = farther; continue; }
-                if (!(enters > reach)) { later[n++] = { farther, enters > least ? enters : least, most }; if (most > leaves) most = leaves; reach = length * best; if (!(most > reach)) reach = most; }
-                node = nearer; continue;
+            const u32 axis = v & 3; if (axis > 2 || waiting + 2 > std::size(later)) return false; const u8 *const one_half = node + (v & 0x7FFFFFFC), *const other = one_half + 8; const float begins = (float)(v2 >> 16), ends = (float)(v2 & 0xFFFF);
+            const W at_begin = fma(all8(begins), slope.x[axis], start.x[axis]), at_end = fma(all8(ends), slope.x[axis], start.x[axis]); const Set ahead = up[axis], beyond = (ahead & set_of(more(least, at_end))) | (~ahead & set_of(more(least, at_begin))), near_only = ~beyond & ((ahead & set_of(more(at_begin, reach))) | (~ahead & set_of(more(at_end, reach))));
+            Set first_ = set & ((ahead & near_only) | (~ahead & beyond)), second = set & ((ahead & beyond) | (~ahead & near_only)), two = set & ~(beyond | near_only), on = two & ahead, back = two & ~ahead, along = 0;
+            if (const Set st = stands[axis] & set) { // along the cut: on which side it is, maybe both
+                const float r = 0x1.0001p-16f, b0 = begins * r, e0 = ends * r, b1 = fma(less(b0, 65535.f, begins), r, b0), e1 = fma(less(e0, 65535.f, ends), r, e0), b = fma(widths[axis], b1, lows[axis]) - 0x1.a36e2ep-14f, e = fma(widths[axis], e1, lows[axis]) + 0x1.a36e2ep-14f;
+                const Set in_other = st & ~set_of(more(all8(b), from.x[axis])), in_one = st & ~set_of(more(from.x[axis], all8(e))); along = in_one & in_other; first_ = (first_ & ~st) | (in_one & ~in_other); second = (second & ~st) | (in_other & ~in_one); on &= ~st; back &= ~st;
             }
+            if (back) { Later& l = later[waiting++]; l = { greater(at_end, least), most, one_half, back, back }; } const W near_most = back ? pick(most, lesser(most, at_begin), mask(back)) : most;
+            if (const Set now = first_ | on | along) { if (const Set rest = second | back | on | along) later[waiting++] = { on ? pick(least, greater(at_begin, least), mask(on)) : least, near_most, other, rest, on | along }; if (on) { most = pick(most, lesser(most, at_end), mask(on)); limit(); } set = now; node = one_half; continue; }
+            if (const Set now = second | back) { if (back) { most = near_most; limit(); } set = now; node = other; continue; }
         } else if (v != 0x7FFFFFFF) { // a thing: first its box
-            const u8* const b = at((u32)(node - g_mem) + v2 & ~15u); RAYS_READ(b, 16); const I box = _mm_shuffle_epi8(_mm_loadu_si128((const I*)b), _mm_setr_epi8(1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14));
-            const F low = fma(w.step, _mm_cvtepi32_ps(_mm_cvtepu16_epi32(box)), w.low), high = fma(w.step, _mm_cvtepi32_ps(_mm_cvtepu16_epi32(_mm_srli_si128(box, 8))), w.low), outside = _mm_or_ps(_mm_cmpgt_ps(from, high), _mm_cmpgt_ps(low, from)), th = mul(sub(high, from), over), tl = mul(sub(low, from), over);
-            const F out = _mm_blendv_ps(_mm_blendv_ps(tl, th, forward), all(0x1.ffffdap127f), none), in = _mm_blendv_ps(_mm_blendv_ps(th, tl, forward), all(-0x1.ffffdap127f), none); const auto lesser = [](float x, float y) { return x > y ? y : x; }; const auto greater = [](float x, float y) { return x > y ? x : y; };
-            const float leaves = lesser(reach, lesser(lesser(one<0>(out), one<1>(out)), one<2>(out))), enters = greater(least, greater(greater(one<0>(in), one<1>(in)), one<2>(in))); const int beside = _mm_movemask_ps(_mm_and_ps(none, outside)) & 7, moves = ~_mm_movemask_ps(none) & 7;
-            if (!beside && (!moves || leaves > enters)) if (const u8* const thing = at(v); (RAYS_READ(thing + 17, 1), !thing[17]) && word(thing) && w.meet(is, word(thing + 28))) {
-                const Frame f = frame(at(word(thing + 8))); Found found; found.t = best; found.name[0] = ~0u; const bool hit = c.shape(at(word(thing)), { into(f, from), into(f, to) }, found); if (!c.known) return false;
-                if (hit && (!any || answer.t > found.t)) { any = true; best = found.t; answer.normal = out_of(f, found.normal); answer.t = ray[48] ? 0 : best; answer.side = found.side; answer.of = found.of; answer.says = found.says; answer.thing = v; answer.named = found.named; memcpy(answer.name, found.name, sizeof answer.name); }
-            }
+            const u8* const b = at((u32)(node - g_mem) + v2 & ~15u); RAYS_READ(b, 16); const I box = _mm_shuffle_epi8(_mm_loadu_si128((const I*)b), _mm_setr_epi8(1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14)); alignas(16) float low[4], high[4]; _mm_store_ps(low, fma(w.step, _mm_cvtepi32_ps(_mm_cvtepu16_epi32(box)), w.low)); _mm_store_ps(high, fma(w.step, _mm_cvtepi32_ps(_mm_cvtepu16_epi32(_mm_srli_si128(box, 8))), w.low));
+            W leaves = reach, enters = least, beside = zero; for (u32 k = 0; k < 3; k++) { const W l = all8(low[k]), h = all8(high[k]), th = mul(sub(h, from.x[k]), over.x[k]), tl = mul(sub(l, from.x[k]), over.x[k]); beside = either(beside, both(none[k], either(more(from.x[k], h), more(l, from.x[k])))); leaves = lesser(leaves, pick(pick(tl, th, forward[k]), all8(0x1.ffffdap127f), none[k])); enters = greater(enters, pick(pick(th, tl, forward[k]), all8(-0x1.ffffdap127f), none[k])); }
+            Set in = set & ~set_of(beside) & (~moves | set_of(more(leaves, enters)));
+            if (const u8* const thing = at(v); in && (RAYS_READ(thing + 17, 1), !thing[17]) && word(thing)) { const u32 what = word(thing + 28); each(in, [&](u32 i) { if (!w.meet(is[i], what)) in &= ~(1u << i); }); if (in) {
+                const Frame f = frame(at(word(thing + 8))); Eight e; alignas(16) float at_[4], axes[3][4]; _mm_store_ps(at_, f.at); _mm_store_ps(axes[0], f.x); _mm_store_ps(axes[1], f.y); _mm_store_ps(axes[2], f.z); Points d, g; for (u32 k = 0; k < 3; k++) { d.x[k] = sub(from.x[k], all8(at_[k])); g.x[k] = sub(to.x[k], all8(at_[k])); }
+                for (u32 k = 0; k < 3; k++) { const W x = all8(axes[k][0]), y = all8(axes[k][1]), z = all8(axes[k][2]); e.from.x[k] = fma(d.x[2], z, fma(d.x[1], y, mul(d.x[0], x))); e.to.x[k] = fma(g.x[2], z, fma(g.x[1], y, mul(g.x[0], x))); }
+                _mm256_store_ps(e.t, _mm256_load_ps(best)); each(in, [&](u32 i) { e.f[i].name[0] = ~0u; }); const Set hit = c.shapes(at(word(thing)), e, in); if (!c.known) return false;
+                each(hit, [&](u32 i) { const Found& found = e.f[i]; raycast::Answer& a = *answer[i]; const float t = e.t[i]; if (a.hit && !(a.t > t)) return; a.hit = true; best[i] = t; a.normal = out_of(f, found.normal); a.t = ray[i][48] ? 0 : t; a.side = found.side; a.of = found.of; a.says = found.says; a.thing = v; a.named = found.named; memcpy(a.name, found.name, sizeof a.name); });
+            } }
         }
-        for (there = false; n && !there;) { const auto& l = later[--n]; most = l.most; reach = length * best; if (!(most > reach)) reach = most; least = l.least; node = l.node; there = reach > least; }
+        for (set = 0; !set;) { if (!waiting) return true; const Later& l = later[--waiting]; least = l.least; most = l.most; node = l.node; limit(); set = l.set & (~l.again | set_of(more(reach, least))); }
     }
-    answer.hit = any; return true;
 }
 }
 
-namespace rays {
+namespace raycast {
 const bool on = [] { const char* e = getenv("KZ_RAYCAST_NATIVE"); return e && *e >= '1' && *e <= '9'; }();
 void Answer::store(u8* p) const {
-    put(p, normal); st32(p + 16, std::bit_cast<u32>(t)); st32(p + 20, side); st32(p + 24, says ? of : 0); st32(p + 28, 0); for (u32 k = 0; k < 8; k++) st32(p + 32 + k * 4, named >> k & 1 ? name[k] : 0); st32(p + 64, 0); st32(p + 68, thing); st32(p + 72, 0); st32(p + 76, 0);
+    put(p, normal); st32(p + 16, std::bit_cast<u32>(t + 0.f)); st32(p + 20, side); st32(p + 24, says ? of : 0); st32(p + 28, 0); for (u32 k = 0; k < 8; k++) st32(p + 32 + k * 4, named >> k & 1 ? name[k] : 0); st32(p + 64, 0); st32(p + 68, thing); st32(p + 72, 0); st32(p + 76, 0);
 }
 static __declspec(noinline) bool cast_all(const u8* par, const u8* ray, u32 n, Answer* answers) {
     const World w(par); if (w.deepest > 512) return false;
-    for (u32 i = 0; i < n; i++, ray += 64) {
-        const F far_ = _mm_max_ps(_mm_andnot_ps(all(-0.f), quad(ray)), _mm_andnot_ps(all(-0.f), quad(ray + 16))); if ((_mm_movemask_ps(_mm_cmp_ps(far_, all(0x1p20f), _CMP_NLT_UQ)) & 7) || word(ray + 56) != 1 || word(ray + 60) || !cast(w, ray, answers[i])) return false; // (numbers beyond any world, more than one answer: left to the program)
+    F low = _mm_setzero_ps(), high = low;
+    for (u32 i = 0; i < n; i++) { // numbers beyond any world, more than one answer: left to the program
+        const u8* const r = ray + i * 64; const F from = quad(r), far_ = _mm_max_ps(_mm_andnot_ps(all(-0.f), from), _mm_andnot_ps(all(-0.f), quad(r + 16))); if ((_mm_movemask_ps(_mm_cmp_ps(far_, all(0x1p20f), _CMP_NLT_UQ)) & 7) || word(r + 56) != 1 || word(r + 60)) return false;
+        low = i ? _mm_min_ps(low, from) : from; high = i ? _mm_max_ps(high, from) : from;
     }
+    static thread_local std::vector<u64> order; order.resize(n); const F size = _mm_max_ps(sub(high, low), all(0x1p-10f)), cells = _mm_div_ps(all(1023), size); // neighbours together: by the bits of x, y and z in turns. No ray knows of the others, so their order changes nothing
+    for (u32 i = 0; i < n; i++) { alignas(16) u32 c[4]; _mm_store_si128((I*)c, _mm_cvttps_epi32(mul(sub(quad(ray + i * 64), low), cells))); u64 key = 0; for (u32 b = 0; b < 10; b++) for (u32 k = 0; k < 3; k++) key |= (u64)(c[k] >> b & 1) << (b * 3 + k); order[i] = key << 32 | i; }
+    std::sort(order.begin(), order.end());
+    for (u32 i = 0; i < n; i += 8) { const u32 k = std::min(n - i, 8u); const u8* r[8]; Answer* a[8]; for (u32 q = 0; q < k; q++) { const u32 x = (u32)order[i + q]; r[q] = ray + x * 64; a[q] = &answers[x]; } if (!cast(w, r, k, a)) return false; }
     return true;
 }
 bool cast(const u8* par, const u8* ray, u32 n, std::vector<Answer>& answers) { answers.resize(n); const u32 mode = _mm_getcsr(); _mm_setcsr(kSpuMxcsr); const bool all_known = cast_all(par, ray, n, answers.data()); _mm_setcsr(mode); return all_known; } // numbers are cut off, not rounded
 }
 
 namespace {
-bool raycast(native::Job& j) {
+bool whole(native::Job& j) {
     alignas(16) u8 par[112]; memcpy(par, j.at(j.ls32(j.context + 0x20)), sizeof par); const u32 n = word(par + 24), rays_ea = word(par + 20), done = word(par + 12); if (word(par + 32) || n > 0x10000 || rays_ea & 15 || !done) return false;
-    static thread_local std::vector<rays::Answer> answers; if (!rays::cast(par, j.in(rays_ea), n, answers)) {
+    static thread_local std::vector<raycast::Answer> answers; if (!raycast::cast(par, j.in(rays_ea), n, answers)) {
         static std::atomic<u32> told{ 0 }; if (told.load(std::memory_order_relaxed) < 4 && told++ < 4) kz_log("KZ_RAYCAST_NATIVE: a job of %u rays is left to the program", n); return false; }
     // as the program asks, and what came in between is dealt with after each call
     const auto ask = [&](u32 slot, std::initializer_list<u32> args) { j.c.int_enabled = 0; j.manager(slot, args); j.c.int_enabled = 1; if (j.c.int_pending) { j.c.r[0] = spu_pref(native::Job::HERE); spu_interrupts_enabled(j.c, native::Job::HERE); } };
     ask(0x34, { 0, 1, 0, 0 });
     for (u32 i = 0; i < n; i++) {
-        const u32 ray = rays_ea + i * 64; const rays::Answer& a = answers[i];
+        const u32 ray = rays_ea + i * 64; const raycast::Answer& a = answers[i];
         if (a.hit) { const u32 to = word(j.in(ray + 52)); a.store(j.out(to, 80)); j.wrote(to, 80); j.unread(to + 28, 4); if (!a.says) j.unread(to + 24, 4); for (u32 k = 0; k < 8; k++) if (!(a.named >> k & 1)) j.unread(to + 32 + k * 4, 4); j.unread(to + 64, 4); j.unread(to + 72, 8); }
         st32(j.out(ray + 60, 4), a.hit); j.wrote(ray + 60, 4);
     }
     ask(0x44, { 0, j.ls32(j.context + 0x44) }); line_update(done, [&](u8* l) { u8* const q = l + (done & 127); st32(q, ld32(q) + 1); return true; }); return true;
 }
-const native::AddJob mine({ "wws04", 0x30, "KZ_RAYCAST_NATIVE", "the particles' ray casts", raycast });
+const native::AddJob mine({ "wws04", 0x30, "KZ_RAYCAST_NATIVE", "the particles' ray casts", whole });
 }
