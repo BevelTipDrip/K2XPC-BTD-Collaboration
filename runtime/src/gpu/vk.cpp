@@ -299,6 +299,7 @@ void pre_upload(Image* i, const VkBufferImageCopy& region) { Upload u{}; u.one =
 // ---- window and swapchain, owned by the recorder thread except for the message loop
 static std::atomic<u32> win_size{ 0 }; static VkSurfaceKHR surface; static VkSwapchainKHR swap; static std::vector<VkImage> swap_images; static std::vector<VkSemaphore> sem_render; static VkSemaphore sem_acquire[BATCHES + 1]; static u32 swap_w, swap_h;
 static bool fullscreen;
+static const bool pace_lock = [] { const char* e = getenv("KZ_LOCK"); return e && *e == '1'; }(); // KZ_LOCK=1 (Linux): the screen is the only clock. A frame goes out when the one before it has been shown, so it comes with the next refresh; one done frame stays in reserve (presenter_for_limiter), and the game runs into that
 static std::mutex shown_mutex, to_wait_mutex; static std::condition_variable to_wait_cv; static std::deque<std::pair<u64, u32>> to_wait; static u64 present_id; // shown_mutex: held while it waits, and by whoever makes the swapchain anew
 static const bool own_pace = [] { const char* e = getenv("KZ_EVEN_PACE"); return e && *e == '1'; }(), limiter_paces = !own_pace && [] { const char* e = getenv("KZ_PRESENT_THREAD"); return e && *e == '1'; }(), even_pace = own_pace || limiter_paces; // see "an even pace"; even_pace: a thread of its own presents
 static const size_t RESERVE = [] { const char* e = getenv("KZ_PRESENT_RESERVE"); return (size_t)(e ? *e != '0' : 1); }(); // KZ_PRESENT_THREAD: done frames behind the one that is being presented, 1 or 0. With 0 all but a frame's last batch goes to the card meanwhile
@@ -408,7 +409,7 @@ static void swap_create() {
     // The engine paces itself on its own vertical blank, so the display must never hold the recorder back: newest image wins, without tearing. UNCAPPED shows each image at once
     // (it may tear): with MAILBOX NVIDIA's driver held a window to the monitor's refresh (144 of some 210 frames a second).
     auto has = [&](VkPresentModeKHR m) { return std::count(pm.begin(), pm.end(), m) != 0; }; present_free = port_settings().fps == -1;
-    ci.presentMode = present_free && has(VK_PRESENT_MODE_IMMEDIATE_KHR) ? VK_PRESENT_MODE_IMMEDIATE_KHR : has(VK_PRESENT_MODE_MAILBOX_KHR) ? VK_PRESENT_MODE_MAILBOX_KHR : VK_PRESENT_MODE_FIFO_KHR;
+    ci.presentMode = pace_lock ? VK_PRESENT_MODE_FIFO_KHR : present_free && has(VK_PRESENT_MODE_IMMEDIATE_KHR) ? VK_PRESENT_MODE_IMMEDIATE_KHR : has(VK_PRESENT_MODE_MAILBOX_KHR) ? VK_PRESENT_MODE_MAILBOX_KHR : VK_PRESENT_MODE_FIFO_KHR;
     { static int told = -1; if (told != (int)ci.presentMode) { told = (int)ci.presentMode; kz_log("display: %s", told == 0 ? "each frame is shown at once (UNCAPPED)" : told == 1 ? "the newest frame is shown at each refresh" : "frames wait for the refresh"); } }
 #ifdef _WIN32
     VkSurfaceFullScreenExclusiveInfoEXT fe{ VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_INFO_EXT }; VkSurfaceFullScreenExclusiveWin32InfoEXT fw{ VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_WIN32_INFO_EXT };
@@ -445,7 +446,7 @@ static FILE* pace_file; static std::mutex pace_file_mutex;
 static void pace_row(const PaceRow& r) { std::lock_guard g(pace_file_mutex); fwrite(&r, sizeof r, 1, pace_file); }
 // When a frame was really shown: a thread of its own waits for each (VK_KHR_present_wait) and looks at the clock. (VK_GOOGLE_display_timing says it more exactly, but with it the game crashed in the Deck's driver.)
 static PFN_vkWaitForPresentKHR wait_shown; struct Timed { VkPresentIdKHR info; u64 id; };
-static const void* timed(Timed& t, u32) { if (!wait_shown || !pace_file) return nullptr; t.id = ++present_id; t.info = { VK_STRUCTURE_TYPE_PRESENT_ID_KHR, nullptr, 1, &t.id }; return &t.info; } // for the call's pNext
+static const void* timed(Timed& t, u32) { if (!wait_shown || !(pace_file || pace_lock)) return nullptr; t.id = ++present_id; t.info = { VK_STRUCTURE_TYPE_PRESENT_ID_KHR, nullptr, 1, &t.id }; return &t.info; } // for the call's pNext
 static void shown_rows(u32 frame) { if (!wait_shown || !pace_file) return; { std::lock_guard g(to_wait_mutex); to_wait.push_back({ present_id, frame }); } to_wait_cv.notify_one(); }
 static void shown_main() { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST); for (;;) { std::pair<u64, u32> w; { std::unique_lock g(to_wait_mutex); to_wait_cv.wait(g, [] { return !to_wait.empty(); }); w = to_wait.front(); to_wait.pop_front(); }
     std::lock_guard g(shown_mutex); if (swap && wait_shown(vk.dev, swap, w.first, 100000000) == VK_SUCCESS) pace_row({ 4, w.second, gcm_time_ns(), 0, 0, 0, 0 }); } }
@@ -500,11 +501,12 @@ static void presenter_for_limiter() {
             if (pace_stop || swap_stale) { to_show.clear(); pace_parked = true; swap_cv.notify_all(); swap_cv.wait(g, [] { return !pace_stop && !swap_stale; }); passes = next = 0; last_back = 0; kz_pace_us.store(0, std::memory_order_relaxed); }
             g.unlock(); pace_images(); g.lock(); if (to_show.empty()) { waited = true; swap_cv.wait_for(g, std::chrono::microseconds(500)); if (to_show.empty()) continue; } f = to_show.front(); }
         while (vkWaitForFences(vk.dev, 1, &image_done[f.image], VK_TRUE, 300000) == VK_TIMEOUT) pace_images(); // done, before the call: an overlay (RTSS) draws into the image inside of it, on this queue, and does not wait for the other one. With a reserve it is done long since
+        if (pace_lock && wait_shown && present_id) for (int n = 0; n < 8 && wait_shown(vk.dev, swap, present_id, 8000000) == VK_TIMEOUT; n++) pace_images();
         if (pace_cap > 0) { u64 now = gcm_time_ns(); if (next == 0 || (double)now - next > pace_cap) next = (double)now; while ((double)(now = gcm_time_ns()) < next) { pace_images(); if (next - (double)now > 1200000) sleep_us((u64)std::min((next - (double)now - 1000000) / 1000, 500.)); else _mm_pause(); } next += pace_cap; }
-        VkPresentInfoKHR p{ VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; p.waitSemaphoreCount = 1; p.pWaitSemaphores = &sem_render[f.image]; p.swapchainCount = 1; p.pSwapchains = &swap; p.pImageIndices = &f.image; const u64 call = gcm_time_ns(); VkResult r;
+        VkPresentInfoKHR p{ VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; p.waitSemaphoreCount = 1; p.pWaitSemaphores = &sem_render[f.image]; p.swapchainCount = 1; p.pSwapchains = &swap; p.pImageIndices = &f.image; Timed times; p.pNext = timed(times, f.frame); const u64 call = gcm_time_ns(); VkResult r;
         { audit::Span s(audit::PRESENT, f.frame); if (present_alone) r = vkQueuePresentKHR(present_queue, &p); else { std::lock_guard g(queue_mutex); r = vkQueuePresentKHR(vk.queue, &p); } }
         const u64 back = gcm_time_ns(); empty += waited;
-        if (last_back) { const double x = (double)(back - last_back); held_by = back - call > 500000 || pace_cap > 0 ? std::min(held_by + 1, 8) : std::max(held_by - 1, 0); passes = passes < 1e6 ? x : passes + (std::clamp(x, .5 * passes, 2 * passes) - passes) / 6; kz_pace_us.store(held_by >= 4 && x < 60e6 ? (u32)(passes / 1000) : 0, std::memory_order_relaxed); }
+        if (last_back) { const double x = (double)(back - last_back); held_by = back - call > 500000 || pace_cap > 0 || pace_lock ? std::min(held_by + 1, 8) : std::max(held_by - 1, 0); passes = passes < 1e6 ? x : passes + (std::clamp(x, .5 * passes, 2 * passes) - passes) / 6; kz_pace_us.store(held_by >= 4 && x < 60e6 ? (u32)(passes / 1000) : 0, std::memory_order_relaxed); }
         last_back = back; if (pace_file) pace_row({ 1, f.frame, f.flip, 0, 0, call, back }); shown_rows(f.frame);
         { std::lock_guard g(swap_mutex); to_show.pop_front(); images_held--; if (r == VK_ERROR_SURFACE_LOST_KHR) surface_gone = swap_stale = true; else if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) swap_stale = true; else if (r < 0) VKC(r); else surface_lost_in_a_row = 0; } swap_cv.notify_all();
         if (++shown == 200) std::thread([] { for (int n = 0; n < 6; n++) { raise_driver(); sleep_us(5000000); } }).detach();
@@ -526,11 +528,11 @@ static void presenter_main() {
         } else took.clear(), T = 0, kz_pace_us.store(0, std::memory_order_relaxed); // a loading screen, a film, a hitch
         last_done = done;
         for (u64 now; (now = gcm_time_ns()) < due;) { pace_images(); if (due - now > AWAKE + 200000) sleep_us(std::min<u64>((due - now - AWAKE) / 1000, 500)); else _mm_pause(); }
-        VkPresentInfoKHR p{ VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; p.waitSemaphoreCount = 1; p.pWaitSemaphores = &sem_render[f.image]; p.swapchainCount = 1; p.pSwapchains = &swap; p.pImageIndices = &f.image; const u64 call = gcm_time_ns(); VkResult r;
+        VkPresentInfoKHR p{ VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; p.waitSemaphoreCount = 1; p.pWaitSemaphores = &sem_render[f.image]; p.swapchainCount = 1; p.pSwapchains = &swap; p.pImageIndices = &f.image; Timed times; p.pNext = timed(times, f.frame); const u64 call = gcm_time_ns(); VkResult r;
         if (present_alone) r = vkQueuePresentKHR(present_queue, &p); else { std::lock_guard g(queue_mutex); r = vkQueuePresentKHR(vk.queue, &p); }
         const u64 back = gcm_time_ns(); if (T != 0 && last_back) { // for the game's clocks: our pace, or, where a limiter holds the frames within the call, the time that really passes
             held_by = back - call > 500000 ? std::min(held_by + 1, 8) : std::max(held_by - 1, 0); passes += (std::clamp((double)(back - last_back), .5 * passes, 2 * passes) - passes) / 6; if (passes < 1e6 || held_by < 4) passes = T; kz_pace_us.store((u32)(passes / 1000), std::memory_order_relaxed); }
-        last_back = back; last_call = call; if (pace_file) pace_row({ 1, f.frame, f.flip, done, due, call, back });
+        last_back = back; last_call = call; if (pace_file) pace_row({ 1, f.frame, f.flip, done, due, call, back }); shown_rows(f.frame);
         { std::lock_guard g(swap_mutex); to_show.pop_front(); images_held--; if (r == VK_ERROR_SURFACE_LOST_KHR) surface_gone = swap_stale = true; else if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) swap_stale = true; else if (r < 0) VKC(r); else surface_lost_in_a_row = 0; } swap_cv.notify_all();
         if (++shown == 200) std::thread([] { for (int n = 0; n < 6; n++) { raise_driver(); sleep_us(5000000); } }).detach(); // some of them start later
         if (shown % 6000 == 0) { kz_log("gpu: an even pace: %.2f ms a frame now, %.1f %% of the last 6000 came too late to wait", T / 1e6, late / 60.); late = 0; }
@@ -743,7 +745,7 @@ void vk_init(const InitOptions& o) {
     VkPhysicalDeviceExtendedDynamicStateFeaturesEXT ed{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_FEATURES_EXT }; VkPhysicalDeviceFeatures2 f2{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 }; const char* no = getenv("KZ_NO_EDS");
 #ifndef _WIN32
     VkPhysicalDevicePresentIdFeaturesKHR ids{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR }; VkPhysicalDevicePresentWaitFeaturesKHR waits_{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR }; ids.presentId = waits_.presentWait = VK_TRUE; ids.pNext = &waits_;
-    const char* pace_to = getenv("KZ_PACE_LOG"); const bool tells = pace_to && *pace_to && has(VK_KHR_PRESENT_ID_EXTENSION_NAME) && has(VK_KHR_PRESENT_WAIT_EXTENSION_NAME); if (tells) { ext.push_back(VK_KHR_PRESENT_ID_EXTENSION_NAME); ext.push_back(VK_KHR_PRESENT_WAIT_EXTENSION_NAME); }
+    const char* pace_to = getenv("KZ_PACE_LOG"); const bool tells = (pace_lock || (pace_to && *pace_to)) && has(VK_KHR_PRESENT_ID_EXTENSION_NAME) && has(VK_KHR_PRESENT_WAIT_EXTENSION_NAME); if (tells) { ext.push_back(VK_KHR_PRESENT_ID_EXTENSION_NAME); ext.push_back(VK_KHR_PRESENT_WAIT_EXTENSION_NAME); }
     const bool clocks = has(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME); if (clocks) ext.push_back(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME);
 #endif
     if (has(VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME) && !(no && *no == '1')) { f2.pNext = &ed; vkGetPhysicalDeviceFeatures2(vk.phys, &f2); vk.eds = ed.extendedDynamicState; } if (vk.eds) ext.push_back(VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME);
@@ -777,7 +779,7 @@ void vk_init(const InitOptions& o) {
     vkGetDeviceQueue(vk.dev, vk.family, 0, &vk.queue); if (metadata) hdr_metadata = (PFN_vkSetHdrMetadataEXT)vkGetDeviceProcAddr(vk.dev, "vkSetHdrMetadataEXT");
     if (present_alone) vkGetDeviceQueue(vk.dev, vk.family, 1, &present_queue); pace_log_start();
 #ifndef _WIN32
-    if (tells && pace_file && (wait_shown = (PFN_vkWaitForPresentKHR)vkGetDeviceProcAddr(vk.dev, "vkWaitForPresentKHR"))) std::thread(shown_main).detach(); if (pace_file) kz_log("KZ_PACE_LOG: this driver %s when a frame was shown", wait_shown ? "tells" : "does not tell");
+    if (tells && (wait_shown = (PFN_vkWaitForPresentKHR)vkGetDeviceProcAddr(vk.dev, "vkWaitForPresentKHR")) && pace_file) std::thread(shown_main).detach(); if (pace_lock) kz_log("KZ_LOCK=1: %s", wait_shown ? "frames go by the screen's refresh" : "this driver does not tell when a frame was shown"); if (pace_file) kz_log("KZ_PACE_LOG: this driver %s when a frame was shown", wait_shown ? "tells" : "does not tell");
 #endif
     if (audit::on && has(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME)) calibrated = (PFN_vkGetCalibratedTimestampsEXT)vkGetDeviceProcAddr(vk.dev, "vkGetCalibratedTimestampsEXT"); if (audit::on && !calibrated) kz_log("waits: this driver has no calibrated clock, so when the card worked is not known");
     if (exclusive_ok) surface_caps2 = (PFN_vkGetPhysicalDeviceSurfaceCapabilities2KHR)vkGetInstanceProcAddr(vk.inst, "vkGetPhysicalDeviceSurfaceCapabilities2KHR");
