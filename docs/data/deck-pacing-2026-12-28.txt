@@ -189,3 +189,15 @@ THE DECK AT MSAA 2x, OVERLAY OFF (02:54 to 02:59; else as before, 1280x720, one 
 - The spare frame costs nothing in three views (2.2 ms from the last commands to the call), as the beat moves up to the frames.
 - In the light view frames pile up again (12 and 16 ms before the call) although the beat goes as fast as it may to catch up (238.5 a second): the game keeps pace with it. Why is open. pn-0 has a few frames of 20 to 34 ms there.
 - An app was packed on the PC from 03:07:50 to 03:08:08; the first measured view began at 03:08:28.
+
+THE USER'S THIRD SESSION (2026-12-29, 03:15 to 03:35, start 7, KZ_BEAT=2, no frame in reserve; captures/deck/user/7-beat; session.py, bigones.py, chain4.py). "In a static view where the CPU and GPU were both pulling around 3w, with plenty of headroom,
+I'd get intermittent spikes on the frametime graph that were big enough to make it to the display. During explosion is get lots of drops to 30 FPS. I tried with a variety of limiters, disabling the decks cap, allowing tearing, and every combination of
+the two ... It happens with a fixed clock and with an automatic one."
+At FRAME RATE 60 whole stretches of 20 s have no spike at all (220 to 280, 500 to 540, 920, 1040 to 1080, 1100 to 1140 s). The big ones are of three kinds:
+1. STILL VIEW: the game's frames come evenly (16 to 18 ms), then one is done by the card 11 to 14 ms later than usual, the next two as well, then the game is held (1173, 1175, 1176, 1188 s, at 1,300 MHz fixed; 479, 743 s). In our own runs with real
+   shown times (sr, bt, ov, dm; standing and turning) there are 50 of these: in 34 the screen had repeated a picture within the 130 ms before, 8 ms before in the middle; in 47 the game was held within seven frames. So: the compositor misses a refresh,
+   gives an image back a refresh later, our card waits for that image, the queue is full, the game waits. (A first count of 1,212 cases with one in six after a repeat had KZ_CAP and KZ_LOCK runs and small ones in it.)
+2. EXPLOSIONS: 4 to 28 frames in a row at 33 ms (972 and 1026 s; also 355, 401, 668, 673 at other rates). The card is done after 6 ms and draws 4 to 12 W, the commands take 5 to 10 ms: the game starts its next frame only at the second refresh. So the
+   processor, or the way the engine waits for a refresh; not the card, not the handover.
+3. CHECKPOINTS: each of the five saves in it ("write CHECKPNT.DAT, 501008 bytes") cost one frame of 33 to 51 ms (286, 328, 804, 946, 1080 s).
+Besides: 15 to 20 stalls of 540 to 580 ms between 765 and 885 s: the screen went from 60 to 90 Hz and back each time (gamescope's "new refresh cycle"), as when the Deck's menu is opened over a game with a limit.
