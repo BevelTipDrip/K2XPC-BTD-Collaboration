@@ -74,7 +74,7 @@ constexpr auto doors = all_doors(std::make_integer_sequence<u32, ROOM>());
 }
 // ---- whole jobs
 static Whole wholes[ROOM]; static bool whole_on[ROOM]; static u32 whole_count;
-AddJob::AddJob(const Whole& w) { if (whole_count == ROOM) return; const char* e = getenv(w.setting); whole_on[whole_count] = e && *e == '1'; wholes[whole_count++] = w; }
+AddJob::AddJob(const Whole& w) { if (whole_count == ROOM) return; const char* e = getenv(w.setting); whole_on[whole_count] = e && *e >= '1' && *e <= '9'; wholes[whole_count++] = w; }
 u32 Job::manager(u32 slot, std::initializer_list<u32> args) {
     u32 k = 3; for (u32 a : args) c.r[k++] = spu_pref(a); c.r[0] = spu_pref(HERE); t.ext(t, ls32(context + slot) & kSpuLsMask & ~3u); return word(3);
 }
