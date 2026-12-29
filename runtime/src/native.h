@@ -54,7 +54,7 @@ struct Job : Call {
     static const u8* in(u32 ea) { return g_mem + ea; }
     static u32 look(u32 ea, void* line) { if (line_others) line_others(ea & ~127u, 128); return line_read(ea, line); } // a line that others change while the job runs, all of it at one moment (GETLLAR)
     const u8* input(u32 address, u32 size) { return spu_input(t, address, size); } // what the job manager was to load to this local store address: always ask here, never at(): it mostly still lies in main memory, and is read there
-    u8* inout(u32 address, u32 size) { return const_cast<u8*>(input(address, size)); } // the same for what the job changes and the job manager puts back afterwards: changed where it lies, in main memory or here
+    u8* inout(u32 address, u32 size) { return const_cast<u8*>(input(address, size)); } // the same for what the job changes and the job manager puts back afterwards: changed where it lies, in main memory or here. Never with at(): what lies in main memory is not put back from here (spu.cpp, load)
     u32 buffer(u32 k) const { const u32 e = ls32(0xDF0 + (ls32(0x12E0) & 3) * 64 + k * 4); return *at(0x11B0 + (e & 0xFF)) * (e >> 16 & 0xFF) + (e >> 24) << 10; } // where buffer k of the job is, as the job manager answers when it is asked (slot 34), but without asking: so a job can look at its input and still be given back
     u8* out(u32 ea, u32 size) { if (t.before == before::WRITES) before::keep(ea, size); return g_mem + ea; }
     void wrote(u32 ea, u32 size) { kz::spu_lines_written(ea, size); }
