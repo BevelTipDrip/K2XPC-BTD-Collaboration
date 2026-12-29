@@ -36,9 +36,12 @@ float dot(__m128 a, __m128 b) { const __m128 p = _mm_mul_ps(a, b); return _mm_cv
 float root(float v) { // with the program's one step
     const __m128 q = _mm_set_ss(v), one = _mm_set_ss(1); if (!(v > 1.17549435e-38f)) return 0; const __m128 s = _mm_div_ss(one, _mm_sqrt_ss(q)); return _mm_cvtss_f32(_mm_mul_ss(_mm_fmadd_ss(_mm_fnmadd_ss(q, _mm_mul_ss(s, s), one), _mm_mul_ss(s, _mm_set_ss(0.5f)), s), q));
 }
-float inverse(float v) { const __m128i q = _mm_castps_si128(_mm_set1_ps(v)), r = spu::recip(q); return _mm_cvtss_f32(_mm_castsi128_ps(spu::fma(spu::fnms(r, q, spu::fone()), r, r))); }
-float large(__m128 middle, float size, __m128 place, __m128 looks, float by) { // how large it looks from there, 1 at most. (All that is not in front, or reaches there: 1)
-    const __m128 v = _mm_sub_ps(middle, place); if (dot(v, looks) < 0) return 1; const float away = root(dot(v, v)); return size > away ? 1 : inverse(away * by) * size;
+using Number = __m128i; // with the SPU's arithmetic: 1 / 0 is a very large number there, and that times 0 is 0
+Number num(float v) { return _mm_castps_si128(_mm_set1_ps(v)); }
+Number inverse(Number q) { const Number r = spu::recip(q); return spu::fma(spu::fnms(r, q, spu::fone()), r, r); }
+bool above(Number a, Number b) { return _mm_cvtsi128_si32(spu::fcgt(a, b)) != 0; }
+Number large(__m128 middle, float size, __m128 place, __m128 looks, float by) { // how large it looks from there, 1 at most. (All that is not in front, or reaches there: 1)
+    const __m128 v = _mm_sub_ps(middle, place); if (dot(v, looks) < 0) return spu::fone(); const float away = root(dot(v, v)); return size > away ? spu::fone() : spu::fm(inverse(num(away * by)), num(size));
 }
 Box around(const u8* r) { // its box, turned
     const __m128 a = vec(r + 0x80), b = vec(r + 0x90); if (_mm_movemask_ps(_mm_cmpgt_ps(a, b)) & 7) return { a, b };
@@ -62,13 +65,13 @@ struct Shadows : List {
 void Shadows::choose_all() {
     const u32 n = std::min(w(P + 0x78), READ), from_ = w(P + 0x7C); const __m128 place = vec(P + 0x30), looks = vec(P + 0x40), half = _mm_set1_ps(0.5f); const float by = f32(P + 0x50); Planes planes[STEPS]; float least[STEPS], smallest[STEPS];
     for (u32 i = 0; i < steps; i++) { if (lamp) planes[i].are(P + 0xB0, w(P + 0x170)); else planes[i].are(P + 0x1F0 + i * 0xD0, w(P + 0x2B0 + i * 0xD0)); if (!lamp) { least[i] = f32(P + 0x1C0 + i * 4); smallest[i] = f32(P + 0x1D0 + i * 4); } }
-    const __m128 lamp_place = vec(P + 0x1D0), lamp_looks = vec(P + 0x1E0); float over[STEPS]; if (!lamp) for (u32 i = 0; i < steps; i++) over[i] = inverse(f32(P + 0x1E0 + i * 4));
+    const __m128 lamp_place = vec(P + 0x1D0), lamp_looks = vec(P + 0x1E0); Number over[STEPS]; if (!lamp) for (u32 i = 0; i < steps; i++) over[i] = inverse(num(f32(P + 0x1E0 + i * 4)));
     for (u32 i = 0; i < n; i++) {
         const u32 a = w(g_mem + from_ + i * 4); if (i + 8 < n) { const u32 p = w(g_mem + from_ + (i + 8) * 4); for (u32 l = 0; l < RECORD; l += 64) _mm_prefetch((const char*)(g_mem + p + l), _MM_HINT_T0); }
         alignas(32) u8 b[RECORD]; const u8* r = see(a, RECORD, b); if (r[0xB6] & 0x40 || !w(r + 0xC8) || !(r[0xB7] & 1)) continue; const Box box = around(r); const float measure = (float)(w(r + 0xB4) >> 6 & 255);
-        const __m128 one = _mm_set1_ps(1); const __m128 middle = _mm_mul_ps(_mm_add_ps(_mm_blend_ps(box.least, one, 8), _mm_blend_ps(box.most, one, 8)), half), across = _mm_mul_ps(_mm_sub_ps(box.most, box.least), half); const float size = root(dot(across, across)), looks_ = large(middle, size, place, looks, by);
-        if (lamp) { if (f32(P + 0x1F4) * measure > looks_ || !planes[0].see(box) || f32(P + 0x1F8) > large(middle, size, lamp_place, lamp_looks, f32(P + 0x1F0))) continue; if (count_[0] < MOST) list(0)[count_[0]++] = a; continue; }
-        for (u32 s = 0; s < steps; s++) if (P[0x594 + s] && !(least[s] * measure > looks_) && !(smallest[s] > over[s] * size) && count_[s] < MOST && planes[s].see(box)) list(s)[count_[s]++] = a;
+        const __m128 one = _mm_set1_ps(1); const __m128 middle = _mm_mul_ps(_mm_add_ps(_mm_blend_ps(box.least, one, 8), _mm_blend_ps(box.most, one, 8)), half), across = _mm_mul_ps(_mm_sub_ps(box.most, box.least), half); const float size = root(dot(across, across)); const Number looks_ = large(middle, size, place, looks, by);
+        if (lamp) { if (above(num(f32(P + 0x1F4) * measure), looks_) || !planes[0].see(box) || above(num(f32(P + 0x1F8)), large(middle, size, lamp_place, lamp_looks, f32(P + 0x1F0)))) continue; if (count_[0] < MOST) list(0)[count_[0]++] = a; continue; }
+        for (u32 s = 0; s < steps; s++) if (P[0x594 + s] && !above(num(least[s] * measure), looks_) && !above(num(smallest[s]), spu::fm(over[s], num(size))) && count_[s] < MOST && planes[s].see(box)) list(s)[count_[s]++] = a;
     }
 }
 
@@ -78,13 +81,14 @@ void Shadows::frame(u32 x, u32 y, u32 x2, u32 y2, u32 sx, u32 sy, u32 sx2, u32 s
 void Shadows::view(const Matrix& m, float more, const u32* list, u32 n) {
     if (!n) return; for (u32 i = 0; i < 16; i++) { fits(8); put((i * 4 + 0x1740) | 0x40000, 2); }
     const u8* e = P + 0x90; const u32 sizes = w(e + 12), takes = w(P + 0xA0); Program v, f; v.is(see_large(w(e), (sizes >> 22) * 16, k.parts[0])); f.is(see_large(w(e + 4), (sizes >> 11 & 0x7FF) * 16, k.parts[1]));
-    alignas(32) u8 b[RECORD]; const u8* r = see(list[0], RECORD, b); streams(v, r + 0xC4); vertex_program(v); if (f.name() != fragment_now) { fragment_now = f.name(); fragment_used(f, f.name()); }
-    u32 one = w(r + 0xC8), two = w(r + 0xCC); const float depth = f32(P + 0x24); float last = -1e9f;
+    alignas(32) u8 b[RECORD]; const u8* r = see(list[0], RECORD, b); auto both = [&] { stream(v, w(r + 0xC8)); stream(v, w(r + 0xCC)); }; both(); vertex_program(v); // (what the last thing had and this one has not stays on: the program's table for that is empty)
+    if (f.name() != fragment_now) { fragment_now = f.name(); fragment_used(f, f.name()); }
+    alignas(16) u8 had[16]; memcpy(had, r + 0xC4, 16); const float depth = f32(P + 0x24); float last = -1e9f;
     for (u32 i = 0; i < n; i++) {
         if (i + 8 < n) ahead(list[i + 8], 0, 0); if (i + 4 < n) ahead(list[i + 4], 0, 1); if (i) r = see(list[i], RECORD, b); constant_matrix(v, w(P + 0xA4), times(m, matrix(r)));
         const u32 how = w(r + 0xB4), side = (how >> 4 & 3) == 1 ? 2 : (how >> 4 & 3) == 2; if (cull != side) { cull = side; culled(side); }
         const float own = (how >> 2 & 3) == 0 ? depth + f32(r + 0xBC) : (how >> 2 & 3) == 1 ? depth + (more + f32(r + 0xBC)) : depth; if (own != last) { last = own; fits(0x18); put(0x141EFC, h(v.parameter(takes) + 8), w(P + 0x20)); number(own); put(w(P + 0x28), w(P + 0x2C)); }
-        if (w(r + 0xC8) != one || w(r + 0xCC) != two) { one = w(r + 0xC8); two = w(r + 0xCC); streams(v, r + 0xC4); } if (one) primitives(r + 0xC4);
+        if (memcmp(had + 4, r + 0xC8, 12)) { memcpy(had, r + 0xC4, 16); both(); } if (w(r + 0xC8)) primitives(r + 0xC4); // (other indices, too: where both streams give the same attribute, the second takes it over once more)
     }
     next(false);
 }
