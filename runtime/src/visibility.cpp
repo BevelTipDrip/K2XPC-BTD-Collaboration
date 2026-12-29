@@ -239,9 +239,11 @@ struct Look {
     u32 views; Planes view[VIEWS];
 
     void gather(const u8* p, u32 n, bool inside, Candidate*& to) const {
-        const __m256i turn = _mm256_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12, 3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12);
+        const __m256i turn = _mm256_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12, 3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12), largest = _mm256_set1_epi32(0x7F7FFFFF);
         for (const u8* const end = p + n * 32; p < end; p += 32) {
-            const u32 kind = w(p + 28); if ((kind & bits) != bits) continue; const __m256 b = _mm256_castsi256_ps(_mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*)p), turn)); const __m128 lo = _mm256_castps256_ps128(b), hi = _mm256_extractf128_ps(b, 1);
+            const u32 kind = w(p + 28); if ((kind & bits) != bits) continue; __m256i v = _mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*)p), turn);
+            if (const __m256i endless = _mm256_cmpgt_epi32(_mm256_and_si256(v, _mm256_set1_epi32(INT32_MAX)), largest); _mm256_movemask_ps(_mm256_castsi256_ps(endless)) & 0x77) [[unlikely]] v = _mm256_blendv_epi8(v, _mm256_or_si256(_mm256_and_si256(v, _mm256_set1_epi32(INT32_MIN)), largest), _mm256_and_si256(endless, _mm256_setr_epi32(-1, -1, -1, 0, -1, -1, -1, 0))); // (the SPU knows no infinity: 0 times that is 0)
+            const __m256 b = _mm256_castsi256_ps(v); const __m128 lo = _mm256_castps256_ps128(b), hi = _mm256_extractf128_ps(b, 1);
             if (upside_down(lo, hi) || (!inside && whole.behind(Box8(lo, hi)))) continue; const u32 r = (u32)_mm_extract_epi32(_mm_castps_si128(lo), 3); *to++ = { lo, hi, kind, r ? r - 4 : 0 };
         }
     }
@@ -282,14 +284,14 @@ void Look::piece(const Candidate* c, u32 n, Found& f, Hand& hand) const {
         auto run = [&] { while (on) { u32 left = 0; for (u32 k = 0; k < on; k++) { Steps& s = steps[going[k]]; const u32 node = s.node, detail = s.detail; if (s.go(eye, hand)) { const u32 d = (u32)drawn.size(); drawn.push_back({ node, detail, NONE }); if (s.first == NONE) s.first = d; else drawn[s.last].next = d; s.last = d; _mm_prefetch((const char*)s.mem + node + 0x20 + w(s.mem + node + 0x20), _MM_HINT_T0); }
             if (s.node) { _mm_prefetch((const char*)s.mem + s.node, _MM_HINT_T0); _mm_prefetch((const char*)s.mem + s.node + 0x40, _MM_HINT_T0); going[left++] = going[k]; } } on = left; } };
         for (u32 k = 0; k < m; k++) {
-            Steps& s = steps[k]; s.first = NONE; s.node = 0; programs[k] = 0; const u32 record = things[k].c->record; u8 b[64]; const u8* r = g_mem + record; if (hand.before >= before::READS) { memcpy(b, r, 64); if (before::any(record, 64)) before::show_kept(b, record, 64); before::stamp(b, record); r = b; }
+            Steps& s = steps[k]; s.first = NONE; programs[k] = 0; const u32 record = things[k].c->record; u8 b[64]; const u8* r = g_mem + record; if (hand.before >= before::READS) { memcpy(b, r, 64); if (before::any(record, 64)) before::show_kept(b, record, 64); before::stamp(b, record); r = b; }
             const u32 flags = w(r + 0x14), update = w(r + 0x18), code = w(r + 0x28), size = w(r + 0x2C) >> 1; const V by = spu::fm(_mm_setr_epi32((int)w(r + 0x20), (int)w(r + 0x24), 0, 0), _mm_castps_si128(scale)); const u32 was = hand.exchange(record + 0x1C, frame);
             if ((!(flags & 0x200000) && !(flags & 0x400000 && update == frame)) || !code) continue; s.option = (!fresh && frame - 1 == was ? 0u : 2u) | (bits & 0x200 ? 0u : 1u); s.thing = things[k].c; _mm_storel_epi64((V*)&s.times, by);
-            s.mem = g_mem; if (hand.kept(code, size)) { auto& q = copies.emplace_back(std::make_unique<u8[]>(size + 256)); memcpy(q.get(), g_mem + code, size); before::show_kept(q.get(), code, size); s.mem = q.get() - code; } // (a program of the particles)
-            programs[k] = s.node = code; const char* const p = (const char*)s.mem + code; _mm_prefetch(p, _MM_HINT_T0); _mm_prefetch(p + 0x40, _MM_HINT_T0);
+            programs[k] = code; s.last = size; const char* const p = (const char*)g_mem + code; _mm_prefetch(p, _MM_HINT_T0); _mm_prefetch(p + 0x40, _MM_HINT_T0);
         }
         for (u32 k = 0; k < m; k++) if (const u32 code = programs[k]) {
             Steps& s = steps[k]; if (s.option & 1) for (u32 q = 0; q < k; q++) if (programs[q] == code) { run(); break; } // the same program twice: its state changes
+            s.mem = g_mem; if (const u32 from = code & ~127u, n_ = (code + s.last + 127 & ~127u) - from; hand.kept(from, n_)) { auto& q = copies.emplace_back(std::make_unique<u8[]>(n_)); memcpy(q.get(), g_mem + from, n_); before::show_kept(q.get(), from, n_); s.mem = q.get() - from; } // (a program of the particles)
             if ((s32)w(s.mem + code + 0x14) > 0) s.option &= ~1u; s.node = code + 0x20; s.detail = 31; s.depth = 0; if (const u32 next = s.to(code + 0x2C)) s.push(next, 31, false); going[on++] = (u8)k;
         }
         run();
@@ -327,8 +329,8 @@ struct Run { // of one worker, used again and again
     u32 order[VIEWS]; bool ahead(u32 a, u32 b) const { const s32 x = level.level(views[a].volume), y = level.level(views[b].volume); return x > y || (x == y && views[a].volume < views[b].volume); }
     void sort(s32 first, s32 last, u32& seed) {
         if (last <= first) return; seed = seed * 0x19660D + 0x3C6EF35F; std::swap(order[first], order[first + (s32)((seed >> 8) % (u32)(last - first))]); s32 up = first - 1, down = last;
-        while (down > up) { if (ahead(order[++up], order[first])) continue; if (down <= up) break; bool swap = false; while (--down, swap = !ahead(order[first], order[down]), !swap && down > up) {} if (!swap || down <= up) break; std::swap(order[up], order[down]); }
-        std::swap(order[up], order[first]); sort(first, up - 1, seed); sort(up + 1, last, seed);
+        while (down > up) { if (ahead(order[++up], order[last])) continue; if (down <= up) break; bool swap = false; while (--down, swap = !ahead(order[last], order[down]), !swap && down > up) {} if (!swap || down <= up) break; std::swap(order[up], order[down]); }
+        std::swap(order[up], order[last]); sort(first, up - 1, seed); sort(up + 1, last, seed);
     }
     bool begin(const Hand& hand), whole(const V* planes, u32 n, V eye, V ahead_), prepare(const Hand& hand);
     u32 starts(const V* planes, u32 n, V eye, V ahead_, u32* start);
