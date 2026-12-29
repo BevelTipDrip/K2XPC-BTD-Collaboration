@@ -26,7 +26,7 @@
 
 namespace lists {
 using native::Job;
-constexpr u32 PARAMS = 0xB00, RECORD = 0xF0, PIECE = 0x3FFC, NONE = ~0u, LIGHT = 0x340, PROBE = 0x290;
+constexpr u32 PARAMS = 0xB00, RECORD = 0xF0, PIECE = 0x3FFC, NONE = ~0u, LIGHT = 0x340, PROBE = 0x290, LISTS = 0x8000;
 inline u32 w(const u8* p) { return ld32((u8*)p); }
 inline u32 h(const u8* p) { return ld16((u8*)p); }
 inline float f32(const u8* p) { const u32 v = w(p); float f; memcpy(&f, &v, 4); return f; }
@@ -57,7 +57,7 @@ struct Program { const u8 *p = nullptr, *code = nullptr; void is(const u8* at) {
 struct Tables { u32 blend /* 18 for each: on, four factors, how they are joined */, stipple, sides, side, on, test, figure; }; // in the image of each program, at its own places
 
 struct Work { // what is too large for the stack; one for each worker
-    alignas(64) u8 first[PIECE + 0x80]; alignas(64) u32 lists[0x8000]; alignas(64) u8 parts[2][0x8000], small[4][0x8000]; // lists: each program's own
+    alignas(64) u8 first[PIECE + 0x80]; alignas(64) u32 lists[LISTS]; alignas(64) u8 parts[2][0x8000], small[4][0x8000]; // lists: each program's own
     // the constants of the fragment program at hand that are not as in its code: `of` == now. sums: of the last programs, and with which constants
     struct Constant { __m128i v; u32 of; }; alignas(64) Constant constant[0x2000]; u32 now = 0; u16 changed[0x2000]; u32 changes = 0, run = 0; struct Sum { u32 run = 0, ea, n, sum; u16 which[12]; __m128i v[12]; } sums[64];
 };

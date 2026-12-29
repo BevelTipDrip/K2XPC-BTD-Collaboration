@@ -5,8 +5,8 @@
 // All numbers are big-endian, offsets hexadecimal.
 // The task's arguments: {list, how many, parameters | kind of list, description of where the commands go}. The list: addresses of records, up to the first 0.
 // Kind 0, the picture in full: each object by its mesh's program 12, into what is being drawn to already.
-// Kind 1, two pictures of smaller size (half, a quarter), later laid over the first: a record's bit 13 of +C0 puts it into the first, with program 13, else bit 14 into the second, with program 14. Those with bit 15 are drawn once more
-//   when all are done, with program 15, into a third (what bends the picture behind it, most likely).
+// Kind 1, two pictures of smaller size (half, a quarter), later laid over the first: a record's bit 13 (hexadecimal) of +C0 puts it into the first, with program 13, else bit 14 into the second, with program 14. Those
+//   with bit 15 are drawn once more when all are done, with program 15 and without the lamps, into a third.
 // The parameters (A00): matrices as in the geometry pass; +290 the job for the light probes; +308, +9F8 counters to be taken down at the end; +340 light and fog, +4A0 the same for the second picture; +600 where the two are drawn to,
 //   54 each; +6B0 the four lamps, D0 each; +9FC the third picture's: light and fog, then where it is drawn to.
 // A lamp: +0 to +60 numbers, +70 a matrix, +B0 a texture. Where a program's parameters go (lists.h) has for each lamp at +18 to +24 a table of nine parameters that take them.
@@ -46,7 +46,7 @@ void Forward::small(u32 a) {
 void Forward::once_more(u32 a) { alignas(32) u8 b[RECORD]; const u8* r = see(a, RECORD, b); memcpy(third + 0xF0, third + 0x110, 4); if (Choice c; choose(r, 0x15, c)) draw(r, c, third); drawn(); }
 
 void Forward::run(u32 list, u32 n, u32 kind) {
-    begin(); u32 m = 0; for (n = std::min<u32>(n, std::size(k.lists)); m < n; m++) if (!(k.lists[m] = w(g_mem + list + m * 4))) break;
+    begin(); u32 m = 0; for (n = std::min(n, LISTS); m < n; m++) if (!(k.lists[m] = w(g_mem + list + m * 4))) break;
     if (!kind) each(m, [&](u32 a) { whole(a); }, [](u32) { return 0x12u; });
     else {
         see(w(P + 0x9FC), THIRD, third); memcpy(fog[0], P + LIGHT + 0x80, 16); memcpy(fog[1], P + LIGHT + 0x1E0, 16);
@@ -58,7 +58,7 @@ void Forward::run(u32 list, u32 n, u32 kind) {
 }
 
 bool forward(Job& j) {
-    SpuThread& t = j.t; alignas(16) u32 a[4]; _mm_store_si128((__m128i*)a, _mm_shuffle_epi32(t.c.r[3], 0x1B)); if (recorded(t) || (a[2] & 15) > 1 || a[1] > std::size(((Work*)nullptr)->lists)) return false;
+    SpuThread& t = j.t; alignas(16) u32 a[4]; _mm_store_si128((__m128i*)a, _mm_shuffle_epi32(t.c.r[3], 0x1B)); if (recorded(t) || (a[2] & 15) > 1 || a[1] > LISTS) return false;
     Rounding toward_zero; Forward f(j, a[2] & ~15u, a[3]); f.run(a[0], a[1], a[2] & 15); st32(t.ls + 0x2FD0, 0); return true;
 }
 const native::AddJob mine({ "elf07", 0x78, "KZ_FORWARD_NATIVE", "the forward pass's list", forward });
