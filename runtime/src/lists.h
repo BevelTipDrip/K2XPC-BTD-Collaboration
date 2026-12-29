@@ -53,7 +53,7 @@ inline __m128i mixed(__m128i a, __m128i b) {
     c = _mm_xor_si128(_mm_sub_epi32(_mm_sub_epi32(c, x), y), _mm_srli_epi32(y, 5)); x = _mm_xor_si128(_mm_sub_epi32(_mm_sub_epi32(x, y), c), _mm_srli_epi32(c, 3)); y = _mm_xor_si128(_mm_sub_epi32(_mm_sub_epi32(y, c), x), _mm_slli_epi32(x, 10));
     return _mm_xor_si128(_mm_sub_epi32(_mm_sub_epi32(c, x), y), _mm_srli_epi32(y, 15));
 }
-struct Program { const u8 *p = nullptr, *code = nullptr; void is(const u8* at) { p = at; code = at + h(at + 0x16); } u32 name() const { return w(p); } const u8* parameter(u32 n) const { return p + h(p + 0x12) + ((n & 0x3FFF) - 1) * 12; } };
+struct Program { const u8 *p = nullptr, *code = nullptr; void is(const u8* at) { p = at; code = at + h(at + 0x16); } u32 name() const { return w(p); } const u8* parameter(u32 n) const { return p + h(p + 0x12) + ((int)(n & 0x3FFF) - 1) * 12; } };
 struct Tables { u32 blend /* 18 for each: on, four factors, how they are joined */, stipple, sides, side, on, test, figure; }; // in the image of each program, at its own places
 
 struct Work { // what is too large for the stack; one for each worker

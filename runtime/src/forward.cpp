@@ -50,7 +50,8 @@ void Forward::run(u32 list, u32 n, u32 kind) {
     if (!kind) each(m, [&](u32 a) { whole(a); }, [](u32) { return 0x12u; });
     else {
         see(w(P + 0x9FC), THIRD, third); memcpy(fog[0], P + LIGHT + 0x80, 16); memcpy(fog[1], P + LIGHT + 0x1E0, 16);
-        each(m, [&](u32 a) { small(a); }, [](u32 a) { return kind_of(w(g_mem + a + 0xC0)); });
+        const u32 behind = m + 1 < n ? w(g_mem + list + m * 4 + 4) : 0; each(m, [&](u32 a) { small(a); }, [](u32 a) { return kind_of(w(g_mem + a + 0xC0)); });
+        if (alignas(16) u8 b[0x10]; behind && w(see(behind + 0xC0, 0x10, b)) & 0x200000 && again < AGAIN) k.lists[again++] = behind; // (the program had already looked at the one behind a 0)
         picture_is(third, third + 0x160); each(again, [&](u32 a) { once_more(a); }, [](u32) { return 0x15u; });
     }
     close(); count(w(P + 0x9F8), -1); count(w(P + 0x308), -1);
