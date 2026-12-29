@@ -1,0 +1,15 @@
+K2XPC BTD EDITION 0.1.0 ON THE PC (2026-12-29, 18:09 to 18:30; the package as others get it, no switch set unless said; second level, 4K, MSAA 2, detail 250 % unless said; 240 Hz G-Sync, RTSS running at 237; one run each; k2xauto.py, k2xrefresh.py)
+
+The game's own frames (KZ_FRAMES), 1 % / 0.1 % low      the monitor's refreshes: within 5 %, 1 % / 0.1 % low, longest gap
+                                   standing    turning     light       standing             turning              light
+UNCAPPED  4affcf8 (one ahead)      114 / 103   111 / 103   107 / 101   99 %, 227 / 220, 4.9  99 %, 225 / 194, 6.1  98 %, 222 / 204, 5.5
+          the same, two ahead      206 / 172   186 / 169   189 / 175
+          the same, one in reserve 112 / 103   113 / 106   114 / 108
+          play-native (17cd640)    198 / 182   184 / 162   212 / 191   99 %, 226 / 209, 5.2 100 %, 230 / 222, 4.7 100 %, 229 / 222, 4.7
+          db5b7cb (auto: two)      207 / 192   185 / 173   191 / 179   99 %, 228 / 217, 4.6  99 %, 227 / 221, 5.7 100 %, 229 / 224, 5.0
+120       4affcf8                  111 / 108   105 / 100   104 / 100   99 %, 114 / 113, 9.0  98 %, 114 / 112, 9.0  92 %, 112 / 111, 9.0
+60        4affcf8                   56 / 55     55 / 55     56 / 55   100 %, 116 / 114, 8.8  96 %, 113 / 111, 9.1  99 %, 115 / 113, 8.9     (each picture twice)
+          db5b7cb, again            56 / 54        -        56 / 55   100 %, 116 / 115, 8.9        -              100 %, 116 / 114, 8.8
+          KZ_DEFAULTS=0             56 / 55        -        58 / 58    11 %,  53 / 52, 19.3        -               91 %, 112 / 112, 9.0
+30        db5b7cb, MSAA off, 100 %  29 / 28        -        29 / 29    94 %,  81 / 73, 14.4        -               98 %,  85 / 84, 12.0     (each three times)
+No FATAL in any. The package is the players' build and writes no pace file, so only the refreshes are known of the screen, not which frame each shows.

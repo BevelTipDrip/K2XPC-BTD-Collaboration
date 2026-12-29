@@ -58,6 +58,9 @@ The user's aim, from MediEvil: "things are set up to let the CPU run ahead, to t
 
 ## Evidence
 
+- **`auto` (db5b7cb, 2026-12-29; in releases for Windows): 2 at UNCAPPED, 1 at a rate of the game's own.** Behind RTSS at 237, 1 % / 0.1 % low of the game's own frames in three views: one ahead 107 to 114 / 101 to 103, two ahead 185 to 207 / 173 to 192
+  (`KZ_PRESENT_RESERVE` 0 or 1 makes no difference). The monitor's refreshes were even in both (222 to 230). So frame times taken in the game and on the screen can tell different stories: with one ahead the screen is even and what is on it moves unevenly.
+
 - **Why** ([data](../../docs/data/frames-ahead-2026-12-23.txt)): in the heavy part of the user's own play (run feeders, 40 to 80 s) the main thread waited 2.27 of 5.51 ms for the card's side in ordinary frames, while the first frame of a tick had 2.0 ms
   more work and 0.6 ms of Havok: 6.72 ms. 69 to 92 % of the longest 1 % of frames lay at a tick.
 - With only the runtime's condition changed (runs fa): labels had come early in every frame before too, no clear difference.

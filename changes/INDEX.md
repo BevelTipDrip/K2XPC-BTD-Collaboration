@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-89 card(s).
+90 card(s).
 
 ## runtime
 
@@ -114,6 +114,7 @@ _the launcher, PC settings and their menus, the package, updates_
 |---|---|---|---|---|
 | [game-arch](launcher/game-arch.md) | active | off | candidate | KZ_GAME_ARCH=v4: the game code built for processors with AVX-512 |
 | [game-stamp-pycache](launcher/game-stamp-pycache.md) | active | on | submitted | The game code's stamp leaves out Python byte code, and the build runs Python with -B: a new package of the same K2XPC no longer asks to build the game again |
+| [release-defaults](launcher/release-defaults.md) | active | on | no | K2XPC_BTD: our changes on by themselves in a release, with a name, version and update address of their own |
 | [steady-clock](launcher/steady-clock.md) | active | n/a | candidate | KZ_STEADY_CLOCK=MHz: upstream's STEADY GRAPHICS CLOCK on the Steam Deck with another clock than 1,000 MHz |
 
 ## tooling

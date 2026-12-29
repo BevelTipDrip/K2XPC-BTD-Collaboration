@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**49 changes in use**, 24 built but not used, 8 tried and dropped, 8 for measuring. Last card changed: 2026-12-29.
+**50 changes in use**, 24 built but not used, 8 tried and dropped, 8 for measuring. Last card changed: 2026-12-29.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -187,6 +187,7 @@ translated code still does. C++ can read the game's memory where it is, and use 
 | Change | What was wrong, and what we did | Measured | Switch |
 |---|---|---|---|
 | [game-stamp-pycache](../changes/launcher/game-stamp-pycache.md) | The launcher asked to build the game code again although nothing had changed: files that Python writes were part of the check. | one needless rebuild less for each new package | always on |
+| [release-defaults](../changes/launcher/release-defaults.md) | Everything measured so far is off unless a switch is set. In the version for others it is on by itself. | nothing by itself: it carries the others to people who set no switches | always on |
 <!-- end -->
 
 ## What did not work

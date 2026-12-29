@@ -6,7 +6,8 @@ state: in progress
 priority: high
 opened: 2026-12-29
 updated: 2026-12-29
-cards: []
+cards:
+  - "[[release-defaults]]"
 issues:
   - "[[upstream-contributions]]"
   - "[[deck-pacing]]"
@@ -29,6 +30,13 @@ docs:
 6. Windows: `tools/package/make_package.sh`. Linux: `kb/tools/linux/deck/build.sh` puts our program into upstream's AppImage: look at what of it is upstream's.
 7. Tried as a new player does: an empty folder, the launcher finds the game, builds the game code, a level; on this PC and on the Deck.
 8. Release notes with what was measured, on what, and what is not tried (AMD and Intel cards on Windows, slower processors).
+
+## Done (2026-12-29)
+
+- Branch `release/btd-0.1` (local, db5b7cb) from feature/all-with-pieces: points 1 to 5, card [[release-defaults]]. The user on name and plan: "Yes that naming and plan are fine."
+- 6: `K2XPC-BTD-0.1.0.zip` (73 MB) and `K2XPC-BTD-x86_64.AppImage` (98 MB), both searched for paths, in `<workspace>/captures/release/0.1.0`, with the programs' debug names (kept here, not for others) and the draft of the page. Steps: `make_package.sh build/rel build/package/K2XPC-BTD`; the Deck's `build.sh` with `REL=1`.
+- 7 on this PC: done, the zip unpacked once more. **Not yet on the Deck** (asleep that evening).
+- **Open:** where testers report: the fork has Issues switched off. The tag is `btd-0.1.0`; the launcher looks for tags that begin so.
 
 ## Ruled out
 
