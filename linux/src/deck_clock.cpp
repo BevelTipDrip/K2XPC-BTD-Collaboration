@@ -21,7 +21,7 @@
 #include <vector>
 
 extern char** environ;
-static constexpr int MHZ = 1000; static constexpr double LEAST_WATTS = 14; // with a lower limit the processor needs all of it
+static const int MHZ = [] { const char* e = getenv("KZ_STEADY_CLOCK"); const int m = e ? atoi(e) : 0; return m >= 400 && m <= 1600 ? m : 1000; }(); /* KZ_STEADY_CLOCK=1300: another clock than that of 30 frames a second */ static constexpr double LEAST_WATTS = 14; // with a lower limit the processor needs all of it
 static std::string first_line(const std::string& p) { std::ifstream f(p); std::string s; std::getline(f, s); return s; }
 bool deck_clock_possible() { static const bool deck = first_line("/sys/class/dmi/id/sys_vendor") == "Valve" && (first_line("/sys/class/dmi/id/product_name") == "Jupiter" || first_line("/sys/class/dmi/id/product_name") == "Galileo"); return deck; }
 
