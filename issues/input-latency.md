@@ -16,12 +16,16 @@ issues:
   - "[[upstream-contributions]]"
 docs:
   - latency-test-plan.md
+  - data/input-latency-2026-12-29.txt
   - data/present-thread-2026-12-28.txt
 ---
 ## Now (2026-12-29)
 
 **The user** asks for a comparison on the desktop, RTSS off: the author's build and cap; his cap with our speed and nothing that adds delay; our cap the same way; our cap at its steadiest; Reflex; and "some of the things that let the CPU run ahead may not be as necessary, we may be able to claw back a lot of latency".
 Measured from input to picture, with the worst 10, 5, 1 and 0.1 %. The plan: [latency-test-plan](../docs/latency-test-plan.md). **Built, not run yet:** `tools/k2xrefresh.py` (every refresh, from outside of the game), `tools/k2xlatency.py` (the evaluation; `--test`: right on five made-up runs), the view `flick` in `tools/k2xauto.py`, and the package `v114-plain` (the author's 1.1.4, 2dfcf0a, unchanged, with the game code of 1.1.2: nothing changed there).
+
+**First look (2026-12-29, not in quiet yet; [data](../docs/data/input-latency-2026-12-29.txt)):** at 60 with his limiter 52.6 ms from input to screen in the author's 1.1.4 and 51.3 in ours, his uneven (37.8 % of the frames off by over 1 ms, ours 4.0). Proven with pictures: a picture shows the input read one setflip earlier than the marks' order says. And in both builds one more
+frame waits in the queue all the time: a whole period to be won. To be measured in quiet, with the variants of the plan.
 
 ## Found while planning
 
@@ -45,3 +49,4 @@ Measured from input to picture, with the worst 10, 5, 1 and 0.1 %. The plan: [la
 ## Timeline
 
 - 2026-12-29: opened; the plan written.
+- 2026-12-29, 13:36: the tools tried in the game; the link between input and picture proven; the queue of one frame found in both builds.

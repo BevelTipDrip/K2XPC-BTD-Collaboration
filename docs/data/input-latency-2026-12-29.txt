@@ -1,0 +1,16 @@
+FROM THE HAND TO THE SCREEN, first look (2026-12-29, 13:36 to 13:48; this PC, 240 Hz, G-Sync, RTSS off, 3840x2160, MSAA 2, detail 250 %, second level, view "flick": standing, short turns with the mouse). k2xlatency.py, k2xrefresh.py, k2xpics.py.
+TO SEE WHETHER THE TOOLS WORK: two agents were building on the PC meanwhile. The figures are to be measured again in quiet.
+
+WHICH PICTURE SHOWS WHICH INPUT (KZ_SHOT=2: every second frame as a picture, 1280x720; the shift of 130 and 100 pictures round 26 and 20 flicks against the angle read):
+  flip k shows what was read before setflip        k        k-1      k-2      k-3
+  the author's 1.1.4 (la-2)   correlation          0.975    0.998    0.971    0.897
+  ours, one frame ahead (lb-2)                     0.975    0.998    0.972    0.913
+So the engine is one frame deeper than the order of the marks: read, setflip, flip. The author's latgaps.py takes the first flip after the camera's setflip and leaves out that frame, and every frame that waits in the queue: his 5.0 ms at 60 (docs/INPUT.md) are not the way from the input to the hand-over of its picture.
+
+AT 60, HIS LIMITER IN BOTH (20 s, some 1,215 frames, one run each), ms:
+                               input to screen: middle, worst 10 %, 5 %, 1 %, 0.1 %     shown 1 % / 0.1 % low   longest   seen wrong by over 0.25 / 1 ms    his input wait: after the blank
+  the author's 1.1.4 (la-1)    52.6   59.2   60.1   61.4   62.4                         53 / 52                 19.6      79.6 % / 37.8 %                   10.7 %
+  ours (lb-1)                  51.3   58.0   58.8   59.7   60.2                         59 / 58                 17.4      27.4 % /  4.0 %                    1.7 %
+  ours: all switches, KZ_FRAMES_AHEAD=1, KZ_PRESENT_THREAD=1, KZ_PRESENT_RESERVE=0, KZ_POST_AT_ONCE=1, KZ_BEAT=2 (b0c3d24)
+- He holds 60 here (no frame over one and a half periods), but unevenly. Ours is even and 1.3 ms quicker, so evenness costs nothing at this rate.
+- In both, one frame waits in the queue the whole time (just before each setflip one flip is open). While pictures were taken (la-2, lb-2) none did. So the state can be left: a whole period (16.7 ms at 60, 8.3 at 120) to be won in both builds. Why it stays in it is open.

@@ -17,6 +17,8 @@ Every statement about behaviour is marked: **[code]** read in the code (file:lin
 6. The menu's rates are the author's *clock* in both builds (gcm.cpp:139 to 167, unchanged but for a note of the time [code]). So at 60 "his cap" and "our cap" are the same cap; ours only adds a presenting thread and a beat behind it. "Our cap" is really a rate he does not offer (237), or `KZ_CAP`.
 7. 1.1.3 and 1.1.4 changed nothing in presenting, the input wait or display following (`git diff v1.1.2 upstream/main`: vk.cpp, input.cpp, display_sync.cpp none; gcm.cpp only a pixel count; kbm.cpp one line [code]). So ours on 1.1.2 may stand against his 1.1.4; a merge first would touch some 14 conflicting places (trial merge, read only).
 
+8. **Added after the first runs: flip k shows the input read before setflip k - 1, not k** (pictures, 0.998; data/input-latency-2026-12-29.txt). k2xlatency.py counts so. Finding 2 above is confirmed in his build: one frame waits in the queue all the time at 60; in ours with one frame ahead, too.
+
 ## 2. The chain that is measured
 
 All times are the same clock (QPC). His marks are raw ticks of 100 ns, ours (`gcm_time_ns`) and Python's `perf_counter_ns` are nanoseconds.

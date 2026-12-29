@@ -20,6 +20,8 @@ AUTO = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.absp
 ROW = np.dtype([('kind', '<u4'), ('frame', '<u4'), ('v', '<u8', 5)])
 PANEL = 4.2                                                     # ms: an event ends the picture's way onto the panel
 P = (50, 90, 95, 99, 99.9)
+# BEHIND: the engine is one frame deeper than the order of the marks says. 130 pictures round 26 flicks (the author's 1.1.4, KZ_SHOT=2, run la-2, 2026-12-29): their shift goes with the angle read before setflip k - 1 (correlation 0.998, 0.8 of 640
+# pixels off), not k (0.975) nor k - 2 (0.971). His latgaps.py takes the first flip after the camera's setflip: it leaves out that frame, and each one that waits in the queue.
 
 
 def gap(ev, c):
@@ -58,9 +60,9 @@ def frames(m, ev):
     """For each frame of the game: when its input was read, the call, its own refresh, whether it was seen."""
     n = min(len(m['setflip']), len(m['flip']))
     s = m['setflip'][:n]
-    i = np.searchsorted(m['cam'][:, 0], np.r_[-np.inf, s[:-1]])   # the first read after the frame before was done
+    i = np.searchsorted(m['cam'][:, 0], np.r_[-np.inf, -np.inf, s[:-2]])   # flip k shows what was read before setflip k - 1, the one before its own: proven with pictures, see BEHIND
     read = np.where(i < len(m['cam']), m['cam'][np.minimum(i, len(m['cam']) - 1), 0], np.nan)
-    read[read > s] = np.nan
+    read[read > np.r_[np.nan, s[:-1]]] = np.nan
     return read, s, m['flip'][:n], m['call'][:n], i
 
 
@@ -106,7 +108,7 @@ def show(name, v, r):
         name, v, r['n'], 1000 / r['shown'].mean(), f(r['whole']), f(r['read']), f(r['age']), np.median(r['cmd'])))
     print('%-17s shown: 1 %% %5.0f, 0.1 %% %5.0f, longest %5.1f ms, over 1.5 periods %.2f %% | calls: 1 %% %5.0f, 0.1 %% %5.0f | seen wrong by over 0.25 ms %4.1f %%, over 1 ms %4.1f %% | never seen %.2f %% | %d flicks: turned %s ms after the hand%s' % (
         '', low(r['shown'], 99), low(r['shown'], 99.9), r['shown'].max(), 100 * (r['shown'] > 1.5 * r['period']).mean(), low(r['call'], 99), low(r['call'], 99.9), 100 * (r['wrong'] > .25).mean(), 100 * (r['wrong'] > 1).mean(),
-        100 * r['unseen'], len(r['hit']), '%.1f (%.1f to %.1f)' % tuple(np.percentile(r['hit'], (50, 5, 95))) if len(r['hit']) else '-', '' if r['n'] >= 10000 else ' | under 10,000 frames: the 0.1 % rests on %d' % max(1, r['n'] // 1000)))
+        100 * r['unseen'], len(r['hit']), '%.1f (%.1f to %.1f)' % tuple(np.percentile(r['hit'], (50, 5, 95))) if len(r['hit']) else '-', '' if r['n'] >= 10000 else ' | under 10,000 frames: the 0.1 %% rests on %d' % max(1, r['n'] // 1000)))
 
 
 def test():
@@ -122,10 +124,11 @@ def test():
         end[miss] += .5 * period if period > 6 else 0
         L = []
         for k in range(n):
-            L += [(r[k], 'lat cam %d %.4f' % (r[k] * 1e4, 0)), (r[k] + 2, 'lat setflip %d' % ((r[k] + 2) * 1e4)), (flip[k], 'lat flip %d' % (flip[k] * 1e4)), (call[k], 'present %d' % (call[k] * 1e4))]
+            r0 = r[k] - period                                   # as the engine does: read a frame before its own setflip
+            L += [(r0, 'lat cam %d %.4f' % (r0 * 1e4, 0)), (r[k] + 2, 'lat setflip %d' % ((r[k] + 2) * 1e4)), (flip[k], 'lat flip %d' % (flip[k] * 1e4)), (call[k], 'present %d' % (call[k] * 1e4))]
         text = '\n'.join('  12 [0] ' + s for _, s in sorted(L))
         got = view(marks(text), np.sort(end), 2000, 1000 + (n - 50) * period)
-        want = np.median(end - PANEL - r)
+        want = np.median(end - PANEL - r) + period
         whole = want + period / 2
         ok = abs(np.median(got['read']) - want) < .1 and abs(np.median(got['whole']) - whole) < .2
         bad += not ok
