@@ -8,14 +8,15 @@
 //   record     32 bytes: +0 where the update before begins, +8 this one, +C the next free place in it
 //   system     560 bytes: +50 where it is, +60 its object in the scene (+74 marks, +78 the frame it was last moved on in), +7C the frame it was last drawn in, +C0 it is to be left out once, +C4 the frame, +C8 how many emitters were at work,
 //              +D0 and +E0 the time before and now, +F0 the first of its parts, +F4 how many particles, +F8 and +104 two lists of places for new ones (how many, where), +110 the one that is filled now, +120 it is on, +121 it ends,
-//              +122 tell the engine, +124 it is drawn, +128 the emitters at work, +130 its effect, +134 and +138 what each part is drawn with (8 bytes), +200 1: its light is worked out, +204 and +210 its box, +220 vertices' jobs under way,
+//              +122 tell the engine, +124 it is drawn, +128 the emitters at work, +130 its effect, +134 and +138 what each part is drawn with (8 bytes), +200 1: nobody works out its light just now, +204 and +210 its box, +220 vertices' jobs under way,
 //              +224 and +228 its children
 //   effect     3408 bytes, only read: +7C, +88, +9F8, +A40 what its particles are, +9E0 and +CD0 it is drawn, +A38 its random number, +C9C and +CA0 the effects of the other parts, +CA8 new ones come at given places, +CAC and +CB0 its emitters,
 //              +D38, +D3C, +D40 from how far on it rests
 //   part       384 bytes, the state of one effect of a system: see particle_update.cpp. +1C the next one, +158 1: it is done. After it come its emitters' states, its particles, its rays and their answers
 // What the update leaves goes one after the other into this update's half of a buffer of 4 MB. The engine is told what to do afterwards by requests of 96 bytes (+160 of its manager, +30160 how many): +0 which, +10 of whom.
 //
-// The order in which others see it all is the program's; so are the numbers. Not done here: the numbers for transfers that it takes from the job manager and gives back, some 1,200 a run, as nothing is transferred; and what changes nothing.
+// The order in which others see it all is the program's; so are the numbers. Not done here: the numbers for transfers that it takes from the job manager and gives back, some 1,200 a run, as nothing is transferred; and
+// stores that change nothing. Every kind of run is done here, none is left to the program.
 #include "native.h"
 #include "kz/spu_ops.h"
 #include <algorithm>
@@ -43,6 +44,7 @@ I next(I s) { return _mm_add_epi32(_mm_mullo_epi32(s, _mm_set1_epi32(0x19660D)),
 float both_ways(I s) { return (std::bit_cast<float>((u32)_mm_cvtsi128_si32(s) >> 9 | 0x3F800000) - 1.f) * 2.f - 1.f; } // the first of them, -1 to 1
 void soon(const u8* p, std::initializer_list<u32> at) { for (const u32 a : at) _mm_prefetch((const char*)p + a, _MM_HINT_T0); }
 
+void fetch_to(u32 ea, u32 size) { for (u32 i = 0; i < size; i += 64) __asm__ volatile("prefetchw %0" : : "m"(g_mem[ea + i])); } // to be written soon: the line comes for this processor alone
 constexpr std::initializer_list<u32> ASKED = { 0x40, 0x80, 0x9C0, 0xA00, 0xA40, 0xC80, 0xCC0, 0xD00, 0xD40 }; // of an effect
 constexpr u32 PART = 384, SMALL = 128, BIG = 352, HALF = 0x200000, LAST = 0xFFFFF00, PARTS = 64; // PARTS: the program has room for so many of a system
 struct Feeder {
@@ -140,7 +142,7 @@ struct Feeder {
         wait(before + 0x158, true); const u8 *b = in(before), *a = in(after); const auto copy = [&](u32 from, u32 to, u32 size) { if ((int)size > 0) memcpy(j.out(to, size), in(from), size); }; copy(word(b + 0x84), word(a + 0x84), word(b + 0x80) * 80); if (const u32 n = word(b + 0x98) - word(b + 0x9C)) copy(word(b + 0xA4), word(a + 0xA4), n * word(a + 0x94)); for (u32 k = 0; native::job_unset && k < word(b + 0x80); k++) leftovers(word(a + 0x84) + k * 80);
     }
     void work(u32 sys, u32 n) { // the jobs that move it on
-        jobs += n; alignas(16) u8 blocks[0x50]; const u32 job = take(word(par + 0x14), n * 128 + 256, blocks); for (u32 k = 0; k < n + 2; k++) _m_prefetchw(g_mem + job + k * 128); light(sys, job); for (u32 k = 0; k < n; k++) update(was[k], is[k], job + 256 + k * 128); mark(blocks, blocks + 0x30); mark(blocks, blocks + 0x3C);
+        jobs += n; alignas(16) u8 blocks[0x50]; const u32 job = take(word(par + 0x14), n * 128 + 256, blocks); fetch_to(job, 176); for (u32 k = 0; k < n; k++) fetch_to(job + 256 + k * 128, 48); light(sys, job); for (u32 k = 0; k < n; k++) update(was[k], is[k], job + 256 + k * 128); mark(blocks, blocks + 0x30); mark(blocks, blocks + 0x3C);
     }
     u32 parts(u32 sys, u32 first, u32 mode, u32& alive) { // where its parts will be after this update. Returns the first, 0: no room. first: where they are now, 0: it begins
         u32 ea = word(system + 0x130), old = first, i = 0; const u8* const list = in(word(effect + 0xCA0)); const int more = (int)word(effect + 0xC9C); const u8* drawn = in(word(system + 0x138)); u32 pairs = word(system + 0x134);
@@ -150,7 +152,7 @@ struct Feeder {
             const u8* pair = nullptr; if (e[0x9E0] && word(e + 0xCD0)) { static const u8 none[8] = {}; pair = pairs ? drawn : none; if (pairs) { pairs--; drawn += 8; } }
             u32 fresh = 0, left = 0; if (b) { left = word(b + 0x98) - word(b + 0x9C); if (mode == 2) { fresh = e[0xCA8] ? born(e) : word(b + 0x70); left += fresh; } } alive += left;
             const bool big = word(e + 0x9F8) || (int)word(e + 0x88) > 0 || (int)word(e + 0x7C) > 0 || word(e + 0xA40) & 0x40; const u32 n = word(e + 0xCAC), one = big ? BIG : SMALL, rays = word(e + 0xA40) & 0x40 ? left : 0;
-            const u32 size = (one * left + 15 & ~15u) + n * 80 + (rays ? rays * 144 + 16 : 0) + PART, at = place, end = at + (size + 15 & ~15u); if ((int)end > (int)(base + HALF)) return 0; place = end; if (!at) return 0; for (u32 c = 0; c < PART; c += 64) _m_prefetchw(g_mem + end + c);
+            const u32 size = (one * left + 15 & ~15u) + n * 80 + (rays ? rays * 144 + 16 : 0) + PART, at = place, end = at + (size + 15 & ~15u); if ((int)end > (int)(base + HALF)) return 0; place = end; if (!at) return 0; fetch_to(end, PART);
             u8* s = part[i % 3]; const u32 states = at + PART, particles = states + n * 80, told = particles + one * left, answers = told + 16 + rays * 64;
             const auto w = [&](u32 o, u32 v) { st32(s + o, v); }; w(0, b ? word(b) : ~0u); w(4, pair ? word(pair + 4) : 0); w(8, pair ? word(pair) : 0); w(0xC, b ? word(b + 0xC) : 0); w(0x10, ea); w(0x14, sys);
             if ((int)word(e + 0xA38) > -1) w(0x18, word(e + 0xA38)); else { w(0x18, (u32)_mm_cvtsi128_si32(seed) ^ 0x80000000); seed = next(seed); }
@@ -158,7 +160,7 @@ struct Feeder {
             w(0x70, b && mode == 1 ? word(b + 0x70) : 0); w(0x80, n); w(0x84, states); w(0x90, big); w(0x94, one); w(0x98, left); w(0x9C, 0); w(0xA0, fresh); w(0xA4, left ? particles : 0); w(0x150, rays); w(0x154, 0); w(0x158, 1); w(0x170, size);
             w(0x15C, rays ? told : 0); w(0x160, rays ? told + 16 : 0); w(0x164, rays ? answers : 0);
             if (rays) { // its job for the ray casts, for the update to put on their list, and answers that say nothing yet
-                const u32 kb = (u32)((int)(word(par + 0x104) + 0x3FF) / 1024) & 0xFF, q[12] = { 0x200, 0x10000100 | kb << 16, 0x220, (kb + 16 & 0xFF) << 24 | 0x980100, (word(par + 0x104) + 15 >> 4 & 0x3FFF) << 18 | 0xA400, word(par + 0x100) & ~15u, 0x98000420, 0, 0x600, 3, 0xA00, 0 };
+                const u32 kb = (u32)((int)(word(par + 0x104) + 0x3FF) / 1024) & 0xFF, q[12] = { 0x200, 0x10000100 | kb << 16, 0x220, (kb + 16 & 0xFF) << 24 | 0x980100, ((word(par + 0x104) + 15) >> 4 & 0x3FFF) << 18 | 0xA400, word(par + 0x100) & ~15u, 0x98000420, 0, 0x600, 3, 0xA00, 0 };
                 st32(j.out(told, 4), 1); for (u32 c = 0; c < 12; c++) w(0xB0 + c * 4, q[c]); memset(j.out(answers, rays * 80), 0, rays * 80);
             }
             if (!b && (int)n > 0) emitters(e, states, n);
