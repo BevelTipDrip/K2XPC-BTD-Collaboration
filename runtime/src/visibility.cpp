@@ -30,9 +30,7 @@
 #include "runtime.h"
 #include "spurs.h"
 #include <algorithm>
-#include <array>
 #include <atomic>
-#include <cmath>
 #include <cstring>
 #include <memory>
 #include <unordered_map>
@@ -41,7 +39,7 @@ namespace spu = kz::spu;
 
 namespace {
 using native::Job; using V = __m128i; // four words, the first in the highest place, as the SPU's registers lie in spu_ops.h
-constexpr u32 VOLUMES = 256, VIEWS = 192, SIDES = 12, CORNERS = 11, FILE_MOST = 0x40000, DEEP = 48, BATCH = 256, NONE = ~0u;
+constexpr u32 IN_FILE = 1024, VOLUMES = 256, VIEWS = 192, SIDES = 12, CORNERS = 11, FILE_MOST = 0x40000, DEEP = 48, BATCH = 256, NONE = ~0u;
 inline u32 w(const u8* p) { return ld32((u8*)p); }
 inline s32 h(const u8* p) { return (s16)ld16((u8*)p); }
 inline V quad(const u8* p) { return spu::rev(_mm_loadu_si128((const V*)p)); }
@@ -59,12 +57,13 @@ inline V dot(V a, V b) { // sum(fm(a, b)); without the care for numbers beyond t
 }
 inline V before_plane(V plane, V point) { return spu::fa(dot(plane, point), all(plane, 3)); } // > 0: in front of it
 inline bool over(V a, V b) { return _mm_cvtsi128_si32(spu::fcgt(a, b)) != 0; } // of four equal numbers
+inline bool negative(V a) { return (u32)_mm_cvtsi128_si32(a) > 0x807FFFFF; } inline bool positive(V a) { return _mm_cvtsi128_si32(a) > 0x7FFFFF; } // over(0, a), over(a, 0)
 inline V root_below(V s) { const V e = spu::rsqrt(s); return spu::fma(spu::fnms(s, spu::fm(e, e), spu::fone()), spu::fm(e, number(.5f)), e); } // 1 / sqrt(s)
 inline V one_long(V a) { return spu::fm(a, root_below(sum(spu::fm(a, a)))); }
 inline V part_of(V by, V of) { const V r = spu::recip(by); return spu::fm(spu::fma(spu::fnms(r, by, spu::fone()), r, r), of); } // of / by
 inline V area(const V* p, u32 n) { V a = NOTHING; for (u32 i = 0, last = n - 1; i < n; last = i++) a = spu::fa(a, cross(p[last], p[i])); return spu::fm(a, number(.5f)); }
 u32 cut(const V* from, u32 n, V* to, u32 room, V plane) { // a polygon at a plane: what lies in front of it. Where there is no room for the corners it stays whole
-    if (!n) return 0; auto side = [](V d) { return over(d, NOTHING) ? 0 : over(NOTHING, d) ? 2 : 1; }; V last = from[n - 1], before_ = before_plane(plane, last); int was = side(before_); u32 m = 0;
+    if (!n) return 0; auto side = [](V d) { return positive(d) ? 0 : negative(d) ? 2 : 1; }; V last = from[n - 1], before_ = before_plane(plane, last); int was = side(before_); u32 m = 0;
     for (u32 i = 0; i < n; i++) {
         if (i && m >= room) { memcpy(to, from, n * 16); return n; } const V p = from[i], d = before_plane(plane, p); const int now = side(d);
         if (now == 0) { if (was == 2) { to[m++] = spu::fma(part_of(spu::fs(d, before_), d), spu::fs(last, p), p); if (m >= room) { memcpy(to, from, n * 16); return n; } } to[m++] = p; was = 0; }
@@ -78,7 +77,7 @@ u32 cut(const V* from, u32 n, V* to, u32 room, V plane) { // a polygon at a plan
 struct View { V plane[SIDES]; u32 n, volume; };
 struct Level { // the volumes and portals. What the program notes in its copy of them is noted beside them
     const u8* at; u32 size, first, count; bool odd = false; // odd: something is not as it always is, and the program shall do it
-    u8 closed[VOLUMES], used[FILE_MOST / 16];
+    u8 closed[IN_FILE], used[FILE_MOST / 16];
     u32 to(u32 p) { if (p + 4 > size) { odd = true; return 0; } const u32 d = w(at + p); if (!d) return 0; const u32 q = p + d; if (q >= size || q & 15) { odd = true; return 0; } return q; }
     u32 list(u32 p) { const u32 d = w(at + p), q = p + d; if (!d || q >= size) { odd = true; return 0; } return q; }
     u32 volume(u32 p) { const u32 k = (p - first) / 0xA0; if (!p || p < first || k >= count || (p - first) % 0xA0) { odd = true; return 0; } return k; }
@@ -90,8 +89,8 @@ struct Walk {
     u32 other_side(u32 portal, u32 volume_) { const u32 here = l.first + volume_ * 0xA0, a = l.to(portal + 0x34), b = a == here ? l.to(portal + 0x38) : a; return l.volume(b); }
     // the edges of the opening as planes through the eye (or along the sun's rays), the opening itself in front of them
     u32 through(const V* p, u32 count, V plane, V* to) {
-        const V one_w = _mm_set_epi32(0, 0, 0, 0x3F800000); const V d = sun ? sum(spu::fm(plane, ahead)) : before_plane(plane, eye); const bool back = over(NOTHING, d); const V front = back == sun ? spu::fneg(plane) : plane; const u32 n_ = std::min(count, CORNERS); to[0] = front;
-        const bool turned = over(NOTHING, sum(spu::fm(front, area(p, count)))); u32 m = 1; const V* last = p + n_ - 1;
+        const V one_w = _mm_set_epi32(0, 0, 0, 0x3F800000); const V d = sun ? sum(spu::fm(plane, ahead)) : before_plane(plane, eye); const bool back = negative(d); const V front = back == sun ? spu::fneg(plane) : plane; const u32 n_ = std::min(count, CORNERS); to[0] = front;
+        const bool turned = negative(sum(spu::fm(front, area(p, count)))); u32 m = 1; const V* last = p + n_ - 1;
         for (const V* q = p; q < p + n_; last = q++) {
             const V along = spu::fs(*q, *last); if (!over(sum(spu::fm(along, along)), number(9.99999997e-07f))) continue; const V at = sun ? spu::fa(*q, ahead) : eye;
             const bool forward = turned == sun; const V a = spu::fs(forward ? *last : *q, at), b = forward ? along : spu::fs(*last, *q), v = _mm_and_si128(one_long(cross(a, b)), XYZ), at_ = _mm_or_si128(_mm_and_si128(at, XYZ), one_w);
@@ -104,17 +103,17 @@ struct Walk {
         l.closed[volume] = 1; const u8* const here = l[volume]; const s32 level = l.level(volume), portals = (s32)w(here + 0x84); const u32 list = portals > 0 ? l.list((u32)(here - l.at) + 0x98) : 0;
         for (s32 i = 0; i < portals && !l.odd; i++) {
             if (++steps > 200000) { l.odd = true; break; } const u32 p = l.to(list + (u32)i * 4); if (l.odd || !p || p + 0x40 > l.size) { l.odd = true; break; } const u8* const g = l.at + p; const u32 next = other_side(p, volume); if (l.odd) break;
-            if (g[0x2C] || l.used[p >> 4] || l.closed[next]) continue; const V plane = quad(g), slope = sum(spu::fm(ahead, plane)), d = sun ? spu::fneg(slope) : before_plane(plane, eye); const bool back = over(NOTHING, d);
+            if (g[0x2C] || l.used[p >> 4] || l.closed[next]) continue; const V plane = quad(g), slope = sum(spu::fm(ahead, plane)), d = sun ? spu::fneg(slope) : before_plane(plane, eye); const bool back = negative(d);
             if (!back && !((s32)((u32)level - w(l[next] + 0x80)) > -1)) continue; // from outside: only into a smaller room
             if (!over(sine, spu::fm(back ? number(-1.f) : spu::fone(), slope))) continue;
             const s32 corners = (s32)w(g + 0x20); const u32 points = l.to(p + 0x24); if (l.odd || (u32)corners > 4096 || (corners > 0 && (!points || points + (u32)corners * 16 > l.size))) { l.odd = true; break; }
-            if (sun) { bool any = false; for (s32 k = 0; k < corners && !any; k++) any = !over(NOTHING, spu::fa(sum(spu::fm(planes[0], quad(l.at + points + k * 16))), all(planes[0], 3))); if (!any) continue; }
+            if (sun) { bool any = false; for (s32 k = 0; k < corners && !any; k++) any = !negative(spu::fa(sum(spu::fm(planes[0], quad(l.at + points + k * 16))), all(planes[0], 3))); if (!any) continue; }
             else { const V to = spu::fs(quad(g + 0x10), eye), s = sum(spu::fm(to, to)), far_ = over(s, _mm_set1_epi32(0x00800000)) ? spu::fm(root_below(s), s) : NOTHING; if (over(spu::fm(far_, reach), _mm_set1_epi32((int)w(g + 0x28)))) continue; }
             l.used[p >> 4] = 1; if (over(number(0.00999999978f), spu::mag(d)) || corners > (s32)CORNERS) go(planes, count, next, depth + 1); // it stands in the opening
             else if (corners > 0) {
                 V poly[2][CORNERS + 1]; for (s32 k = 0; k < corners; k++) poly[1][k] = quad(l.at + points + k * 16); u32 m = cut(poly[1], (u32)corners, poly[0], CORNERS, planes[1]), at = 0;
                 for (u32 k = 2; k < count && m >= 3; k++, at ^= 1) m = cut(poly[at], m, poly[at ^ 1], CORNERS, planes[k]);
-                if (m >= 3) { V to[SIDES]; if (over(sum(spu::fm(plane, area(poly[at], m))), NOTHING)) { if (const u32 k = through(poly[at], m, plane, to); k > 1) go(to, k, next, depth + 1); } else if (count > 1) go(planes, count, next, depth + 1); }
+                if (m >= 3) { V to[SIDES]; if (positive(sum(spu::fm(plane, area(poly[at], m))))) { if (const u32 k = through(poly[at], m, plane, to); k > 1) go(to, k, next, depth + 1); } else if (count > 1) go(planes, count, next, depth + 1); }
             }
             l.used[p >> 4] = 0;
         }
@@ -128,17 +127,17 @@ u32 mouth(const V* planes, u32 n, V* out) {
     const V c = one_long(b), s = cross(a, c), t = cross(a, s), far_ = number(16384.f), l = spu::fma(s, number(-16384.f), on), r = spu::fma(s, far_, on), down = spu::fm(t, number(-16384.f)), up = spu::fm(t, far_);
     V* p = room[0]; p[0] = spu::fa(l, down); p[1] = spu::fa(r, down); p[2] = spu::fa(r, up); p[3] = spu::fa(l, up); u32 m = 4, at = 0; const u32 most = std::max(n, 4u);
     for (u32 i = 1; i < n; i++, at ^= 1) { m = cut(room[at], m, room[at ^ 1], most, planes[i]); if (m < 3) { m = 0; break; } }
-    if (m && over(sum(spu::fm(p0, area(room[at], m))), NOTHING)) { memcpy(out, room[at], m * 16); return m; }
+    if (m && positive(sum(spu::fm(p0, area(room[at], m))))) { memcpy(out, room[at], m * 16); return m; }
     const V o = number(0.049999997f), so = spu::fm(s, o), to = spu::fm(t, o), l_ = spu::fs(on, so), r_ = spu::fa(on, so); out[3] = spu::fa(l_, to); out[2] = spu::fa(r_, to); out[0] = spu::fs(l_, to); out[1] = spu::fs(r_, to);
-    if (over(NOTHING, sum(spu::fm(area(out, 4), p0)))) std::swap(out[1], out[3]); return 4; // nothing is left of it: something small
+    if (negative(sum(spu::fm(area(out, 4), p0)))) std::swap(out[1], out[3]); return 4; // nothing is left of it: something small
 }
 
 struct Batch { u32 ea, n; bool inside; };
 struct Tree { // of all boxes: the leaves that the view reaches
     const u8* at; u32 nodes; const V* planes; u32 n; Batch* to; u32 count = 0, most; bool odd = false;
     int side(V least, V largest) const { // 0 outside, 1 cut, 2 inside
-        bool cut_ = false; for (u32 i = 0; i < n; i++) { const V p = planes[i], neg = spu::fcgt(NOTHING, p); if (over(NOTHING, spu::fa(sum(spu::fm(p, spu::selb(largest, least, neg))), all(p, 3)))) return 0; }
-        for (u32 i = 0; i < n && !cut_; i++) { const V p = planes[i], neg = spu::fcgt(NOTHING, p); cut_ = over(NOTHING, spu::fa(sum(spu::fm(p, spu::selb(least, largest, neg))), all(p, 3))); } return cut_ ? 1 : 2;
+        bool cut_ = false; for (u32 i = 0; i < n; i++) { const V p = planes[i], neg = spu::fcgt(NOTHING, p); if (negative(spu::fa(sum(spu::fm(p, spu::selb(largest, least, neg))), all(p, 3)))) return 0; }
+        for (u32 i = 0; i < n && !cut_; i++) { const V p = planes[i], neg = spu::fcgt(NOTHING, p); cut_ = negative(spu::fa(sum(spu::fm(p, spu::selb(least, largest, neg))), all(p, 3))); } return cut_ ? 1 : 2;
     }
     void go(u32 node, V least, V largest, int in, u32 depth) {
         if (node >= nodes || depth > DEEP || odd) { odd = true; return; } const u8* const p = at + node * 16; if (in != 2 && !(in = side(least, largest))) return;
@@ -321,7 +320,7 @@ void Look::piece(const Candidate* c, u32 n, Found& f, Hand& hand) const {
 }
 
 // ---- the run
-constexpr u32 BLOCK = 0x140, RESULTS = 0x30, LEAVES = 1024, PIECE = 64, ENOUGH = 192; const int mode = [] { const char* e = getenv("KZ_VISIBILITY_NATIVE"); return e ? atoi(e) : 0; }();
+constexpr u32 BLOCK = 0x140, RESULTS = 0x30, LEAVES = 1024, PIECE = 64, ENOUGH = 256; const int mode = [] { const char* e = getenv("KZ_VISIBILITY_NATIVE"); return e ? atoi(e) : 0; }();
 struct Rounding { const u32 was = _mm_getcsr(); Rounding() { _mm_setcsr(kz::kSpuMxcsr); } ~Rounding() { _mm_setcsr(was); } };
 struct Run final : Sights { // of one worker, used again and again
     Level level; View views[VIEWS]; Look look; Batch leaves[LEAVES]; std::vector<Candidate> candidates; std::vector<std::unique_ptr<Found>> found; std::vector<u8> own_level, own_tree, own_boxes; u32 n_views = 0, n_candidates = 0, pieces = 0;
@@ -334,27 +333,28 @@ struct Run final : Sights { // of one worker, used again and again
         while (down > up) { if (ahead(order[++up], order[last])) continue; if (down <= up) break; bool swap = false; while (--down, swap = !ahead(order[last], order[down]), !swap && down > up) {} if (!swap || down <= up) break; std::swap(order[up], order[down]); }
         std::swap(order[up], order[last]); sort(first, up - 1, seed); sort(up + 1, last, seed);
     }
+    const char* why = nullptr; bool no(const char* what) { why = what; return false; } // for the log
     bool begin(const Hand& hand), whole(const V* planes, u32 n, V eye, V ahead_), prepare(const Hand& hand);
     u32 starts(const V* planes, u32 n, V eye, V ahead_, u32* start); void look_all(SpuThread& t, Hand& hand);
     void piece(SpuThread&, SightsAt&, u32 first, u32 n, bool other) override; bool more() const override { return false; } // KZ_VIEW_SHARE
 };
 
 bool Run::begin(const Hand& hand) { // false: something that the program shall do
-    n_views = n_candidates = pieces = 0; const u32 n = w(block + 0xC0), size = w(where + 0x14); if (w(where + 8) || !n || n > SIDES || !w(where + 4) || !size || size > FILE_MOST) return false; // (+8: volumes that hide what is in them. No level seen has any)
-    if (own_level.size() < size) own_level.resize(size); level.at = hand.see(w(where + 0x10), size, own_level.data()); level.size = size; level.odd = false; level.count = w(level.at + 8); level.first = level.count ? level.list(0xC) : 0; if (level.odd || level.count > VOLUMES || level.first + (u64)level.count * 0xA0 > size) return false;
-    for (u32 v = 0; v < level.count; v++) { level.closed[v] = w(level[v] + 0x88) != 0; if (w(level[v] + 0x70) > 6) return false; } memset(level.used, 0, size / 16 + 1);
+    n_views = n_candidates = pieces = 0; const u32 n = w(block + 0xC0), size = w(where + 0x14); if (w(where + 8) || !n || n > SIDES || !w(where + 4) || !size || size > FILE_MOST) return no(w(where + 8) ? "volumes that hide what is in them" : "a view or a level of an unusual size");
+    if (own_level.size() < size) own_level.resize(size); level.at = hand.see(w(where + 0x10), size, own_level.data()); level.size = size; level.odd = false; level.count = w(level.at + 8); level.first = level.count ? level.list(0xC) : 0; if (level.odd || level.count > IN_FILE || level.first + (u64)level.count * 0xA0 > size) return no("a level of an unusual form");
+    for (u32 v = 0; v < level.count; v++) { level.closed[v] = w(level[v] + 0x88) != 0; if (w(level[v] + 0x70) > 6) return no("a volume with more than six sides"); } memset(level.used, 0, size / 16 + 1);
     V planes[SIDES]; for (u32 i = 0; i < n; i++) planes[i] = quad(block + i * 16); const V eye = quad(block + 0xD0), towards = one_long(planes[0]); return whole(planes, n, eye, towards) && (!n_views || prepare(hand));
 }
 // The volumes that the view begins in: the smallest around the eye, or those that its mouth lies in
 u32 Run::starts(const V* planes, u32 n, V eye, V towards, u32* start) {
     const bool sun = w(block + 0xE0); u32 m = 0; auto plane = [&](u32 v, u32 k) { return quad(level[v] + 0x10 + k * 16); };
-    if (!w(block + 0xE4)) for (u32 v = 0; v < level.count && !(m && level.level(start[m - 1]) > level.level(v)); v++) { bool in = true; for (u32 k = 0; k < w(level[v] + 0x70) && in; k++) in = !over(NOTHING, before_plane(plane(v, k), eye)); if (in) start[m++] = v; }
+    if (!w(block + 0xE4)) for (u32 v = 0; v < level.count && !(m && level.level(start[m - 1]) > level.level(v)); v++) { bool in = true; for (u32 k = 0; k < w(level[v] + 0x70) && in; k++) in = !negative(before_plane(plane(v, k), eye)); if (in && m < VOLUMES) start[m++] = v; }
     else {
-        V p[SIDES]; const u32 corners = mouth(planes, n, p); u8 all_in[VOLUMES]; s32 best = INT32_MIN; bool any = false;
+        V p[SIDES]; const u32 corners = mouth(planes, n, p); u8 all_in[VOLUMES + 1]; s32 best = INT32_MIN; bool any = false;
         for (u32 v = 0; v < level.count; v++) {
             const V ball = quad(level[v]); if (over(spu::mag(before_plane(planes[0], ball)), all(ball, 3))) continue; bool reaches = true, holds = true;
-            for (u32 k = 0; k < w(level[v] + 0x70) && reaches; k++) { u32 in = 0; for (u32 i = 0; i < corners; i++) in += !over(NOTHING, before_plane(plane(v, k), p[i])); reaches = in != 0; holds &= in == corners; }
-            if (!reaches) continue; if (holds) { any = true; best = std::max(best, level.level(v)); } all_in[m] = holds; start[m++] = v;
+            for (u32 k = 0; k < w(level[v] + 0x70) && reaches; k++) { u32 in = 0; for (u32 i = 0; i < corners; i++) in += !negative(before_plane(plane(v, k), p[i])); reaches = in != 0; holds &= in == corners; }
+            if (!reaches) continue; if (holds) { any = true; best = std::max(best, level.level(v)); } if (m == VOLUMES) { level.odd = true; return 0; } all_in[m] = holds; start[m++] = v;
         }
         if (m > 1 && any) for (u32 i = m; i--;) if (const s32 l = level.level(start[i]); l <= best && !(all_in[i] && l == best)) start[i] = start[--m];
     }
@@ -364,7 +364,7 @@ u32 Run::starts(const V* planes, u32 n, V eye, V towards, u32* start) {
         const u32 v = start[i], here = level.first + v * 0xA0; const s32 portals = (s32)w(level[v] + 0x84); const u32 list = portals > 0 ? level.list(here + 0x98) : 0;
         for (s32 k = 0; k < portals && !level.odd; k++) {
             const u32 q = level.to(list + (u32)k * 4); if (level.odd || !q || q + 0x40 > level.size) { level.odd = true; break; } const u32 a = level.to(q + 0x34), next = walk.other_side(q, v); if (level.odd) break; if (level.closed[next] || !((s32)(w(level[v] + 0x80) - w(level[next] + 0x80)) > 0)) continue;
-            const V plane_ = quad(level.at + q), d = sun ? spu::fneg(sum(spu::fm(plane_, towards))) : before_plane(plane_, eye); if (over(NOTHING, d) != (a == here)) continue; if (m == VOLUMES) { level.odd = true; break; } start[m++] = next; level.closed[next] = 1;
+            const V plane_ = quad(level.at + q), d = sun ? spu::fneg(sum(spu::fm(plane_, towards))) : before_plane(plane_, eye); if (negative(d) != (a == here)) continue; if (m == VOLUMES) { level.odd = true; break; } start[m++] = next; level.closed[next] = 1;
         }
     }
     for (u32 i = 0; i < m; i++) level.closed[start[i]] = 0; return m;
@@ -379,19 +379,19 @@ bool Run::whole(const V* planes, u32 n, V eye, V towards) { // all views
         const u32 v = start[i]; for (u32 k = 0; k < m; k++) level.closed[start[k]] = k != i; const s32 joined = (s32)w(level[v] + 0x90); const u32 list = joined > 0 ? level.list(level.first + v * 0xA0 + 0x94) : 0; if (joined > (s32)VOLUMES) level.odd = true;
         auto close = [&](u8 on) { for (s32 k = 0; k < joined && !level.odd; k++) level.closed[level.volume(level.to(list + (u32)k * 4))] = on; }; close(1); walk.go(planes, n, v, 0); close(0);
     }
-    for (u32 i = 0; i < m; i++) level.closed[start[i]] = 0; n_views = walk.n; if (level.odd) return false;
+    for (u32 i = 0; i < m; i++) level.closed[start[i]] = 0; n_views = walk.n; if (level.odd) return no("an unusual way through the volumes");
     for (u32 i = 0; i < n_views; i++) order[i] = i; u32 seed = 0; sort(0, (s32)n_views - 1, seed); return true;
 }
 bool Run::prepare(const Hand& hand) { // what the boxes are held against, and the boxes that the whole view reaches
     Look& k = look; const u32 n = w(block + 0xC0); V planes[SIDES]; for (u32 i = 0; i < n; i++) planes[i] = quad(block + i * 16); k.whole.set(planes, n); k.sun = w(block + 0xE0); k.only_things = w(block + 0xE8); k.fresh = block[0x11C]; k.bits = w(block + 0xF4); k.wanted = w(block + 0x114); k.frame = w(block + 0x118);
     k.before = hand.before; k.dry = hand.dry; k.eye = floats(block + 0x100); k.scale = _mm_castsi128_ps(_mm_set1_epi32((int)w(block + 0x110))); k.hide = hzb::on && k.bits == 0x100 && !k.sun ? hzb::find(k.frame) : nullptr;
-    u16 as[VOLUMES]; k.volumes = k.views = 0; s32 last = INT32_MAX; u32 first = 0; for (u32 v = 0; v < level.count; v++) { // the volumes that the whole view reaches, by their radius
+    u16 as[IN_FILE]; k.volumes = k.views = 0; s32 last = INT32_MAX; u32 first = 0; for (u32 v = 0; v < level.count; v++) { // the volumes that the whole view reaches, by their radius
         const V ball = quad(level[v]), out = spu::fneg(all(ball, 3)); bool in = true; for (u32 i = 0; i < n && in; i++) in = !over(out, before_plane(planes[i], ball)); as[v] = 0xFFFF; if (!in) continue;
-        const u32 at = k.volumes++; as[v] = (u16)at; const s32 l = level.level(v); if (l > last) return false; if (l != last) { for (u32 i = first; i < at; i++) k.level_end[i] = (u16)at; first = at; last = l; } k.level_start[at] = (u16)first; k.into[at] = {}; if (!(at & 7)) { k.full[at / 8] = 0; for (Eight& e : k.volume[at / 8]) e.none(); } k.full[at / 8] |= 1 << (at & 7); k.walls[at].none(); for (u32 i = 0; i < w(level[v] + 0x70); i++) { const V p = quad(level[v] + 0x10 + i * 16); k.volume[at / 8][i].set(at & 7, p); k.walls[at].set(i, p); }
+        if (k.volumes == VOLUMES) return no("more than 256 volumes in view"); const u32 at = k.volumes++; as[v] = (u16)at; const s32 l = level.level(v); if (l > last) return no("volumes that are not sorted by level"); if (l != last) { for (u32 i = first; i < at; i++) k.level_end[i] = (u16)at; first = at; last = l; } k.level_start[at] = (u16)first; k.into[at] = {}; if (!(at & 7)) { k.full[at / 8] = 0; for (Eight& e : k.volume[at / 8]) e.none(); } k.full[at / 8] |= 1 << (at & 7); k.walls[at].none(); for (u32 i = 0; i < w(level[v] + 0x70); i++) { const V p = quad(level[v] + 0x10 + i * 16); k.volume[at / 8][i].set(at & 7, p); k.walls[at].set(i, p); }
     }
     for (u32 i = first; i < k.volumes; i++) k.level_end[i] = (u16)k.volumes;
-    for (u32 i = 0; i < n_views; i++) { const View& v = views[order[i]]; const u32 at = as[v.volume]; if (at == 0xFFFF) { if (level.closed[v.volume]) return false; continue; } k.view[k.views].set(v.plane, v.n); k.into[at].b[k.views / 64] |= 1ull << (k.views & 63); k.views++; } // (into a volume that is not in view: nothing is seen by it)
-    const u32 size = w(where + 4); if (own_tree.size() < size) own_tree.resize(size); Tree tree{ hand.see(w(where), size, own_tree.data()), size / 16, planes, n, leaves, 0, LEAVES }; tree.go(0, number(-1e+10f), number(1e+10f), 1, 0); if (tree.odd) return false;
+    for (u32 i = 0; i < n_views; i++) { const View& v = views[order[i]]; const u32 at = as[v.volume]; if (at == 0xFFFF) { if (level.closed[v.volume]) return no("a view into a closed volume"); continue; } k.view[k.views].set(v.plane, v.n); k.into[at].b[k.views / 64] |= 1ull << (k.views & 63); k.views++; } // (into a volume that is not in view: nothing is seen by it)
+    const u32 size = w(where + 4); if (own_tree.size() < size) own_tree.resize(size); Tree tree{ hand.see(w(where), size, own_tree.data()), size / 16, planes, n, leaves, 0, LEAVES }; tree.go(0, number(-1e+10f), number(1e+10f), 1, 0); if (tree.odd) return no("an unusual tree of boxes");
     u32 boxes = 0; for (u32 i = 0; i < tree.count; i++) boxes += leaves[i].n; if (candidates.size() < boxes) candidates.resize(boxes); Candidate* to = candidates.data(); own_boxes.resize(BATCH * 32);
     const u32 full = tree.count & ~3u, late = tree.count > 4 ? tree.count - 4 : 0; auto take = [&](u32 i) { const Batch& b = leaves[i]; k.gather(hand.see(b.ea, b.n * 32, own_boxes.data()), b.n, b.inside, to); }; // the program has four buffers. The last four it goes through in the order of the buffers, not in that of the leaves
     for (u32 i = 0; i < late; i++) take(i); for (u32 b = 0; b < 4; b++) { const u32 i = full + b < tree.count ? full + b : full >= 4 ? full - 4 + b : tree.count; if (i < tree.count) take(i); }
@@ -411,7 +411,7 @@ void next_task(Job& j, const u8* what) { // with the program's own function, whi
 }
 
 // The boxes in pieces: workers with nothing to do take some (spurs.cpp), each needs only what is in look and has lists of its own, which are put together in the order of the pieces. Nobody is woken for a short run: ENOUGH boxes are
-// some 25 us of work here and four times as much on a Steam Deck.
+// some 30 us of work here, a few times as much on a Steam Deck.
 struct { std::atomic<u64> runs, pieces, helped; } shared_tally; const int share_how = [] { const char* e = getenv("KZ_VIEW_SHARE"); return e ? atoi(e) : 1; }();
 void Run::piece(SpuThread&, SightsAt&, u32 first, u32 n, bool other) {
     Rounding toward_zero; for (u32 i = first; i < first + n; i++) { Hand hand{ look.before, false, {} }; look.piece(candidates.data() + i * PIECE, std::min(PIECE, n_candidates - i * PIECE), *found[i], hand); } if (other) shared_tally.helped += n;
@@ -435,7 +435,7 @@ void compare(Job& j, Run& r, u32 results) {
 
 bool visibility(Job& j) {
     SpuThread& t = j.t; if (t.touch || t.dma) return false; alignas(16) u32 a[4]; _mm_store_si128((__m128i*)a, _mm_shuffle_epi32(t.c.r[3], 0x1B)); static thread_local std::unique_ptr<Run> own; if (!own) own = std::make_unique<Run>(); Run& r = *own;
-    Rounding toward_zero; Hand hand{ t.before, mode == 2, {} }; auto copy = [&](u8* to, u32 ea, u32 n) { if (const u8* p = hand.see(ea, n, to); p != to) memcpy(to, p, n); }; copy(r.block, a[0], BLOCK); copy(r.results, a[1], RESULTS); copy(r.where, a[2], 0x30); if (!r.begin(hand)) return false; if (hand.dry) { if (r.n_views) r.look_all(t, hand); compare(j, r, a[1]); return true; }
+    Rounding toward_zero; Hand hand{ t.before, mode == 2, {} }; auto copy = [&](u8* to, u32 ea, u32 n) { if (const u8* p = hand.see(ea, n, to); p != to) memcpy(to, p, n); }; copy(r.block, a[0], BLOCK); copy(r.results, a[1], RESULTS); copy(r.where, a[2], 0x30); if (!r.begin(hand)) { static std::atomic<u64> back; if (const u64 n = ++back; n <= 5 || !(n & (n - 1))) kz_log("KZ_VISIBILITY_NATIVE: %llu runs left to the program, this one for %X: %s", (unsigned long long)n, w(r.block + 0xF4), r.why); return false; } if (hand.dry) { if (r.n_views) r.look_all(t, hand); compare(j, r, a[1]); return true; }
     if (r.n_views) {
         r.look_all(t, hand);
         const u8* const o = r.results; const u32 others_ = w(r.block + 0xE8); u8 n[4]; auto count = [&](u32 at, u32 v) { st32(n, v); put(j, hand, a[1] + at, n, 4); };
