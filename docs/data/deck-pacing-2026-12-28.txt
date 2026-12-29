@@ -119,3 +119,17 @@ So it is as the user expected: without a limiter the call comes when the card is
 
 A FIXED BEAT, WORKED OUT FROM THE RECORDED FRAMES (simbeat.py; sr-mail0, sr-fifo0, sr-fix0; not measured): handed over 6 ms after the usual moment 0.0 to 1.5 % of the calls are off by over 2 ms in eight of nine views (11.6 % in sr-fifo0 fire, where
 the frames come in two groups), 10 ms after it none; as recorded 7 to 23 %. Built as KZ_BEAT=1 (test/even-beat 0c6fe90, this PC only), for Windows and Linux; not run yet.
+
+THE BEAT ON THE PC, MEASURED (2026-12-29, 00:35 to 00:40; test/even-beat 0c6fe90, 4K, start of the second level, 14 s a view, one run each; RTSS at 237, with nothing to do). Present calls off the usual interval by over 0.25 / 1 / 2 ms, and how long a
+frame lies between its last commands and the call:
+  120 fps   standing  89.5 48.5 0.7 %   0.7 ms   ->  KZ_BEAT=1   0.0 0.0 0.0 %   16.1 ms        shooting  64.3 22.3 1.4 %   0.8 ms   ->  0.0 0.0 0.0 %   16.7 ms
+  60 fps    standing  57.8  2.4 0.0 %   1.6 ms   ->              0.2 0.0 0.0 %   32.5 ms        shooting  56.3  6.1 0.7 %   1.9 ms   ->  0.0 0.0 0.0 %   33.0 ms
+On the monitor (variable refresh) at 120: off by over 0.25 ms 58 and 69 % -> 5 and 6 %. So the calls are as even as with RTSS, at the price of two frames of delay: too much. Built for that, not run yet (6ca96a6): KZ_BEAT=2 with KZ_PRESENT_RESERVE=0,
+which puts the call a millisecond behind the moment at which 24 of 25 frames are done.
+
+RTSS AT 30 AGAINST THE GAME'S OWN 30 (the user: "One of my recent runs on the desktop used RTSS to set the 30 FPS limit ... I recall it being stable, but the actual game's limiter is not great as it is"; held30.py). Their session of 2026-12-28 20:58,
+UNCAPPED, RTSS 30: two minutes with 0.0 % of the calls off by over 0.25 ms, 99 % within 0.01 ms. FRAME RATE 30 (ten views of ours): 49 to 65 %.
+
+REFLEX (KZ_REFLEX=1, 6ca96a6, not run yet; the user: "We should probably implement Nvidia Reflex and the AMD equivalent. MediEvil is once again probably a good project to reference"). From MediEvil's notes (read only, ideas, no code): the driver's sleep
+right before the present call gave the most even calls (8.329 / 8.333 / 8.337 ms at 120); with a variable refresh rate the limit belongs a little below the refresh (r - r * r / 3600) and never at exactly half of it (the panel flickers); two clocks of nearly
+the same rate drift into bands of unevenness every few minutes, so at a fixed refresh the screen's own refreshes have to be the clock.
