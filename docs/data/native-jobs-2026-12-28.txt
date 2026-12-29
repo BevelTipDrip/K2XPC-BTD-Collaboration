@@ -26,3 +26,8 @@ Frames before the limiter, one run each, a PC with other work: 1 % / 0.1 % low 1
 
 IN THE GAME, no error in any: up-1 (only KZ_UPDATE_NATIVE, no other switch), up-2 (four native programs, all switches), ge-1 (all five; second level, standing, swinging, shooting), ge-2 (corinth-sands, two views), ge-3 (route/blast: 36 s of
 walking and shooting, the canisters explode). Pictures as before: smoke, glow, weapon, light on objects, explosions.
+
+CORRECTION, 2026-12-29: ge-3, fe-3, vt-3, up-3 and sf-3 played the route wrongly and had no explosion. The user, watching a run: "instead of shooting the explosion the camera swings back and forth wildly." When the playback was carried to 1.1.2 (28 December, 933674d) its first version was taken, which corrects the view at once
+although the game tells its direction 30 times a second, and swings: off by tens of degrees. The version of 26 December (test/main-in-explosion) repeats the turning as recorded and corrects slowly: 0.0 degrees off (3469f9b). Runs of 26 and 27 December are not concerned.
+ex-10 (2026-12-29, 3469f9b, the canisters' route, all ten native programs): the canister in the tower before, smoke and the bent rail after it in the pictures; no error. In the user's own play on the Deck there were real explosions, with all ten.
+Rule: a route's run counts as an explosion only with "view 0.0 0.0 off" in the log and the explosion in a picture or in the frame times.

@@ -45,7 +45,7 @@ kind of blending. Formats: the head of `forward.cpp`. What elf08, elf07 and elf0
 ## Evidence
 
 - Tape `tasks`: 40 of 40; 447 to 67 us, first run 557 to 100. 560 changed runs: none different.
-- In the game since 2026-12-28 (feature/native-jobs): on the PC in three runs of the second and first level and an explosion (sf-1 to sf-3), on the Steam Deck in 25 s a view and in the user's 27 minutes; no error, pictures as before.
+- In the game since 2026-12-28 (feature/native-jobs): on the PC in three runs of the second and first level and an explosion (sf-1 to sf-3), on the Steam Deck in 25 s a view and in the user's 27 minutes; no error, pictures as before. (Corrected 2026-12-29: that run had no explosion, the route was played wrongly; with one, all ten together: ex-10, no error.)
 
 ## History and pitfalls
 

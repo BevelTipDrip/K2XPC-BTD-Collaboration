@@ -54,3 +54,4 @@ Order of work: tape and profile by function; moving the bodies; collide's first 
 ## History and pitfalls
 
 - 2026-12-29: begun by a sub-agent. Tapes: `KZ_JOB_TAPES=FILE;1;120;elf00+elf01`, only when named (2205b66, 212644a). `KZ_TAPE_PROFILE=1` in the player: time by function (07d4a86). What stopped the game with elf04 on tape (read in the code, not tried again): the recorder ended the program at its question for the count of the event channel, which comes before each wait.
+- 2026-12-29: three tapes, 120 runs of each program on each (`physics`: canisters blown up; `physics-ragdolls`; `physics-calm`). As translated, elf00 / elf01: 96 / 599 KB read a run, 100 / 555 us, in the game 244 / 975 us of which 13 / 145 waiting. No stop of the game in five recordings.

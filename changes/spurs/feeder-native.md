@@ -49,7 +49,7 @@ wws02 job per part into the lists, and sends the engine's requests (box, moved o
 
 - Tapes: `level2` 93 of 93 and `tasks` 40 of 40 natively and right, 780 to 880 us to 102 to 107; with nothing in the cache 920 to 1,240 against 150 to 190. Some 140 KB a job are not compared: the program never sets them (three runs with other rubbish).
 - 990 jobs with everything changed at random: equal. 1.25 million jobs handed out by two managers to three workers: none lost, doubled or left.
-- In the game, all six native programs: second level, two views, and an explosion (fe-1 to fe-3): no error; 0.69 to 0.10 worker-ms a frame. **One manager is enough:** 1 % / 0.1 % low, shooting, 158 / 144 with one, 156 / 140 with two.
+- In the game, all six native programs: second level, two views, and an explosion (fe-1 to fe-3): no error; 0.69 to 0.10 worker-ms a frame. **One manager is enough:** 1 % / 0.1 % low, shooting, 158 / 144 with one, 156 / 140 with two. (Corrected 2026-12-29: that run had no explosion, the route was played wrongly; with one, all ten together: ex-10, no error.)
 
 ## History and pitfalls
 
