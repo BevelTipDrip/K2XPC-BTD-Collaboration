@@ -216,7 +216,7 @@ struct Ui {
     }
     void online_attach() {
         online::attach({ hwnd, [this](const wchar_t* choose) { Status s; { std::lock_guard g(info_lock); s = info.status; } rebuild_buttons(s); for (size_t k = 0; k < buttons.size(); k++) if (buttons[k].label == choose) { focus = (int)k; touched = true; } },
-            [this] { std::lock_guard g(info_lock); choice = ready_choice(); quit = true; }, [] { save_folder(); }, [] { std::lock_guard g(info_lock); return info.status == Status::ready; } });
+            [this] { std::lock_guard g(info_lock); choice = ready_choice(); quit = true; }, [] { save_folder(); }, [] { std::lock_guard g(info_lock); return info.status == Status::ready; }, [this] { return holds(); } });
     }
     void back() { // ESC and B
         if (!online::back()) quit = true; }
@@ -357,6 +357,7 @@ struct Ui {
         if (FAILED(wic->CreateStream(st.put())) || FAILED(st->InitializeFromFilename(p.c_str(), GENERIC_WRITE)) || FAILED(wic->CreateEncoder(GUID_ContainerFormatPng, nullptr, e.put()))) return;
         e->Initialize(st, WICBitmapEncoderNoCache); e->CreateNewFrame(fr.put(), nullptr); fr->Initialize(nullptr); fr->WriteSource(offscreen, nullptr); fr->Commit(); e->Commit();
     }
+    bool mouse_holds = false; double test_holds = 0; bool holds() { if (mouse_holds && GetAsyncKeyState(VK_LBUTTON) >= 0) mouse_holds = false; return mouse_holds || now() < test_holds || (active && (GetAsyncKeyState(VK_RETURN) < 0 || GetAsyncKeyState(VK_SPACE) < 0)) || (pad_last & XINPUT_GAMEPAD_A); } // a button of the page is being held, by any device
     void activate() { if (focus >= 0 && focus < (int)buttons.size()) { auto f = buttons[focus].act; f(); } }
     void go(int dx, int dy) { touched = true; if (online::steer(dx, dy)) { if (entry::keys_chosen()) focus = -1; } else if (focus < 0) focus = 0; else move(dx + dy); }
     void move(int d) { touched = true; if (!buttons.empty()) focus = focus < 0 ? (d > 0 ? 0 : (int)buttons.size() - 1) : (focus + d + (int)buttons.size()) % (int)buttons.size(); }
@@ -386,10 +387,10 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         const int k = ui->hit(ui->page(l)); if (k >= 0) { ui->focus = k; ui->touched |= moved; } } return 0;
     case WM_DROPFILES: { wchar_t f[1024] = L""; if (DragQueryFileW((HDROP)w, 0, f, 1024)) online::drop(f); DragFinish((HDROP)w); return 0; }
     case WM_CHAR: if (w == 0x16 && online::open() && online::paste()) return 0; if (entry::on()) entry::letter((wchar_t)w); return 0;
-    case WM_LBUTTONDOWN: if (ui) { const D2D1_POINT_2F p = ui->page(l); if (online::click(p.x, p.y, true) && entry::on()) ui->focus = -1; const int k = ui->hit(p); ui->pressed = k >= 0 ? ui->buttons[k].label : L""; } return 0;
+    case WM_LBUTTONDOWN: if (ui) { const D2D1_POINT_2F p = ui->page(l); if (online::click(p.x, p.y, true) && entry::on()) ui->focus = -1; const int k = ui->hit(p); ui->pressed = k >= 0 ? ui->buttons[k].label : L""; if (k >= 0 && online::press(ui->pressed)) { ui->focus = k; ui->mouse_holds = true; ui->pressed.clear(); } } return 0;
     case WM_LBUTTONUP: if (ui) { const D2D1_POINT_2F p = ui->page(l); online::click(p.x, p.y, false); const int k = ui->hit(p); if (std::exchange(ui->pressed, L"") == (k >= 0 ? ui->buttons[k].label : L"") && k >= 0) { /* only a click that began on it, not the end of one that closed a dialog */ ui->focus = k; ui->activate(); } } return 0;
     case WM_KEYDOWN: if (ui) ui->by_pad = false;
-        if (!ui) break;
+        if (!ui) break; if ((w == VK_RETURN || w == VK_SPACE) && l & 0x40000000) return 0; // held for longer: it does not press what comes under it then, as on Linux. PLAY could lead to HOLD AND SPEAK
         if (w == VK_TAB) ui->move(GetKeyState(VK_SHIFT) < 0 ? -1 : 1); else if (w == VK_LEFT) ui->go(-1, 0); else if (w == VK_RIGHT) ui->go(1, 0); else if (w == VK_UP) ui->go(0, -1); else if (w == VK_DOWN) ui->go(0, 1);
         else if (entry::on() && (ui->focus < 0 || w == VK_SPACE)) { if (w == VK_RETURN) entry::accept(); else if (w == VK_ESCAPE) ui->back(); } else if (w == VK_RETURN || w == VK_SPACE) ui->activate(); else if (w == VK_ESCAPE) ui->back();
         return 0;
@@ -430,7 +431,7 @@ static LaunchChoice run_page(bool checked = false) {
     if (const char* e = getenv("KZ_LAUNCHER_KEYS")) for (std::string k : [&] { std::vector<std::string> v; std::string x = e; size_t a = 0; for (size_t b; (b = x.find(',', a)) != std::string::npos; a = b + 1) v.push_back(x.substr(a, b - a)); v.push_back(x.substr(a)); return v; }()) {
         const size_t c = k.find(':'); if (c == std::string::npos) continue; const std::string n = k.substr(c + 1);
         keys.push_back({ atof(k.c_str()), (WPARAM)(n == "left" ? VK_LEFT : n == "right" ? VK_RIGHT : n == "enter" ? VK_RETURN : n == "esc" ? VK_ESCAPE : n == "up" ? VK_UP : n == "down" ? VK_DOWN : 0) });
-        if (n.starts_with("=") || n.starts_with("pad-") || n.starts_with("click=")) acts.push_back({ atof(k.c_str()), n }); // "=text" types it, "pad-a", "click=x/y" on the page of 1280x720
+        if (n.starts_with("=") || n.starts_with("pad-") || n.starts_with("click=") || n.starts_with("hold=") || n == "repeat") acts.push_back({ atof(k.c_str()), n }); // "=text" types it, "pad-a", "click=x/y" on the page of 1280x720, "repeat": Enter, still held
     }
     if (!u.make_target()) {
         MessageBoxW(nullptr, L"K2XPC cannot draw its window on this PC (Direct2D). Updating the graphics driver may help; userdata\\k2xpc.log has the details.", L"K2XPC", MB_OK | MB_ICONERROR);
@@ -448,6 +449,8 @@ static LaunchChoice run_page(bool checked = false) {
         { static bool looked = false; static double from = 0; if (std::lock_guard g(info_lock); !looked) { looked = info.status != Status::checking && info.status != Status::combining; from = GetTickCount64() / 1000.0; } /* the keys' seconds count from when the copy was looked through, however slow the disk is: a key too early would be for another button */
             const double t = looked ? GetTickCount64() / 1000.0 - from : -1; for (auto& k : keys) if (k.vk && t >= k.at) { proc(u.hwnd, WM_KEYDOWN, k.vk, 0); k.vk = 0; }
             for (auto& [when, n] : acts) if (!n.empty() && t >= when) { const std::string a = std::exchange(n, ""); if (a[0] == '=') for (char ch : a.substr(1)) proc(u.hwnd, WM_CHAR, (WPARAM)(uint8_t)ch, 0);
+                else if (a[0] == 'r') proc(u.hwnd, WM_KEYDOWN, VK_RETURN, 0x40000000);
+                else if (a[0] == 'h') { u.test_holds = Ui::now() + atof(a.c_str() + 5); u.activate(); } // "hold=2.5": Enter held for so many seconds
                 else if (a[0] == 'p') { static const std::pair<const char*, WORD> all[] = { { "a", XINPUT_GAMEPAD_A }, { "b", XINPUT_GAMEPAD_B }, { "x", XINPUT_GAMEPAD_X }, { "start", XINPUT_GAMEPAD_START }, { "left", XINPUT_GAMEPAD_DPAD_LEFT }, { "right", XINPUT_GAMEPAD_DPAD_RIGHT }, { "up", XINPUT_GAMEPAD_DPAD_UP }, { "down", XINPUT_GAMEPAD_DPAD_DOWN } }; for (auto& [w, b] : all) if (a.substr(4) == w) { u.by_pad = true; u.pad_down(b); } }
                 else { const float x = (float)atof(a.c_str() + 6), y = (float)atof(a.c_str() + a.find('/') + 1); const int k = u.hit({ x, y }); online::click(x, y, true); online::click(x, y, false); if (k >= 0) { u.focus = k; u.activate(); } } } }
         if (!shots.empty()) {

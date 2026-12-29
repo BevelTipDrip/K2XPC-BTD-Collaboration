@@ -14,9 +14,9 @@ void launcher_args(int& argc, char** argv);        // takes out what is meant fo
 std::filesystem::path launcher_user_folder();      // this player's
 
 namespace online {
-struct Host { void* window = nullptr; std::function<void(const wchar_t* choose)> refresh; std::function<void()> start, save; std::function<bool()> ready;
+struct Host { void* window = nullptr; std::function<void(const wchar_t* choose)> refresh; std::function<void()> start, save; std::function<bool()> ready, held;
     std::function<std::filesystem::path(const std::wstring& title, const wchar_t* kinds)> pick; std::function<std::filesystem::path(const std::wstring& title, const std::filesystem::path& name)> place; std::function<void(const std::filesystem::path&)> show; std::function<void()> call, howto; }; // Linux; howto: HOW TO PLAY ONLINE, where no text file lies beside the program, where the launcher has them: a file to open, a place to save one, a folder or page of the web to show, a sound and a sign that somebody came
-    // window: HWND; refresh: the buttons anew, with the one called `choose` chosen; start: the game; save: k2xpc.cfg; ready: the game can be started
+    // window: HWND; refresh: the buttons anew, with the one called `choose` chosen; start: the game; save: k2xpc.cfg; ready: the game can be started; held: a button of the page is being held, null: the launcher cannot tell
 using Add = std::function<void(const std::wstring& label, std::function<void()> act)>;
 using Row = std::function<void(const wchar_t* label, const std::wstring& text, uint32_t color)>;
 using Say = std::function<void(const std::wstring& text, uint32_t color)>;
@@ -40,6 +40,7 @@ bool list();                                       // it has a list to go throug
 const wchar_t* back_word();                        // what they do
 bool steer(int dx, int dy);                        // arrows, first offered here: a list or the drawn keyboard; false: they are for the buttons
 bool click(float x, float y, bool down);           // the same for the mouse
+bool press(const std::wstring& label);             // the mouse went down on a button: true for one that is held (HOLD AND SPEAK), which has begun then
 void drop(const std::filesystem::path& file);      // a file dropped on the window
 bool paste();                                      // Ctrl+V; false: what was copied is no link, and a text is being typed
 void focus();                                      // the window came to the front: a link may have been copied meanwhile
