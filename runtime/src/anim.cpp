@@ -100,7 +100,7 @@ void blend(Pose& to, const Pose& a, const Pose& b, float alpha, const Skeleton& 
 }
 
 void add(Pose& to, const Pose& a, const Pose& b, float alpha, u32 kind, const Skeleton& s) { // b on top of a; kind 1: taken off again; 2: in full, not only a part of it
-    const bool minus = kind & 1, full = kind & 2, weights = a.weights || b.weights, value_weights = a.value_weights || b.value_weights; const From x = joints_of(a), y = joints_of(b), v = values_of(a), w = values_of(b); const F8 one = set(1), zero = _mm256_setzero_ps(), al = set(alpha), flip = set(minus ? -0.f : 0.f), side = set(minus ? -1.f : 1.f);
+    const bool minus = kind & 1, full = kind & 2, weights = a.weights || b.weights, value_weights = a.value_weights || b.value_weights; const From x = joints_of(a), y = joints_of(b), v = values_of(a), w = values_of(b); const F8 one = set(1), zero = _mm256_setzero_ps(), al = set(alpha), flip = set(minus ? -0.f : 0.f), side = set(minus ? -1.f : 1.f), most = set(3.40282347e+38f), endless = _mm256_castsi256_ps(_mm256_set1_epi32(0x7FFFFFFF)); // (a scale of 0, taken off: the fourth number of one, which nobody uses)
     struct Counts { F8 t, no_a, no_b; __m256i sum; }; auto counts = [&](const u8* wa, const u8* wb) { auto get = [](const u8* p) { return p ? _mm256_cvtepu8_epi32(_mm_loadl_epi64((const __m128i*)p)) : _mm256_set1_epi32(255); }; const __m256i p = get(wa), q = get(wb), none = _mm256_setzero_si256(), no = _mm256_cmpeq_epi32(p, none); Counts c;
         c.t = full ? one : _mm256_mul_ps(al, _mm256_mul_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(q), set(1.f / 256)), set(1.00392163f))); c.no_a = _mm256_castsi256_ps(no); c.no_b = _mm256_castsi256_ps(_mm256_cmpeq_epi32(q, none)); c.sum = _mm256_min_epi32(_mm256_add_epi32(p, q), _mm256_set1_epi32(255)); if (!full) c.sum = _mm256_andnot_si256(no, c.sum); return c; };
     for (u32 i = 0; i < s.joints; i += 8) {
@@ -110,8 +110,8 @@ void add(Pose& to, const Pose& a, const Pose& b, float alpha, u32 kind, const Sk
         const Four m = between(qa, both, c.t); auto pick = [&](F8 r, F8 ra, F8 rb) { r = _mm256_blendv_ps(r, ra, c.no_b); return full ? _mm256_blendv_ps(r, rb, c.no_a) : r; }; const Four r{ pick(m.x, qa.x, qb.x), pick(m.y, qa.y, qb.y), pick(m.z, qa.z, qb.z), pick(m.w, qa.w, qb.w) };
         alignas(32) float ts[8], xs[8], ys[8]; _mm256_store_ps(ts, c.t); _mm256_store_ps(xs, c.no_a); _mm256_store_ps(ys, c.no_b); const F8 moves_ = _mm256_blend_ps(side, zero, 0x08);
         for (u32 k = 0; k < 8; k++) {
-            const F8 ja = rest(p + k * 48, x.order), jb = rest(q + k * 48, y.order), rc = _mm256_div_ps(one, jb), size = minus ? _mm256_and_ps(_mm256_fmadd_ps(_mm256_fnmadd_ps(jb, rc, one), rc, rc), _mm256_cmp_ps(jb, zero, _CMP_NEQ_OQ)) : jb, alone = _mm256_blend_ps(_mm256_mul_ps(jb, moves_), size, 0xF0), sum = _mm256_blend_ps(_mm256_add_ps(alone, ja), _mm256_mul_ps(size, ja), 0xF0);
-            F8 e = _mm256_blendv_ps(between(ja, sum, _mm256_broadcast_ss(ts + k)), ja, _mm256_broadcast_ss(ys + k)); if (full) e = _mm256_blendv_ps(e, alone, _mm256_broadcast_ss(xs + k)); _mm256_storeu_ps(o + k * 12 + 4, e);
+            const F8 ja = rest(p + k * 48, x.order), jb = rest(q + k * 48, y.order), rc = _mm256_div_ps(one, jb), size = minus ? _mm256_blendv_ps(most, _mm256_fmadd_ps(_mm256_fnmadd_ps(jb, rc, one), rc, rc), _mm256_cmp_ps(jb, zero, _CMP_NEQ_OQ)) : jb, alone = _mm256_blend_ps(_mm256_mul_ps(jb, moves_), size, 0xF0), sum = _mm256_blend_ps(_mm256_add_ps(alone, ja), _mm256_mul_ps(size, ja), 0xF0);
+            F8 e = _mm256_blendv_ps(between(ja, sum, _mm256_broadcast_ss(ts + k)), ja, _mm256_broadcast_ss(ys + k)); if (full) e = _mm256_blendv_ps(e, alone, _mm256_broadcast_ss(xs + k)); if (minus) e = _mm256_or_ps(e, _mm256_and_ps(_mm256_cmp_ps(_mm256_andnot_ps(set(-0.f), e), most, _CMP_GE_OQ), endless)); _mm256_storeu_ps(o + k * 12 + 4, e);
         }
         rotations_to((u8*)o, r, SAME); if (weights) bytes_to(to.weight + i, c.sum);
     }
@@ -331,8 +331,53 @@ void root_moves(Pose& p, u8* kept, int rounds, bool begins) { // where the root 
     const F4 zero = _mm_setzero_ps(); _mm_store_ps(p.joint[0], _mm_add_ps(_mm_mul_ps(d, _mm_shuffle_ps(u, u, 0)), zero)); _mm_store_ps(p.joint[0] + 4, _mm_add_ps(turned(from, _mm_sub_ps(t, t0)), zero));
 }
 
+// ---- two bones that reach for something
+constexpr float PI = 3.1415925f, HALF_PI = 1.57079625f, ONE_UP = 1.00000012f; // as the program has them
+struct V3 { float x, y, z; };
+V3 minus(V3 a, V3 b) { return { a.x - b.x, a.y - b.y, a.z - b.z }; }
+V3 by(V3 a, float f) { return { a.x * f, a.y * f, a.z * f }; }
+float dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+V3 at3(const float* p) { return { p[0], p[1], p[2] }; }
+float inverse_root(float v) { v = __builtin_fabsf(v); return v > 0 ? 1 / root_of(v) : 0; }
+float better(float d) { const float r = inverse_root(d); return with(less(d, r * r, 1), r * .5f, r); }              // 1 / root
+float better_root(float d) { const float r = inverse_root(d), m = r * d; return with(less(r, m, ONE_UP), m * .5f, m); }
+float length(float squares) { return squares > 1.17549435e-38f ? better(squares) * squares : 0; }
+float over(float a, float b) { const float r = 1 / b, q = a * r; return with(less(q, b, a), r, q); }
+float arc_cosine(float v) {
+    const float c = __builtin_fabsf(v), c2 = c * c, p = with(with(with(with(c, -0.0012624911f, 0.0066700899f), c, -0.0170881264f), c, 0.0308918804f), c2 * c2, with(with(with(c, -0.0501743034f, 0.0889789909f), c, -0.214598805f), c, HALF_PI)), r = better_root(1 - c); return __builtin_signbit(v) ? less(r, p, PI) : r * p;
+}
+float arc_sine(float s) { // 0 to 1
+    const bool big = s > .5f; const float t = big ? with(s, -.5f, .5f) : s * s, g = big ? better_root(t) * -2 : s, d = with(t + -5.54846716f, t, 5.60360289f), r = 1 / d, n = g * t * with(t, -0.504400551f, 0.933933198f) * r, v = g + with(less(d, r, ONE_UP), n, n); return big ? v + HALF_PI : v;
+}
+void sine_cosine(float a, float& s, float& c) {
+    const float t = a * 0.636619747f; const int n = (int)(t + __builtin_copysignf(.5f, t)); const float k = (float)n, r = less(k, 7.54978942e-08f, less(k, 1.57079613f, a)), q = r * r, C = with(with(with(q, -0.00136022479f, 0.0416566916f), q, -0.499999017f), q, 1), S = with(with(with(q, -0.000195072687f, 0.00833207555f), q, -0.166666523f), q * r, r);
+    auto of = [&](int i) { const float v = i & 1 ? C : S; return i & 2 ? -v : v; }; s = of(n); c = of(n + 1);
+}
+F4 around(V3 axis, float half) { float s, c; sine_cosine(half, s, c); const V3 v = by(axis, s); const float u = better(dot(v, v) + c * c); return _mm_setr_ps(v.x * u, v.y * u, v.z * u, c * u); }
+F4 from_to(V3 a, V3 b, float part) { // the rotation from one direction to the other, or a part of it
+    const V3 c{ less(a.z, b.y, a.y * b.z), less(a.x, b.z, a.z * b.x), less(a.y, b.x, a.x * b.y) }; const float d = dot(c, c); const bool behind = dot(a, b) < 0;
+    if (!(d > 1e-30f)) { if (!behind) return _mm_setr_ps(0, 0, 0, 1); const V3 side = __builtin_fabsf(a.x) > __builtin_fabsf(a.y) ? V3{ a.z, 0, -a.x } : V3{ 0, a.z, -a.y }; return around(by(side, better(dot(side, side))), part * .5f * PI); }
+    const float l = better_root(d), r = 1 / l, angle = arc_sine(std::min(over(l, better_root(dot(a, a) * dot(b, b))), 1.f)); return around(by(c, with(less(r, l, 1), r, r)), part * .5f * (behind ? PI - angle : angle));
+}
+struct Turned { float m[3][3]; V3 back(V3 v) const { auto r = [&](const float* k) { return with(k[2], v.z, with(k[1], v.y, k[0] * v.x)); }; return { r(m[0]), r(m[1]), r(m[2]) }; } }; // back: as seen from a joint
+Turned seen(const float* q) {
+    const float x = q[0], y = q[1], z = q[2], w = q[3], x2 = x + x, y2 = y + y, z2 = z + z, w2 = w + w, a = less(z, z2, less(y, y2, 1)), b = less(x, x2, less(z, z2, 1)), c = less(y, y2, less(x, x2, 1)), xy = with(x, y2, z * w2), xz = less(y, w2, x * z2), yx = less(z, w2, y * x2), yz = with(y, z2, x * w2), zx = with(z, x2, y * w2), zy = less(x, w2, z * y2);
+    const float k0 = less(xz, b, xy * yz), k1 = less(a, yz, xz * yx), k2 = less(xy, yx, a * b), d = k0 * zx + k1 * zy + k2 * c, r = 1 / d, k = with(less(r, d, 1), r, r);
+    return { { { less(yz, zy, b * c) * k, less(yx, c, yz * zx) * k, less(b, zx, yx * zy) * k }, { less(c, xy, zy * xz) * k, less(zx, xz, c * a) * k, less(zy, a, zx * xy) * k }, { k0 * k, k1 * k, k2 * k } } };
+}
+struct Reach { u32 a, b, c; int to; V3 place, axis; int value; float part; bool turn; // three joints, one after another; the joint that the third goes to, or a place; the axis of the middle one; how much: one of the further values, or a number; whether the third is turned like the one it goes to
+    void read(const u8* p) { a = be32(p); b = be32(p + 4); c = be32(p + 8); to = (int)be32(p + 12); place = { bef(p + 16), bef(p + 20), bef(p + 24) }; axis = { bef(p + 32), bef(p + 36), bef(p + 40) }; value = (int)be32(p + 48); part = bef(p + 52); turn = be32(p + 56) != 0; }
+    bool fine() const { return a < JOINTS && b < JOINTS && c < JOINTS && to < (int)JOINTS && value < (int)VALUES; } };
+void rotate(float* q, F4 by_) { _mm_store_ps(q, _mm_add_ps(times(_mm_load_ps(q), by_), _mm_setzero_ps())); }
+template <class P> void reach(Pose& p, World& w, const Reach& r, P&& place_again) { // w: where the joints are now
+    const V3 A = at3(w.joint[r.a] + 4), B = at3(w.joint[r.b] + 4), C = at3(w.joint[r.c] + 4), to = minus(r.to >= 0 ? at3(w.joint[r.to] + 4) : r.place, A), upper = minus(B, A), lower = minus(C, B); const float part = r.value >= 0 ? p.value[r.value] : r.part;
+    const float ll = dot(lower, lower), uu = dot(upper, upper), l = length(ll), d = length(dot(to, to)), u = length(uu), n = less(l, l, __builtin_fmaf(d, d, -(u * u))), m = l * (u + u); const float c = m > 0 ? over(n, m) : n > 0 ? 1.f : n < 0 ? -1.f : 0.f, now = dot(by(upper, better(uu)), by(lower, better(ll)));
+    const float bent = now >= 1 ? 0 : now > -1 ? arc_cosine(now) : PI; rotate(p.joint[r.b], around(r.axis, (arc_cosine(std::min(std::max(c, -1.f), 1.f)) - bent) * (part * .5f)));
+    place_again(); const Turned s = seen(w.joint[r.a]); rotate(p.joint[r.a], from_to(s.back(minus(at3(w.joint[r.c] + 4), A)), s.back(to), part)); if (r.turn && r.to >= 0) memcpy(p.joint[r.c], p.joint[r.to], 16);
+}
+
 // ---- the job
-enum What : u32 { END, PLAY_HERE, PLAY, BLEND, MATRICES, PUT_VALUES, PUT_JOINTS, GET_JOINTS = 8, GET_VALUES, ROOT = 0xB, WEIGHTS, SKELETON, BOUNDS = 0x11, DONE, PLACE_JOINT, GET_JOINT, TURN_JOINT = 0x17, MOVE_JOINT, MOVE_JOINT_ALONG };
+enum What : u32 { END, PLAY_HERE, PLAY, BLEND, MATRICES, PUT_VALUES, PUT_JOINTS, GET_JOINTS = 8, GET_VALUES, ROOT = 0xB, WEIGHTS, SKELETON, REACH, BOUNDS = 0x11, DONE, PLACE_JOINT, GET_JOINT, TURN_JOINT = 0x17, MOVE_JOINT, MOVE_JOINT_ALONG };
 struct List {
     alignas(16) u8 head[0x120], what[128 * 8], with[128 * 16]; u32 n; bool own; // copied: it is small, and who made it may use the place again. own: with a skeleton of its own; if not, the skeletons are in the commands
     u32 op(u32 i) const { return be32(what + i * 8); }
@@ -356,6 +401,7 @@ bool knows(List& l, const Job& j) { // can all of this list be done here?
             case PLACE_JOINT: case GET_JOINT: case TURN_JOINT: case MOVE_JOINT: if (joint >= JOINTS) return false; break;
             case MOVE_JOINT_ALONG: if (joint >= JOINTS || second > 3) return false; break;
             case WEIGHTS: if (second > JOINTS) return false; break;
+            case REACH: { Reach r; r.read(j.in(first)); if (!r.fine()) return false; break; }
             case PUT_VALUES: case PUT_JOINTS: case ROOT: case BOUNDS: case DONE: break;
             default: return false;
         }
@@ -377,20 +423,21 @@ __declspec(noinline) void work(Job& j, List& l, Skeleton s, u32 list) {
             case GET_JOINTS: { Pose& p = st.p[st.n++]; if (w.of == &p) w.of = nullptr; p.in = j.in(ea); p.values_in = nullptr; p.weights = p.value_weights = false; p.moved = 0; leave(i, p.in, second * 48); if (second < s.joints) { const Skeleton some{ s.p, second, 0, 0, nullptr }; bring(p, some); } break; }
             case GET_VALUES: { Pose& p = st.top(); p.values_in = j.in(ea); p.weights = p.value_weights = false; p.moved = 0; leave(i, p.values_in, second * 4 + 15 & ~15u); if (second < s.values) { const Skeleton some{ s.p, 0, second, 0, nullptr }; const u8* in = p.in; p.in = nullptr; bring(p, some); p.in = in; } break; }
             case PLAY: st.n++; [[fallthrough]];
-            case PLAY_HERE: { Pose& p = st.top(); if (w.of == &p) w.of = nullptr; play(p, a, s); const u32 root = be32(a + 12); root_moves(p, j.out(root, 0x50), (s8)a[6], a[7] & 2); j.wrote(root, 0x50); break; }
+            case PLAY_HERE: { Pose& p = st.top(); if (w.of == &p) w.of = nullptr; play(p, a, s); const u32 root = be32(a + 12); root_moves(p, j.out(root, 0x50), (s8)a[6], a[7] & 2); j.wrote(root, 0x50); leave(i, j.in(root), 0x50); break; }
             case BLEND: { const u32 how = joint; Pose &to = st.top(1), &other = st.top(); const bool turned_ = how && !(how & 1); if (w.of == &to || w.of == &other) w.of = nullptr; if (!how) blend(to, to, other, bef(a + 8), s); else add(to, turned_ ? other : to, turned_ ? to : other, bef(a + 8), (how - 1) >> 1, s); st.n--; break; }
             case PUT_JOINTS: { const u32 size = s.joints * 48; u8* o = written(ea, size); joints_to(o, st.top(), s.joints, st.top().moved & 4 && !second); j.wrote(ea, size); leave(i, o, size); break; }
             case PUT_VALUES: { const u32 size = s.values * 4 + 15 & ~15u; if (!size) break; u8* o = written(ea, size); values_to(o, st.top(), s.values, left[i % 32 % 3]); j.wrote(ea, size); leave(i, o, size); break; }
             case MATRICES: { const u32 size = s.joints * 64; u8* o = written(ea, size); matrices_to(o, placed(st.top(), !keeps_root), s.joints); j.wrote(ea, size); leave(i, o, size); if (second) st.n--; break; }
             case ROOT: { Pose& p = st.top(); if (!(p.moved & 4)) break; bring(p, s); u8* o = j.out(list, 0x80); h[3] |= 2; memcpy(o, h, 4); put4(o + 0x50, _mm_load_ps(p.joint[0])); put4(o + 0x60, _mm_load_ps(p.joint[0] + 4)); j.wrote(list, 0x80); break; } // what the root has moved, for whoever sent the list
             case WEIGHTS: { Pose& p = st.top(); const u8* in = j.in(ea); memset(p.weight, 0, s.joints); memcpy(p.weight, in, std::min(s.joints, second + 3 & ~3u)); p.weights = true; leave(i, in, second); if (const int k = (s16)be16(a + 10); k != -1) { const u32 n = std::min((u32)std::max(k, 0), s.values); memset(p.value_weight, 255, n); memset(p.value_weight + n, 0, s.values - n); p.value_weights = true; } break; }
+            case REACH: { Pose& p = st.top(); Reach r; r.read(j.in(ea)); leave(i, j.in(ea), 0x40); placed(p, false); reach(p, w, r, [&] { w.of = nullptr; placed(p, false); }); w.of = nullptr; bring(p, s); break; }
             case BOUNDS: { const u8* boxes = j.in(ea); const u32 size = s.joints * 24 + 15 & ~15u; leave(i, boxes, size); bounds_to(j.out(second, 32), placed(st.top(), false), boxes, s.joints); j.wrote(second, 32); break; }
             case DONE: line_update(ea & ~127u, [&](u8* c) { st32(c + (ea & 124), ld32(c + (ea & 124)) + 1); return true; }); break;
             case PLACE_JOINT: { // where it is, as a matrix; second half 1: in the figure's space, else to its parent
-                F4 m[4]; matrix_from(m, j.in(second)); if (joint && be16(a + 2) == 1) { const u8* up = s.p + 24 + be32(s.p + 24); F4 p[4]; matrix_of(p, placed(st.top(), false).joint[std::min(be16(up + joint * 2), JOINTS - 1)]); seen_from(m, p); }
+                F4 m[4]; matrix_from(m, j.in(second)); leave(i, j.in(second), 0x40); if (joint && be16(a + 2) == 1) { const u8* up = s.p + 24 + be32(s.p + 24); F4 p[4]; matrix_of(p, placed(st.top(), false).joint[std::min(be16(up + joint * 2), JOINTS - 1)]); seen_from(m, p); }
                 into(changed().joint[joint], joint_of(m)); break; }
-            case GET_JOINT: { const float* from; if (be16(a + 2) == 1) from = placed(st.top(), false).joint[joint]; else { bring(st.top(), s); from = st.top().joint[joint]; } F4 m[4]; matrix_of(m, from); u8* o = j.out(second, 64); for (u32 k = 0; k < 4; k++) put4(o + k * 16, m[k]); j.wrote(second, 64); break; }
-            case TURN_JOINT: case MOVE_JOINT: _mm_store_ps(changed().joint[joint] + (op == MOVE_JOINT ? 4 : 0), native::Call::quad(j.in(second))); break;
+            case GET_JOINT: { const float* from; if (be16(a + 2) == 1) from = placed(st.top(), false).joint[joint]; else { bring(st.top(), s); from = st.top().joint[joint]; } F4 m[4]; matrix_of(m, from); u8* o = j.out(second, 64); for (u32 k = 0; k < 4; k++) put4(o + k * 16, m[k]); j.wrote(second, 64); leave(i, o, 64); break; }
+            case TURN_JOINT: case MOVE_JOINT: _mm_store_ps(changed().joint[joint] + (op == MOVE_JOINT ? 4 : 0), native::Call::quad(j.in(second))); leave(i, j.in(second), 16); break;
             case MOVE_JOINT_ALONG: changed().joint[joint][4 + second] = bef(a + 8); break;
         }
     }
