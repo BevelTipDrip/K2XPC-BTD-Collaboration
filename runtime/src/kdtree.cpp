@@ -1,15 +1,16 @@
 // The rays of the sounds, of the game's logic and of the physics, and the tree they go through: elf04 (KdTreeSpu, Havok's), natively. KZ_KDTREE_NATIVE=1 (native.h; kb, kdtree-native).
 //
 // elf04 is a task: it takes jobs from the physics' queue until that is empty, and sleeps on a line in between. The queue, its lock and the waiting are left as they are translated. What is done here is what lies between: a whole job
-// each, called from the program where it calls its own function for it. The local store sees nothing of it: the job reads and writes the game's memory where it lies.
-//   04A58   casts rays. The job is that of the particles, word for word, so raycast_job.cpp does it. New are rays that want several answers (bullets: up to 4)
-//   041B0   builds the tree over all things in the world, anew for each step of the physics. +10 how many things, +14 the nodes, +18 where to say how deep it became (or 0), +20 and +24 two arrays for the things' boxes; the first is full
-// Other kinds of jobs (a tree built by several at once, small casts of another kind) never came; they are left to the program.
+// each, called from the program where it calls its own function for it. The local store sees nothing of it: the job reads and writes the game's memory where it lies (54 KB for a job of rays; the program copies 700).
+//   04A58   casts rays (up to 40 a job on tape). The job is that of the particles, word for word, so raycast_job.cpp does it; new are rays that want several answers
+//   041B0   builds the tree over all things in the world. +10 how many things, +14 the nodes, +18 where to say how deep it became (or 0), +20 and +24 two arrays for the things' boxes; the first is full
+// The other kinds of jobs (a tree that several build together; by its name, rays for simple particles) never came; the program does them, and a job of rays that meets a shape not known here.
 #include "native.h"
 #include "raycast_job.h"
 #include "hle.h"
 #include <algorithm>
 #include <atomic>
+#include <cstring>
 using namespace kz;
 using native::Call;
 
@@ -22,12 +23,12 @@ bool cast(Call& a) { // r3: the job, in the local store. Its first 112 bytes are
 }
 
 // ---- the tree. What a node is: raycast.cpp. A box is eight 16-bit numbers: least x, y, z, half of the thing's name, most x, y, z, the other half. All boxes are cut into two parts by a plane across one axis, each part again, down to one
-// box a part. The two parts may overlap: a node says where the second one begins and where the first one ends. With each cut the boxes go from the one array into the other, in their new order; from 256 boxes on down the program does
-// that in its local store, so the arrays keep what they had by then, and so here.
+// box a part. The two parts may overlap: a node says where the second one begins and where the first one ends. With each cut the boxes go from the one array into the other, in their new order. What comes from a part of at most 256 boxes
+// the program cuts in its local store, so the arrays keep what they had by then, and so here. Which plane it is follows from sums whose rounding counts (toward zero), and the order of the boxes from which end they are put at.
 using I = __m128i;
 struct Cut { u32 axis, at; u16 ends, begins; }; // at: the first box of the second part
 struct Tree {
-    u8* const nodes; u32 last = 1, end = 2; alignas(64) u8 near_[2][256 * 16]; // last: the last node given away. A box takes the room of two
+    u8* const nodes; u32 last = 1, end = 2; alignas(64) u8 near_[2][256 * 16]; // last: the last node given away; the box of a single thing takes the room of two. end: behind all that was written
     static I halves(I v) { return _mm_shuffle_epi8(v, _mm_setr_epi8(1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14)); } // there and back
     static I box(const u8* p) { return halves(_mm_loadu_si128((const I*)p)); }
 

@@ -4,7 +4,7 @@
 // 190 KB for a job, and mostly the same pieces again and again. Here everything is read where it lies.
 //   parameters 112 bytes: +C a counter that goes up when all is answered, +14 the rays, +18 how many, +20 how many packets of four rays (nobody asks for those), +28 the tree of the world, +30 how deep it is, +40 and +50 the world's
 //              box, +60 which kinds of things meet each other (a table; +20 which rule goes with it)
-//   ray        64 bytes: +0 from, +10 to, +24 what kind of thing it is, +30 (a byte) 1: any hit will do, and how far is not wanted, +34 where the answer goes, +38 how many answers it wants (always 1), +3C how many it got
+//   ray        64 bytes: +0 from, +10 to, +24 what kind of thing it is, +30 (a byte) 1: any hit will do, and how far is not wanted, +34 where the answer goes, +38 how many answers it wants (a particle 1; the rays of elf04, kdtree.cpp, up to 4), +3C how many it got
 //   answer     80 bytes: +0 the normal, +10 how far along the ray (0 to 1), +14 which part of a capsule, +18 what the thing says of itself there, +20 the names on the way to what was hit (a triangle's), +44 the thing
 //   thing      +0 its shape, +8 where it is (a matrix), +11 (a byte) 1: not to be hit, +1C what kind of thing it is
 //   shape      +C its kind (below), +10 its radius, +8 what it says of itself
@@ -323,8 +323,8 @@ bool cast(const World& w, const u8* const* ray, u32 n, raycast::Answer* const* a
     }
     struct Later { W least, most; const u8* node; Set set, again; }; Later later[256]; // (as in tree())
     u32 waiting = 0; const u8* node = w.root; Set set = all_; W least = zero, most = length, reach = length;
-    const auto place = [&](u32 i, float t) -> raycast::Answer* { // where this answer goes, and how far the ray still has to look
-        raycast::Answer& one = *answer[i]; if (one.most == 1) { if (one.hit && !(one.t > t)) return nullptr; one.hit = 1; best[i] = t; return &one; }
+    const auto place = [&](u32 i, float t) -> raycast::Answer* { // where this answer goes, and how far the ray still has to look. Where any hit will do, the first one ends it
+        raycast::Answer& one = *answer[i]; if (one.most == 1) { if (one.hit && !(one.t > t)) return nullptr; one.hit = 1; best[i] = ray[i][48] ? 0 : t; return &one; }
         raycast::Answer* const more = &one + one.more; if (one.hit < one.most) { best[i] = 1; return one.hit++ ? more + one.hit - 2 : &one; }
         raycast::Answer* far_ = &one; for (u32 k = 0; k + 1 < one.most; k++) if (more[k].t > far_->t) far_ = more + k; if (!(far_->t > t)) return nullptr; best[i] = far_->t; return far_; // instead of the farthest. (As the program has it: up to where that one was, not to the farthest that is left)
     };
@@ -366,7 +366,7 @@ void Answer::store(u8* p) const {
 static __declspec(noinline) bool cast_all(const u8* par, const u8* ray, u32 n, std::vector<Answer>& all_answers, bool several) {
     const World w(par); if (w.deepest > 512) return false; all_answers.resize(n); u32 places = n;
     F low = _mm_setzero_ps(), high = low;
-    for (u32 i = 0; i < n; i++) { // numbers beyond any world, more than one answer: left to the program
+    for (u32 i = 0; i < n; i++) { // numbers beyond any world, answers from before: left to the program
         const u8* const r = ray + i * 64; const F from = quad(r), far_ = _mm_max_ps(_mm_andnot_ps(all(-0.f), from), _mm_andnot_ps(all(-0.f), quad(r + 16))); if ((_mm_movemask_ps(_mm_cmp_ps(far_, all(0x1p20f), _CMP_NLT_UQ)) & 7) || word(r + 60)) return false;
         const u32 k = word(r + 56); if (k != 1 && (!several || k - 1 >= 16)) return false; all_answers[i].most = k; all_answers[i].more = places - i; places += k - 1;
         low = i ? _mm_min_ps(low, from) : from; high = i ? _mm_max_ps(high, from) : from;
