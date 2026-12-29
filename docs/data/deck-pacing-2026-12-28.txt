@@ -348,3 +348,11 @@ THE SINGLE LONG FRAMES WHILE WALKING (kp-on, ke-on, kp-off; longones.py). The us
 - Second 9.2: a logic tick of 21.5 ms on the main thread, as the player takes up another weapon (the log's "weapon .. group 2" 0.2 s later): the game's own work, 38 ms for that frame.
 - The rest, 19 to 21 ms, are frames whose queue was a little late; they do not reach the screen.
 - The graphics chip: clock 200 / 1040 / 1040 MHz (10, 50, 90 %), busy 74 to 85 %, 9.1 to 9.8 W of 15. The processor stands at 2.42 GHz all the time though it may go to 3.5 (governor powersave, balance_performance): not looked into yet.
+FIXED OR AUTOMATIC GRAPHICS CLOCK (15:27 to 15:33; the same route, everything native; one run each; the user: "a fixed clock could be a benefit here to test later"):
+              chip busy   power    missed: route, in the explosion, shooting (12 s)    the game's own frames, route: 1 % / 0.1 % low
+  800 MHz      80 %       9.0 W    3   0   0                                            52.1 / 46.9
+  1000 MHz     70         9.1      5   0   2                                            52.2 / 38.9
+  automatic    76         9.2      4   1   0                                            51.7 / 33.7
+  automatic    74         9.1      2   0   2     (kp-on, before)                         52.1 / 43.5
+  No difference that one run could show. The chip has room at 800 already, and at 9 of 15 W nobody takes power from anybody. The processor stood at 2.42 GHz in all of them. The game's own frames go down to 34 to 47, the screen's do not: they are caught by the one done frame in hand.
+  The explosion with everything native: four runs, 1 missed refresh in all (this morning 50 and 54 in one).

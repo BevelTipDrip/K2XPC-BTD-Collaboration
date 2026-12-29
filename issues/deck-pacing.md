@@ -56,7 +56,7 @@ At 8 misses a minute a setting needs five minutes and more: that shows a halving
 
 ## Single long frames while walking (2026-12-29)
 
-**Found: the port asks for another 64 MB of the card's memory in the middle of a frame, 7 to 10 ms on the Deck.** To do: ask for the next block ahead of time, in a thread of its own (a small change that would suit upstream). Then: the processor stays at 2.4 of 3.5 GHz; a fixed graphics clock (the user's idea; being measured: kg-800, kg-1000, kg-auto).
+**Found: the port asks for another 64 MB of the card's memory in the middle of a frame, 7 to 10 ms on the Deck.** To do: ask for the next block ahead of time, in a thread of its own (a small change that would suit upstream). Then: the processor stays at 2.4 of 3.5 GHz; a fixed graphics clock (the user's idea): 800, 1000 and automatic alike at this load, 9 of 15 W.
 
 ## For the game (list A of the report)
 

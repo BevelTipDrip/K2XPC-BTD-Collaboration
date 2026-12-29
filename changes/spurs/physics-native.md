@@ -56,7 +56,7 @@ Left to the program: elf01: shapes inside each other, the moment of touching, a 
 - Tapes, exact to the bit, us least: elf01 255 to 131 (explosion), 182 to 95 (calm), 235 to 121 (ragdolls); elf00 96 to 75, 57 to 46, 82 to 63. 358 of 360 runs of elf01 right: the rest are Havok's own stopwatch notes, which differ in the translated program, too (one new: our functions write no notes). elf00 360 of 360.
 - Changed runs (bodies moved, turned, speeds, flags, random numbers): elf01 some 2,900 the same, elf00 1,417, none different but the stopwatch. Tool: `tools/spu/tapes-mutants-physics.patch`.
 - In the game, PC (ph-on): the canisters' explosion, no error, pictures as before, no gain in the lows seen.
-- Steam Deck, one run each, all rays native in both (kp-off, kp-on; [data](../../docs/data/deck-pacing-2026-12-28.txt)): in the explosion collide 2.99 to 1.64 ms a frame, the main thread's wait for physics 1.7 to 1.3; missed refreshes 2 to 0, 0.1 % low 31 to 55 fps. Else collide 1.58 to 0.92.
+- Steam Deck, one run each, all rays native in both (kp-off, kp-on; [data](../../docs/data/deck-pacing-2026-12-28.txt)): in the explosion collide 2.99 to 1.64 ms a frame, the main thread's wait for physics 1.7 to 1.3; missed refreshes 2 to 0, 0.1 % low 31 to 55 fps; in four runs with everything native 1 in all. Else collide 1.58 to 0.92.
 
 ## History and pitfalls
 
