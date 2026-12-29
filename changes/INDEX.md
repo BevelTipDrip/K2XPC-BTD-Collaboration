@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-85 card(s).
+86 card(s).
 
 ## runtime
 
@@ -75,6 +75,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [tick-watch](spurs/tick-watch.md) | rejected | off | no | One SPU worker watching for the tick's animation jobs, and these jobs first |
 | [vertices-native](spurs/vertices-native.md) | active | off | candidate | KZ_VERTICES_NATIVE: the vertices of particles (wws01) as a whole job in C++ |
 | [views-shared](spurs/views-shared.md) | active | on | candidate | KZ_VIEW_SHARE: idle workers take batches of a long visibility run |
+| [visibility-native](spurs/visibility-native.md) | active | off | candidate | KZ_VISIBILITY_NATIVE: the visibility program (elf13) natively as a whole |
 | [visible-native](spurs/visible-native.md) | active | off | submitted | KZ_VISIBLE=1: which objects of a zone are to be seen (elf13), eight planes at once, natively |
 | [wake-few](spurs/wake-few.md) | rejected | off | candidate | KZ_WAKE_FEW: a job added to a list wakes one SPU worker, none while one is looking for work; one worker per group watches before it sleeps |
 

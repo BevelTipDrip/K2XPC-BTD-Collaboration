@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**49 changes in use**, 20 built but not used, 8 tried and dropped, 8 for measuring. Last card changed: 2026-12-29.
+**49 changes in use**, 21 built but not used, 8 tried and dropped, 8 for measuring. Last card changed: 2026-12-29.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -231,6 +231,7 @@ These work, but are not in the set we use, because the gain was too small or was
 | [steady-clock](../changes/launcher/steady-clock.md) | On the Steam Deck the port holds the graphics chip at the clock that is right for 30 frames a second. At 60 it needs more now and then; now the clock can be chosen. | with ten native programs and a frame in reserve: 60 fps, 0.0 to 0.3 % of the frames off by over 2 ms |
 | [synth-native](../changes/spurs/synth-native.md) | Every sound that plays was unpacked, filtered and mixed by translated SPU code on copies. Now it is C++ that reads the samples where they lie. | 60 → 6 us a job |
 | [vertices-native](../changes/spurs/vertices-native.md) | The corners of each particle on the screen, worked out where the data lies. | 14 → 1.6 us a job (on tape) |
+| [visibility-native](../changes/spurs/visibility-native.md) | In every frame it is worked out anew which things of the level can be seen. To be done on the game's memory, without copies. | being written, not measured yet |
 <!-- end -->
 
 ## How to repeat this
