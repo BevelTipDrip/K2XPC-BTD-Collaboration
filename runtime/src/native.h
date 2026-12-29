@@ -52,6 +52,7 @@ struct Job : Call {
     Job(SpuThread& t, u32 base) : Call{ t.c, t, t.ls }, base(base), context(kz::spu_word0(t.c.r[3]) & kz::kSpuLsMask) {}
     u32 ls32(u32 address) const { return ::ld32(at(address)); }
     static const u8* in(u32 ea) { return g_mem + ea; }
+    static const u8* get(u32 ea, u32 size) { if (line_others) [[unlikely]] line_others(ea, size); return g_mem + ea; } // in(), for memory in whose lines others write while the job runs (a counter next to what is read): once for each GET of the program and in its order, or the tapes lose count. In the game it is in()
     static u32 look(u32 ea, void* line) { if (line_others) line_others(ea & ~127u, 128); return line_read(ea, line); } // a line that others change while the job runs, all of it at one moment (GETLLAR)
     const u8* input(u32 address, u32 size) { return spu_input(t, address, size); } // what the job manager was to load to this local store address: always ask here, never at(): it mostly still lies in main memory, and is read there
     u8* inout(u32 address, u32 size) { return const_cast<u8*>(input(address, size)); } // the same for what the job changes and the job manager puts back afterwards: changed where it lies, in main memory or here. Never with at(): what lies in main memory is not put back from here (spu.cpp, load)
