@@ -88,6 +88,7 @@ static void lay_out(const Image& m) { // Whole lines, so that every run finds th
     for (auto& [ea, l] : m.after) { u8* g = page_at(ea); const auto b = m.before.find(ea); for (u32 i = 0; i < 128; i++) g[i] = b != m.before.end() && b->second.has(i) ? b->second.d[i] : l.has(i) ? (u8)~l.d[i] : 0; }
     for (auto& [ea, l] : m.before) if (!m.after.contains(ea)) { u8* g = page_at(ea); if (l.known[0] == ~0ull && l.known[1] == ~0ull) memcpy(g, l.d, 128); else for (u32 i = 0; i < 128; i++) g[i] = l.has(i) ? l.d[i] : 0; }
 }
+static void out_of_cache(const Image& m) { for (auto* q : { &m.before, &m.after }) for (auto& [ea, l] : *q) { _mm_clflush(g_mem + ea); _mm_clflush(g_mem + ea + 64); } _mm_mfence(); } // for the first of the timed runs: in the game a job's data comes from memory for the most part, above all with a small cache
 static std::unordered_map<u32, u32> looks; static void others_did(u32 ea, u32 size) { // the memory as the others had made it when the job looked there for the n-th time
     for (u32 l = ea & ~127u; l < ea + size; l += 128) if (const auto o = current->others.find(l); o != current->others.end()) if (u32& n = looks[l]; n < o->second.size()) { const Seen& s = o->second[n++]; memcpy(g_mem + l + s.at, s.d, s.n); }
 }
@@ -123,7 +124,7 @@ int play(int argc, char** argv) {
                 if (left) { right = false; if (s.say.empty()) { char b[96]; if (outside) snprintf(b, sizeof b, " %s %08X, which the program did not", outside_put ? "writes to" : "reads", outside); else if (!strange) snprintf(b, sizeof b, " waits for what somebody else did"); else snprintf(b, sizeof b, " asks for %08X, which is not on the tape", strange); s.say = b; } break; }
                 lay_out(m); stage_set(*stage, j, &m.answers); if (t.res_ea) { if (m.before.contains(t.res_ea)) t.res_ver = line_read(t.res_ea, t.res_data); else t.res_ea = 0; }
             }
-            unread.clear(); with_others(t, true); const auto t0 = std::chrono::steady_clock::now(); const u32 back = run(t, j); const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count(); with_others(t, false);
+            if (!k) out_of_cache(m); unread.clear(); with_others(t, true); const auto t0 = std::chrono::steady_clock::now(); const u32 back = run(t, j); const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count(); with_others(t, false);
             if (!k) first = us; least = std::min(least, us); if (k) continue; right = back == j.back; if (!right && s.say.empty()) s.say = " returns to another place";
             for (auto [a, n] : unread) for (u32 i = 0; i < n; i++) if (const auto l = m.after.find(a + i & ~127u); l != m.after.end() && l->second.has(a + i & 127)) *page_at(a + i) = l->second.d[a + i & 127], s.unread++; // (Job::unread)
             u32 wrong = 0; for (auto& [ea, l] : m.after) { const u8* g = page_at(ea); for (u32 i = 0; i < 128; i++) if (l.has(i) && g[i] != l.d[i]) {
