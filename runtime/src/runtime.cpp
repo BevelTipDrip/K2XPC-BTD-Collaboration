@@ -421,7 +421,7 @@ void kz_import(PPUContext& ctx, u8* base, u32 i) {
             auto str = [](u32 a) -> std::string { if (a < 0x10000 || a >= 0xF0000000u || !g_mem || !readable(a) || !readable(a + 79)) return {}; const char* c = (const char*)(g_mem + a); std::string r; for (int k = 0; k < 80 && c[k] >= 32 && c[k] < 127; k++) r += c[k]; return r.size() >= 3 ? " \"" + r + "\"" : std::string(); };
             kz_log("call %s.%s (%08X, %08X%s%s) lr %08X", kz_imports[i].lib, nm ? nm : "?", a0, a1, str(a0).c_str(), str(a1).c_str(), (u32)ctx.lr); } }
     freeze_gate();
-    if (main_timeline()) { if (audit::jobs_now.load(std::memory_order_relaxed)) { const u64 n = audit::now(); audit::put(audit::MAIN_AT, n, n, GetCurrentProcessorNumber(), (u32)ctx.lr, audit::cycles()); } const u64 t0 = gcm_time_ns(); const u32 lr = (u32)ctx.lr; import_fn[i](ctx, base); if (const u64 d = gcm_time_ns() - t0; d > 15000) { timeline("main import", lr, (u32)d); audit::put(audit::MAIN_WAIT, t0, t0 + d, lr, 0); } return; }
+    if (main_timeline()) { static const bool short_of_room = getenv("KZ_WAITS_LAST") != nullptr; /* MAIN_AT is two thirds of all events */ if (!short_of_room && audit::jobs_now.load(std::memory_order_relaxed)) { const u64 n = audit::now(); audit::put(audit::MAIN_AT, n, n, GetCurrentProcessorNumber(), (u32)ctx.lr, audit::cycles()); } const u64 t0 = gcm_time_ns(); const u32 lr = (u32)ctx.lr; import_fn[i](ctx, base); if (const u64 d = gcm_time_ns() - t0; d > 15000) { timeline("main import", lr, (u32)d); audit::put(audit::MAIN_WAIT, t0, t0 + d, lr, 0); } return; }
     import_fn[i](ctx, base);
 }
 void kz_syscall(PPUContext& ctx, u8* base) {
