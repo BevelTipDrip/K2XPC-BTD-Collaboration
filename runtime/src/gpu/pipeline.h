@@ -4,7 +4,7 @@
 
 namespace rsx {
 struct VProg { u32 id; u64 hash; std::vector<u8> code; VpInfo info; };
-struct FProg { u32 id; u64 hash; std::vector<u8> code; FpInfo info; std::vector<u16> buffered; bool wide, known; }; // code has the buffered quads zeroed
+struct FProg { u32 id; u64 hash; std::vector<u8> code; FpInfo info; std::vector<u16> buffered; bool wide, known; const struct SunProgram* sun = nullptr; }; // code has the buffered quads zeroed
 extern bool programs_incomplete;                                       // set before programs_load: a map pack is played whose programs are not in the pack, so an unknown program may well be one
 void programs_load(const char* path);                                  // the shipped programs: which constants of each one are patched
 VProg* vprog_get(const u8* code, u32 max_instructions);                // big-endian microcode

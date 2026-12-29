@@ -1,5 +1,6 @@
-// SHADOW DISTANCE (GRAPHICS): how far from the eye the sun's moving shadows reach, in per cent of what the level says. What does not move has its shadows in the level's own light, at any distance; these here are
-// the shadows of soldiers, vehicles, barrels .., drawn every frame into up to four maps ("cascades"), each for a longer stretch than the one before: most levels use three, the last ending at 40 to 60 m.
+// SHADOW DISTANCE (GRAPHICS): how far from the eye the sun's own shadows reach, in per cent of what the level says. They are drawn every frame into up to four maps ("steps", "cascades"), each for a longer stretch than the one
+// before: most levels use three, the last ending at 40 to 60 m. Soldiers, vehicles and loose things have a shadow only there; beyond it buildings and scenery keep the shadows of the level's own light. The jumps at the borders
+// between the near steps are not changed here but by STEADY SHADOWS (gpu/pipeline.cpp, sun_steady).
 //  - The sun is an object of the engine (SunLight): +104 how many steps, +110 where each ends, metres. The PPU and the SPU programs that draw the maps and the light all read them from there, every frame.
 //  - Longer: a step more behind the level's own, as far as there is one (the engine has four; one level uses them all), so that near shadows stay as sharp as they are; else the last one is stretched. Shorter: the last step
 //    ends earlier, and those that would begin behind the end are not drawn.
