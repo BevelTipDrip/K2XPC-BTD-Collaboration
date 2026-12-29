@@ -4,7 +4,7 @@
 #include <utility>
 using namespace havok;
 
-namespace {
+namespace collide_whole {
 constexpr u32 ROOM = 0x27230, BLOCKS = 0x27210, KINDS = 0x26A80, FILTER = 0x261B0; // in the program's local store: where free room begins, its blocks of memory, 64 bytes of functions for each kind of shape, the function that says whether two things touch at all
 
 u32 there(u32 ea) { return ld32(g_mem + ea); }
