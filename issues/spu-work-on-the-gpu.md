@@ -27,7 +27,8 @@ the game, the translated one against the native one: so several can work at once
 works on the game's memory, as [[skin-native]] does by hand (5.7 to 1.8 ms). (3) Program after program, by what each costs on the Deck.
 
 **Where it stands (2026-12-28, 21:00):** five programs are C++ that works on the game's memory: elf08, wws02, wws24, elf19, elf20. All SPU work at the second level: 22.9 to 13.4 ms a frame ([data](../docs/data/native-jobs-2026-12-28.txt)). Branch `feature/native-jobs`
-(local), all switches off unless set. Being written: wws03. Next by cost: wws01, wws05, elf07 and elf06 (nearly the same writer of commands as elf08), wws04, elf13. Not measured on the Deck yet.
+(local), all switches off unless set. Being written: wws03. Next by cost: wws01, wws05, elf07 and elf06 (nearly the same writer of commands as elf08), wws04, elf13. **On the Deck** ([data](../docs/data/deck-native-2026-12-28.txt)): standing 52.8 fps before today, 56.7 without the needless copies, 60.0 with the five programs, at full particle rate; a
+fifth less processor time. The main thread needs 9.2, 8.8, 7.3 ms a frame though its code is the same: the copies did push its data out of the cache.
 
 ## Particles (2026-12-25)
 

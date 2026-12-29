@@ -1,0 +1,28 @@
+SPU programs natively on the Steam Deck (OLED, 4 cores / 8 threads, 15 W), 2026-12-28, 20:58 to 21:11. The user: "The deck is back on, you can start the runs".
+Start of the second level, FRAME RATE 60, 1280x800, 20 s a view, one run each, automatic graphics clock (1,000 MHz in all). test/deck-native (feature/native-jobs 4078a18, Linux corrections, recorder of when a frame was shown), the user's
+switches.txt (presenting thread on), KZ_PARTICLES_HALF=1: particles at full rate at 60. One program, switched: only the switches differ.
+  n2-old   nothing native of the new five, KZ_SETTLE_ALL=1: inputs of the light jobs are copied for nothing, as before today
+  n2-off   the same without KZ_SETTLE_ALL: card loads-used
+  n2-on    and KZ_ANIM_NATIVE, KZ_REVERB_NATIVE, KZ_SYNTH_NATIVE, KZ_UPDATE_NATIVE, KZ_GEOMETRY_NATIVE
+  n2-half  and KZ_PARTICLES_HALF=2
+
+          view    average   1 % low   longest    threads busy, of 8    SPU workers   sound      main thread               power
+                  fps, shown          ms         all                   threads       of one     ms a frame                W
+  n2-old  still   52.8      33.4      34.9       6.04                  4.29 (with sound)        9.2                       14.5
+  n2-off  still   56.7      36.8      31.0       6.15                  3.93          37 %       8.8                       14.7
+  n2-on   still   60.0      41.7      26.6       4.85                  3.10           6 %       7.3                       15.1
+  n2-half still   59.8      40.1      33.2       4.39                  2.61           7 %       7.4                       12.8
+  n2-old  swing   56.5      35.9      36.0       4.97                  3.45 (with sound)        8.2                       13.8
+  n2-off  swing   57.3      34.4      36.8       4.94                  3.03          38 %       8.0                       13.6
+  n2-on   swing   59.5      41.5      33.3       4.30                  2.66           7 %       7.3                       11.7
+  n2-half swing   59.8      42.8      33.8       3.75                  2.16           7 %       7.0                       11.4
+  n2-old  fire    59.7      43.1      30.7       4.01                  2.83 (with sound)        7.5                       10.7
+  n2-off  fire    59.9      43.0      30.4       4.03                  2.40          44 %       7.5                       10.3
+  n2-on   fire    59.9      48.1      30.0       3.28                  2.07           7 %       6.5                        9.6
+  n2-half fire    59.8      47.6      33.3       2.82                  1.62           7 %       6.4                        8.8
+
+Read: standing 52.8 -> 56.7 fps by the copies that are gone, -> 60.0 by the native programs, at full particle rate. A fifth less processor time at more frames. The main thread, whose code is the same, needs 1.9 ms a frame less (9.2 to 7.3): what
+main-thread-code-2026-12-28.txt had guessed, that the workers' copies push its data out of the 4 MB of cache.
+NOT AS BEFORE: how evenly frames are shown. In all four the times between shown frames lie anywhere from 10 to 24 ms (57 to 66 % off by over 2 ms, standing), with and without the native programs; in the runs of the afternoon (dw-60, ps-60h) they
+were in step with the display (16.7, 33.3; 1 to 15 % off). gamescope says GAMESCOPE_ALLOW_TEARING = 1, FPS_LIMIT 90, REFRESH_RATE_FEEDBACK 60. What it said in the afternoon was not written down. So the lows here do not compare with those of
+the afternoon, only with each other. Guess: tearing is allowed since then; to be asked.

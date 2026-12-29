@@ -4,7 +4,7 @@ title: "SPU loads: an input that was put off and that its job has had is dropped
 digest: "The job manager does not order again what is still in a buffer, also after jobs of other programs: a note stays until something else is at its place."
 chapter: often
 plain: "The lighting jobs read their large input where it lies. Afterwards it was copied all the same, 183 KB at a time, only to be written over at once. That copy is gone."
-gain: "copied per frame: 43.9 → 26 MB; on 1.1.2 alone 69.7 → 63.7 MB"
+gain: "copied per frame: 43.9 → 26 MB; Steam Deck 52.8 → 56.7 fps"
 area: spurs
 status: active
 default: on
@@ -60,7 +60,7 @@ On our branches (`feature/native-jobs`) with a number for each note (`no`) and i
 - KZ_LOADS_CHECK, second level: the points noted for all of 1.17 million jobs of wws05 (ours) and 1.22 million (`pr/loads-used`).
 - Every 60th job twice: 262,144 jobs each, none differs (earlier rule: jc-2, lu-jc; as it is now, on 1.1.2: lu-jc2).
 - `pr/loads-used`: SPURS suite 627 checks, 0 failed; links for Linux. `feature/native-jobs`: all four suites, 0 failed.
-- Not measured: what it is worth in frames. On the PC little is to be expected (96 MB of cache); the Deck has 4 MB.
+- **On the Steam Deck**, standing in the second level at full particle rate: 52.8 to 56.7 fps, turning 56.5 to 57.3, one run each ([data](../../docs/data/deck-native-2026-12-28.txt)). Not measured on the PC (96 MB of cache; the Deck has 4).
 
 ## History and pitfalls
 

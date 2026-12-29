@@ -55,6 +55,7 @@ writes each object's commands: how the card is set, vertex and fragment program 
 
 ## Evidence
 
+- **Steam Deck**, all five native programs together: standing 56.7 to 60.0 fps at full particle rate, 6.15 to 4.85 of 8 threads busy, the main thread 8.8 to 7.3 ms a frame ([data](../../docs/data/deck-native-2026-12-28.txt)).
 - In the game, second level, four parts: 1302 to 168 us each, 5.21 to 0.67 worker-ms a frame ([data](../../docs/data/native-jobs-2026-12-28.txt)). Two levels and an explosion without an error, pictures as before.
 - Tape `tasks`: 40 of 40 natively and right. Without the player's work at shared lines 2.9 to 3.7 ms as translated, 0.33 to 0.44 natively; with nothing in the cache 4.1 to 4.2 against 0.54 to 0.64.
 - 560 runs changed at random in 25 ways, 0 different, 95 % of the code reached. It found one mistake (the -0), and caught six made on purpose.
