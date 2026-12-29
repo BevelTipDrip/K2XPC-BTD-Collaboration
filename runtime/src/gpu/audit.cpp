@@ -98,7 +98,7 @@ void flip(u64 number) {                                                  // on t
         const u64 n = totals[c].n.load(std::memory_order_relaxed) + own_n[c], b = totals[c].bytes.load(std::memory_order_relaxed) + own_bytes[c];
         if (n != n0[c] || b != b0[c]) put(COUNT + c, t, t, (u32)(n - n0[c]), 0, b - b0[c]); n0[c] = n; b0[c] = b;
     }
-    frame.store((u32)number + 1, std::memory_order_relaxed); const u32 at = (u32)(number + 1) & 1023; if (jobs_wanted) jobs_now.store(at < 256, std::memory_order_relaxed); if (!touch_wanted.empty()) touch_now.store((at & 127) < 4, std::memory_order_relaxed); if (hash_wanted) hash_now.store(at >= 512 && at < 640, std::memory_order_relaxed);
+    frame.store((u32)number + 1, std::memory_order_relaxed); const u32 at = (u32)(number + 1) & 1023; if (jobs_wanted) jobs_now.store(rounds || at < 256, std::memory_order_relaxed); if (!touch_wanted.empty()) touch_now.store((at & 127) < 4, std::memory_order_relaxed); if (hash_wanted) hash_now.store(at >= 512 && at < 640, std::memory_order_relaxed);
 }
 }
 #endif
