@@ -229,18 +229,20 @@ static void copy_image(SpuThread& t, u32 lsa, u32 ea, u32 size) {
 }
 static void settle(SpuThread& t, u32 k) { auto& l = t.later[k]; if (dma_stats) dma_count((std::string("settled for ") + (l.of ? l.of->name : "?") + " by " + t.name).c_str(), false, l.ea, l.size); memcpy(t.ls + l.ls, g_mem + l.ea, l.size); l = t.later[--t.later_n]; }
 void spu_settle(SpuThread& t) { while (t.later_n) settle(t, t.later_n - 1); }
-static bool strange_to(const SpuThread::Later& l, const SpuProgram& p) { static const bool all = [] { const char* e = getenv("KZ_SETTLE_ALL"); return e && *e == '1'; }(); return !all && l.of && l.of != &p && (native::takes(*l.of) || (spu_probes_in_place && !strcmp(l.of->name, "wws05"))); }
+static const bool settle_all = [] { const char* e = getenv("KZ_SETTLE_ALL"); return e && *e == '1'; }();
+static bool strange_to(const SpuThread::Later& l, const SpuProgram& p) { return !settle_all && l.of && l.of != &p && (native::takes(*l.of) || (spu_probes_in_place && !strcmp(l.of->name, "wws05"))); }
+void spu_forget_used(SpuThread& t, const SpuProgram& p) { if (!settle_all) for (u32 k = t.later_n; k--;) if (t.later[k].used && t.later[k].of != &p) t.later[k] = t.later[--t.later_n]; }
 void spu_settle_for(SpuThread& t, const SpuProgram& p) { for (u32 k = t.later_n; k--;) if (!strange_to(t.later[k], p)) settle(t, k); }
 const u8* spu_input(SpuThread& t, u32 ls, u32 size) {
     ls &= kSpuLsMask; for (u32 k = t.later_n; k--;) { const auto& l = t.later[k]; if (ls >= l.ls && ls + size <= l.ls + l.size) return g_mem + l.ea + (ls - l.ls); if (ls < l.ls + l.size && l.ls < ls + size) settle(t, k); } return t.ls + ls;
 }
 static bool put_off(SpuThread& t, u32 lsa, u32 ea, u32 size) { // true: it stays where it is until somebody asks for it
-    if (t.later_n) if (auto& l = t.later[t.later_n - 1]; l.ls + l.size == lsa && l.ea + l.size == ea && l.of == t.loading) { l.size += size; return true; }
-    if (t.later_n == std::size(t.later)) return false; t.later[t.later_n++] = { lsa, ea, size, t.loading }; return true;
+    if (t.later_n) if (auto& l = t.later[t.later_n - 1]; l.ls + l.size == lsa && l.ea + l.size == ea && l.of == t.loading && !l.used) { l.size += size; return true; }
+    if (t.later_n == std::size(t.later)) return false; t.later[t.later_n++] = { lsa, ea, size, t.loading, t.later_no++, false }; return true;
 }
 // True: done
 static bool load(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) {
-    for (u32 k = t.later_n; k--;) if (auto& l = t.later[k]; lsa < l.ls + l.size && l.ls < lsa + size) { if (!put && lsa <= l.ls && lsa + size >= l.ls + l.size) l = t.later[--t.later_n]; else settle(t, k); }
+    for (u32 k = t.later_n; k--;) if (auto& l = t.later[k]; lsa < l.ls + l.size && l.ls < lsa + size) { if ((l.used && !settle_all) || (!put && lsa <= l.ls && lsa + size >= l.ls + l.size)) l = t.later[--t.later_n]; else settle(t, k); } // (used: something else comes to its place, so nobody looks for it there any more. It was brought first, 183 KB each time, to have a piece of it written over)
     if (!t.loads || put || size < 256) return false;
     if (!(t.image && ea - t.image_ea < t.image->mem_size && ea - t.image_ea == lsa - t.image_ls)) { t.image = image_at(ea); t.image_ea = ea; t.image_ls = lsa; }
     if (t.image) { // a program done natively (native.h, "whole jobs") needs of itself only its head, by which it is known; and what is loaded after it is its input

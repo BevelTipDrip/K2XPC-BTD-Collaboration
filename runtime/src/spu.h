@@ -46,13 +46,14 @@ struct SpuThread {
 
     // What the job manager loads (spu.cpp, "loads"): 0 everything as it says, 1 programs without what nobody reads, 2 also: large inputs only when a job may read them
     int loads = 0; const kz::SpuProgram* image = nullptr; u32 image_ea = 0, image_ls = 0; // the program being loaded
-    struct Later { u32 ls, ea, size; const kz::SpuProgram* of; } later[48]; const kz::SpuProgram* loading = nullptr; u32 later_n = 0; // inputs that are still only in main memory, and the program they were to be loaded for: the last one that was
+    struct Later { u32 ls, ea, size; const kz::SpuProgram* of; u32 no; bool used; } later[48]; u32 later_no = 0; const kz::SpuProgram* loading = nullptr; u32 later_n = 0; // inputs that are still only in main memory, and the program they were to be loaded for: the last one that was. used: its job is over. The next job of the same program may still find it there (the job manager does not load again what the job before had), for everybody else it is gone
     bool in_place = false;                                 // what is loaded now is for a program that is done natively: it reads its inputs where they lie
     struct Tape* tape = nullptr;                           // KZ_JOBCHECK
 };
 inline bool spu_dma_fits(u32 lsa, u32 ea, u32 size) { return size <= 0x4000 && !(size < 16 ? (size & (size - 1)) || ((lsa ^ ea) & 15) || (ea & (size - 1)) : ((size | lsa | ea) & 15)); }
 void spu_settle(SpuThread& t);                             // brings those inputs into the local store
-void spu_settle_for(SpuThread& t, const kz::SpuProgram& p); // before p runs: all but what was put off for a program that reads it where it lies. That stayed on the list after its job, and the next job of another program had it all copied: 211 KB for each light probe
+void spu_settle_for(SpuThread& t, const kz::SpuProgram& p); // before p runs: all but what is there for a program that reads it where it lies
+void spu_forget_used(SpuThread& t, const kz::SpuProgram& p); // before p runs: what jobs of other programs have had
 const u8* spu_input(SpuThread& t, u32 ls, u32 size);       // where what belongs there lies: in main memory, if it has not been brought
 extern bool spu_probes_in_place;                           // spu_native.cpp: the light probe program finds its large input in main memory
 u32 spu_job_check(SpuThread& t, const kz::SpuProgram& p, u32 base, u32 target, u32 ret); // KZ_JOBCHECK: spu_run, twice
