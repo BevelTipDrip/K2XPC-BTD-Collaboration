@@ -24,3 +24,14 @@ Ticks with a piece left: 9 of 900 (u6-60), 5 (u6-cap); before: 896.
 BURSTS: while turning and shooting, now and then 3 to 12 frames in a row of 26 to 58 ms, for 0.2 to 0.4 s. The card is done 6 to 7 ms after each of them (flip to call), but the commands themselves come 30 to 58 ms apart: the game is late, not the card.
 One frame in reserve covers the first of them. The power stands at 14.8 W then, the limit.
 SHOWN: spread over 10 to 24 ms even where the calls are flat (u6-cap, still: 1,438 of 1,499 calls at 16 to 18 ms, shown 733). So that is made behind the game: gamescope had FPS_LIMIT 90, ALLOW_TEARING 1. In the afternoon shown frames were in step.
+
+WITH TEN NATIVE PROGRAMS (also KZ_VERTICES, KZ_PROBES=2, KZ_FORWARD, KZ_SHADOWS; test/deck-native cfc80e7), UNCAPPED with KZ_CAP=60, KZ_STEADY_CLOCK=0, 1,300 MHz fixed, particles at full rate
+              handed over: off by over 2 ms / 1 % low / longest         shown: off     threads busy   power
+  v10-a still   0.1 %   55.8   19.8                                      27.2 %         4.41           12.3 W
+  v10-a swing   0.0 %   57.7   18.4                                      13.9 %         3.70           11.8 W
+  v10-a fire    0.3 %   56.5   19.2                                      21.2 %         4.29           13.3 W
+  v10-main fire, twice 25 s, the main thread sampled beside it: 0.7 and 0.8 %, longest 20.3 and 20.9
+60.0 frames a second on average in all five.
+
+WHAT THE BURSTS WERE (u8-jobs: every wait and job of the last minute, six native programs): in the long frames the main thread works 15.1 ms by itself instead of 7.5 and waits 12.4 instead of 5.0 in short waits; the draw lists and jobs hardly count.
+WHAT THE MAIN THREAD DOES THERE (v10-main, 40,107 samples in 31.5 s): 93 % in the game's code, 5 % in the port. No single place: 2.5 % sub_0045AA00 (decals, ours to wait there), 1.9 sub_005476D0, 1.8 sub_0042BCB8, 1.7 sub_003C9760, then hundreds under 1.6.

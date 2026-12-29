@@ -1,16 +1,14 @@
 #!/bin/sh
-# The Deck's test of how frames are presented: as AppRun, with the game code, saves and switches of ~/K2XPC-BTD, but each start takes the next of three ways and writes down when each frame was really shown:
-# 1 the presenting thread on a queue for computing, 2 the same on the one queue that everything is sent on, 3 no such thread. Files: ~/K2XPC-BTD/pace/<start>-<way>.pace
+# The test app on the Deck: as AppRun, with the game code, saves and switches of ~/K2XPC-BTD. From the PC (kb/tools/k2xdeck.py) the script plays; by hand it starts with what is being tried just now.
 here=$(dirname "$(readlink -f "$0")")
 : "${KZ_SDK_ROOT:=$HOME/K2XPC-BTD}"; export KZ_SDK_ROOT; mkdir -p "$KZ_SDK_ROOT/pace"
 while IFS='=' read -r k v || [ -n "$k" ]; do v=$(printf %s "$v" | tr -d '\r '); case "$k" in KZ_*) export "$k=$v";; esac; done < "$KZ_SDK_ROOT/switches.txt"
 # A run from the PC (kb/tools/k2xdeck.py): the script plays, with the switches it is told
 [ -e "$KZ_SDK_ROOT/auto/next.json" ] && exec python3 "$KZ_SDK_ROOT/auto/deckrun.py" "$here/k2xpc/K2XPC"
+# Started by hand: 60 frames a second as even as it gets (2026-12-28, kb/docs/data/deck-pacing-2026-12-28.txt), whatever switches.txt says. In the game: FRAME RATE on UNCAPPED. The limiter here keeps one finished frame in reserve.
+# Each start is recorded: ~/K2XPC-BTD/pace/<start>-flat60.pace
+export KZ_ANIM_NATIVE=1 KZ_REVERB_NATIVE=1 KZ_SYNTH_NATIVE=1 KZ_UPDATE_NATIVE=1 KZ_GEOMETRY_NATIVE=1 KZ_FEEDER_NATIVE=1 KZ_VERTICES_NATIVE=1 KZ_PROBES_NATIVE=2 KZ_FORWARD_NATIVE=1 KZ_SHADOWS_NATIVE=1 KZ_PARTICLE_FEEDERS=1
+export KZ_PRESENT_THREAD=1 KZ_POST_AT_ONCE=1 KZ_CAP=60 KZ_STEADY_CLOCK=1300
 n=$(($(cat "$KZ_SDK_ROOT/pace/starts" 2>/dev/null || echo 0) + 1)); echo $n > "$KZ_SDK_ROOT/pace/starts"
-case $(((n - 1) % 3)) in
-0) way=compute; export KZ_PRESENT_THREAD=1 KZ_POST_AT_ONCE=1 KZ_PRESENT_QUEUE=compute;;
-1) way=one; export KZ_PRESENT_THREAD=1 KZ_POST_AT_ONCE=1 KZ_PRESENT_QUEUE=one;;
-2) way=none; export KZ_PRESENT_THREAD=0 KZ_POST_AT_ONCE=0;;
-esac
-export KZ_PACE_LOG="$KZ_SDK_ROOT/pace/$n-$way.pace"; echo "$(date '+%d %H:%M:%S') start $n: $way" >> "$KZ_SDK_ROOT/pace/list.txt"
+export KZ_PACE_LOG="$KZ_SDK_ROOT/pace/$n-flat60.pace"; echo "$(date '+%d %H:%M:%S') start $n: flat60" >> "$KZ_SDK_ROOT/pace/list.txt"
 exec "$here/k2xpc/K2XPC" "$@"
