@@ -100,6 +100,10 @@ RTSS closed (its hook works without a limit too), no overlay, no builds, agents 
 
 Stop at once if a run is not in front, the screen was off, a person touched the PC, RTSS is found running, or the game's rate differs from the set one by over 0.2 %.
 
+**Changed after the user read it (2026-12-29):** "I don't know if their version actually can hold 60 FPS with their limiter". So nothing is taken for granted: before B, V1 runs at 60 *and* 120 with his own limiter, and its 1 % and 0.1 % low, longest frame and evenness are given first. Both cases are reported: a rate both hold, and 120, where he does not.
+A build that does not hold the rate keeps its delay figures, but they include the held pictures (input to screen, age of the picture), and never stand alone. Known so far (1.1.2, second level, no limiter, 1 % / 0.1 % low): eight cores 81 to 93 / 72 to 88, six cores 82 to 91 / 74 to 85; ours 180 to 210 / 128 to 197 and 147 to 160 / 135 to 149
+(pull-request-1.1.2). With RTSS at 120: 109 / 105 at an easier place, 90 / 79 at Corinth Sands (small-prs-2026-12-28.txt). At 60 with his own limiter on this PC: not measured. One pair more, V1 and V3 at 120 on six cores (`KZ_AFFINITY=FFF`), for "people who could not hold 60 may hold 120 now".
+
 **Expected, written down before (so that it can be wrong):** at 60 V1 = V2 within 1 ms; V3 1 to 3 ms later than V1, far more even; V4 about 17 ms worse. At 237 V3 beats V1 UNCAPPED by most of a slow frame (8 ms); V4 costs some 4 ms more than V3.
 
 ## 6. What has to be built first, smallest first

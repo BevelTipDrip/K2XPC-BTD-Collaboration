@@ -35,6 +35,7 @@ The user: "We may want to do some research into the other frame pacing related s
 
 | Setting | What it does | What follows |
 |---|---|---|
+| **What the user found best, playing (2026-12-29)** | refresh rate 60, Allow Tearing on, frame limit disabled; FRAME RATE 60 in the game | the test app with `KZ_BEAT=3` |
 | Frame limit on, any value | every swapchain is made FIFO, whatever the game asks for (layer/VkLayer_FROG_gamescope_wsi.cpp, `forceFifo`): each frame waits its turn | done frames pile up: 58 ms from the call to the screen at 60. A 2022 test by camera found 32 to 34 ms of delay without the limit, 76 with it at 60 ([KitGuru and others](https://www.tomshardware.com/news/steam-deck-framerate-limiter-egregiously-raises-input-latency)) |
 | Frame limit and refresh | the limit also picks the screen's rate: the highest that is a whole multiple of it (`_update_app_target_refresh_cycle`), 0.6 s after it was changed | the game follows it within a second (`feature/screen-rate`) |
 | Frame limit off | the game's own present mode holds (newest frame at each refresh) | the queue should go; the beat is the limiter then. **Not tried** |
