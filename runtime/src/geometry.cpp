@@ -28,6 +28,7 @@
 using native::Job;
 
 namespace {
+
 constexpr u32 PARAMS = 0xB00, RECORD = 0xF0, MOST = 0x1400, PIECE = 0x3FFC, NONE = ~0u;
 u32 w(const u8* p) { return ld32((u8*)p); }
 u32 h(const u8* p) { return ld16((u8*)p); }
@@ -88,8 +89,10 @@ struct Geometry {
     // Programs: nobody writes into them while the lists are made, so they are not copied unless a line of them is kept all the same
     const u8* see_large(u32 ea, u32 n, u8* to) const { if (!scene(ea, n)) return g_mem + ea; memcpy(to, g_mem + ea, n); before::show_kept(to, ea, n); return to; }
     void wrote(u32 ea, u32 n) { j.wrote(ea, n); if (scene(ea, n)) before::add_kept(ea, g_mem + ea, nullptr, n); }
-    u32 count(u32 ea, int by) { u32 was = 0; line_update(ea & ~127u, [&](u8* l) { was = ld32(l + (ea & 127)); st32(l + (ea & 127), was + by); return true; }); if (scene(ea, 4)) before::add_kept(ea, g_mem + ea, nullptr, 4); return was; }
-    void set(u32 ea, u32 v) { line_update(ea & ~127u, [&](u8* l) { st32(l + (ea & 127), v); return true; }); if (scene(ea, 4)) before::add_kept(ea, g_mem + ea, nullptr, 4); }
+    template <class F> u32 change(u32 ea, F f) { // a word that others change, too; what it was
+        u8 was[4], now[4]; line_update(ea & ~127u, [&](u8* l) { u8* p = l + (ea & 127); memcpy(was, p, 4); st32(now, f(ld32(p))); memcpy(p, now, 4); return true; }); if (scene(ea, 4)) before::add_kept(ea, now, was, 4); return ld32(was);
+    }
+    u32 count(u32 ea, int by) { return change(ea, [by](u32 v) { return v + by; }); }
 
     // ---- where the commands go
     u32 offset(u32 a, bool& local) const { local = a - vram < vram_size; if (local) return a - vram; if (a - base < blocks * size) return base_card + (a - base); return (u32)h(g_mem + map + (a >> 20) * 2) << 20 | (a & 0xFFFFF); }
@@ -104,7 +107,7 @@ struct Geometry {
     }
     void send() { while ((at - from) & 15) put(0); if (const u32 n = (u32)(at - from)) { if (aside) memcpy(g_mem + ea, from, n); wrote(ea, n); ea += n; } piece(); }
     void next(bool other_block) { if (other_block || ea + ((u32)(at - from) + 15 & ~15u) + 0x4000 > end) block(); else send(); }
-    void open(u32 g) { if (count(g + 4, -1) != 1) return; alignas(64) u8 l[128]; Job::look(g + 8, l); set(g, ld32(l + (g + 8 & 127))); } // the last one that writes behind a gate opens it
+    void open(u32 g) { if (count(g + 4, -1) != 1) return; alignas(64) u8 l[128]; Job::look(g + 8, l); const u32 v = ld32(l + (g + 8 & 127)); change(g, [v](u32) { return v; }); } // the last one that writes behind a gate opens it
     u32 claim(u32 m) { // a free block, as the program finds it; there may be none for a while
         line_update(count_label & ~127u, [&](u8* l) { const u32 v = ld32(l + (count_label & 127)); if (!v) return false; st32(l + (count_label & 127), v - 1); return true; });
         for (u32 round = 0;; round++) {
@@ -117,8 +120,8 @@ struct Geometry {
             for (int i = 0; i < 64; i++) _mm_pause(); if (round > 100) std::this_thread::yield();
         }
     }
-    void block() { // on to another block: the last command jumps there. It begins with a gate, {a jump to itself, how many still write, the jump that replaces it, 0}, and then the gate before it opens
-        const u32 done = mark; mark = low > mark + 1 ? low : std::min(mark + 1, high); const u32 b = claim(mark), before = gate; limit += 4;
+    void block() { // on to another block: the last command jumps there. (What waits belongs to this one's gate.) It begins with a gate, {a jump to itself, how many still write, the jump that replaces it, 0}, and then the gate before it opens
+        hand_over(); const u32 done = mark; mark = low > mark + 1 ? low : std::min(mark + 1, high); const u32 b = claim(mark), before = gate; limit += 4;
         put(0x20000000 | offset(b)); gate = b; send(); ea = b; end = b + size; piece(); // (this one's commands may still lie aside: gate is the new one from here on, so that the next piece does)
         if (high > done) { if (!pending) forget(done); else pending = std::max(pending, done); }
         gate = ea + (u32)(at - from); put(0x20000000 | offset(gate)); put(1u, 0x20000000 | offset(gate + 12)); send(); if (before) open(before);
@@ -134,8 +137,8 @@ struct Geometry {
     }
 
     // ---- constants
-    void constants(u32 reg, const u8* v, u32 n) {
-        fits((n & ~7u) + n * 16 + 8); for (; n >= 8; n -= 8, reg += 8, v += 128) { put(0x841EFC, reg); memcpy(at, v, 128); at += 128; }
+    void constants(const Program& f, u32 which, const u8* v, u32 n) { // of a vertex program
+        u32 reg = h(f.parameter(which) + 8); fits((n & ~7u) + n * 16 + 8); for (; n >= 8; n -= 8, reg += 8, v += 128) { put(0x841EFC, reg); memcpy(at, v, 128); at += 128; }
         if (n) { put((n * 16 + 4) << 16 | 0x1EFC, reg); for (u32 i = 0; i < n; i++) put16(v + i * 16); }
     }
     void constant_matrix(const Program& v, u32 n, const Matrix& m) { fits(0x48); put(0x441EFC, h(v.parameter(n) + 8)); to_memory(at, m); at += 64; }
@@ -160,7 +163,8 @@ struct Geometry {
         const u32 u = (n & 0x3FFF) - 1; const __m256i v = _mm256_loadu_si256((const __m256i*)q); if (u < 16) { if (_mm256_movemask_epi8(_mm256_cmpeq_epi32(v, _mm256_load_si256((const __m256i*)texture[u]))) == -1) return; _mm256_store_si256((__m256i*)texture[u], v); }
         fits(0x28); put((u * 32 + 0x1A00) | 0x1C0000); _mm256_storeu_si256((__m256i*)at, v); at += 28; put((u * 4 + 0x1840) | 0x40000); memcpy(at, q + 28, 4); at += 4;
     }
-    void begin(); void of_kind(u32 n); void as_alone();
+    void begin(); void of_kind(u32 n); void as_alone(); void hand_over();
+    const u32 at_once = line_others ? 1 : 8; u32 waiting[8], waiting_n = 0; // jobs for the light probes. (A tape is played look by look)
     void set_as(const u8* s);
 
     // ---- one object
@@ -254,15 +258,20 @@ void Geometry::figure(const Program& v, const u8* r) { // r: from +C4 of the rec
 void Geometry::probes(const u8* r) {
     const __m128 one = _mm_castsi128_ps(_mm_setr_epi32(0, 0, 0, 0x3F800000)); auto w1 = [&](const u8* p) { return _mm_blend_ps(vec(p), one, 8); }; const u32 how = w(r + 0xB8) & 3;
     alignas(16) u8 where[16]; memcpy(where, r + 0x30, 16); if (how == 1 || how == 2) { const __m128 p = how == 1 ? vec(r + 0xA0) : _mm_mul_ps(_mm_add_ps(w1(r + 0x80), w1(r + 0x90)), _mm_set1_ps(0.5f)); native::Call::store(where, _mm_add_ps(_mm_add_ps(_mm_fmadd_ps(vec(r + 0x20), _mm_permute_ps(p, 0xAA), _mm_fmadd_ps(vec(r + 0x10), _mm_permute_ps(p, 0x55), _mm_mul_ps(vec(r), _mm_permute_ps(p, 0)))), vec(r + 0x30)), _mm_setzero_ps())); }
-    const u32 a = room(0x100, 0x80); u8* q = g_mem + a; const u8* d = P + 0x290; count(gate + 4, 1); memcpy(q, d, 0xB0); memcpy(q + 0x80, where, 16); st32(q + 0x90, a); st32(q + 0xA0, gate); st32(q + 0xA4, 0);
+    const u32 a = room(0x100, 0x80); u8* q = g_mem + a; const u8* d = P + 0x290; memcpy(q, d, 0xB0); memcpy(q + 0x80, where, 16); st32(q + 0x90, a); st32(q + 0xA0, gate); st32(q + 0xA4, 0);
     j.unread(a + 0x7C, 4); j.unread(a + 0x94, 12); j.unread(a + 0xA8, 8); // (the program leaves there what lay on its stack; wws05 does not look at it)
-    count(w(d + 0x78), 1); wrote(a, 0xB0);
-    // into the list of the job manager: the first free entry; how many there are is only told when 16 are full. Then its ready count: with the program's own means, as the scheduler listens to them
-    alignas(64) u8 l[128]; const u32 list = w(d + 0x60); Job::look(list, l); u32 i = ld16(l + 0x70); const u32 entries = ld32(l + 0x3C), group = i & ~15u; const u64 entry = _byteswap_uint64((u64)0x00B00001 << 32 | a);
-    for (bool done = false; !done;) { const u32 e = entries + i * 8; line_update(e & ~127u, [&](u8* q) { for (u32 x = e & 127; x < 128; x += 8, i++) if (!ld64(q + x)) { memcpy(q + x, &entry, 8); return done = true; } return false; }); }
-    if (i++; (i & ~15u) != group) line_update(list & ~127u, [&](u8* q) { u8* n = q + (list & 127) + 0x70; if (i <= ld16(n)) return false; st16(n, (u16)i); return true; });
-    const u32 spurs = ls32(t, 0x1C4), id = w(d + 0x64); do { t.c.mfc = { 0x100, 0, spurs, 128, 0 }; kz::spu_mfc_command(t.c, 0xD0); t.ls[0x100 + id] = 8; kz::spu_mfc_command(t.c, 0xB4); } while (t.atomic_status);
+    wrote(a, 0xB0);
+    waiting[waiting_n++] = a; if (waiting_n == at_once) hand_over();
     st32(P + 0x430, base_card + (a - base));
+}
+// Their jobs go to the job manager several at a time: five lines are changed for that which all workers share. First the gate of the block and the counter for all of them are told. Then the jobs' entries: into the first free places of
+// the list; how many there are is only told when 16 are full. Last its ready count, unless it is up already: that one with the program's own means, as the scheduler listens to them.
+void Geometry::hand_over() {
+    const u32 n = waiting_n; if (!n) return; waiting_n = 0; const u8* d = P + 0x290; count(gate + 4, (int)n); count(w(d + 0x78), (int)n);
+    alignas(64) u8 l[128]; const u32 list = w(d + 0x60); Job::look(list, l); u32 i = ld16(l + 0x70), group = i & ~15u, told = 0; const u32 entries = ld32(l + 0x3C);
+    for (u32 k = 0; k < n;) { const u32 e = entries + i * 8; line_update(e & ~127u, [&](u8* q) { bool any = false; for (u32 x = e & 127; x < 128 && k < n; x += 8, i++) if (!ld64(q + x)) { st64(q + x, 0x00B00001ull << 32 | waiting[k++]); any = true; if ((i + 1 & ~15u) != group) told = i + 1, group = told & ~15u; } return any; }); }
+    if (told) line_update(list & ~127u, [&](u8* q) { u8* m = q + (list & 127) + 0x70; if (told <= ld16(m)) return false; st16(m, (u16)told); return true; });
+    const u32 spurs = ls32(t, 0x1C4); u8* ready = t.ls + 0x100 + w(d + 0x64); do { t.c.mfc = { 0x100, 0, spurs, 128, 0 }; kz::spu_mfc_command(t.c, 0xD0); if (*ready == 8) { t.res_ea = 0; break; } *ready = 8; kz::spu_mfc_command(t.c, 0xB4); } while (t.atomic_status);
 }
 void Geometry::lit(const u8* r, const Program& v, const Program& f, const u8* to, float map_) { // light and fog. q: +0 ..: the parameters that take them, 0: none
     u8* const L = P + 0x340; const bool own = r[0xB7] & 2; // the camera's own things have a range of depth of their own
@@ -275,16 +284,16 @@ void Geometry::lit(const u8* r, const Program& v, const Program& f, const u8* to
     if (p(8)) changes(f, p(8), L + 0x20, 1); if (p(0)) textured(p(0), L + 0xF0);
     if (p(0x1C)) { const float m = map_ * 256.f; const u32 most = (w(L + 0x134) >> 16 & 15) << 8, x = m > 0 ? m >= 4294967296.f ? NONE : (u32)_mm_cvttss_si64(_mm_set_ss(m)) : 0, y = std::min(most, x); st32(L + 0x13C, y << 7 | y << 19 | (w(L + 0x13C) & 0x8000007F)); textured(p(0x1C), L + 0x130); }
     if (p(0x20)) changes(f, p(0x20), L + 0xC0, 1);
-    if (p(4)) changes(f, p(4), L, 1); if (p(12)) changes(f, p(12), L + 0x10, 1); if (p(0x10)) changes(f, p(0x10), L + 0x30, 4); if (p(0x14)) { fits(0x18); put(0x141EFC, h(v.parameter(p(0x14)) + 8)); put16(L + 0x70); } if (p(0x18)) changes(f, p(0x18), L + 0x80, 1);
+    if (p(4)) changes(f, p(4), L, 1); if (p(12)) changes(f, p(12), L + 0x10, 1); if (p(0x10)) changes(f, p(0x10), L + 0x30, 4); if (p(0x14)) constants(v, p(0x14), L + 0x70, 1); if (p(0x18)) changes(f, p(0x18), L + 0x80, 1);
     if (p(0x30)) { fits(0x18); put(0x141EFC, h(v.parameter(p(0x30)) + 8), w(L + 0x154), 0, 0, 0); }
 }
 void Geometry::placed(const u8* r, const Program& v, const Program& f, const u8* to) { // its matrices
     const u8* q = to + (w(to + 0x10) & 0xFFFFFF); auto p = [&](u32 o) { return w(q + o); }; const bool own = r[0xB7] & 2; const Matrix m = matrix(r), seen = times(matrix(P + (own ? 0x1C0 : 0x140)), m);
     const bool in_view = p(4) || p(0x20), turned_ = p(0x18) || p(0x34); Matrix view, normal; if (in_view) view = times(matrix(P), m); if (turned_) normal = times(matrix(P + (own ? 0x200 : 0x180)), matrix(r + 0x40));
-    if (p(0)) constant_matrix(v, p(0), seen); if (p(4)) constant_matrix(v, p(4), view); if (p(0x1C)) changes(f, p(0x1C), seen); if (p(8)) constant_matrix(v, p(8), m); if (p(0x28)) changes(f, p(0x28), P + 0x240, 4); if (p(0x2C)) changes(f, p(0x2C), P + 0x280, 1); if (p(0x18)) constant_matrix(v, p(0x18), normal);
-    if (!(p(0xC) | p(0x10) | p(0x30) | p(0x24) | p(0x20) | p(0x14) | p(0x34))) return; const Matrix other = matrix(P + (own ? 0x80 : 0x40));
-    if (p(0x20)) changes(f, p(0x20), view); if (p(0x24)) changes(f, p(0x24), m); if (p(0xC)) constant_matrix(v, p(0xC), matrix(P + 0x240)); if (p(0x10)) { fits(0x18); put(0x141EFC, h(v.parameter(p(0x10)) + 8)); put16(P + 0x280); }
-    if (p(0x14)) constant_matrix(v, p(0x14), other); if (p(0x30)) changes(f, p(0x30), other); if (p(0x34)) changes(f, p(0x34), normal);
+    if (p(0)) constant_matrix(v, p(0), seen); if (p(4)) constant_matrix(v, p(4), view); if (p(0x1C)) changes(f, p(0x1C), seen); if (p(8)) constants(v, p(8), r, 4); if (p(0x28)) changes(f, p(0x28), P + 0x240, 4); if (p(0x2C)) changes(f, p(0x2C), P + 0x280, 1); if (p(0x18)) constant_matrix(v, p(0x18), normal);
+    if (!(p(0xC) | p(0x10) | p(0x30) | p(0x24) | p(0x20) | p(0x14) | p(0x34))) return; const u8* const other = P + (own ? 0x80 : 0x40); // (what is only passed on is not touched: -0 stays)
+    if (p(0x20)) changes(f, p(0x20), view); if (p(0x24)) changes(f, p(0x24), r, 4); if (p(0xC)) constants(v, p(0xC), P + 0x240, 4); if (p(0x10)) constants(v, p(0x10), P + 0x280, 1);
+    if (p(0x14)) constants(v, p(0x14), other, 4); if (p(0x30)) changes(f, p(0x30), other, 4); if (p(0x34)) changes(f, p(0x34), normal);
 }
 void Geometry::draw(const u8* r, u32 what) {
     alignas(16) u8 b[0x90], settings[0x30]; const u8* m = see(w(r + 0xE0), 0x90, b); const u32 n = w(m + 0xC) >> 29; const u8* e = m + 0x14 + w(m + 0x14); u32 i = 0; for (; i < n && e[i * 0x1C + 0x1A] != what; i++) {} if (i == n) return; e += i * 0x1C;
@@ -294,7 +303,7 @@ void Geometry::draw(const u8* r, u32 what) {
     if (list) for (const u8 *q = list + 4, *stop = list + w(list), *last = list + s3; q < stop;) { // what the material gives
         const u32 a = w(q), words = a >> 16, p = a & 0xFFFF; if (!words) { textured(p, q + 4); q += 0x24; continue; }
         const u8* c = q + 4; const u32 rows = (words + 3) >> 2; alignas(16) u8 whole[0x400]; if (c + rows * 16 > last && rows <= sizeof whole / 16 && c < last) { const u32 have = (u32)(last - c); memcpy(whole, c, have); memcpy(whole + have, to, rows * 16 - have); c = whole; } // (of the last row the program takes what is not given from what lies behind it: where the parameters go)
-        if (p & 0x8000) changes(f, p, c, rows); else constants(h(v.parameter(p) + 8), c, rows); q += 4 + words * 4;
+        if (p & 0x8000) changes(f, p, c, rows); else constants(v, p, c, rows); q += 4 + words * 4;
     }
     placed(r, v, f, to); vertex_program(v); fragment_program(f);
     // the card's own question whether anything of it was seen: asked, or answered from the last time
@@ -347,14 +356,14 @@ void Geometry::run(u32 list, u32 n, bool none) {
         n = sort(list, n); u32 i = 0, stop = n; if (t.half && t.half != SHADOW_LATER) { const u32 part = (u32)t.half >> 8, parts = (u32)t.half & 255; i = n * (part - 1) / parts; stop = n * part / parts; } // halves.h: as spu_entered cuts it
         for (; i < stop; i++) object(k.queue[i].what);
     }
-    if (back) { limit += 4; put(0x20000000 | offset(back)); } send(); if (gate) open(gate);
+    hand_over(); if (back) { limit += 4; put(0x20000000 | offset(back)); } send(); if (gate) open(gate);
 }
 
 bool geometry(Job& j) {
     SpuThread& t = j.t; if (t.touch || t.dma) return false; // (the recorder of transfers sees the program's own)
-    const u8* a = t.ls + 0x2780; const u32 params = w(a + 8) & ~15u, desc = w(a + 12); static thread_local std::unique_ptr<Work> work; if (!work) work = std::make_unique<Work>(); const u32 sp = j.word(1) & kz::kSpuLsMask;
+    alignas(16) u32 a[4]; _mm_store_si128((__m128i*)a, _mm_shuffle_epi32(t.c.r[3], 0x1B)); const u32 params = a[2] & ~15u, desc = a[3]; static thread_local std::unique_ptr<Work> work; if (!work) work = std::make_unique<Work>(); const u32 sp = j.word(1) & kz::kSpuLsMask;
     const u32 was = _mm_getcsr(); _mm_setcsr(kz::kSpuMxcsr); alignas(64) u8 d[0x90], p[PARAMS]; memcpy(d, g_mem + desc, sizeof d); if (before::any(desc, sizeof d)) before::show_kept(d, desc, sizeof d); memcpy(p, g_mem + params, PARAMS); if (t.before >= before::READS && before::any(params, PARAMS)) before::show_kept(p, params, PARAMS);
-    Geometry g(j, *work, p, d); g.run(w(a), w(a + 4), w(a + 8) & 15); g.finish(sp); st32(t.ls + 0x2FD0, 0); _mm_setcsr(was); return true; // 2FD0: how it ended
+    Geometry g(j, *work, p, d); g.run(a[0], a[1], a[2] & 15); g.finish(sp); st32(t.ls + 0x2FD0, 0); _mm_setcsr(was); return true; // 2FD0: how it ended
 }
 const native::AddJob mine({ "elf08", 0xA8, "KZ_GEOMETRY_NATIVE", "the geometry pass's list", geometry });
 }
