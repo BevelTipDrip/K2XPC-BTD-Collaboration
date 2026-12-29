@@ -158,7 +158,7 @@ void unpack(Voice** v, u32 count, const Known& k, Work& w) {
     static const u8 nothing[16] = {}; u32 blocks = 0; const u8* b[VOICES]; u32 have[VOICES], piece[VOICES] = {}, done[VOICES] = {}; for (u32 i = 0; i < count; i++) { have[i] = v[i]->unpacked / 28; blocks = std::max(blocks, have[i]); b[i] = g_mem + v[i]->piece[0].ea; }
     alignas(32) float last[2][8] = {}; for (u32 i = 0; i < count; i++) { last[0][i] = v[i]->samples[-2]; last[1][i] = v[i]->samples[-1]; } W y2 = _mm256_load_ps(last[0]), y1 = _mm256_load_ps(last[1]);
     for (u32 n = 0; n < blocks; n++) {
-        alignas(32) float c1[8] = {}, c2[8] = {}; W s[4][8]; for (auto& r : s) for (W& q : r) q = _mm256_setzero_ps();
+        alignas(32) float c1[8] = {}, c2[8] = {}; W s[4][8]; if (count < 8) for (auto& r : s) for (u32 q = count; q < 8; q++) r[q] = _mm256_setzero_ps();
         for (u32 i = 0; i < count; i++) {
             const u8* p = nothing; if (n < have[i]) { p = b[i]; if (++done[i] == v[i]->piece[piece[i]].blocks) { if (++piece[i] < v[i]->pieces) b[i] = g_mem + v[i]->piece[piece[i]].ea; done[i] = 0; } else b[i] += 16; }
             c1[i] = k.one[p[0] >> 4]; c2[i] = k.two[p[0] >> 4]; const __m128i a = _mm_srli_si128(_mm_loadu_si128((const __m128i*)p), 2), high = _mm_and_si128(a, _mm_set1_epi8((char)0xF0)), low = _mm_and_si128(_mm_slli_epi16(a, 4), _mm_set1_epi8((char)0xF0)), shift = _mm_cvtsi32_si128(p[0] & 15), zero = _mm_setzero_si128();
@@ -178,8 +178,8 @@ void pitch(float* to, const float* s, float step, u8* state, const Known& k) { /
         const V next = _mm_add_ps(at, steps); const W both = _mm256_set_m128(next, at); at = _mm_add_ps(next, steps);
         alignas(32) u32 a[8], n[8]; _mm256_store_si256((__m256i*)a, _mm256_cvttps_epi32(both)); _mm256_store_si256((__m256i*)n, _mm256_and_si256(_mm256_srli_epi32(_mm256_cvttps_epi32(_mm256_mul_ps(both, all(4096))), 4), _mm256_set1_epi32(255)));
         auto tap = [&](u32 q) { return _mm256_mul_ps(_mm256_set_m128(_mm_load_ps(k.weigh[n[q + 4]]), _mm_load_ps(k.weigh[n[q]])), _mm256_set_m128(_mm_loadu_ps(s + a[q + 4]), _mm_loadu_ps(s + a[q]))); };
-        const W m0 = tap(0), m1 = tap(1), m2 = tap(2), m3 = tap(3), l0 = _mm256_unpacklo_ps(m0, m1), l1 = _mm256_unpacklo_ps(m2, m3), h0 = _mm256_unpackhi_ps(m0, m1), h1 = _mm256_unpackhi_ps(m2, m3);
-        _mm256_store_ps(to + i, _mm256_add_ps(_mm256_add_ps(_mm256_shuffle_ps(l0, l1, 0xEE), _mm256_shuffle_ps(h0, h1, 0xEE)), _mm256_add_ps(_mm256_shuffle_ps(l0, l1, 0x44), _mm256_shuffle_ps(h0, h1, 0x44))));
+        auto half = [](W x, W y) { return _mm256_add_ps(_mm256_shuffle_ps(x, y, 0x44), _mm256_shuffle_ps(x, y, 0xEE)); }; const W a0 = half(tap(0), tap(1)), a1 = half(tap(2), tap(3)); // the first and the third, the second and the fourth; then those two
+        _mm256_store_ps(to + i, _mm256_add_ps(_mm256_shuffle_ps(a0, a1, 0xDD), _mm256_shuffle_ps(a0, a1, 0x88)));
     }
     set(state + 4, end - (float)(int)end);
 }
@@ -213,16 +213,16 @@ bool synth(native::Job& j) {
     // ---- is it a job as we know it? Nothing is written yet, and nothing asked
     const u32 user = j.ls32(j.context + 0x20) & (kSpuLsSize - 1), count = j.ls32(user + 8), flags = j.ls32(user + 12); if (flags & 4) return last(j, user); if (count > VOICES) return false;
     const u32 mix = j.buffer(1), buses = j.buffer(2), voices = j.buffer(3), block = j.buffer(5); if (std::max({ mix, buses, voices }) > kSpuLsSize - 0x2800 || std::min({ mix, buses, voices, block }) < 0x4000) return false; const u32 speakers = word(j.input(block, 0x100) + 0x20) & 0xFF;
-    Voice voice[VOICES]; const u8* kept[VOICES]; __m256i most = _mm256_setzero_si256();
+    Voice voice[VOICES]; const u8* kept[VOICES]; __m256i most = _mm256_setzero_si256(), loud = most;
     for (u32 i = 0; i < count; i++) {
         Voice& v = voice[i]; v.p = j.input(voices + i * 0x200, 0x200); const u8* s = kept[i] = j.input(voices + 0x1000 + i * STATE, STATE); v.s = const_cast<u8*>(s); const u32 f = word(v.p + 0x80), ea = word(s + 0x100); if (!ea || ea & 127) return false;
         v.begin = f & 1; v.let_go = f & 2; v.plays = v.begin || (word(s + 0x104) && !(f & 4)); if (!v.plays) continue; if (!v.look()) return false; for (u32 k = i & ~3u; k < i; k++) if (voice[k].plays && voice[k].pcm != v.pcm) return false; // (four at a time are unpacked, all alike)
        
         for (u32 k = 0; k < 5; k++) if (!filter_known(v.p + 0x150 + k * 16)) return false;
-        if (word(v.p + 0xA8) == 0xE4969569) return false; for (u32 k = 0x90; k < 0xD0; k += 4) if (!small(num(v.p + k))) return false; if (word(v.p + 0x1A0)) for (u32 k = 4; k < 0x30; k += 4) if (!small(num(v.p + 0x1A0 + k))) return false; // (that number: how loud it is in each channel is to be worked out from an angle)
+        if (word(v.p + 0xA8) == 0xE4969569) return false; for (u32 k = 0x90; k < 0xD0; k += 32) loud = _mm256_max_epi32(loud, _mm256_and_si256(_mm256_castps_si256(eight(v.p + k)), _mm256_set1_epi32(0x7FFFFFFF))); if (word(v.p + 0x1A0)) for (u32 k = 4; k < 0x30; k += 4) if (!small(num(v.p + 0x1A0 + k))) return false; // (that number: how loud it is in each channel is to be worked out from an angle)
         static const u8 fresh[0x30] = {}; const u8* e = v.begin ? fresh : s + 0x190; if ((!word(e) || v.let_go) && !envelope_known(e, v.p + 0xD0, v.begin, v.let_go)) return false; if (!v.begin) for (u32 k = 0x40; k < STATE; k += 32) if (k != 0x100) most = _mm256_max_epi32(most, _mm256_and_si256(_mm256_castps_si256(eight(s + k)), _mm256_set1_epi32(0x7FFFFFFF)));
     }
-    if (_mm256_movemask_epi8(_mm256_cmpgt_epi32(most, _mm256_set1_epi32(BIG)))) return false;
+    if (_mm256_movemask_epi8(_mm256_or_si256(_mm256_cmpgt_epi32(most, _mm256_set1_epi32(BIG)), _mm256_cmpgt_epi32(loud, _mm256_set1_epi32(0x4E000000))))) return false;
     static const Known known(j.input(0x104F0, 4096), j.input(0x11970, 256)); static thread_local Work w; u8 *const out = j.inout(mix, 8 * PART), *const send = j.inout(buses, 8 * PART);
 
     // ---- it is. What the program asks of the job manager, in its order
@@ -236,7 +236,7 @@ bool synth(native::Job& j) {
     for (u32 i = 0; i < count; i++) {
         Voice& v = voice[i]; u8* const s = v.s = j.out(word(kept[i] + 0x100), STATE); if (s != kept[i]) memcpy(s, kept[i], STATE); if (word(v.p + 0x80) & 4) set(s + 0x104, 0u); if (!v.plays) continue; // from here on in the state itself, in main memory
         if (v.begin) { const u32 ea = word(s + 0x100), name = word(s + 0x108); memset(s, 0, STATE); set(s + 0x100, ea); set(s + 0x104, 1u); set(s + 0x108, name); }
-        v.samples = w.raw[i] + 64; for (int k = -(int)v.used - 4; k < 0; k++) v.samples[k] = num(s + 0xC0 - v.kept * 4 + v.used * 4 + k * 4); if (!v.unpacked) continue; if (v.pcm) unpack(v); else packed[packs++] = &v;
+        v.samples = w.raw[i] + 64; for (u32 k = 0; k < v.used + 4; k += 8) _mm256_storeu_ps(v.samples - v.used - 4 + k, eight(s + 0xB0 - v.kept * 4 + k * 4)); if (!v.unpacked) continue; if (v.pcm) unpack(v); else packed[packs++] = &v;
     }
     if (packs) unpack(packed, packs, known, w);
     for (u32 i = 0; i < count; i++) {
@@ -244,17 +244,17 @@ bool synth(native::Job& j) {
         if (none > 0) { memset(v.samples + v.unpacked, 0, (none + 8) * 4); memset(v.samples + v.unpacked / 4, 0, none * 4); } // (at a quarter of the way: the original takes a number of samples for one of bytes, and cuts off what is left of the sound)
         u32 left = v.used; const u32 loop = word(v.p + 0x14); if ((int)v.used > 0 && v.needed <= v.kept) { if (v.needed > v.passed) left--; if (loop != ~0u && loop <= v.place && !((int)(word(v.p + 0x18) - loop) > (v.pcm ? 16 : 28))) left = 0; } left = v.kept - left;
         set(s, word(v.p + 4)); set(s + 8, v.needed); set(s + 0xC, v.passed); set(s + 0x10, v.place); set(s + 0x14, v.at); if (v.end) set(s + 0x18, word(s + 0x18) | 1); set(s + 0x1C, 0u); set(s + 0x20, 0u); set(s + 0x28, v.used); set(s + 0x2C, v.unpacked);
-        if (v.unpacked && !(word(s + 0x18) & 1)) { left = v.unpacked - (v.passed - v.used); set(s + 0x28, 0u); for (u32 k = 0; k < left + 4; k++) set(s + 0xC0 - (left + 4) * 4 + k * 4, v.samples[(int)(v.unpacked - left - 4 + k)]); } set(s + 0x24, left);
+        if (v.unpacked && !(word(s + 0x18) & 1)) { left = v.unpacked - (v.passed - v.used); set(s + 0x28, 0u); const float* f = v.samples + v.unpacked - left - 4; u8* t = s + 0xC0 - (left + 4) * 4; u32 k = 0; for (; k + 8 <= left + 4; k += 8) eight(t + k * 4, _mm256_loadu_ps(f + k)); for (; k < left + 4; k++) set(t + k * 4, f[k]); } set(s + 0x24, left);
         float* const x = w.x[i]; pitch(x, v.samples - v.used - 3, num(s), s, known); envelope_next(s + 0x190, v.p + 0xD0, v.begin, v.let_go); envelope(x, s + 0x190); if (word(s + 0x194) == 8) v.end = true; if (word(v.p + 0x1A0)) bend(x, v.p + 0x1A0);
         for (u32 k = 0; k < 5; k++) filter(s + 0x1C0 + k * 0x30, v.p + 0x150 + k * 16); loudness(s + 0x110, v.p + 0x90, v.begin); loudness(s + 0x150, v.p + 0xB0, v.begin);
     }
 
     // the filters. The original does four voices together, and none of them if none has a filter there; else all four have their state moved on
     u8 used[5] = {}; for (u32 k = 0; k < 5; k++) for (u32 g = 0; g < count; g += 4) { u8 here = 0; bool any = false; for (u32 i = g; i < std::min(g + 4, count); i++) if (voice[i].plays) { here |= 1 << i; any |= word(voice[i].p + 0x150 + k * 16) != 0; } if (any) used[k] |= here; }
-    bool side = false; auto across = [&] { if (!side) for (u32 i = 0; i < N; i += 8) { W r[8]; for (u32 k = 0; k < 8; k++) r[k] = k < count && voice[k].plays ? _mm256_load_ps(w.x[k] + i) : _mm256_setzero_ps(); turned(r); memcpy(w.side + i, r, sizeof r); } side = true; };
-    auto along = [&] { if (side) for (u32 i = 0; i < N; i += 8) { W r[8]; memcpy(r, w.side + i, sizeof r); turned(r); for (u32 k = 0; k < count; k++) if (voice[k].plays) _mm256_store_ps(w.x[k] + i, r[k]); } };
+    bool side = false, moved = false; auto across = [&] { if (!side) for (u32 i = 0; i < N; i += 8) { W r[8]; for (u32 k = 0; k < 8; k++) r[k] = k < count && voice[k].plays ? _mm256_load_ps(w.x[k] + i) : _mm256_setzero_ps(); turned(r); memcpy(w.side + i, r, sizeof r); } side = true; };
+    auto along = [&] { if (moved) for (u32 i = 0; i < N; i += 8) { W r[8]; memcpy(r, w.side + i, sizeof r); turned(r); for (u32 k = 0; k < count; k++) if (voice[k].plays) _mm256_store_ps(w.x[k] + i, r[k]); } moved = false; };
     auto run = [&](u32 from, u32 to) {
-        Filter f[4]; u32 which[4], n = 0; for (u32 k = from; k < to; k++) if (used[k]) which[n++] = k; if (!n) return; across();
+        Filter f[4]; u32 which[4], n = 0; for (u32 k = from; k < to; k++) if (used[k]) which[n++] = k; if (!n) return; across(); moved = true;
         for (u32 q = 0; q < n; q++) { W r[8]; alignas(32) float y1[8] = {}; for (u32 i = 0; i < 8; i++) if (used[which[q]] >> i & 1) { const u8* s = voice[i].s + 0x1C0 + which[q] * 0x30; r[i] = eight(s); y1[i] = num(s + 32); } else r[i] = _mm256_setr_ps(0, 0, 1, 0, 0, 0, 0, 0); turned(r); f[q] = { r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], _mm256_load_ps(y1) }; }
         switch (n) { case 1: filters<1>(w.side, f); break; case 2: filters<2>(w.side, f); break; case 3: filters<3>(w.side, f); break; case 4: filters<4>(w.side, f); break; }
         for (u32 q = 0; q < n; q++) { alignas(32) float r[4][8]; _mm256_store_ps(r[0], f[q].x2); _mm256_store_ps(r[1], f[q].x1); _mm256_store_ps(r[2], f[q].y2); _mm256_store_ps(r[3], f[q].y1); for (u32 i = 0; i < 8; i++) if (used[which[q]] >> i & 1) for (u32 k = 0; k < 4; k++) set(voice[i].s + 0x1C0 + which[q] * 0x30 + 20 + k * 4, r[k][i]); }
