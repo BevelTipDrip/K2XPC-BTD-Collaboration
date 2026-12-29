@@ -34,6 +34,8 @@ extern unsigned tunnel_idle_ms;                                                 
 bool tunnel_interrupted(Tunnel* t);                                                                // nothing came from the server for a while, less than a minute ago, and now it answers again
 Tunnel* tunnel_from(uint16_t local, bool tcp, uint16_t& port);                                     // whose local port that is, and which port of the server it stands for; null: none of these
 
+extern std::atomic<bool (*)(const char* datagram, size_t size)> tunnel_unkept;                    // set by net.cpp: true for a datagram that is sent now or never. The others wait here while the connection is being made anew
+
 // The sealed datagram, for the tests: keys of 32 bytes; number starts at 1
 std::string tunnel_seal(const std::string& key, const std::string& session, uint64_t number, const std::string& plain);
 bool tunnel_unseal(const std::string& key, const std::string& packet, uint64_t& number, std::string& plain);

@@ -3,6 +3,7 @@
 //
 // Order within a tick: take block n, publish index n, send the event. Writers therefore never touch a block that is still to be read:
 // libmixer (0x7A4628) fills the published block itself, 8 blocks ahead of its next turn; the engine's sound core (0xB9B160) keeps a fixed lead.
+#include "voice.h"
 #include "services.h"
 #include "audio_out.h"
 #include <atomic>
@@ -35,6 +36,7 @@ static void render(float* bus, double out_time) {
             char t[200]; int k = 0; for (u32 c = 0; c < ports[i].ch; c++) { k += snprintf(t + k, sizeof t - k, " %.0f", 10 * std::log10(ports[i].power[c] / (1875.0 * BLOCK) + 1e-20)); ports[i].power[c] = 0; }
             AudioOutStats st = audio_out_stats(); kz_log("audio port %d (%u ch):%s dB; %llu underruns, buffer %.0f of %.0f frames, clock %+.0f ppm", i, ports[i].ch, t, st.underruns, st.level, st.target, st.period_ppm); }
     }
+    voice_mix(bus, BLOCK);
     if (audio_hush.load(std::memory_order_relaxed)) std::fill(bus, bus + BLOCK * BUS, 0.0f);
     for (u64 k : q) if (u32 id = event_queue_by_key(k)) event_queue_push(id, k, 0, 0, 0); // a full queue means the game is behind; the console drops the event too
 }

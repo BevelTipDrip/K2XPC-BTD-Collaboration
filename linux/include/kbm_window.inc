@@ -12,8 +12,8 @@ static int key_of(SDL_Scancode s) { // the place on a PC keyboard: its scan code
     static_assert(sizeof t / sizeof *t == 102); if (s < 102) return t[s];
     switch (s) { case SDL_SCANCODE_LCTRL: return 0x1D; case SDL_SCANCODE_LSHIFT: return 0x2A; case SDL_SCANCODE_LALT: return 0x38; case SDL_SCANCODE_LGUI: return 0x15B; case SDL_SCANCODE_RCTRL: return 0x11D; case SDL_SCANCODE_RSHIFT: return 0x36; case SDL_SCANCODE_RALT: return 0x138; case SDL_SCANCODE_RGUI: return 0x15C; default: return 0; }
 }
-static char letter_of(int k) { // what the player's layout has at that place, 0: nothing to print
-    for (int s = SDL_SCANCODE_A; s < 102; s++) if (key_of((SDL_Scancode)s) == k) { const SDL_Keycode c = SDL_GetKeyFromScancode((SDL_Scancode)s, SDL_KMOD_NONE, false); return c > 32 && c < 127 ? (char)toupper((int)c) : 0; } return 0;
+static std::string letter_of(int k) { // what the player's layout has at that place, as a capital; empty: nothing to print
+    for (int s = SDL_SCANCODE_A; s < 102; s++) if (key_of((SDL_Scancode)s) == k) { const SDL_Keycode c = SDL_GetKeyFromScancode((SDL_Scancode)s, SDL_KMOD_NONE, false); if (c > 32 && c < 127) return std::string(1, (char)toupper((int)c)); if (c < 0xA1 || c >= 0x250) return {}; const int u = (c >= 0xE0 && c < 0xFF && c != 0xF7) ? (int)c - 32 : (int)c; return { (char)(0xC0 | u >> 6), (char)(0x80 | (u & 63)) }; } return {}; // the umlauts and accents of other layouts
 }
 static void on_window_event(SDL_Window* w, const SDL_Event& e) {
     switch (e.type) {
@@ -26,9 +26,12 @@ static void on_window_event(SDL_Window* w, const SDL_Event& e) {
         const float x = (e.motion.x - (ww - 1280 * k) / 2) / k, y = (e.motion.y - (wh - 720 * k) / 2) / k; if (x != cursor_x || y != cursor_y) { cursor_x = x; cursor_y = y; cursor_moves++; } break; }
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: { const int size = std::min(std::max(e.window.data2 * 34 / 1080, 28), 96); if (static int was; size != was && e.window.data2) { was = size; SDL_Cursor* old = own_cursor; own_cursor = make_cursor(size); if (own_cursor) SDL_SetCursor(own_cursor); if (old) SDL_DestroyCursor(old); } break; }
     case SDL_EVENT_WINDOW_FOCUS_LOST: release_all(); break;
+    case SDL_EVENT_KEYBOARD_REMOVED: case SDL_EVENT_MOUSE_REMOVED: release_all(); break; // as on Windows: what was held on it may never come up any more, and the microphone would stay open
     }
 }
+static std::atomic<bool> front{ true }; bool kbm_front() { return front; }
 static void on_window_tick(SDL_Window* w) {
-    prompts_poll(); const bool want = in_game() && SDL_GetWindowFlags(w) & SDL_WINDOW_INPUT_FOCUS; if (want != captured) { captured = want; SDL_SetWindowRelativeMouseMode(w, want); }
+    const bool has = SDL_GetWindowFlags(w) & SDL_WINDOW_INPUT_FOCUS; static bool had = false; had |= has; front = has || !had; // a system that never says who has it: ours is in front
+    prompts_poll(); const bool want = in_game() && has; if (want != captured) { captured = want; SDL_SetWindowRelativeMouseMode(w, want); }
     const bool show = menu_visible() && !in_game() && kbm_active(); if (show != SDL_CursorVisible()) { if (show) SDL_ShowCursor(); else SDL_HideCursor(); } // a player with a controller sees no pointer
 }

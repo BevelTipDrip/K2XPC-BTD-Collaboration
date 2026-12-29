@@ -48,9 +48,13 @@ Online play, inside K2XPC.exe, from K2XPC-MP by Palamartchuk
   https://github.com/Palamartchuk/K2XPC-MP
   MIT License: at the end of this file
 
+Opus 1.5.2, inside K2XPC.exe, for voice chat
+  https://opus-codec.org
+  BSD license: at the end of this file
+
 K2XPC contains nothing of the game: no data, no code. You need your own copy.
 EOT
-{ printf '\nOnline play\n\n'; cat online/LICENSE.txt; } >> "$O/THIRD_PARTY.txt"
+{ printf '\nOnline play\n\n'; cat online/LICENSE.txt; printf '\nOpus\n\n'; tr -d '\r' < "$B/_deps/opus-src/COPYING"; } >> "$O/THIRD_PARTY.txt"
 tr -d '\r' < "online/HOW TO PLAY ONLINE.txt" | sed 's/$/\r/' > "$O/HOW TO PLAY ONLINE.txt"
 cat > "$O/README.txt" <<'EOT'
 K2XPC - Killzone 2 on PC, from your own copy
