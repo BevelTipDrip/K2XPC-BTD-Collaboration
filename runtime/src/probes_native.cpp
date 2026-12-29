@@ -12,6 +12,8 @@
 #include "probes.h"
 #include "kz/spu_ops.h"
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <bit>
 #include <cmath>
 #include <cstdlib>
@@ -58,6 +60,19 @@ void nearest(const u8* points, u32 count, float reach, F place, Nearest& b) {
     }
 }
 
+// Most objects stand still, and the search is two thirds of the work: what was found for a place is kept, for all workers. It counts when the four points are where they were then, to the last bit (sum); that none of the others has come nearer
+// is looked up now and then, as the points of a level lie still: they come with it and go with it.
+struct alignas(32) Found { float place[3]; u32 sum; u16 at[4]; u32 points, count; }; constexpr u32 MOST = 2048; Found found[MOST];
+void nearest_kept(const u8* points, u32 count, float reach, F place, Nearest& b) {
+    alignas(32) Found f; alignas(16) float p[4]; _mm_store_ps(p, place); const u32 from = (u32)(points - g_mem), key = (u32)_mm_crc32_u64(_mm_crc32_u32(from, std::bit_cast<u32>(p[2])), std::bit_cast<u64>(std::array{ p[0], p[1] })); Found& slot = found[key % MOST];
+    auto sum = [&](const Nearest& n) { u64 s = _mm_crc32_u32(key ^ count, std::bit_cast<u32>(reach)); for (u32 i = 0; i < 4; i += 2) { u64 v; memcpy(&v, n.d2 + i, 8); s = _mm_crc32_u64(s, v); memcpy(&v, n.at + i, 8); s = _mm_crc32_u64(s, v); } return (u32)s; };
+    _mm256_store_si256((__m256i*)&f, _mm256_load_si256((const __m256i*)&slot)); // (two may write there at once: a mixture of theirs does not have the right sum)
+    if (f.points == from && f.count == count && !memcmp(f.place, p, 12)) { for (u32 i = 0; i < 4; i++) b.at[i] = f.at[i], b.d2[i] = distance2(place, points + f.at[i] * POINT); b.n = 4; if (sum(b) == f.sum) [[likely]] {
+        static thread_local u32 hits; if (++hits % 256) return; Nearest again; nearest(points, count, reach, place, again); if (!memcmp(again.at, b.at, 16)) return;
+        static std::atomic<bool> said; if (!said.exchange(true)) kz_log("KZ_PROBES_NATIVE: points for the light have been moved in their place"); memset((void*)found, 0, sizeof found); b = again; return; } }
+    nearest(points, count, reach, place, b); if (b.n < 4) return; memcpy(f.place, p, 12); f.sum = sum(b); for (u32 i = 0; i < 4; i++) f.at[i] = (u16)b.at[i]; f.points = from; f.count = count; _mm256_store_si256((__m256i*)&slot, _mm256_load_si256((const __m256i*)&f));
+}
+
 template <class A, u32... K> __forceinline void in_order(A f, std::integer_sequence<u32, K...>) { (f(K), ...); }
 // What the program works out: to gets the picture or the colours. false: not known here, and nothing has been written
 bool light(const u8* params, const Turning& t, const u8* points, u8* to) {
@@ -65,7 +80,7 @@ bool light(const u8* params, const Turning& t, const u8* points, u8* to) {
     float inner2, inner; { // r * r * s and its root, the program's way. (With the two numbers behind them: if one is beyond our range the estimate is another)
         using namespace spu; const V v = _mm_shuffle_epi32(_mm_castps_si128(quad(q + 0x10)), 0x1B), r2 = fm(v, fm(v, rotqbyi(v, 4))), e = rsqrt(r2), x = fm(e, r2), y = fma(fnms(e, x, spu::s32(0x3F800001)), fm(x, spu::s32(0x3F000000)), x);
         inner2 = std::bit_cast<float>(w0(r2)); inner = std::bit_cast<float>(w0(y)); if (!(inner2 >= 0 && inner2 < 0x1p60f)) return false; }
-    Nearest b; if (count > 5) nearest(points, count, reach, place, b); else { b.n = count - 1; for (u32 i = 0; i < 4; i++) { b.at[i] = i < b.n ? i + 1 : 0; b.d2[i] = i < b.n ? distance2(place, points + (i + 1) * POINT) : 1; } }
+    Nearest b; if (count > 5) nearest_kept(points, count, reach, place, b); else { b.n = count - 1; for (u32 i = 0; i < 4; i++) { b.at[i] = i < b.n ? i + 1 : 0; b.d2[i] = i < b.n ? distance2(place, points + (i + 1) * POINT) : 1; } }
     const u32 n = b.n; if (!n) return false; u32 alone = n; for (u32 i = n; i--;) if (!(b.d2[i] > inner2)) alone = i;
     auto colour = [&](u32 i, u32 k) { return _mm_mul_ps(_mm_cvtepi32_ps(_mm_srai_epi32(_mm_shuffle_epi8(_mm_loadl_epi64((const I*)(points + b.at[i] * POINT + 0x10 + k * 8)), _mm_setr_epi8(-1, -1, 1, 0, -1, -1, 3, 2, -1, -1, 5, 4, -1, -1, 7, 6)), 16)), all(0x1p-12f)); };
     alignas(16) float c[9][4]; if (alone < n) for (u32 k = 0; k < 9; k++) _mm_store_ps(c[k], colour(alone, k));
@@ -116,7 +131,8 @@ bool Here::light(const u8* job) {
         // Its commands: five buffers (the program, the turning, the result, room, the points), what is loaded into them, all given back, and run. Only where things lie and how long they are differs.
         constexpr u32 ALL = ~0u, FLAGS = 0x3FFFF; static constexpr u32 COMMANDS[24][2] = { { 0x200, ALL }, { 0x10060100, ALL }, { 0x220, ALL }, { 0x16040100, ALL }, { 0x240, ALL }, { 0x1A010100, ALL }, { 0x260, ALL }, { 0x1B010100, ALL }, { 0x280, ALL }, { 0x1C000100, 0xFF00FFFF }, { 0xA400, FLAGS }, { 0, 0 },
             { 0xA420, FLAGS }, { 0, 15 }, { 0x440, ALL }, { 0, ALL }, { 0x460, ALL }, { 0, ALL }, { 0xA480, FLAGS }, { 0, 15 }, { 0x600, ALL }, { 0x1F, ALL }, { 0xA00, ALL }, { 0, ALL } };
-        turning = nullptr; last = 0; for (u32 k = 0; k < 24; k++) if ((word(job + k * 4) & COMMANDS[k][1]) != COMMANDS[k][0]) return false; if ((word(job + 0x30) >> 18) * 16 != TURNING || (word(job + 0x48) >> 18) * 16 < (u64)word(job + PARAMS + 8) * POINT) return false;
+        turning = nullptr; last = 0; bool known = (word(job + 0x30) >> 18) * 16 == TURNING && (word(job + 0x48) >> 18) * 16 >= (u64)word(job + PARAMS + 8) * POINT; for (u32 k = 0; k < 24; k++) known &= (word(job + k * 4) & COMMANDS[k][1]) == COMMANDS[k][0];
+        static std::atomic<u32> said; if (const u32 b = 1u << known; !(said.fetch_or(b, std::memory_order_relaxed) & b)) kz_log(known ? "KZ_PROBES_NATIVE=2: the light at a place, without jobs" : "KZ_PROBES_NATIVE=2: another kind of job for light, left to wws05"); if (!known) return false;
         if (!(turning = ::turning(g_mem + word(job + 0x34)))) return false; memcpy(asked, job, 0x80);
     }
     if (last != bytes || memcmp(job + 0x80, asked + 0x80, 16)) { last = 0; if (!::light(job + PARAMS, *(const Turning*)turning, g_mem + word(job + 0x4C), result)) return false; last = bytes; memcpy(asked + 0x80, job + 0x80, 16); }
