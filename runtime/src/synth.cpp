@@ -46,24 +46,39 @@ float root(float v) { const float r = 1.f / std::sqrt(v), a = r * v, e = std::fm
 struct Known { alignas(64) float weigh[256][4], one[16], two[16]; Known(const u8* w, const u8* a) { for (u32 i = 0; i < 1024; i++) weigh[0][i] = num(w + i * 4); for (u32 i = 0; i < 16; i++) { one[i] = num(a + i * 16); two[i] = num(a + i * 16 + 4); } } };
 
 // ---- filters. y = b0 x + b1 x1 + b2 x2 - a2 y2 - a1 y1, in this order. In the state: a1 a2 b0 b1 b2 x2 x1 y2 y1
-bool filter_known(u32 kind) { return kind <= 2 || kind == 7 || kind == 8; }
-void filter(u8* f, const u8* p) { // 0 none, 1 low pass, 2 high pass, 7 the lows, 8 the highs louder or softer: the usual ones; sine and cosine as the console's library works them out
-    const u32 kind = word(p); float b0 = 1.f, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
-    if (kind) {
-        const float gain = num(p + 4), w = std::max(std::min(num(p + 8) * bits(0x3909421D), bits(0x40490FB0)), bits(0x32A501AC)), Q = num(p + 12), k = w * bits(0x3F22F983), k5 = k + 0.5f; const int q = (int)k5; const float n = (float)q;
+struct Angle { float w, sine, cosine; }; // the frequency as an angle; sine and cosine as the console's library works them out
+Angle angle(float hertz) {
+        const float w = std::max(std::min(hertz * bits(0x3909421D), bits(0x40490FB0)), bits(0x32A501AC)), k = w * bits(0x3F22F983), k5 = k + 0.5f; const int q = (int)k5; const float n = (float)q;
         const float x = std::fma(-n, bits(0x33A22168), std::fma(-n, bits(0x3FC90FD9), w)), x2 = x * x, x3 = x2 * x;
         const float c = std::fma(std::fma(std::fma(x2, bits(0xBAB24992), bits(0x3D2AA035)), x2, bits(0xBEFFFFDF)), x2, 1.f), s = std::fma(std::fma(std::fma(x2, bits(0xB94C8C6D), bits(0x3C088342)), x2, bits(0xBE2AAAA1)), x3, x);
-        float sine = q & 1 ? c : s; if (q & 2) sine = -sine; const int o = (q & 3) + 1; float cosine = o & 1 ? c : s; if (o & 2) cosine = -cosine; float by;
-        if (kind <= 2) { const float a = over(sine, Q + Q), t = (kind == 2 ? -1.f : 1.f) - cosine; b0 = b2 = t * (kind == 2 ? -0.5f : 0.5f); b1 = t; a1 = cosine * -2.f; a2 = 1.f - a; by = over(a + 1.f); }
-        else {
+        float sine = q & 1 ? c : s; if (q & 2) sine = -sine; const int o = (q & 3) + 1; float cosine = o & 1 ? c : s; if (o & 2) cosine = -cosine; return { w, sine, cosine };
+}
+constexpr float WIDE = bits(0x3F0C9F53); float wide(const Angle& a, float Q) { return over(a.w * (Q * bits(0x3EB17217)), a.sine == 0 ? bits(0x32A501AC) : a.sine); } // 4 to 6: Q is how wide it is, in octaves
+float hyperbolic_sine(float x) { // of numbers below WIDE. The last division is done in double precision, and rounded
+    if (bits(0x39800000) > x) return x; const float x2 = x * x, n = std::fma(x * x2, bits(0x3DD854EC), x), d = std::fma(x2, std::fma(x2, bits(0x3AF12B62), -bits(0x3D7A00DB)), 1.f);
+    const u32 was = _mm_getcsr(); _mm_setcsr(kz::kSpuDpMxcsr); __m128d a = _mm_cvtps_pd(_mm_set_ss(n)), b = _mm_cvtps_pd(_mm_set_ss(d)); __asm__ volatile("" : "+x"(a), "+x"(b)); __m128 q = _mm_cvtpd_ps(_mm_div_sd(a, b)); __asm__ volatile("" : "+x"(q)); _mm_setcsr(was); return _mm_cvtss_f32(q);
+}
+bool filter_known(const u8* p) {
+    const u32 kind = word(p); const float gain = num(p + 4), hertz = num(p + 8), Q = num(p + 12); if (!kind) return true; if (kind > 8 || !small(gain) || !small(hertz) || !small(Q) || !(hertz >= 0) || !(Q > 1e-6f) || (kind > 5 && !(gain > 1e-6f))) return false;
+    return kind < 4 || kind > 6 || wide(angle(hertz), Q) < WIDE;
+}
+struct Pass { float a1 = 0, a2 = 0, b0 = 1.f, b1 = 0, b2 = 0; };
+Pass pass(const u8* p) { // 0 none, 1 low pass, 2 high pass, 3 all pass, 4 band pass, 5 without a band, 6 a band, 7 the lows, 8 the highs louder or softer: the usual ones
+    const u32 kind = word(p); if (!kind) return {}; float b0, b1, b2, a1, a2, by; {
+        const float gain = num(p + 4), Q = num(p + 12); const Angle g = angle(num(p + 8)); const float sine = g.sine, cosine = g.cosine;
+        if (kind <= 3) { const float a = over(sine, Q + Q); a1 = cosine * -2.f; a2 = 1.f - a; by = over(a + 1.f); if (kind == 3) { b0 = a2; b1 = a1; b2 = a + 1.f; } else { const float t = (kind == 2 ? -1.f : 1.f) - cosine; b0 = b2 = t * (kind == 2 ? -0.5f : 0.5f); b1 = t; } }
+        else if (kind <= 6) {
+            const float a = (sine == 0 ? bits(0x32A501AC) : sine) * hyperbolic_sine(wide(g, Q)); a1 = cosine * -2.f; a2 = 1.f - a; if (kind == 4) { b0 = a; b1 = 0; b2 = -a; } else { b0 = b2 = 1.f; b1 = a1; } float d = a + 1.f;
+            if (kind == 6) { const float A = root(gain), more = A * a, less = over(a, A); b0 = more + 1.f; b2 = 1.f - more; a2 = 1.f - less; d = less + 1.f; } by = over(d);
+        } else {
             const float steep = over(Q), A = root(gain), A2 = A + A, up = A + 1.f, down = A - 1.f, less = steep - 1.f, more = gain + 1.f, cu = cosine * up, cd = cosine * down, z = sine * root(std::fma(more, less, A2));
             if (kind == 8) { const float t = up + cd, u = up - cd, v = down + cu, r = down - cu, i0 = z + t, i2 = t - z; b1 = v * (A * -2.f); a1 = r + r; b0 = A * i0; b2 = A * i2; a2 = u - z; by = over(z + u); }
             else { const float t = up - cd, u = up + cd, v = down - cu, r = down + cu, i0 = z + t, i2 = t - z; b1 = A2 * v; a1 = r * -2.f; b0 = A * i0; b2 = A * i2; a2 = u - z; by = over(z + u); }
         }
-        b0 *= by; b1 *= by; b2 *= by; a1 *= by; a2 *= by;
     }
-    set(f, a1); set(f + 4, a2); set(f + 8, b0); set(f + 12, b1); set(f + 16, b2);
+    return { a1 * by, a2 * by, b0 * by, b1 * by, b2 * by };
 }
+void filter(u8* f, const u8* p) { const Pass a = pass(p); set(f, a.a1); set(f + 4, a.a2); set(f + 8, a.b0); set(f + 12, a.b1); set(f + 16, a.b2); }
 struct Filter { W a1, a2, b0, b1, b2, x2, x1, y2, y1; };
 template <u32 K> void filters(W* x, Filter* given) { // one after the other, all in one go: each waits for its own last result, so they do not wait for each other
     Filter f[K]; memcpy(f, given, sizeof f);
@@ -167,15 +182,40 @@ void pitch(float* to, const float* s, float step, u8* state, const Known& k) { /
     set(state + 4, end - (float)(int)end);
 }
 
+// ---- the job that ends a mix: the channels side by side, 8 numbers a sample, through four filters (one channel, the deep one, has one of its own) and out. And how loud it was. Its settings: 8 flags, 10 the filters, 50 that of the deep channel.
+// Its state, behind them from 80 on: 0 its own address, 30 the largest number of each channel (its root), the same in dB, the mean, the same in dB; B0 the filters, 180 each. Only stereo: how it lays out more channels was not seen
+W decibel(W v) { // 10 log10, as the console's library works it out
+    auto c = [](u32 b) { return all(bits(b)); }; const __m256i i = _mm256_castps_si256(v), e = _mm256_sub_epi32(_mm256_and_si256(_mm256_srli_epi32(i, 23), _mm256_set1_epi32(255)), _mm256_set1_epi32(127)); const W t = _mm256_sub_ps(_mm256_castsi256_ps(_mm256_sub_epi32(i, _mm256_slli_epi32(e, 23))), all(1.f)), t2 = _mm256_mul_ps(t, t);
+    const W a = _mm256_fmadd_ps(t, _mm256_fmadd_ps(t, _mm256_fmadd_ps(t, _mm256_fmadd_ps(t, c(0xBC188B0D), c(0x3D5541C9)), c(0xBE0CD4FD)), c(0x3E77ADBD)), c(0xBEB1D206)), b = _mm256_mul_ps(t, _mm256_fmadd_ps(t, _mm256_fmadd_ps(t, c(0x3EF5162D), c(0xBF389E54)), c(0x3FB8AA10)));
+    return _mm256_mul_ps(_mm256_mul_ps(_mm256_add_ps(_mm256_fmadd_ps(_mm256_mul_ps(t2, t2), a, b), _mm256_cvtepi32_ps(e)), c(0x3E9A209A)), all(10.f));
+}
+W root(W v) { const W r = _mm256_div_ps(all(1.f), _mm256_sqrt_ps(v)), e = _mm256_fnmadd_ps(v, _mm256_mul_ps(r, r), all(1.f)); return _mm256_and_ps(_mm256_mul_ps(_mm256_fmadd_ps(e, _mm256_mul_ps(r, all(0.5f)), r), v), _mm256_cmp_ps(v, _mm256_setzero_ps(), _CMP_GT_OQ)); }
+bool last(native::Job& j, u32 user) {
+    const u32 to = j.ls32(user), mix = j.buffer(1), settings = j.buffer(3), block = j.buffer(5); if (!to || to & 127 || std::max(mix, settings) > kSpuLsSize - 0x2000 || std::min({ mix, settings, block }) < 0x4000 || (word(j.input(block, 0x100) + 0x20) & 0xFF) != 0x42) return false;
+    const u8 *const p = j.input(settings, 0x80), *const kept = j.input(settings + 0x80, 0x700), *const in = j.input(mix, 2 * PART); const u32 ea = word(kept); if (!ea || ea & 127 || word(p + 8) & 1) return false; for (u32 k = 1; k < 6; k++) if (!filter_known(p + k * 16)) return false;
+    const __m256i plain = _mm256_set1_epi32(0x7FFFFFFF); __m256i most = _mm256_setzero_si256(); auto see = [&](W v) { most = _mm256_max_epi32(most, _mm256_and_si256(_mm256_castps_si256(v), plain)); }; for (u32 k = 0; k < 4; k++) for (u32 i = 0xA0; i < 0x120; i += 32) see(eight(kept + 0xB0 + k * 0x180 + i));
+    static thread_local W x[N]; const W none = _mm256_setzero_ps(); for (u32 i = 0; i < N; i += 8) { W r[8] = { eight(in + i * 4), eight(in + PART + i * 4), none, none, none, none, none, none }; see(r[0]); see(r[1]); turned(r); memcpy(x + i, r, sizeof r); } if (_mm256_movemask_epi8(_mm256_cmpgt_epi32(most, _mm256_set1_epi32(BIG)))) return false;
+    j.manager(0x44, {}); j.manager(0x34, { 0, 5, 0, 0 }); j.manager(0x34, { 0, 3, 0, 1 }); j.manager(0x34, { 0, 1, 0, 1 }); j.manager(0x34, { 0, 4, 0, 1 });
+    u8* const s = j.out(ea, 0x700); if (s != kept) memcpy(s, kept, 0x700); const Pass deep = pass(p + 0x50); Filter f[4]; u8* where[4]; bool upper[4]; u32 n = 0;
+    for (u32 k = 0; k < 4; k++) {
+        u8* const q = s + 0xB0 + k * 0x180; const Pass a = pass(p + 0x10 + k * 16); auto both = [&](u32 at, float v, float d) { const W r = _mm256_setr_ps(v, v, v, d, v, v, v, v); eight(q + at, r); return r; };
+        const Filter c = { both(0, a.a1, deep.a1), both(0x20, a.a2, deep.a2), both(0x40, a.b0, deep.b0), both(0x60, a.b1, deep.b1), both(0x80, a.b2, deep.b2), eight(q + 0xA0), eight(q + 0xC0), eight(q + 0xE0), eight(q + 0x100) }; upper[n] = word(p + 0x10 + k * 16) != 0; if (upper[n] || word(p + 0x50)) { where[n] = q; f[n++] = c; } // (the original leaves four channels out, state and all, when none of them has a filter)
+    }
+    switch (n) { case 1: filters<1>(x, f); break; case 2: filters<2>(x, f); break; case 3: filters<3>(x, f); break; case 4: filters<4>(x, f); break; }
+    for (u32 k = 0; k < n; k++) { const W v[4] = { f[k].x2, f[k].x1, f[k].y2, f[k].y1 }; for (u32 i = 0; i < 4; i++) { u8* q = where[k] + 0xA0 + i * 32; eight(q, upper[k] ? v[i] : _mm256_blend_ps(v[i], eight(q), 0xF0)); } }
+    u8* const out = j.out(to, N * 32); W sum[2] = { none, none }, peak[2] = { none, none }; for (u32 i = 0; i < N; i++) { eight(out + i * 32, x[i]); const W v = _mm256_and_ps(x[i], _mm256_castsi256_ps(plain)); sum[i & 1] = _mm256_fmadd_ps(v, v, sum[i & 1]); peak[i & 1] = _mm256_max_ps(peak[i & 1], v); }
+    const W loudest = _mm256_max_ps(peak[0], peak[1]), mean = _mm256_mul_ps(_mm256_add_ps(sum[0], sum[1]), all(1.f / N)); eight(s + 0x30, root(loudest)); eight(s + 0x50, decibel(loudest)); eight(s + 0x70, root(mean)); eight(s + 0x90, decibel(mean)); j.wrote(to, N * 32); j.wrote(ea, 0x700); return true;
+}
+
 bool synth(native::Job& j) {
     // ---- is it a job as we know it? Nothing is written yet, and nothing asked
-    const u32 user = j.ls32(j.context + 0x20) & (kSpuLsSize - 1), count = j.ls32(user + 8), flags = j.ls32(user + 12); if (count > VOICES || flags & 4) return false;
+    const u32 user = j.ls32(j.context + 0x20) & (kSpuLsSize - 1), count = j.ls32(user + 8), flags = j.ls32(user + 12); if (flags & 4) return last(j, user); if (count > VOICES) return false;
     const u32 mix = j.buffer(1), buses = j.buffer(2), voices = j.buffer(3), block = j.buffer(5); if (std::max({ mix, buses, voices }) > kSpuLsSize - 0x2800 || std::min({ mix, buses, voices, block }) < 0x4000) return false; const u32 speakers = word(j.input(block, 0x100) + 0x20) & 0xFF;
     Voice voice[VOICES]; const u8* kept[VOICES]; u32 playing = 0; __m256i most = _mm256_setzero_si256();
     for (u32 i = 0; i < count; i++) {
         Voice& v = voice[i]; v.p = j.input(voices + i * 0x200, 0x200); const u8* s = kept[i] = j.input(voices + 0x1000 + i * STATE, STATE); v.s = const_cast<u8*>(s); const u32 f = word(v.p + 0x80), ea = word(s + 0x100); if (!ea || ea & 127) return false;
         v.begin = f & 1; v.let_go = f & 2; v.plays = v.begin || (word(s + 0x104) && !(f & 4)); if (!v.plays) continue; playing++; if (!v.look()) return false;
-        for (u32 k = 0; k < 5; k++) { const u8* q = v.p + 0x150 + k * 16; if (!filter_known(word(q))) return false; if (word(q) && (!small(num(q + 4)) || !small(num(q + 8)) || !small(num(q + 12)) || !(num(q + 12) > 1e-6f) || !(num(q + 8) >= 0) || (word(q) > 2 && !(num(q + 4) > 1e-6f)))) return false; }
+        for (u32 k = 0; k < 5; k++) if (!filter_known(v.p + 0x150 + k * 16)) return false;
         if (word(v.p + 0xA8) == 0xE4969569) return false; for (u32 k = 0x90; k < 0xD0; k += 4) if (!small(num(v.p + k))) return false; if (word(v.p + 0x1A0)) for (u32 k = 4; k < 0x30; k += 4) if (!small(num(v.p + 0x1A0 + k))) return false; // (that number: how loud it is in each channel is to be worked out from an angle)
         static const u8 fresh[0x30] = {}; const u8* e = v.begin ? fresh : s + 0x190; if ((!word(e) || v.let_go) && !envelope_known(e, v.p + 0xD0, v.begin, v.let_go)) return false; if (!v.begin) for (u32 k = 0x40; k < STATE; k += 32) if (k != 0x100) most = _mm256_max_epi32(most, _mm256_and_si256(_mm256_castps_si256(eight(s + k)), _mm256_set1_epi32(0x7FFFFFFF)));
     }
