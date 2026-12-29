@@ -133,3 +133,15 @@ UNCAPPED, RTSS 30: two minutes with 0.0 % of the calls off by over 0.25 ms, 99 %
 REFLEX (KZ_REFLEX=1, 6ca96a6, not run yet; the user: "We should probably implement Nvidia Reflex and the AMD equivalent. MediEvil is once again probably a good project to reference"). From MediEvil's notes (read only, ideas, no code): the driver's sleep
 right before the present call gave the most even calls (8.329 / 8.333 / 8.337 ms at 120); with a variable refresh rate the limit belongs a little below the refresh (r - r * r / 3600) and never at exactly half of it (the panel flickers); two clocks of nearly
 the same rate drift into bands of unevenness every few minutes, so at a fixed refresh the screen's own refreshes have to be the clock.
+
+THE BEAT ON THE DECK (2026-12-29, 00:43 to 00:50; test/even-beat 6ca96a6; FRAME RATE 60, screen 60 Hz, tearing off, automatic clock, MSAA 4x, 1280x720; 25 s a view, one run each; tools/linux/deck/read/sum.py). still / swing / fire:
+                                                     calls off by over 2 ms     refreshes missed      last commands to call, ms    call to screen, ms
+  bt-ref    no beat                                  27.4  12.4  13.3 %          2   4  24             6.6   7.9   7.8              26  40  24
+  bt-beat   KZ_BEAT=1, 2 ms after the blank           2.5   1.5   3.0 %         11   6  15            13.1  15.3  12.9              45  45  13
+  bt-two    KZ_BEAT=2, no frame in reserve            0.5   3.7   7.0 %          1   6  33            11.0  14.9  11.5              38  18  16
+  (sr-mail, sr-fifo: no beat, the evening before)    27, 26  13, 15  23, 17      5, 3  5, 4  36, 27
+- The calls are even now. The screen is not better for it: what is missed standing and turning lies within what two runs of the same differ by (2 to 5, 4 to 5); in bt-beat the misses come right after calls that were 0.0 ms off.
+- So those are made behind our call. Gamescope's source (src/vblankmanager.cpp) says how it can happen: where it has to draw the picture itself it wakes before the refresh by its own drawing time, "a maximum when it spikes, a rolling average after": a
+  spike misses the refresh, is remembered, forgotten again within seconds, and the next one misses. It draws itself when anything lies over the game's picture (the performance overlay), on the same chip as the game. Inferred, to be tried: overlay off,
+  and the picture at the screen's own 1280x800.
+- The thread that presents asked rtkit for a better place and was refused: "-10" was taken for an option of busctl. Gamescope's own threads run at nice -20.
