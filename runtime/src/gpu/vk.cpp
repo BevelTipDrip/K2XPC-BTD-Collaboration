@@ -453,6 +453,18 @@ static void shown_main() { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY
 static void pace_log_start() {
     const char* e = getenv("KZ_PACE_LOG"); if (!e || !(pace_file = fopen(e, "wb"))) return; static std::vector<char> room(256u << 20); setvbuf(pace_file, room.data(), _IOFBF, room.size());
     kz_step_note = [](u64 us) { pace_row({ 3, 0, gcm_time_ns(), us, 0, 0, 0 }); };
+#ifndef _WIN32
+    // 6: twenty times a second the graphics chip: a: the clock, b: its MHz, c: how busy, %, d: the power of the chip, mW, e: the processor's MHz (of its first core). 5: a setting has changed: b: which, c: to what
+    std::thread([] {
+        std::string card, watts; for (int i = 0; i < 4; i++) { const std::string d = "/sys/class/drm/card" + std::to_string(i) + "/device/"; if (FILE* f = fopen((d + "gpu_busy_percent").c_str(), "r")) { fclose(f); card = d; } }
+        for (int i = 0; i < 16; i++) { const std::string d = "/sys/class/hwmon/hwmon" + std::to_string(i) + "/"; char n[32] = ""; if (FILE* f = fopen((d + "name").c_str(), "r")) { if (fscanf(f, "%31s", n) != 1) n[0] = 0; fclose(f); } if (!strcmp(n, "amdgpu")) watts = d; }
+        const auto number = [](const std::string& f) { long long v = 0; if (FILE* q = fopen(f.c_str(), "r")) { if (fscanf(q, "%lld", &v) != 1) v = 0; fclose(q); } return (u64)std::max(v, 0ll); };
+        int was[6]; bool first = true; for (;; sleep_us(50000)) {
+            const PortSettings s = port_settings(); const int now[6] = { s.fps, s.msaa, s.height, s.shadows, s.lod, s.post_height }; for (u32 i = 0; i < 6; i++) if (first || now[i] != was[i]) pace_row({ 5, 0, gcm_time_ns(), i, (u64)(s64)now[i], 0, 0 }); memcpy(was, now, sizeof was); first = false;
+            if (!card.empty()) { u64 w = number(watts + "power1_average"); if (!w) w = number(watts + "power1_input"); pace_row({ 6, 0, gcm_time_ns(), number(watts + "freq1_input") / 1000000, number(card + "gpu_busy_percent"), w / 1000, number("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq") / 1000 }); }
+        }
+    }).detach();
+#endif
 #ifdef _WIN32
     std::thread([] {
         struct Open { HDC dc; UINT adapter; LUID luid; UINT source; }; struct Wait { UINT adapter, device, source; }; HMODULE m = GetModuleHandleW(L"gdi32.dll"); auto open = (LONG(__stdcall*)(Open*))GetProcAddress(m, "D3DKMTOpenAdapterFromHdc"); auto wait = (LONG(__stdcall*)(const Wait*))GetProcAddress(m, "D3DKMTWaitForVerticalBlankEvent");
