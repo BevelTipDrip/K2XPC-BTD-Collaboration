@@ -12,7 +12,7 @@ import sys
 
 W = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CODE, TAPES = os.environ.get('K2X_CODE') or os.path.join(W, 'K2XPC-BTD-Collaboration'), os.path.join(W, 'captures', 'tapes')      # K2X_CODE: another checkout, with a build of its own in build/svc
-PACKAGE = os.path.join(W, 'K2XPC-upstream', 'build', 'package', 'test-tapes')
+PACKAGE = os.environ.get('K2X_TAPES_EXE') or os.path.join(W, 'K2XPC-upstream', 'build', 'package', 'test-tapes')
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 sub = ap.add_subparsers(dest='what', required=True)
 p = sub.add_parser('play')

@@ -1,0 +1,88 @@
+diff --git a/runtime/src/job_tapes.cpp b/runtime/src/job_tapes.cpp
+index 55c2cd6..63d0979 100644
+--- a/runtime/src/job_tapes.cpp
++++ b/runtime/src/job_tapes.cpp
+@@ -92,11 +92,63 @@ static u32 run(SpuThread& t, const Job& j) { if (near_) if (const int r = native
+ static void lock_pages(const Image& m, bool on) { // what the program did not write, the new one must not write either
+     std::unordered_map<u32, bool> p; for (auto& [ea, l] : m.before) p.try_emplace(ea >> 12, false); for (auto& [ea, l] : m.after) p[ea >> 12] = true; DWORD was; for (auto& [k, w] : p) if (!w) VirtualProtect(g_mem + ((u64)k << 12), 4096, on ? PAGE_READONLY : PAGE_READWRITE, &was);
+ }
++
++// LOCAL-BEGIN: not to be committed
++struct Rng { u64 s; u32 u() { s ^= s << 13; s ^= s >> 7; s ^= s << 17; return (u32)(s >> 16); } u32 n(u32 k) { return u() % k; } float f() { return (u() & 0xFFFFFF) / 16777216.f; } };
++static void wf(u32 ea, float f) { u32 v; memcpy(&v, &f, 4); st32(g_mem + ea, v); } static float rf(u32 ea) { const u32 v = ld32(g_mem + ea); float f; memcpy(&f, &v, 4); return f; }
++static void quat(Rng& r, u32 ea) { float q[4], d = 0; for (float& x : q) { x = r.f() * 2 - 1; d += x * x; } d = 1 / sqrtf(d); for (u32 i = 0; i < 4; i++) wf(ea + i * 4, q[i] * d); }
++static std::string mutate(const Job& j, const Image& m, u32 seed) {
++    Rng r{ seed * 0x9E3779B97F4A7C15ull + 12345 }; for (int i = 0; i < 8; i++) r.u(); static const u32 what = getenv("KZ_MUT") ? strtoul(getenv("KZ_MUT"), 0, 0) : ~0u; std::string say; char b[64];
++    auto has = [&](u32 ea) { return m.before.contains(ea & ~127u); }; auto in = [&](u32 bit) { return what >> bit & 1; };
++    const u32 given = ld32((u8*)j.ls.data() + spu_word0(j.c.r[3]) + 0x20), list = ld32((u8*)j.ls.data() + given), n = ld32(g_mem + list + 4), ops = ld32(g_mem + list + 12), with = ld32(g_mem + list + 0x110);
++    if (in(0) && r.n(2)) st32(g_mem + list, 1);
++    if (in(1)) { const float k = r.n(3) ? 1.f : .5f + r.f(); if (r.n(2)) { float q[4], d = 0; for (float& x : q) { x = r.f() * 2 - 1; d += x * x; } d = 1 / sqrtf(d); for (float& x : q) x *= d; const float x = q[0], y = q[1], z = q[2], w = q[3], M[9] = { 1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y), 2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x), 2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y) }; for (u32 c = 0; c < 3; c++) for (u32 e = 0; e < 3; e++) wf(list + 16 + c * 16 + e * 4, M[c * 3 + e] * k); } for (u32 e = 0; e < 3; e++) wf(list + 64 + e * 4, r.f() * 100 - 50); }
++    for (u32 i = 0; i < n; i++) {
++        const u32 op = ld32(g_mem + ops + i * 8), a = with + i * 16, ea = ld32(g_mem + a), second = ld32(g_mem + a + 4);
++        if (op == 3) { if (in(2) && r.n(2)) { st32(g_mem + a, r.n(9) << 16); snprintf(b, sizeof b, " 3:%u", ld32(g_mem + a) >> 16); say += b; } if (in(3)) wf(a + 8, r.n(8) ? r.f() : r.n(2) ? 1.f : 0.f); }
++        if (op == 1 || op == 2) {
++            const u8* p = g_mem + ea; const u32 arr = ea + 0x38 + ld32((u8*)p + 0x38), sets = ld32((u8*)p + 0x10) & 0xFFFF; const float freq = rf(ea + 8); const float t = rf(a + 8) * freq; const u32 pic = t > 0 ? (u32)t : 0; u32 lo = 0, hi = sets - 1; while (hi > lo + 1) { const u32 q = (lo + hi) / 2; if (ld32(g_mem + arr + q * 4) >> 16 > pic) hi = q; else lo = q; }
++            const u32 e = ld32(g_mem + arr + lo * 4); if (in(4)) { float nt = ((e >> 16) + r.f() * ((e & 0xFFFF) + .99f)) / freq; if (lo + 1 >= sets - 1 && !r.n(6)) nt += 3; if (!r.n(6)) nt = (float)((e >> 16) + r.n((e & 0xFFFF) + 1)) / freq; if (lo == 0 && !r.n(10)) nt = -1; wf(a + 8, nt); }
++            const u32 root = ld32(g_mem + a + 12); if (in(5)) { quat(r, root); for (u32 k = 0; k < 3; k++) wf(root + 16 + k * 4, r.f() * 2 - 1); quat(r, root + 32); for (u32 k = 0; k < 3; k++) wf(root + 48 + k * 4, r.f() * 2 - 1); }
++            if (in(6)) { const int rounds = r.n(2) ? 0 : (int)r.n(5) - 2; g_mem[a + 6] = (u8)rounds; g_mem[a + 7] = r.n(4) ? 0 : 2; if (rounds) { snprintf(b, sizeof b, " r%d", rounds); say += b; } }
++        }
++        if (op == 8 && in(7)) for (u32 k = 0; k < second; k++) { quat(r, ea + k * 48); for (u32 q = 0; q < 3; q++) { wf(ea + k * 48 + 16 + q * 4, r.f() * 2 - 1); wf(ea + k * 48 + 32 + q * 4, r.n(3) ? 1.f : .5f + r.f()); } }
++        if (op == 9 && in(8)) for (u32 k = 0; k < second; k++) wf(ea + k * 4, r.f() * 3 - 1);
++        if (op == 0xC) { if (in(9)) { for (u32 k = 0; k < second; k++) g_mem[ea + k] = (u8)(r.n(3) ? r.u() : r.n(2) ? 0 : 255); } if (in(10)) { const u32 v = r.n(2) ? 0xFFFF : r.n(100); g_mem[a + 10] = (u8)(v >> 8); g_mem[a + 11] = (u8)v; } }
++        if (op == 0xE && in(11)) { if (r.n(3) == 0) { st32(g_mem + ea + 12, ~0u); for (u32 k = 0; k < 3; k++) wf(ea + 16 + k * 4, r.f() * 2 - 1); } if (r.n(2)) st32(g_mem + ea + 48, r.n(4)); else wf(ea + 52, r.f()); st32(g_mem + ea + 56, r.n(2)); if (r.n(2)) { float q[3], d = 0; for (float& x : q) { x = r.f() * 2 - 1; d += x * x; } for (u32 k = 0; k < 3; k++) wf(ea + 32 + k * 4, q[k] / sqrtf(d)); } }
++        if (op == 0xF && in(17)) { auto unit3 = [&](u32 e) { float q[3], d = 0; for (float& x : q) { x = r.f() * 2 - 1; d += x * x; } for (u32 k = 0; k < 3; k++) wf(e + k * 4, q[k] / sqrtf(d)); }; wf(ea, r.f() * .4f - .2f); wf(ea + 4, r.f() * .3f); wf(ea + 8, .3f + r.f() * .5f); wf(ea + 12, r.f()); wf(ea + 16, r.f()); if (r.n(2)) unit3(ea + 0x20); if (r.n(2)) unit3(ea + 0x30);
++            st32(g_mem + ea + 0x40, r.n(4) ? 1 : 0); wf(ea + 0x44, r.n(4) ? r.f() : r.n(2) ? 0.f : .005f); wf(ea + 0x48, r.f()); st32(g_mem + ea + 0x4C, r.n(4) ? 1 : 0); wf(ea + 0x50, r.f()); wf(ea + 0x54, r.f() - .5f); for (u32 k = 0; k < 2; k++) { const u32 l = ea + 0x60 + k * 0x80; if (r.n(2)) unit3(l + 0x10); wf(l + 0x28, r.f() * .4f - .2f); if (r.n(2)) unit3(l + 0x30); wf(l + 0x40, r.f() * .4f - .2f); } }
++        if (op == 0x13 && in(12)) { const u32 joint = r.n(2) ? r.n(40) : 0; g_mem[a] = 0; g_mem[a + 1] = (u8)joint; g_mem[a + 2] = 0; g_mem[a + 3] = (u8)r.n(2); snprintf(b, sizeof b, " 13:%u,%u", joint, g_mem[a + 3]); say += b; if (r.n(2)) { float q[4], d = 0; for (float& x : q) { x = r.f() * 2 - 1; d += x * x; } d = 1 / sqrtf(d); for (float& x : q) x *= d; const float x = q[0], y = q[1], z = q[2], w = q[3], M[9] = { 1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y), 2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x), 2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y) }; for (u32 c = 0; c < 3; c++) for (u32 e = 0; e < 3; e++) wf(second + c * 16 + e * 4, M[c * 3 + e]); } }
++        if (op == 0x14 && in(13)) { g_mem[a + 1] = (u8)r.n(60); g_mem[a + 3] = (u8)r.n(2); }
++        if ((op == 0x17 || op == 0x18) && in(14)) { g_mem[a + 1] = (u8)(r.n(3) ? r.n(60) : 0); }
++        if (op == 0x19 && in(14)) { g_mem[a + 1] = (u8)(r.n(3) ? r.n(60) : 0); st32(g_mem + a + 4, r.n(3)); wf(a + 8, r.f()); }
++        if (op == 6 && in(15)) st32(g_mem + a + 4, r.n(2));
++        if (op == 0x11 && in(16)) { for (u32 k = 0; k < 13; k++) if (!r.n(3)) { for (u32 q = 0; q < 6; q++) wf(ea + k * 24 + q * 4, r.n(4) ? (q < 3 ? -r.f() : r.f()) : 0); } }
++    }
++    (void)has; return say;
++}
++static void mutants(const std::vector<Job>& jobs, Stage* stage) {
++    const u32 N = atoi(getenv("KZ_MUTANTS")), from = getenv("KZ_MUT_FROM") ? atoi(getenv("KZ_MUT_FROM")) : 1; u32 fourths = 0, huge = 0, same = 0, near__ = 0, wrong = 0, left = 0, shown = 0; double worst = 0; const int only = getenv("KZ_MUT_JOB") ? atoi(getenv("KZ_MUT_JOB")) : -1;
++    for (const Job& j : jobs) { const int at = (int)(&j - jobs.data()); if (only >= 0 && at != only) continue; const Image m = image_of(j); current = &m; if (!m.moved.empty()) continue;
++        for (u32 seed = from; seed < from + N; seed++) {
++            std::unordered_map<u32, std::array<u8, 128>> want; bool gone = false; std::string say;
++            for (u32 pass = 0; pass < 2 && !gone; pass++) {
++                lay_out(m); say = mutate(j, m, seed * 1000 + at); SpuThread& t = stage_set(*stage, j, &m.answers); t.res_ea = 0; t.c.mem = nullptr; t.guard = guard; if (getenv("KZ_MUT_CLEAN")) memset(t.ls + 0x19000, 0, 0x23000); strange = outside = steps = 0;
++                try { if (!pass) spu_run(t.c, *j.program, j.base, j.target, j.ret); else { const int r = native_job(t, j); if (r <= 0) { gone = true; left += r == 0; if (r < 0) { wrong++; printf("mutant job %d seed %u: native %s %08X%s\n", at, seed, outside_put ? "writes" : "reads", outside, say.c_str()); } } } } catch (Left&) { gone = true; if (pass) printf("mutant job %d seed %u: native asks for %08X%s\n", at, seed, strange, say.c_str()); } t.guard = nullptr;
++                if (!pass) for (auto* mm : { &m.before, &m.after }) for (auto& [ea, l] : *mm) memcpy(want[ea].data(), page_at(ea), 128);
++            }
++            if (gone) continue; u32 bad = 0, off = 0; double w = 0; std::string what_;
++            for (auto& [ea, l] : want) { const u8* g = page_at(ea); for (u32 i = 0; i < 128; i += 4) { const u32 a = ld32((u8*)g + i), b = ld32((u8*)l.data() + i); if (a == b || !((a | b) & 0x7FFFFFFF)) continue; if ((a & 0x7FFFFFFF) > 0x7D000000 && (b & 0x7FFFFFFF) > 0x7D000000) { huge++; continue; } float x, y; memcpy(&x, &a, 4); memcpy(&y, &b, 4); const double d = std::fabs((double)x - y), big = std::max(std::fabs((double)x), std::fabs((double)y)); if (std::isfinite(x) && std::isfinite(y) && d <= 1e-4 * big) { off++; w = std::max(w, d / big); continue; } { bool fourth = false; { const u32 list = ld32((u8*)j.ls.data() + ld32((u8*)j.ls.data() + spu_word0(j.c.r[3]) + 0x20)), n = ld32(g_mem + list + 4), ops = ld32(g_mem + list + 12), with = ld32(g_mem + list + 0x110); for (u32 q = 0; q < n; q++) if (ld32(g_mem + ops + q * 8) == 6) { const u32 to = ld32(g_mem + with + q * 16); if (ea + i - to < 200 * 48 && (ea + i - to) % 48 == 44) fourth = true; } } if (fourth) { fourths++; continue; } } if (!bad++) { char q[96]; snprintf(q, sizeof q, " %08X: %08X, not %08X", ea + i, a, b); what_ = q; } if (only >= 0 && N == 1) printf("diff %08X %08X %08X\n", ea + i, a, b); } }
++            if (bad) { wrong++; if (shown++ < 40) printf("mutant job %d seed %u: %u words wrong, %u off;%s;%s\n", at, seed, bad, off, what_.c_str(), say.c_str()); } else if (off) { near__++; if (shown++ < 40) printf("mutant job %d seed %u: %u words off by %.1e;%s\n", at, seed, off, w, say.c_str()); worst = std::max(worst, w); } else same++;
++        } }
++    printf("mutants: %u the same, %u near (%.1e), %u wrong, %u left to the program, %u words beyond all numbers in both, %u fourth numbers of a scale differ\n", same, near__, worst, wrong, left, huge, fourths);
++}
++// LOCAL-END
+ int play(int argc, char** argv) {
+-    const char* only = argc > 3 ? argv[3] : nullptr; const std::vector<Job> jobs = read(argv[2], only); if (jobs.empty()) return 1; Stage* const stage = stage_new(); const u32 rounds = [] { const char* e = getenv("KZ_ROUNDS"); return e ? std::max(1, atoi(e)) : 12; }();
++    const char* only = argc > 3 ? argv[3] : nullptr; const std::vector<Job> jobs = read(argv[2], only); if (jobs.empty()) return 1; Stage* const stage = stage_new(); if (getenv("KZ_MUTANTS")) { mutants(jobs, stage); return 0; } const u32 rounds = [] { const char* e = getenv("KZ_ROUNDS"); return e ? std::max(1, atoi(e)) : 12; }();
+     const double part = near_ ? atof(near_) : 0; struct Sum { double worst = 0; u32 jobs = 0, same = 0, moved = 0, right = 0, timed = 0; double us = 0, first = 0; u64 in = 0, out = 0; std::vector<u32> entry; std::string say; }; std::map<std::string, Sum> sums;
+     for (const Job& j : jobs) {
+-        Sum& s = sums[j.program->name]; s.jobs++; if (const u32 e = j.target - j.base; std::find(s.entry.begin(), s.entry.end(), e) == s.entry.end()) s.entry.push_back(e);
++        Sum& s = sums[j.program->name]; s.jobs++; if (getenv("KZ_TAPE_EACH")) s.say.clear(); /*LOCAL*/ if (const u32 e = j.target - j.base; std::find(s.entry.begin(), s.entry.end(), e) == s.entry.end()) s.entry.push_back(e);
+         if (!near_) { SpuThread& t = stage_set(*stage, j, nullptr); Tape tape; tape.d = j.tape; tape.replay = tape.strict = true; t.tape = &tape; t.c.mem = nullptr; u32 back = ~0u; try { back = spu_run(t.c, *j.program, j.base, j.target, j.ret); } catch (Left&) {} t.tape = nullptr;
+           bool regs = true; for (u32 k = 80; k < 128; k++) regs &= !memcmp(&t.c.r[k], &j.end.r[k], 16); const bool same = !tape.lost && tape.at == tape.d.size() && !tape.other && back == j.back && regs; s.same += same; if (!same && s.say.empty()) s.say = " again:" + (tape.say.empty() ? std::string(regs ? " ends early" : " other registers") : tape.say); }
+         const Image m = image_of(j); s.in += m.gets; s.out += m.puts; s.moved += !m.moved.empty();
+@@ -107,14 +159,17 @@ int play(int argc, char** argv) {
+                 if (left) { right = false; if (s.say.empty()) { char b[96]; if (outside) snprintf(b, sizeof b, " %s %08X, which the program did not", outside_put ? "writes to" : "reads", outside); else if (!strange) snprintf(b, sizeof b, " waits for what somebody else did"); else snprintf(b, sizeof b, " asks for %08X, which is not on the tape", strange); s.say = b; } break; }
+                 lay_out(m); stage_set(*stage, j, &m.answers); if (t.res_ea) { if (m.before.contains(t.res_ea)) t.res_ver = line_read(t.res_ea, t.res_data); else t.res_ea = 0; }
+             }
++            if (getenv("KZ_TAPE_COLD")) { for (auto* mm : { &m.before, &m.after }) for (auto& [ea, l] : *mm) { _mm_clflush(g_mem + ea); _mm_clflush(g_mem + ea + 64); } for (u32 i = 0x4000; i < kSpuLsSize; i += 64) _mm_clflush(t.ls + i); _mm_mfence(); } /*LOCAL*/
+             const auto t0 = std::chrono::steady_clock::now(); const u32 back = run(t, j); const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count();
+             if (!k) first = us; least = std::min(least, us); if (k) continue; right = back == j.back; if (!right && s.say.empty()) s.say = " returns to another place";
+             u32 wrong = 0; for (auto& [ea, l] : m.after) { if (m.moved.contains(ea)) continue; const u8* g = page_at(ea); for (u32 i = 0; i < 128; i++) if (l.has(i) && g[i] != l.d[i]) {
+                 if (near_) { const u32 w = i & ~3u; bool all4 = true; for (u32 q = 0; q < 4; q++) all4 &= l.has(w + q); u32 a = ld32((u8*)g + w), b = ld32((u8*)l.d + w); float x, y; memcpy(&x, &a, 4); memcpy(&y, &b, 4); const double off = std::fabs((double)x - y), big = std::max(std::fabs((double)x), std::fabs((double)y)); // a number, a little off?
+                     if (all4 && std::isfinite(x) && std::isfinite(y) && off <= part * big) { s.worst = std::max(s.worst, big > 0 ? off / big : 0); i = w + 3; continue; } }
++                if (getenv("KZ_TAPE_EACH") && atoi(getenv("KZ_TAPE_EACH")) == (int)(&j - jobs.data())) printf("diff %08X %08X %08X\n", ea + (i & ~3u), ld32((u8*)g + (i & ~3u)), ld32((u8*)l.d + (i & ~3u))); /*LOCAL*/
+                 if (wrong++ || !s.say.empty()) continue; char b[96]; snprintf(b, sizeof b, " leaves %08X at %08X, not %08X", ld32((u8*)g + (i & ~3u)), ea + (i & ~3u), ld32((u8*)l.d + (i & ~3u))); s.say = b; } }
+             for (auto& [ea, l] : m.before) { if (m.moved.contains(ea)) continue; const u8* g = page_at(ea); const auto a = m.after.find(ea); for (u32 i = 0; i < 128; i++) if (l.has(i) && g[i] != l.d[i] && !(a != m.after.end() && a->second.has(i))) { if (!wrong++ && s.say.empty()) { char b[96]; snprintf(b, sizeof b, " writes to %08X, which the program did not", ea + i); s.say = b; } } }
+             right &= !wrong; }
++        if (getenv("KZ_TAPE_EACH")) printf("each %u %d %.2f %.2f %s\n", (u32)(&j - jobs.data()), (int)right, least, first, right ? "" : s.say.c_str()); /*LOCAL*/
+         if (least < 1e9) { s.us += least; s.first += first; s.timed++; } s.right += right;
+     }
+     printf("%-9s %6s %5s  %10s  %12s  %12s  %9s %9s  %8s %8s\n", "program", "entry", "jobs", "same again", "moved", "memory right", "us, least", "us, first", "KB in", "KB out");

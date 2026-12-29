@@ -1,0 +1,22 @@
+What the SPU programs copy between memory and their local stores, per frame, and what of it is for nothing (KZ_DMASTATS=1; second level, first save point, standing, view "smoky"; one run each, 12 s; the counting itself
+makes these runs three to ten times slower, so their frame rates mean nothing)
+
+run      version                                                 transfers   MB a frame   of these "settled" (inputs that were put off, and brought after all)
+dma-3    1.1.2 as released                                          84,705      69.7       8.7
+lu-dma   1.1.2 + the fix (pr/loads-used 77cdeb2)                    84,141      62.5       1.7
+dma-4    all our pull requests (allprs)                             38,403      43.1      19.2
+dma-5    ours (feature/job-tapes 57feef6, all our switches)         38,715      43.9      19.4
+dma-6    ours + a first fix: a job has only its own inputs brought  35,693      39.5      17.1: 15.7 of them inputs of wws05, brought by the job manager (policy0) as it loads something else over a part of them
+dma-7    ours + the fix (99e28c3)                                   35,420      24.8       1.6: 1.5 of them wws23's, which reads them
+
+WHAT IT WAS. wws05 (the light at the place of an object) reads its large input, up to 211 KB of points, where it lies in memory; the job manager's order to load it is only noted down ("later", spu.cpp). After the job the note stayed.
+When something else was then loaded over a part of that place, transfer() first brought all of it, 183 KB each time, to have a few KB of it written over at once. 86 times a frame.
+
+WHY NOT SIMPLY FORGET IT. The next job may be one of wws05 with the same points: the job manager knows that it has loaded them already and does not order them again. So the note lives until a job of another program begins or something
+else comes to that place. And the job manager loads for the next job while this one still runs: only what was noted before the job began is used up when it ends.
+
+CHECKS
+jc-2    ours + the fix, KZ_JOBCHECK=60, smoky and fire, 30 s each: 262,144 jobs run twice, the second time with junk in all places that were not brought (also those of other programs' inputs): 0 differ, no FATAL
+lu-jc   1.1.2 + the fix, the same: 262,144 jobs, 0 differ, no FATAL (upstream's check: no junk where other programs' inputs were)
+ld-1    ours + the fix, smoky, swing, fire, 30 s each, all switches: no FATAL, pictures as before
+Not measured: frame rates. The agents' builds ran at the same time, and the PC's 96 MB of cache hide such copies; the Deck's 4 MB may not.

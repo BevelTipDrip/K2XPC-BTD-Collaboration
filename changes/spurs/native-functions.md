@@ -15,6 +15,8 @@ files:
   - runtime/src/native.cpp
 symbols:
   - native::Add
+  - native::AddJob
+  - native::Job
   - native::Call
   - native::install
 settings:
@@ -25,6 +27,8 @@ issues:
   - spu-work-on-the-gpu
 depends_on: []
 related:
+  - "[[job-tapes]]"
+  - "[[loads-used]]"
   - particle-vertex
   - visible-native
   - light-probes
@@ -46,14 +50,19 @@ SPU work, [[list-transfers]]). The translated code keeps those addresses, and it
 4. `KZ_NATIVE_CHECK=n`: every n-th call runs twice from the same state, the new function first, then the original, whose result is kept. The log says how many are near and how many wrong, both times, and once **where else the original
    writes**: scratch memory, which has to be looked at (does anybody read it later?).
 
+**A whole job** (branch `feature/job-tapes`, 2026-12-28): `bool f(native::Job& j)` and `native::AddJob`. No local store needed: `j.input(address, size)` finds an input where it lies in memory, `j.in`/`j.out`/`j.wrote` read and write the
+game's memory, `j.manager(slot, {..})` asks the job manager. For a program that is taken this way, the job manager's orders to load are only noted down ([[loads-used]]). Checked with [[job-tapes]]; how to:
+[spu-rewrite](../../docs/spu-rewrite.md).
+
 ## Invariants
 
+- **A whole job returns false only before it has written or asked anything**: the translated program then does it from the start, and its inputs are brought first.
 - `c.r[0]` is given back: the translated caller returns to the address in it.
 - A program is recognised by its name and address: right only while it sits at its link base, as all do here.
 - With the jump: the compiler must not have built the function into a caller, or that call never comes here. `clang-cl .. -clang:-Rpass=inline` on its file in `generated/spu` tells (without `-w`, which silences it). None of our
   twelve is; very small ones are (`f_141a8` of elf04, seven times).
 - Ours are put in place before upstream's own: where both have the same function, the one switched on here runs. `KZ_NATIVE=<names>` chooses among upstream's.
-- An input may still lie in main memory (`t.later`, upstream's "loads" in spu.cpp): only for wws05 today ([[light-probes]]). A function that reads such a one looks there, and calls `spu_settle` before it hands back.
+- An input may still lie in main memory (`t.later`, upstream's "loads" in spu.cpp): for wws05 ([[light-probes]]) and for whole jobs. A function that reads such a one looks there, and calls `spu_settle` before it hands back.
 - The check compares what is declared, and what is sent to memory with `a.put`. A function that changes the game's memory in place (atomics) needs a check of its own ([[visible-native]]).
 
 ## Interactions

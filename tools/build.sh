@@ -62,7 +62,8 @@ build() {
 move() { for i in 1 2 3 4 5 6 7 8 9 10; do mv "$1" "$2" 2>/dev/null && return 0; sleep 2; done; mv "$1" "$2"; }
 package() {
     P=build/package/K2XPC; NEW=build/package/K2XPC.new; OLD=build/package/K2XPC.previous
-    if tasklist //FI "IMAGENAME eq K2XPC.exe" 2>/dev/null | grep -qi K2XPC.exe; then echo "K2XPC.exe is running: close it first"; exit 1; fi
+    # the player of SPU jobs (k2xtapes.py) has the same name and does not count
+    if tasklist //FI "IMAGENAME eq K2XPC.exe" 2>/dev/null | grep -qi K2XPC.exe && ! powershell -NoProfile -Command "if (Get-CimInstance Win32_Process -Filter \"Name='K2XPC.exe'\" | Where-Object { \$_.CommandLine -notmatch '--play-tapes' }) { exit 1 }"; then echo "K2XPC.exe is running: close it first"; exit 1; fi
     if [ ! -x build/toolchain/llvm/bin/clang-cl.exe ] || [ ! -x build/toolchain/python/python.exe ]; then
         step "toolchain: LLVM 19.1.5 and Python 3.12 into build/toolchain (tools/package/get_toolchain.sh)"
         LOG=toolchain log sh tools/package/get_toolchain.sh

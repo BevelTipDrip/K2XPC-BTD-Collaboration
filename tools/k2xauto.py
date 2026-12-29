@@ -56,8 +56,14 @@ def settings(text):
 
 
 def running():
-    t = subprocess.run(['tasklist', '/FO', 'CSV', '/NH'], capture_output=True, text=True).stdout.lower()
-    return [n for n in ('k2xpc.exe', 'kz2.exe') if '"%s"' % n in t]
+    """K2XPC as a game. The player of SPU jobs (k2xtapes.py) has the same name, as the game code asks for it, and does not count."""
+    t = subprocess.run(['tasklist', '/FO', 'CSV', '/NH'], capture_output=True, text=True, errors='replace').stdout.lower()
+    names = [n for n in ('k2xpc.exe', 'kz2.exe') if '"%s"' % n in t]
+    if not names:
+        return []
+    q = "Get-CimInstance Win32_Process -Filter \"Name='K2XPC.exe' or Name='kz2.exe'\" | ForEach-Object { $_.Name + ' ' + $_.CommandLine }"
+    o = subprocess.run(['powershell', '-NoProfile', '-Command', q], capture_output=True, text=True, errors='replace').stdout
+    return [x.split()[0].lower() for x in o.split('\n') if x.strip() and '--play-tapes' not in x]
 
 
 def fresh_userdata():
