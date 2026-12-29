@@ -59,7 +59,7 @@ struct Job : Call {
     u32 buffer(u32 k) const { const u32 e = ls32(0xDF0 + (ls32(0x12E0) & 3) * 64 + k * 4); return *at(0x11B0 + (e & 0xFF)) * (e >> 16 & 0xFF) + (e >> 24) << 10; } // where buffer k of the job is, as the job manager answers when it is asked (slot 34), but without asking: so a job can look at its input and still be given back
     u8* out(u32 ea, u32 size) { if (t.before == before::WRITES) before::keep(ea, size); return g_mem + ea; }
     void wrote(u32 ea, u32 size) { kz::spu_lines_written(ea, size); }
-    static inline std::vector<std::pair<u32, u32>>* leftovers = nullptr; void unread(u32 ea, u32 size) { if (leftovers) leftovers->push_back({ ea, size }); } // here the program leaves what happened to lie on its stack, and nobody reads it: not compared (job_tapes.cpp)
+    static inline std::vector<std::pair<u32, u32>>* leftovers = nullptr; void unread(u32 ea, u32 size) { if (leftovers) leftovers->push_back({ ea, size }); } // here the program leaves what happened to lie in its local store, and nobody reads it: not compared (job_tapes.cpp)
     u32 manager(u32 slot, std::initializer_list<u32> args); // returns $3; what else it gives back is in the registers
 };
 struct Whole { const char* program; u32 entry; const char *setting, *name; bool (*run)(Job&); };

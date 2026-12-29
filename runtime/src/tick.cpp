@@ -3,7 +3,9 @@
 // a second these come 33 and 67 ms after the tick; at 240 all four fall into 8 ms, some 6 ms of extra work in three frames in a row, and the frames after them have nothing extra at all.
 // The engine does not mind when a piece comes later: before the next tick it does what is still missing, in the same order.
 // KZ_TICK_SPREAD=ms (an experiment, off unless set; 16 puts the pieces a quarter of a tick apart): the second part waits until that long after the tick, the physics steps until two and three times that long.
-// By the clock, not by the game's time, so that a piece also comes when the game's time stands still.
+// By the clock, not by the game's time, so that a piece also comes when the game's time stands still. Counted from the start of the tick's frame to the start of this one, and half a frame early is early enough: at 60 frames a second there
+// are just three between two ticks, one for each piece, and one that comes a little too soon must not cost a piece its place. And never so long that the frames left do not suffice: what is still missing when the next tick is due is done
+// in the same frame as that (it was in nearly every tick at 60: Steam Deck, 896 of 900).
 #include "hle.h"
 #include "runtime.h"
 #include "gcm.h"
@@ -15,7 +17,7 @@
 static const u64 gap = [] { const char* e = getenv("KZ_TICK_SPREAD"); const int ms = e ? atoi(e) : 0; return ms > 0 ? u64(std::min(ms, 20)) * 1000000 : 0; }();
 enum : u32 { TIME = 176, TICK = 292, NEXT = 296, LOGIC = 288, STEPS = 336 }; // of the scheduler's object: the game's time (us), the last tick's and the next one's (s), and the two above
 constexpr u32 SNAPSHOT = 0xF24A48; // Havok's picture of the world that ray queries search (a pointer): a physics step throws it away and makes the next one, so a new world has none until its first step
-static struct { u32 game; bool frame, logic, steps; u8 logic_was; u32 steps_were, last; u64 tick; u32 ticks, caught_up; } s; // (the main thread's)
+static struct { u32 game; bool frame, logic, steps; u8 logic_was; u32 steps_were, last; u64 tick, began, length; u32 ticks, caught_up; } s; // (the main thread's) began: this frame; length: of a frame, by the last eight or so
 
 static void show_again() { // what was held back is there for the engine again
     if (s.logic) st8(g_mem + s.game + LOGIC, s.logic_was);
@@ -25,7 +27,7 @@ static void show_again() { // what was held back is there for the engine again
 static void look(u32 game) { // was there a tick since the last look?
     const u32 tick = ld32(g_mem + game + TICK); if (tick == s.last) return show_again();
     if (s.logic || s.steps) kz_log("KZ_TICK_SPREAD: a tick came while parts of the one before were held back"); // (never: the comparison below is the scheduler's own)
-    s.logic = s.steps = false; s.last = tick; s.tick = gcm_time_ns();
+    s.logic = s.steps = false; s.last = tick; s.tick = s.began;
     if (!s.ticks++) kz_log("KZ_TICK_SPREAD: the parts of a logic tick %.0f ms apart", gap / 1e6);
     if (s.ticks % 900 == 0) kz_log("KZ_TICK_SPREAD: %u ticks, %u of them after catching up", s.ticks, s.caught_up);
 }
@@ -39,24 +41,25 @@ PPU_FUNC(sub_00255028) { // (the scheduler's object): called right before the sc
     const float now = float(double(s64(ld64(o + TIME)))) * 1e-6f, next = std::bit_cast<float>(ld32(o + NEXT)); // (as the scheduler works it out)
     if (!(now < next)) { if (logic || done < 2) s.caught_up++; return; } // the next tick is due: the scheduler does all that is missing, then the tick
     if (!ld32(g_mem + SNAPSHOT)) return; // a world's first step is never held back: the queries of its first tick would find no snapshot (a crash in sub_00509148)
-    const u64 since = gcm_time_ns() - s.tick;
-    if (logic && since < gap) { s.logic = true; s.logic_was = logic; st8(o + LOGIC, 0); }
-    if (done < 2 && since < gap * (2 + done)) { s.steps = true; s.steps_were = done; st32(o + STEPS, 2); }
+    const u64 since = s.began - s.tick + s.length / 2; const s64 left = s64((next - now) * 1e9f); const auto waits = [&](u32 piece) { return since < gap * (piece + 1) && left > s64(s.length * 9 / 8 * (3 - piece)); };
+    if (logic && waits(0)) { s.logic = true; s.logic_was = logic; st8(o + LOGIC, 0); }
+    if (done < 2 && waits(1 + done)) { s.steps = true; s.steps_were = done; st32(o + STEPS, 2); }
 }
 // The game's clocks. The scheduler has two (at +160 and +224: one stops with the game), and once a frame each goes on by the time since it was last asked (sub_0066D468: +8 that time in us, +16 its own time, +24 the
 // step, +32 how fast it runs). When frames are shown at an even pace, that step has to be as even, or what moves does so unevenly on an even picture. So the clock goes on by the pace, and by a tenth of what it
-// is behind or ahead of the real time.
+// is further behind the real time than half a frame, or less. Never ahead of it: after a hitch frames come in quick succession, and the next step would go backwards (found by dodoflump, reading the code).
 PPU_FUNC(orig_0066D468);
 PPU_FUNC(sub_0066D468) {
     const u32 lr = (u32)ctx.lr, clock = A32(0); const s64 pace = kz_pace_us.load(std::memory_order_relaxed); if (!pace || !(lr == 0x257AA0 || lr == 0x257AA8 || lr == 0x257B2C || lr == 0x257B34)) return orig_0066D468(ctx, base);
     u8* const c = g_mem + clock; const u64 last = ld64(c + 8), time = ld64(c + 16); orig_0066D468(ctx, base);
     const s64 real = (s64)(ld64(c + 8) - last), step = (s64)ld64(c + 24); if (ld8(c + 56) || ld8(c + 57) || real <= 0 || real > pace * 4 || step <= 0) return; // stopped, a fixed step, or a hitch: as it is
-    const s64 even = pace + (real - pace) / 10, scaled = step * even / real; if (even <= 0) return; st64(c + 8, last + even); st64(c + 24, scaled); st64(c + 16, time + scaled);
+    const s64 even = std::min(real, pace + (real - pace * 3 / 2) / 10), scaled = step * even / real; if (even <= 0) return; st64(c + 8, last + even); st64(c + 24, scaled); st64(c + 16, time + scaled);
 }
 PPU_FUNC(orig_002578D0);
 PPU_FUNC(sub_002578D0) { // the scheduler; from the main loop (it is also called from elsewhere, and left alone there)
     if (kz_step_note && ctx.lr == 0x25D6A4) kz_step_note(ld64(g_mem + A32(0) + TIME));
     if (!gap || ctx.lr != 0x25D6A4) return orig_002578D0(ctx, base);
+    const u64 t = gcm_time_ns(); s.length = s64(s.length) + (s64(std::clamp<u64>(t - s.began, 1000000, 50000000)) - s64(s.length)) / 8; s.began = t;
     const u32 game = A32(0); s.frame = true; orig_002578D0(ctx, base); s.frame = false; look(game);
 }
 
