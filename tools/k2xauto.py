@@ -367,14 +367,27 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
         time.sleep(1.0)
         tap('escape', 1.5)
         since = 0
-        for _ in range(25):                                    # title, main menu, CAMPAIGN, CONTINUE
+        if os.environ.get('K2X_MISSION'):                      # K2X_MISSION=0/6: MISSION SELECT, that mission and section, both counted from 0 (needs KZ_TEST_UNLOCK=1); a picture of each menu
+            mission, section = map(int, os.environ['K2X_MISSION'].split('/'))
+            keys = ['space', 'space', 'space', 'down', 'space'] + ['down'] * mission + ['space'] + ['down'] * section + ['space', 'space']
+            for n, k in enumerate(keys):
+                tap(k, 0.6 if k == 'down' else 2.6)
+                if k == 'space':
+                    picture(os.path.join(OUT, '%s-menu%d.jpg' % (name, n)))
+            for _ in range(60):                                # loading; a scene at the start is skipped
+                alive('loading the section')
+                if last(r'me (?!0\.00 0\.00 0\.00)') and not find('a cut scene', max(0, len(lines) - 400)):
+                    break
+                tap('enter', 1.5)
+        for _ in range(0 if os.environ.get('K2X_MISSION') else 25):                                    # title, main menu, CAMPAIGN, CONTINUE
             alive('in the menus')
             if find(r'CHECKPNT\.DAT, [0-9]{6,} bytes', since):
                 break
             tap('space', 2.0)
         else:
-            raise Stuck('the menus: the level never loaded')
-        k, _ = wait(r'CHECKPNT\.DAT, [0-9]{6,} bytes', 5, 'loading')
+            if not os.environ.get('K2X_MISSION'):
+                raise Stuck('the menus: the level never loaded')
+        k = 0 if os.environ.get('K2X_MISSION') else wait(r'CHECKPNT\.DAT, [0-9]{6,} bytes', 5, 'loading')[0]
         wait(r'\] me (?!0\.00 0\.00 0\.00)', 120, 'loading the level', k)      # the player stands somewhere
         nap(20, 'settling')
         h = window_of(p.pid)

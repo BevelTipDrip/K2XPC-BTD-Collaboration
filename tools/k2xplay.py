@@ -32,7 +32,7 @@ ALL = ('KZ_ASIDE=1,KZ_RAY_SPLIT=32,KZ_LIGHTS_EARLY=1,KZ_RAY_MEMORY=33,KZ_PARTICL
        'KZ_QUEUE_STAGES=1,KZ_STAGES_CORE=5,KZ_TICK_SPREAD=16,KZ_VISIBLE=1,KZ_HZB=1,KZ_TASK_SLOTS=1,KZ_SOUND_RAYS=33,KZ_PARTICLE_VERTEX=1,KZ_PHYSICS_FIRST=0,'
        'KZ_LIGHT_PROBES=1,KZ_PARTICLES_HALF=1,KZ_INDEX_KEEP=1,KZ_VERTEX_KEEP=2,KZ_VERTEX_VRAM=1,KZ_RAYS_NATIVE=1,KZ_PHYSICS_RAYS=1,KZ_COLLIDE=1,KZ_TRIANGLES=1,KZ_SHADOW_PARTS=3,KZ_PRESENT_THREAD=1')     # as measured one by one, docs/data/one-by-one-2026-12-26.txt (physics first: worse since the others are in; KZ_SOUND_RAYS only with b9a06c1 or later: before it effects pile up, card sound-rays)
 NATIVE = ('KZ_ANIM_NATIVE=1,KZ_REVERB_NATIVE=1,KZ_SYNTH_NATIVE=1,KZ_UPDATE_NATIVE=1,KZ_GEOMETRY_NATIVE=1,KZ_FEEDER_NATIVE=1,KZ_VERTICES_NATIVE=1,KZ_PROBES_NATIVE=2,KZ_FORWARD_NATIVE=1,KZ_SHADOWS_NATIVE=1,KZ_PARTICLE_FEEDERS=1,'
-          'KZ_RAYCAST_NATIVE=1,KZ_KDTREE_NATIVE=1,KZ_COLLIDE_WHOLE=1,KZ_INTEGRATE_NATIVE=1,KZ_MEMORY_AHEAD=1,KZ_VISIBILITY_NATIVE=1')     # the SPU programs written anew, as on the Deck: branch setup/all-native (docs/setup-all-native.md)
+          'KZ_RAYCAST_NATIVE=1,KZ_KDTREE_NATIVE=1,KZ_COLLIDE_WHOLE=1,KZ_INTEGRATE_NATIVE=1,KZ_MEMORY_AHEAD=1,KZ_VISIBILITY_NATIVE=1,KZ_QUEUE_DRAIN=1')     # the SPU programs written anew, as on the Deck: branch setup/all-native (docs/setup-all-native.md)
 ap.add_argument('--native', action='store_true', help='everything of ours, with the SPU programs written anew: package play-native, branch setup/all-native')
 ap.add_argument('--package', default='work')
 ap.add_argument('--set', default=ALL)

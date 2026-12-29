@@ -41,3 +41,7 @@ THE FRAME THAT STANDS IN THE LINE, AND WITHOUT IT (17:33 to 17:40; KZ_QUEUE_DRAI
        ours, drained     18.9     22.4       23.1  27.6  30.7       0.00                 0.2      (le2-120)
 - When the line began: in la-60, lo-60, lo-120 19 to 22 s before the stretch, with a frame of 16 to 100 ms while the level loaded; it stood in all 1,200 to 2,400 frames after it. In la-120 it did not begin: luck, and why 1.1.6 was quicker than ours at 120.
 - 1.1.6's figures are taken with marks in the log, which make its frames less even (see above); its delay is likely the same without.
+
+OUR OWN LIMIT AT 237 INSTEAD OF RTSS (own-237, 18:0x; 17cd640, everything native; KZ_FPS=237 KZ_FRAMES_AHEAD=1 KZ_PRESENT_RESERVE=0 KZ_BEAT=2 KZ_QUEUE_DRAIN=1; second level, 12 s a view, one run; RTSS running at 237 beside it):
+  handed over, 1 % / 0.1 % low: standing 237 / 235, turning 236 / 234, light 237 / 237. On the screen: 220 / 174, 223 / 212, 192 / 174. No frame over 1.5 periods.
+  Before the native programs the same needed two frames ahead and one in reserve (222 / 201 / 236 / 238 at best). So what costs delay is not needed any more here: the user's question of the day ("we may find some of the things that let the CPU run ahead may not be as necessary").
