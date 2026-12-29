@@ -1,0 +1,5 @@
+# run.sh: display_sync.cpp of two versions (old.tar, new.tar: git archive BRANCH linux runtime/include runtime/src) against a pretended screen whose rate changes every 20 s. In WSL.
+set -e; cd "$(dirname "$0")"; W=$(mktemp -d /root/scr.XXXX); mkdir $W/new $W/old; tar -xf new.tar -C $W/new; tar -xf old.tar -C $W/old
+cp stub.h $W/new/runtime/src/runtime.h; cp stub.h $W/old/runtime/src/runtime.h; SDL=$(dirname "$(dirname "$(find /root /usr/include -name SDL_video.h -path '*SDL3*' 2>/dev/null | head -1)")"); mkdir $W/sdl; ln -s $SDL/SDL3 $W/sdl/SDL3
+for v in old new; do clang++ -std=c++20 -O1 -w -DSOURCE="\"$W/$v/linux/src/display_sync.cpp\"" -I$W/$v/linux/include -I$W/$v/linux/src -I$W/$v/runtime/include -I$W/$v/runtime/src -I$W/sdl test.cpp -o $W/$v.exe -mavx2 2>&1 | grep -E 'error|undefined' | head -8 || true; echo "=== $v, FRAME RATE 60"; $W/$v.exe 60 | awk 'NR%1==0' ; done
+echo "=== new, FRAME RATE 30"; $W/new.exe 30 | grep -v 'display:' | awk 'NR%4==0'; echo "=== new, 45"; $W/new.exe 45 | grep -v 'display:' | awk 'NR%4==0'; rm -rf $W

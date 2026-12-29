@@ -49,3 +49,21 @@ screen."
   With UNCAPPED the reserve is there (none 0 to 162 times in 6,000), and 0.2 to 8 % of the calls are off by over 2 ms at 1280x800; but the call returns unevenly (up to 31 %), and the user saw judder.
   THE CARD'S WORK does not grow by itself: at one view for minutes 10.5 ms a frame with MSAA 2, 14.1 to 14.4 with MSAA 4 (set at flip 81,300), the same 1,040 draws, 43 passes, no uploads, 620 textures kept and none dropped, 113 of 460 objects hidden.
   Its clock does: 1,069 to 1,288 MHz within four seconds on automatic, 99 % busy (read while the user played). Not known for the moments of the unsteady stretches.
+
+WITH REAL "SHOWN" TIMES (test/deck-lock, 23:00 to 23:20; ten native programs, 1,300 MHz, 25 s a view, one run each). Refreshes a minute without a new frame, still / swing / fire:
+  KZ_LOCK=1 (a frame goes out when the one before has been shown)      31 / 24 / -
+  KZ_LOCK=2 (a refresh early)                                          31 / 29 / 41      without a frame in reserve: 36 / 17 / 74
+  FRAME RATE 60, no KZ_CAP (what the user found best)                  10 / 14 / 17
+  UNCAPPED with KZ_CAP=60                                              14 / 31 / 48
+KZ_LOCK is worse than what the user had found by hand: not kept. The chip was not busier at a missed refresh. Waiting for the "shown" times itself disturbs the handover (7 to 13 % off by over 2 ms instead of 0.1 to 0.3): these runs compare only
+with each other.
+
+THE SAME SESSION AGAINST THE LOG (the user: "Can you not see when the setting was changed in the log and where that aligns with the frames?"). Settings, the screen's rate (gamescope's "new refresh cycle") and the handovers, by frame number:
+  flip            screen    FRAME RATE   MSAA    off by over 2 ms: the game's own frames / handed over
+  58,800-69,900   60 Hz     60           2x       5.9 %  /  1.0 %      the game on the screen's clock
+  69,900-72,300   62, 60, 59, 60 Hz in turn       2x      up to 5 % / 5.5 %
+  72,300-75,300   59 Hz     60           2x      39.9 %  / 18.0 %      58.5 frames a second; the game's frames 29, 4, 29, 4 ms at the worst, for 15 s on end
+  75,300-81,300   60 Hz     60           2x       0.3 %  /  0.1 %
+  81,300-96,291   60 Hz     60           4x       2.7 %  /  3.2 %      the game on its timer (16.6833 ms; the screen: 16.666): the slack falls and jumps
+At 59 Hz the card did the same work (10.7 to 12.0 ms a frame, 1,300 draws, no uploads, no textures dropped, the same 121 of 478 objects hidden). So: more frames than refreshes, not the card, the hiding of objects or the memory.
+Whether the 59 and 62 Hz were chosen in the Deck's menu or set by Steam is not in the log.

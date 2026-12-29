@@ -45,7 +45,7 @@ steps are written last to first; for each the program waits until its two words 
 ## Evidence
 
 - Tape `tasks`: 40 of 40; 162 to 24 us, first run 206 to 31. 1,600 changed runs: none different.
-- Not in the game yet.
+- In the game since 2026-12-28 (feature/native-jobs): on the PC in three runs of the second and first level and an explosion (sf-1 to sf-3), on the Steam Deck in 25 s a view and in the user's 27 minutes; no error, pictures as before.
 
 ## History and pitfalls
 
