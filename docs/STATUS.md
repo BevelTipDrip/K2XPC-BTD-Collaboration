@@ -1,13 +1,39 @@
 # Status (2026-12-14)
 
-## K2XPC 1.1.3, 28 December 2026 (packages made, NOT released, not installed)
+## K2XPC 1.1.4, 29 December 2026
+
+- SHADOW DISTANCE and GOD MODE's NO HIT EFFECTS (below); asked for in issues 160 and 138. K2XPC.exe only: from 1.0.5 on the game code is not built again. What issue 160 also asks for, softer or farther steps between the shadows' own ranges close by, is not in it: the slider moves the far end only.
+- **Packages** in build/release/1.1.4 (zip, source zip, AppImage), scanned by Defender. The zip over 1.1.3 with copies of the settings and saves: 120 fps, no error, game code untouched; a first start: 60 fps. The AppImage as a hidden copy on the Deck, mission 6 section 1: 60 fps, game code untouched. Suites text, services, pad: 0 wrong.
+- The PC's install has two developer files in tools/spurecomp (gen_tables.py, mfc_report.py) that count in the build stamp: a package test with its game folder needs its tools folder copied too, or it asks to build again. Players have neither.
+
+## SHADOW DISTANCE and GOD MODE without hit effects, 29 December 2026 (installed on the PC and the Deck, not released)
+Asked for by the user. K2XPC.exe only, no rebuild of the game code. Both off / as on the console on a first start. How they work: PC_SETTINGS.md. Before it: build/snapshots/before-shadow-distance.
+
+- **SHADOW DISTANCE**, 50 to 300 % on a slider in GRAPHICS (`shadow_range.cpp`). By turns in the same scene, no frame limit, RTX 3080 and i7-13700KF, frames per second (mean):
+
+| scene | 50 % | 100 % | 200 % | 300 % | 400 % (left out) |
+|---|---|---|---|---|---|
+| Corinth street, 720p (3 rounds) | 198 | 187 | 176 | 172 | |
+| mission 6 section 1, 720p (2) | | 302 | 278 | 261 | 234 |
+| the same, 4K (2) | | 115 | 110 | 109 | 106 |
+
+  The graphics card takes 0.1 to 0.4 ms more per frame at 300 %, the processor 3 ms more over all threads. The numbers move a few per cent by themselves, as the fight does. At 100 % nothing runs but one comparison. Looked at: missions 1, 2, 6 and 7 at up to 400 %, no damage; 98 of 98 changes on the train took effect at once; a new level gets its own values first; nothing of it is in CHECKPNT.DAT or SECTION.DAT.
+- **GOD MODE** has WITH HIT EFFECTS (as before) and NO HIT EFFECTS. Hits meant for others were passed on to the player in the street (`KZ_HITS`): with effects 34 bullets move the picture up to 22 px of 640 and leave blood, without 27 bullets 0.2 px and no blood, health 100. An own grenade close by: 4 to 6 px against 0.3 (`tools/bench/shake.py`). The save holds 0 in either.
+- **Checked**: text (16 languages, both pages looked at in each), services, pad and unpack suites; main menu by keys and mouse, pause menu; restart, quit to the menu and CONTINUE with both on; the Linux build compiles.
+- **On the Deck** (mission 6 section 1, 1280x800, no limit, no window, 2 runs each by turns): 100 % 78.1 and 78.7 fps, 300 % 71.4 and 72.0, so 8 % less; longest frame about the same (22 to 25 ms). Only this level was measured there; the heavy fights at 45 fps were not.
+- **Installed on the Deck** the same day (AppImage 4aa2d0c784429f25, kept in build/release/deck-2912; the one before: build/snapshots/K2XPC-deck-before-shadow-distance.AppImage). Tested as a hidden copy, not in Game Mode.
+- **Not tested**: Intel and AMD cards in a PC; NO HIT EFFECTS in vehicles, by fire, falls, melee and gas (the engine asks the same question there, but nobody watched it). Translations not checked by native speakers.
+- **Installed on the PC** the same day, with everything of 1.1.3: only K2XPC.exe and the skip starter differed, so the game code was not rebuilt. The ones before: build/snapshots/install-before-shadow-distance. A copy of the install, started as "Play Killzone 2.cmd" does with copies of the settings and saves, held 120 fps in the menu with nothing wrong in its log.
+- New tools: `tools/bench/mem.py` (reads and writes a running test's memory), `whoreads.py` (which function reads or writes an address), `shake.py`, `shadowcost.py`.
+
+## K2XPC 1.1.3, 28 December 2026 (RELEASED the same day; not on the user's PC or Deck)
 
 - Pull requests 146 to 149, the crash of issue 156 and the checkpoints of issue 145. `runtime/res/k2xpc.rc` says 1.1.3. build/release/1.1.3: Windows zip, source zip, AppImage (sha256 a84f8f4a). Notes: build/release/notes-1.1.3.md, README: github_draft/README-1.1.3.md. Players since 1.0.5 need not build the game code again (sdk and tools are the same files).
 - **Tested on Windows**: the zip unpacked, launcher and game; 1.1.3 over 1.1.2, game code untouched, 60 fps, no error; the airlock of issue 127 with Natko held in the doorway, 60 and 120 fps, through both times; Defender finds nothing in the three files.
 - **Tested on the Deck**, the packed AppImage, a home of its own, no window: the player's checkpoint of issue 145 goes on to the ambush; the bridge of The Cruiser (issue 156), the scene watched to its end, no limit, about 130 fps, goes on into the next part.
 - **Not tested**: AMD desktop cards, Intel, a real screen on the Deck.
 
-## Issue 145, Salamun Bridge, Radec Academy: the ambush never starts after a reload, 28 December 2026 (fixed, NOT released, not installed)
+## Issue 145, Salamun Bridge, Radec Academy: the ambush never starts after a reload, 28 December 2026 (fixed, released in 1.1.3)
 The player's checkpoint, loaded in a copy, hung here the same way. Section_Academy 66342 "Set Node" writes the checkpoint and then waits for `StateMachine_IsDone(gCurrentSpeechSequence)`. That sequence was saved in state 13 "Said, wait", which leaves only with the message end_talk_LINE or abort_talk_LINE, the speaker's death or `quit`. A save keeps the script, not the voice, so after a load the message never comes. The leftover sequences SB_EC_1410 and 1540 do no harm.
 - How narrow it is there (mission 5 section 4 left alone, 60 and 240 fps the same): Natko's last line ends about 0.3 s or less before the door hack, and the hack's end writes the checkpoint. The script (SpeechSequence) is the same in all ten levels, so any checkpoint written during a line had this.
 - The wait and the save are the game's own script. Whether a PS3 loads such a checkpoint any better was not checked.
@@ -16,13 +42,13 @@ The player's checkpoint, loaded in a copy, hung here the same way. Section_Acade
 - **Not tested**: radio messages (state 9 waits for the radio's own message, not looked into).
 - `tools/bench/speech145.py` prints the state machines of a running level. Before it: build/snapshots/before-145. Reply drafted: github_draft/REPLY-issue-145.md.
 
-## Crash when leaving the bridge of The Cruiser, issue 156, 28 December 2026 (fixed, NOT released, not installed)
+## Crash when leaving the bridge of The Cruiser, issue 156, 28 December 2026 (fixed, released in 1.1.3)
 After the scene on the bridge, on the way to the lift ("report to the deck gun"), the game stopped in the thread that loads the next part (reading FFFFFFFF in sub_00B55648, called for a new ParticleEmitter). The player saw it twice at 240 fps, a second one reported it on Reddit. Here it came in every run once the scene was watched and the bridge left (`tools/bench/cruiser156.py` drives it), always at the same address.
 - **Cause: a fault of the engine that quick loading lays open.** Messages between entities wait in a queue for two updates (62 ms). They hold counted references to texts in the memory of the level's part. When a part goes, the engine clears the sender of waiting messages, but not the texts, and gives the memory back. The sequence of that scene, "TC_MWTE", sends "TC_MWTE_Done" in every update after its end; the last one was dropped 62 ms after Section_Bridge went. On the console the loading thread looks for work every 100 ms, so the memory still lay idle. Here it was in use again after 47 ms: the count of the text was by then the curve pointer (+E0) of a new ParticleEmitter, 0 became FFFFFFFF. Found with a hardware breakpoint on that word.
 - **Fix** (ppu_native.cpp, `messages`): a message gets texts of its own when it is filled (sub_0055C960), so it touches nothing of a part that has gone. Runtime only: players need not build the game again. `KZ_MESSAGE_TEXTS=0`: as the engine has it.
 - **Tested on the PC**, the scene watched to its end and the bridge left each time: with the fix 4 of 4 went on into the Mall (60, 120 and twice 240 fps) and no stray write came; without it 5 of 5 at 240 stopped and 1 of 1 at 120, there in another place (sub_00071A28), so a lower frame rate does not prevent it. Mission 4, 7 and 9 sections and the suites services, spurs, rsx, ppu, text and unpack: no failures. The game code of the package and of Linux really calls the wrapped function (not inlined). On the Deck the scene passed once with the AppImage of 1.1.3. **Not tested**: the scene with K2XPC.exe itself (the test script is not in the package's program; it starts and says "messages: each has texts of its own").
 
-## Pull requests 146 to 149 of BevelTipDrip, 28 December 2026 (merged on GitHub, NOT released, not installed)
+## Pull requests 146 to 149 of BevelTipDrip, 28 December 2026 (merged on GitHub, released in 1.1.3)
 
 - F9 recorder takes the registers from the renderer, input remembers which memory is there, tables of programs and sets that do not stop a draw, light counts without waiting and script references through a table (`KZ_NEWEST_COUNT=0`, `KZ_SCRIPT_REFS=0` turn the last two off; `=2` of the second compares).
 - **Tested on the PC**: all suites, 32 recordings replayed the same as 1.1.2 (116 pictures, 0 differ), seven level sections and a bot match, `KZ_SCRIPT_REFS=2` missed none. Corinth Sands at 1440p, two runs each: standing 177 to 197 fps (LOD 250 %: 151 to 168), turning 258 to 274 (214 to 231).
