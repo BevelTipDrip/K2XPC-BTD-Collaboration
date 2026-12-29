@@ -321,6 +321,7 @@ static void transfer(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) {
     if (lsa + size > kSpuLsSize) { if (before::any(ea, size)) spu_die(t, "KZ_PARTICLES_BEFORE: a transfer past the end of the local store"); return; }
     if (before::any(ea, size)) before::show_kept(t.ls + lsa, ea, size);
     if (t.before == before::READS_ALL && size == 64) before::stamp(t.ls + lsa, ea);
+    if (t.tape && !t.tape->replay && !t.tape->lost && t.tape->d.size() >= size) memcpy(&t.tape->d[t.tape->d.size() - size], t.ls + lsa, size); // on tape: what the program got
 }
 static void copy(u8* d, const u8* s, u32 size) { // single copy atomic, as on the console
     switch (size) {
@@ -387,7 +388,7 @@ static void resume(SpuThread& t, u32 tag) {
 // plain ones are done here at once: what transfer() would do, without the way there.
 static bool list_transfer(SpuThread& t, u32 op, const SpuMfcParams& p) {
     const u32 n = p.size, kind = op & 0xFC, lsa = p.lsa & kSpuLsMask;
-    if ((kind != MFC_GET && kind != MFC_PUT) || (op & 3) == 3 || p.tag > 31 || ((lsa | p.eal | n) & 15) || n < 16 || n > 0x4000 || lsa + n > kSpuLsSize || t.c.busy || t.touch || t.dma || dbg_dma || (t.loads | t.later_n) || p.eal >= 0xE0000000) return false;
+    if ((kind != MFC_GET && kind != MFC_PUT) || (op & 3) == 3 || p.tag > 31 || ((lsa | p.eal | n) & 15) || n < 16 || n > 0x4000 || lsa + n > kSpuLsSize || t.c.busy || t.touch || t.tape || t.dma || dbg_dma || (t.loads | t.later_n) || p.eal >= 0xE0000000) return false;
     u8 *g = g_mem + p.eal, *l = t.ls + lsa; const bool put = kind == MFC_PUT; u8* d = put ? g : l; const u8* s = put ? l : g;
     if (n > 1024) memcpy(d, s, n); else { u32 i = 0; for (; i + 32 <= n; i += 32) _mm256_storeu_si256((__m256i*)(d + i), _mm256_loadu_si256((const __m256i*)(s + i))); if (i < n) _mm_storeu_si128((__m128i*)(d + i), _mm_loadu_si128((const __m128i*)(s + i))); }
     if (put) { lines_written(p.eal, n); if (before::active.load(std::memory_order_relaxed)) before::add_kept(p.eal, l, nullptr, n); return true; }
