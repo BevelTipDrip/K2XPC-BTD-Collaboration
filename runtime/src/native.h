@@ -56,6 +56,7 @@ struct Job : Call {
     const u8* input(u32 address, u32 size) { return spu_input(t, address, size); } // what the job manager was to load to this local store address: always ask here, never at(): it mostly still lies in main memory, and is read there
     u8* out(u32 ea, u32 size) { if (t.before == before::WRITES) before::keep(ea, size); return g_mem + ea; }
     void wrote(u32 ea, u32 size) { kz::spu_lines_written(ea, size); }
+    static inline std::vector<std::pair<u32, u32>>* leftovers = nullptr; void unread(u32 ea, u32 size) { if (leftovers) leftovers->push_back({ ea, size }); } // here the program leaves what happened to lie on its stack, and nobody reads it: not compared (job_tapes.cpp)
     u32 manager(u32 slot, std::initializer_list<u32> args); // returns $3; what else it gives back is in the registers
 };
 struct Whole { const char* program; u32 entry; const char *setting, *name; bool (*run)(Job&); };
