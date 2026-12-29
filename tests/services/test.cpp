@@ -293,6 +293,11 @@ static void test_system() {
     u32 tk = galloc(16); CHECK(lib("cellRtcGetDayOfWeek", 2009, 2, 27) == 5); CHECK(!lib("cellRtcGetCurrentTick", tk)); CHECK(ld64(P(tk)) / 86400000000ull > 739000 && ld64(P(tk)) / 86400000000ull < 760000);
     u32 tx = galloc(32), ft = galloc(8); FILETIME now; GetSystemTimeAsFileTime(&now); CHECK(!lib("cellRtcGetWin32FileTime", tk, ft)); CHECK(std::llabs((s64)(ld64(P(ft)) - ((u64)now.dwHighDateTime << 32 | now.dwLowDateTime))) < 10000000); SYSTEMTIME lt; GetLocalTime(&lt);
     CHECK(!lib("cellRtcFormatRfc2822LocalTime", tx, tk)); char want[16]; snprintf(want, sizeof want, ", %02d ", lt.wDay); CHECK(strstr((char*)P(tx), want) && strlen((char*)P(tx)) == 31, "%s", (char*)P(tx));
+    { // the text field: a text of the greatest length after a longer one, into the same buffer
+        const fs::path f = fs_user_root() / "typed.txt"; _putenv_s("KZ_TEXT_LIVE", f.string().c_str()); u32 info = galloc(12), flags = galloc(20), out = galloc(12), buf = galloc(40); st32(P(info + 8), 16); st32(P(out + 8), buf); for (u32 k = 0; k < 20; k++) st16(P(buf + k * 2), 0xAAAA);
+        auto type = [&](const char* s, u32 limit) { { std::ofstream o(f); o << s << "\n"; } st32(P(info + 8), limit); st32(P(out + 4), limit); CHECK(!lib("cellOskDialogLoadAsync", 0, flags, info)); int e = 0; for (; e < 200 && lib("cellOskDialogUnloadAsync", out); e++) Sleep(10); std::string r; for (u32 k = 0; k < 20 && ld16(P(buf + k * 2)); k++) r += (char)ld16(P(buf + k * 2)); return r; };
+        std::string got = type("Test Outpost", 16); CHECK(got == "Test Outpost", "%s", got.c_str()); got = type("TSTX", 4); CHECK(got == "TSTX", "%s", got.c_str()); got = type("AB", 4); CHECK(got == "AB", "%s", got.c_str()); CHECK(ld16(P(buf + 34)) == 0xAAAA, "nothing behind the buffer"); _putenv_s("KZ_TEXT_LIVE", "");
+    }
 }
 
 // The engine's cooperative threads (fiber.cpp), driven through its own routines: 0x72BD8 sets up the stacks, 0x72FB0 runs a list of work functions

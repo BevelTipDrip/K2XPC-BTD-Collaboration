@@ -67,7 +67,7 @@ HLE(cellSysutilEnableBgmPlayback) { kz_log("the game allows system music"); RET(
 HLE(cellSysutilDisableBgmPlayback) { kz_log("the game does not want system music"); RET(OK); }
 
 // ---- on-screen keyboard: a native text field. Order seen by the engine: 0x503 finished -> cellOskDialogUnloadAsync -> 0x504 unloaded.
-static std::mutex osk_lock; static bool osk_open, osk_done; static std::u16string osk_text; static u32 osk_result; static size_t osk_limit;
+static std::mutex osk_lock; static bool osk_open, osk_done; static std::u16string osk_text; static u32 osk_result;
 static std::u16string guest_text(u32 a, size_t max) { std::u16string s; for (size_t i = 0; a && i < max; i++) { u16 c = ld16(P(a + (u32)i * 2)); if (!c) break; s += (char16_t)c; } return s; }
 HLE(cellOskDialogAddSupportLanguage) { RET(OK); }          // Windows input methods cover every language at all times
 HLE(cellOskDialogSetKeyLayoutOption) { RET(A32(0) & ~3u || !A32(0) ? 0x8002B105 : OK); }
@@ -75,7 +75,7 @@ HLE(cellOskDialogSetDeviceMask) { RET(OK); }               // which controllers 
 HLE(cellOskDialogLoadAsync) { // (container, {panel flags, first panel, f32 x, y, prohibitions}*, {u16* message, u16* initial text, s32 limit}*)
     u32 q = A32(2); if (!A32(1) || !q) RET(0x8002B103); std::lock_guard g(osk_lock); if (osk_open) RET(0x8002B101);
     size_t lim = ld32(P(q + 8)); if (!lim || lim > 512) RET(0x8002B105); auto wide = [](const std::u16string& s) { return std::wstring(s.begin(), s.end()); };
-    std::wstring msg = wide(guest_text(ld32(P(q)), 256)), init = wide(guest_text(ld32(P(q + 4)), lim)); osk_open = true; osk_done = false; osk_limit = lim; sysutil_event(0x0502, 0);
+    std::wstring msg = wide(guest_text(ld32(P(q)), 256)), init = wide(guest_text(ld32(P(q + 4)), lim)); osk_open = true; osk_done = false; sysutil_event(0x0502, 0);
     std::thread([msg, init, lim] {
         std::wstring t = init; TextResult r; if (const char* f = getenv("KZ_TEXT_LIVE")) { std::ifstream in(f); std::string s; std::getline(in, s); t.assign(s.begin(), s.begin() + (ptrdiff_t)std::min(s.size(), lim)); r = TextResult::ok; } // for tests, in place of the window
         else r = dialog_text(msg.c_str(), t, lim);
@@ -86,7 +86,7 @@ HLE(cellOskDialogLoadAsync) { // (container, {panel flags, first panel, f32 x, y
 HLE(cellOskDialogAbort) { { std::lock_guard g(osk_lock); if (!osk_open) RET(0x8002B102); } dialog_text_abort(); RET(OK); }
 HLE(cellOskDialogUnloadAsync) { // ({s32 result: 0 entered, 1 cancelled, 2 aborted, 3 empty; s32 buffer size in characters; u16* buffer}*)
     std::lock_guard g(osk_lock); if (!osk_open) RET(0x8002B102); if (!osk_done) RET(0x8002B101); u32 o = A32(0);
-    if (o) { u32 cap = ld32(P(o + 4)), b = ld32(P(o + 8)); st32(P(o), osk_result); size_t n = std::min<size_t>(osk_text.size(), cap); if (b) { for (size_t i = 0; i < n; i++) st16(P(b + (u32)i * 2), osk_text[i]); if (n < osk_limit) st16(P(b + (u32)n * 2), 0); } }
+    if (o) { u32 cap = ld32(P(o + 4)), b = ld32(P(o + 8)); st32(P(o), osk_result); size_t n = std::min<size_t>(osk_text.size(), cap); if (b) { for (size_t i = 0; i < n; i++) st16(P(b + (u32)i * 2), osk_text[i]); st16(P(b + (u32)n * 2), 0); } /* also after a text of the greatest length: the buffer has room for it (the game's is 514 for at most 512), and the end of a longer text from before stood there */ }
     osk_open = false; sysutil_event(0x0504, 0); RET(OK);
 }
 
