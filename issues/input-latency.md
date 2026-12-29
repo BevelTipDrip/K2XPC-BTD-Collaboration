@@ -21,7 +21,7 @@ docs:
 ## Now (2026-12-29)
 
 **The user** asks for a comparison on the desktop, RTSS off: the author's build and cap; his cap with our speed and nothing that adds delay; our cap the same way; our cap at its steadiest; Reflex; and "some of the things that let the CPU run ahead may not be as necessary, we may be able to claw back a lot of latency".
-Measured from input to picture, with the worst 10, 5, 1 and 0.1 %. **The plan is written: [latency-test-plan](../docs/latency-test-plan.md); nothing of it is built or run.** Waiting for the user's go.
+Measured from input to picture, with the worst 10, 5, 1 and 0.1 %. The plan: [latency-test-plan](../docs/latency-test-plan.md). **Built, not run yet:** `tools/k2xrefresh.py` (every refresh, from outside of the game), `tools/k2xlatency.py` (the evaluation; `--test`: right on five made-up runs), the view `flick` in `tools/k2xauto.py`, and the package `v114-plain` (the author's 1.1.4, 2dfcf0a, unchanged, with the game code of 1.1.2: nothing changed there).
 
 ## Found while planning
 
@@ -31,6 +31,10 @@ Measured from input to picture, with the worst 10, 5, 1 and 0.1 %. **The plan is
 - Only turning the view is read per frame. Moving and firing wait for the game's 15 Hz tick (0 to 67 ms) in every build.
 - Our delays at 237 were 4.2 ms too short (k2xseen.py took the refresh of the frame before); corrected in the data file. The differences stay.
 - "The game's step to the screen" on the Deck may be a frame off as a whole (two frames leave after the last step); between two runs with the same number ahead the difference holds, and so does "last commands to the screen".
+
+- PresentMon is not needed for "the card is done" at 60 and 120: with G-Sync the refresh event follows it, and k2xlatency.py finds the gap between two frames' events. His own "done" lines exist only on Linux.
+- The user, 2026-12-29: "my PC has the detail turned up to 250%, so the gap between the two versions may very well be *larger*. They even mentioned this in the PRs they accepted that the improvement were under sold." So the comparison names the detail level, and one pair at his default (100 %) would show what most players get. And: "my processor has 3D cache, but
+  we made improvements that should help slower CPUs with less cache even more than mine": the Deck (4 cores, 4 MB) is the one slower machine measured: 60 held, up to 90 in many places.
 
 ## Ruled out
 

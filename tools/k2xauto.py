@@ -21,6 +21,7 @@ import ctypes
 import json
 import math
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -292,6 +293,7 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
     for k in [k for k, v in env.items() if k.startswith('KZ_') and v == '-']:      # --set KZ_BUGS=-: without it
         del env[k]
     lines, lock, here = [], threading.Lock(), [time.time()]
+    refresh = subprocess.Popen([sys.executable, '-B', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'k2xrefresh.py'), os.path.join(OUT, name + '.refresh.npy')], stdin=subprocess.PIPE) if os.environ.get('K2X_REFRESH') else None      # K2X_REFRESH=1: every refresh of the monitor, noted from outside of the game
     p = subprocess.Popen([exe, os.path.join(DISC, 'BCUS98116', 'USRDIR', 'EBOOT.elf'), user], cwd=EXE, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 
     def reader():
@@ -381,7 +383,7 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
             time.sleep(1)
         result['front'] = in_front(p.pid)
         for n, view in enumerate(views):
-            if n and view not in ('swing', 'slow', 'walk', 'fire') and not view.startswith(('at/', 'hold', 'route/')):
+            if n and view not in ('swing', 'slow', 'walk', 'fire', 'flick') and not view.startswith(('at/', 'hold', 'route/')):
                 m = last(r'me (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) looking (-?\d+)')
                 if not m:
                     raise Stuck('the log has no place to turn from')
@@ -422,6 +424,14 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
                     put('face/%.2f/%.2f' % (x + 200 * math.sin(way), y + 200 * math.cos(way)) + ('' if view in ('swing', 'slow') else (' mouse1' if turned % 3 < 2.5 else ' r' if turned % 12 > 11 else '') if view == 'fire' else ' a' if turned % 3 < 1.5 else ' d'))
                     nap(0.03, 'measuring')
                 put('')
+            elif view == 'flick':                             # stands and turns a little to and fro, at gaps of 0.5 to 0.9 s: from the movement to the picture (k2xlatency.py)
+                k = 0
+                while time.perf_counter_ns() - a < seconds * 1e9:
+                    put('look/%d/0' % (2500 if k % 2 == 0 else -2500))
+                    nap(0.06, 'measuring')
+                    put('')
+                    nap(0.44 + random.random() * 0.4, 'measuring')
+                    k += 1
             elif view.startswith('route/'):                   # route/NAME: what somebody played (k2xroute.py), then still for the seconds; only what comes after the route is measured
                 k = len(lines)
                 put('route')
@@ -514,6 +524,8 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
             except subprocess.TimeoutExpired:
                 p.kill()                                       # our own process
         put('')
+    if refresh:
+        refresh.communicate(b'\n', 15)
     th.join(10)
     result['screen_at_end'] = screen_on()
     result['took'] = round(time.time() - began, 1)
