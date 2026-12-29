@@ -20,6 +20,7 @@
 // Where the commands go: halves.cpp. A block of 256 KB is filled from both ends: commands from the front, fragment programs and the probes' jobs from the back.
 #include "halves.h"
 #include "native.h"
+#include "probes.h"
 #include <algorithm>
 #include <atomic>
 #include <cstring>
@@ -167,6 +168,7 @@ struct Geometry {
     }
     void begin(); void of_kind(u32 n); void as_alone(); void hand_over(); void ahead(u32 what, u32 how);
     const u32 at_once = line_others ? 1 : 8; u32 waiting[8], waiting_n = 0; // jobs for the light probes. (A tape is played look by look)
+    probes::Here here; bool here_used = false; // or their work done here (KZ_PROBES_NATIVE=2)
     void set_as(const u8* s);
 
     // ---- one object
@@ -258,15 +260,17 @@ void Geometry::figure(const Program& v, const u8* r) { // r: from +C4 of the rec
     alignas(16) u8 b[0x30]; const u8* s = see(indices, 0x30, b); bool local; const u32 o = offset(w(s + 0x1C), local), kind_ = w(s + 0xC) == 3 ? 0 : 0x10; if (plus) { fits(8); put(0x4173C, plus); }
     if (n) { fits((parts + 8) * 4); put(0x8181C, o, (local ? 0u : 1u) | kind_, 0x41808, what, parts << 18 | 0x40001824); pieces(); } if (plus) { fits(8); put(0x4173C, 0); }
 }
-// The light on the object: a job for wws05, which makes a picture of it where the job's description lies now. The gate of this block opens after it.
+// The light on the object: a job for wws05, which makes a picture of it where the job's description lies now. The gate of this block opens after it. With KZ_PROBES_NATIVE=2 the picture is made at once: that gate does not open before this
+// run is through with the block. The counter of all such jobs stays up by one from the first picture to the end of the run, as the engine does not free the points while it is.
 void Geometry::probes(const u8* r) {
     const __m128 one = _mm_castsi128_ps(_mm_setr_epi32(0, 0, 0, 0x3F800000)); auto w1 = [&](const u8* p) { return _mm_blend_ps(vec(p), one, 8); }; const u32 how = w(r + 0xB8) & 3;
     alignas(16) u8 where[16]; memcpy(where, r + 0x30, 16); if (how == 1 || how == 2) { const __m128 p = how == 1 ? vec(r + 0xA0) : _mm_mul_ps(_mm_add_ps(w1(r + 0x80), w1(r + 0x90)), _mm_set1_ps(0.5f)); native::Call::store(where, _mm_add_ps(_mm_add_ps(_mm_fmadd_ps(vec(r + 0x20), _mm_permute_ps(p, 0xAA), _mm_fmadd_ps(vec(r + 0x10), _mm_permute_ps(p, 0x55), _mm_mul_ps(vec(r), _mm_permute_ps(p, 0)))), vec(r + 0x30)), _mm_setzero_ps())); }
-    const u32 a = room(0x100, 0x80); u8* q = g_mem + a; const u8* d = P + 0x290; memcpy(q, d, 0xB0); memcpy(q + 0x80, where, 16); st32(q + 0x90, a); st32(q + 0xA0, gate); st32(q + 0xA4, 0);
+    const u32 a = room(0x100, 0x80); u8* q = g_mem + a; const u8* d = P + 0x290; alignas(32) u8 job[0xB0]; memcpy(job, d, 0xB0); memcpy(job + 0x80, where, 16); st32(job + 0x90, a); st32(job + 0xA0, gate); st32(job + 0xA4, 0); st32(P + 0x430, base_card + (a - base));
+    if (probes::how == 2) { if (!here_used) { here_used = true; count(w(d + 0x78), 1); } if (here.light(job)) return wrote(a, 0x100); }
+    memcpy(q, job, 0xB0);
     j.unread(a + 0x7C, 4); j.unread(a + 0x94, 12); j.unread(a + 0xA8, 8); // (the program leaves there what lay on its stack; wws05 does not look at it)
     wrote(a, 0xB0);
     waiting[waiting_n++] = a; if (waiting_n == at_once) hand_over();
-    st32(P + 0x430, base_card + (a - base));
 }
 // Their jobs go to the job manager several at a time: five lines are changed for that which all workers share. First the gate of the block and the counter for all of them are told. Then the jobs' entries: into the first free places of
 // the list; how many there are is only told when 16 are full. Last its ready count, unless it is up already: that one with the program's own means, as the scheduler listens to them.
@@ -369,7 +373,7 @@ void Geometry::run(u32 list, u32 n, bool none) {
         n = sort(list, n); u32 i = 0, stop = n; if (t.half && t.half != SHADOW_LATER) { const u32 part = (u32)t.half >> 8, parts = (u32)t.half & 255; i = n * (part - 1) / parts; stop = n * part / parts; } // halves.h: as spu_entered cuts it
         for (; i < stop; i++) { if (i + 9 < stop) ahead(k.queue[i + 9].what, 0); if (i + 6 < stop) ahead(k.queue[i + 6].what, 1); if (i + 3 < stop) ahead(k.queue[i + 3].what, 2); object(k.queue[i].what); }
     }
-    hand_over(); if (back) { limit += 4; put(0x20000000 | offset(back)); } send(); if (gate) open(gate);
+    hand_over(); if (here_used) count(w(P + 0x290 + 0x78), -1); if (back) { limit += 4; put(0x20000000 | offset(back)); } send(); if (gate) open(gate);
 }
 
 bool geometry(Job& j) {
