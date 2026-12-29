@@ -39,10 +39,20 @@ The user: "We may want to do some research into the other frame pacing related s
 | Frame limit and refresh | the limit also picks the screen's rate: the highest that is a whole multiple of it (`_update_app_target_refresh_cycle`), 0.6 s after it was changed | the game follows it within a second (`feature/screen-rate`) |
 | Frame limit off | the game's own present mode holds (newest frame at each refresh) | the queue should go; the beat is the limiter then. **Not tried** |
 | Allow Tearing | only for frames presented "at once", and never while an overlay lies over the picture or gamescope draws itself (steamcompmgr.cpp, FlipType) | nothing for us: the port has not used that mode on the Deck in any run |
-| Performance overlay | one layer more. With the OLED's own correction layer (mura) that makes three, and from three on gamescope draws part of the picture itself (`bWantsPartialComposite`) and waits for the chip (`vulkan_wait`) before the refresh | shooting at MSAA 4x: 15 to 36 missed refreshes in 25 s with it, 4 and 12 without. That the three layers are the reason is inferred |
+| Performance overlay | one layer more. (Written here first: three layers make gamescope draw itself. Wrong: `kDisablePartialComposition` is true in 3.16.30.1, and our logged lead of 2.15 to 2.2 ms means it did not draw.) | shooting at MSAA 4x: 15 to 36 missed refreshes in 25 s with it, 4 and 12 without. Why is open |
 | Scaling filter: FSR, NIS, sharp or pixel | gamescope draws the whole picture itself | leave it at linear. **Not tried** |
 | HDR, colour sliders, a mouse pointer that shows | can force the same | **Not tried** |
 | Manual graphics clock | takes power from the processor (15 W for both) | no clear difference in our runs |
+
+**Research of 2026-12-29** (five parts and a report, on this PC only: `<workspace>/captures/research/`; the user: "launch an in depth research session into frame pacing on the deck"). What it changes:
+
+- **The best-documented cause of the misses:** gamescope wakes 0.33 to 0.72 ms late from deep CPU idle (measured by its developer on a Legion Go 2, [commit](https://github.com/ValveSoftware/gamescope/commit/055902caf13dd24cc2719882bd63244152cada0b)). The fix is in 3.16.30.2 and, by Valve's notes, in SteamOS 3.9.8 (2026-12-10). This Deck says `3.16.30.1+`: without it, unless packaged in. Too short for the misses with 2.2 to 2.8 ms.
+- Second suspect: GFXOFF, the graphics core switched off between frames. A fixed clock does not prevent it.
+- "missed vblank" in gamescope's log means only that its drawing took longer than its lead; what goes wrong in the kernel after that is never logged.
+- The red zone cannot be changed from outside: the code that reads the property is switched off.
+- `VK_GOOGLE_display_timing`: its readback wrote past its list before 3.16.30.2; a candidate for our crash.
+- **For the 33 ms runs in explosions:** let a late engine start at once instead of at the next refresh. First measure its own work.
+- **Before any update of the Deck:** ten minutes of the still view as a baseline, then the deepest idle state off (root), then the update. An update changes gamescope, kernel and driver together.
 
 **The trap with the limit** (the user, 2026-12-28: "The decks limit for the game is actually 60, but without the game started, it reads 90. You need to watch out for that trap."): Steam keeps limit, refresh rate and tearing per game. Read them while the game runs; `k2xdeck.py` prints them for each view.
 
