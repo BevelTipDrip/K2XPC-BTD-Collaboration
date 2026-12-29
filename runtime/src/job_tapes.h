@@ -17,8 +17,8 @@
 #include <vector>
 
 // All that a program gets from outside and gives there, in order: {kind, a, b, bytes}, data. Kinds: 1 atomic read (a: local store, b: address), 2 conditional store, 3 whether it was done (0: it was), 4 atomic write, 5 put, 6 get,
-// 7 a channel read (a: which), 8 an event sent, 9 what the scheduler wants to run next, 10 the count of a channel (a: which).
-struct Tape { std::vector<u8> d; size_t at = 0; bool replay = false, lost = false; u32 other = 0; std::string say; bool strict = false, waits = false; size_t last = 0; static constexpr size_t MOST = 32 << 20; }; // strict: a program that leaves the tape is stopped (Left). waits: a program that waits for others: looks that find the same are written down once, and what gets longer than MOST is given up (lost)
+// 7 a channel read (a: which), 8 an event sent, 9 what the scheduler wants to run next, 10 the count of a channel (a: which), 11 at the end of a run that waits: how long it took in the game and how long of that it waited, 0.1 us (a, b), and how many looks at a line found nothing new.
+struct Tape { std::vector<u8> d; size_t at = 0; bool replay = false, lost = false; u32 other = 0; std::string say; bool strict = false, waits = false; size_t last = 0; u64 slept = 0; u32 looks = 0; static constexpr size_t MOST = 32 << 20; }; // strict: a program that leaves the tape is stopped (Left). waits: a program that waits for others: looks that find the same are written down once, and what gets longer than MOST is given up (lost)
 struct Left {};
 
 namespace job_tapes {
@@ -28,7 +28,7 @@ bool due(const SpuThread& t, const kz::SpuProgram& p);
 u32 record(SpuThread& t, const kz::SpuProgram& p, u32 base, u32 target, u32 ret, bool waits = false); // runs the job
 int play(int argc, char** argv);
 struct State { u32 res_ea, ev_status, ev_mask, stalled, stall_notify, out_mbox, out_full; };
-struct Job { const kz::SpuProgram* program; u32 base, target, ret, back; State state; kz::SpuContext c, end; std::vector<u8> ls, tape; }; // back: where it returned to; end: its registers then
+struct Job { const kz::SpuProgram* program; u32 base, target, ret, back; State state; kz::SpuContext c, end; std::vector<u8> ls, tape; u32 took = 0, slept = 0, looks = 0; }; // back: where it returned to; end: its registers then. took..: kind 11
 }
 // spurs.cpp: a worker without a game, whose program can call the job manager as a job does. answers: what the scheduler said, one after another; happened: the events that ended its waits
 struct Stage; Stage* stage_new(); SpuThread& stage_set(Stage& s, const job_tapes::Job& j, const std::vector<u32>* answers, const std::vector<u32>* happened = nullptr);

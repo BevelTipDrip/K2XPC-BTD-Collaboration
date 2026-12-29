@@ -77,7 +77,7 @@ static const bool hooks = [] { res_wake = wake_line; res_yield = [] { SwitchToTh
 static bool on_tape(SpuThread& t, u32 kind, u32 a, u32 b, void* data, u32 n, bool in) {
     Tape& p = *t.tape; const u32 head[4] = { kind, a, b, n }; char line[160];
     if (!p.replay) {
-        if (p.waits) { if (p.lost || (kind == 1 && p.last + 16 + n == p.d.size() && !memcmp(&p.d[p.last], head, 16) && !memcmp(&p.d[p.last + 16], data, n))) return false; if (p.d.size() + 16 + n > Tape::MOST) { p.lost = true; p.d = {}; return false; } p.last = p.d.size(); }
+        if (p.waits) { if (p.lost) return false; if (kind == 1 && p.last + 16 + n == p.d.size() && !memcmp(&p.d[p.last], head, 16) && !memcmp(&p.d[p.last + 16], data, n)) { p.looks++; return false; } if (p.d.size() + 16 + n > Tape::MOST) { p.lost = true; p.d = {}; return false; } p.last = p.d.size(); }
         p.d.insert(p.d.end(), (const u8*)head, (const u8*)head + 16); p.d.insert(p.d.end(), (const u8*)data, (const u8*)data + n); return false; }
     if (p.lost) return !in; if (p.at + 16 + n > p.d.size() || memcmp(&p.d[p.at], head, 16)) {
         u32 h[4] = {}; if (p.at + 16 <= p.d.size()) memcpy(h, &p.d[p.at], 16); p.lost = true; snprintf(line, sizeof line, " does %u %X %X %X instead of %u %X %X %X;", kind, a, b, n, h[0], h[1], h[2], h[3]); p.say += line; if (p.strict) throw Left(); return !in; }
@@ -460,7 +460,7 @@ static void interrupt_mbox(SpuThread& t, u32 v) {
 static u32 read_channel(SpuThread& t, u32 ch);
 uint32_t kz::spu_rdch(SpuContext& c, uint32_t ch) {
     SpuThread& t = spu_of(c); if (!t.tape || (ch != 0 && ch != 8 && ch != 29)) return read_channel(t, ch);
-    u32 v = 0; if (t.tape->replay && on_tape(t, 7, ch, 0, &v, 4, true)) return v; v = read_channel(t, ch); if (!t.tape->replay) on_tape(t, 7, ch, 0, &v, 4, true); return v;
+    u32 v = 0; if (t.tape->replay && on_tape(t, 7, ch, 0, &v, 4, true)) return v; const u64 t0 = ch ? 0 : kz_timebase(); v = read_channel(t, ch); if (!ch) t.tape->slept += kz_timebase() - t0; if (!t.tape->replay) on_tape(t, 7, ch, 0, &v, 4, true); return v;
 }
 static u32 read_channel(SpuThread& t, u32 ch) {
     SpuContext& c = t.c;
