@@ -95,3 +95,17 @@ again from the same runs (tools/linux/deck/read/queue.py, spike.py):
   need not be more work.
 Not known: why the compositor repeats a picture with done frames at hand. To try: the Deck's performance overlay off (with it the compositor has to draw, on the same chip), the picture at the screen's own 1280x800 (it was scaled up from 1280x720),
 fewer images in the swapchain (5 with the thread that presents, 3 without), which would shorten the 58 ms too.
+
+THE CHAIN, STEP BY STEP (2026-12-29; the user: "we should also consider the actual pacing of declaring present ... There is definitely something in the chain that is being handed over unevenly"). tools/linux/deck/read/chain.py, the same runs.
+Share of the intervals off 16.67 ms by over 2 ms, still / swing / fire:
+                               frame start           flip (game done)      present call          on the screen
+  sr-mail  automatic clock      7.6   7.2  23.7      10.3   8.5  26.1      26.0  12.4  22.3      0.9  0.7  5.4
+  sr-fifo  automatic clock      7.7   5.6  13.9       7.6   9.2  16.0      24.7  15.2  17.2      1.1  0.8  5.0
+  sr-fix0  1,300 MHz            4.6  10.3  13.0       6.0   5.9  11.8       8.3   8.6   6.8      -
+  lk-game60 1,300 MHz           6.1   5.9  11.1       7.2   5.2  12.6      10.6   8.9  10.5      1.5  3.7  3.8
+- At a fixed FRAME RATE the thread that presents calls when the card is done, so the call takes over every wandering of the card. With the automatic clock that is the largest step: 8 to 10 % become 25 standing still. At 1,300 MHz 6 become 8.
+- The worst of the last five calls before a missed refresh, against anywhere: fire 5.7 and 6.0 ms off against 2.3 and 2.1 (sr-mail, sr-fifo), 1.3 against 1.6 (lk-game60); still 2.9 against 2.7, 1.4 against 2.5. So uneven calls cost refreshes while
+  shooting, when hardly a frame waits in front of the screen; standing still, with three waiting, they do not.
+- On Linux SetThreadPriority does nothing for a raise (linux/src/winlite.cpp: p >= 0 returns at once): the main thread, the recorder and the thread that presents run as every worker does.
+- GAMESCOPE MAKES EVERY SWAPCHAIN FIFO WHILE THE DECK'S FRAME LIMIT IS ON. Read in its source (github.com/ValveSoftware/gamescope, master of today, not the Deck's own build): layer/VkLayer_FROG_gamescope_wsi.cpp, forceFifo; the state is "a limit is
+  set" (steamcompmgr.cpp, update_runtime_info), and the Deck tells GAMESCOPE_LIMITER_FEEDBACK = 1. So "newest frame" and FIFO were the same thing in all our runs, which is why they came out alike, and why 58 ms of frames pile up.
