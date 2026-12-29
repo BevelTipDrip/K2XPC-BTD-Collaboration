@@ -50,6 +50,7 @@ Clips (mark EA02): channels that stay and that move, numbers packed in bits (sig
 
 ## Evidence
 
+- In the game, second level: 0.71 to 0.14 worker-ms a frame ([data](../../docs/data/native-jobs-2026-12-28.txt)).
 - Tape level2 (`k2xtapes.py play wws24 --set KZ_ANIM_NATIVE=1`): 120 of 120 done natively, memory right 119 of 120, no number off. The one differs in the padding behind the last value, where the program sends what an earlier job left.
   54 to 65 us as translated, 9.9 to 11.5 natively; first run of each 57 to 72 against 11 to 13.
 - 86,219 random variants of the taped jobs (poses, times, weights, blends, goals; `tools/spu/tapes-mutants.patch`): equal in all but the fourth number of some scales, which the matrices do not use.

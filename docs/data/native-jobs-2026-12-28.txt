@@ -1,0 +1,14 @@
+SPU programs written anew as whole jobs, in the game: worker time by program (KZ_JOBSTATS=1, branch feature/native-jobs cae6358, all our switches; second level, first save point, standing, view "smoky", one run of 12 s each; other builds ran on the PC)
+
+program                      jobs a frame    without (js-off)       with KZ_ANIM_NATIVE, KZ_REVERB_NATIVE, KZ_SYNTH_NATIVE (js-on)
+wws24 animation              10              68 us  0.71 ms         13 us  0.14 ms
+elf19 synthesiser            10              56 us  0.53 ms          8 us  0.08 ms
+elf20 reverb                 1.5            106 us  0.16 ms         under 0.05 ms
+all SPU programs                                    22.9 ms                20.3 ms   (of these some 1.2 are the three; the rest is between two runs)
+
+What is left, js-on, ms a frame: elf08 5.04 (four parts), wws23 3.04 (native already), wws02 2.72, wws05 1.74, wws01 1.55, elf07 1.10, wws04 0.97, elf06 0.85, elf13 0.70, wws03 0.69, elf04 0.38, elf09 0.25, elf21 0.17, wws00 0.16, wws27 0.14, elf22 0.12, elf11 0.12
+
+Frames, before the limiter of 237: no difference to be seen on this PC (js-off 1 % / 0.1 % low 145 / 125, js-on 144 / 131): none of the three is on the way that a frame waits for here.
+
+Sound: recorded with KZ_AUDIO_DUMP, tools/spu/soundcheck.py, last 45 s of 61 (snd-off, snd-on): level by channel -12 -14 -101 -180 -31 -30 -31 -30 dB in both; ten bands from 20 Hz to 22 kHz within 1 dB; clicks 1 and 1; no silent blocks with, 1.7 % without.
+With KZ_AUDIO_CHANNELS=6 (snd-51): no click, no gap.

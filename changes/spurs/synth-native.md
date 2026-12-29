@@ -44,6 +44,7 @@ by side. Formats: the head of `synth.cpp`.
 
 ## Evidence
 
+- In the game, second level: 0.53 to 0.08 worker-ms a frame ([data](../../docs/data/native-jobs-2026-12-28.txt)).
 - Tape level2: 120 of 120 done natively, all equal to the last bit: 57 to 74 us as translated, 4.7 to 7.6 natively.
 - 10,000 changed jobs (loops, beginnings and ends, envelopes, all filters, both formats, other channels): found three mistakes that the tape had hidden (the end of a short loop, a voice past its end, the last bit of the shelf filters);
   equal since.
