@@ -31,6 +31,9 @@ ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDe
 ALL = ('KZ_ASIDE=1,KZ_RAY_SPLIT=32,KZ_LIGHTS_EARLY=1,KZ_RAY_MEMORY=33,KZ_PARTICLE_FEEDERS=2,KZ_FRAMES_AHEAD=2,KZ_SKIN=1,KZ_LIST_HALVES=4,KZ_DECALS_FIRST=1,KZ_PARTICLES_BEFORE=2,'
        'KZ_QUEUE_STAGES=1,KZ_STAGES_CORE=5,KZ_TICK_SPREAD=16,KZ_VISIBLE=1,KZ_HZB=1,KZ_TASK_SLOTS=1,KZ_SOUND_RAYS=33,KZ_PARTICLE_VERTEX=1,KZ_PHYSICS_FIRST=0,'
        'KZ_LIGHT_PROBES=1,KZ_PARTICLES_HALF=1,KZ_INDEX_KEEP=1,KZ_VERTEX_KEEP=2,KZ_VERTEX_VRAM=1,KZ_RAYS_NATIVE=1,KZ_PHYSICS_RAYS=1,KZ_COLLIDE=1,KZ_TRIANGLES=1,KZ_SHADOW_PARTS=3,KZ_PRESENT_THREAD=1')     # as measured one by one, docs/data/one-by-one-2026-12-26.txt (physics first: worse since the others are in; KZ_SOUND_RAYS only with b9a06c1 or later: before it effects pile up, card sound-rays)
+NATIVE = ('KZ_ANIM_NATIVE=1,KZ_REVERB_NATIVE=1,KZ_SYNTH_NATIVE=1,KZ_UPDATE_NATIVE=1,KZ_GEOMETRY_NATIVE=1,KZ_FEEDER_NATIVE=1,KZ_VERTICES_NATIVE=1,KZ_PROBES_NATIVE=2,KZ_FORWARD_NATIVE=1,KZ_SHADOWS_NATIVE=1,KZ_PARTICLE_FEEDERS=1,'
+          'KZ_RAYCAST_NATIVE=1,KZ_KDTREE_NATIVE=1,KZ_COLLIDE_WHOLE=1,KZ_INTEGRATE_NATIVE=1,KZ_MEMORY_AHEAD=1')     # the SPU programs written anew, as on the Deck: branch setup/all-native-2026-12-29 (docs/setup-all-native.md)
+ap.add_argument('--native', action='store_true', help='everything of ours, with the SPU programs written anew: package play-native, branch setup/all-native-2026-12-29')
 ap.add_argument('--package', default='work')
 ap.add_argument('--set', default=ALL)
 ap.add_argument('--also', default='')
@@ -52,6 +55,8 @@ if a.ticks:
     a.package, a.name = 'test-capture', 'ticks'
 if a.series:
     a.package, a.set, a.name = 'v110-17-pace-log', 'KZ_FRAMES_AHEAD=2,KZ_PARTICLES_BEFORE=0,KZ_DECALS_FIRST=0,KZ_TICK_SPREAD=0', 'series'
+if a.native:
+    a.package, a.set, a.name = 'play-native', ALL + ',' + NATIVE, 'native'
 if a.pace:
     a.set, a.name = a.set + ',KZ_EVEN_PACE=1,KZ_CAP=230', a.name + '-pace'
 a.set = ','.join(filter(None, (a.set, a.also)))
@@ -73,7 +78,7 @@ for f in (exe, eboot, os.path.join(pack, 'game', 'k2xpc_game.dll')):
     if not os.path.isfile(f):
         sys.exit('not there: ' + f)
 # our build: the shaders that the launcher has prepared for it. (Its first run here, 2026-12-25 03:21, had an empty cache of its own: 737 pipelines made in play, 423 stalls, 0.6 s)
-cache = os.path.join(A.PACKAGE, 'userdata', 'gpu') if a.package == 'work' or a.package.startswith('test-') else os.path.join(up, 'play-gpu-1.1.1' if a.upstream else 'play-gpu')      # a test version of our build has the same shaders
+cache = os.path.join(A.PACKAGE, 'userdata', 'gpu') if a.package == 'work' or a.package.startswith(('test-', 'play-native')) else os.path.join(up, 'play-gpu-1.1.1' if a.upstream else 'play-gpu')      # a test version of our build has the same shaders
 if a.next:                                      # a copy of the prepared shaders, so that neither version spoils the other's
     cache, had = os.path.join(root, 'play-next', 'gpu'), cache
     if not os.path.isdir(cache):
@@ -123,8 +128,8 @@ if a.save:
 flips = []
 A.listen(flips)
 time.sleep(0.2)
-print('Playing %s (%s, %s). Quit the game as usual; the numbers come then.' % ('upstream 1.1.1 without our changes' if a.upstream else 'upstream 1.1.0 without our changes' if a.plain else 'our build on 1.1.2' if a.package == 'work' else 'a test version of our build' if a.package.startswith('test-') else 'the series for upstream', a.package, a.set or 'no switches'), flush=True)
-if (a.package == 'work' or a.package.startswith('test-')) and not a.no_record:                   # the last minutes, with everything that anybody waited for: read with k2xwaits.py, k2xpath.py
+print('Playing %s (%s, %s). Quit the game as usual; the numbers come then.' % ('upstream 1.1.1 without our changes' if a.upstream else 'upstream 1.1.0 without our changes' if a.plain else 'our build on 1.1.2' if a.package == 'work' else 'a test version of our build' if a.package.startswith(('test-', 'play-native')) else 'the series for upstream', a.package, a.set or 'no switches'), flush=True)
+if (a.package == 'work' or a.package.startswith(('test-', 'play-native'))) and not a.no_record:                   # the last minutes, with everything that anybody waited for: read with k2xwaits.py, k2xpath.py
     old = sorted(glob.glob(os.path.join(root, 'waits', 'play-*.waits')), key=os.path.getmtime)
     marked = [f for f in old if '-f8-' in f]
     for f in [f for f in old if f not in marked][:-2] + marked[:-15]:      # made by this script: whole recordings, 900 MB each (four to five minutes), the last three stay; those of F8, some 200 MB each, the last fifteen

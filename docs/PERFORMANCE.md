@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**49 changes in use**, 21 built but not used, 8 tried and dropped, 8 for measuring. Last card changed: 2026-12-29.
+**49 changes in use**, 22 built but not used, 8 tried and dropped, 8 for measuring. Last card changed: 2026-12-29.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -218,6 +218,7 @@ These work, but are not in the set we use, because the gain was too small or was
 | [game-arch](../changes/launcher/game-arch.md) | Build the game code for processors with AVX-512. | none in the frames, though some programs need up to 45 % fewer cycles: no frame waits for them |
 | [geometry-native](../changes/spurs/geometry-native.md) | The list of what to draw was made from 4 MB of data that was copied in and 2 MB copied out again, each frame. Now it is C++ that reads and writes where the data lies. | 3.3 → 0.4 ms a run (on tape) |
 | [kdtree-native](../changes/spurs/kdtree-native.md) | Sounds, soldiers and falling things ask with rays, too, what is in their way. Answered on the game's memory, without copies; the search tree over the world is built so, too. | 199 → 47 us a run (on tape); PC, just after an explosion: 1 % low 219 → 256 fps |
+| [memory-ahead](../changes/renderer/memory-ahead.md) | Whenever something new came into view, the port asked the driver for more memory in the middle of a frame, which takes the Steam Deck half a frame. Now it asks before it needs it. | Steam Deck: the missed refresh at every new 64 MB of textures is gone (7 to 10 ms each) |
 | [occlusion-old-counts](../changes/renderer/occlusion-old-counts.md) | The card stopped about eight times a frame to decide by a pixel count whether a light is drawn. With this it uses the counts of two frames ago, or draws the light anyway. | none shown |
 | [particle-update](../changes/spurs/particle-update.md) | Every particle system is moved on by a job that copied up to 9 KB in for a few particles, half of the time for none. Now it is C++ that works where the data lies. | 5.1 → 0.8 us a job |
 | [physics-first](../changes/spurs/physics-first.md) | In the physics step the main thread waits for Havok's jobs and ray casts while other jobs are ahead of them in line. Now they go first. | 3 fps when it was built; with everything else in it costs 11 to 15 fps of the 1 % low, so it is off again |
