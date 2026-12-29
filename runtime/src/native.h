@@ -45,12 +45,14 @@ struct Add { Add(const Function& f); };
 //      Counters that others change as well: line_update (spu.h).
 //   4. What the program asks of the job manager (room, one more job, "done"): j.manager(slot, {arguments}): the function whose address stands at context + slot. As often and in the order the program does.
 //   5. static const native::AddJob mine({ "wws24", 0x30, "KZ_ANIM_NATIVE", "animation", f }); the entry counts from where the program lies.
+//   A task (elf06, 07, 08, 09, 11, 13: draw lists and what goes before them) is done the same way, with the entry of its ELF: {"elf08", 0xA8, ..}. It has no job manager and no context: its arguments are the 16 bytes at LS 2780 and in $3, and the image is there.
 // false: this job is left to the translated program: then nothing may have been written yet and nothing asked of the job manager.
 struct Job : Call {
     const u32 base, context; static constexpr u32 HERE = 0x3FFF0;
     Job(SpuThread& t, u32 base) : Call{ t.c, t, t.ls }, base(base), context(kz::spu_word0(t.c.r[3]) & kz::kSpuLsMask) {}
     u32 ls32(u32 address) const { return ::ld32(at(address)); }
     static const u8* in(u32 ea) { return g_mem + ea; }
+    static u32 look(u32 ea, void* line) { if (line_others) line_others(ea & ~127u, 128); return line_read(ea, line); } // a line that others change while the job runs, all of it at one moment (GETLLAR)
     const u8* input(u32 address, u32 size) { return spu_input(t, address, size); } // what the job manager was to load to this local store address: always ask here, never at(): it mostly still lies in main memory, and is read there
     u8* inout(u32 address, u32 size) { return const_cast<u8*>(input(address, size)); } // the same for what the job changes and the job manager puts back afterwards: changed where it lies, in main memory or here
     u32 buffer(u32 k) const { const u32 e = ls32(0xDF0 + (ls32(0x12E0) & 3) * 64 + k * 4); return *at(0x11B0 + (e & 0xFF)) * (e >> 16 & 0xFF) + (e >> 24) << 10; } // where buffer k of the job is, as the job manager answers when it is asked (slot 34), but without asking: so a job can look at its input and still be given back

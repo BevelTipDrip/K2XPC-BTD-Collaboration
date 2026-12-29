@@ -103,6 +103,7 @@ static __forceinline bool same128(const void* a, const void* b) {
     for (int i = 0; i < 4; i++) x = _mm256_or_si256(x, _mm256_xor_si256(_mm256_loadu_si256((const __m256i*)a + i), _mm256_loadu_si256((const __m256i*)b + i)));
     return _mm256_testz_si256(x, x);
 }
+void (*line_others)(u32 ea, u32 size);
 u32 line_read(u32 ea, void* out) {
     auto& w = res_word(ea);
     for (;;) {
@@ -153,7 +154,7 @@ static void line_sleep(SpuThread& t, std::atomic<u32>& w, u32 want, u32 ms) { //
 static void touched(SpuThread& t, u32 ea, u32 how, u32 size) { const u64 n = audit::now(); audit::put(audit::TOUCH, n, n, ea, t.touch << 3 | how, size, t.name); }
 static void getllar(SpuThread& t, u32 lsa, u32 ea) {
     ea &= ~127u; if (audit::on && ea - 0xE0010000u < 0x1000) label_look(ea); if (t.tape && t.tape->replay && on_tape(t, 1, lsa, ea, t.ls + (lsa & 0x3FF80), 128, true)) { t.atomic_status = 4; t.atomic_ready = true; return; }
-    if (t.guard) t.guard(ea, 128); t.res_ver = line_read(ea, t.res_data); t.res_ea = ea;
+    if (t.guard) t.guard(ea, 128); if (t.others) t.others(ea, 128); t.res_ver = line_read(ea, t.res_data); t.res_ea = ea;
     copy128(t.ls + (lsa & 0x3FF80), t.res_data);
     if (t.before == before::READS_ALL && (t.viewed = before::any(ea, 128) && before::show_kept(t.ls + (lsa & 0x3FF80), ea, 128))) copy128(t.view, t.ls + (lsa & 0x3FF80));
     // A program polling a line nobody touches: slow down, then sleep in short steps until the line changes.
@@ -227,20 +228,22 @@ static void copy_image(SpuThread& t, u32 lsa, u32 ea, u32 size) {
     u32 at = ea - t.image_ea; const u32 end = at + size; const auto copy = [&](u32 to) { if (to <= at) return; memcpy(t.ls + t.image_ls + at, g_mem + t.image_ea + at, to - at); if (dma_stats) dma_count("images", false, t.image_ea, to - at); };
     if (!spu_jobs_checked) for (auto [a, b] : unread(*t.image)) { if (b <= at) continue; if (a >= end) break; copy(a); at = std::min(b, end); } copy(end);
 }
-static void settle(SpuThread& t, u32 k) { auto& l = t.later[k]; if (dma_stats) dma_count("settled", false, l.ea, l.size); memcpy(t.ls + l.ls, g_mem + l.ea, l.size); l = t.later[--t.later_n]; }
+static void settle(SpuThread& t, u32 k) { auto& l = t.later[k]; if (dma_stats) dma_count((std::string("settled for ") + (l.of ? l.of->name : "?") + " by " + t.name).c_str(), false, l.ea, l.size); memcpy(t.ls + l.ls, g_mem + l.ea, l.size); l = t.later[--t.later_n]; }
 void spu_settle(SpuThread& t) { while (t.later_n) settle(t, t.later_n - 1); }
-static bool strange_to(const SpuThread::Later& l, const SpuProgram& p) { static const bool all = [] { const char* e = getenv("KZ_SETTLE_ALL"); return e && *e == '1'; }(); return !all && l.of && l.of != &p && (native::takes(*l.of) || (spu_probes_in_place && !strcmp(l.of->name, "wws05"))); }
+static const bool settle_all = [] { const char* e = getenv("KZ_SETTLE_ALL"); return e && *e == '1'; }();
+static bool strange_to(const SpuThread::Later& l, const SpuProgram& p) { return !settle_all && l.of && l.of != &p && (native::takes(*l.of) || (spu_probes_in_place && !strcmp(l.of->name, "wws05"))); }
+void spu_forget_used(SpuThread& t, const SpuProgram& p) { if (!settle_all) for (u32 k = t.later_n; k--;) if (t.later[k].used && t.later[k].of != &p) t.later[k] = t.later[--t.later_n]; }
 void spu_settle_for(SpuThread& t, const SpuProgram& p) { for (u32 k = t.later_n; k--;) if (!strange_to(t.later[k], p)) settle(t, k); }
 const u8* spu_input(SpuThread& t, u32 ls, u32 size) {
     ls &= kSpuLsMask; for (u32 k = t.later_n; k--;) { const auto& l = t.later[k]; if (ls >= l.ls && ls + size <= l.ls + l.size) return g_mem + l.ea + (ls - l.ls); if (ls < l.ls + l.size && l.ls < ls + size) settle(t, k); } return t.ls + ls;
 }
 static bool put_off(SpuThread& t, u32 lsa, u32 ea, u32 size) { // true: it stays where it is until somebody asks for it
-    if (t.later_n) if (auto& l = t.later[t.later_n - 1]; l.ls + l.size == lsa && l.ea + l.size == ea && l.of == t.loading) { l.size += size; return true; }
-    if (t.later_n == std::size(t.later)) return false; t.later[t.later_n++] = { lsa, ea, size, t.loading }; return true;
+    if (t.later_n) if (auto& l = t.later[t.later_n - 1]; l.ls + l.size == lsa && l.ea + l.size == ea && l.of == t.loading && !l.used) { l.size += size; return true; }
+    if (t.later_n == std::size(t.later)) return false; t.later[t.later_n++] = { lsa, ea, size, t.loading, t.later_no++, false }; return true;
 }
 // True: done
 static bool load(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) {
-    for (u32 k = t.later_n; k--;) if (auto& l = t.later[k]; lsa < l.ls + l.size && l.ls < lsa + size) { if (!put && lsa <= l.ls && lsa + size >= l.ls + l.size) l = t.later[--t.later_n]; else settle(t, k); }
+    for (u32 k = t.later_n; k--;) if (auto& l = t.later[k]; lsa < l.ls + l.size && l.ls < lsa + size) { if ((l.used && !settle_all) || (!put && lsa <= l.ls && lsa + size >= l.ls + l.size)) l = t.later[--t.later_n]; else settle(t, k); } // (used: something else comes to its place, so nobody looks for it there any more. It was brought first, 183 KB each time, to have a piece of it written over)
     if (!t.loads || put || size < 256) return false;
     if (!(t.image && ea - t.image_ea < t.image->mem_size && ea - t.image_ea == lsa - t.image_ls)) { t.image = image_at(ea); t.image_ea = ea; t.image_ls = lsa; }
     if (t.image) { // a program done natively (native.h, "whole jobs") needs of itself only its head, by which it is known; and what is loaded after it is its input
@@ -294,7 +297,7 @@ static void transfer(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) {
 }
 static void transfer_now(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) {
     if (!size) return; if (audit::on && !put && ea - 0xE0010000u < 0x1000) label_look(ea); if (dma_stats) { static const bool places = *getenv("KZ_DMASTATS") == '2'; if (places && !put && size > 1024 && !strncmp(t.name, "policy", 6)) dma_places(lsa, ea, size); } if (dbg_dma) { char b[64]; snprintf(b, sizeof b, " %s %X %08X %X;", put ? "P" : "G", lsa, ea, size); *dbg_dma += b; }
-    lsa &= kSpuLsMask; if (t.guard) t.guard(ea, size);
+    lsa &= kSpuLsMask; if (t.guard) t.guard(ea, size); if (t.others && !put) t.others(ea, size);
     if (t.dma && t.dma(t, put, lsa, ea, size)) return; if (t.touch) touched(t, ea, put, size);
     if (!spu_dma_fits(lsa, ea, size))
         spu_die(t, "invalid DMA: %s lsa %X ea %08X size %X", put ? "PUT" : "GET", lsa, ea, size);
