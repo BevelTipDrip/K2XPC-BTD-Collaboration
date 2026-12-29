@@ -517,37 +517,14 @@ static bool lights_done(Taskset& ts, u32 id, u8* info) { // an elf09 is about to
 // the distance times a scale that the engine takes from the camera's angle each frame (F3B280 -> the view's block +110). The program loads its block once, from the address in its first argument,
 // so it gets a copy with another scale and the game's own memory stays as it is. Soldiers do not go by it (all there at 1 %), only scenery does. The block has the same scale once more at +F0:
 // up to which distance whole zones are shown. That one stays the game's: at a quarter it hid the soldiers and walls behind the first arch of Corinth Sands.
-// Above 100 % a building that the console shows as one simple object at some distance is its near version instead: a group of up to 100 pieces. The program tests a whole object's box against the
-// openings it is seen through (the regions that it makes from the level's portals), and then the box of each piece. Those openings are flat, laid by hand and a little smaller than what one can
-// see through a window from close by, which nobody could notice: the large box always reaches into them. A piece that lies beyond the edge does not (issue 164: the front plates of a gun tower at
-// Korovis Dam, seen from the window of the other). So where a group is there only because of the option, its pieces are shown as the object would be: every one in the camera's view gets a box that
-// reaches everywhere. The program loads, for each object in turn: the object (to 2FB00; +20 factor and +24 addend of its distance, +28 its records), its records (to 2FC00; the first, at +20, has the
-// mesh, 3 at +6 for one with versions, the box at +40 and the distances from +64), and for each piece its matrix and local box (to 39C80; the box at +80).
-static float f32_at(u8* p) { const u32 w = ld32(p); float v; memcpy(&v, &w, 4); return v; }
-static void detail_got(SpuThread& s, u32 lsa, u32 ea, u32 size) {
-    auto& d = s.detail; u8* l = s.ls + lsa;
-    if (lsa - 0x2FB00 < 0x80 && size == 0x40) { d.loose = false; d.times = f32_at(l + 0x20); d.plus = f32_at(l + 0x24); d.chunk = ld32(l + 0x28); return; }
-    if (lsa == 0x2FC00) {
-        d.loose = false; u8* r = l + 0x20; const u32 n = ld16(r + 4); if (ea != d.chunk || size < 0x100 || r[6] != 3 || n < 2 || n > 8) return;
-        float sq = 0; for (int i = 0; i < 3; i++) { const float x = d.eye[i], lo = f32_at(r + 0x20 + 4 * i), hi = f32_at(r + 0x30 + 4 * i), v = x < lo ? lo - x : x > hi ? x - hi : 0; sq += v * v; }
-        const float far_ = sqrtf(sq) * d.times, console = far_ * d.console + d.plus, now = far_ * d.scale + d.plus;
-        const auto version = [&](float x) { u32 i = 0; while (i < n && x > f32_at(r + 0x48 + 4 * i)) i++; return i; }; d.loose = version(console) != version(now); return;
-    }
-    if (!d.loose || lsa - 0x39C80 >= 0x80 || size < 0xA0) return;
-    u8* m = s.ls + lsa; float lo[3], hi[3], a[3], b[3]; for (int i = 0; i < 3; i++) { lo[i] = f32_at(m + 0x80 + 4 * i); hi[i] = f32_at(m + 0x90 + 4 * i); a[i] = b[i] = f32_at(m + 0x30 + 4 * i); if (!(lo[i] <= hi[i])) return; }
-    for (int c = 0; c < 3; c++) for (int i = 0; i < 3; i++) { const float x = f32_at(m + 0x10 * c + 4 * i), u = x * lo[c], v = x * hi[c]; a[i] += std::min(u, v); b[i] += std::max(u, v); }
-    for (auto& p : d.plane) { float x = p[3]; for (int i = 0; i < 3; i++) x += p[i] * (p[i] < 0 ? a[i] : b[i]); if (x < 0) return; } // not in the view: as it is
-    for (int i = 0; i < 3; i++) { st32(m + 0x80 + 4 * i, 0xC9742400); st32(m + 0x90 + 4 * i, 0x49742400); } // -1,000,000 to 1,000,000
-}
+// Above 100 % buildings are their near versions, groups of up to 100 pieces, farther away, and pieces beside a window's opening were missing (issue 164). Upstream gives such pieces a box that reaches everywhere, in the program's own copy;
+// here no box is touched: a piece is shown where the whole of it is (visibility.cpp, KZ_VISIBILITY_PIECES). The translated program and KZ_VISIBLE have neither.
 static void detail_view(SpuThread& s, const SpuProgram* p) {
     if (hzb::on && !strcmp(p->name, "elf13")) hzb::view(P(spu_word0(s.c.r[3])));
     const int percent = lod_percent(); if (percent == 100 || strcmp(p->name, "elf13")) return; constexpr u32 BLOCK = 0x140; thread_local const u32 to = svc_alloc(BLOCK, 128); if (!to) return;
-    memcpy(P(to), P(spu_word0(s.c.r[3])), BLOCK); u8* at = P(to + 0x110); u32 w = ld32(at); float v; memcpy(&v, &w, 4); const float console = v; v *= 100.f / percent; memcpy(&w, &v, 4); st32(at, w);
-    s.c.r[3] = _mm_insert_epi32(s.c.r[3], (int)to, 3); if (percent < 100) return;
-    auto& d = s.detail; d.scale = v; d.console = console; d.loose = false; d.chunk = 0; for (int i = 0; i < 24; i++) d.plane[i / 4][i % 4] = f32_at(P(to) + 4 * i); for (int i = 0; i < 3; i++) d.eye[i] = f32_at(P(to + 0x100) + 4 * i);
-    d.mem = s.c.mem; s.c.mem = nullptr; s.got = detail_got;
+    memcpy(P(to), P(spu_word0(s.c.r[3])), BLOCK); u8* at = P(to + 0x110); u32 w = ld32(at); float v; memcpy(&v, &w, 4); v *= 100.f / percent; memcpy(&w, &v, 4); st32(at, w);
+    s.c.r[3] = _mm_insert_epi32(s.c.r[3], (int)to, 3);
 }
-static void detail_done(SpuThread& s) { if (s.got) { s.got = nullptr; s.c.mem = s.detail.mem; } }
 static void run_taskset(Worker& me, u32 wid) {
     Inst& in = *me.in; Taskset& ts = *in.w[wid].ts; int id = -1; u32 last; { std::lock_guard l(in.m); last = ts.last; }
     line_update(ts.ea, [&](u8* l) {
@@ -576,7 +553,7 @@ static void run_taskset(Worker& me, u32 wid) {
         // the jobs, which run beside them: Windows gives a thread of higher priority a processor at once, and one of the fast ones where there are two kinds.
         static const int prio = [] { const char* e = getenv("KZ_TPRIO"); return e ? atoi(e) : THREAD_PRIORITY_HIGHEST; }(); const bool up = prio && in.nspus > 1; if (up) SetThreadPriority(GetCurrentThread(), prio);
         struct Down { bool up; ~Down() { if (up) SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL); } } down{ up };
-        const u64 t0 = jobs_on ? gcm_time_ns() : 0; JobSpan span(me, p->name); { BeforeRun kept(*ran, p->name); TouchRun touch(*ran, me, p->name); if (const bool waits = strstr("elf00 elf01 elf04", p->name) /* the physics' tasks wait for each other, within a run */; job_tapes::on && (waits ? job_tapes::named(*p) : strstr("elf06 elf07 elf08 elf09 elf11 elf13", p->name) != nullptr) && job_tapes::due(*ran, *p)) job_tapes::record(*ran, *p, LS_IMAGE, entry, TASK_RETURN, waits); else if (!native::job(*ran, *p, LS_IMAGE, entry)) { if (bare) task_image(*ran, elf_of); spu_run(ran->c, *p, LS_IMAGE, entry, TASK_RETURN); } } detail_done(*ran); span.end(); if (schedules) lights_start(in, wid, ts, lights_run); if (jobs_on) { const u64 n = gcm_time_ns() - t0; if (job_stats) job_count(p->name, n); timeline(p->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); }
+        const u64 t0 = jobs_on ? gcm_time_ns() : 0; JobSpan span(me, p->name); { BeforeRun kept(*ran, p->name); TouchRun touch(*ran, me, p->name); if (const bool waits = strstr("elf00 elf01 elf04", p->name) /* the physics' tasks wait for each other, within a run */; job_tapes::on && (waits ? job_tapes::named(*p) : strstr("elf06 elf07 elf08 elf09 elf11 elf13", p->name) != nullptr) && job_tapes::due(*ran, *p)) job_tapes::record(*ran, *p, LS_IMAGE, entry, TASK_RETURN, waits); else if (!native::job(*ran, *p, LS_IMAGE, entry)) { if (bare) task_image(*ran, elf_of); spu_run(ran->c, *p, LS_IMAGE, entry, TASK_RETURN); } } span.end(); if (schedules) lights_start(in, wid, ts, lights_run); if (jobs_on) { const u64 n = gcm_time_ns() - t0; if (job_stats) job_count(p->name, n); timeline(p->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); }
     } else {
         if (!slot) {
             auto* t = new Task; t->spu = spu_new("task"); task_load(*t->spu, me, wid, ts, (u32)id, t->entry, t->program); detail_view(*t->spu, t->program);
