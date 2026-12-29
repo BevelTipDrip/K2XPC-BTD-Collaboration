@@ -33,10 +33,11 @@ struct Frame { // room on the stack of the program for a function of ours, given
 };
 SPUOP V x(V v) { return _mm_shuffle_epi32(v, 0xFF); } SPUOP V y(V v) { return _mm_shuffle_epi32(v, 0xAA); } SPUOP V z(V v) { return _mm_shuffle_epi32(v, 0x55); } SPUOP V u(V v) { return _mm_shuffle_epi32(v, 0); } // one of its words, four times
 SPUOP V num(u32 v) { return _mm_set1_epi32((int)v); }
-SPUOP V turn(V v, int by) { return by == 4 ? _mm_shuffle_epi32(v, 0x93) : by == 8 ? _mm_shuffle_epi32(v, 0x4E) : _mm_shuffle_epi32(v, 0x39); }
+SPUOP V turn(V v, int by) { return !by ? v : by == 4 ? _mm_shuffle_epi32(v, 0x93) : by == 8 ? _mm_shuffle_epi32(v, 0x4E) : _mm_shuffle_epi32(v, 0x39); }
 SPUOP V set_w(V v, V w) { return _mm_castps_si128(_mm_insert_ps(f(v), f(w), 0xC0)); } // the first word of w in the last place of v
 SPUOP V of(V a, V b, V c, V d) { return i(_mm_movehl_ps(_mm_unpackhi_ps(f(b), f(a)), _mm_unpackhi_ps(f(d), f(c)))); } // their first words, put together
 SPUOP bool more(V a, V b) { return w0(fcgt(a, b)) != 0; } SPUOP bool same_number(V a, V b) { return w0(fceq(a, b)) != 0; }
 SPUOP V sum842(V p) { return fa(fa(p, turn(p, 8)), turn(p, 4)); } // x + z, then y (in this order)
 SPUOP V signs() { return K(0x80000000, 0x80000000, 0x80000000, 0); }
+u32 triangles_near(SpuThread& t, const u8* ls, u32 code, const int hi[3], const int lo[3], u8* names, u32 room); // collide.cpp: the names of a shape's triangles that a box touches
 }

@@ -1,5 +1,6 @@
 // Havok's program for collisions (elf01, hkpCollide), done natively: KZ_COLLIDE_WHOLE=1. After an explosion the main thread waits for it: each piece of debris is held against the level around it.
 #include "havok.h"
+#include <algorithm>
 #include <utility>
 using namespace havok;
 
@@ -55,6 +56,7 @@ void swap_contacts(const Run& r, u32 out, u32 from, V moment) { // contacts from
     if (same_number(moment, r.one(out + 3136))) return; const u32 m = out + 0xC20, k = m + 64; r.q(m + 16, _mm_xor_si128(r.q(m + 16), signs())); const u32 v = r.b(k + 10); r.b(k + 10, v << 4 & 0xF0 | v >> 4); const u32 na = r.b(k + 8), nb = r.b(k + 9); r.b(k + 8, nb); r.b(k + 9, na);
     const u32 last = (na + nb - 1) * 2, first = r.h(k); r.h(k, r.h(k + last)); r.h(k + last, first); if (na == 2 && nb == 2) { const u32 s = r.h(k + 2); r.h(k + 2, r.h(k + 4)); r.h(k + 4, s); }
 }
+u32 memory_bytes(const Run& r, u32 m) { return (r.b(m + 13) + r.b(m + 14) + r.b(m + 15) * 4) * 2 + 16; } // what the comparison of two convex shapes keeps: the corners it ended with, by halfwords; rounded up to 16 bytes
 struct Entries { // a list that is read and written again at the same time
     const Run& r; const u32 track; u32 old, fresh, piece[2], out[2]; u32 next = 1, written = 0, ea, src, src_end, e; bool more_out = false; // track: +0 where the addresses of the pieces are, +4 how many, +8 for how many there is room (negative: they follow at +C)
     void open(u32 room) { // room: 1000 bytes
@@ -62,7 +64,8 @@ struct Entries { // a list that is read and written again at the same time
         ea = r.w(old); r.get(piece[0], ea, PIECE); begin(piece[0]); e = out[0] + 16; }
     void begin(u32 p) { src = p + 16; src_end = p + r.w(p) + 16; }
     bool another() { if ((int)r.w(track + 4) <= (int)next) return false; r.get(piece[1], r.w(old + next * 4), PIECE); give(r, r.w(old + next * 4), PIECE); next++; std::swap(piece[0], piece[1]); begin(piece[0]); return true; }
-    void store() { r.w(out[0], e - (out[0] + 16)); r.w(fresh + written * 4, ea); r.put(out[0], ea, PIECE); }
+    void store() { r.w(out[0], e - (out[0] + 16)); r.w(fresh + written * 4, ea); r.put(out[0], ea, PIECE);
+        if (native::Job::leftovers) for (u32 p = out[0] + 16; p < e && r.b(p + 3); p += r.b(p + 3)) if ((r.b(p) & 14) == 4) { const u32 n = 32 + memory_bytes(r, p + 32); if (n < r.b(p + 3)) r.unread(ea + (p - out[0]) + n, r.b(p + 3) - n); } }
     bool room_for_next() { if ((int)(r.b(src + 3) + e - (out[0] + 16)) <= 416) return true; store(); ea = take(r, PIECE); std::swap(out[0], out[1]); written++; e = out[0] + 16; return false; } // false: it goes on in a new piece
     void keep() { const u32 n = r.b(src + 3); u32 i = 0; do r.q(e + i, r.q(src + i)); while ((i += 16) < (n & 0xF0)); src += n; } // the next old entry is one of the new list, too
     void close(u32 room) { store(); const u32 n = written + 1; r.w(track + 4, n); u32 flags = r.w(track + 8), have = flags & 0x3FFFFFFF, to = r.w(track); if ((int)n > (int)have) { if ((int)flags >= 0) give(r, to, have * 4); do have *= 2; while ((int)n > (int)have); to = take(r, have * 4); flags = have; r.w(track, to); } r.put(fresh, to, n * 4 + 15 & ~15u); r.w(track + 8, flags); r.q(ROOM, ai(r.q(ROOM), -0x1000)); }
@@ -112,6 +115,45 @@ bool list_against(Run& r, u32 track, u32 input, u32 mesh, u32 names, u32 out) { 
         if (!l.room_for_next()) r.all(in + 144, l.ea - l.out[0]);
     }
     l.close(w0(before)); return true;
+}
+
+// ---- which triangles of a mesh, or parts of a thing, are near (programs: 13760, 14D98)
+constexpr u32 NAMES = 0x400; // room for so many
+u32 in_tree(const Run& r, u32 tree, V lo, V hi, u32 names, u32 room) { // tree: +14 its byte code, +20 where its box begins and how many steps a metre has
+    const V o = r.q(tree + 32), scale = turn(o, 12), g = recip(scale), k = num(0x4B800000), n = fm(k, g), whole = x(pref(w0(fma(fnms(n, scale, k), g, n)))), end = fa(o, whole); lo = selb(lo, o, fcgt(o, lo)); hi = selb(end, hi, fcgt(end, hi));
+    int a[3], b[3]; for (u32 i = 0; i < 3; i++) { const V at = r.one(tree + 32 + i * 4), s = pref(w0(scale)); a[i] = (int)w0(cflts<0>(fm(s, fs(pref(w0(turn(lo, i * 4))), at)))) - 1; b[i] = (int)w0(cflts<0>(fm(s, fs(pref(w0(turn(hi, i * 4))), at)))) + 1; }
+    return triangles_near(r.t, r.ls, r.w(tree + 20), b, a, r.at(names), room);
+}
+void turned(const Run& r, u32 m, V n[3]) { const V a0 = r.q(m), a1 = r.q(m + 16), a2 = r.q(m + 32); n[0] = of(a0, a1, a2, turn(a1, 4)); n[1] = of(turn(a0, 4), turn(a1, 4), turn(a2, 4), a0); n[2] = of(turn(a0, 8), turn(a1, 8), turn(a2, 8), turn(a0, 8)); } // its rows
+V across(V v, const V n[3]) { return fma(z(v), n[2], fma(y(v), n[1], fm(x(v), n[0]))); }
+void box_of(const Run& r, u32 shape, u32 where, V more_, u32 to) { r.call(r.w(KINDS + r.w(shape + 12) * 64 + 24), shape, where, pref(w0(more_)), to); }
+int near_names(Run& r, u32 a, u32 b, u32 where, V move, u32 all, u32 old, u32 names) { // a: a thing, b: one with a tree. where: a as b sees it. old: a box that is kept from step to step, or 0. -1: a is still in it (program: 13270)
+    Frame frame(r, 352); const u32 mb = r.w(b + 32), ma = r.w(a + 32), box = frame.at + 32; V n[3]; turned(r, mb, n); V v = across(move, n), lo, hi, wide; const V no = _mm_setzero_si128(), half = num(0x3F000000), tolerance = r.one(all + 32);
+    if (!r.w(r.w(all + 208) + 16)) { box_of(r, r.w(a), where, fm(tolerance, half), box); lo = r.q(box); hi = r.q(box + 16); wide = fs(hi, lo); }
+    else {
+        const V rb = r.one(mb + 156), k = fm(fm(rb, rb), r.one(mb + 160)); box_of(r, r.w(a), where, fma(tolerance, half, fma(fa(rb, r.one(ma + 156)), r.one(ma + 160), k)), box);
+        const V centre = across(fs(r.q(ma + 80), r.q(mb + 48)), n), g = x(fa(k, fma(tolerance, half, r.one(ma + 160)))), l = fs(centre, g), h = fa(centre, g); lo = r.q(box); hi = r.q(box + 16); lo = selb(l, lo, fcgt(lo, l)); hi = selb(hi, h, fcgt(hi, h)); wide = fs(hi, lo);
+        if (more(rb, no)) { const V d = fs(centre, r.q(mb + 128)), s = r.q(mb + 144), p = K(0x04050607, 0x08090A0B, 0x00010203, 0x0C0D0E0F), q = K(0x08090A0B, 0x00010203, 0x04050607, 0x0C0D0E0F); v = fma(fnms(shufb(d, d, q), shufb(s, s, p), fm(shufb(d, d, p), shufb(s, s, q))), x(fm(r.q(all + 176), u(r.q(mb + 80)))), v); }
+    }
+    const V back = fcgt(no, v), up = selb(v, no, back), down = selb(no, v, back); hi = fa(hi, up); lo = fa(lo, down);
+    if (old) {
+        if ((w0(gb(kz::spu::vnot(_mm_or_si128(fcgt(r.q(old), lo), fcgt(hi, r.q(old + 16)))))) & 14) == 14) return -1;
+        const V two = num(0xC0000000), margin = x(fm(tolerance, half)), most = fm(wide, num(0x3ECCCCCC)), a_ = fm(up, two), b_ = fm(down, two), least = fs(no, most); hi = fa(fa(hi, margin), selb(b_, most, fcgt(b_, most))); lo = fa(fs(lo, margin), selb(least, a_, fcgt(a_, least))); r.q(old + 16, hi); r.q(old, lo);
+    }
+    const u32 tree = r.w(b); int found = 0; r.q(box, lo); r.q(box + 16, hi); if (r.w(tree + 12) - 11 <= 1) found = (int)in_tree(r, tree, lo, hi, names, NAMES);
+    if ((int)NAMES <= found) { found = (int)r.call(r.w(0x261D0), all, a, b, tree, box, names, NAMES); if (found > (int)NAMES - 1) found = NAMES - 1; }
+    if (found > 1) std::sort((u32*)r.at(names), (u32*)r.at(names) + found, [](u32 p, u32 q) { return _byteswap_ulong(p) < _byteswap_ulong(q); }); r.w(names + found * 4, ~0u); return found;
+}
+u32 parts_of(const Run& r, u32 b) { // where the triangles come from (program: 13158)
+    const u32 s = r.w(b), kind = r.w(s + 12); if (kind == 10 || kind == 12) return s; if (kind != 11) return 0; if ((int)r.w(s + 56) > 0) { r.get(s + 64, r.w(s + 52), r.w(s + 56) + 15 & ~15u); r.w(s + 56, 0); } return s + 64;
+}
+u32 in_mesh(Run& r, u32 in, u32 track, u32 out) {
+    const V before = r.q(ROOM); const u32 names = w0(before); Frame frame(r, 176); r.q(ROOM, ai(before, 0x1000)); other_way(r, frame.at + 32, in + 64); const int n = near_names(r, r.w(in), r.w(in + 16), frame.at + 32, r.q(in + 160), r.w(in + 32), 0, names);
+    list_against(r, track, in, parts_of(r, r.w(in + 16)), n > -1 ? names : 0, out); r.q(ROOM, before); return track + 16;
+}
+u32 in_parts(Run& r, u32 in, u32 track, u32 out) { // all parts that are not switched off
+    const V before = r.q(ROOM); const u32 names = w0(before), s = r.w(r.w(in + 16)), n = r.w(s + 28); Frame frame(r, 64); r.q(ROOM, ai(before, (int)(n * 4 + 131 & ~127u))); u32 k = 0; for (u32 i = 0; (int)i < (int)n; i++) if (i > 255 || r.w(s + 80 + (i >> 5) * 4) >> (i & 31) & 1) r.w(names + k++ * 4, i); r.w(names + k * 4, ~0u);
+    list_against(r, track, in, s, names, out); r.q(ROOM, before); return track + 16;
 }
 
 // ---- a store for what is fetched: +10 bytes of a line, +20 which bits of an address / 8 choose the row, +30 rows of four, +40 where the lines are, +50 the rows: where each of the four is, whose it is, how long ago it was asked for
@@ -178,7 +220,7 @@ bool pairs(Run& r, u32 all, u32 queue, u32 params, u32 job, u32& result) {
             const u32 to = r.w(0x26120) + 48, where = r.w(r.w(0x261E0) + 32); for (u32 p = out + 32; p < r.w(out); p += 48) r.copy(to + r.b(where + r.w(p + 32)) * 32, p, 32); }
         store_numbers(r, F + 48, C + 32, C + 44, contacts + 44); r.w(C + 56, lent); r.w(C + 108, more_ea); r.put(T, r.w(C + 60), r.h(T + 2)); r.put(C, contacts, 128); if (r.w(T + 0xDF0)) r.put(T + 0xD80, more_ea, 32);
         if (const int k = (int)r.w(events + 32)) { const u32 e = S + 288 + r.w(S + 288) + r.w(S + 292); if (k > 0) { r.w(e + 8, r.w(events + 80)); r.w(e + 4, r.w(events + 48)); r.b(e, 0); r.all(events + 80, 0); } else { r.w(e + 4, r.w(events + 48)); r.b(e, 1); } r.w(S + 292, r.w(S + 292) + 16); }
-        r.all(events + 32, 0); if (r.b(B + 2) != had) { g_mem[ea + 2] = (u8)r.b(B + 2); spu_lines_written(ea + 2, 1); } r.put(B + 16, ea + 16, 112);
+        r.all(events + 32, 0); if (r.b(B + 2) != had) { g_mem[ea + 2] = (u8)r.b(B + 2); spu_lines_written(ea + 2, 1); } r.put(B + 16, ea + 16, 112); if (native::Job::leftovers && r.b(B) == 4) { const u32 n = 48 + memory_bytes(r, B + 48); if (n < 128) r.unread(ea + n, 0 - n & 15); }
     }
     r.all(0x26E80, 0); r.q(ROOM, r.q(S + 64)); const u32 R = points, used = r.w(S + 292); r.w(R + 16, 0x10); r.w(R + 20, 0); r.w(R + 24, 0x100); for (u32 i = 0; i < 16; i += 4) r.w(R + i, r.w(events + 8 + i)); for (u32 i = 0; i < used >> 4; i++) r.q(R + 32 + i * 16, r.q(S + 288 + r.w(S + 288) + i * 16)); r.w(R + 20, used);
     const u32 from = r.w(job + 0x24) + 8 + r.w(job + 0xC) * 4; if (line_others) [[unlikely]] line_others(from, 4); const u32 to = there(from); r.put(R, to, 0x120); r.unread(to + 28, 4); r.unread(to + 32 + used, 0x100 - used); r.q(ROOM, before); (void)queue; (void)result; return true;
@@ -186,5 +228,7 @@ bool pairs(Run& r, u32 all, u32 queue, u32 params, u32 job, u32& result) {
 
 bool f15688(native::Call& a) { Run r(a); return list_against(r, a.word(3), a.word(5), a.word(6), a.word(7), a.word(8)); }
 bool f43f0(native::Call& a) { const u32 all = a.word(3), queue = a.word(4), params = a.word(5), job = a.word(6); u32 what = 0; { Run r(a); pairs(r, all, queue, params, job, what); what = r.call(0x11970, queue, 3u, job, job, 0u, 0u); } a.c.r[3] = kz::spu_pref(what); return true; }
-const native::Add all[] = { native::Function{ "elf01", 0x43F0, "KZ_COLLIDE_WHOLE", "collisions, a job", f43f0 }, native::Function{ "elf01", 0x15688, "KZ_COLLIDE_WHOLE", "collisions, a list of triangles against a thing", f15688 } };
+bool f13760(native::Call& a) { const u32 in = a.word(3), track = a.word(5), out = a.word(7); u32 end; { Run r(a); end = in_mesh(r, in, track, out); } a.c.r[3] = kz::spu_pref(end); return true; }
+bool f14d98(native::Call& a) { const u32 in = a.word(3), track = a.word(5), out = a.word(7); u32 end; { Run r(a); end = in_parts(r, in, track, out); } a.c.r[3] = kz::spu_pref(end); return true; }
+const native::Add all[] = { native::Function{ "elf01", 0x13760, "KZ_COLLIDE_WHOLE", "collisions, a thing and a mesh", f13760 }, native::Function{ "elf01", 0x14D98, "KZ_COLLIDE_WHOLE", "collisions, a thing and one of parts", f14d98 }, native::Function{ "elf01", 0x43F0, "KZ_COLLIDE_WHOLE", "collisions, a job", f43f0 }, native::Function{ "elf01", 0x15688, "KZ_COLLIDE_WHOLE", "collisions, a list of triangles against a thing", f15688 } };
 }

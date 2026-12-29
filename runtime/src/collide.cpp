@@ -9,6 +9,7 @@
 // added to a name, +A0 how far the numbers are shifted. r5: where to begin, in its store; r6: the number of that piece.
 #include "native.h"
 #include "hle.h"
+#include "havok.h"
 using native::Call;
 
 namespace {
@@ -23,7 +24,7 @@ struct Ops { // which instruction is which: by the address of the program's own 
 };
 struct Part { s32 hi[3], lo[3], off[3]; u32 names, shift; };
 struct Box {
-    Call& a; const Ops& ops; const u8* code; u8* out; u32 n, room, mask; s32 hi[3], lo[3];
+    SpuThread& t; const Ops& ops; const u8* code; u8* out; u32 n, room, mask; s32 hi[3], lo[3];
     void name(u32 v, const Part& q, u32 piece) { if ((s32)room > (s32)n) { st32(out + n * 4, v + q.names | (piece << 8 & mask)); n++; } }
     void run(const Part& given, const u8* p, u32 piece) {
         Part own; const Part* q = &given; auto mine = [&]() -> Part& { if (q != &own) { own = *q; q = &own; } return own; };
@@ -58,7 +59,7 @@ struct Box {
             #undef SUM
             #undef L
             #undef H
-            default: spu_die(a.t, "collisions: instruction %02X of a shape at %08X", c, (u32)(p - g_mem));
+            default: spu_die(t, "collisions: instruction %02X of a shape at %08X", c, (u32)(p - g_mem));
             }
             if (most > begin) { if (end > least) run(*q, next + first, piece); p = next + second; } else if (end > least) p = next + first; else return;
         }
@@ -66,9 +67,13 @@ struct Box {
 };
 bool near_box(Call& a) {
     static const Ops ops(a.ls); u8* const o = a.at(a.word(3)); const u8* const s = a.at(a.word(4)); const u32 piece = a.word(6); auto at = [](const u8* p, u32 i) { return (s32)ld32((u8*)p + i * 16); };
-    Box b{ a, ops, g_mem + ld32(o + 192), a.at(ld32(o)), ld32(o + 16), ld32(o + 32), ld32(o + 160), { at(o, 3), at(o, 4), at(o, 5) }, { at(o, 6), at(o, 7), at(o, 8) } };
+    Box b{ a.t, ops, g_mem + ld32(o + 192), a.at(ld32(o)), ld32(o + 16), ld32(o + 32), ld32(o + 160), { at(o, 3), at(o, 4), at(o, 5) }, { at(o, 6), at(o, 7), at(o, 8) } };
     b.run({ { at(s, 0), at(s, 1), at(s, 2) }, { at(s, 3), at(s, 4), at(s, 5) }, { at(s, 6), at(s, 7), at(s, 8) }, ld32((u8*)s + 144), ld32((u8*)s + 160) }, b.code + piece * 512 + (a.word(5) & 511), piece); st32(o + 16, b.n); return true;
 }
 void found(Call& a, native::Parts& parts) { const u32 o = a.word(3); parts.push_back({ native::Part::EXACT, o + 16, 4 }); parts.push_back({ native::Part::EXACT, ld32(a.at(o)), ld32(a.at(o + 32)) * 4 }); }
 const native::Add all[] = { native::Function{ "elf01", 0x23878, "KZ_COLLIDE", "collisions, the triangles near a box", near_box, found } };
+}
+u32 havok::triangles_near(SpuThread& t, const u8* ls, u32 code, const int hi[3], const int lo[3], u8* names, u32 room) { // hi and lo in 24 bits over the whole of the shape
+    static const Ops ops(ls); const u8* const p = g_mem + code; Box b{ t, ops, p, names, 0, room, *p == 13 ? ~0u : 0u, { hi[0], hi[1], hi[2] }, { lo[0], lo[1], lo[2] } };
+    b.run({ { (hi[0] >> 16) + 1, (hi[1] >> 16) + 1, (hi[2] >> 16) + 1 }, { lo[0] >> 16, lo[1] >> 16, lo[2] >> 16 }, { 0, 0, 0 }, 0, 0 }, p, 0); return b.n;
 }

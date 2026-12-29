@@ -99,8 +99,11 @@ static void lay_out(const Image& m) { // Whole lines, so that every run finds th
 }
 static void out_of_cache(const Image& m) { for (auto* q : { &m.before, &m.after }) for (auto& [ea, l] : *q) { _mm_clflush(g_mem + ea); _mm_clflush(g_mem + ea + 64); } _mm_mfence(); } // for the first of the timed runs: in the game a job's data comes from memory for the most part, above all with a small cache
 struct Looks { u32 line, n; const std::vector<Seen>* at; u32 key() const { return line >> 7 & 0xFFFF; } }; static std::vector<Looks> looks; static u16 first_of[65536]; // by key. The time counts, and most looks are at lines that nobody else changed
-static void others_did(u32 ea, u32 size) { // the memory as the others had made it when the job looked there for the n-th time
-    for (u32 l = ea & ~127u; l < ea + size; l += 128) if (u32 k = first_of[l >> 7 & 0xFFFF]) for (Looks* o = &looks[k - 1], * end = looks.data() + looks.size(); o != end && o->key() == (l >> 7 & 0xFFFF); o++) if (o->line == l) { if (o->n < o->at->size()) { const Seen& s = (*o->at)[o->n++]; memcpy(g_mem + l + s.at, s.d, s.n); } break; }
+// The memory as the others had made it when the job looked there for the n-th time. A native job does not look everywhere where the program did (a line of 256 bytes round the two that it wants), so it goes on to the next look of the program at these very bytes
+static void others_did(u32 ea, u32 size) {
+    for (u32 l = ea & ~127u; l < ea + size; l += 128) if (u32 k = first_of[l >> 7 & 0xFFFF]) for (Looks* o = &looks[k - 1], * end = looks.data() + looks.size(); o != end && o->key() == (l >> 7 & 0xFFFF); o++) if (o->line == l) {
+        const u32 at = std::max(l, ea) - l, n = std::min(l + 128, ea + size) - l - at, end = (u32)o->at->size(); u32 k = o->n; while (k < end && ((*o->at)[k].at != at || (*o->at)[k].n != n)) k++; if (k >= end) k = o->n;
+        for (; o->n <= k && o->n < end; o->n++) { const Seen& s = (*o->at)[o->n]; memcpy(g_mem + l + s.at, s.d, s.n); } break; }
 }
 static void with_others(SpuThread& t, bool on) {
     const bool any = on && !current->others.empty(); looks.clear(); memset(first_of, 0, sizeof first_of); if (any) { for (auto& [l, s] : current->others) looks.push_back({ l, 0, &s }); std::sort(looks.begin(), looks.end(), [](const Looks& a, const Looks& b) { return a.key() < b.key(); }); }
@@ -133,7 +136,9 @@ static const native::Add plain[] = { PLAIN("elf01", 0x36A8), PLAIN("elf01", 0x38
 template <class F> static u32 never_set(Image& m, const Job& j, F again) { // the job has just been done and its results are in memory. Returns how many: they are not compared
     const bool physics = strstr("elf00 elf01", j.program->name); bool any = physics; for (auto& r : rooms) any |= !strcmp(r.program, j.program->name); if (!any) return 0; // (the physics' programs: free room of the local store is overwritten again and again (native::aside), and what is other then came from there)
     std::unordered_map<u32, std::array<u8, 128>> was; for (auto& [ea, l] : m.after) memcpy(was[ea].data(), page_at(ea), 128); if (!again(true)) return 0; u32 n = 0;
-    for (auto& [ea, l] : m.after) { const u8* g = page_at(ea), * o = was[ea].data(); for (u32 i = 0; i < 128; i++) if (l.has(i) && (physics ? g[i] != o[i] : g[i] == (u8)~o[i])) { l.unset[i >> 6] |= 1ull << (i & 63); n++; } } return n;
+    for (auto& [ea, l] : m.after) { const u8* g = page_at(ea), * o = was[ea].data(); for (u32 i = 0; i < 128; i++) if (l.has(i) && (physics ? g[i] != o[i] : g[i] == (u8)~o[i])) { l.unset[i >> 6] |= 1ull << (i & 63); n++; } }
+    if (getenv("KZ_TAPE_UNSET")) for (const u8* p = j.tape.data(), * end = p + j.tape.size(); p + 16 <= end;) { u32 h[4]; memcpy(h, p, 16); p += 16 + h[3]; if (h[0] == 5 || h[0] == 2) for (u32 i = 0; i < h[3]; i += 4) if (const auto l = m.after.find(h[2] + i & ~127u); l != m.after.end() && l->second.loose(h[2] + i & 127)) printf("  unset %s %u: size %X +%X from %05X at %08X\n", j.program->name, (u32)h[0], h[3], i, h[1] + i, h[2] + i); }
+    return n;
 }
 // What the draw lists see of these lines while a particle update runs (KZ_PARTICLES_BEFORE, before.h): what a job overwrites there has to be kept first, by a native one as by the program
 // (every byte of a line, but not what goes out of these buffers: before.h keeps small pieces only, so whether a list of particles is kept depends on the size of its last piece. The draw lists read none: 843,000 reads of theirs on tape)
