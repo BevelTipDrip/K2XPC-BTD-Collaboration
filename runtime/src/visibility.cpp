@@ -26,6 +26,7 @@
 #include "before.h"
 #include "gcm.h"
 #include "hzb.h"
+#include "job_tapes.h"
 #include "native.h"
 #include "runtime.h"
 #include "spurs.h"
@@ -33,12 +34,16 @@
 #include <atomic>
 #include <cstring>
 #include <memory>
+#include <mutex>
+#include <string>
 #include <unordered_map>
+#include <utility>
 #include <kz/spu_ops.h>
 namespace spu = kz::spu;
 
 namespace {
 using native::Job; using V = __m128i; // four words, the first in the highest place, as the SPU's registers lie in spu_ops.h
+const int mode = [] { const char* e = getenv("KZ_VISIBILITY_NATIVE"); return e ? atoi(e) : 0; }(); const bool check = mode == 2 || mode == 3;
 constexpr u32 IN_FILE = 1024, VOLUMES = 256, VIEWS = 192, SIDES = 12, CORNERS = 11, FILE_MOST = 0x40000, DEEP = 48, BATCH = 256, NONE = ~0u;
 inline u32 w(const u8* p) { return ld32((u8*)p); }
 inline s32 h(const u8* p) { return (s16)ld16((u8*)p); }
@@ -148,15 +153,21 @@ struct Tree { // of all boxes: the leaves that the view reaches
 };
 
 // ---- memory
-struct Hand { // what one worker reads and writes with. While the next update of the particles runs, their state before it is what is shown (before.h): what is there is taken first, then what is kept is put over it
-    const u32 before; const bool dry; std::unordered_map<u32, u32> would; // dry: KZ_VISIBILITY_NATIVE=2, nothing is written
+struct Notes { // KZ_VISIBILITY_NATIVE=2, 3: what the run has read, as it was then
+    enum What : u8 { VIEW, LEVEL, TREE, BOXES, RECORD, PROGRAM, MESH, MARK, KINDS }; struct Note { u32 ea, n, at; What what; }; std::vector<Note> list; std::vector<u8> bytes; std::unordered_map<u32, u32> would; // would: the marks that it would have left
+    void add(What what, u32 ea, const void* p, u32 n) { list.push_back({ ea, n, (u32)bytes.size(), what }); bytes.insert(bytes.end(), (const u8*)p, (const u8*)p + n); }
+};
+struct Hand { // what one worker reads and writes with. While the next update of the particles runs, their state before it is what is shown (before.h). It keeps what was there before it writes: so data is read first, and only then looked
+    // up in what is kept. The other way round a write in between would show. notes: nothing is written, only noted
+    const u32 before; Notes* const notes = nullptr;
     bool kept(u32 ea, u32 n) const { return before >= before::READS && before::any(ea, n); }
-    const u8* see(u32 ea, u32 n, u8* to) const { if (!kept(ea, n)) return g_mem + ea; memcpy(to, g_mem + ea, n); before::show_kept(to, ea, n); return to; }
-    u32 look(u32 ea) const { u8 b[4]; memcpy(b, g_mem + ea, 4); if (kept(ea, 4)) before::show_kept(b, ea, 4); return ld32(b); }
+    const u8* take(u32 ea, u32 n, u8* to) const { memcpy(to, g_mem + ea, n); if (kept(ea, n)) before::show_kept(to, ea, n); return to; }
+    const u8* see(u32 ea, u32 n, u8* to) const { return kept(ea, n) ? take(ea, n, to) : g_mem + ea; } // where it lies: only for what the update never writes. (Of all that is read here it writes meshes, whole, and +18 of the records)
+    u32 look(u32 ea) const { u8 b[4]; return ld32((u8*)take(ea, 4, b)); }
     u32 exchange(u32 ea, u32 v) { // puts v there, returns what was there. Others change the same line: other runs, the update
-        if (dry) { const auto [i, first] = would.try_emplace(ea, v); const u32 was = first ? look(ea) : i->second; i->second = v; return was; }
-        const bool old = kept(ea & ~127u, 128); if (!old && ld32(g_mem + ea) == v) return v; u8 now[4], was[4]; st32(now, v); const u32 at = ea & 127; // (so already: another view of this frame has seen it)
-        line_update(ea & ~127u, [&](u8* l) { memcpy(was, l + at, 4); if (old) { before::show_kept(was, ea, 4); for (u32 i = 0; i < 4; i++) if (now[i] != was[i]) l[at + i] = now[i]; } else memcpy(l + at, now, 4); return true; });
+        if (notes) [[unlikely]] { const auto [i, first] = notes->would.try_emplace(ea, v); if (!first) return std::exchange(i->second, v); u8 b[4]; take(ea, 4, b); notes->add(Notes::MARK, ea, b, 4); return ld32(b); }
+        if (ld32(g_mem + ea) == v && !kept(ea & ~127u, 128)) return v; u8 now[4], was[4]; st32(now, v); const u32 at = ea & 127; bool old = false; // (so already: another view of this frame has seen it)
+        line_update(ea & ~127u, [&](u8* l) { memcpy(was, l + at, 4); old = kept(ea & ~127u, 128); if (old) { before::show_kept(was, ea, 4); for (u32 i = 0; i < 4; i++) if (now[i] != was[i]) l[at + i] = now[i]; } else memcpy(l + at, now, 4); return true; });
         if (before >= before::READS) before::add_kept(ea, now, old ? was : nullptr, 4); return ld32(was);
     }
 };
@@ -190,9 +201,10 @@ struct Found { Row things, others, meshes; u32 behind = 0, parts = 0; void clear
 struct Candidate { __m128 lo, hi; u32 kind, record; }; // a box that the whole view reaches
 
 // ---- 3. the small program of a thing with meshes. It goes on node by node, so that several can take turns while the next node of each is on its way from memory
-struct Steps {
-    const u8* mem; u32 node, option, detail, depth, first, last; float times, plus; const Candidate* thing; struct { u32 at; u8 detail; bool alone; } stack[16]; // mem: where address 0 is. option: bit 0 the picture's, steps are faded; bit 1 not this time. first, last: what it draws
-    u32 to(u32 p) const { const u32 d = w(mem + p); return d ? p + d : 0; }
+template <bool NOTED> struct Steps {
+    Notes* notes; const u8* mem; u32 node, option, detail, depth, first, last; float times, plus; const Candidate* thing; struct { u32 at; u8 detail; bool alone; } stack[16]; // mem: where address 0 is. option: bit 0 the picture's, steps are faded; bit 1 not this time. first, last: what it draws
+    void note(u32 p, u32 n) const { if constexpr (NOTED) notes->add(Notes::PROGRAM, p, mem + p, n); }
+    u32 to(u32 p) const { note(p, 4); const u32 d = w(mem + p); return d ? p + d : 0; }
     void push(u32 at, u32 detail_, bool alone) { if (depth < 15) stack[depth++] = { at, (u8)(detail_ & 127), alone }; }
     void back() { // to what waits
         if (!depth) { node = 0; return; } const auto e = stack[--depth]; detail = e.detail; node = e.at; if (!e.alone) if (const u32 n = to(node + 12)) push(n, detail, false);
@@ -211,7 +223,7 @@ struct Steps {
         return -1;
     }
     void by_distance(const u8* p, __m128 eye, Hand& hand) {
-        u32 state = w(p + 0x40); if (hand.dry) [[unlikely]] if (const auto i = hand.would.find(node + 0x40); i != hand.would.end()) state = i->second; s32 now = step(p, eye, state); if (now == INT32_MIN) now = -1; else if (const s32 forced = (s32)(state << 14) >> 25; forced > -2) now = forced;
+        u32 state = w(p + 0x40); note(node, 0x48 + std::max((s32)h(p + 4), 0) * 4); if constexpr (NOTED) if (const auto i = notes->would.find(node + 0x40); i != notes->would.end()) state = i->second; s32 now = step(p, eye, state); if (now == INT32_MIN) now = -1; else if (const s32 forced = (s32)(state << 14) >> 25; forced > -2) now = forced;
         if (!(option & 1)) { if (now == -1) back(); else { node = below((u32)now); detail = 31; } return; }
         const s32 was = (s32)state >> 25; const u32 fade = state >> 6 & 31, seven = (u32)now & 127; auto set = [&](u32 other, u32 f) { state = (state & 0x3F83F) | seven << 25 | (other & 127) << 18 | f << 6; hand.exchange(node + 0x40, state); };
         if ((s32)(detail & ~16u) <= 14) set(seven, detail & 31); // it fades with what it is part of
@@ -224,7 +236,7 @@ struct Steps {
     }
     // on to the next node; true: the one it was at draws
     bool go(__m128 eye, Hand& hand) {
-        const u8* const p = mem + node;
+        const u8* const p = mem + node; note(node, 0x18);
         switch (p[6]) {
         case 3: by_distance(p, eye, hand); return false;
         case 5: if (const s32 k = (s32)w(p + 0x14); k < 0) back(); else node = below((u32)k); return false;
@@ -237,7 +249,7 @@ struct Steps {
 
 // What does not change while the boxes of a run are looked at: workers with nothing to do may take pieces of them (KZ_VIEW_SHARE)
 struct Look {
-    Planes whole; bool sun, only_things, fresh; u32 bits, wanted, frame, before; __m128 eye, scale; const hzb::Hide* hide; bool dry;
+    Planes whole; bool sun, only_things, fresh; u32 bits, wanted, frame, before; __m128 eye, scale; const hzb::Hide* hide;
     u32 volumes; u16 level_start[VOLUMES], level_end[VOLUMES]; Eight volume[(VOLUMES + 7) / 8][6], walls[VOLUMES]; u8 full[(VOLUMES + 7) / 8]; struct Set { alignas(32) u64 b[4]; } into[VOLUMES]; // the volumes that the view reaches, larger levels first; for each the views into it
     u32 views; Planes view[VIEWS];
 
@@ -267,52 +279,52 @@ struct Look {
         if (sun) { for (; k != NONE; take(k), k = lowest()) if (!view[k].behind(box)) { inside = !view[k].cut(box); return true; } return false; }
         if (!view[k].behind(box)) return true; take(k); for (u32 q = std::size(s.b); q--;) while (s.b[q]) { k = q * 64 + 63 - (u32)_lzcnt_u64(s.b[q]); if (!view[k].behind(box)) return true; take(k); } return false; // the program puts the last one in the place of the first
     }
-    void piece(const Candidate* c, u32 n, Found& f, Hand& hand) const;
+    template <bool NOTED> void piece(const Candidate* c, u32 n, Found& f, Hand& hand) const;
 };
 
-void Look::piece(const Candidate* c, u32 n, Found& f, Hand& hand) const {
+template <bool NOTED> void Look::piece(const Candidate* c, u32 n, Found& f, Hand& hand) const {
     constexpr u32 MANY = 32; struct Thing { Set views; bool inside; const Candidate* c; }; struct Drawn { u32 node, detail, next; }; struct Part { u32 mesh; u8 thing, detail; bool remember; };
     static thread_local Rows<Drawn> drawn; static thread_local Rows<Part> parts; static thread_local std::vector<std::unique_ptr<u8[]>> copies; // (a task does not give its thread away in here)
     for (const Candidate* const end = c + n; c < end;) {
         Thing things[MANY]; u32 m = 0; const Candidate* const stop = std::min(c + MANY, end); for (const Candidate* q = c; q < stop; q++) if (q->record) { const char* const r = (const char*)g_mem + q->record; _mm_prefetch(r + 0x14, _MM_HINT_T0); _mm_prefetch(r + 0x3F, _MM_HINT_T0); }
         for (; c < stop; c++) {
             if (hide && !(c->kind >> 28) && hide->hidden(c->lo, c->hi)) { f.behind++; hzb::gone(*hide, c->lo, c->hi); continue; } // KZ_HZB
-            const Box8 box(c->lo, c->hi); Thing& t = things[m]; bool some; if (c->kind >> 28 == 1 && c->kind >> 16 & 1) { u8 b[16]; const __m128 at = floats(hand.see(c->record + 0x30, 16, b)); some = reaches(Box8(at, at), t.views); } else some = reaches(box, t.views);
+            const Box8 box(c->lo, c->hi); Thing& t = things[m]; bool some; if (c->kind >> 28 == 1 && c->kind >> 16 & 1) { u8 b[16]; const __m128 at = floats(hand.take(c->record + 0x30, 16, b)); if constexpr (NOTED) hand.notes->add(Notes::RECORD, c->record + 0x30, b, 16); some = reaches(Box8(at, at), t.views); } else some = reaches(box, t.views);
             t.inside = false; if (!some || !seen(box, t.views, t.inside)) continue; if (c->kind >> 28) { if (!only_things) f.others.add(c->record); continue; } t.c = c; f.things.add(c->record); m++;
         }
         // ---- their records, then their programs in turns
-        Steps steps[MANY]; u8 going[MANY]; u32 on = 0; drawn.n = parts.n = 0; copies.clear(); u32 programs[MANY];
-        auto run = [&] { while (on) { u32 left = 0; for (u32 k = 0; k < on; k++) { Steps& s = steps[going[k]]; const u32 node = s.node, detail = s.detail; if (s.go(eye, hand)) { const u32 d = drawn.n; drawn.add({ node, detail, NONE }); if (s.first == NONE) s.first = d; else drawn.p[s.last].next = d; s.last = d; _mm_prefetch((const char*)s.mem + node + 0x20 + w(s.mem + node + 0x20), _MM_HINT_T0); }
+        Steps<NOTED> steps[MANY]; u8 going[MANY]; u32 on = 0; drawn.n = parts.n = 0; copies.clear(); u32 programs[MANY];
+        auto run = [&] { while (on) { u32 left = 0; for (u32 k = 0; k < on; k++) { auto& s = steps[going[k]]; const u32 node = s.node, detail = s.detail; if (s.go(eye, hand)) { const u32 d = drawn.n; drawn.add({ node, detail, NONE }); if (s.first == NONE) s.first = d; else drawn.p[s.last].next = d; s.last = d; _mm_prefetch((const char*)s.mem + node + 0x20 + w(s.mem + node + 0x20), _MM_HINT_T0); }
             if (s.node) { _mm_prefetch((const char*)s.mem + s.node, _MM_HINT_T0); _mm_prefetch((const char*)s.mem + s.node + 0x40, _MM_HINT_T0); going[left++] = going[k]; } } on = left; } };
         for (u32 k = 0; k < m; k++) {
-            Steps& s = steps[k]; s.first = NONE; programs[k] = 0; const u32 record = things[k].c->record; u8 b[64]; const u8* r = g_mem + record; if (hand.before >= before::READS) { memcpy(b, r, 64); if (before::any(record, 64)) before::show_kept(b, record, 64); before::stamp(b, record); r = b; }
+            auto& s = steps[k]; s.notes = hand.notes; s.first = NONE; programs[k] = 0; const u32 record = things[k].c->record; u8 b[64]; const u8* r = g_mem + record; if (hand.before >= before::READS) { memcpy(b, r, 64); if (before::any(record, 64)) before::show_kept(b, record, 64); before::stamp(b, record); r = b; } if constexpr (NOTED) hand.notes->add(Notes::RECORD, record, r, 64);
             const u32 flags = w(r + 0x14), update = w(r + 0x18), code = w(r + 0x28), size = w(r + 0x2C) >> 1; const V by = spu::fm(_mm_setr_epi32((int)w(r + 0x20), (int)w(r + 0x24), 0, 0), _mm_castps_si128(scale)); const u32 was = hand.exchange(record + 0x1C, frame);
             if ((!(flags & 0x200000) && !(flags & 0x400000 && update == frame)) || !code) continue; s.option = (!fresh && frame - 1 == was ? 0u : 2u) | (bits & 0x200 ? 0u : 1u); s.thing = things[k].c; _mm_storel_epi64((V*)&s.times, by);
             programs[k] = code; s.last = size; const char* const p = (const char*)g_mem + code; _mm_prefetch(p, _MM_HINT_T0); _mm_prefetch(p + 0x40, _MM_HINT_T0);
         }
         for (u32 k = 0; k < m; k++) if (const u32 code = programs[k]) {
-            Steps& s = steps[k]; if (s.option & 1) for (u32 q = 0; q < k; q++) if (programs[q] == code) { run(); break; } // the same program twice: its state changes
+            auto& s = steps[k]; if (s.option & 1) for (u32 q = 0; q < k; q++) if (programs[q] == code) { run(); break; } // the same program twice: its state changes
             s.mem = g_mem; if (const u32 from = code & ~127u, n_ = (code + s.last + 127 & ~127u) - from; hand.kept(from, n_)) { auto& q = copies.emplace_back(std::make_unique<u8[]>(n_)); memcpy(q.get(), g_mem + from, n_); before::show_kept(q.get(), from, n_); s.mem = q.get() - from; } // (a program of the particles)
-            if ((s32)w(s.mem + code + 0x14) > 0) s.option &= ~1u; s.node = code + 0x20; s.detail = 31; s.depth = 0; if (const u32 next = s.to(code + 0x2C)) s.push(next, 31, false); going[on++] = (u8)k;
+            s.note(code + 0x14, 4); if ((s32)w(s.mem + code + 0x14) > 0) s.option &= ~1u; s.node = code + 0x20; s.detail = 31; s.depth = 0; if (const u32 next = s.to(code + 0x2C)) s.push(next, 31, false); going[on++] = (u8)k;
         }
         run();
         // ---- what they draw
         for (u32 k = 0; k < m; k++) if (programs[k]) {
-            const Steps& s = steps[k]; const bool look = !things[k].inside || hide; for (u32 at = s.first; at != NONE;) { const Drawn d = drawn.p[at]; at = d.next;
+            const auto& s = steps[k]; const bool look = !things[k].inside || hide; for (u32 at = s.first; at != NONE;) { const Drawn d = drawn.p[at]; at = d.next;
                 const u8* const p = s.mem + d.node; const u32 list = s.to(d.node + 0x20); const bool remember = p[7] & 1 && s.option & 1; for (s32 e = 0, count = h(p + 4); e < count; e++) {
-                    const u8* const q = s.mem + list + (u32)e * 12; if (!(w(q + 8) & wanted)) continue; const u32 mesh = w(q); const char* const g = (const char*)g_mem + mesh; if (look) { _mm_prefetch(g, _MM_HINT_T0); _mm_prefetch(g + 0x3F, _MM_HINT_T0); _mm_prefetch(g + 0x80, _MM_HINT_T0); } if (look || remember) _mm_prefetch(g + 0xB4, _MM_HINT_T0);
+                    const u8* const q = s.mem + list + (u32)e * 12; s.note(list + (u32)e * 12, 12); if (!(w(q + 8) & wanted)) continue; const u32 mesh = w(q); const char* const g = (const char*)g_mem + mesh; if (look) { _mm_prefetch(g, _MM_HINT_T0); _mm_prefetch(g + 0x3F, _MM_HINT_T0); _mm_prefetch(g + 0x80, _MM_HINT_T0); } if (look || remember) _mm_prefetch(g + 0xB4, _MM_HINT_T0);
                     parts.add({ mesh, (u8)k, (u8)d.detail, remember }); } } }
         for (u32 at = 0; at < parts.n; at++) { const Part p = parts.p[at];
-            const Thing& t = things[p.thing]; if (p.remember) { const u32 old = hand.look(p.mesh + 0xB4), now = (old & 0x07FFFFFF) | (p.detail & 31u) << 27; if (now != old) hand.exchange(p.mesh + 0xB4, now); if (p.detail == 15) continue; } // (nearly always so already: other cores are reading that line)
+            const Thing& t = things[p.thing]; if (p.remember) { u32 old = hand.look(p.mesh + 0xB4); if constexpr (NOTED) if (const auto i = hand.notes->would.find(p.mesh + 0xB4); i != hand.notes->would.end()) old = i->second; const u32 now = (old & 0x07FFFFFF) | (p.detail & 31u) << 27; if (now != old) hand.exchange(p.mesh + 0xB4, now); if (p.detail == 15) continue; } // (nearly always so already: other cores are reading that line)
             if (t.inside && !hide) { f.meshes.add(p.mesh); continue; }
-            u8 b0[64], b1[32]; const u8 *const q = hand.see(p.mesh, 64, b0), *const x = hand.see(p.mesh + 0x80, 32, b1); const __m128 a = floats(x), b = floats(x + 16); __m128 lo = a, hi = b; const bool none = upside_down(a, b); // its own box, turned into the world
+            __m128 r0, r1, r2, o, a, b; auto read = [&](const u8* q) { r0 = floats(q); r1 = floats(q + 16); r2 = floats(q + 32); o = floats(q + 48); a = floats(q + 0x80); b = floats(q + 0x90); }; read(g_mem + p.mesh); if (u8 own[0xA0]; hand.kept(p.mesh, 0xA0) || NOTED) [[unlikely]] { read(hand.take(p.mesh, 0xA0, own)); if constexpr (NOTED) hand.notes->add(Notes::MESH, p.mesh, own, 0xA0); }
+            __m128 lo = a, hi = b; const bool none = upside_down(a, b); // its own box, turned into the world
             if (!none) {
-                const __m128 r0 = floats(q), r1 = floats(q + 16), r2 = floats(q + 32), o = floats(q + 48);
                 const __m128 x0 = _mm_mul_ps(r0, _mm_shuffle_ps(a, a, 0)), x1 = _mm_mul_ps(r0, _mm_shuffle_ps(b, b, 0)), y0 = _mm_mul_ps(r1, _mm_shuffle_ps(a, a, 0x55)), y1 = _mm_mul_ps(r1, _mm_shuffle_ps(b, b, 0x55)), z0 = _mm_mul_ps(r2, _mm_shuffle_ps(a, a, 0xAA)), z1 = _mm_mul_ps(r2, _mm_shuffle_ps(b, b, 0xAA));
                 hi = _mm_add_ps(_mm_add_ps(_mm_add_ps(o, _mm_max_ps(x0, x1)), _mm_max_ps(y0, y1)), _mm_max_ps(z0, z1)); lo = _mm_add_ps(_mm_add_ps(_mm_add_ps(o, _mm_min_ps(x0, x1)), _mm_min_ps(y0, y1)), _mm_min_ps(z0, z1));
             }
             if (!t.inside) { const Box8 own(lo, hi); bool in = false; for (u32 g = 0; g < std::size(t.views.b) && !in; g++) for (u64 s = t.views.b[g]; s && !in; s &= s - 1) in = !view[g * 64 + (u32)_tzcnt_u64(s)].behind(own); if (!in) continue; }
-            if (hide && !none) { alignas(16) float v[6][4], y[4][3]; for (u32 i = 0; i < 4; i++) _mm_store_ps(v[i], floats(q + i * 16)); _mm_store_ps(v[4], a); _mm_store_ps(v[5], b); // as it lies: middle and half sides, turned
+            if (hide && !none) { alignas(16) float v[6][4], y[4][3]; _mm_store_ps(v[0], r0); _mm_store_ps(v[1], r1); _mm_store_ps(v[2], r2); _mm_store_ps(v[3], o); _mm_store_ps(v[4], a); _mm_store_ps(v[5], b); // as it lies: middle and half sides, turned
                 for (u32 i = 0; i < 3; i++) { y[0][i] = v[3][i]; for (u32 k = 0; k < 3; k++) { y[0][i] += v[k][i] * (v[4][k] + v[5][k]) / 2; y[k + 1][i] = v[k][i] * (v[5][k] - v[4][k]) / 2; } } if (hide->hidden(y)) { f.parts++; hzb::gone(*hide, y); continue; } }
             f.meshes.add(p.mesh);
         }
@@ -320,7 +332,7 @@ void Look::piece(const Candidate* c, u32 n, Found& f, Hand& hand) const {
 }
 
 // ---- the run
-constexpr u32 BLOCK = 0x140, RESULTS = 0x30, LEAVES = 1024, PIECE = 64, ENOUGH = 256; const int mode = [] { const char* e = getenv("KZ_VISIBILITY_NATIVE"); return e ? atoi(e) : 0; }();
+constexpr u32 BLOCK = 0x140, RESULTS = 0x30, LEAVES = 1024, PIECE = 64, ENOUGH = 256; 
 struct Rounding { const u32 was = _mm_getcsr(); Rounding() { _mm_setcsr(kz::kSpuMxcsr); } ~Rounding() { _mm_setcsr(was); } };
 struct Run final : Sights { // of one worker, used again and again
     Level level; View views[VIEWS]; Look look; Batch leaves[LEAVES]; std::vector<Candidate> candidates; std::vector<std::unique_ptr<Found>> found; std::vector<u8> own_level, own_tree, own_boxes; u32 n_views = 0, n_candidates = 0, pieces = 0;
@@ -341,7 +353,7 @@ struct Run final : Sights { // of one worker, used again and again
 
 bool Run::begin(const Hand& hand) { // false: something that the program shall do
     n_views = n_candidates = pieces = 0; const u32 n = w(block + 0xC0), size = w(where + 0x14); if (w(where + 8) || !n || n > SIDES || !w(where + 4) || !size || size > FILE_MOST) return no(w(where + 8) ? "volumes that hide what is in them" : "a view or a level of an unusual size");
-    if (own_level.size() < size) own_level.resize(size); level.at = hand.see(w(where + 0x10), size, own_level.data()); level.size = size; level.odd = false; level.count = w(level.at + 8); level.first = level.count ? level.list(0xC) : 0; if (level.odd || level.count > IN_FILE || level.first + (u64)level.count * 0xA0 > size) return no("a level of an unusual form");
+    if (own_level.size() < size) own_level.resize(size); level.at = hand.see(w(where + 0x10), size, own_level.data()); if (hand.notes) hand.notes->add(Notes::LEVEL, w(where + 0x10), level.at, size); level.size = size; level.odd = false; level.count = w(level.at + 8); level.first = level.count ? level.list(0xC) : 0; if (level.odd || level.count > IN_FILE || level.first + (u64)level.count * 0xA0 > size) return no("a level of an unusual form");
     for (u32 v = 0; v < level.count; v++) { level.closed[v] = w(level[v] + 0x88) != 0; if (w(level[v] + 0x70) > 6) return no("a volume with more than six sides"); } memset(level.used, 0, size / 16 + 1);
     V planes[SIDES]; for (u32 i = 0; i < n; i++) planes[i] = quad(block + i * 16); const V eye = quad(block + 0xD0), towards = one_long(planes[0]); return whole(planes, n, eye, towards) && (!n_views || prepare(hand));
 }
@@ -384,16 +396,16 @@ bool Run::whole(const V* planes, u32 n, V eye, V towards) { // all views
 }
 bool Run::prepare(const Hand& hand) { // what the boxes are held against, and the boxes that the whole view reaches
     Look& k = look; const u32 n = w(block + 0xC0); V planes[SIDES]; for (u32 i = 0; i < n; i++) planes[i] = quad(block + i * 16); k.whole.set(planes, n); k.sun = w(block + 0xE0); k.only_things = w(block + 0xE8); k.fresh = block[0x11C]; k.bits = w(block + 0xF4); k.wanted = w(block + 0x114); k.frame = w(block + 0x118);
-    k.before = hand.before; k.dry = hand.dry; k.eye = floats(block + 0x100); k.scale = _mm_castsi128_ps(_mm_set1_epi32((int)w(block + 0x110))); k.hide = hzb::on && k.bits == 0x100 && !k.sun ? hzb::find(k.frame) : nullptr;
+    k.before = hand.before; k.eye = floats(block + 0x100); k.scale = _mm_castsi128_ps(_mm_set1_epi32((int)w(block + 0x110))); k.hide = hzb::on && mode != 2 && k.bits == 0x100 && !k.sun ? hzb::find(k.frame) : nullptr;
     u16 as[IN_FILE]; k.volumes = k.views = 0; s32 last = INT32_MAX; u32 first = 0; for (u32 v = 0; v < level.count; v++) { // the volumes that the whole view reaches, by their radius
         const V ball = quad(level[v]), out = spu::fneg(all(ball, 3)); bool in = true; for (u32 i = 0; i < n && in; i++) in = !over(out, before_plane(planes[i], ball)); as[v] = 0xFFFF; if (!in) continue;
         if (k.volumes == VOLUMES) return no("more than 256 volumes in view"); const u32 at = k.volumes++; as[v] = (u16)at; const s32 l = level.level(v); if (l > last) return no("volumes that are not sorted by level"); if (l != last) { for (u32 i = first; i < at; i++) k.level_end[i] = (u16)at; first = at; last = l; } k.level_start[at] = (u16)first; k.into[at] = {}; if (!(at & 7)) { k.full[at / 8] = 0; for (Eight& e : k.volume[at / 8]) e.none(); } k.full[at / 8] |= 1 << (at & 7); k.walls[at].none(); for (u32 i = 0; i < w(level[v] + 0x70); i++) { const V p = quad(level[v] + 0x10 + i * 16); k.volume[at / 8][i].set(at & 7, p); k.walls[at].set(i, p); }
     }
     for (u32 i = first; i < k.volumes; i++) k.level_end[i] = (u16)k.volumes;
     for (u32 i = 0; i < n_views; i++) { const View& v = views[order[i]]; const u32 at = as[v.volume]; if (at == 0xFFFF) { if (level.closed[v.volume]) return no("a view into a closed volume"); continue; } k.view[k.views].set(v.plane, v.n); k.into[at].b[k.views / 64] |= 1ull << (k.views & 63); k.views++; } // (into a volume that is not in view: nothing is seen by it)
-    const u32 size = w(where + 4); if (own_tree.size() < size) own_tree.resize(size); Tree tree{ hand.see(w(where), size, own_tree.data()), size / 16, planes, n, leaves, 0, LEAVES }; tree.go(0, number(-1e+10f), number(1e+10f), 1, 0); if (tree.odd) return no("an unusual tree of boxes");
+    const u32 size = w(where + 4); if (own_tree.size() < size) own_tree.resize(size); Tree tree{ hand.see(w(where), size, own_tree.data()), size / 16, planes, n, leaves, 0, LEAVES }; if (hand.notes) hand.notes->add(Notes::TREE, w(where), tree.at, size); tree.go(0, number(-1e+10f), number(1e+10f), 1, 0); if (tree.odd) return no("an unusual tree of boxes");
     u32 boxes = 0; for (u32 i = 0; i < tree.count; i++) boxes += leaves[i].n; if (candidates.size() < boxes) candidates.resize(boxes); Candidate* to = candidates.data(); own_boxes.resize(BATCH * 32);
-    const u32 full = tree.count & ~3u, late = tree.count > 4 ? tree.count - 4 : 0; auto take = [&](u32 i) { const Batch& b = leaves[i]; k.gather(hand.see(b.ea, b.n * 32, own_boxes.data()), b.n, b.inside, to); }; // the program has four buffers. The last four it goes through in the order of the buffers, not in that of the leaves
+    const u32 full = tree.count & ~3u, late = tree.count > 4 ? tree.count - 4 : 0; auto take = [&](u32 i) { const Batch& b = leaves[i]; Candidate* const from = to; k.gather(g_mem + b.ea, b.n, b.inside, to); if (hand.kept(b.ea, b.n * 32) || hand.notes) [[unlikely]] { to = from; k.gather(hand.take(b.ea, b.n * 32, own_boxes.data()), b.n, b.inside, to); if (hand.notes) hand.notes->add(Notes::BOXES, b.ea, own_boxes.data(), b.n * 32); } }; // the program has four buffers. The last four it goes through in the order of the buffers, not in that of the leaves
     for (u32 i = 0; i < late; i++) take(i); for (u32 b = 0; b < 4; b++) { const u32 i = full + b < tree.count ? full + b : full >= 4 ? full - 4 + b : tree.count; if (i < tree.count) take(i); }
     n_candidates = (u32)(to - candidates.data()); return true;
 }
@@ -414,28 +426,85 @@ void next_task(Job& j, const u8* what) { // with the program's own function, whi
 // some 30 us of work here, a few times as much on a Steam Deck.
 struct { std::atomic<u64> runs, pieces, helped; } shared_tally; const int share_how = [] { const char* e = getenv("KZ_VIEW_SHARE"); return e ? atoi(e) : 1; }();
 void Run::piece(SpuThread&, SightsAt&, u32 first, u32 n, bool other) {
-    Rounding toward_zero; for (u32 i = first; i < first + n; i++) { Hand hand{ look.before, false, {} }; look.piece(candidates.data() + i * PIECE, std::min(PIECE, n_candidates - i * PIECE), *found[i], hand); } if (other) shared_tally.helped += n;
+    Rounding toward_zero; for (u32 i = first; i < first + n; i++) { Hand hand{ look.before }; look.piece<false>(candidates.data() + i * PIECE, std::min(PIECE, n_candidates - i * PIECE), *found[i], hand); } if (other) shared_tally.helped += n;
 }
 void Run::look_all(SpuThread& t, Hand& hand) {
-    const bool share = n_candidates > PIECE * 2 && t.owner && !hand.dry && (share_how == 1 || (share_how == 3 && gcm_time_ns() / 2000000000 % 2)); pieces = share ? (n_candidates + PIECE - 1) / PIECE : 1; while (found.size() < pieces) found.push_back(std::make_unique<Found>()); for (u32 i = 0; i < pieces; i++) found[i]->clear();
-    if (!share) look.piece(candidates.data(), n_candidates, *found[0], hand); else {
+    const bool share = n_candidates > PIECE * 2 && t.owner && !hand.notes && (share_how == 1 || (share_how == 3 && gcm_time_ns() / 2000000000 % 2)); pieces = share ? (n_candidates + PIECE - 1) / PIECE : 1; while (found.size() < pieces) found.push_back(std::make_unique<Found>()); for (u32 i = 0; i < pieces; i++) found[i]->clear();
+    if (hand.notes) look.piece<true>(candidates.data(), n_candidates, *found[0], hand); else if (!share) look.piece<false>(candidates.data(), n_candidates, *found[0], hand); else {
         Shared s((Sights*)this, 0, pieces, 1); sights_offer(t, s, std::min(n_candidates / ENOUGH, 3u)); sights_work(t, s); Shares::wait(s); shared_tally.pieces += pieces;
         if (const u64 n = ++shared_tally.runs; n >= 1024 && !(n & (n - 1))) kz_log("KZ_VIEW_SHARE: %llu runs shared natively, %.1f pieces each, %.1f of them by others", (unsigned long long)n, (double)shared_tally.pieces / n, (double)shared_tally.helped / n); }
-    if (look.hide && !hand.dry) { u32 behind = 0, parts = 0; for (u32 i = 0; i < pieces; i++) behind += found[i]->behind, parts += found[i]->parts; hzb::tested(n_candidates, behind, parts); }
+    if (look.hide && !hand.notes) { u32 behind = 0, parts = 0; for (u32 i = 0; i < pieces; i++) behind += found[i]->behind, parts += found[i]->parts; hzb::tested(n_candidates, behind, parts); }
 }
 
-// KZ_VISIBILITY_NATIVE=2: each run here first, without writing anything, then by the program, and the lists compared. What other runs do between the two can make a difference: a thing that the sun's run of the same frame sees in that
-// moment does not fade. The three lists and nothing else: what is written into the things is on the tapes (kb, visibility-native).
-void compare(Job& j, Run& r, u32 results) {
-    static struct { std::atomic<u64> runs, wrong, length; } tally; auto& c = j.t.c; Rounding as_it_was; kz::spu_run(c, *program(), program()->link_base, 0x3078, kz::spu_word0(c.r[0]) & kz::kSpuLsMask); static const char* const name[] = { "things", "others", "meshes" }; static constexpr u32 at[3][3] = { { 0, 4, 8 }, { 0xC, 0x10, 0x14 }, { 0x18, 0x1C, 0x20 } };
-    bool same = true; if (r.n_views) for (u32 k = 0; k < 3; k++) { if (k == 1 && w(r.block + 0xE8) == 1) continue; const Found& f = *r.found[0]; const Row& mine = k == 0 ? f.things : k == 1 ? f.others : f.meshes; const u32 list = w(r.results + at[k][1]), n = std::min(mine.n, (u32)std::max((s32)w(r.results + at[k][2]), 0)), theirs = w(g_mem + results + at[k][0]); u32 i = 0; while (i < n && i < theirs && w(g_mem + list + i * 4) == mine.p[i]) i++; tally.length += n;
-        if (i < n || i < theirs) { same = false; if (const u64 q = tally.wrong + 1; q <= 20 || !(q & (q - 1))) kz_log("KZ_VISIBILITY_NATIVE=2: a run for %X, frame %X: %u %s, the program %u; number %u is %08X, not %08X", w(r.block + 0xF4), w(r.block + 0x118), n, name[k], theirs, i, i < n ? mine.p[i] : 0, i < theirs ? w(g_mem + list + i * 4) : 0); } }
-    if (!same) tally.wrong++; if (const u64 n = ++tally.runs; n >= 256 && !(n & (n - 1))) kz_log("KZ_VISIBILITY_NATIVE=2: %llu runs compared, %llu differ; %.0f entries each", (unsigned long long)n, (unsigned long long)tally.wrong.load(), (double)tally.length / n);
+// ---- KZ_VISIBILITY_NATIVE=2: each run here first, without writing anything, then by the program, and what comes out is compared: the three lists, and with 2 the marks left in the things.
+// The lists are taken as the program puts them out. Later is too late: the task that it starts at its end cuts the shadows' list in parts (halves.cpp) and writes its commands over it.
+// Between the two others may change what both read: the main thread moves a thing, another view of the same frame marks it. So what is read here is noted (Notes), all that the program reads and writes goes on a tape, and a run that differs
+// counts as wrong only if nothing of it had changed. KZ_VISIBILITY_TAPE=FILE: the tapes of the runs that differ, wrong ones first, for kz2 --play-tapes: there the native run gets exactly what the program had, which settles it.
+// 2: the program is the translated one alone, without KZ_VISIBLE and KZ_HZB, and nothing is hidden here either. 3: the program as it is switched, with both; no tape, and whether something has changed is looked up afterwards.
+struct Line { u8 first[128], now[128]; u64 read[2] = {}, known[2] = {}, put[2] = {}; static bool has(const u64* m, u32 i) { return m[i >> 6] >> (i & 63) & 1; } static void set(u64* m, u32 i) { m[i >> 6] |= 1ull << (i & 63); } }; // first: as the program found it; now: as it left it; put: by itself
+struct Given { // from a tape: what the program had and what it left
+    std::unordered_map<u32, Line> lines; std::unordered_map<u32, u32> marks; u32 moved = 0; // marks: words that it changed under a line's lock, before it said that all is there. moved: a line that somebody else changed while it ran
+    template <class F> void each(u32 ea, u32 n, F f) { for (u32 i = 0; i < n;) { Line& l = lines[ea + i & ~127u]; for (u32 k = ea + i & 127; k < 128 && i < n; k++, i++) f(l, k, i); } }
+    void found(u32 ea, const u8* d, u32 n) { each(ea, n, [&](Line& l, u32 k, u32 i) { if (!Line::has(l.known, k)) { l.first[k] = d[i]; Line::set(l.read, k); Line::set(l.known, k); } else if (l.now[k] != d[i] && !moved) moved = ea + i; l.now[k] = d[i]; }); }
+    void left(u32 ea, const u8* d, u32 n) { each(ea, n, [&](Line& l, u32 k, u32 i) { Line::set(l.known, k); Line::set(l.put, k); l.now[k] = d[i]; }); }
+    bool word(u32 ea, u32& v) const { const auto l = lines.find(ea & ~127u); if (l == lines.end() || !Line::has(l->second.known, ea & 127)) return false; v = w(l->second.now + (ea & 127)); return true; }
+    Given(const std::vector<u8>& tape, u32 done, bool whole) { // whole: also the plain reads, which are nearly all of it
+        const u8* put = nullptr; u32 line = 0; bool all_there = false; for (const u8 *p = tape.data(), *end = p + tape.size(); p + 16 <= end;) {
+            u32 q[4]; memcpy(q, p, 16); const u8* const d = p + 16; p = d + q[3]; if (q[0] == 6 && !whole) continue; if (q[0] == 1 || q[0] == 6) found(q[2], d, q[3]); else if (q[0] == 5 || q[0] == 4) left(q[2], d, q[3]); else if (q[0] == 2) { put = d; line = q[2]; }
+            else if (u32 failed; q[0] == 3 && put && (memcpy(&failed, d, 4), !failed)) { if (line == (done & ~127u) && w(put + (done & 127)) == 1) all_there = true; if (!all_there) for (u32 i = 0; i < 128; i += 4) if (u32 v; word(line + i, v) && v != w(put + i)) marks[line + i] = w(put + i); left(line, put, 128); }
+        }
+    }
+};
+struct Tapes { // of the runs that differ, written at the end in the form of job_tapes.cpp
+    struct Head { char program[16]; u32 base, target, ret, back; job_tapes::State state; u32 tape, page[kz::kSpuLsSize / 4096]; }; struct Kept { Head h{}; kz::SpuContext c, end; std::vector<u8> tape, ls; bool wrong; }; static constexpr u32 MOST = 60;
+    const char* const file = mode == 2 ? getenv("KZ_VISIBILITY_TAPE") : nullptr; std::mutex m; std::vector<std::unique_ptr<Kept>> runs; u32 keep(std::unique_ptr<Kept> k) { // its number, 0: no room
+        std::lock_guard g(m); if (runs.size() == MOST) { if (!k->wrong) return 0; const auto i = std::find_if(runs.begin(), runs.end(), [](auto& q) { return !q->wrong; }); if (i == runs.end()) return 0; *i = std::move(k); return (u32)(i - runs.begin()) + 1; } runs.push_back(std::move(k)); return (u32)runs.size(); }
+    void write() {
+        std::lock_guard g(m); if (runs.empty()) { kz_log("KZ_VISIBILITY_TAPE: no run differed, nothing written"); return; } FILE* f = fopen(file, "wb"); if (!f) { kz_log("KZ_VISIBILITY_TAPE: cannot write %s", file); return; } constexpr u32 PAGES = kz::kSpuLsSize / 4096; const u32 head[4] = { (u32)runs.size(), (u32)runs.size() * PAGES, (u32)sizeof(Head), (u32)sizeof(kz::SpuContext) }; fwrite("K2XTAPE1", 8, 1, f); fwrite(head, 16, 1, f);
+        for (auto& k : runs) fwrite(k->ls.data(), k->ls.size(), 1, f); u32 n = 0; for (auto& k : runs) { for (u32& x : k->h.page) x = n++; k->h.tape = (u32)k->tape.size(); fwrite(&k->h, sizeof(Head), 1, f); fwrite(&k->c, sizeof k->c, 1, f); fwrite(&k->end, sizeof k->end, 1, f); fwrite(k->tape.data(), 1, k->tape.size(), f); }
+        fclose(f); u32 wrong = 0; for (auto& k : runs) wrong += k->wrong; kz_log("KZ_VISIBILITY_TAPE: %zu runs that differ, %u of them though nothing had changed, to %s", runs.size(), wrong, file);
+    }
+};
+Tapes& tapes() { static Tapes* const t = [] { auto* q = new Tapes; if (q->file && *q->file) { static void (*before)(); before = kz_at_exit; kz_at_exit = [] { tapes().write(); if (before) before(); }; } return q; }(); return *t; } // (never deleted: a worker may still be at it when the process ends)
+thread_local std::vector<u8>* puts; bool put_out(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) { if (put) { const u32 q[4] = { 5, lsa, ea, size }; puts->insert(puts->end(), (const u8*)q, (const u8*)(q + 4)); puts->insert(puts->end(), t.ls + lsa, t.ls + lsa + size); } return false; }
+
+std::string at_box(const Run& r, const Notes& notes, u32 record) { // what is known here of a thing that is in one list only: its box as it was read, and how far it gets
+    char b[300]; for (auto& q : notes.list) if (q.what == Notes::BOXES) for (u32 i = 0; i < q.n; i += 32) if (const u8* const p = notes.bytes.data() + q.at + i; w(p + 12) == record + 4) {
+        const Look& k = r.look; const u32 kind = w(p + 28); Candidate c[1], *to = c; k.gather(p, 1, false, to); const char* how = "beside the view, or not asked for"; if (to != c) { const Box8 box(c->lo, c->hi); Look::Set s; bool in; how = k.hide && !(kind >> 28) && k.hide->hidden(c->lo, c->hi) ? "hidden" : !k.reaches(box, s) ? "in no volume with a view" : !k.seen(box, s, in) ? "in none of the views" : "seen"; }
+        snprintf(b, sizeof b, " Its box at %08X: %08X %08X %08X to %08X %08X %08X, bits %08X: %s.", q.ea + i, w(p), w(p + 4), w(p + 8), w(p + 16), w(p + 20), w(p + 24), kind, how); return b; }
+    return " It is in none of the boxes read here.";
+}
+void compare(Job& j, Run& r, Hand& hand, u32 results) {
+    static struct { std::atomic<u64> runs, wrong, changed, length, what[Notes::KINDS], during; } tally; static const char* const name[] = { "things", "others", "meshes" }, *const from[] = { "the view", "the level", "the tree", "boxes", "records", "programs", "meshes", "marks" }; static constexpr u32 at[3][3] = { { 0, 4, 8 }, { 0xC, 0x10, 0x14 }, { 0x18, 0x1C, 0x20 } };
+    SpuThread& t = j.t; auto& c = t.c; const Notes& notes = *hand.notes; u8* const mem = c.mem; c.mem = nullptr; auto k = std::make_unique<Tapes::Kept>(); if (mode == 2) { k->ls.assign(t.ls, t.ls + kz::kSpuLsSize); k->c = c; k->h.state = { t.res_ea, t.ev_status, t.ev_mask, t.stalled, t.stall_notify, t.out_mbox, t.out_full }; }
+    static thread_local std::vector<u8> room; Tape tape; tape.d.swap(room); const u32 ret = kz::spu_word0(c.r[0]) & kz::kSpuLsMask; const auto dma = t.dma; if (mode == 2) t.tape = &tape; else { puts = &tape.d; t.dma = put_out; } { Rounding as_it_was; k->h.back = kz::spu_run(c, *program(), program()->link_base, 0x3078, ret); } t.tape = nullptr; t.dma = dma; c.mem = mem; const Given theirs(tape.d, results + 0x24, false); tapes();
+
+    bool same = true; std::string say; char b[300]; for (u32 q = 0; q < 3; q++) {
+        if (q == 1 && w(r.block + 0xE8) == 1) continue; const Row* const mine = !r.n_views ? nullptr : q == 0 ? &r.found[0]->things : q == 1 ? &r.found[0]->others : &r.found[0]->meshes; const u32 list = w(r.results + at[q][1]), n = mine ? std::min(mine->n, (u32)std::max((s32)w(r.results + at[q][2]), 0)) : 0; u32 count = 0, i = 0; const bool put = theirs.word(results + at[q][0], count) && Line::has(theirs.lines.at(results + at[q][0] & ~127u).put, results + at[q][0] & 127);
+        std::vector<u32> its; if (put) for (u32 e = 0, v; e < count && theirs.word(list + e * 4, v); e++) its.push_back(v); while (i < n && i < its.size() && its[i] == mine->p[i]) i++; tally.length += n; if (i == n && i == its.size() && (put || !mine)) continue; same = false;
+        snprintf(b, sizeof b, " %u %s, the program %zu;", n, name[q], its.size()); say += b; std::unordered_map<u32, int> more; for (u32 e = 0; e < n; e++) more[mine->p[e]]++; for (u32 v : its) more[v]--; u32 shown = 0, only = 0; for (auto [v, m_] : more) if (m_) { only++; if (shown++ < 3) { snprintf(b, sizeof b, " %08X only %s.", v, m_ > 0 ? "here" : "there"); say += b; if (q == 0) say += at_box(r, notes, v); } }
+        if (!only) { snprintf(b, sizeof b, " the same ones in another order from number %u on.", i); say += b; }
+    }
+    u32 marks = 0; if (mode == 2) { auto odd = [&](u32 ea, u32 mine, u32 its) { if (!marks++) { snprintf(b, sizeof b, " The mark at %08X is %08X, not %08X.", ea, mine, its); say += b; } }; for (auto [ea, v] : notes.would) if (u32 its = 0; !theirs.word(ea, its) || its != v) odd(ea, v, its); for (auto [ea, v] : theirs.marks) if (!notes.would.contains(ea)) odd(ea, 0, v); same &= !marks; }
+    const u64 n = ++tally.runs; if (!same) {
+        const Given all_of(tape.d, results + 0x24, true);
+        u32 kinds = 0, first = ~0u, a1 = 0, b1 = 0; Notes::What what1{}; for (auto& q : notes.list) { // had something changed?
+            u8 now[32 * BATCH]; const u8* its = nullptr; std::vector<u8> large; if (mode == 3) { if (q.what >= Notes::PROGRAM && q.what != Notes::MESH) continue; its = hand.take(q.ea, q.n, q.n <= sizeof now ? now : (large.resize(q.n), large.data())); }
+            for (u32 i = 0; i < q.n; i++) { u8 v; if (its) { if (q.what == Notes::RECORD && q.n == 64 && i >= 0x1C && i < 0x20) continue; v = its[i]; } else { const auto l = all_of.lines.find(q.ea + i & ~127u); if (l == all_of.lines.end() || !Line::has(l->second.read, q.ea + i & 127)) continue; v = l->second.first[q.ea + i & 127]; }
+                if (v != notes.bytes[q.at + i]) { kinds |= 1u << q.what; if (first == ~0u) { first = q.ea + i & ~3u; what1 = q.what; a1 = w(notes.bytes.data() + q.at + (i & ~3u)); if (its) b1 = w(its + (i & ~3u)); else all_of.word(first, b1), b1 = w(all_of.lines.at(first & ~127u).first + (first & 127)); } } } }
+        const bool changed = kinds || all_of.moved; const u64 m_ = changed ? ++tally.changed : ++tally.wrong; for (u32 q = 0; q < Notes::KINDS; q++) if (kinds >> q & 1) tally.what[q]++; if (!kinds && all_of.moved) tally.during++; u32 number = 0;
+        if (tapes().file && *tapes().file) { snprintf(k->h.program, sizeof k->h.program, "elf13"); k->h.base = program()->link_base; k->h.target = 0x3078; k->h.ret = ret; k->end = c; k->tape = tape.d; k->wrong = !changed; number = tapes().keep(std::move(k)); }
+        if (m_ <= (changed ? 10u : 30u) || !(m_ & (m_ - 1))) { std::string why; if (kinds) { snprintf(b, sizeof b, "had changed in between (%s, first at %08X: %08X, then %08X)", from[what1], first, a1, b1); why = b; } else if (all_of.moved) { snprintf(b, sizeof b, "changed while the program ran (%08X)", all_of.moved); why = b; } else why = "HAD NOT CHANGED"; if (number) why += ", tape " + std::to_string(number);
+            kz_log("KZ_VISIBILITY_NATIVE=%d: a run for %X, frame %X, differs; what it reads %s:%s", mode, w(r.block + 0xF4), w(r.block + 0x118), why.c_str(), say.substr(0, 900).c_str()); }
+    }
+    if (tape.d.capacity()) { tape.d.clear(); room.swap(tape.d); } if (n >= 256 && !(n & (n - 1))) { std::string s; for (u32 q = 0; q < Notes::KINDS; q++) if (const u64 v = tally.what[q]) s += std::string(s.empty() ? ": " : ", ") + from[q] + " " + std::to_string(v); if (const u64 v = tally.during) s += (s.empty() ? ": " : ", ") + std::string("while the program ran ") + std::to_string(v);
+        kz_log("KZ_VISIBILITY_NATIVE=%d: %llu runs compared, %.0f entries each; %llu differ though nothing had changed; %llu more differ where something had%s", mode, (unsigned long long)n, (double)tally.length / n, (unsigned long long)tally.wrong.load(), (unsigned long long)tally.changed.load(), s.c_str()); }
 }
 
 bool visibility(Job& j) {
     SpuThread& t = j.t; if (t.touch || t.dma) return false; alignas(16) u32 a[4]; _mm_store_si128((__m128i*)a, _mm_shuffle_epi32(t.c.r[3], 0x1B)); static thread_local std::unique_ptr<Run> own; if (!own) own = std::make_unique<Run>(); Run& r = *own;
-    Rounding toward_zero; Hand hand{ t.before, mode == 2, {} }; auto copy = [&](u8* to, u32 ea, u32 n) { if (const u8* p = hand.see(ea, n, to); p != to) memcpy(to, p, n); }; copy(r.block, a[0], BLOCK); copy(r.results, a[1], RESULTS); copy(r.where, a[2], 0x30); if (!r.begin(hand)) { static std::atomic<u64> back; if (const u64 n = ++back; n <= 5 || !(n & (n - 1))) kz_log("KZ_VISIBILITY_NATIVE: %llu runs left to the program, this one for %X: %s", (unsigned long long)n, w(r.block + 0xF4), r.why); return false; } if (hand.dry) { if (r.n_views) r.look_all(t, hand); compare(j, r, a[1]); return true; }
+    Rounding toward_zero; static thread_local std::unique_ptr<Notes> notes; if (check) { if (!notes) notes = std::make_unique<Notes>(); notes->list.clear(); notes->bytes.clear(); notes->would.clear(); }
+    Hand hand{ t.before, notes.get() }; hand.take(a[0], BLOCK, r.block); hand.take(a[1], RESULTS, r.results); hand.take(a[2], sizeof r.where, r.where); if (check) { notes->add(Notes::VIEW, a[0], r.block, BLOCK); notes->add(Notes::VIEW, a[2], r.where, sizeof r.where); for (u32 o : { 4, 0x10, 0x1C }) notes->add(Notes::VIEW, a[1] + o, r.results + o, 8); } if (!r.begin(hand)) { static std::atomic<u64> back; if (const u64 n = ++back; n <= 5 || !(n & (n - 1))) kz_log("KZ_VISIBILITY_NATIVE: %llu runs left to the program, this one for %X: %s", (unsigned long long)n, w(r.block + 0xF4), r.why); return false; } if (check) { if (r.n_views) r.look_all(t, hand); compare(j, r, hand, a[1]); return true; }
     if (r.n_views) {
         r.look_all(t, hand);
         const u8* const o = r.results; const u32 others_ = w(r.block + 0xE8); u8 n[4]; auto count = [&](u32 at, u32 v) { st32(n, v); put(j, hand, a[1] + at, n, 4); };
@@ -443,5 +512,5 @@ bool visibility(Job& j) {
     }
     hand.exchange(a[1] + 0x24, 1); if (w(r.block + 0x120)) next_task(j, r.block + 0x120); st32(t.ls + 0x2FD0, 0); return true;
 }
-const native::AddJob mine({ "elf13", 0x78, "KZ_VISIBILITY_NATIVE", "what each view shows", visibility, mode == 2 ? 0u : 0xE700u, mode == 2 ? ~0u : 0xE740u }); // (of the image: constants of 0E120)
+const native::AddJob mine({ "elf13", 0x78, "KZ_VISIBILITY_NATIVE", "what each view shows", visibility, check ? 0u : 0xE700u, check ? ~0u : 0xE740u }); // (of the image: constants of 0E120)
 }

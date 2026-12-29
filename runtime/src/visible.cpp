@@ -395,7 +395,7 @@ void Run::piece(SpuThread& h, SightsAt& at, u32 first, u32 n, bool other) { // s
 }
 
 static bool visible(native::Call& call) {
-    if (original) return false; SpuContext& c = call.c; SpuThread& t = call.t;
+    if (original || call.t.tape) return false; SpuContext& c = call.c; SpuThread& t = call.t;
     { const u32 z = spu_word0(c.r[3]) & kSpuLsMask, a = ls32(t, z + 8), b = ls32(t, z + 16), d = ls32(t, z + 32), n = spu_word0(c.r[5]); if (a > MOST || b > MOST || d > MOST || n > 4096) { static std::atomic<u32> many; if (many++ < 5) kz_log("KZ_VISIBLE: left to the engine: %u volumes, %u views, %u hidden ones, %u boxes", a, b, d, n); all_done(t); return false; } }
     static bool said; if (!said) { said = true; kz_log("KZ_VISIBLE=%d%s", mode, check ? ", checked" : ""); }
     const SpuVec back = c.r[0]; static std::atomic<u32> n; // the calls in between leave another return address there
