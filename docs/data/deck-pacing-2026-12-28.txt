@@ -239,3 +239,8 @@ on, Allow Tearing on, automatic clock, on the charger; KZ_BEAT=2, KZ_LEAVE_OUT=2
   after 1 of the 118 the game had a frame of over 25 ms (KZ_LEAVE_OUT); 115 pictures left out; 20 ms from the call to the screen
   the processors' idle time: C1 19 %, C2 63 %, C3 17 % (into C3 some 1,150 times a second, all processors together); 10.8 W, processor at 2,425 MHz
 Single minutes run from 5 to 17: runs of one minute say nothing about a setting.
+
+THE DEEPEST SLEEP STATE OFF: NO FEWER (2026-12-29, 10:50 to 10:56; id-noc3; as id-base, C3 disabled on all eight processors by the user as root, five minutes):
+  71 repeats: 14.2 a minute (95 %: 10.9 to 17.5) against 11.8 (9.7 to 13.9); by the minute 13 16 13 18 11; C3 not entered once; 11.6 W instead of 10.8
+  after 5 of the 71 the game had a frame of over 25 ms
+So the late wake-up from C3, which SteamOS 3.9.8 puts right, is not what makes this Deck miss. The update may still help by its other changes (kernel, driver, three more pacing fixes); there is no longer a reason to expect it.
