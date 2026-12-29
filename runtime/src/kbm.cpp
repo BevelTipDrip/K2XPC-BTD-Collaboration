@@ -1102,6 +1102,7 @@ struct Route {
     struct At { double t, x, y, yaw, up; }; struct Key { double t; int k; bool down; }; std::vector<At> at; std::vector<Key> keys; double now = 0, held_up = 0; size_t i = 0, k = 0; bool on = false, done = false, down[KEY_COUNT]{};
     bool load(const char* file) { std::ifstream f(file); std::string w; double t0 = -1; while (f >> w) if (w == "m") { At a; double z; f >> a.t >> a.x >> a.y >> z >> a.yaw >> a.up; if (t0 < 0) t0 = a.t; a.t -= t0; at.push_back(a); } else { Key e; int d; f >> e.t >> e.k >> d; e.down = d; if (t0 >= 0 && e.k > 0 && e.k < KEY_COUNT) { e.t -= t0; keys.push_back(e); } } return !at.empty(); }
     At place(double t) const { size_t j = i; while (j + 1 < at.size() && at[j + 1].t <= t) j++; return at[j]; }
+    At before{ -1 }; double said = 0; At past(double back) const { size_t j = i; while (j > 0 && at[j].t > now - back) j--; return at[j]; }
     static double turn(double d) { while (d > 180) d -= 360; while (d < -180) d += 360; return d; }
     void step(double dt, bool (&press)[KEY_COUNT], double& rx, double& ry) { // the same way and view as recorded, corrected all the time; the clock waits while the player is more than a metre behind
         if (!on) { on = true; kz_log("route: %zu places, %zu keys, %.1f s", at.size(), keys.size(), at.back().t); }
@@ -1112,7 +1113,9 @@ struct Route {
         const At ahead = place(now + .12), then = place(now + .03); ex = ahead.x - me_x; ey = ahead.y - me_y; const double a = me_dir / 57.29578, forward = ex * sin(a) + ey * cos(a), right = ex * cos(a) - ey * sin(a), moving = std::hypot(ahead.x - place(now - .05).x, ahead.y - place(now - .05).y), least = moving > .05 ? .12 : .4;
         for (int c = 1; c < KEY_COUNT; c++) if (down[c] && c != bound[A_FORWARD] && c != bound[A_BACK] && c != bound[A_LEFT] && c != bound[A_RIGHT]) press[c] = true;
         if (forward > least) press[bound[A_FORWARD]] = true; if (forward < -least) press[bound[A_BACK]] = true; if (right > least) press[bound[A_RIGHT]] = true; if (right < -least) press[bound[A_LEFT]] = true;
-        const double deg = std::max(.005 * mouse_speed * aim_now * weapon_zoom, 1e-4), g = std::min(1., dt * 15); rx += turn(then.yaw - me_dir) / deg * g; ry += (then.up - me_up) / (invert_y ? deg : -deg) * g;
+        const double deg = std::max(.005 * mouse_speed * aim_now * weapon_zoom, 1e-4), g = std::min(1., dt * 4), v = invert_y ? deg : -deg; const At was = past(.08); // the turning as it was recorded, and a slow correction against where the view should have been when the game last told (it tells 30 times a second)
+        if (before.t >= 0) { rx += turn(then.yaw - before.yaw) / deg; ry += (then.up - before.up) / v; } before = then; rx += turn(was.yaw - me_dir) / deg * g; ry += (was.up - me_up) / v * g;
+        if (now - said > .5) { said = now; kz_log("route: %.1f s, %.2f m off, view %.1f %.1f off", now, std::sqrt(ex * ex + ey * ey), turn(was.yaw - me_dir), was.up - me_up); }
     }
 };
 static void script_main() {
