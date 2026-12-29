@@ -529,7 +529,7 @@ static void presenter_main() {
     }
 }
 static void pace_pause() { // the recorder, before it touches the swapchain
-    { std::unique_lock g(swap_mutex); pace_stop = true; swap_cv.notify_all(); swap_cv.wait(g, [] { return pace_parked; }); } vkDeviceWaitIdle(vk.dev); images_free.clear(); images_held = pace_acquire_at = 0;
+    { std::unique_lock g(swap_mutex); pace_stop = true; swap_cv.notify_all(); swap_cv.wait(g, [] { return pace_parked; }); to_show.clear(); /* the presenter may have parked by itself, before the recorder handed over the image that it still had: that is one of the old swapchain */ } vkDeviceWaitIdle(vk.dev); images_free.clear(); images_held = pace_acquire_at = 0;
     VkSemaphoreCreateInfo si{ VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; auto anew = [&](VkSemaphore& s) { vkDestroySemaphore(vk.dev, s, nullptr); VKC(vkCreateSemaphore(vk.dev, &si, nullptr, &s)); }; for (VkSemaphore& s : sem_acquire) anew(s); for (VkSemaphore& s : sem_render) anew(s); // some were signalled for images that nobody will show
 }
 static void pace_go() {
