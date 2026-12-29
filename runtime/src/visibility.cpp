@@ -200,7 +200,7 @@ struct Steps {
     }
     u32 below(u32 k) const { u32 p = to(node + 16); for (; k && p; k--) p = to(p + 12); return p; }
     static s32 order(u32 v) { const u32 m = v & 0x7FFFFFFF; return m <= 0x7FFFFF ? 0 : v >> 31 ? -(s32)m : (s32)m; } // numbers as the SPU compares them
-    s32 step(const u8* p, __m128 eye) const { // which one by distance; -1: none
+    s32 step(const u8* p, __m128 eye, u32 state) const { // which one by distance; -1: none
         const s32 n = h(p + 4); const u8* const t = p + 0x44; const bool own = !(p[7] & 2); const __m128 lo = own ? floats(p + 0x20) : thing->lo, hi = own ? floats(p + 0x30) : thing->hi; if (upside_down(lo, hi)) return INT32_MIN;
         const __m128 near_ = _mm_max_ps(eye, lo), d = _mm_sub_ps(_mm_min_ps(near_, hi), eye), q = _mm_mul_ps(d, d), s = _mm_add_ss(_mm_add_ss(q, _mm_movehdup_ps(q)), _mm_movehl_ps(q, q)), one = _mm_set_ss(1); __m128 far_ = _mm_setzero_ps();
         if (_mm_comigt_ss(s, _mm_set_ss(1.17549435e-38f))) { const __m128 e = _mm_div_ss(one, _mm_sqrt_ss(s)); far_ = _mm_mul_ss(_mm_fmadd_ss(_mm_fnmadd_ss(s, _mm_mul_ss(e, e), one), _mm_mul_ss(e, _mm_set_ss(.5f)), e), s); }
@@ -208,11 +208,11 @@ struct Steps {
         if (order(mark(0)) > at || !(order(mark(n)) > at) || n < 1) return -1;
         if ((option & 3) != 1) { for (s32 k = 1; k <= n; k++) if (order(mark(k)) > at) return k - 1; return -1; }
         const V wide = _mm_set_epi32(0, 0, 0x3F866666, 0x3F733333); // 5 % either way, so that a step does not come and go
-        for (s32 k = 1; k <= n; k++) { const V m = spu::fm(wide, _mm_set1_epi32((int)mark(k))); if (order((u32)_mm_cvtsi128_si32(m)) > at) return k - 1; if (order((u32)_mm_extract_epi32(m, 1)) > at) return (s32)w(p + 0x40) >> 25; }
+        for (s32 k = 1; k <= n; k++) { const V m = spu::fm(wide, _mm_set1_epi32((int)mark(k))); if (order((u32)_mm_cvtsi128_si32(m)) > at) return k - 1; if (order((u32)_mm_extract_epi32(m, 1)) > at) return (s32)state >> 25; }
         return -1;
     }
     void by_distance(const u8* p, __m128 eye, Hand& hand) {
-        u32 state = w(p + 0x40); s32 now = step(p, eye); if (now == INT32_MIN) now = -1; else if (const s32 forced = (s32)(state << 14) >> 25; forced > -2) now = forced;
+        u32 state = w(p + 0x40); if (hand.dry) [[unlikely]] if (const auto i = hand.would.find(node + 0x40); i != hand.would.end()) state = i->second; s32 now = step(p, eye, state); if (now == INT32_MIN) now = -1; else if (const s32 forced = (s32)(state << 14) >> 25; forced > -2) now = forced;
         if (!(option & 1)) { if (now == -1) back(); else { node = below((u32)now); detail = 31; } return; }
         const s32 was = (s32)state >> 25; const u32 fade = state >> 6 & 31, seven = (u32)now & 127; auto set = [&](u32 other, u32 f) { state = (state & 0x3F83F) | seven << 25 | (other & 127) << 18 | f << 6; hand.exchange(node + 0x40, state); };
         if ((s32)(detail & ~16u) <= 14) set(seven, detail & 31); // it fades with what it is part of
@@ -421,12 +421,21 @@ void Run::look_all(SpuThread& t, Hand& hand) {
     if (!share) look.piece(candidates.data(), n_candidates, *found[0], hand); else {
         Shared s((Sights*)this, 0, pieces, 1); sights_offer(t, s, std::min(n_candidates / ENOUGH, 3u)); sights_work(t, s); Shares::wait(s); shared_tally.pieces += pieces;
         if (const u64 n = ++shared_tally.runs; n >= 1024 && !(n & (n - 1))) kz_log("KZ_VIEW_SHARE: %llu runs shared natively, %.1f pieces each, %.1f of them by others", (unsigned long long)n, (double)shared_tally.pieces / n, (double)shared_tally.helped / n); }
-    if (look.hide) { u32 behind = 0, parts = 0; for (u32 i = 0; i < pieces; i++) behind += found[i]->behind, parts += found[i]->parts; hzb::tested(n_candidates, behind, parts); }
+    if (look.hide && !hand.dry) { u32 behind = 0, parts = 0; for (u32 i = 0; i < pieces; i++) behind += found[i]->behind, parts += found[i]->parts; hzb::tested(n_candidates, behind, parts); }
+}
+
+// KZ_VISIBILITY_NATIVE=2: each run here first, without writing anything, then by the program, and the lists compared. What other runs do between the two can make a difference: a thing that the sun's run of the same frame sees in that
+// moment does not fade. The three lists and nothing else: what is written into the things is on the tapes (kb, visibility-native).
+void compare(Job& j, Run& r, u32 results) {
+    static struct { std::atomic<u64> runs, wrong, length; } tally; auto& c = j.t.c; Rounding as_it_was; kz::spu_run(c, *program(), program()->link_base, 0x3078, kz::spu_word0(c.r[0]) & kz::kSpuLsMask); static const char* const name[] = { "things", "others", "meshes" }; static constexpr u32 at[3][3] = { { 0, 4, 8 }, { 0xC, 0x10, 0x14 }, { 0x18, 0x1C, 0x20 } };
+    bool same = true; if (r.n_views) for (u32 k = 0; k < 3; k++) { if (k == 1 && w(r.block + 0xE8) == 1) continue; const Found& f = *r.found[0]; const Row& mine = k == 0 ? f.things : k == 1 ? f.others : f.meshes; const u32 list = w(r.results + at[k][1]), n = std::min(mine.n, (u32)std::max((s32)w(r.results + at[k][2]), 0)), theirs = w(g_mem + results + at[k][0]); u32 i = 0; while (i < n && i < theirs && w(g_mem + list + i * 4) == mine.p[i]) i++; tally.length += n;
+        if (i < n || i < theirs) { same = false; if (const u64 q = tally.wrong + 1; q <= 20 || !(q & (q - 1))) kz_log("KZ_VISIBILITY_NATIVE=2: a run for %X, frame %X: %u %s, the program %u; number %u is %08X, not %08X", w(r.block + 0xF4), w(r.block + 0x118), n, name[k], theirs, i, i < n ? mine.p[i] : 0, i < theirs ? w(g_mem + list + i * 4) : 0); } }
+    if (!same) tally.wrong++; if (const u64 n = ++tally.runs; n >= 256 && !(n & (n - 1))) kz_log("KZ_VISIBILITY_NATIVE=2: %llu runs compared, %llu differ; %.0f entries each", (unsigned long long)n, (unsigned long long)tally.wrong.load(), (double)tally.length / n);
 }
 
 bool visibility(Job& j) {
     SpuThread& t = j.t; if (t.touch || t.dma) return false; alignas(16) u32 a[4]; _mm_store_si128((__m128i*)a, _mm_shuffle_epi32(t.c.r[3], 0x1B)); static thread_local std::unique_ptr<Run> own; if (!own) own = std::make_unique<Run>(); Run& r = *own;
-    Rounding toward_zero; Hand hand{ t.before, false, {} }; auto copy = [&](u8* to, u32 ea, u32 n) { if (const u8* p = hand.see(ea, n, to); p != to) memcpy(to, p, n); }; copy(r.block, a[0], BLOCK); copy(r.results, a[1], RESULTS); copy(r.where, a[2], 0x30); if (!r.begin(hand)) return false;
+    Rounding toward_zero; Hand hand{ t.before, mode == 2, {} }; auto copy = [&](u8* to, u32 ea, u32 n) { if (const u8* p = hand.see(ea, n, to); p != to) memcpy(to, p, n); }; copy(r.block, a[0], BLOCK); copy(r.results, a[1], RESULTS); copy(r.where, a[2], 0x30); if (!r.begin(hand)) return false; if (hand.dry) { if (r.n_views) r.look_all(t, hand); compare(j, r, a[1]); return true; }
     if (r.n_views) {
         r.look_all(t, hand);
         const u8* const o = r.results; const u32 others_ = w(r.block + 0xE8); u8 n[4]; auto count = [&](u32 at, u32 v) { st32(n, v); put(j, hand, a[1] + at, n, 4); };
