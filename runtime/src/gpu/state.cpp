@@ -691,11 +691,11 @@ static struct { std::deque<std::pair<u32, u32>> held; std::shared_ptr<Tally> las
 static void early_deliver() { if (gate) return; for (auto& [ea, v] : early.held) { timeline("early label", ea, v); if (audit::on) { const u64 a0 = audit::now(); audit::put(audit::LABEL_EARLY, a0, a0, ea, v); } store_word(ea, v); } early.held.clear(); }
 static bool early_label(u32 ea, u32 v) {
     static const bool on = [] { const char* e = getenv("KZ_EARLY_LABEL"); return !e || *e != '0'; }(); constexpr u32 FRAME_DONE = 0xE00104B0; if (!on || ea != FRAME_DONE) return false;
-    static const u32 ahead = frames_ahead(); if (static bool said; ahead > 1 && !said) { said = true; kz_log("gpu: KZ_FRAMES_AHEAD=%u", ahead); } static std::deque<std::shared_ptr<Tally>> open;
+    const u32 ahead = frames_ahead(); if (static u32 told = 1, times; ahead != told && times < 20) { told = ahead; times++; kz_log("gpu: KZ_FRAMES_AHEAD=%u", ahead); } static std::deque<std::shared_ptr<Tally>> open;
     while (!open.empty() && open.front()->done()) open.pop_front();
     if (ahead > 1 ? open.size() >= ahead : early.last && !early.last->done()) { early.late++; return false; }
     for (auto& r : releases) if (!r.t && r.ea == ea) { early.late++; return false; } // never past an older one
-    auto t = std::make_shared<Tally>(); t->open = 1; cur->done.push_back([t] { t->open = 0; }); early.last = t; if (ahead > 1) open.push_back(t); early.n++; early.held.push_back({ ea, v }); early_deliver(); return true;
+    auto t = std::make_shared<Tally>(); t->open = 1; cur->done.push_back([t] { t->open = 0; }); early.last = t; open.push_back(t); early.n++; early.held.push_back({ ea, v }); early_deliver(); return true;
 }
 // The user interrupt, once a frame: its handler (sub_0054CE18, post.cpp) starts the post effects, which on the console the SPUs worked out from the finished picture, and the job that lets the command queue go on to the flip. So it
 // waited, as a label does, until the card was done with all before it. Since the effects are the card's own work too, nothing on this side reads the picture, and the wait only made every frame end with a way to the card and back:
