@@ -24,7 +24,7 @@ void from_rotation(V v, V o[3]) {
     const V one = fone(), no = _mm_setzero_si128(), qy = turn(v, 4), qz = turn(v, 8), qw = turn(v, 12), x2 = fa(v, v), y2 = fa(qy, qy), z2 = fa(qz, qz), xx = fm(v, x2), xw = fm(x2, qw), yy = fm(qy, y2), zz = fm(qz, z2), yw = fm(y2, qw), zw = fm(z2, qw), xz = fm(v, z2), xy = fm(v, y2), yz = fm(qy, z2);
     o[0] = of(fs(one, fa(yy, zz)), fa(xy, zw), fs(xz, yw), no); o[1] = of(fs(xy, zw), fs(one, fa(xx, zz)), fa(yz, xw), no); o[2] = of(fa(xz, yw), fs(yz, xw), fs(one, fa(xx, yy)), no);
 }
-V unit(V v, V len2) { const V n = pref(w0(len2)), g = rsqrt(n), s = fma(fnms(n, fm(g, g), fone()), fm(g, num(0x3F000000)), g); return w0(n) == 0 ? _mm_setzero_si128() : x(s); } // what makes v one long; 0 for nothing
+V unit(V v, V len2) { const V g = rsqrt(len2), s = fma(fnms(len2, fm(g, g), fone()), fm(g, num(0x3F000000)), g); return w0(len2) == 0 ? _mm_setzero_si128() : x(s); } // what makes v one long; 0 for nothing
 void at_time(const Run& r, u32 motion, V t, V dt, u32 to) { // where a thing is between the two ends of the step
     const V p0 = r.q(motion), p1 = r.q(motion + 16), q0 = r.q(motion + 32), q1 = r.q(motion + 48), k = fm(fa(dt, fs(t, turn(p0, 12))), x(turn(p1, 12))), s = fa(q0, q1), l = fm(s, s), n = fa(fa(l, turn(l, 8)), turn(fa(l, turn(l, 8)), 4));
     const V e = fma(n, num(0xBE000000), num(0x3F400000)), m = fm(e, fma(e, fm(e, fm(n, num(0xBF000000))), num(0x3FC00000))), mid = fm(s, x(m)), one = fone(); V v;

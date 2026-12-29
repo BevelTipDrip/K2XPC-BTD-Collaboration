@@ -105,7 +105,7 @@ V way_between(Run& r, Simplex& s, u32 S, u32 a, u32 b, u32 place) { // the way, 
         if (new_b) { const V p = support(r, b, to); s.own[nb] = p; new_b = farther(p, s.own[0], to) && (nb != 3 || farther(p, s.own[2], to)) && (nb != 2 || farther(p, s.own[1], to)); }
         odd = !odd; const bool take_a = new_a && (odd || !new_b), take_b = new_b && !(take_a && odd); if (take_b) { s.B[nb] = T(s.own[nb]); nb++; } if (take_a) na++; if (!take_a && !take_b) break; took = 1; // one at a time
     }
-    s.at[5] = num(took); const V len = dot(s.way, s.way), n = pref(w0(len)), g = rsqrt(n), scale = w0(n) ? x(fma(fnms(n, fm(g, g), fone()), fm(g, num(0x3F000000)), g)) : NO, v = fm(s.way, scale); return set_w(v, dot(fs(s.A[0], s.B[0]), v));
+    s.at[5] = num(took); const V n = dot(s.way, s.way), g = rsqrt(n), scale = w0(n) ? x(fma(fnms(n, fm(g, g), fone()), fm(g, num(0x3F000000)), g)) : NO, v = fm(s.way, scale); return set_w(v, dot(fs(s.A[0], s.B[0]), v));
 }
 void remember(const Run& r, const Simplex& s, u32 mem) { // the corners it ended with: the greatest number first, and the others so that a triangle keeps its sense (program: 194A8)
     r.b(mem + 8, (u32)s.na); r.b(mem + 9, (u32)s.nb); const auto side = [&](const V* p, int n, u32 to) {
