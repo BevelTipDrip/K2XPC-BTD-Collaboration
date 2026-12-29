@@ -229,12 +229,14 @@ static void copy_image(SpuThread& t, u32 lsa, u32 ea, u32 size) {
 }
 static void settle(SpuThread& t, u32 k) { auto& l = t.later[k]; if (dma_stats) dma_count("settled", false, l.ea, l.size); memcpy(t.ls + l.ls, g_mem + l.ea, l.size); l = t.later[--t.later_n]; }
 void spu_settle(SpuThread& t) { while (t.later_n) settle(t, t.later_n - 1); }
+static bool strange_to(const SpuThread::Later& l, const SpuProgram& p) { static const bool all = [] { const char* e = getenv("KZ_SETTLE_ALL"); return e && *e == '1'; }(); return !all && l.of && l.of != &p && (native::takes(*l.of) || (spu_probes_in_place && !strcmp(l.of->name, "wws05"))); }
+void spu_settle_for(SpuThread& t, const SpuProgram& p) { for (u32 k = t.later_n; k--;) if (!strange_to(t.later[k], p)) settle(t, k); }
 const u8* spu_input(SpuThread& t, u32 ls, u32 size) {
     ls &= kSpuLsMask; for (u32 k = t.later_n; k--;) { const auto& l = t.later[k]; if (ls >= l.ls && ls + size <= l.ls + l.size) return g_mem + l.ea + (ls - l.ls); if (ls < l.ls + l.size && l.ls < ls + size) settle(t, k); } return t.ls + ls;
 }
 static bool put_off(SpuThread& t, u32 lsa, u32 ea, u32 size) { // true: it stays where it is until somebody asks for it
-    if (t.later_n) if (auto& l = t.later[t.later_n - 1]; l.ls + l.size == lsa && l.ea + l.size == ea) { l.size += size; return true; }
-    if (t.later_n == std::size(t.later)) return false; t.later[t.later_n++] = { lsa, ea, size }; return true;
+    if (t.later_n) if (auto& l = t.later[t.later_n - 1]; l.ls + l.size == lsa && l.ea + l.size == ea && l.of == t.loading) { l.size += size; return true; }
+    if (t.later_n == std::size(t.later)) return false; t.later[t.later_n++] = { lsa, ea, size, t.loading }; return true;
 }
 // True: done
 static bool load(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) {
@@ -242,7 +244,7 @@ static bool load(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) {
     if (!t.loads || put || size < 256) return false;
     if (!(t.image && ea - t.image_ea < t.image->mem_size && ea - t.image_ea == lsa - t.image_ls)) { t.image = image_at(ea); t.image_ea = ea; t.image_ls = lsa; }
     if (t.image) { // a program done natively (native.h, "whole jobs") needs of itself only its head, by which it is known; and what is loaded after it is its input
-        t.in_place = native::takes(*t.image); if (!t.in_place || !put_off(t, lsa, ea, size)) copy_image(t, lsa, ea, size); else if (ea == t.image_ea) memcpy(t.ls + lsa, g_mem + ea, 64); return true;
+        t.loading = t.image; t.in_place = native::takes(*t.image); if (!t.in_place || !put_off(t, lsa, ea, size)) copy_image(t, lsa, ea, size); else if (ea == t.image_ea) memcpy(t.ls + lsa, g_mem + ea, 64); return true;
     }
     if (t.in_place && lsa >= 0x4000) return put_off(t, lsa, ea, size);
     if (t.loads < 2 || lsa < 0x4000 || size <= 4096) return false;
@@ -255,15 +257,15 @@ u32 spu_job_check(SpuThread& t, const SpuProgram& p, u32 base, u32 target, u32 r
     const auto back = [&](const Half& h) { t.c = h.c; memcpy(t.ls, h.ls, kSpuLsSize); t.res_ea = h.a[0]; t.res_ver = h.a[1]; t.atomic_status = h.a[2]; t.stalled = h.a[3]; t.stall_notify = h.a[4]; t.ev_status = h.a[5]; t.ev_mask = h.a[6]; t.out_mbox = h.a[7]; t.atomic_ready = h.b[0]; t.out_full = h.b[1]; t.dec_base = h.dec; };
     SpuThread::Later later[std::size(t.later)]; const u32 n = t.later_n; memcpy(later, t.later, sizeof later); spu_settle(t); t.c.mem = nullptr; const int loads = t.loads; t.loads = 0; keep(*h0); Tape tape; t.tape = &tape; const u32 r = spu_run(t.c, p, base, target, ret); keep(*h1);
     static thread_local u32 seed = 0x9E3779B9u * (count + 1); u32 kind = 0; const auto junk = [&](u32 from, u32 size) { static const u32 fixed[4] = { 0xFFFFFFFF, 0, 0x7FC00000, 0x01010101 }; for (u32 i = 0; i < size; i += 4) { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; *(u32*)(t.ls + from + i) = kind < 4 ? fixed[kind] : seed; } };
-    const bool grid = n && spu_probes_in_place && !strcmp(p.name, "wws05");
+    const bool grid = n && spu_probes_in_place && !strcmp(p.name, "wws05"); Unread left_out; for (u32 k = 0; k < n; k++) if (strange_to(later[k], p)) left_out.push_back({ later[k].ls, later[k].ls + later[k].size }); // what spu_settle_for would leave: junk there as well
     const auto again = [&](const Unread& where, bool inputs) { // what is other this time
-        back(*h0); kind = (seed >> 7) % 8; tape.at = 0; tape.replay = true; tape.lost = false; tape.other = 0; tape.say.clear(); for (auto [a, b] : where) junk(base + a, b - a & ~3u);
+        back(*h0); kind = (seed >> 7) % 8; tape.at = 0; tape.replay = true; tape.lost = false; tape.other = 0; tape.say.clear(); for (auto [a, b] : where) junk(base + a, b - a & ~3u); for (auto [a, b] : left_out) junk(a, b - a);
         if (inputs) { for (u32 k = 0; k < n; k++) junk(later[k].ls, later[k].size); memcpy(t.later, later, sizeof later); t.later_n = n; }
         t.tape = &tape; const u32 r2 = spu_run(t.c, p, base, target, ret); t.tape = nullptr; t.later_n = 0;
         if (r != r2) tape.say += " returns to another place;"; if (!tape.lost && tape.at != tape.d.size()) tape.say += " ends early;"; bool regs = false; for (u32 k = 80; k < 128; k++) regs |= memcmp(&t.c.r[k], &h1->c.r[k], 16) != 0; if (regs) tape.say += " other registers;";
         const u32 sp = spu_word0(h0->c.r[1]) & kSpuLsMask; u32 other = 0; char q[140]; // the memory it leaves, less its image, inputs that were not loaded and the part below its stack
         for (u32 a = 0xA00; a < kSpuLsSize; a += 16) {
-            if (a - base < p.mem_size || (a < sp && a > sp - 0x3000) || !memcmp(t.ls + a, h1->ls + a, 16)) continue; bool in = false; if (inputs) for (u32 k = 0; k < n; k++) in |= a - later[k].ls < later[k].size; if (in || other++ > 7) continue;
+            if (a - base < p.mem_size || (a < sp && a > sp - 0x3000) || !memcmp(t.ls + a, h1->ls + a, 16)) continue; bool in = false; if (inputs) for (u32 k = 0; k < n; k++) in |= a - later[k].ls < later[k].size; for (auto [x, y] : left_out) in |= a - x < y - x; if (in || other++ > 7) continue;
             const u32* x = (const u32*)(t.ls + a), * y = (const u32*)(h1->ls + a); snprintf(q, sizeof q, " [%X: %08X %08X %08X %08X, not %08X %08X %08X %08X]", a, _byteswap_ulong(x[0]), _byteswap_ulong(x[1]), _byteswap_ulong(x[2]), _byteswap_ulong(x[3]), _byteswap_ulong(y[0]), _byteswap_ulong(y[1]), _byteswap_ulong(y[2]), _byteswap_ulong(y[3])); tape.say += q;
         }
         if (other) { snprintf(q, sizeof q, " leaves %u other quadwords (stack at %X)", other, sp); tape.say += q; } return !tape.say.empty();
