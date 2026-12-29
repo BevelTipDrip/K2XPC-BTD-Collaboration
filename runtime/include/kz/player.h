@@ -2,7 +2,7 @@
 // are never set in it, and the compiler knows that. So what they guard is not in the program at all, instead of being asked for at every draw, job and import.
 // A switch that changes what the game does, or that a player may be asked to set (KZ_BUGS, KZ_FRAMES, KZ_LOG_TIME ...), does not belong in this list.
 #pragma once
-#include <stdlib.h>
+#include <cstdlib>  // first: the C++ library of Linux takes a macro called getenv back in here
 constexpr bool kz_tools_only(const char* name) {
     constexpr const char* ALL[] = {
         "KZ_WAITS", "KZ_WAITS_HASH", "KZ_WAITS_JOBS", "KZ_WAITS_LAST", "KZ_WAITS_TOUCH", "KZ_TRANSFERS", "KZ_TRANSFERS_FRAMES", "KZ_TIMELINE", "KZ_TIMELINE_FRAMES", // recorders

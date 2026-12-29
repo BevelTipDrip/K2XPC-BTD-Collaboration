@@ -107,7 +107,7 @@ unsigned game_build_auto_jobs() { return jobs_for_this_pc(); }
 fs::path game_install_root() {
     if (const wchar_t* e = _wgetenv(L"KZ_SDK_ROOT")) return e;
 #ifndef _WIN32 // the program is in an AppImage, which nothing can be written to: what is the player's has a folder of its own
-    const char* h = getenv("HOME"); return fs::path(h && *h ? h : "/tmp") / "K2XPC";
+    const char* h = getenv("HOME"); return fs::path(h && *h ? h : "/tmp") / "K2XPC-BTD";
 #else
     wchar_t b[MAX_PATH]; GetModuleFileNameW(nullptr, b, MAX_PATH); return fs::path(b).parent_path();
 #endif

@@ -241,7 +241,7 @@ struct Ui {
     void page_texts(const Info& i) {
         const UpdateState us = updater.state;
         // the brand and the clock
-        text(L"K2XPC", f_brand, { 64, 28, 400, 76 }, 0xFFFFFF); text(L"RUNS YOUR OWN COPY ON THIS PC", f_sub, { 66, 76, 600, 98 }, 0xD9D0C7);
+        text(L"K2XPC", f_brand, { 64, 28, 400, 76 }, 0xFFFFFF); text(L"BTD EDITION, A TEST VERSION   \x00B7   RUNS YOUR OWN COPY ON THIS PC", f_sub, { 66, 76, 760, 98 }, 0xD9D0C7);
         if (!own_version.empty()) { uint32_t vc = 0xD9D0C7; std::wstring v = L"version " + own_version; if (us == UpdateState::newest) { v += L"  \x2713 up to date"; vc = 0x8FE6A4; } else if (us == UpdateState::unknown && asked) { v += L"  \x00B7  GitHub could not be reached"; vc = 0xFFD56A; } text(v, f_sub, { 186, 45, 640, 68 }, vc); }
         SYSTEMTIME st; GetLocalTime(&st); wchar_t clk[16]; swprintf(clk, 16, L"%02d:%02d", st.wHour, st.wMinute); text(clk, f_clock, { W - 200, 44, W - 64, 84 }, 0xFFFFFF);
         line({ 64, 112 }, { W - 64, 112 }, 0xFFFFFF, 0.22f);
@@ -378,7 +378,7 @@ static LaunchChoice run_page(bool checked = false) {
     const UINT dpi = GetDpiForSystem(); RECT work{ 0, 0, 1920, 1080 }; SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0); const int ww = work.right - work.left, wh = work.bottom - work.top;
     // The page grows with its window: on a large screen the window takes 72 % of its height, so that the texts are not tiny on 1440 or 2160 lines without Windows' scaling
     const int ph = std::min({ std::max(MulDiv(720, dpi, 96), wh * 72 / 100), wh * 92 / 100, ww * 92 / 100 * 9 / 16 }), pw = ph * 16 / 9; RECT r{ 0, 0, pw, ph }; AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, FALSE, 0, dpi);
-    u.hwnd = CreateWindowExW(0, c.lpszClassName, L"K2XPC", WS_OVERLAPPEDWINDOW, work.left + (ww - (r.right - r.left)) / 2, work.top + std::max(0L, (wh - (r.bottom - r.top)) / 2), r.right - r.left, r.bottom - r.top, nullptr, nullptr, c.hInstance, nullptr);
+    u.hwnd = CreateWindowExW(0, c.lpszClassName, L"K2XPC BTD Edition", WS_OVERLAPPEDWINDOW, work.left + (ww - (r.right - r.left)) / 2, work.top + std::max(0L, (wh - (r.bottom - r.top)) / 2), r.right - r.left, r.bottom - r.top, nullptr, nullptr, c.hInstance, nullptr);
     if (!u.hwnd) kz_log("launcher: CreateWindowExW failed (%lu)", GetLastError());
     // Tests: KZ_LAUNCHER_SHOTS=folder draws off screen (no window shown) and saves the page every 2 s; KZ_LAUNCHER_KEYS="2:right,3:enter" presses keys
     fs::path shots; if (const wchar_t* e = _wgetenv(L"KZ_LAUNCHER_SHOTS")) { shots = e; fs::create_directories(shots); u.wic->CreateBitmap(1280, 720, GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad, u.offscreen.put()); }

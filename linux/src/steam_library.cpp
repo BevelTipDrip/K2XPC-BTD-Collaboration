@@ -33,10 +33,10 @@ bool in_library() { const std::string p = program(); if (p.empty()) return false
 bool can_add() { return !program().empty() && !place().empty() && command() && !in_library(); }
 bool add() {
     // Through a .desktop file the entry gets a name and a picture instead of the AppImage's file name. Steam takes over what is in it and does not need it afterwards, but the picture stays where it is
-    const std::string p = program(); if (p.empty()) return false; const fs::path to = game_install_root() / "userdata"; std::error_code ec; fs::create_directories(to, ec); const char* const mounted = getenv("APPDIR"); const fs::path icon = to / "k2xpc.png", file = to / "K2XPC.desktop";
+    const std::string p = program(); if (p.empty()) return false; const fs::path to = game_install_root() / "userdata"; std::error_code ec; fs::create_directories(to, ec); const char* const mounted = getenv("APPDIR"); const fs::path icon = to / "k2xpc.png", file = to / "K2XPC-BTD.desktop";
     if (mounted) fs::copy_file(fs::path(mounted) / "k2xpc.png", icon, fs::copy_options::overwrite_existing, ec);
     std::string exec = "\""; for (char c : p) { if (strchr("\"`$\\", c)) exec += "\\\\"; if (c == '%') exec += '%'; exec += c; } exec += "\"";
-    { std::ofstream f(file, std::ios::trunc); f << "[Desktop Entry]\nType=Application\nName=Killzone 2 (K2XPC)\nComment=Plays your own copy of Killzone 2\nExec=" << exec << "\nIcon=" << icon.string() << "\nCategories=Game;\nTerminal=false\n"; if (!f.flush()) return false; }
+    { std::ofstream f(file, std::ios::trunc); f << "[Desktop Entry]\nType=Application\nName=Killzone 2 (K2XPC BTD)\nComment=Plays your own copy of Killzone 2\nExec=" << exec << "\nIcon=" << icon.string() << "\nCategories=Game;\nTerminal=false\n"; if (!f.flush()) return false; }
     fs::permissions(file, fs::perms::owner_exec, fs::perm_options::add, ec);
     std::string url = "steam://addnonsteamgame/"; for (unsigned char c : file.string()) { char b[4]; if (isalnum(c) || strchr("-_.~", c)) url += (char)c; else { snprintf(b, 4, "%%%02X", c); url += b; } }
     return run_outside(("touch /tmp/addnonsteamgamefile; exec steam '" + url + "'").c_str()); // the file is what Steam looks for before it believes such a request

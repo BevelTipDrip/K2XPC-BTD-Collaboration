@@ -1,4 +1,4 @@
 #!/bin/sh
-# K2XPC's AppImage starts here. Everything it writes goes to ~/K2XPC (KZ_SDK_ROOT chooses another folder).
+# The AppImage of K2XPC BTD Edition starts here. Everything it writes goes to ~/K2XPC-BTD, beside a K2XPC in ~/K2XPC (KZ_SDK_ROOT chooses another folder).
 here=$(dirname "$(readlink -f "$0")")
 exec "$here/k2xpc/K2XPC" "$@"

@@ -1,4 +1,4 @@
-// See updater.h. On Linux linux/include/updater.inc has the parts that differ (the download, putting it in place). Everything comes from one place, https://github.com/dodoflump/K2XPC: the list of releases from GitHub's public API, the zip from the release itself. Nothing about the
+// See updater.h. On Linux linux/include/updater.inc has the parts that differ (the download, putting it in place). Everything comes from one place, https://github.com/BevelTipDrip/K2XPC-BTD-Collaboration: the list of releases from GitHub's public API, the zip from the release itself. Nothing about the
 // player or the PC is sent. The zip is installed only when its size and its SHA-256 are the ones GitHub lists for it. The player's own things are never written: userdata (saves, settings),
 // the built game, k2xpc.cfg and the data folder. Files are first unpacked beside the install (update.tmp/new), then each one that differs is swapped in and the one before is kept
 // (update.tmp/old) until the new version has started; when one cannot be swapped, all go back. A running program can be renamed, not overwritten: that is why this works on K2XPC.exe itself.
@@ -28,9 +28,9 @@
 namespace fs = std::filesystem;
 
 namespace {
-constexpr const char* kFrom = "https://github.com/dodoflump/K2XPC/releases/download/";
+constexpr const char* kFrom = "https://github.com/BevelTipDrip/K2XPC-BTD-Collaboration/releases/download/";
 #ifdef _WIN32
-constexpr const wchar_t* kList = L"https://api.github.com/repos/dodoflump/K2XPC/releases?per_page=30";
+constexpr const wchar_t* kList = L"https://api.github.com/repos/BevelTipDrip/K2XPC-BTD-Collaboration/releases?per_page=30";
 std::wstring wide(const std::string& s) { if (s.empty()) return {}; const int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0); std::wstring w(n, 0); MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), w.data(), n); return w; }
 
 // ---- https. Windows checks the server's certificate, follows GitHub's redirect to its file server and never leaves https on the way.
@@ -45,9 +45,9 @@ bool fetch(const std::wstring& url, const std::function<bool(const u8*, size_t)>
     std::vector<u8> b(1 << 18); for (;;) { DWORD got = 0; if (!WinHttpReadData(r, b.data(), (DWORD)b.size(), &got)) return no("the connection broke off"); if (!got) return true; if (!take(b.data(), got)) { why = "stopped"; return false; } }
 }
 
-std::string asset_name(const std::string& version) { return "K2XPC-" + version + ".zip"; }
+std::string asset_name(const std::string& version) { return "K2XPC-BTD-" + version + ".zip"; }
 #else
-constexpr const char* kList = "https://api.github.com/repos/dodoflump/K2XPC/releases?per_page=30"; std::string asset_name(const std::string&) { return "K2XPC-x86_64.AppImage"; }
+constexpr const char* kList = "https://api.github.com/repos/BevelTipDrip/K2XPC-BTD-Collaboration/releases?per_page=30"; std::string asset_name(const std::string&) { return "K2XPC-BTD-x86_64.AppImage"; }
 }
 #include "updater.inc"
 namespace {
@@ -74,7 +74,7 @@ struct JsonReader { const char* p, * e; int deep = 0; bool bad = false;
 };
 
 // ---- versions: "v1.0.3", "1.0"
-std::vector<int> parts(const std::string& v) { std::vector<int> r; size_t i = !v.empty() && (v[0] == 'v' || v[0] == 'V'); while (i < v.size() && isdigit((u8)v[i])) { r.push_back(0); while (i < v.size() && isdigit((u8)v[i])) r.back() = std::min(r.back() * 10 + (v[i++] - '0'), 99999); if (i < v.size() && v[i] == '.') i++; else break; } while (!r.empty() && !r.back()) r.pop_back(); return r; }
+std::vector<int> parts(const std::string& v) { std::vector<int> r; size_t i = v.starts_with("btd-") ? 4 : !v.empty() && (v[0] == 'v' || v[0] == 'V'); while (i < v.size() && isdigit((u8)v[i])) { r.push_back(0); while (i < v.size() && isdigit((u8)v[i])) r.back() = std::min(r.back() * 10 + (v[i++] - '0'), 99999); if (i < v.size() && v[i] == '.') i++; else break; } while (!r.empty() && !r.back()) r.pop_back(); return r; }
 bool newer(const std::string& a, const std::string& b) { return parts(a) > parts(b); }
 
 // Release notes as plain text: GitHub writes them in Markdown. What each file of the release is for ("Files") is of no use once it is installed.
@@ -98,7 +98,7 @@ struct Sha256 { BCRYPT_ALG_HANDLE a = nullptr; BCRYPT_HASH_HANDLE h = nullptr; S
 u32 crc32(const u8* p, size_t n) { static const auto t = [] { std::array<std::array<u32, 256>, 8> t{}; for (u32 i = 0; i < 256; i++) { u32 c = i; for (int k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320u ^ c >> 1 : c >> 1; t[0][i] = c; } for (u32 i = 0; i < 256; i++) for (int k = 1; k < 8; k++) t[k][i] = t[0][t[k - 1][i] & 255] ^ t[k - 1][i] >> 8; return t; }();
     u32 c = ~0u; for (; n >= 8; p += 8, n -= 8) { u32 a, b; memcpy(&a, p, 4); memcpy(&b, p + 4, 4); a ^= c; c = t[7][a & 255] ^ t[6][a >> 8 & 255] ^ t[5][a >> 16 & 255] ^ t[4][a >> 24] ^ t[3][b & 255] ^ t[2][b >> 8 & 255] ^ t[1][b >> 16 & 255] ^ t[0][b >> 24]; } while (n--) c = t[0][(c ^ *p++) & 255] ^ c >> 8; return ~c; }
 
-// ---- the zip: every entry has to lie in its folder K2XPC/, with a plain relative name
+// ---- the zip: every entry has to lie in its folder K2XPC-BTD/, with a plain relative name
 struct ZipFile { fs::path to; u32 method, crc, packed, size, at; };
 u32 le(const u8* p, int n) { u32 v = 0; for (int i = n; i--;) v = v << 8 | p[i]; return v; }
 bool zip_list(const std::vector<u8>& z, std::vector<ZipFile>& out, std::string& why) {
@@ -107,7 +107,7 @@ bool zip_list(const std::vector<u8>& z, std::vector<ZipFile>& out, std::string& 
     for (u32 i = 0; i < n; i++) {
         if (at + 46 > z.size() || le(&z[at], 4) != 0x02014B50) return false; const u8* h = &z[at]; const u32 flags = le(h + 8, 2), ln = le(h + 28, 2); ZipFile f{ {}, le(h + 10, 2), le(h + 16, 4), le(h + 20, 4), le(h + 24, 4), 0 }; const size_t local = le(h + 42, 4);
         if (at + 46 + ln > z.size()) return false; std::string name((const char*)h + 46, ln); at += 46 + ln + le(h + 30, 2) + le(h + 32, 2); if (!name.empty() && name.back() == '/') continue;
-        if (!name.starts_with("K2XPC/") || name.find_first_of("\\:*?\"<>|") != name.npos || name.find('\0') != name.npos) { why = "the zip file holds something unexpected: " + name.substr(0, 80); return false; } name.erase(0, 6);
+        if (!name.starts_with("K2XPC-BTD/") || name.find_first_of("\\:*?\"<>|") != name.npos || name.find('\0') != name.npos) { why = "the zip file holds something unexpected: " + name.substr(0, 80); return false; } name.erase(0, 10);
         f.to = fs::u8path(name); for (auto& p : f.to) if (p.empty() || p == "." || p == "..") { why = "the zip file holds something unexpected: " + name.substr(0, 80); return false; } if (name.empty() || f.to.is_absolute() || f.to.has_root_path()) return false;
         if (flags & 1 || (f.method && f.method != 8) || local + 30 > z.size() || le(&z[local], 4) != 0x04034B50) return false; const size_t data = local + 30 + le(&z[local + 26], 2) + le(&z[local + 28], 2); if (data + f.packed > z.size() || data > ~0u) return false; f.at = (u32)data; out.push_back(std::move(f));
     }
@@ -149,11 +149,11 @@ void Updater::look(const fs::path&) {
         return true;
 #endif
     };
-    for (auto& j : all.l) if (!j["draft"].on && !j["prerelease"].on && !parts(j["tag_name"].s).empty() && mine(j)) rel.push_back(&j); std::sort(rel.begin(), rel.end(), [](auto a, auto b) { return newer((*a)["tag_name"].s, (*b)["tag_name"].s); });
+    for (auto& j : all.l) if (!j["draft"].on && j["tag_name"].s.starts_with("btd-") && !parts(j["tag_name"].s).empty() && mine(j)) rel.push_back(&j); std::sort(rel.begin(), rel.end(), [](auto a, auto b) { return newer((*a)["tag_name"].s, (*b)["tag_name"].s); });
     if (rel.empty() || !newer((*rel[0])["tag_name"].s, own)) { kz_log("update: %s is the newest version", own.c_str()); state = UpdateState::newest; return; }
-    const std::string tag = (*rel[0])["tag_name"].s, v = tag.substr(tag[0] == 'v' || tag[0] == 'V'); const Json* zip = nullptr; for (auto& a : (*rel[0])["assets"].l) if (a["name"].s == asset_name(v)) zip = &a;
+    const std::string tag = (*rel[0])["tag_name"].s, v = tag.substr(4); const Json* zip = nullptr; for (auto& a : (*rel[0])["assets"].l) if (a["name"].s == asset_name(v)) zip = &a;
     if (!zip || !(*zip)["browser_download_url"].s.starts_with(kFrom) || !(*zip)["digest"].s.starts_with("sha256:")) { kz_log("update: version %s has no file this launcher can install", v.c_str()); state = UpdateState::unknown; return; }
-    std::string n; for (auto* j : rel) if (newer((*j)["tag_name"].s, own)) { const std::string name = (*j)["name"].s.empty() ? "K2XPC " + (*j)["tag_name"].s : (*j)["name"].s, day = (*j)["published_at"].s.substr(0, 10), line = name + (day.empty() ? "" : "   (" + day + ")"); n += line + "\n" + std::string(line.size(), '=') + "\n\n" + plain((*j)["body"].s) + "\n\n\n"; }
+    std::string n; for (auto* j : rel) if (newer((*j)["tag_name"].s, own)) { const std::string name = (*j)["name"].s.empty() ? "K2XPC BTD Edition " + (*j)["tag_name"].s.substr(4) : (*j)["name"].s, day = (*j)["published_at"].s.substr(0, 10), line = name + (day.empty() ? "" : "   (" + day + ")"); n += line + "\n" + std::string(line.size(), '=') + "\n\n" + plain((*j)["body"].s) + "\n\n\n"; }
     { std::lock_guard g(lock); version = v; url = (*zip)["browser_download_url"].s; digest = (*zip)["digest"].s.substr(7); notes = n; } size = (uint64_t)(*zip)["size"].n; kz_log("update: version %s is there, this is %s", v.c_str(), own.c_str()); state = UpdateState::available;
 }
 

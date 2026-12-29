@@ -53,7 +53,7 @@ inline VkImageLayout image_layout(const Image* i, VkImageLayout l) {
     return i->general && (l == VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL || l == VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL || l == VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL) ? VK_IMAGE_LAYOUT_GENERAL : l;
 }
 extern std::atomic<u32> vk_errors;                                     // validation errors seen so far
-#define VKC(x) do { VkResult r_ = (x); if (r_ < 0) kz_fatal(nullptr, "vulkan: %s = %d (%s:%d)", #x, (int)r_, __FILE__, __LINE__); } while (0)
+#define VKC(x) do { VkResult r_ = (x); if (r_ < 0) kz_fatal(nullptr, "vulkan: %s = %d (%s:%d)", #x, (int)r_, __FILE_NAME__, __LINE__); } while (0)
 
 struct InitOptions { bool window = true, validate = false; std::string cache_dir; };
 void vk_init(const InitOptions& o);

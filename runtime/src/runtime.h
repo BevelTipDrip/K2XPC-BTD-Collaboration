@@ -28,6 +28,7 @@ struct GuestThread {
 
 [[noreturn]] void kz_fatal(PPUContext* ctx, const char* fmt, ...);
 void kz_log(const char* fmt, ...);
+void btd_log();                                          // defaults.cpp: which build this is and which of its changes were switched from outside
 inline bool kz_log_kept = false;                         // log_keep() was called: the log, and other files written while playing, stay in memory until the process ends
 void log_keep();
 inline void (*kz_at_exit)();                          // a diagnostic that writes its file when the process ends (KZ_TRANSFERS): called

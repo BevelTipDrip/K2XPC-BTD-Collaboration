@@ -27,7 +27,7 @@ bool deck_clock_possible() { static const bool deck = first_line("/sys/class/dmi
 
 // ---- the player's choice, from the setup screen: ~/K2XPC/deck.cfg
 static std::filesystem::path config() { return game_install_root() / "deck.cfg"; }
-bool deck_clock_on() { std::ifstream f(config()); std::string k; int v; while (f >> k >> v) if (k == "steady_clock") return v != 0; return true; }
+bool deck_clock_on() { std::ifstream f(config()); std::string k; int v; while (f >> k >> v) if (k == "steady_clock") return v != 0; return false; }
 void deck_clock_set(bool on) { std::ofstream(config()) << "steady_clock " << on << "\n"; }
 
 // ---- the chip, as the kernel shows it: which of the cards knows this setting, and its limit of power

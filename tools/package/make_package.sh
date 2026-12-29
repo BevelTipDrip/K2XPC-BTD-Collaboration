@@ -1,11 +1,11 @@
 #!/bin/sh
 # make_package.sh [BUILD] [OUT]: lays out K2XPC as a player gets it, from a package build (default build/pkg, configured with
-# -DK2XPC_PACKAGE=ON, made here when missing) into OUT (default build/package/K2XPC).
+# -DK2XPC_PACKAGE=ON, made here when missing) into OUT (default build/package/K2XPC). A release is a zip of a folder of the name K2XPC-BTD.
 # No game data and no generated code goes in: the game module is built from the player's EBOOT on first launch.
 # The toolchain comes from build/toolchain (tools/package/get_toolchain.sh): clang-cl and lld-link of the LLVM project's 19.1.5 release
 # (the version of Visual Studio's, so that the game code compiles as in development) and Python's 3.12.10 embeddable package.
 cd "$(dirname "$0")/../.."; B=${1:-build/pkg}; O=${2:-build/package/K2XPC}
-. ./env.sh; [ -f "$B/build.ninja" ] || cmake -S . -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang-cl -DK2XPC_PACKAGE=ON -DKZ_PGO_RT=use > /dev/null || exit 1
+. ./env.sh; [ -f "$B/build.ninja" ] || cmake -S . -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang-cl -DK2XPC_PACKAGE=ON -DKZ_PLAYER=ON -DKZ_PGO_RT=use > /dev/null || exit 1
 ninja -C "$B" kz2 k2xpc_skip | grep -E "error|FAILED" && exit 1
 TC=build/toolchain; [ -x "$TC/llvm/bin/clang-cl.exe" ] && [ -x "$TC/python/python.exe" ] || { echo "build/toolchain is missing: run tools/package/get_toolchain.sh"; exit 1; }
 rm -rf "$O"; mkdir -p "$O/sdk/include/kz" "$O/sdk/game" "$O/sdk/lib" "$O/sdk/shaders" "$O/tools/spurecomp" "$O/tools/shaders" "$O/tools/psarc" "$O/tools/versions" "$O/toolchain/llvm/bin" "$O/toolchain/llvm/lib/clang" "$O/game"
@@ -53,7 +53,25 @@ Python 3.12.10, embeddable package for x64, toolchain/python
 K2XPC contains nothing of the game: no data, no code. You need your own copy.
 EOT
 cat > "$O/README.txt" <<'EOT'
-K2XPC - Killzone 2 on PC, from your own copy
+K2XPC BTD Edition 0.1 - Killzone 2 on PC, from your own copy. A version to test.
+
+This is K2XPC by dodoflump (https://github.com/dodoflump/K2XPC) with our changes for higher and steadier frame rates. It is not the
+official K2XPC: please report what goes wrong with it to us, not to dodoflump:
+https://github.com/BevelTipDrip/K2XPC-BTD-Collaboration
+
+It has a folder of its own and can stand beside an official K2XPC. To take your saves and settings along, copy the folder userdata from
+your K2XPC folder into this one before the first start. Keep the original: both write to their own copy from then on.
+
+What we suggest: PC SETTINGS, FRAME RATE at a fixed value your PC holds, and INPUT DELAY: REDUCED. UNCAPPED works as well, best with a
+limit from your graphics driver or RTSS a little below what your screen can show.
+
+If something is wrong, it helps to know whether one of our changes does it. Open a command prompt in this folder and start it so:
+  set KZ_DEFAULTS=0
+  K2XPC.exe
+With that, none of them is on. If the fault is gone, please tell us, with userdata\k2xpc.log (it names folders of your PC, look through it
+before you send it).
+
+----------------------------------------------------------------------------------------------------------------------------------------
 
 K2XPC contains nothing of the game. It needs your own Killzone 2, put in the folder UPDATE AND GAME DATA HERE (in folders of any name):
   - the European disc, BCES00081, the USA disc, BCUS98116, or the Asian disc, BCAS20066, copied to your PC (the folder holding
@@ -88,7 +106,8 @@ Settings are in the game: PC SETTINGS in the main menu, and PC DISPLAY, GRAPHICS
 OPTIONS in the pause menu. Saves and the logs are in the userdata folder (SAVES in the launcher opens it):
 k2xpc.log is the latest run, k2xpc.1.log to k2xpc.4.log the four before it.
 Something looks wrong (colours, flicker, missing things)? Press F9 while you see it. The game stands still for a few seconds and writes a
-picture and a recording to userdata/bug_reports. Send that folder and the k2xpc logs in userdata to whoever gave you K2XPC.
+picture and a recording to userdata/bug_reports. The recording holds parts of the game: do not put it on a public page. The picture and
+userdata/k2xpc.log are enough for a start.
 In the game: keyboard and mouse, Xbox, DualShock 4, DualSense (PS5) and PS3 controllers. In the launcher: keyboard, mouse and Xbox controllers.
 PS3 controller: plug it in with its USB cable (no Bluetooth) and press SET UP PS3 CONTROLLER at the top of the launcher, once for each USB
 port. It then uses WinUSB, a driver that is part of Windows, and other programs cannot use it. To undo it: Device Manager, uninstall

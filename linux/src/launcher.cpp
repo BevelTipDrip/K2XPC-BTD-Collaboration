@@ -145,7 +145,7 @@ struct Page {
     }
     void draw(const Info& i) {
         u.page(); if (art_of != i.ps3_game) { art_of = i.ps3_game; std::ifstream f(i.ps3_game / "ICON0.PNG", std::ios::binary); art.assign(std::istreambuf_iterator<char>(f), {}); }
-        u.box(64, 44, 72, 128, UI_RED); u.text(Face::bold, 54, 92, 34, L"K2XPC", UI_WHITE); u.text(Face::regular, 20, 94, 100, L"Killzone 2 on Steam Deck, from your own copy", UI_GREY); if (!art.empty()) u.picture(art, 1000, 40, 216, 119);
+        u.box(64, 44, 72, 128, UI_RED); u.text(Face::bold, 54, 92, 34, L"K2XPC BTD Edition", UI_WHITE); u.text(Face::regular, 20, 94, 100, L"Killzone 2 on Steam Deck, from your own copy. A test version", UI_GREY); if (!art.empty()) u.picture(art, 1000, 40, 216, 119);
         float y = 176; auto row = [&](const wchar_t* name, int mark, const std::wstring& v) { u.text(Face::bold, 18, 64, y + 2, name, 0x85857D); if (mark) u.text(Face::bold, 20, 236, y, mark > 0 ? L"\x2713" : L"\x2717", mark > 0 ? UI_GREEN : UI_BAD); u.lines(Face::regular, 20, 264, y, 950, 1, v, mark < 0 ? UI_GREY : UI_WHITE); y += 34; };
         if (i.status != Status::checking) {
             const bool game = !i.ps3_game.empty() && i.status != Status::bad_archive && i.status != Status::other_disc, data = i.have_update && i.status != Status::no_update_data; row(L"GAME", game ? 1 : -1, i.ps3_game.empty() ? L"not found" : shown(i.folder)); row(L"UPDATE 1.29", i.have_update ? 1 : -1, i.have_update ? shown(i.update) : L"not found");
