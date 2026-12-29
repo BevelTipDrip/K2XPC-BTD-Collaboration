@@ -62,6 +62,8 @@ u32 tls_create();                               // guest r13 for a new thread
 
 // Waits for a short time with far better precision than Sleep(), whose 1 us lasts 1 to 2 ms. The engine's physics code polls with sleeps of 1 us.
 void thread_critical();                                                // the calling thread decides the frame rate: it should run on the fastest cores
+// The engine's vertical blanks as an even grid (gcm.cpp, vblank_main), for the thread that presents (gpu/vk.cpp, KZ_BEAT): when the last one was due, how far apart they are, how many make a frame. kz_beat_blank 0: UNCAPPED, no grid.
+inline std::atomic<u64> kz_beat_at{ 0 }; inline std::atomic<u32> kz_beat_blank{ 0 }, kz_beat_count{ 1 };
 void sleep_us(u64 us); inline void (*kz_step_note)(u64 game_us); inline std::atomic<u32> kz_pace_us{ 0 }; /* with an even pace (gpu/vk.cpp): the time from one frame to the next on the screen; 0: none */ void game_sleep(PPUContext& ctx); bool mem_mapped(u32 a);
 
 // Calls a guest function through its descriptor on the current thread.

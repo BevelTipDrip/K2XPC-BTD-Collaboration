@@ -134,6 +134,8 @@ static PPU_FUNC(interrupt_main) {
 // UNCAPPED (-1): 1000 Hz from a timer alone, never followed nor spun for; the engine starts a frame as soon as it can, and the display takes the newest (MAILBOX).
 // When the monitor has a fixed refresh at that rate or at a whole multiple of it, the blank follows the monitor's own (display_sync.cpp): every frame is
 // then shown for the same number of refreshes. Otherwise (a variable refresh shows frames as they come), and for KZ_FPS=240 and runs without a window, an even timer.
+static void beat(double at, double blank, int count) { // at, blank: of the performance counter
+    static const double ns = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return 1e9 / f.QuadPart; }(); kz_beat_count.store((u32)count, std::memory_order_relaxed); kz_beat_blank.store((u32)(blank * ns), std::memory_order_relaxed); kz_beat_at.store((u64)(at * ns), std::memory_order_release); }
 static void vblank_main() {
     SetThreadDescription(GetCurrentThread(), L"vertical blank"); timeBeginPeriod(1); static const bool follow = [] { const char* e = getenv("KZ_DISPLAY_SYNC"); return e ? *e != '0' : !getenv("KZ_NO_WINDOW"); }(); // KZ_DISPLAY_SYNC=1: the main monitor's, also without a window (measurements)
     const HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
@@ -141,7 +143,7 @@ static void vblank_main() {
     for (;;) {
         const int fps = game_fps(); const bool uncapped = fps == -1; bool sync = false; const double hz = follow && !uncapped ? display_follow(&sync) : 0, want = uncapped ? 1000 : fps == 0 ? (hz ? hz : 60) : fps < 0 ? (hz ? hz / 2 : 30) : fps == 45 ? 90 : fps <= 60 ? 60 : fps; // blanks a second (the engine counts two of them at 30 and 45)
         int every = 0; if (sync) { const double q = hz / want; const int r = (int)std::lround(q); if (r >= 1 && std::fabs(q - r) < 0.006 * r) every = r; }
-        if (every) { bool ok = true; for (int i = 0; i < every && ok; i++) ok = display_wait(); if (ok) { if (!following) kz_log("display: frames follow the monitor, one engine blank every %d refreshes", every); following = true; QueryPerformanceCounter(&t); next = (double)t.QuadPart; vblanks++; vblanks.notify_all(); SetEvent(vblank_event); continue; } }
+        if (every) { bool ok = true; for (int i = 0; i < every && ok; i++) ok = display_wait(); if (ok) { if (!following) kz_log("display: frames follow the monitor, one engine blank every %d refreshes", every); following = true; QueryPerformanceCounter(&t); next = (double)t.QuadPart; beat(next, every * f.QuadPart / hz, counts_two(fps) ? 2 : 1); vblanks++; vblanks.notify_all(); SetEvent(vblank_event); continue; } }
         if (following) kz_log("display: frames keep to a timer at %.2f Hz", fps <= 0 ? want : want * 1000.0 / 1001.0); following = false;
         const double was = next; next += fps <= 0 ? f.QuadPart / want : ntsc * 60.0 / want;
 #ifndef _WIN32
@@ -159,6 +161,7 @@ static void vblank_main() {
             if (ms > SPUN + 0.1 && !slept && timer) { LARGE_INTEGER due; due.QuadPart = -(LONGLONG)((ms - SPUN) * 10000); if (SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer, INFINITE); slept = true; } else YieldProcessor();
         }
         if (t.QuadPart - next > f.QuadPart) next = (double)t.QuadPart;  // resumed after a long stall
+        beat(next, uncapped ? 0 : next - was > 0 && next - was < f.QuadPart ? next - was : f.QuadPart / want, counts_two(fps) ? 2 : 1);
         vblanks++; vblanks.notify_all(); SetEvent(vblank_event);
     }
 }

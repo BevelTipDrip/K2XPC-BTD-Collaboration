@@ -9,6 +9,13 @@
 #ifdef _WIN32
 #define VK_USE_PLATFORM_WIN32_KHR
 #endif
+#ifndef _WIN32
+#include <cerrno>
+#include <sched.h>
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
 #include "vk.h"
 #include "indices.h"
 #include <cmath>
@@ -507,24 +514,41 @@ static void raise_driver() { // the threads that start in the graphics driver or
     CloseHandle(all);
 #endif
 }
+// KZ_BEAT=1, with a fixed FRAME RATE: a frame is handed over at the engine's blank and KZ_BEAT_AT ms (2), not when the card happens to be done with it. So what one frame takes more than another does not show in the calls, and the screen
+// (a variable one goes by the calls) or the compositor gets them evenly. A frame that is late goes at once, and the next one keeps to the grid. One done frame may wait (RESERVE): it is there when the next one takes long.
+static const bool by_beat = [] { const char* e = getenv("KZ_BEAT"); return e && *e == '1'; }(); static const double beat_after = pace_set("KZ_BEAT_AT", 2) * 1e6;
+static double beat_for(double last) { // when the frame after the one of `last` is due; 0: no grid
+    const u32 blank = kz_beat_blank.load(std::memory_order_relaxed); if (!by_beat || !blank) return 0; const double base = (double)kz_beat_at.load(std::memory_order_acquire) + beat_after, every = (double)blank * kz_beat_count.load(std::memory_order_relaxed), now = (double)gcm_time_ns();
+    double due = last > 0 ? last + every : now; if (now - due > every * .6) due = now; const double k = std::round((due - base) / blank); double t = base + k * blank; if (last > 0 && t - last < every - blank * .5) t += blank; return t; }
+#ifndef _WIN32
+static void first_in_line() { // Linux raises no thread for a player by itself. Realtime where it is allowed, else through rtkit, which gives the person at the screen a better place
+    const sched_param one{ 1 }; if (!sched_setscheduler(0, SCHED_RR | SCHED_RESET_ON_FORK, &one)) { kz_log("gpu: the thread that presents runs in real time"); return; } const int tid = (int)syscall(SYS_gettid); if (!setpriority(PRIO_PROCESS, tid, -10)) { kz_log("gpu: the thread that presents has a better place (nice -10)"); return; }
+    char c[300]; snprintf(c, sizeof c, "env -u LD_LIBRARY_PATH -u LD_PRELOAD busctl --system call org.freedesktop.RealtimeKit1 /org/freedesktop/RealtimeKit1 org.freedesktop.RealtimeKit1 MakeThreadHighPriorityWithPID tti %d %d -10 > /dev/null 2>&1", (int)getpid(), tid);
+    const int r = system(c); errno = 0; const int nice = getpriority(PRIO_PROCESS, tid); kz_log("gpu: the thread that presents: rtkit %s, nice %d", r ? "refused" : "asked", nice); }
+#endif
 static void presenter_for_limiter() {
+#ifndef _WIN32
+    first_in_line();
+#endif
+    double last_beat = 0; u32 beats = 0, beats_late = 0;
     SetThreadDescription(GetCurrentThread(), L"gpu presenter"); thread_critical(); SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); double passes = 0, next = 0; u64 last_back = 0; int held_by = 0; u32 shown = 0, empty = 0;
     for (;;) {
         ToShow f; bool waited = false; { std::unique_lock g(swap_mutex);
-            if (pace_stop || swap_stale) { to_show.clear(); pace_parked = true; swap_cv.notify_all(); swap_cv.wait(g, [] { return !pace_stop && !swap_stale; }); passes = next = 0; last_back = 0; kz_pace_us.store(0, std::memory_order_relaxed); }
+            if (pace_stop || swap_stale) { to_show.clear(); pace_parked = true; swap_cv.notify_all(); swap_cv.wait(g, [] { return !pace_stop && !swap_stale; }); passes = next = last_beat = 0; last_back = 0; kz_pace_us.store(0, std::memory_order_relaxed); }
             g.unlock(); pace_images(); g.lock(); if (to_show.empty()) { waited = true; swap_cv.wait_for(g, std::chrono::microseconds(500)); if (to_show.empty()) continue; } f = to_show.front(); }
         while (vkWaitForFences(vk.dev, 1, &image_done[f.image], VK_TRUE, 300000) == VK_TIMEOUT) pace_images(); // done, before the call: an overlay (RTSS) draws into the image inside of it, on this queue, and does not wait for the other one. With a reserve it is done long since
         if (pace_lock && wait_shown && present_id >= (u64)pace_lock) for (int n = 0; n < 8 && wait_shown(vk.dev, swap, present_id + 1 - pace_lock, 8000000) == VK_TIMEOUT; n++) pace_images();
+        if (const double due = beat_for(last_beat); due > 0) { u64 now = gcm_time_ns(); beats++; beats_late += (double)now > due + 3e5; while ((double)(now = gcm_time_ns()) < due) { pace_images(); if (due - (double)now > 1200000) sleep_us((u64)std::min((due - (double)now - 1000000) / 1000, 500.)); else _mm_pause(); } last_beat = due; } else last_beat = 0;
         const double cap = port_settings().fps == -1 ? pace_cap : 0; /* only UNCAPPED: at a rate of its own the engine has a clock already, and two of them drift against each other */ if (!cap) next = 0;
         if (cap > 0) { u64 now = gcm_time_ns(); if (next == 0 || (double)now - next > cap) next = (double)now; while ((double)(now = gcm_time_ns()) < next) { pace_images(); if (next - (double)now > 1200000) sleep_us((u64)std::min((next - (double)now - 1000000) / 1000, 500.)); else _mm_pause(); } next += cap; }
         VkPresentInfoKHR p{ VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; p.waitSemaphoreCount = 1; p.pWaitSemaphores = &sem_render[f.image]; p.swapchainCount = 1; p.pSwapchains = &swap; p.pImageIndices = &f.image; Timed times; p.pNext = timed(times, f.frame); const u64 call = gcm_time_ns(); VkResult r;
         { audit::Span s(audit::PRESENT, f.frame); if (present_alone) r = vkQueuePresentKHR(present_queue, &p); else { std::lock_guard g(queue_mutex); r = vkQueuePresentKHR(vk.queue, &p); } }
         const u64 back = gcm_time_ns(); empty += waited;
-        if (last_back) { const double x = (double)(back - last_back); held_by = back - call > 500000 || cap > 0 || pace_lock ? std::min(held_by + 1, 8) : std::max(held_by - 1, 0); passes = passes < 1e6 ? x : passes + (std::clamp(x, .5 * passes, 2 * passes) - passes) / 6; kz_pace_us.store(held_by >= 4 && x < 60e6 ? (u32)(passes / 1000) : 0, std::memory_order_relaxed); }
+        if (last_back) { const double x = (double)(back - last_back); held_by = back - call > 500000 || cap > 0 || last_beat > 0 || pace_lock ? std::min(held_by + 1, 8) : std::max(held_by - 1, 0); passes = passes < 1e6 ? x : passes + (std::clamp(x, .5 * passes, 2 * passes) - passes) / 6; kz_pace_us.store(held_by >= 4 && x < 60e6 ? (u32)(passes / 1000) : 0, std::memory_order_relaxed); }
         last_back = back; if (pace_file) pace_row({ 1, f.frame, f.flip, 0, 0, call, back }); shown_rows(f.frame);
         { std::lock_guard g(swap_mutex); to_show.pop_front(); images_held--; if (r == VK_ERROR_SURFACE_LOST_KHR) surface_gone = swap_stale = true; else if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) swap_stale = true; else if (r < 0) VKC(r); else surface_lost_in_a_row = 0; } swap_cv.notify_all();
         if (++shown == 200) std::thread([] { for (int n = 0; n < 6; n++) { raise_driver(); sleep_us(5000000); } }).detach();
-        if (shown % 6000 == 0) { kz_log("gpu: a thread presents: %.2f ms a frame, none in reserve %u times in the last 6000", passes / 1e6, empty); empty = 0; }
+        if (shown % 6000 == 0) { kz_log("gpu: a thread presents: %.2f ms a frame, none in reserve %u times in the last 6000", passes / 1e6, empty); empty = 0; if (beats) { kz_log("KZ_BEAT: %u frames on the grid, %u of them done too late for it", beats, beats_late); beats = beats_late = 0; } }
     }
 }
 static void presenter_main() {

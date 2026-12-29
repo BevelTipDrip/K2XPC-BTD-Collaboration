@@ -93,6 +93,6 @@ bool display_next(double last, double blanks, double frames, double& next, bool&
     // A twentieth off still fits: 60 on a screen of 59 or 62 Hz is 59 or 62 frames a second then. And never more frames than refreshes: those too many wait in the queue until it is full, and the game goes on in fits and starts (29 ms, 4 ms, 29 ms ..)
     auto fits = [&](double rate) { const double q = at.hz / rate, r = std::round(q); return r >= 1 && std::fabs(q - r) < 0.05 * r ? (int)r : 0; };
     int every = fits(blanks); if (!every && frames < blanks) { every = fits(frames); one = every != 0; } if (!every && at.hz < frames) { every = 1; one = frames < blanks; } if (!every) { std::lock_guard g(done_lock); tick = 0; return false; }
-    if ((calls & 7) == 0) choose(); double e = 0; const double due = last + every * period; e = last_blank + shift - due; e -= std::round(e / period) * period; next = due + std::clamp(e, -.00015, .00015); // slowly: the engine measures its time step
+    static const bool by_beat = [] { const char* b = getenv("KZ_BEAT"); return b && *b == '1'; }(); /* the thread that presents picks the moment itself then: the blanks stay on the refreshes */ if ((calls & 7) == 0 && !by_beat) choose(); double e = 0; const double due = last + every * period; e = last_blank + shift - due; e -= std::round(e / period) * period; next = due + std::clamp(e, -.00015, .00015); // slowly: the engine measures its time step
     std::lock_guard g(done_lock); tick = last; return true;
 }
