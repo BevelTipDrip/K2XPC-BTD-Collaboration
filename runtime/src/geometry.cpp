@@ -1,6 +1,6 @@
 // The geometry pass's list of commands (1.29): elf08, "GeometryRenderingSPU", natively. KZ_GEOMETRY_NATIVE=1 (off unless set).
 // The program goes through what is to be seen, sorts it, and writes the card's commands for each object: 1,100 draws, 2 MB, 10 million instructions a run. It brought 4.3 MB into its local store for that and sent everything out
-// again from there. Here the objects, their materials and programs are read where they lie, and the commands are written where the card reads them. What the card gets is the same to the last bit, also where the program puts
+// again from there. Here the programs are read where they lie, and the commands are written where the card reads them. What the card gets is the same to the last bit, also where the program puts
 // its empty commands: it wrote in pieces of 16 KB, each filled up to 16 bytes, so the pieces are the same here.
 //
 // All numbers are big-endian, offsets hexadecimal.
@@ -8,7 +8,7 @@
 // A record (F0), one object: +0 its matrix, +40 a second one, +80 and +90 its box, +A0 the point that it is sorted by, +B4 bits 7 to 3 how far it is faded in (1F: all there, F: not at all), bit 0 light probes; +B7 bit 1 the camera's
 //   own things (weapon, hands): other matrices, first in order; +B8 bits 1, 0 which point the probes are asked for; +C0 a bit for each kind of drawing that it takes part in (kinds 2 to 17); +C4 what is drawn: kind of figure, two
 //   streams of vertices, indices, first and last, what is added to each index; +E0 its mesh; +EC the card's question whether it is to be seen (-1: none).
-// A mesh (90): +C bits 31 to 29 how many programs, +10 a table with 30 for each: +0 how the card is set (Setting), +4 which colours are written, +10 a float for the light map; +14 how far from here the programs are, 1C each:
+// A mesh (90): +C bits 31 to 29 how many programs, +10 a table with 30 for each: +0 how the card is set (set_as), +4 which colours are written, +10 a float for the light map; +14 how far from here the programs are, 1C each:
 //   {vertex program, fragment program, constants, sizes, -, -> where the parameters go, -, -, kind, size of that / 10}.
 // A program: +0 its name, +A how many attributes, +C how many parameters, +10 the attributes {which of the stream, which of the card}, +12 the parameters, C each: +6 how many registers, +8 the first of them, +A a list of them; +16
 //   the code. The code of a vertex program: +0 how many instructions, +2 where it stands in the card, +4, +8, +C what goes in and out, +12 the instructions, +14 how many of them jump and +10 which, +16 how many constants, +18 where they go.
@@ -21,7 +21,7 @@
 #include "halves.h"
 #include "native.h"
 #include <algorithm>
-#include <cmath>
+#include <atomic>
 #include <cstring>
 #include <memory>
 #include <thread>
@@ -53,10 +53,9 @@ Matrix times(const Matrix& a, const Matrix& b) {
 }
 void to_memory(u8* p, const Matrix& m) { for (u32 k = 0; k < 4; k++) native::Call::store(p + k * 16, _mm_add_ps(m.r[k], _mm_setzero_ps())); } // (no -0 on the SPU)
 
-// The 32 bits of four numbers and what came before, mixed (Jenkins): the program knows a fragment program with its constants by this.
+// Four numbers and what came before, mixed: the program knows a fragment program with its constants by the sum of this.
 __m128i mixed(__m128i a, __m128i b) {
-    const __m128i golden = _mm_set1_epi32((int)0x9E3779B9); __m128i c = b; // (as the function begins: a - golden, golden - b, b)
-    __m128i x = _mm_xor_si128(_mm_sub_epi32(_mm_sub_epi32(a, golden), b), _mm_srli_epi32(b, 13)), y = _mm_xor_si128(_mm_sub_epi32(_mm_sub_epi32(golden, b), x), _mm_slli_epi32(x, 8));
+    const __m128i golden = _mm_set1_epi32((int)0x9E3779B9); __m128i c, x = _mm_xor_si128(_mm_sub_epi32(_mm_sub_epi32(a, golden), b), _mm_srli_epi32(b, 13)), y = _mm_xor_si128(_mm_sub_epi32(_mm_sub_epi32(golden, b), x), _mm_slli_epi32(x, 8));
     c = _mm_xor_si128(_mm_sub_epi32(_mm_sub_epi32(b, x), y), _mm_srli_epi32(y, 13)); x = _mm_xor_si128(_mm_sub_epi32(_mm_sub_epi32(x, y), c), _mm_srli_epi32(c, 12)); y = _mm_xor_si128(_mm_sub_epi32(_mm_sub_epi32(y, c), x), _mm_slli_epi32(x, 16));
     c = _mm_xor_si128(_mm_sub_epi32(_mm_sub_epi32(c, x), y), _mm_srli_epi32(y, 5)); x = _mm_xor_si128(_mm_sub_epi32(_mm_sub_epi32(x, y), c), _mm_srli_epi32(c, 3)); y = _mm_xor_si128(_mm_sub_epi32(_mm_sub_epi32(y, c), x), _mm_slli_epi32(x, 10));
     return _mm_xor_si128(_mm_sub_epi32(_mm_sub_epi32(c, x), y), _mm_srli_epi32(y, 15));
@@ -67,7 +66,8 @@ struct Program { const u8 *p = nullptr, *code = nullptr; void is(const u8* at) {
 
 struct Work { // what is too large for the stack
     alignas(64) u8 first[PIECE + 0x80]; Entry queue[MOST], other[MOST]; alignas(64) u8 parts[2][0x8000], small[4][0x8000];
-    struct Constant { __m128i v; u32 of; }; alignas(64) Constant constant[0x2000]; u32 now = 0; u16 changed[0x2000]; u32 changes = 0, run = 0; struct Sum { u32 run = 0, ea, n, sum; u16 which[12]; __m128i v[12]; } sums[64]; // the constants of the fragment program at hand that are not as in its code: `of` == now
+    // the constants of the fragment program at hand that are not as in its code: `of` == now. sums: of the last programs, and with which constants
+    struct Constant { __m128i v; u32 of; }; alignas(64) Constant constant[0x2000]; u32 now = 0; u16 changed[0x2000]; u32 changes = 0, run = 0; struct Sum { u32 run = 0, ea, n, sum; u16 which[12]; __m128i v[12]; } sums[64];
 };
 
 struct Geometry {
@@ -82,14 +82,16 @@ struct Geometry {
     u32 address[16] = {}, format[16] = {}, used = 0; struct { u32 name = 0, place = 0; } vertex[12]; u32 vertex_used = 0, vertex_now = 0;
     u32 kind = NONE, targets = 1, blend = 0, cull = 1, depth = 3, alpha = 7; u16 colours = 0xF; u8 blend_all = 0, dither = 0, reference = 0, depth_write = 1, stencil = 0;
 
-    bool scene(u32 ea, u32 n) const { return t.before >= before::READS && before::any(ea, n); }
-    // Scene data. While the particles of the next update are being worked out, the state before it is what the lists show (before.h): what is there is taken first, then what is kept is put over it.
-    const u8* see(u32 ea, u32 n, u8* to) const { if (t.before < before::READS || !before::active.load(std::memory_order_relaxed)) return g_mem + ea; memcpy(to, g_mem + ea, n); if (before::any(ea, n)) before::show_kept(to, ea, n); return to; }
-    // Programs: nobody writes into them while the lists are made, so they are not copied unless a line of them is kept all the same
-    const u8* see_large(u32 ea, u32 n, u8* to) const { if (!scene(ea, n)) return g_mem + ea; memcpy(to, g_mem + ea, n); before::show_kept(to, ea, n); return to; }
-    void wrote(u32 ea, u32 n) { j.wrote(ea, n); if (scene(ea, n)) before::add_kept(ea, g_mem + ea, nullptr, n); }
+    bool kept(u32 ea, u32 n) const { return t.before >= before::READS && before::any(ea, n); }
+    // The small things are looked at once, all of each at a moment, as the program did, for the game may be changing them. While the particles of the next update are being worked out, the state before it is what the lists show
+    // (before.h): what is there is taken first, then what is kept is put over it.
+    const u8* see(u32 ea, u32 n, u8* to) const { memcpy(to, g_mem + ea, n); if (kept(ea, n)) before::show_kept(to, ea, n); return to; }
+    // Programs: nobody writes into them, so they are read where they lie (unless a line of them is kept all the same)
+    const u8* see_large(u32 ea, u32 n, u8* to) const { return kept(ea, n) ? see(ea, n, to) : g_mem + ea; }
+    void add_kept(u32 ea, const u8* now, const u8* was, u32 n) { if (t.before >= before::READS && ea - before::LOW < before::END - before::LOW && before::active.load(std::memory_order_relaxed)) before::add_kept(ea, now, was, n); }
+    void wrote(u32 ea, u32 n) { j.wrote(ea, n); add_kept(ea, g_mem + ea, nullptr, n); }
     template <class F> u32 change(u32 ea, F f) { // a word that others change, too; what it was
-        u8 was[4], now[4]; line_update(ea & ~127u, [&](u8* l) { u8* p = l + (ea & 127); memcpy(was, p, 4); st32(now, f(ld32(p))); memcpy(p, now, 4); return true; }); if (scene(ea, 4)) before::add_kept(ea, now, was, 4); return ld32(was);
+        u8 was[4], now[4]; line_update(ea & ~127u, [&](u8* l) { u8* p = l + (ea & 127); memcpy(was, p, 4); st32(now, f(ld32(p))); memcpy(p, now, 4); return true; }); add_kept(ea, now, was, 4); return ld32(was);
     }
     u32 count(u32 ea, int by) { return change(ea, [by](u32 v) { return v + by; }); }
 
@@ -173,8 +175,8 @@ struct Geometry {
     void draw(const u8* r, u32 what), depth_only(const u8* r), object(u32 what);
     u32 sort(u32 list, u32 n); void finish(u32 sp); void run(u32 list, u32 n, bool none);
     alignas(16) u8 after[0x30]; // for the task that comes after
-    Geometry(Job& j, Work& k, const u8* params, const u8* d) : j(j), t(j.t), k(k) {
-        memcpy(P, params, PARAMS); blocks = w(d); size = w(d + 4); table = w(d + 8); base = w(d + 0xC); base_card = w(d + 0x10); semaphore = w(d + 0x14); label = w(d + 0x18); frame = w(d + 0x1C); count_label = w(d + 0x24); gate = w(d + 0x30); back = w(d + 0x34);
+    Geometry(Job& j, Work& k, u32 params, u32 desc) : j(j), t(j.t), k(k) {
+        u8 d[0x90]; see(desc, sizeof d, d); see(params, PARAMS, P); blocks = w(d); size = w(d + 4); table = w(d + 8); base = w(d + 0xC); base_card = w(d + 0x10); semaphore = w(d + 0x14); label = w(d + 0x18); frame = w(d + 0x1C); count_label = w(d + 0x24); gate = w(d + 0x30); back = w(d + 0x34);
         report_odd = w(d + 0x3C) & 1; ea = w(d + 0x44); end = w(d + 0x48); mark = w(d + 0x4C); low = w(d + 0x50); high = w(d + 0x54); report = w(d + 0x60); vram = w(d + 0x78); vram_size = w(d + 0x7C); map = w(d + 0x80); no_fragments(); piece();
     }
 };
@@ -271,7 +273,7 @@ void Geometry::probes(const u8* r) {
 void Geometry::hand_over() {
     const u32 n = waiting_n; if (!n) return; waiting_n = 0; const u8* d = P + 0x290; count(gate + 4, (int)n); count(w(d + 0x78), (int)n);
     alignas(64) u8 l[128]; const u32 list = w(d + 0x60); Job::look(list, l); u32 i = ld16(l + 0x70), group = i & ~15u, told = 0; const u32 entries = ld32(l + 0x3C);
-    for (u32 k = 0; k < n;) { const u32 e = entries + i * 8; line_update(e & ~127u, [&](u8* q) { bool any = false; for (u32 x = e & 127; x < 128 && k < n; x += 8, i++) if (!ld64(q + x)) { st64(q + x, 0x00B00001ull << 32 | waiting[k++]); any = true; if ((i + 1 & ~15u) != group) told = i + 1, group = told & ~15u; } return any; }); }
+    for (u32 x = 0; x < n;) { const u32 e = entries + i * 8; line_update(e & ~127u, [&](u8* q) { bool any = false; for (u32 o = e & 127; o < 128 && x < n; o += 8, i++) if (!ld64(q + o)) { st64(q + o, 0x00B00001ull << 32 | waiting[x++]); any = true; if ((i + 1 & ~15u) != group) told = i + 1, group = told & ~15u; } return any; }); }
     if (told) line_update(list & ~127u, [&](u8* q) { u8* m = q + (list & 127) + 0x70; if (told <= ld16(m)) return false; st16(m, (u16)told); return true; });
     const u32 spurs = ls32(t, 0x1C4); u8* ready = t.ls + 0x100 + w(d + 0x64); do { t.c.mfc = { 0x100, 0, spurs, 128, 0 }; kz::spu_mfc_command(t.c, 0xD0); if (*ready == 8) { t.res_ea = 0; break; } *ready = 8; kz::spu_mfc_command(t.c, 0xB4); } while (t.atomic_status);
 }
@@ -298,7 +300,8 @@ void Geometry::placed(const u8* r, const Program& v, const Program& f, const u8*
     if (p(0x14)) constants(v, p(0x14), other, 4); if (p(0x30)) changes(f, p(0x30), other, 4); if (p(0x34)) changes(f, p(0x34), normal);
 }
 void Geometry::draw(const u8* r, u32 what) {
-    alignas(16) u8 b[0x90], settings[0x30]; const u8* m = see(w(r + 0xE0), 0x90, b); const u32 n = w(m + 0xC) >> 29; const u8* e = m + 0x14 + w(m + 0x14); u32 i = 0; for (; i < n && e[i * 0x1C + 0x1A] != what; i++) {} if (i == n) return; e += i * 0x1C;
+    alignas(16) u8 b[0x90], settings[0x30]; const u8* m = see(w(r + 0xE0), 0x90, b); const u32 n = w(m + 0xC) >> 29; const u8* e = m + 0x14 + w(m + 0x14); u32 i = 0; for (; i < n && e[i * 0x1C + 0x1A] != what; i++) {}
+    if (i == n) { static std::atomic<bool> said; if (!said.exchange(true)) kz_log("KZ_GEOMETRY_NATIVE: a mesh at %08X without a program for drawing of kind %u: left out", w(r + 0xE0), what); return; } e += i * 0x1C; // (the program would take what lies before the first)
     const u32 sizes = w(e + 12), s1 = (sizes >> 22) * 16, s2 = (sizes >> 11 & 0x7FF) * 16, s3 = (sizes & 0x7FF) * 16; Program v, f; v.is(see_large(w(e), s1, k.parts[0])); f.is(see_large(w(e + 4), s2, k.parts[1]));
     const u8 *list = w(e + 8) ? see(w(e + 8), s3, k.small[0]) : nullptr, *to = see(w(e + 0x14), e[0x1B] * 16, k.small[1]), *setting = see(w(m + 0x10) + i * 0x30, 0x30, settings);
     k.now++; k.changes = 0; lit(r, v, f, to, f32(setting + 0x10)); set_as(setting);
@@ -328,9 +331,9 @@ void Geometry::object(u32 what) {
 
 // What the next objects need is asked for ahead: first the record, then what it names, then what the mesh names. Only that: what is read here is not used otherwise, and what the particles' update is just changing is left out.
 void Geometry::ahead(u32 what, u32 how) {
-    const u8* r = g_mem + (what & ~15u); auto want = [](u32 ea, u32 n) { if (ea) for (u32 l = ea & ~63u; l < ea + n; l += 64) _mm_prefetch((const char*)(g_mem + l), _MM_HINT_T0); }; if (!how) return want(what & ~15u, RECORD); if (scene(what & ~15u, RECORD)) return; const u32 kind_ = (what & 15) + 2, m = kind_ > 2 ? w(r + 0xE0) : 0;
+    const u8* r = g_mem + (what & ~15u); auto want = [](u32 ea, u32 n) { if (ea) for (u32 l = ea & ~63u; l < ea + n; l += 64) _mm_prefetch((const char*)(g_mem + l), _MM_HINT_T0); }; if (!how) return want(what & ~15u, RECORD); if (kept(what & ~15u, RECORD)) return; const u32 kind_ = (what & 15) + 2, m = kind_ > 2 ? w(r + 0xE0) : 0;
     if (how == 1) { want(w(r + 0xC8), 0x90); want(w(r + 0xCC), 0x90); want(w(r + 0xD0), 0x30); want(m, 0x90); return; }
-    if (!m || scene(m, 0x90)) return; const u8* q = g_mem + m; const u8* e = q + 0x14 + w(q + 0x14); u32 i = 0; const u32 n = w(q + 0xC) >> 29; for (; i < n && e[i * 0x1C + 0x1A] != kind_; i++) {} if (i == n) return; e += i * 0x1C; const u32 sizes = w(e + 12);
+    if (!m || kept(m, 0x90)) return; const u8* q = g_mem + m; const u8* e = q + 0x14 + w(q + 0x14); u32 i = 0; const u32 n = w(q + 0xC) >> 29; for (; i < n && e[i * 0x1C + 0x1A] != kind_; i++) {} if (i == n) return; e += i * 0x1C; const u32 sizes = w(e + 12);
     want(w(e), std::min((sizes >> 22) * 16, 0x140u)); want(w(e + 4), std::min((sizes >> 11 & 0x7FF) * 16, 0x180u)); want(w(e + 8), (sizes & 0x7FF) * 16); want(w(e + 0x14), e[0x1B] * 16); want(w(q + 0x10) + i * 0x30, 0x30);
 }
 
@@ -338,7 +341,7 @@ u32 Geometry::sort(u32 list, u32 n) { // from the front to the back within each 
     const __m128 eye = vec(P + 0xAB0), looks = vec(P + 0xAC0), one = _mm_set1_ps(1), half = _mm_set1_ps(0.5f), far_ = _mm_set1_ps(4096), none = _mm_setzero_ps(), least = _mm_castsi128_ps(_mm_set1_epi32(0x00800000)); u32 m = 0; u32 count_[4][256] = {};
     for (u32 i = 0; i < n; i++) {
         const u32 a = w(g_mem + list + i * 4); if (!a) break; if (i + 8 < n) { const u32 p = w(g_mem + list + (i + 8) * 4); _mm_prefetch((const char*)(g_mem + p), _MM_HINT_T0); _mm_prefetch((const char*)(g_mem + p + 0xA0), _MM_HINT_T0); _mm_prefetch((const char*)(g_mem + p + 0xC0), _MM_HINT_T0); }
-        alignas(32) u8 b[RECORD]; const u8* r = see(a, RECORD, b); const u32 kinds = w(r + 0xC0) & 0x3FFFC; if (!kinds) continue; __m128 d = none;
+        alignas(32) u8 r[RECORD]; see(a, 0x40, r); see(a + 0xA0, 0x30, r + 0xA0); const u32 kinds = w(r + 0xC0) & 0x3FFFC; if (!kinds) continue; __m128 d = none;
         if (!(r[0xB7] & 2)) {
             const __m128 p = vec(r + 0xA0), v = _mm_sub_ps(_mm_add_ps(_mm_fmadd_ps(vec(r + 0x20), _mm_permute_ps(p, 0xAA), _mm_fmadd_ps(vec(r + 0x10), _mm_permute_ps(p, 0x55), _mm_mul_ps(vec(r), _mm_permute_ps(p, 0)))), vec(r + 0x30)), eye);
             auto sum = [](__m128 q) { return _mm_add_ss(_mm_add_ss(q, _mm_movehdup_ps(q)), _mm_movehl_ps(q, q)); }; const __m128 ahead = sum(_mm_mul_ps(v, looks)), q = sum(_mm_mul_ps(v, v)), some = _mm_cmp_ss(q, least, _CMP_GT_OQ);
@@ -362,7 +365,7 @@ void Geometry::finish(u32 sp) {
     count(w(P + 0xAD8), -1); count(w(P + 0x308), -1);
 }
 void Geometry::run(u32 list, u32 n, bool none) {
-    begin(); if (const u32 a = w(P + 0xADC)) { alignas(16) u8 b[0x30]; memcpy(after, see(a, 0x30, b), 0x30); } if (!none) {
+    begin(); if (const u32 a = w(P + 0xADC)) { see(a, sizeof after, after); } if (!none) {
         n = sort(list, n); u32 i = 0, stop = n; if (t.half && t.half != SHADOW_LATER) { const u32 part = (u32)t.half >> 8, parts = (u32)t.half & 255; i = n * (part - 1) / parts; stop = n * part / parts; } // halves.h: as spu_entered cuts it
         for (; i < stop; i++) { if (i + 9 < stop) ahead(k.queue[i + 9].what, 0); if (i + 6 < stop) ahead(k.queue[i + 6].what, 1); if (i + 3 < stop) ahead(k.queue[i + 3].what, 2); object(k.queue[i].what); }
     }
@@ -370,10 +373,9 @@ void Geometry::run(u32 list, u32 n, bool none) {
 }
 
 bool geometry(Job& j) {
-    SpuThread& t = j.t; if (t.touch || t.dma) return false; // (the recorder of transfers sees the program's own)
+    SpuThread& t = j.t; if (t.touch || t.dma) { static std::atomic<bool> said; if (!said.exchange(true)) kz_log("KZ_GEOMETRY_NATIVE: left to the program where its transfers are recorded"); return false; }
     alignas(16) u32 a[4]; _mm_store_si128((__m128i*)a, _mm_shuffle_epi32(t.c.r[3], 0x1B)); const u32 params = a[2] & ~15u, desc = a[3]; static thread_local std::unique_ptr<Work> work; if (!work) work = std::make_unique<Work>(); const u32 sp = j.word(1) & kz::kSpuLsMask;
-    const u32 was = _mm_getcsr(); _mm_setcsr(kz::kSpuMxcsr); alignas(64) u8 d[0x90], p[PARAMS]; memcpy(d, g_mem + desc, sizeof d); if (before::any(desc, sizeof d)) before::show_kept(d, desc, sizeof d); memcpy(p, g_mem + params, PARAMS); if (t.before >= before::READS && before::any(params, PARAMS)) before::show_kept(p, params, PARAMS);
-    work->run++; Geometry g(j, *work, p, d); g.run(a[0], a[1], a[2] & 15); g.finish(sp); st32(t.ls + 0x2FD0, 0); _mm_setcsr(was); return true; // 2FD0: how it ended
+    const u32 was = _mm_getcsr(); _mm_setcsr(kz::kSpuMxcsr); work->run++; Geometry g(j, *work, params, desc); g.run(a[0], a[1], a[2] & 15); g.finish(sp); st32(t.ls + 0x2FD0, 0); _mm_setcsr(was); return true; // 2FD0: how it ended
 }
 const native::AddJob mine({ "elf08", 0xA8, "KZ_GEOMETRY_NATIVE", "the geometry pass's list", geometry });
 }
