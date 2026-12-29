@@ -321,9 +321,9 @@ void Look::piece(const Candidate* c, u32 n, Found& f, Hand& hand) const {
 }
 
 // ---- the run
-constexpr u32 BLOCK = 0x140, RESULTS = 0x30, LEAVES = 1024, PIECE = 32; const int mode = [] { const char* e = getenv("KZ_VISIBILITY_NATIVE"); return e ? atoi(e) : 0; }();
+constexpr u32 BLOCK = 0x140, RESULTS = 0x30, LEAVES = 1024, PIECE = 64, ENOUGH = 192; const int mode = [] { const char* e = getenv("KZ_VISIBILITY_NATIVE"); return e ? atoi(e) : 0; }();
 struct Rounding { const u32 was = _mm_getcsr(); Rounding() { _mm_setcsr(kz::kSpuMxcsr); } ~Rounding() { _mm_setcsr(was); } };
-struct Run { // of one worker, used again and again
+struct Run final : Sights { // of one worker, used again and again
     Level level; View views[VIEWS]; Look look; Batch leaves[LEAVES]; std::vector<Candidate> candidates; std::vector<std::unique_ptr<Found>> found; std::vector<u8> own_level, own_tree, own_boxes; u32 n_views = 0, n_candidates = 0, pieces = 0;
     u8 block[BLOCK], results[RESULTS], where[0x30];
 
@@ -335,7 +335,8 @@ struct Run { // of one worker, used again and again
         std::swap(order[up], order[last]); sort(first, up - 1, seed); sort(up + 1, last, seed);
     }
     bool begin(const Hand& hand), whole(const V* planes, u32 n, V eye, V ahead_), prepare(const Hand& hand);
-    u32 starts(const V* planes, u32 n, V eye, V ahead_, u32* start);
+    u32 starts(const V* planes, u32 n, V eye, V ahead_, u32* start); void look_all(SpuThread& t, Hand& hand);
+    void piece(SpuThread&, SightsAt&, u32 first, u32 n, bool other) override; bool more() const override { return false; } // KZ_VIEW_SHARE
 };
 
 bool Run::begin(const Hand& hand) { // false: something that the program shall do
@@ -409,11 +410,25 @@ void next_task(Job& j, const u8* what) { // with the program's own function, whi
         kz::spu_run(c, *program(), program()->link_base, 0xE120, Job::HERE); r = kz::spu_word0(c.r[3]); } while (r == 0x80410901);
 }
 
+// The boxes in pieces: workers with nothing to do take some (spurs.cpp), each needs only what is in look and has lists of its own, which are put together in the order of the pieces. Nobody is woken for a short run: ENOUGH boxes are
+// some 25 us of work here and four times as much on a Steam Deck.
+struct { std::atomic<u64> runs, pieces, helped; } shared_tally; const int share_how = [] { const char* e = getenv("KZ_VIEW_SHARE"); return e ? atoi(e) : 1; }();
+void Run::piece(SpuThread&, SightsAt&, u32 first, u32 n, bool other) {
+    Rounding toward_zero; for (u32 i = first; i < first + n; i++) { Hand hand{ look.before, false, {} }; look.piece(candidates.data() + i * PIECE, std::min(PIECE, n_candidates - i * PIECE), *found[i], hand); } if (other) shared_tally.helped += n;
+}
+void Run::look_all(SpuThread& t, Hand& hand) {
+    const bool share = n_candidates > PIECE * 2 && t.owner && !hand.dry && (share_how == 1 || (share_how == 3 && gcm_time_ns() / 2000000000 % 2)); pieces = share ? (n_candidates + PIECE - 1) / PIECE : 1; while (found.size() < pieces) found.push_back(std::make_unique<Found>()); for (u32 i = 0; i < pieces; i++) found[i]->clear();
+    if (!share) look.piece(candidates.data(), n_candidates, *found[0], hand); else {
+        Shared s((Sights*)this, 0, pieces, 1); sights_offer(t, s, std::min(n_candidates / ENOUGH, 3u)); sights_work(t, s); Shares::wait(s); shared_tally.pieces += pieces;
+        if (const u64 n = ++shared_tally.runs; n >= 1024 && !(n & (n - 1))) kz_log("KZ_VIEW_SHARE: %llu runs shared natively, %.1f pieces each, %.1f of them by others", (unsigned long long)n, (double)shared_tally.pieces / n, (double)shared_tally.helped / n); }
+    if (look.hide) { u32 behind = 0, parts = 0; for (u32 i = 0; i < pieces; i++) behind += found[i]->behind, parts += found[i]->parts; hzb::tested(n_candidates, behind, parts); }
+}
+
 bool visibility(Job& j) {
     SpuThread& t = j.t; if (t.touch || t.dma) return false; alignas(16) u32 a[4]; _mm_store_si128((__m128i*)a, _mm_shuffle_epi32(t.c.r[3], 0x1B)); static thread_local std::unique_ptr<Run> own; if (!own) own = std::make_unique<Run>(); Run& r = *own;
     Rounding toward_zero; Hand hand{ t.before, false, {} }; auto copy = [&](u8* to, u32 ea, u32 n) { if (const u8* p = hand.see(ea, n, to); p != to) memcpy(to, p, n); }; copy(r.block, a[0], BLOCK); copy(r.results, a[1], RESULTS); copy(r.where, a[2], 0x30); if (!r.begin(hand)) return false;
     if (r.n_views) {
-        r.pieces = 1; if (r.found.empty()) r.found.push_back(std::make_unique<Found>()); r.found[0]->clear(); r.look.piece(r.candidates.data(), r.n_candidates, *r.found[0], hand);
+        r.look_all(t, hand);
         const u8* const o = r.results; const u32 others_ = w(r.block + 0xE8); u8 n[4]; auto count = [&](u32 at, u32 v) { st32(n, v); put(j, hand, a[1] + at, n, 4); };
         const u32 x = store<&Found::things>(j, hand, r, w(o + 4), w(o + 8), 0xE820, 1024); count(0, x); if (others_ != 1) { const u32 y = store<&Found::others>(j, hand, r, w(o + 0x10), w(o + 0x14), 0xF850, 256); count(0xC, y); } const u32 z = store<&Found::meshes>(j, hand, r, w(o + 0x1C), w(o + 0x20), 0xFC80, 1024); count(0x18, z);
     }

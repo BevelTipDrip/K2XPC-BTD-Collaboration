@@ -334,9 +334,10 @@ constexpr u32 PIECE = 48, ENOUGH = 96, GROUP = 4, BATCHES = 2048, // boxes to a 
               CONSTANTS = 0xE810; // up to there: the program and what it does not change
 struct Scene { std::vector<std::pair<u32, u32>> where; std::vector<u8> bytes; }; // what stays from batch to batch: places in the local store and their contents
 struct Batch { const Scene* scene = nullptr; u32 z = 0, boxes = 0, number = 0; SpuVec r1, r3, r4, r5, r6; std::vector<u8> box; Found found; };
-struct Run { // of one worker, used again and again. While batches are open to others, nothing that they look at moves: batch has all its places from the beginning
+struct Run final : Sights { // of one worker, used again and again. While batches are open to others, nothing that they look at moves: batch has all its places from the beginning
     SpuThread* of = nullptr; u32 boxes = 0, batches = 0, offered = 0, scenes = 0; u64 number = 0; std::atomic<bool> open{ false };
     std::vector<std::unique_ptr<Batch>> batch{ BATCHES }; std::vector<std::unique_ptr<Scene>> scene; std::vector<std::unique_ptr<Shared>> group;
+    void piece(SpuThread& h, SightsAt& at, u32 first, u32 n, bool other) override; bool more() const override { return open.load(std::memory_order_acquire); }
 };
 struct { std::atomic<u64> runs, batches, helped, scenes, wrong, compared; } shared_tally;
 thread_local std::unique_ptr<Run> run_here; // (between the first batch and the end the task does not give its thread away: it only waits for transfers)
@@ -363,7 +364,7 @@ void do_batch(Batch& b, SpuThread& h, const Scene*& there, bool dry) { // on a s
 }
 void prepare(SpuThread& h, const SpuThread& t) { spu_reset(h); h.name = t.name; h.c.program = t.c.program; h.c.mem = t.c.mem; h.before = t.before; h.viewed = false; const u32 from = t.c.program->link_base; memcpy(h.ls + from, t.ls + from, CONSTANTS - from); }
 void offer(Run& r) {
-    if (r.offered == r.batches) return; const size_t n = r.boxes < ENOUGH ? 2 : r.group.size(); r.group.push_back(std::make_unique<Shared>(&r, r.offered, r.batches, 1)); r.offered = r.batches; sights_offer(*r.of, *r.group.back(), n == 0 ? 3 : 0);
+    if (r.offered == r.batches) return; const size_t n = r.boxes < ENOUGH ? 2 : r.group.size(); r.group.push_back(std::make_unique<Shared>((Sights*)&r, r.offered, r.batches, 1)); r.offered = r.batches; sights_offer(*r.of, *r.group.back(), n == 0 ? 3 : 0);
 }
 void all_done(SpuThread& t) { // everything that was put aside, into the program's lists
     Run* r = run_here.get(); if (!r || !r->batches) return; offer(*r); r->open.store(false, std::memory_order_release);
@@ -389,10 +390,9 @@ bool share(SpuContext& c, SpuThread& t) { // true: put aside
     const Scene* const scene = scene_of(r, t, spu_word0(c.r[3]) & kSpuLsMask); r.boxes += number; for (u32 i = 0; i < number; i += PIECE) { put_aside(r, c, t, scene, i, std::min(PIECE, number - i)); if (r.boxes >= ENOUGH && r.batches - r.offered >= GROUP) offer(r); } return true;
 }
 }
-void sights_piece(const void* what, SpuThread& h, SightsAt& at, u32 first, u32 n, bool other) { // spurs.cpp: a worker does these batches, on its spare store
-    Run& r = *(Run*)what; if (at.run != r.number) { prepare(h, *r.of); at.run = r.number; at.scene = nullptr; } const Scene* there = (const Scene*)at.scene; for (u32 i = first; i < first + n; i++) do_batch(*r.batch[i], h, there, false); at.scene = there; if (other) shared_tally.helped += n;
+void Run::piece(SpuThread& h, SightsAt& at, u32 first, u32 n, bool other) { // spurs.cpp: a worker does these batches, on its spare store
+    Run& r = *this; if (at.run != r.number) { prepare(h, *r.of); at.run = r.number; at.scene = nullptr; } const Scene* there = (const Scene*)at.scene; for (u32 i = first; i < first + n; i++) do_batch(*r.batch[i], h, there, false); at.scene = there; if (other) shared_tally.helped += n;
 }
-bool sights_more(const void* what) { return ((const Run*)what)->open.load(std::memory_order_acquire); } // is the run still putting batches aside?
 
 static bool visible(native::Call& call) {
     if (original) return false; SpuContext& c = call.c; SpuThread& t = call.t;

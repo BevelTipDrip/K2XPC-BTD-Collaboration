@@ -349,7 +349,7 @@ static bool ray_dma(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) { Piece& 
 // KZ_VIEW_SHARE: batches of elf13 (visible.cpp), on the thread of by, with its spare local store
 static void sights_cast(Worker& by, const void* what, u32 first, u32 n, bool other) {
     if (!by.sight) { by.sight = spu_new("elf13"); by.sight->id = by.id; by.sight->owner = &by; } SpuThread& h = *by.sight; const u64 from = audit::jobs_now.load(std::memory_order_relaxed) ? audit::now() : 0;
-    SpuThread* const was = by.active.load(); by.active = &h; spu_bind(&h); sights_piece(what, h, by.sight_at, first, n, other); spu_bind(was); by.active = was;
+    SpuThread* const was = by.active.load(); by.active = &h; spu_bind(&h); ((Sights*)what)->piece(h, by.sight_at, first, n, other); spu_bind(was); by.active = was;
     if (from) audit::put(audit::JOB, from, audit::now(), (u32)by.wid << 16 | by.index, 0, 0, other ? "elf13 helped" : "elf13 own share");
 }
 void sights_offer(SpuThread& owner, Shared& j, u32 wake) { Inst& in = *((Worker*)owner.owner)->in; in.sights.offer(j); for (u32 g = 0; g < GROUPS && wake; g++) { const u32 w = std::min(wake, in.bells[g].sleepers.load()); if (w) kick(in, w, 1u << g); wake -= w; } }
@@ -358,7 +358,7 @@ static bool help_sights(Worker& me, u32 epoch) { // stays with the run while it 
     Inst& in = *me.in; auto& bell = in.bells[me.group]; const void* what = nullptr; bool any = false; u64 idle = 0;
     for (;;) {
         u32 a, n; if (Shared* j = in.sights.any() ? in.sights.take(a, n) : nullptr) { what = j->what; sights_cast(me, what, a, n, true); Shares::done(*j); any = true; idle = 0; if (bell.epoch.load(std::memory_order_relaxed) != epoch) return true; continue; }
-        if (!what || !sights_more(what) || bell.epoch.load(std::memory_order_relaxed) != epoch) return any; const u64 t = audit::now(); if (!idle) idle = t; else if (t - idle > 40000) return any; _mm_pause();
+        if (!what || !((const Sights*)what)->more() || bell.epoch.load(std::memory_order_relaxed) != epoch) return any; const u64 t = audit::now(); if (!idle) idle = t; else if (t - idle > 40000) return any; _mm_pause();
     }
 }
 static bool help_rays(Worker& me) { // a worker that has nothing to do: a piece of another's rays, if there is one

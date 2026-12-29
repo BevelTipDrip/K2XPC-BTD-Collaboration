@@ -43,9 +43,9 @@ inline Set after(u32 n) { Set b = bit_of(n); return n < 64 ? Set{ b.hi - 1, ~0ul
 
 // ---- native state
 struct Inst; struct Worker;
-// KZ_VIEW_SHARE (visible.cpp): batches of elf13 that workers with nothing to do take. at: what the spare store of a worker has in it
+// KZ_VIEW_SHARE (visible.cpp, visibility.cpp): batches of elf13 that workers with nothing to do take. at: what the spare store of a worker has in it. more: is the run still putting batches aside? What is offered (Shared::what) is one of these
 struct SightsAt { u64 run = 0; const void* scene = nullptr; };
-void sights_piece(const void* what, SpuThread& h, SightsAt& at, u32 first, u32 n, bool other); bool sights_more(const void* what);
+struct Sights { virtual void piece(SpuThread& h, SightsAt& at, u32 first, u32 n, bool other) = 0; virtual bool more() const = 0; };
 void sights_offer(SpuThread& owner, Shared& j, u32 wake); void sights_work(SpuThread& owner, Shared& j); // spurs.cpp. wake: so many of those that sleep; work: the owner does what nobody has taken
 struct Task {                        // a task with a context save area: it can wait, so it owns a local store and a host stack
     SpuThread* spu = nullptr; void* fiber = nullptr; Worker* on = nullptr; u32 entry = 0; const kz::SpuProgram* program = nullptr;
