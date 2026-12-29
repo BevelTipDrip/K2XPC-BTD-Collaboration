@@ -19,6 +19,7 @@ symbols:
   - presenter_for_limiter
 settings:
   - KZ_CAP
+  - KZ_ARRIVE
 tests:
   - tools/linux/screen/run.sh
 docs: []
@@ -59,3 +60,4 @@ With a fixed FRAME RATE the engine's blanks come from a timer that upstream move
 ## History and pitfalls
 
 - 2026-12-28: found because the user asked: "Can you not see when the setting was changed in the log and where that aligns with the frames?" Until then the unevenness was put down to `KZ_CAP` alone, to the anti-aliasing and to the clock.
+- 2026-12-29: **`KZ_ARRIVE=ms`** (test/even-beat): nine of ten frames are to be done so long before the refresh. Upstream aims at 4 to 9 ms, which is too late for gamescope: it chooses the picture 2 to 5 ms before the refresh and takes note of a frame up to 4 ms after the call. 13: 1.2 repeated pictures a minute instead of 11.8 on the Deck, still view.
