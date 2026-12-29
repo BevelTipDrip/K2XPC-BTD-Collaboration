@@ -270,3 +270,4 @@ None yet.
 - 2026-12-29, the user: "Yes, carry on like that": our own branch as the base, single corrections from upstream. Candidates from 1.1.3 to 1.1.6: vanishing pieces of buildings above 100 % LEVEL OF DETAIL (issue 164; our native visibility needs it, too), the crash after the bridge of The Cruiser (156), lines a checkpoint was saved in the middle of (145), SHADOW DISTANCE (160).
 - 2026-12-29, licence: upstream has none (looked up again). GitHub's terms (D.5, effective 2026-04-27) let others view and fork a public repository on GitHub, no more; D.6 (contributions under the repository's licence) needs a licence notice, so our merged ones are under none either. Nothing in GitHub's pages about a licence added later. Before any release of our own
   outside of the fork: the author's permission or a licence.
+- 2026-12-29: the author's permission from issue 49 kept word for word: [licence-statement](../docs/licence-statement.md).

@@ -20,6 +20,7 @@ Paths below are relative to this folder.
 | Landmines | [changes/LANDMINES.md](../changes/LANDMINES.md) | past results that may be wrong, traps not yet acted on |
 | Plans, studies, designs | `docs/plan-*.md`, `study-*.md`, `design-*.md` | the reasoning and evidence behind a decision |
 | How the delay from input to screen is to be compared | [latency-test-plan.md](latency-test-plan.md) | before measuring or judging delay: the marks, the variants, what makes a figure wrong |
+| The author's word on using his source | [licence-statement.md](licence-statement.md) | upstream has no licence file; what he wrote in public, with link and time |
 | The setup that performs best, as a branch | [setup-all-native.md](setup-all-native.md) | which branch, package and switches; how to start it on the PC and the Deck |
 | Our build on the Steam Deck | [steam-deck.md](steam-deck.md) | building it for Linux, copying it there, its switches |
 | Commits, branches, upstream releases | [commits-and-branches.md](commits-and-branches.md) | how code and docs are committed |
