@@ -109,3 +109,13 @@ Share of the intervals off 16.67 ms by over 2 ms, still / swing / fire:
 - On Linux SetThreadPriority does nothing for a raise (linux/src/winlite.cpp: p >= 0 returns at once): the main thread, the recorder and the thread that presents run as every worker does.
 - GAMESCOPE MAKES EVERY SWAPCHAIN FIFO WHILE THE DECK'S FRAME LIMIT IS ON. Read in its source (github.com/ValveSoftware/gamescope, master of today, not the Deck's own build): layer/VkLayer_FROG_gamescope_wsi.cpp, forceFifo; the state is "a limit is
   set" (steamcompmgr.cpp, update_runtime_info), and the Deck tells GAMESCOPE_LIMITER_FEEDBACK = 1. So "newest frame" and FIFO were the same thing in all our runs, which is why they came out alike, and why 58 ms of frames pile up.
+
+THE SAME ON THE PC (the user, 2026-12-29: "I want to make Sure the PC side is okay too. The pacing on my PC is good with VRR + RTSS ... but without reflex (which handles sleep/pacing) it could be quite bad"). Runs that were there already
+(tools/linux/deck/read/pcpace.py), 4K, present calls off the usual interval:
+  FRAME RATE 30, no limiter at work (10 views)    by over 0.25 ms 49 to 72 % of the calls, over 1 ms 3 to 17 %, over 2 ms 0 to 5 %; 99 % within 1.4 to 3.4 ms
+  FRAME RATE 60 (1 view)                          64 %, 9 %, 0.6 %; 1.8 ms
+  UNCAPPED, RTSS at 237 and reached (pe-1 light)  0.0 %, 0.0 %, 0.0 %; 0.01 ms
+So it is as the user expected: without a limiter the call comes when the card is done, on the PC as on the Deck. With a variable refresh rate the monitor shows that as it is.
+
+A FIXED BEAT, WORKED OUT FROM THE RECORDED FRAMES (simbeat.py; sr-mail0, sr-fifo0, sr-fix0; not measured): handed over 6 ms after the usual moment 0.0 to 1.5 % of the calls are off by over 2 ms in eight of nine views (11.6 % in sr-fifo0 fire, where
+the frames come in two groups), 10 ms after it none; as recorded 7 to 23 %. Built as KZ_BEAT=1 (test/even-beat 0c6fe90, this PC only), for Windows and Linux; not run yet.
