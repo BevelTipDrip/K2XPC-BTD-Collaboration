@@ -1,6 +1,7 @@
 // KZ_TAPE_PROFILE=1, with --play-tapes (job_tapes.h): where the time of the taped jobs goes, by function of the program. The player's thread is stopped some 5,000 times a second while a timed run goes on, and its stack is read.
 //   self: in this function itself; below: also in what of ours it called (transfers, copies, waits); all: with all functions that it called. More runs (KZ_ROUNDS=200) for a finer picture.
 #include "runtime.h"
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -52,3 +53,7 @@ void report() {
         printf("%s, %u samples, %% of the time\n  self  below    all\n", p->name, n); for (size_t k = 0; k < v.size() && k < 60 && std::max(v[k].first.below, v[k].first.self) * 400 > n; k++) printf("%6.1f %6.1f %6.1f  %s\n", 100. * v[k].first.self / n, 100. * v[k].first.below / n, 100. * v[k].first.all / n, v[k].second.c_str()); }
 }
 }
+#else // it reads another thread's stack as Windows does
+namespace kz { struct SpuProgram; }
+namespace tape_profile { void begin(const kz::SpuProgram*) {} void end() {} void report() {} }
+#endif
