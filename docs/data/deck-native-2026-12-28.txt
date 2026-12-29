@@ -1,3 +1,7 @@
+CORRECTION, 23:00: IN ALL RUNS OF THIS EVENING WITH THE THREAD THAT PRESENTS, "SHOWN" IS NOT WHEN A FRAME WAS SHOWN. The line that gives each frame a number for the driver (VK_KHR_present_id) was lost when the recorder was put into
+test/deck-native, so the wait for "shown" came back at once: the times are those at which the call returned, 0.03 ms after it (middle; 5 to 95 %: 0.02 to 1.0). Averages are right; how even "shown" frames are is not known for them. Real are the times
+of the calls, and the shown times of the afternoon (dw-*, ps-*, pu-*: 10 to 25 ms after the call). Repaired on test/deck-lock.
+
 SPU programs natively on the Steam Deck (OLED, 4 cores / 8 threads, 15 W), 2026-12-28, 20:58 to 21:11. The user: "The deck is back on, you can start the runs".
 Start of the second level, FRAME RATE 60, 1280x800, 20 s a view, one run each, graphics clock 1,000 MHz (written as automatic at first; it was held there by upstream's STEADY GRAPHICS CLOCK: deck-pacing-2026-12-28.txt). test/deck-native (feature/native-jobs 4078a18, Linux corrections, recorder of when a frame was shown), the user's
 switches.txt (presenting thread on), KZ_PARTICLES_HALF=1: particles at full rate at 60. One program, switched: only the switches differ.
