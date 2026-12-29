@@ -289,4 +289,23 @@ TURNING AND SHOOTING WITH THE FRAMES EARLIER (2026-12-29, 11:41 to 11:51; tf-13:
   tf-13      21    18.7                                            1    18.8
 - 19 of the 21 lie between 53 and 71 s. Power and clocks are as before then, but from the last commands to the call it is 17.8 ms instead of 12: the beat had slipped from its place by 6 ms and took some 25 s to come back (it settles behind the frames by a few
   hundredths of a millisecond at a time). Outside of that stretch 2 in 100 s.
-- So the call has to be tied to the refresh itself: KZ_BEAT=3 (7d11222), KZ_LEAD=9 ms before it. Being measured (b3-13, b3-15).
+- So the call has to be tied to the refresh itself: KZ_BEAT=3 (7d11222), KZ_LEAD=9 ms before it.
+
+THE CALL TIED TO THE REFRESH: ONE REPEAT IN SIX MINUTES (2026-12-29, 11:51 to 12:06; KZ_BEAT=3, KZ_LEAD=9, KZ_LEAVE_OUT=2, no spare frame; two minutes a view; MSAA 2, clocks automatic; one run each):
+                        repeats in two minutes            calls off by over 2 ms     last commands to the screen, ms     the game's step to the screen, ms (middle)
+                        standing turning shooting         standing turning shooting  standing turning shooting           standing turning shooting
+  b3-13 (ARRIVE=13)       8        7       0                0.2 %    0.2 %   0.0 %    17.8     18.4    18.8                25.5     26.3    36.6
+  b3-15 (ARRIVE=15)       0        1       0                0.0      0.1     0.0      19.1     19.5    19.6                26.8     27.4    34.4
+- From the call to the screen 7.0 to 7.3 ms (middle and 95 %) in every view: the call keeps its place. With the self-adjusting beat (tf-13) 7.6 and 17.2 while turning.
+- KZ_ARRIVE was held to 85 % of a refresh: "15" was 14.2 ms at 60 Hz, and at 90 Hz the frames would have been done 0.4 ms before the call. Without that limit since ccbce64; the start by hand has 14 (AppRun-test). At 90 Hz: not measured.
+
+AGAINST THE AUTHOR'S HAND-OFF (2026-12-29, 12:06 to 12:15; hd-old: this build, but the queue thread presents as in 1.1.2: right after the last commands, the card not done yet; hd-up: his whole 1.1.2; one minute a view; else as b3-15: MSAA 2, clocks automatic,
+STEADY GRAPHICS CLOCK off; one run each). handoff.py, latency.py:
+                                   shown a second            repeats a minute          last commands to the screen, ms    the game's step to the screen    age of the picture seen, 95 %, from the last commands
+                                   stand. turn. shoot.       stand. turn. shoot.       stand. turn. shoot.                stand. turn. shoot.              stand. turn. shoot.
+  his whole 1.1.2 (hd-up)          43.6   51.0  42.9         952    527   947          16.9   23.2  17.0                  not recorded                     45.0   46.1  47.9
+  his hand-off, our speed (hd-old) 59.9   59.9  59.9           8.0    7.0   7.0        30.2   30.8  29.5                  37.7   38.3  37.3                46.6   48.0  46.5
+  ours (b3-15)                     60.0   60.0  60.0           0.0    0.5   0.0        19.1   19.5  19.6                  26.8   27.4  34.4                35.3   36.5  35.4
+- At the same speed our way is 10 to 11 ms FASTER from the last commands to the screen (3 to 11 from the step): gamescope makes every swapchain FIFO while a limit is set, and a game that holds 60 fills its queue; his "newest frame at each refresh" is not in force then.
+- His whole version waits less in the queue only because it does not hold 60 and the queue runs dry: every second or third refresh repeats a picture.
+- On the PC at RTSS's 237 it is the other way round: his hand-off 9.7 ms, ours 11.3 without and 15.2 with a spare frame (present-thread-2026-12-28.txt).

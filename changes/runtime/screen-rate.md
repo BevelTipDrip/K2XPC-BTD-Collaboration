@@ -61,3 +61,4 @@ With a fixed FRAME RATE the engine's blanks come from a timer that upstream move
 
 - 2026-12-28: found because the user asked: "Can you not see when the setting was changed in the log and where that aligns with the frames?" Until then the unevenness was put down to `KZ_CAP` alone, to the anti-aliasing and to the clock.
 - 2026-12-29: **`KZ_ARRIVE=ms`** (test/even-beat): nine of ten frames are to be done so long before the refresh. Upstream aims at 4 to 9 ms, which is too late for gamescope: it chooses the picture 2 to 5 ms before the refresh and takes note of a frame up to 4 ms after the call. 13: 1.2 repeated pictures a minute instead of 11.8 on the Deck, still view.
+- 2026-12-29: `KZ_ARRIVE` was held to 85 % of a refresh ("15" was 14.2 ms at 60 Hz; at 90 Hz 0.4 ms before the call). Without that limit since ccbce64 (test/even-beat); 14 with `KZ_BEAT=3`, `KZ_LEAD=9` ([present-thread](../renderer/present-thread.md)). 90 Hz: not measured.

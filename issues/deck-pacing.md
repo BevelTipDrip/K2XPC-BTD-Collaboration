@@ -34,7 +34,8 @@ One spike on the graph is three things:
 
 48 s, 17 refreshes without a new picture: **10 times our frame came after gamescope had chosen** (its choice: 2 to 5 ms before the refresh; our call: 6 to 7 ms as a rule, and gamescope takes note of it up to 4 ms later). 4 times the kernel's worker began
 too late, twice gamescope was woken 2 ms late, once open. With the deep queue of before another frame covered for a late one; with `KZ_LEAVE_OUT` none does. **`KZ_ARRIVE=13`: 1.2 a minute instead of 11.8 (6 in five minutes against 118 in ten), 17.7 ms from the last commands to the screen instead of 30.**
-11: 6.8 a minute; 15: 1.2. Next: turning and shooting; then the call tied to the refresh directly (the user: a fixed grid would drift; measured: up to 21 ms a minute).
+11: 6.8 a minute; 15: 1.2. **Then the call tied to the refresh itself (`KZ_BEAT=3`, the user's idea: a fixed grid would drift): 1 repeat in six minutes standing, turning and shooting (b3-15), 19 to 20 ms from the last commands to the screen.** The author's
+hand-off in the same build: 7 to 8 a minute and 30 ms. The user, 2026-12-29: "START with stable framerates and high levels of performance optimization, and then work backwards from there to tune latency." Next: the user's own play with it; 3 below; then the delay.
 
 ## Leads for 1, in the order to try
 
