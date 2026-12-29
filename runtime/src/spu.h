@@ -39,6 +39,7 @@ struct SpuThread {
     bool (*dma)(SpuThread&, bool put, u32 lsa, u32 ea, u32 size) = nullptr; // sees every transfer first (not the atomic ones); true: done, nothing more to do
     void (*guard)(u32 ea, u32 size) = nullptr;             // job_tapes.cpp: asked before anything is read
     void (*others)(u32 ea, u32 size) = nullptr;            // the same: before a read, what others had written there by then
+    const std::vector<u32>* happened = nullptr; u32 happened_at = 0; // the same: the events that the program waited for then, one after another. Nobody else is there, so it must not wait
     int half = 0;                                           // halves.h
     u32 before = 0; bool viewed = false; alignas(16) u8 view[128]; // before.h: what this program is there; its last atomic read gave it something kept, and what it was given
     u32 touch = 0;                                          // audit::TOUCH: the run whose transfers are recorded; 0: none

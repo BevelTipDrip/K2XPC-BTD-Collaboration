@@ -61,7 +61,7 @@ bool originals() { return in_original; }
 namespace native {
 namespace {
 bool here(Slot& s, SpuContext& c) {
-    SpuThread& t = *(SpuThread*)c.user; if (in_original || t.touch) return false; // (touch: the recorder of transfers sees the program's own)
+    SpuThread& t = *(SpuThread*)c.user; if (in_original || t.touch || t.tape) return false; // (touch: the recorder of transfers sees the program's own. tape: what it reads where it lies would not be on it)
     if (!s.said.load(std::memory_order_relaxed) && !s.said.exchange(true)) kz_log("%s=1: %s natively%s", s.f.setting, s.f.name, every && s.f.results ? ", compared" : ""); Call a{ c, t, t.ls };
     return every && s.f.results && !sent && s.calls++ % every == 0 ? compare(s, a) : s.f.run(a);
 }
