@@ -546,7 +546,7 @@ static double beat_for(double last) { // when the frame after the one of `last` 
 #ifndef _WIN32
 static void first_in_line() { // Linux raises no thread for a player by itself. Realtime where it is allowed, else through rtkit, which gives the person at the screen a better place
     const sched_param one{ 1 }; if (!sched_setscheduler(0, SCHED_RR | SCHED_RESET_ON_FORK, &one)) { kz_log("gpu: the thread that presents runs in real time"); return; } const int tid = (int)syscall(SYS_gettid); if (!setpriority(PRIO_PROCESS, tid, -10)) { kz_log("gpu: the thread that presents has a better place (nice -10)"); return; }
-    char c[300]; snprintf(c, sizeof c, "env -u LD_LIBRARY_PATH -u LD_PRELOAD busctl --system call org.freedesktop.RealtimeKit1 /org/freedesktop/RealtimeKit1 org.freedesktop.RealtimeKit1 MakeThreadHighPriorityWithPID tti %d %d -10 > /dev/null 2>&1", (int)getpid(), tid);
+    char c[300]; snprintf(c, sizeof c, "env -u LD_LIBRARY_PATH -u LD_PRELOAD busctl --system call org.freedesktop.RealtimeKit1 /org/freedesktop/RealtimeKit1 org.freedesktop.RealtimeKit1 MakeThreadHighPriorityWithPID -- tti %d %d -10 > /dev/null 2>&1", (int)getpid(), tid);
     const int r = system(c); errno = 0; const int nice = getpriority(PRIO_PROCESS, tid); kz_log("gpu: the thread that presents: rtkit %s, nice %d", r ? "refused" : "asked", nice); }
 #endif
 static void presenter_for_limiter() {
