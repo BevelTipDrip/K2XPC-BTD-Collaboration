@@ -1,0 +1,68 @@
+---
+id: deck-pacing
+kind: issue
+title: "The Steam Deck at 60: refreshes missed behind the game, its echo in ours, and the drops to 30 in explosions"
+state: in progress
+priority: high
+opened: 2026-12-29
+updated: 2026-12-29
+cards:
+  - "[[present-thread]]"
+  - "[[screen-rate]]"
+  - "[[steady-clock]]"
+issues:
+  - "[[even-pace]]"
+  - "[[explosion-rays]]"
+docs:
+  - steam-deck.md
+  - data/deck-pacing-2026-12-28.txt
+---
+## Now (2026-12-29)
+
+**The user:** "Those all seem like good leads, let's get a short summary of the research noted down in our queue so the potential leads don't get lost." The full report and its five parts lie on this PC only: `<workspace>/captures/research/`
+("Steam Deck frame pacing"). Short form with links: [steam-deck](../docs/steam-deck.md); measurements: [data](../docs/data/deck-pacing-2026-12-28.txt).
+
+One spike on the graph is three things:
+
+| | What | Whose | State |
+|---|---|---|---|
+| 1 | The screen repeats a picture, some 8 times a minute, with two or three done frames waiting (104 in 739 s) | SteamOS: gamescope or the kernel | open, leads below |
+| 2 | Some 65 ms later the game is held for a frame, as the queue is full: the larger spike | ours | `KZ_LEAVE_OUT=2`: 0 echoes after 19 repeats, 17 ms less delay (test branch) |
+| 3 | 4 to 28 frames in a row at 33 ms in explosions, the card done after 6 ms | ours | open, a recording of the waits is needed first |
+
+## Leads for 1, in the order to try
+
+This Deck (read 2026-12-29): SteamOS **3.9.5** (build 20261023.100), kernel 7.2.7-valve2-2, gamescope 3.16.30.1-2, Mesa 26.2.0-devel (steamos_26.05.19), CPU idle states C1, C2 (out in 18 us) and **C3 (out in 350 us, stays at least 700)**, C3 in heavy use.
+
+| # | Lead | For | Against | Test | State |
+|---|---|---|---|---|---|
+| 1 | Gamescope wakes too late from deep CPU sleep. Its developer measured 330 to 720 us on another handheld; fixed in 3.16.30.2, SteamOS 3.9.8 | low load, any setting; the 350 us of C3 here; this Deck has no fix (`cpuidle` is not in its gamescope) | too short for the misses with 2.2 to 2.8 ms (12 of 34 logged) | C3 off for a run (root, until a restart); then the update | **baseline running** |
+| 2 | GFXOFF: the graphics core is switched off between frames | wake-up of 0.4 to 2 ms; gamescope issue 1589 (OLED Decks, open since 2024); a fixed clock does not prevent it | gamescope drew nothing on the card in the logged runs | `amdgpu_gfxoff` in debugfs (root, once per boot) | open |
+| 3 | The kernel's flip worker has normal priority and runs after gamescope's call has returned | misses that gamescope does not notice | one core left free: 3 misses against 4, 8, 9 (a minute each: too short to tell) | `sudo gpu-trace`, only looks | open |
+| 4 | Newer kernels (7.2 on) can report a done flip a refresh late | the same misses; this kernel is one of them | never reported as an occasional fault on this chip | the same trace | open |
+| 5 | Gamescope's lead before the refresh (2.1 ms) is too short | its own log | cannot be set from outside | `gamescopectl composite_force 1` makes it 4 ms: a diagnosis only | open |
+| 6 | One layer fewer on the OLED | | | `gamescopectl paint_mura_plane 0` | open |
+| 7 | Another CPU scheduler | | off in SteamOS unless chosen | `steamosctl set-cpu-scheduler lavd` | open |
+| 8 | Gamescope's Vulkan layer off | one user reports smooth play (issue 1712) | loses HDR, takes the slow way | `ENABLE_GAMESCOPE_WSI=0` | last |
+
+At 8 misses a minute a setting needs five minutes and more: that shows a halving, not a fifth. One change a run. **No update before the baseline**: it changes gamescope, kernel and driver together.
+
+## For the game (list A of the report)
+
+1. Leave a frame out instead of holding the game: built, `KZ_LEAVE_OUT`. To be the usual way under gamescope.
+2. **A late engine starts at once** instead of at the next refresh (3 above); an extra frame in hand only while it catches up. First measure its own work in such a frame: earlier 15.1 ms of work and 12.4 of short waits, so it may give 36 a second, not 60.
+3. Back to the usual rhythm slowly (DuckStation: an eighth of the error a frame, at most 0.26 ms).
+4. The game's time in whole refreshes instead of the measured time.
+5. Always ask for FIFO, four images instead of five; ask for the image in the thread that presents, right after the call.
+6. The processor's own preference (`energy_performance_preference`, root): a kernel developer found 2.43 against 3.5 GHz on a Deck. For the explosions.
+7. No `VK_GOOGLE_display_timing` before gamescope 3.16.30.2 (its readback wrote past its list; perhaps our crash). From 3.17 `VK_EXT_present_timing` tells when a frame was seen.
+
+## On the PC, left open
+
+- The beat at a fixed FRAME RATE (`KZ_BEAT=2`): even, 3 ms of delay; to become the usual way for players without a limiter. The game's own 237 is not as steady as RTSS yet (0.1 % lows 201 to 238 against 236), and in the light view frames pile up again: why is open.
+- Reflex (`KZ_REFLEX=1`) works and is no more even than our own wait. To save delay it would have to hold the game's start, not the done frame. Anti-Lag 2 has never run.
+
+## Timeline
+
+- 2026-12-28, evening: first runs on the Deck; the user finds the graphics clock held at 1,000 MHz.
+- 2026-12-29: the beat, the overlay, gamescope's log against ours, a frame left out, the research, the baseline.
