@@ -4,7 +4,7 @@
 // 8 x 8 texels of that, the light from 64 directions; particles get the nine colours. All numbers are big-endian, offsets hexadecimal.
 //   the job, B0: +0 commands for the job manager; in them +34 where the turning lies and +4C the points, and before each how long it is (/ 10, << 12); from +60 what the program reads: +8 one more than there are points, +C how far to look
 //     (squared), +10 r and +14 s: a point nearer than the root of r * r * s counts alone; +18 a counter of all such jobs, taken down by one at the end; +20 the place; +30 where the result goes, bit 0: the nine colours (90), else the picture
-//     (100); +40 the gate of a block of commands (geometry.cpp), or 0: then +44 is a counter that goes up by one, and somebody waits for that
+//     (100); +44 a word that goes up by one when it is done (the particles' vertices wait for it), or 0: then +40 is the gate of a block of commands (geometry.cpp)
 //   the turning, DA0: +4 and +28 a matrix for the second and the third band of colours, 3 x 3 and 5 x 5; +90 how far from here the 64 directions are, 34 each: +10 nine factors
 //   a point, 60, the first is not used: +0 where, +C along which axis its children lie on either side, +10 its nine colours, four 16-bit numbers each, 1000 for 1. They are a heap: the children of i are 2i and 2i + 1
 //
@@ -61,7 +61,7 @@ void nearest(const u8* points, u32 count, float reach, F place, Nearest& b) {
 }
 
 // Most objects stand still, and the search is two thirds of the work: what was found for a place is kept, for all workers. It counts when the four points are where they were then, to the last bit (sum); that none of the others has come nearer
-// is looked up now and then, as the points of a level lie still: they come with it and go with it.
+// is looked up now and then only, as the points of a level lie still: they are loaded and freed as a whole.
 struct alignas(32) Found { float place[3]; u32 sum; u16 at[4]; u32 points, count; }; constexpr u32 MOST = 2048; Found found[MOST];
 void nearest_kept(const u8* points, u32 count, float reach, F place, Nearest& b) {
     alignas(32) Found f; alignas(16) float p[4]; _mm_store_ps(p, place); const u32 from = (u32)(points - g_mem), key = (u32)_mm_crc32_u64(_mm_crc32_u32(from, std::bit_cast<u32>(p[2])), std::bit_cast<u64>(std::array{ p[0], p[1] })); Found& slot = found[key % MOST];

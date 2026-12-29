@@ -4,7 +4,8 @@
 
 namespace probes {
 extern const u32 how; // KZ_PROBES_NATIVE. 0: as the programs do it; 1: the jobs of wws05 are done natively; 2: and a native program that wants light at a place works it out itself, instead of making a job of it
-// For one run of such a program: what it reads must not change meanwhile. The engine waits until no job for light is left before it writes there, so whoever uses this counts itself as one (the counter at +78 of a job) while it does.
+// For one run of such a program: what it reads must not go away meanwhile. The engine waits until no job for light is left before it frees the points (0050F668), so whoever uses this counts itself as one (the counter at +78 of a job)
+// while it does. The turning is set once a frame, before any list is begun (0050FF98), and nobody waits there: the lists of the frame before have to be done, with jobs as without.
 // The numbers must be handled as on the SPU (kSpuMxcsr).
 struct Here {
     // job: the B0 bytes that wws05 would get. Its result is written to where the job says. The gate and the counters are left alone, as nobody has raised them for it; Job::wrote is for the caller.

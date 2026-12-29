@@ -261,7 +261,7 @@ void Geometry::figure(const Program& v, const u8* r) { // r: from +C4 of the rec
     if (n) { fits((parts + 8) * 4); put(0x8181C, o, (local ? 0u : 1u) | kind_, 0x41808, what, parts << 18 | 0x40001824); pieces(); } if (plus) { fits(8); put(0x4173C, 0); }
 }
 // The light on the object: a job for wws05, which makes a picture of it where the job's description lies now. The gate of this block opens after it. With KZ_PROBES_NATIVE=2 the picture is made at once: that gate does not open before this
-// run is through with the block. The counter of all such jobs stays up by one from the first picture to the end of the run, as the engine does not touch what they read while it is.
+// run is through with the block. The counter of all such jobs stays up by one from the first picture to the end of the run, as the engine does not free the points while it is.
 void Geometry::probes(const u8* r) {
     const __m128 one = _mm_castsi128_ps(_mm_setr_epi32(0, 0, 0, 0x3F800000)); auto w1 = [&](const u8* p) { return _mm_blend_ps(vec(p), one, 8); }; const u32 how = w(r + 0xB8) & 3;
     alignas(16) u8 where[16]; memcpy(where, r + 0x30, 16); if (how == 1 || how == 2) { const __m128 p = how == 1 ? vec(r + 0xA0) : _mm_mul_ps(_mm_add_ps(w1(r + 0x80), w1(r + 0x90)), _mm_set1_ps(0.5f)); native::Call::store(where, _mm_add_ps(_mm_add_ps(_mm_fmadd_ps(vec(r + 0x20), _mm_permute_ps(p, 0xAA), _mm_fmadd_ps(vec(r + 0x10), _mm_permute_ps(p, 0x55), _mm_mul_ps(vec(r), _mm_permute_ps(p, 0)))), vec(r + 0x30)), _mm_setzero_ps())); }
