@@ -1,0 +1,2 @@
+cd "<workspace>/spu-work/sound/build/svc"; cp -u kz2.exe tapes/K2XPC.exe
+KZ_LIST_TRANSFERS=0 KZ_NATIVE=0 KZ_GAME_MODULE="<workspace>/K2XPC-upstream/build/package/test-tapes/game/k2xpc_game.dll" KZ_ROUNDS=1 KZ_TAPE_NEAR=0 KZ_VISIBILITY_NATIVE=1 TAPE_FUZZ=$1 ${2:+env FZ_ONE=$2} timeout ${3:-110} ./tapes/K2XPC.exe --play-tapes "<workspace>/captures/tapes/tasks.tapes" elf13 2>&1 | grep -v "native code:" | cut -c1-400

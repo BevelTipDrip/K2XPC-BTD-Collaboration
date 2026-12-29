@@ -63,3 +63,4 @@ The first call of 0DDC0 in a run stores the number of objects: there all is put 
 
 - 2026-12-27, first form: the first six batches at once and whole batches as pieces: 18 % shorter only, as the first are the largest and one batch can take 0.15 ms.
 - Runs that record every piece slow down the shared side: two of them showed better lows, two worse. Without recording there is no clear difference.
+- 2026-12-29: the helpers rounded to the nearest where the SPU cuts off: one thing at the edge of the view in some 600 pictures decided otherwise. Corrected in bbc0da1 (feature/native-visibility); `work` and the open pull request #152 still have it.
