@@ -54,7 +54,10 @@ const V SIGN = _mm_set1_epi32(INT32_MIN), NOTHING = _mm_setzero_si128(), XYZ = _
 inline V sum(V a) { return all(spu::fa(spu::fa(a, _mm_shuffle_epi32(a, 0x93)), _mm_shuffle_epi32(a, 0x4E)), 0); } // x + y + z
 inline V yzx(V a) { return _mm_shuffle_epi32(a, _MM_SHUFFLE(2, 1, 3, 3)); }
 inline V cross(V a, V b) { return yzx(spu::fnms(b, yzx(a), spu::fm(a, yzx(b)))); }
-inline V before_plane(V plane, V point) { return spu::fa(sum(spu::fm(plane, point)), all(plane, 3)); } // > 0: in front of it
+inline V dot(V a, V b) { // sum(fm(a, b)); without the care for numbers beyond the host's range, unless one is near it
+    const V p = spu::fm_x(a, b); if (_mm_movemask_ps(_mm_castsi128_ps(_mm_cmpgt_epi32(spu::mag(p), _mm_set1_epi32(0x71000000))))) [[unlikely]] return sum(spu::fm(a, b)); const V x = spu::fa_x(p, _mm_shuffle_epi32(p, 0x93)); return all(spu::fa_x(x, _mm_shuffle_epi32(p, 0x4E)), 0);
+}
+inline V before_plane(V plane, V point) { return spu::fa(dot(plane, point), all(plane, 3)); } // > 0: in front of it
 inline bool over(V a, V b) { return _mm_cvtsi128_si32(spu::fcgt(a, b)) != 0; } // of four equal numbers
 inline V root_below(V s) { const V e = spu::rsqrt(s); return spu::fma(spu::fnms(s, spu::fm(e, e), spu::fone()), spu::fm(e, number(.5f)), e); } // 1 / sqrt(s)
 inline V one_long(V a) { return spu::fm(a, root_below(sum(spu::fm(a, a)))); }
@@ -153,7 +156,7 @@ struct Hand { // what one worker reads and writes with. While the next update of
     u32 look(u32 ea) const { u8 b[4]; memcpy(b, g_mem + ea, 4); if (kept(ea, 4)) before::show_kept(b, ea, 4); return ld32(b); }
     u32 exchange(u32 ea, u32 v) { // puts v there, returns what was there. Others change the same line: other runs, the update
         if (dry) { const auto [i, first] = would.try_emplace(ea, v); const u32 was = first ? look(ea) : i->second; i->second = v; return was; }
-        u8 now[4], was[4]; st32(now, v); const u32 at = ea & 127; const bool old = kept(ea & ~127u, 128);
+        const bool old = kept(ea & ~127u, 128); if (!old && ld32(g_mem + ea) == v) return v; u8 now[4], was[4]; st32(now, v); const u32 at = ea & 127; // (so already: another view of this frame has seen it)
         line_update(ea & ~127u, [&](u8* l) { memcpy(was, l + at, 4); if (old) { before::show_kept(was, ea, 4); for (u32 i = 0; i < 4; i++) if (now[i] != was[i]) l[at + i] = now[i]; } else memcpy(l + at, now, 4); return true; });
         if (before >= before::READS) before::add_kept(ea, now, old ? was : nullptr, 4); return ld32(was);
     }
@@ -182,7 +185,8 @@ struct Planes { // of one view
     bool cut(const Box8& q) const { return groups && (e[0].cut(q) || (groups > 1 && e[1].cut(q))); }
 };
 inline bool upside_down(__m128 lo, __m128 hi) { return _mm_movemask_ps(_mm_cmpgt_ps(lo, hi)) & 7; }
-struct Row { std::unique_ptr<u32[]> p; u32 n = 0, room = 0; void add(u32 v) { if (n == room) grow(); p[n++] = v; } __declspec(noinline) void grow() { room = room ? room * 2 : 256; auto q = std::make_unique<u32[]>(room); if (n) memcpy(q.get(), p.get(), n * 4); p = std::move(q); } };
+template <class T> struct Rows { std::unique_ptr<T[]> p; u32 n = 0, room = 0; void add(const T& v) { if (n == room) [[unlikely]] grow(); p[n++] = v; } __declspec(noinline) void grow() { room = room ? room * 2 : 1024; auto q = std::make_unique<T[]>(room); if (n) memcpy(q.get(), p.get(), n * sizeof(T)); p = std::move(q); } };
+using Row = Rows<u32>;
 struct Found { Row things, others, meshes; u32 behind = 0, parts = 0; void clear() { things.n = others.n = meshes.n = behind = parts = 0; } };
 struct Candidate { __m128 lo, hi; u32 kind, record; }; // a box that the whole view reaches
 
@@ -235,7 +239,7 @@ struct Steps {
 // What does not change while the boxes of a run are looked at: workers with nothing to do may take pieces of them (KZ_VIEW_SHARE)
 struct Look {
     Planes whole; bool sun, only_things, fresh; u32 bits, wanted, frame, before; __m128 eye, scale; const hzb::Hide* hide; bool dry;
-    u32 volumes; s32 level[VOLUMES]; Eight volume[(VOLUMES + 7) / 8][6]; struct Set { alignas(32) u64 b[4]; } into[VOLUMES]; // the volumes that the view reaches, larger levels first; for each the views into it
+    u32 volumes; u16 level_start[VOLUMES], level_end[VOLUMES]; Eight volume[(VOLUMES + 7) / 8][6], walls[VOLUMES]; u8 full[(VOLUMES + 7) / 8]; struct Set { alignas(32) u64 b[4]; } into[VOLUMES]; // the volumes that the view reaches, larger levels first; for each the views into it
     u32 views; Planes view[VIEWS];
 
     void gather(const u8* p, u32 n, bool inside, Candidate*& to) const {
@@ -249,15 +253,13 @@ struct Look {
     }
     // Which views into its volumes a thing may be seen by. Once a volume holds all of it, none of a lower level is asked, and of those that hold a part only the ones of a higher level count
     bool reaches(const Box8& where, Set& s) const {
-        __m256i all_of = _mm256_setzero_si256(), part = all_of; bool held = false; s32 last = INT32_MIN; u32 asked = 0; u8 partly[VOLUMES / 8]; auto views_into = [&](u32 k) { return _mm256_load_si256((const __m256i*)into[k].b); };
-        for (u32 i = 0; i < volumes; i += 8) {
-            u32 out = 0, cut = 0; for (const Eight& e : volume[i / 8]) { out |= e.behind(where); cut |= e.cut(where); } const u32 some = cut & ~out; partly[i / 8] = (u8)some;
-            for (u32 k = i, n = std::min(i + 8, volumes), rest = ~out; k < n; k++, rest >>= 1) {
-                if (held && last > level[k]) goto done; last = level[k]; asked = k + 1; if (!(rest & 1)) continue; if (some >> (k - i) & 1) part = _mm256_or_si256(part, views_into(k)); else { held = true; all_of = _mm256_or_si256(all_of, views_into(k)); }
-            }
+        u64 holds[VOLUMES / 64] = {}, part[VOLUMES / 64] = {}; u32 end = VOLUMES, start = VOLUMES; // of the level at which one holds it
+        for (u32 i = 0; i < volumes && i < end; i += 8) {
+            u32 out = 0; for (const Eight& e : volume[i / 8]) out |= e.behind(where); const u32 in = ~out & full[i / 8]; if (!in) continue; u32 some = 0; for (u32 q = in; q; q &= q - 1) { const u32 k = _tzcnt_u32(q); some |= (u32)(walls[i + k].cut(where) != 0) << k; } // most are out: only the others are asked for more
+            part[i / 64] |= (u64)some << (i & 63); if (const u32 all_of = in & ~some) { holds[i / 64] |= (u64)all_of << (i & 63); if (end == VOLUMES) { const u32 k = i + _tzcnt_u32(all_of); start = level_start[k]; end = level_end[k]; } }
         }
-        done:; if (held) { part = _mm256_setzero_si256(); for (u32 i = 0; i < asked; i += 8) for (u32 q = partly[i / 8]; q; q &= q - 1) if (const u32 k = i + _tzcnt_u32(q); k < asked && level[k] > last) part = _mm256_or_si256(part, views_into(k)); }
-        all_of = _mm256_or_si256(all_of, part); _mm256_store_si256((__m256i*)s.b, all_of); return !_mm256_testz_si256(all_of, all_of);
+        __m256i to = _mm256_setzero_si256(); auto add = [&](const u64* from, u32 below) { for (u32 q = 0; q * 64 < volumes && q * 64 < below; q++) for (u64 v = from[q]; v; v &= v - 1) if (const u32 k = q * 64 + (u32)_tzcnt_u64(v); k < below) to = _mm256_or_si256(to, _mm256_load_si256((const __m256i*)into[k].b)); else break; }; add(holds, end); add(part, start);
+        _mm256_store_si256((__m256i*)s.b, to); return !_mm256_testz_si256(to, to);
     }
     // Leaves in s the views that its meshes are to be held against; false: none sees the box
     bool seen(const Box8& box, Set& s, bool& inside) const {
@@ -271,7 +273,7 @@ struct Look {
 
 void Look::piece(const Candidate* c, u32 n, Found& f, Hand& hand) const {
     constexpr u32 MANY = 32; struct Thing { Set views; bool inside; const Candidate* c; }; struct Drawn { u32 node, detail, next; }; struct Part { u32 mesh; u8 thing, detail; bool remember; };
-    static thread_local std::vector<Drawn> drawn; static thread_local std::vector<Part> parts; static thread_local std::vector<std::unique_ptr<u8[]>> copies; // (a task does not give its thread away in here)
+    static thread_local Rows<Drawn> drawn; static thread_local Rows<Part> parts; static thread_local std::vector<std::unique_ptr<u8[]>> copies; // (a task does not give its thread away in here)
     for (const Candidate* const end = c + n; c < end;) {
         Thing things[MANY]; u32 m = 0; const Candidate* const stop = std::min(c + MANY, end); for (const Candidate* q = c; q < stop; q++) if (q->record) { const char* const r = (const char*)g_mem + q->record; _mm_prefetch(r + 0x14, _MM_HINT_T0); _mm_prefetch(r + 0x3F, _MM_HINT_T0); }
         for (; c < stop; c++) {
@@ -280,8 +282,8 @@ void Look::piece(const Candidate* c, u32 n, Found& f, Hand& hand) const {
             t.inside = false; if (!some || !seen(box, t.views, t.inside)) continue; if (c->kind >> 28) { if (!only_things) f.others.add(c->record); continue; } t.c = c; f.things.add(c->record); m++;
         }
         // ---- their records, then their programs in turns
-        Steps steps[MANY]; u8 going[MANY]; u32 on = 0; drawn.clear(); parts.clear(); copies.clear(); u32 programs[MANY];
-        auto run = [&] { while (on) { u32 left = 0; for (u32 k = 0; k < on; k++) { Steps& s = steps[going[k]]; const u32 node = s.node, detail = s.detail; if (s.go(eye, hand)) { const u32 d = (u32)drawn.size(); drawn.push_back({ node, detail, NONE }); if (s.first == NONE) s.first = d; else drawn[s.last].next = d; s.last = d; _mm_prefetch((const char*)s.mem + node + 0x20 + w(s.mem + node + 0x20), _MM_HINT_T0); }
+        Steps steps[MANY]; u8 going[MANY]; u32 on = 0; drawn.n = parts.n = 0; copies.clear(); u32 programs[MANY];
+        auto run = [&] { while (on) { u32 left = 0; for (u32 k = 0; k < on; k++) { Steps& s = steps[going[k]]; const u32 node = s.node, detail = s.detail; if (s.go(eye, hand)) { const u32 d = drawn.n; drawn.add({ node, detail, NONE }); if (s.first == NONE) s.first = d; else drawn.p[s.last].next = d; s.last = d; _mm_prefetch((const char*)s.mem + node + 0x20 + w(s.mem + node + 0x20), _MM_HINT_T0); }
             if (s.node) { _mm_prefetch((const char*)s.mem + s.node, _MM_HINT_T0); _mm_prefetch((const char*)s.mem + s.node + 0x40, _MM_HINT_T0); going[left++] = going[k]; } } on = left; } };
         for (u32 k = 0; k < m; k++) {
             Steps& s = steps[k]; s.first = NONE; programs[k] = 0; const u32 record = things[k].c->record; u8 b[64]; const u8* r = g_mem + record; if (hand.before >= before::READS) { memcpy(b, r, 64); if (before::any(record, 64)) before::show_kept(b, record, 64); before::stamp(b, record); r = b; }
@@ -297,11 +299,11 @@ void Look::piece(const Candidate* c, u32 n, Found& f, Hand& hand) const {
         run();
         // ---- what they draw
         for (u32 k = 0; k < m; k++) if (programs[k]) {
-            const Steps& s = steps[k]; const bool look = !things[k].inside || hide; for (u32 d = s.first; d != NONE; d = drawn[d].next) {
-                const u8* const p = s.mem + drawn[d].node; const u32 list = s.to(drawn[d].node + 0x20); const bool remember = p[7] & 1 && s.option & 1; for (s32 e = 0, count = h(p + 4); e < count; e++) {
+            const Steps& s = steps[k]; const bool look = !things[k].inside || hide; for (u32 at = s.first; at != NONE;) { const Drawn d = drawn.p[at]; at = d.next;
+                const u8* const p = s.mem + d.node; const u32 list = s.to(d.node + 0x20); const bool remember = p[7] & 1 && s.option & 1; for (s32 e = 0, count = h(p + 4); e < count; e++) {
                     const u8* const q = s.mem + list + (u32)e * 12; if (!(w(q + 8) & wanted)) continue; const u32 mesh = w(q); const char* const g = (const char*)g_mem + mesh; if (look) { _mm_prefetch(g, _MM_HINT_T0); _mm_prefetch(g + 0x3F, _MM_HINT_T0); _mm_prefetch(g + 0x80, _MM_HINT_T0); } if (look || remember) _mm_prefetch(g + 0xB4, _MM_HINT_T0);
-                    parts.push_back({ mesh, (u8)k, (u8)drawn[d].detail, remember }); } } }
-        for (const Part& p : parts) {
+                    parts.add({ mesh, (u8)k, (u8)d.detail, remember }); } } }
+        for (u32 at = 0; at < parts.n; at++) { const Part p = parts.p[at];
             const Thing& t = things[p.thing]; if (p.remember) { const u32 old = hand.look(p.mesh + 0xB4), now = (old & 0x07FFFFFF) | (p.detail & 31u) << 27; if (now != old) hand.exchange(p.mesh + 0xB4, now); if (p.detail == 15) continue; } // (nearly always so already: other cores are reading that line)
             if (t.inside && !hide) { f.meshes.add(p.mesh); continue; }
             u8 b0[64], b1[32]; const u8 *const q = hand.see(p.mesh, 64, b0), *const x = hand.see(p.mesh + 0x80, 32, b1); const __m128 a = floats(x), b = floats(x + 16); __m128 lo = a, hi = b; const bool none = upside_down(a, b); // its own box, turned into the world
@@ -382,10 +384,11 @@ bool Run::whole(const V* planes, u32 n, V eye, V towards) { // all views
 bool Run::prepare(const Hand& hand) { // what the boxes are held against, and the boxes that the whole view reaches
     Look& k = look; const u32 n = w(block + 0xC0); V planes[SIDES]; for (u32 i = 0; i < n; i++) planes[i] = quad(block + i * 16); k.whole.set(planes, n); k.sun = w(block + 0xE0); k.only_things = w(block + 0xE8); k.fresh = block[0x11C]; k.bits = w(block + 0xF4); k.wanted = w(block + 0x114); k.frame = w(block + 0x118);
     k.before = hand.before; k.dry = hand.dry; k.eye = floats(block + 0x100); k.scale = _mm_castsi128_ps(_mm_set1_epi32((int)w(block + 0x110))); k.hide = hzb::on && k.bits == 0x100 && !k.sun ? hzb::find(k.frame) : nullptr;
-    u16 as[VOLUMES]; k.volumes = k.views = 0; for (u32 v = 0; v < level.count; v++) { // the volumes that the whole view reaches, by their radius
+    u16 as[VOLUMES]; k.volumes = k.views = 0; s32 last = INT32_MAX; u32 first = 0; for (u32 v = 0; v < level.count; v++) { // the volumes that the whole view reaches, by their radius
         const V ball = quad(level[v]), out = spu::fneg(all(ball, 3)); bool in = true; for (u32 i = 0; i < n && in; i++) in = !over(out, before_plane(planes[i], ball)); as[v] = 0xFFFF; if (!in) continue;
-        const u32 at = k.volumes++; as[v] = (u16)at; k.level[at] = level.level(v); k.into[at] = {}; if (!(at & 7)) for (Eight& e : k.volume[at / 8]) e.none(); for (u32 i = 0; i < w(level[v] + 0x70); i++) k.volume[at / 8][i].set(at & 7, quad(level[v] + 0x10 + i * 16));
+        const u32 at = k.volumes++; as[v] = (u16)at; const s32 l = level.level(v); if (l > last) return false; if (l != last) { for (u32 i = first; i < at; i++) k.level_end[i] = (u16)at; first = at; last = l; } k.level_start[at] = (u16)first; k.into[at] = {}; if (!(at & 7)) { k.full[at / 8] = 0; for (Eight& e : k.volume[at / 8]) e.none(); } k.full[at / 8] |= 1 << (at & 7); k.walls[at].none(); for (u32 i = 0; i < w(level[v] + 0x70); i++) { const V p = quad(level[v] + 0x10 + i * 16); k.volume[at / 8][i].set(at & 7, p); k.walls[at].set(i, p); }
     }
+    for (u32 i = first; i < k.volumes; i++) k.level_end[i] = (u16)k.volumes;
     for (u32 i = 0; i < n_views; i++) { const View& v = views[order[i]]; const u32 at = as[v.volume]; if (at == 0xFFFF) { if (level.closed[v.volume]) return false; continue; } k.view[k.views].set(v.plane, v.n); k.into[at].b[k.views / 64] |= 1ull << (k.views & 63); k.views++; } // (into a volume that is not in view: nothing is seen by it)
     const u32 size = w(where + 4); if (own_tree.size() < size) own_tree.resize(size); Tree tree{ hand.see(w(where), size, own_tree.data()), size / 16, planes, n, leaves, 0, LEAVES }; tree.go(0, number(-1e+10f), number(1e+10f), 1, 0); if (tree.odd) return false;
     u32 boxes = 0; for (u32 i = 0; i < tree.count; i++) boxes += leaves[i].n; if (candidates.size() < boxes) candidates.resize(boxes); Candidate* to = candidates.data(); own_boxes.resize(BATCH * 32);
