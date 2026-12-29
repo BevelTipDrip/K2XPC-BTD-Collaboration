@@ -7,6 +7,8 @@ using namespace havok;
 namespace {
 constexpr u32 ROOM = 0x27230, BLOCKS = 0x27210, KINDS = 0x26A80, FILTER = 0x261B0; // in the program's local store: where free room begins, its blocks of memory, 64 bytes of functions for each kind of shape, the function that says whether two things touch at all
 
+u32 there(u32 ea) { return ld32(g_mem + ea); }
+
 // ---- how things lie
 void turned_back(const Run& r, u32 to, u32 a, u32 b) { // b as a sees it: three columns and a place each
     const V a0 = r.q(a), a1 = r.q(a + 16), a2 = r.q(a + 32); const __m128 lo = _mm_unpackhi_ps(f(a2), f(a0)), hi = _mm_unpacklo_ps(f(a2), f(a0)); // (words) x of 0 and 2, y of 0 and 2; z and w
@@ -56,7 +58,7 @@ void swap_contacts(const Run& r, u32 out, u32 from, V moment) { // contacts from
     if (same_number(moment, r.one(out + 3136))) return; const u32 m = out + 0xC20, k = m + 64; r.q(m + 16, _mm_xor_si128(r.q(m + 16), signs())); const u32 v = r.b(k + 10); r.b(k + 10, v << 4 & 0xF0 | v >> 4); const u32 na = r.b(k + 8), nb = r.b(k + 9); r.b(k + 8, nb); r.b(k + 9, na);
     const u32 last = (na + nb - 1) * 2, first = r.h(k); r.h(k, r.h(k + last)); r.h(k + last, first); if (na == 2 && nb == 2) { const u32 s = r.h(k + 2); r.h(k + 2, r.h(k + 4)); r.h(k + 4, s); }
 }
-u32 memory_bytes(const Run& r, u32 m) { return (r.b(m + 13) + r.b(m + 14) + r.b(m + 15) * 4) * 2 + 16; } // what the comparison of two convex shapes keeps: the corners it ended with, by halfwords; rounded up to 16 bytes
+u32 memory_bytes(const Run& r, u32 m) { return (r.b(m + 12) + r.b(m + 13) + r.b(m + 14) * 4) * 2 + 16; } // what the comparison of two convex shapes keeps: the corners it ended with, by halfwords; rounded up to 16 bytes
 struct Entries { // a list that is read and written again at the same time
     const Run& r; const u32 track; u32 old, fresh, piece[2], out[2]; u32 next = 1, written = 0, ea, src, src_end, e; bool more_out = false; // track: +0 where the addresses of the pieces are, +4 how many, +8 for how many there is room (negative: they follow at +C)
     void open(u32 room) { // room: 1000 bytes
@@ -65,7 +67,8 @@ struct Entries { // a list that is read and written again at the same time
     void begin(u32 p) { src = p + 16; src_end = p + r.w(p) + 16; }
     bool another() { if ((int)r.w(track + 4) <= (int)next) return false; r.get(piece[1], r.w(old + next * 4), PIECE); give(r, r.w(old + next * 4), PIECE); next++; std::swap(piece[0], piece[1]); begin(piece[0]); return true; }
     void store() { r.w(out[0], e - (out[0] + 16)); r.w(fresh + written * 4, ea); r.put(out[0], ea, PIECE);
-        if (native::Job::leftovers) for (u32 p = out[0] + 16; p < e && r.b(p + 3); p += r.b(p + 3)) if ((r.b(p) & 14) == 4) { const u32 n = 32 + memory_bytes(r, p + 32); if (n < r.b(p + 3)) r.unread(ea + (p - out[0]) + n, r.b(p + 3) - n); } }
+        if (!native::Job::leftovers) return; const u32 used = e - out[0]; r.unread(ea + 4, 12); r.unread(ea + used, PIECE - used); // (what the rest held before)
+        for (u32 p = out[0] + 16; p < e && r.b(p + 3); p += r.b(p + 3)) if (r.b(p) < 4) r.unread(ea + (p - out[0]) + 12, 4); else if ((r.b(p) & 14) == 4) { const u32 n = 32 + memory_bytes(r, p + 32); if (n < r.b(p + 3)) r.unread(ea + (p - out[0]) + n, r.b(p + 3) - n); } }
     bool room_for_next() { if ((int)(r.b(src + 3) + e - (out[0] + 16)) <= 416) return true; store(); ea = take(r, PIECE); std::swap(out[0], out[1]); written++; e = out[0] + 16; return false; } // false: it goes on in a new piece
     void keep() { const u32 n = r.b(src + 3); u32 i = 0; do r.q(e + i, r.q(src + i)); while ((i += 16) < (n & 0xF0)); src += n; } // the next old entry is one of the new list, too
     void close(u32 room) { store(); const u32 n = written + 1; r.w(track + 4, n); u32 flags = r.w(track + 8), have = flags & 0x3FFFFFFF, to = r.w(track); if ((int)n > (int)have) { if ((int)flags >= 0) give(r, to, have * 4); do have *= 2; while ((int)n > (int)have); to = take(r, have * 4); flags = have; r.w(track, to); } r.put(fresh, to, n * 4 + 15 & ~15u); r.w(track + 8, flags); r.q(ROOM, ai(r.q(ROOM), -0x1000)); }
@@ -158,6 +161,52 @@ u32 in_parts(Run& r, u32 in, u32 track, u32 out) { // all parts that are not swi
     list_against(r, track, in, 0, s, names, out); r.q(ROOM, before); return track + 16;
 }
 
+// ---- two meshes, or things of many parts (program: 14148). Boxes of 32 bytes: from where to where in whole numbers, +C whose, in the order in which they begin along x; then those that touch, then their triangles
+struct Box { u32 lo[3], name, hi[3], last; }; constexpr u32 PAIRS = 0x3FF; // as the game has them, the last byte first
+u32 num32(u32 v) { return _byteswap_ulong(v); }
+void whole_box(const Run& r, u32 box, u32 all, u32 name, Box& to) {
+    const V no = _mm_setzero_si128(), top = num(0x4EFFFC00), scale = r.q(all + 128); const auto whole = [&](V v) { v = fm(scale, v); v = selb(no, v, fcgt(v, no)); return cflts<0>(selb(v, top, fcgt(v, top))); };
+    const V a = whole(fa(r.q(box), r.q(all + 96))), b = whole(fa(r.q(box + 16), r.q(all + 112))); _mm_storeu_si128((V*)&to, rev(a)); _mm_storeu_si128((V*)&to + 1, rev(b)); to.name = num32(name);
+}
+void in_order(Box* b, u32 n) { if (n > 1) std::sort(b, b + n, [](const Box& p, const Box& q) { return num32(p.lo[0]) < num32(q.lo[0]); }); }
+u32 parts_boxes(Run& r, u32 thing, u32 parts, u32 all, u32 room, Box* to) { // the boxes of the parts of a thing (programs: 13D70, B1E0)
+    const u32 n = r.w(parts + 28), swept = r.w(r.w(all + 208) + 16); Frame frame(r, 592 + 432); const u32 way = frame.at + 432, box = frame.at + 32; u32 count = 0;
+    if (!r.w(thing + 48) && r.w(thing + 128) <= r.w(thing + 144)) { // they are kept with the body, with how far each may move, and which place it has in the order
+        count = r.h(thing + 160); Box own[256], * const from = count <= 256 ? own : new Box[count]; const u32 ea = r.w(thing + 164); if (line_others) [[unlikely]] line_others(ea, count * 32); memcpy((void*)from, g_mem + ea, count * 32);
+        for (u32 i = 0; i < count; i++) { Box& b = from[i]; const u8* const p = (const u8*)&b; if (swept) { const u32 by = p[15]; for (u32 k = 0; k < 3; k++) { b.lo[k] = num32(num32(b.lo[k]) - ((u32)p[12 + k] << by)); b.hi[k] = num32(num32(b.hi[k]) + ((u32)p[28 + k] << by)); } } b.name = num32(i); }
+        for (u32 i = 0; i < count; i++) to[((const u8*)&from[i])[31]] = from[i]; if (from != own) delete[] from; if (count <= 255 && !swept) return count;
+    } else {
+        if (swept) { u32 root = thing; while (const u32 up = r.w(root + 48)) root = up; r.call(0xEB80, r.w(root + 32), way); } const u32 list = r.w(parts + 24), motion = r.w(thing + 32), shape = room & ~255u;
+        for (u32 i = 0; i < n; i++) { if (i <= 255 && !(r.w(parts + 80 + (i >> 5) * 4) >> (i & 31) & 1)) continue; r.get(shape, there(list + i * 16), 256); box_of(r, shape, motion, r.one(all + 32), box); if (swept) r.call(0xE988, way, box, box); whole_box(r, box, all, i, to[count++]); }
+    }
+    in_order(to, count); return count;
+}
+u32 touching(const Box* a, u32 na, const Box* b, u32 nb, u32* to) { // pairs of names, a's first; after the last box of each list there is one that begins at the very end
+    u32 n = 0, more_ = 0; const auto meet = [](const Box& p, const Box& q) { return !(((num32(q.hi[1]) - num32(p.lo[1])) | (num32(p.hi[1]) - num32(q.lo[1])) | (num32(q.hi[2]) - num32(p.lo[2])) | (num32(p.hi[2]) - num32(q.lo[2]))) >> 31); };
+    const auto pair = [&](const Box& p, const Box& q) { if (n < PAIRS) { to[n * 2] = p.name; to[n * 2 + 1] = q.name; n++; } else more_++; };
+    for (;;) if (num32(a->lo[0]) > num32(b->lo[0])) { for (const Box* p = a; num32(b->hi[0]) > num32(p->lo[0]); p++) if (meet(*p, *b)) pair(*p, *b); b++; if ((int)--nb <= 0) return n; }
+        else { for (const Box* p = b; num32(a->hi[0]) > num32(p->lo[0]); p++) if (meet(*p, *a)) pair(*a, *p); a++; if ((int)--na <= 0) return n; }
+}
+u32 two_meshes(Run& r, u32 in, u32 track, u32 out) {
+    const u32 a = r.w(in), b = r.w(in + 16), all = r.w(in + 32), ways = r.w(all), kind_a = r.w(r.w(a) + 12), kind_b = r.w(r.w(b) + 12); const bool tree_a = r.w(ways + kind_a * 4 + 512) >> 21 & 1, tree_b = r.w(ways + kind_b * 4 + 512) >> 21 & 1; bool parts_a = !tree_a; // tree: a byte code tells what is near; else all parts have boxes
+    if (tree_a && tree_b) {
+        const auto inner = [&](u32 t) { return r.w(r.w(t) + 12) == 11 ? parts_of(r, t) : 0; }; const u32 pa = inner(a), pb = inner(b); const bool ok_a = pa && r.w(pa + 12) == 10, ok_b = pb && r.w(pb + 12) == 10; if (!ok_a && !ok_b) return track + 16;
+        parts_a = !ok_a ? false : !ok_b || (int)r.w(pa + 28) <= (int)r.w(pb + 28);
+    } else if ((!tree_a && kind_a != 10) || (!tree_b && kind_b != 10)) return track + 16;
+    const V before = r.q(ROOM); const u32 room = w0(before), pa = parts_of(r, a), pb = parts_of(r, b); Frame frame(r, 5280); const u32 F = frame.at; r.q(ROOM, ai(before, 0x2000)); // the pairs first
+    static thread_local Box boxes[2][0x1000]; u32 n, m; const u32 swept = r.w(r.w(all + 208) + 16); u32 tree, other, tree_parts, other_parts;
+    if (!tree_a && !tree_b) { r.q(ROOM, ai(before, 0x2000 + (int)(r.w(pa + 28) * 32 + 255 & ~127u))); n = parts_boxes(r, a, pa, all, room + 0x400, boxes[0]); tree = a; other = b; tree_parts = pa; other_parts = pb; }
+    else {
+        const u32 names = F + 0x310, box = F + 48; int near_; if (parts_a) { other_way(r, F + 48, in + 64); tree = b; other = a; tree_parts = pb; other_parts = pa; near_ = near_names(r, a, b, F + 48, r.q(in + 160), all, 0, names); } else { tree = a; other = b; tree_parts = pa; other_parts = pb; near_ = near_names(r, b, a, in + 64, _mm_xor_si128(r.q(in + 160), signs()), all, 0, names); }
+        n = (int)near_ > 251 ? 252 : near_; if (swept) { u32 root = tree; while (const u32 up = r.w(root + 48)) root = up; r.call(0xEB80, r.w(root + 32), F + 368); }
+        const u32 way = KINDS + r.w(tree_parts + 12) * 64 + 36; for (u32 i = 0; (int)i < (int)n; i++) { const u32 name = r.w(names + i * 4), s = r.call(r.w(way), tree_parts, name, F + 112); box_of(r, s, r.w(tree + 32), r.one(all + 32), box); if (swept) r.call(0xE988, F + 368, box, box); whole_box(r, box, all, name, boxes[0][i]); }
+        in_order(boxes[0], n);
+    }
+    m = n ? parts_boxes(r, other, other_parts, all, room + 0x400, boxes[1]) : 0; for (u32 i = 0; i < 4; i++) boxes[0][n + i].lo[0] = boxes[1][m + i].lo[0] = ~0u;
+    const u32 count = tree == a ? touching(boxes[0], n, boxes[1], m, (u32*)r.at(room)) : touching(boxes[1], m, boxes[0], n, (u32*)r.at(room)); u64* const pairs = (u64*)r.at(room); if (count > 1) std::sort(pairs, pairs + count, [](u64 p, u64 q) { return _byteswap_uint64(p) < _byteswap_uint64(q); }); pairs[count] = ~0ull;
+    r.q(ROOM, ai(before, (int)(count * 8 + 8 + 127 & ~127u))); list_against(r, track, in, pa, pb, room, out); r.q(ROOM, before); return track + 16;
+}
+
 // ---- a store for what is fetched: +10 bytes of a line, +20 which bits of an address / 8 choose the row, +30 rows of four, +40 where the lines are, +50 the rows: where each of the four is, whose it is, how long ago it was asked for
 void new_store(const Run& r, u32 s, u32 line, u32 bits, u32 rows, u32 room) {
     r.all(s, 1); r.all(s + 16, line); r.all(s + 32, bits); r.all(s + 48, rows); r.all(s + 64, room); u32 row = room + rows * 4 * line; r.all(s + 80, row); const V ages = r.q(0x25840); V at = _mm_add_epi32(num(room), _mm_mullo_epi32(ages, num(line)));
@@ -173,7 +222,6 @@ u32 stored(const Run& r, u32 s, u32 ea) {
 // A pair, 128 bytes: +0 2 or 4 as with the entries above, +1 which way, +2 how many contacts, +8 its contacts, +C what matters for these two, +10 and +14 the two bodies, 16 bytes in; +18 when they were last seen apart, +20 along what and how far, and the memory of the way.
 // The contacts, 128 bytes: +12 how often to ask the game, +20 the numbers of the points (where, how many, for how many), eight of them right here at +2C, +38 a word that is lent, +3C the points, +40 their bytes, +6C 48 bytes more.
 void ahead(u32 ea, u32 size) { for (u32 l = ea & ~63u; l < ea + size; l += 64) _mm_prefetch((const char*)g_mem + l, _MM_HINT_T0); }
-u32 there(u32 ea) { return ld32(g_mem + ea); }
 void store_numbers(const Run& r, u32 from, u32 list, u32 here, u32 here_ea) { // the numbers of the points back to their list: up to eight right there, else a block of memory (program: F150)
     const u32 n = r.w(from); r.w(list + 4, n); u32 flags = r.w(list + 8), have = flags & 0x3FFFFFFF; const u32 numbers = r.w(from + 32);
     if ((int)n <= 8) { for (u32 i = 0; i < (n + 3) >> 2; i++) r.w(here + i * 4, r.w(numbers + i * 4)); r.unread(here_ea + n, 0 - n & 3); if ((int)flags >= 0) { give(r, r.w(list), have); flags = 0x80000008; } r.w(list, here_ea); }
@@ -233,5 +281,6 @@ bool f16d50(native::Call& a) { Run r(a); list_against(r, a.word(3), a.word(5), a
 bool f43f0(native::Call& a) { const u32 all = a.word(3), queue = a.word(4), params = a.word(5), job = a.word(6); u32 what = 0; { Run r(a); pairs(r, all, queue, params, job, what); what = r.call(0x11970, queue, 3u, job, job, 0u, 0u); } a.c.r[3] = kz::spu_pref(what); return true; }
 bool f13760(native::Call& a) { const u32 in = a.word(3), track = a.word(5), out = a.word(7); u32 end; { Run r(a); end = in_mesh(r, in, track, out); } a.c.r[3] = kz::spu_pref(end); return true; }
 bool f14d98(native::Call& a) { const u32 in = a.word(3), track = a.word(5), out = a.word(7); u32 end; { Run r(a); end = in_parts(r, in, track, out); } a.c.r[3] = kz::spu_pref(end); return true; }
-const native::Add all[] = { native::Function{ "elf01", 0x13760, "KZ_COLLIDE_WHOLE", "collisions, a thing and a mesh", f13760 }, native::Function{ "elf01", 0x14D98, "KZ_COLLIDE_WHOLE", "collisions, a thing and one of parts", f14d98 }, native::Function{ "elf01", 0x43F0, "KZ_COLLIDE_WHOLE", "collisions, a job", f43f0 }, native::Function{ "elf01", 0x15688, "KZ_COLLIDE_WHOLE", "collisions, a list of triangles against a thing", f15688 }, native::Function{ "elf01", 0x16D50, "KZ_COLLIDE_WHOLE", "collisions, a list of triangles against another", f16d50 } };
+bool f14148(native::Call& a) { const u32 in = a.word(3), track = a.word(5), out = a.word(7); u32 end; { Run r(a); end = two_meshes(r, in, track, out); } a.c.r[3] = kz::spu_pref(end); return true; }
+const native::Add all[] = { native::Function{ "elf01", 0x14148, "KZ_COLLIDE_WHOLE", "collisions, two meshes", f14148 }, native::Function{ "elf01", 0x13760, "KZ_COLLIDE_WHOLE", "collisions, a thing and a mesh", f13760 }, native::Function{ "elf01", 0x14D98, "KZ_COLLIDE_WHOLE", "collisions, a thing and one of parts", f14d98 }, native::Function{ "elf01", 0x43F0, "KZ_COLLIDE_WHOLE", "collisions, a job", f43f0 }, native::Function{ "elf01", 0x15688, "KZ_COLLIDE_WHOLE", "collisions, a list of triangles against a thing", f15688 }, native::Function{ "elf01", 0x16D50, "KZ_COLLIDE_WHOLE", "collisions, a list of triangles against another", f16d50 } };
 }
