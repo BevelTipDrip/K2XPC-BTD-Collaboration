@@ -163,3 +163,19 @@ THE DECK WITH ITS PERFORMANCE OVERLAY OFF (02:16 to 02:24; the user switched it 
 - Shooting with the overlay 15 to 36, without it 4 and 12, at the same settings. So the overlay costs refreshes where the card is busy: gamescope has to draw then. And whoever looks at the Deck's graphs has it on.
 - The even calls do not show on the Deck's screen, with or without the overlay: its refresh is the clock there.
 - MSAA 4x at 1280x800 with post effects at 1280x720 is too much for 60 while shooting.
+
+237: RTSS AGAINST THE GAME'S OWN RATE WITH THE BEAT (2026-12-29, 02:55 to 02:58; test/even-beat b0e58ab, 4K, 14 s a view, one run each; two frames ahead in both). pc-rtss: UNCAPPED, RTSS (Reflex mode) 237. pc-237: KZ_FPS=237, KZ_BEAT=2, no frame in
+reserve, RTSS still on at 237.   1 % / 0.1 % low of the calls; last commands to call; a step of the game to its refresh (k2xseen)
+             standing                    turning                      shooting                     light
+  pc-rtss    237 236    9.2   15.2 ms    237 236   11.3   15.5 ms     237 236   11.8   15.4 ms     236 236   12.6   15.3 ms
+  pc-237     236 232    2.3   12.6 ms    227 182    2.7   12.0 ms     237 236    9.0   13.4 ms     237 237    9.5   13.0 ms
+- Two clocks again: the engine's 237 is 236.76. In the middle of the turning view RTSS took over (2.5 ms inside each call from then on, 237.02 a second), and two frames lay before the call for the rest of the run. So the last two views are not the beat's.
+  To be repeated with RTSS off.
+- Without a frame in reserve the lows drop where frames take longer than 4.2 ms: 182 against 236 turning. The delay saved is 2 to 3.5 ms. The user has said what counts more (2026-12-23: 4 ms of delay for better lows is "more than worth the trade off").
+
+THE DECK AT MSAA 2x, OVERLAY OFF (02:54 to 02:59; else as before, 1280x720, one run each). still / swing / fire:
+                              refreshes missed in 25 s    calls off by over 2 ms    last commands to the screen, ms
+  dm-ref  no beat              4  6  5                    17.4   9.8  15.4 %        62  63  63
+  dm-two  KZ_BEAT=2            3  8  4                     1.5   4.2   3.7 %        46  46  47
+- Shooting is no worse than standing now: 60 holds. What is left, 3 to 8 in 25 s in every view, comes with neither the game nor the card late, mostly.
+- The beat without a frame in reserve takes 16 ms, a whole refresh, off the way to the screen.
