@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-75 card(s).
+79 card(s).
 
 ## runtime
 
@@ -33,6 +33,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [aside-default](spurs/aside-default.md) | active | off | submitted | KZ_ASIDE=1 (upstream's switch): only the particles' ray casts go to the task workers, skinning and vertices stay with the jobs |
 | [collide-native](spurs/collide-native.md) | active | off | submitted | KZ_COLLIDE=1: the largest function of Havok's collision program (elf01 23878), natively: the triangles of a shape near a box |
 | [feeder-native](spurs/feeder-native.md) | active | off | candidate | KZ_FEEDER_NATIVE: the particle manager (wws03), which hands out the update's jobs, as a whole job in C++ |
+| [forward-native](spurs/forward-native.md) | active | off | candidate | KZ_FORWARD_NATIVE: the draw list of transparent things (elf07) as a whole in C++ |
 | [frame-ahead](spurs/frame-ahead.md) | rejected | off | no | KZ_FRAME_AHEAD: the main thread begins its next frame while the draw lists of this one are written (rejected) |
 | [geometry-native](spurs/geometry-native.md) | active | off | candidate | KZ_GEOMETRY_NATIVE: the geometry pass's draw list (elf08) as a whole in C++, written where the card reads it |
 | [job-tapes](spurs/job-tapes.md) | diagnostic | off | no | KZ_JOB_TAPES: real SPU jobs are recorded with all they read and wrote, and run again without the game |
@@ -51,6 +52,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [physics-awake](spurs/physics-awake.md) | rejected | n/a | no | KZ_PHYSICS_AWAKE=us: the physics' tasks look longer for their next job before they sleep |
 | [physics-first](spurs/physics-first.md) | active | off | candidate | KZ_PHYSICS_FIRST=1: Havok's tasks and the ray casts before all other jobs, as the main thread waits for them |
 | [physics-tasks](spurs/physics-tasks.md) | rejected | n/a | no | KZ_PHYSICS_TASKS=6: Havok's collisions on six SPU workers instead of the four the game asks for |
+| [probes-native](spurs/probes-native.md) | active | off | candidate | KZ_PROBES_NATIVE: the light at the place of an object (wws05) in C++, as a job or without one |
 | [quality-keep](spurs/quality-keep.md) | active | on | candidate | KZ_QUALITY_KEEP: an object's level of detail and parts are kept from the last time, while nothing they depend on has changed |
 | [ray-memory](spurs/ray-memory.md) | active | off | submitted | KZ_RAY_MEMORY: particle rays answered from surfaces hit lately and from one long ray along a particle's way |
 | [ray-split](spurs/ray-split.md) | active | off | submitted | KZ_RAY_SPLIT: a ray job (wws04) with many rays is cut into pieces, and workers with nothing to do cast them |
@@ -60,11 +62,13 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [regflow-tail-calls](spurs/regflow-tail-calls.md) | active | on | submitted | spurecomp: a jump into a function from a table is a call and a return in one, so Havok's programs keep registers in host variables |
 | [reverb-native](spurs/reverb-native.md) | active | off | candidate | KZ_REVERB_NATIVE: the reverb of the sound (elf20) as a whole job in C++ |
 | [shadow-parts](spurs/shadow-parts.md) | active | off | candidate | KZ_SHADOW_PARTS: the sun's shadow maps are written by two or three tasks |
+| [shadows-native](spurs/shadows-native.md) | active | off | candidate | KZ_SHADOWS_NATIVE: the draw lists of the shadow maps (elf06) as a whole in C++ |
 | [skin-native](spurs/skin-native.md) | active | off | submitted | KZ_SKIN=1: the engine's skinning (wws23) done by code of ours on the same worker, three times as fast |
 | [spu-clear](spurs/spu-clear.md) | active | on | submitted | spurecomp: the loop that clears a job program's variables is done at once |
 | [synth-native](spurs/synth-native.md) | active | off | candidate | KZ_SYNTH_NATIVE: the synthesiser of the sound (elf19) as a whole job in C++ |
 | [task-slots](spurs/task-slots.md) | active | off | submitted | KZ_TASK_SLOTS=1: as many tasks at once as there are workers for them, six instead of five |
 | [tick-watch](spurs/tick-watch.md) | rejected | off | no | One SPU worker watching for the tick's animation jobs, and these jobs first |
+| [vertices-native](spurs/vertices-native.md) | active | off | candidate | KZ_VERTICES_NATIVE: the vertices of particles (wws01) as a whole job in C++ |
 | [views-shared](spurs/views-shared.md) | active | on | candidate | KZ_VIEW_SHARE: idle workers take batches of a long visibility run |
 | [visible-native](spurs/visible-native.md) | active | off | submitted | KZ_VISIBLE=1: which objects of a zone are to be seen (elf13), eight planes at once, natively |
 | [wake-few](spurs/wake-few.md) | rejected | off | candidate | KZ_WAKE_FEW: a job added to a list wakes one SPU worker, none while one is looking for work; one worker per group watches before it sleeps |
