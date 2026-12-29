@@ -104,7 +104,38 @@ static void part_logged(PPUContext& __restrict ctx, u8* base) {
     part_due(ctx, base);
 }
 
+// ---- messages that outlive the part of the level they come from (v1.29; docs/STATUS.md 28 December 2026)
+// Entities and scripts send each other messages through a queue (sub_0055DA28 and others fill it, sub_00253FB8 hands them out and drops them in a later
+// update). A message holds six texts: its name, and the name and the class of sender and receiver. They are counted references, and the ones of an entity
+// or a sequence of the level lie in the memory of the level's part. When a part goes, the engine takes the sender out of the messages that still wait, but
+// not the texts, and the memory is given back whatever is counted there. Dropping such a message then counts down in memory that is free.
+// On the console that memory still lay idle: the loading thread looks for work every 100 ms, and the message is gone after two updates. Here loading
+// starts at once. On The Cruiser, the scene on the bridge (sequence "TC_MWTE") sends "TC_MWTE_Done" in every update once it is over; when the player left
+// for the lift, the last one was dropped 62 ms after Section_Bridge went, and the memory was in use again after 47: the count of the sequence's name was
+// then in a curve pointer of a new ParticleEmitter, 0 became FFFFFFFF, and the game stopped each time (issue 156).
+// Here a message gets texts of its own instead of those in the memory of the level. KZ_MESSAGE_TEXTS=0: as the engine has it.
+namespace messages {
+static PPUFunc *fill, *text_new, *text_set, *text_drop;
+static void filled(PPUContext& __restrict ctx, u8* base) { // (message, name, sender, receiver, extra text)
+    const u32 message = (u32)ctx.r[3]; fill(ctx, base);
+    for (u32 field : { 8u, 16u, 20u, 28u, 32u, 36u }) {
+        const u32 text = ld32(base + message + field); if (text < 0x30000000 || text >= 0x40000000) continue; // the image and the main heap stay
+        PPUContext c = ctx; const u32 sp = (u32)ctx.r[1] - 144, own = sp + 112; st64(base + sp, ctx.r[1]); c.r[1] = sp;
+        c.r[3] = own; c.r[4] = text + 16; text_new(c, base);
+        c.r[1] = sp; c.r[3] = message + field; c.r[4] = own; text_set(c, base);
+        c.r[1] = sp; c.r[3] = own; text_drop(c, base);
+    }
+}
+static void start() {
+    if (const char* e = getenv("KZ_MESSAGE_TEXTS"); e && *e == '0') return;
+    PPUFunc* f = function_at(0x55C960); text_new = function_at(0x18708); text_set = function_at(0x15AF8); text_drop = function_at(0x10BC8);
+    if (f && text_new && text_set && text_drop) fill = (PPUFunc*)kz::replace_function((void*)f, (void*)&filled);
+    kz_log("messages: %s", fill ? "each has texts of its own" : "texts are shared with the level, as the engine has it");
+}
+}
+
 void ppu_native_start() {
+    messages::start();
     refs::start();
     if (getenv("KZ_LOAD_LOG")) if (PPUFunc* f = function_at(0x256EE0)) part_due = (PPUFunc*)kz::replace_function((void*)f, (void*)&part_logged);
     const char* how = getenv("KZ_NATIVE"); unpack_check = how && strstr(how, "check"); if (!how || unpack_check || strstr(how, "unpack")) if (PPUFunc* f = function_at(0x3C8E40)) unpack_later = (PPUFunc*)kz::replace_function((void*)f, (void*)&unpack_now);

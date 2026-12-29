@@ -1,12 +1,42 @@
 # Status (2026-12-14)
 
-## AppImage 1.1.2, 27 December 2026 (on the user's Deck, NOT released)
+## K2XPC 1.1.3, 28 December 2026 (packages made, NOT released, not installed)
+
+- Pull requests 146 to 149, the crash of issue 156 and the checkpoints of issue 145. `runtime/res/k2xpc.rc` says 1.1.3. build/release/1.1.3: Windows zip, source zip, AppImage (sha256 a84f8f4a). Notes: build/release/notes-1.1.3.md, README: github_draft/README-1.1.3.md. Players since 1.0.5 need not build the game code again (sdk and tools are the same files).
+- **Tested on Windows**: the zip unpacked, launcher and game; 1.1.3 over 1.1.2, game code untouched, 60 fps, no error; the airlock of issue 127 with Natko held in the doorway, 60 and 120 fps, through both times; Defender finds nothing in the three files.
+- **Tested on the Deck**, the packed AppImage, a home of its own, no window: the player's checkpoint of issue 145 goes on to the ambush; the bridge of The Cruiser (issue 156), the scene watched to its end, no limit, about 130 fps, goes on into the next part.
+- **Not tested**: AMD desktop cards, Intel, a real screen on the Deck.
+
+## Issue 145, Salamun Bridge, Radec Academy: the ambush never starts after a reload, 28 December 2026 (fixed, NOT released, not installed)
+The player's checkpoint, loaded in a copy, hung here the same way. Section_Academy 66342 "Set Node" writes the checkpoint and then waits for `StateMachine_IsDone(gCurrentSpeechSequence)`. That sequence was saved in state 13 "Said, wait", which leaves only with the message end_talk_LINE or abort_talk_LINE, the speaker's death or `quit`. A save keeps the script, not the voice, so after a load the message never comes. The leftover sequences SB_EC_1410 and 1540 do no harm.
+- How narrow it is there (mission 5 section 4 left alone, 60 and 240 fps the same): Natko's last line ends about 0.3 s or less before the door hack, and the hack's end writes the checkpoint. The script (SpeechSequence) is the same in all ten levels, so any checkpoint written during a line had this.
+- The wait and the save are the game's own script. Whether a PS3 loads such a checkpoint any better was not checked.
+- **Fix** (`runtime/src/spawn_guard.cpp`, runtime only, no rebuild of the game code): after the script's state was read from a save (sub_0055C120), every line the save calls spoken (state 13, or 0 with `said`) gets its end_talk_ message through the script's own `AddDelayedMessage(0, NAME)`, until nobody waits for it. A conversation goes on with its next line. Nothing is written into the script or the save. Log: "script: the save was made while LINE was being said; it counts as said". `KZ_NO_SPEECH_ENDS=1` (test program only): as it was. `AddScriptMessage` does not work for this: it reaches one object, not SMMMessage.
+- **Checked**, hidden games: the player's checkpoint without the fix stuck, with it the ambush after 12 s, in kz2.exe and in K2XPC.exe (picture: "Rico: AMBUSH!", enemies at the door). Own checkpoint in the middle of the second line: stuck without, goes on with the third with it (240 fps). Save in the very update a line starts, loaded again in the same session: goes on. A normal save (Corinth River) and a section start: nothing is sent. Tharsis Refinery (7 2) runs. Suites text, unpack, ppu, spurs, rsx, pad, services pass.
+- **Not tested**: radio messages (state 9 waits for the radio's own message, not looked into).
+- `tools/bench/speech145.py` prints the state machines of a running level. Before it: build/snapshots/before-145. Reply drafted: github_draft/REPLY-issue-145.md.
+
+## Crash when leaving the bridge of The Cruiser, issue 156, 28 December 2026 (fixed, NOT released, not installed)
+After the scene on the bridge, on the way to the lift ("report to the deck gun"), the game stopped in the thread that loads the next part (reading FFFFFFFF in sub_00B55648, called for a new ParticleEmitter). The player saw it twice at 240 fps, a second one reported it on Reddit. Here it came in every run once the scene was watched and the bridge left (`tools/bench/cruiser156.py` drives it), always at the same address.
+- **Cause: a fault of the engine that quick loading lays open.** Messages between entities wait in a queue for two updates (62 ms). They hold counted references to texts in the memory of the level's part. When a part goes, the engine clears the sender of waiting messages, but not the texts, and gives the memory back. The sequence of that scene, "TC_MWTE", sends "TC_MWTE_Done" in every update after its end; the last one was dropped 62 ms after Section_Bridge went. On the console the loading thread looks for work every 100 ms, so the memory still lay idle. Here it was in use again after 47 ms: the count of the text was by then the curve pointer (+E0) of a new ParticleEmitter, 0 became FFFFFFFF. Found with a hardware breakpoint on that word.
+- **Fix** (ppu_native.cpp, `messages`): a message gets texts of its own when it is filled (sub_0055C960), so it touches nothing of a part that has gone. Runtime only: players need not build the game again. `KZ_MESSAGE_TEXTS=0`: as the engine has it.
+- **Tested on the PC**, the scene watched to its end and the bridge left each time: with the fix 4 of 4 went on into the Mall (60, 120 and twice 240 fps) and no stray write came; without it 5 of 5 at 240 stopped and 1 of 1 at 120, there in another place (sub_00071A28), so a lower frame rate does not prevent it. Mission 4, 7 and 9 sections and the suites services, spurs, rsx, ppu, text and unpack: no failures. The game code of the package and of Linux really calls the wrapped function (not inlined). On the Deck the scene passed once with the AppImage of 1.1.3. **Not tested**: the scene with K2XPC.exe itself (the test script is not in the package's program; it starts and says "messages: each has texts of its own").
+
+## Pull requests 146 to 149 of BevelTipDrip, 28 December 2026 (merged on GitHub, NOT released, not installed)
+
+- F9 recorder takes the registers from the renderer, input remembers which memory is there, tables of programs and sets that do not stop a draw, light counts without waiting and script references through a table (`KZ_NEWEST_COUNT=0`, `KZ_SCRIPT_REFS=0` turn the last two off; `=2` of the second compares).
+- **Tested on the PC**: all suites, 32 recordings replayed the same as 1.1.2 (116 pictures, 0 differ), seven level sections and a bot match, `KZ_SCRIPT_REFS=2` missed none. Corinth Sands at 1440p, two runs each: standing 177 to 197 fps (LOD 250 %: 151 to 168), turning 258 to 274 (214 to 231).
+- **Tested on the Deck** the same evening against 1.1.2, 1280x800, no limit, by turns, two runs each: mission 1 section 4 83.1 to 89.6 fps, Corinth Sands' fight 48.2 to 50.9; 30 fps limit 30.0 in both; missions 5 and 10 with `KZ_SCRIPT_REFS=2`, none missed; hidden gamescope 30.0 fps, picture right (KZ_SCREEN_SHOT's raw files are BGRA). No errors.
+- **Not tested**: AMD desktop cards, Intel. The release notes must credit @BevelTipDrip (user).
+- Read, not taken: 150 to 155; the reasons are in the reply on 133 (github_draft/REPLY-pr-133-split.md).
+
+## K2XPC 1.1.2, 27 December 2026 (RELEASED the same day; on the user's Deck)
 
 - Everything of 26 December's night plus the airlock fix of issue 127; `runtime/res/k2xpc.rc` says 1.1.2 since this build. sha256 e7ac46ae, build/release/1.1.2. The one before: build/snapshots/K2XPC-deck-before-1.1.2.AppImage (83d8a809). Draft of the notes: build/release/notes-1.1.2.md.
 - **Tested on the Deck**, a home of its own: mission 1 section 3 and Tharsis Refinery: Central Observatory at the 30 fps limit, 30.0 fps, no error, clean end; packed in a hidden gamescope the same as the one before (30.0 fps once loaded). The airlock itself, the crash fix and the shared buttons were not played there.
 - **Windows zip and source zip** made the same day, build/release/1.1.2. The K2XPC.exe installed on the user's PC has the same fixes and still calls itself 1.1.1.
 
-## Issue 127, Tharsis Refinery, the lift button and the airlock, 26 December 2026 (fixed and installed on the PC and the Deck 27 December, NOT released)
+## Issue 127, Tharsis Refinery, the lift button and the airlock, 26 December 2026 (fixed and installed on the PC and the Deck 27 December; released in 1.1.2)
 
 - The place is real: mission 6 section 6, S06_Interogation. The player presses E_BUT_S01_LIFTUP upstairs, Natko opens E_S07_Door02, and state 67350 goes on only when Rico, Natko and the player are in trigger T_Airlock at the same moment. No time limit and no rescue in the script.
 - Seen in hidden test games (fight steps moved on by script, god mode, button pressed by script): with Helghast left alive Rico stayed below for minutes; he left when they were killed. With all dead he needs 35 to 45 s to come up; 6 of 7 such games went on (60 and 120 fps).
@@ -17,12 +47,12 @@
 - Before it: build/snapshots/before-airlock.
 - Tools: tools/bench/lift.py, liftwalk.py.
 
-## AppImage of 26 December 2026, night (on the user's Deck, NOT released)
+## AppImage of 26 December 2026, night (on the user's Deck; released in 1.1.2)
 
 - Has the Tharsis Refinery crash fix, the shared buttons with the new MODERN, and the camera hitch fix. sha256 83d8a809, build/release/latest-unreleased; still calls itself 1.1.1. The one before: build/snapshots/K2XPC-deck-before-26dec-night.AppImage.
 - **Tested on the Deck** in a home of its own: first mission, section 3, 30 fps limit, steady turn: 30.0 fps, change from frame to frame 4.4 %, one frame missed at a fixed moment of the level, the same in the old one. The waits there are 19 ms (longest 24.7), under the old limit of 26.7, so the hitch of issue 123 did not show in either. Menu in a hidden gamescope. The crash fix and the shared buttons were not played there.
 
-## Camera hitches at 30 fps, issue 123, 26 December 2026 (installed on the PC and the Deck, NOT released)
+## Camera hitches at 30 fps, issue 123, 26 December 2026 (installed on the PC and the Deck; released in 1.1.2)
 
 - **Cause, ours**: `input_soon` (gcm.cpp, INPUT DELAY REDUCED) waited only if the wait was under 80 % of a frame. At 30 fps on a fast computer the right wait is about 27 ms and the limit was 26.7, so single frames did not wait: they showed the view 27 ms too old, then the next made up for it (20 % of the turn, then 180 %). Frames themselves came evenly, so no frame counter shows it. Not tied to Linux.
 - **The reporter's video** (30 fps, measured frame by frame in the browser): 47 pixels a frame, single frames of 9 to 13, about a dozen in 6 s of turning. The same 20 %.
@@ -30,7 +60,7 @@
 - **Not covered**: 30 or 60 on a screen whose refresh they do not divide (160 Hz: 5, 5, 6 refreshes a frame) stays a little uneven unless the screen's refresh is variable; MONITOR or half of it is even. On Linux run on the Deck only (above), where the fault did not show; a real screen and controller not judged by a person.
 - Before it: build/snapshots/before-even-wait.
 
-## Buttons with several actions, 26 December 2026 (installed on the PC, NOT released, not on the Deck)
+## Buttons with several actions, 26 December 2026 (installed on the PC; released in 1.1.2)
 
 - **Reported by the user**: with USE and CROUCH on one button a press did both; at a mounted gun taking cover got the player off it. Found on the way, also in 1.1.1: MODERN has USE on L1, so gripping a valve with L1 let go of it.
 - **Rules** (`runtime/src/pad_share.h`; INPUT.md, CUSTOM CONTROLS): a prompt on the screen makes the press USE and nothing else; at a mounted gun a press ducks or stands up at once, 0.45 s of holding gets off; on valves and charges circle lets go when USE is on a grip. K2XPC.exe only, no new setting. One new hint in 16 languages.
@@ -39,7 +69,7 @@
 - Before it: build/snapshots/before-shared-buttons.
 - **MODERN, later that evening (user's wish)**: USE from L1 to square, and loading MODERN sets ACTIONS PER BUTTON to SEVERAL. Two faults of the rules came out and were fixed before it was installed: square had to be held to let go of a valve, and letting go after picking a weapon up used what was near as well. Checked in play: valve, machine gun, picking a rifle up beside the gun at 60 and 120 fps. A player who loaded MODERN before keeps the old buttons until LOAD PRESET is pressed again. Before it: build/snapshots/before-modern-square.
 
-## Crash in Tharsis Refinery after the cart ride, 26 December 2026 (installed on the PC, NOT released, not on the Deck)
+## Crash in Tharsis Refinery after the cart ride, 26 December 2026 (installed on the PC; released in 1.1.2)
 
 - **Seen**: "FATAL on thread .. (main): guest write of unmapped address 00000000" on the way from the cart ride to the track room, every time from the user's checkpoint. The line before it: engine assertion "Could not find marker or area named MS_HGH_Stairs_ReSpawn_02". The engine writes to address 0 on purpose there.
 - **Cause**: the level's own script. State 76036 (S04_Processing) makes two endless enemy spawners for the stairs; seen on the ride and back past the same place it is entered twice and makes them again. The script knows the newer pair only and switches only that off. The older pair stays on, is saved with the checkpoint, and wants to replace its enemies once the refinery with their markers is unloaded. Not LOD, shadows or frame rate: the same at 60 fps with default settings. Whether a PS3 does it too cannot be tested here; nor was it tested whether the port enters that state twice more often than a PS3.
