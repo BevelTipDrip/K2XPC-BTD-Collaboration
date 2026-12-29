@@ -3,7 +3,7 @@
 The live work items, one record each in `issues/`. Order: the user's (`order`), then priority, then the
 newest update. Change a record, not this page.
 
-24 record(s): 4 in progress, 19 open, 0 queued, 0 parked, 1 done, 0 dropped.
+25 record(s): 4 in progress, 20 open, 0 queued, 0 parked, 1 done, 0 dropped.
 
 ## In progress (4)
 
@@ -12,8 +12,9 @@ newest update. Change a record, not this page.
 - [build-setup](../issues/build-setup.md) [high]: Build and run K2XPC on this PC: toolchain, game files, folder layout, first runs (updated 2026-12-22)
 - [medievil-tooling](../issues/medievil-tooling.md): MediEvil's skills and capture tools working on K2XPC (updated 2026-12-22)
 
-## Open (19)
+## Open (20)
 
+- [input-latency](../issues/input-latency.md) [high]: From the hand to the screen: how late a turn is seen, the author's build against ours, and what of it we can win back (updated 2026-12-29)
 - [even-pace](../issues/even-pace.md) [high]: Even frames on the screen: when each is shown, what the driver does with it, and the game's own steps of time (updated 2026-12-28)
 - [spu-work-on-the-gpu](../issues/spu-work-on-the-gpu.md) [high]: Move SPU work whose results only the GPU draws to compute shaders: particles (with their ray casts), skinning (updated 2026-12-28)
 - [upstream-1-1-1](../issues/upstream-1-1-1.md) [high]: Upstream 1.1.1 against ours: what both have, what only one has, and the move of our work to it (updated 2026-12-27)

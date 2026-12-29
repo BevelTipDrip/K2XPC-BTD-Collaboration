@@ -19,6 +19,7 @@ Paths below are relative to this folder.
 | **For people outside** | [PERFORMANCE.md](PERFORMANCE.md) (the branch's [README](../README.md) points there): text by hand, tables from the cards' `chapter`, `plain` and `gain`, made by `kb.py index`; which switches are in use comes from `ALL` in `tools/k2xplay.py` | showing the work to upstream and others; no jargon of ours |
 | Landmines | [changes/LANDMINES.md](../changes/LANDMINES.md) | past results that may be wrong, traps not yet acted on |
 | Plans, studies, designs | `docs/plan-*.md`, `study-*.md`, `design-*.md` | the reasoning and evidence behind a decision |
+| How the delay from input to screen is to be compared | [latency-test-plan.md](latency-test-plan.md) | before measuring or judging delay: the marks, the variants, what makes a figure wrong |
 | Our build on the Steam Deck | [steam-deck.md](steam-deck.md) | building it for Linux, copying it there, its switches |
 | Commits, branches, upstream releases | [commits-and-branches.md](commits-and-branches.md) | how code and docs are committed |
 | Build, run, test, disk layout | [building-and-tools.md](building-and-tools.md) | commands, paths, what this PC has |

@@ -29,7 +29,7 @@ docs:
 [[post-at-once]] and [[present-thread]], in `work` since 73e396b. [Data](../docs/data/present-thread-2026-12-28.txt). At RTSS's 237, 8 cores: present calls 212 to 218 / 195 to 214 fps, now 236 to 237 / 236 in every view
 (RTSS's own overlay: 190.9/182.2 to 234.4/224.1); frames whose movement is off by more than 0.25 ms on the screen 3, 39 and 27 %, now 0.3 to 0.7. Six cores: the same, but standing in the heaviest view it was so in one of two runs.
 
-- **The price: 15.2 ms from the game's step to the refresh, not 9.7.** Without a frame in reserve (`KZ_PRESENT_RESERVE=0`) 11.4 ms, off in 0.2 to 4 %. One frame ahead instead of two: uneven again (7 to 14 %).
+- **The price: 19.4 ms from the game's step to the refresh, not 13.9** (corrected 2026-12-29: 15.2 and 9.7 were 4.2 ms too short). Without a frame in reserve (`KZ_PRESENT_RESERVE=0`) 15.6 ms, off in 0.2 to 4 %. One frame ahead instead of two: uneven again (7 to 14 %).
 - **To win it back later:** hold the game's frame start until there is just enough in hand (what Reflex is made for), and use the tick's known times.
 - Without a limit not measured yet (RTSS runs on this PC); the recorder's own pace is then the card's, and the thread should cost nothing.
 
