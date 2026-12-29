@@ -8,7 +8,7 @@ while IFS='=' read -r k v || [ -n "$k" ]; do v=$(printf %s "$v" | tr -d '\r '); 
 # Started by hand: the settings in the game and in the Deck's menu hold, nothing is fixed here: no limiter of our own, no clock of the graphics chip. With a fixed FRAME RATE the game follows the screen (screen-rate; kb/docs/data/deck-pacing-2026-12-28.txt).
 # Each start is recorded: ~/K2XPC-BTD/pace/<start>-beat.pace, with every change of a setting, the clock and the power in it
 export KZ_ANIM_NATIVE=1 KZ_REVERB_NATIVE=1 KZ_SYNTH_NATIVE=1 KZ_UPDATE_NATIVE=1 KZ_GEOMETRY_NATIVE=1 KZ_FEEDER_NATIVE=1 KZ_VERTICES_NATIVE=1 KZ_PROBES_NATIVE=2 KZ_FORWARD_NATIVE=1 KZ_SHADOWS_NATIVE=1 KZ_PARTICLE_FEEDERS=1
-export KZ_RAYCAST_NATIVE=1   # the particles' ray casts as whole jobs: in an explosion 2 missed refreshes instead of 50 (2026-12-29)
+export KZ_RAYCAST_NATIVE=1 KZ_KDTREE_NATIVE=1   # the ray casts of particles, and of sounds, logic and physics, as whole jobs: in an explosion 2 missed refreshes instead of 50 (2026-12-29)
 export KZ_PRESENT_THREAD=1 KZ_POST_AT_ONCE=1 KZ_STEADY_CLOCK=0
 # The beat (2026-12-29): with a fixed FRAME RATE (30 to 120, MONITOR, HALF) a frame is handed over at a fixed place in front of the screen's own refresh (9 ms before it; done 14 ms before it), at the rate of the screen or the game, whichever is lower: 8 repeated pictures in 9 minutes (data/deck-pacing-2026-12-28.txt). UNCAPPED: no beat, as before.
 export KZ_BEAT=3 KZ_LEAD=9 KZ_ARRIVE=14 KZ_PRESENT_RESERVE=0 KZ_LEAVE_OUT=2 KZ_PACE_SHOWN=1   # a frame is left out where two still wait in front of the screen, instead of holding the game; and when each was shown

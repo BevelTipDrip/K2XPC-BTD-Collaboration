@@ -334,3 +334,6 @@ ten native programs, a player who cannot die; jobs recorded; the order off, on, 
   re-on             418           2              57.3 / 29.6       34.0           5
 The five seconds with the most ray jobs, ms of work a frame, re-off -> re-on: ray casts 18.2 (30 jobs) -> 5.7 (36); all SPU work 50.3 -> 37.2; the main thread waits for job lists 2.5 -> 0.7, for physics 1.9 -> 1.8. Off means: KZ_RAYS_NATIVE and KZ_TRIANGLES on, the job around them translated.
 What is left there, by size (re-on): ray casts 5.7, visibility (elf13) 4.4, kd-tree (elf04) 3.7, skinning 3.7, particle update 3.3, collide (elf01) 3.0. In shooting without an explosion (35 s) none missed a refresh, with or without.
+THE COLLISION TREE NATIVE, TOO (15:03 to 15:07; d42a0a3, the ray casts native in both; one run each; route.py, programs.py), KZ_KDTREE_NATIVE 0 -> 1:
+  in the explosion: elf04 3.85 -> 1.14 ms of work a frame, missed refreshes 3 -> 1 (without it 2 and 2 in the runs before: too few to tell), longest 34.1 -> 32.7 ms; over the whole route 6 -> 3. All SPU work 37.2 -> 36.1 (other programs had more to do in the second run). The main thread waits for physics as long as before (1.8).
+  else: elf04 2.22 ms -> under 1. No error.

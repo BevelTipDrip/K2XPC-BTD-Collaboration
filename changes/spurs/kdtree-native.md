@@ -50,7 +50,8 @@ Given back before anything is written: packets of four, more than 16 answers wan
 
 - Tape kdtree, 120 runs: 540 us as translated, 199 with today's inner functions, **47** now (first run 616, 246, 82). A ray job copied 698 KB in; now 54 KB are read where they lie. Right to the bit in 100 runs, the other 20 with one last bit in a hit's normal, as with today's inner functions: the program's own last bit depends on rubbish in an unused lane.
 - Against the translated program: 1.2 million made-up worlds (9.5 million rays) 0 wrong; 122,653 real jobs with changed rays 0 wrong, 373 with a last bit in the normal; 200,000 made-up trees (86 million boxes) every byte the same. wws04 still right on its tapes. Test tools: `tools/spu/kdtree`.
-- In the game (2026-12-29, PC, the canisters' explosion, all native programs, one run each): no error, nothing given back, pictures as before; the sound was off: **how sounds are muffled by walls has to be heard once**; 1 % / 0.1 % low of the seconds after the explosion 219 / 205 without, 256 / 230 with (kt-on against rx-on). Not measured on the Deck yet.
+- In the game (2026-12-29, PC, the canisters' explosion, all native programs, one run each): no error, nothing given back, pictures as before; the sound was off: **how sounds are muffled by walls has to be heard once**; 1 % / 0.1 % low of the seconds after the explosion 219 / 205 without, 256 / 230 with (kt-on against rx-on). 
+- On the Steam Deck (2026-12-29, one run each): in the explosion 3.85 to 1.14 ms of work a frame, else 2.22 to under 1; missed refreshes in it 3 to 1, too few to tell ([data](../../docs/data/deck-pacing-2026-12-28.txt), "THE COLLISION TREE NATIVE, TOO").
 
 ## History and pitfalls
 
