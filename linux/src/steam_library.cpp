@@ -41,4 +41,5 @@ bool add() {
     std::string url = "steam://addnonsteamgame/"; for (unsigned char c : file.string()) { char b[4]; if (isalnum(c) || strchr("-_.~", c)) url += (char)c; else { snprintf(b, 4, "%%%02X", c); url += b; } }
     return run_outside(("touch /tmp/addnonsteamgamefile; exec steam '" + url + "'").c_str()); // the file is what Steam looks for before it believes such a request
 }
+void keyboard() { run_outside("exec steam 'steam://open/keyboard?XPosition=0&YPosition=480&Width=1280&Height=320&Mode=0'"); }
 }

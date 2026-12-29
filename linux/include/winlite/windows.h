@@ -13,6 +13,8 @@
 #include <string>
 #include <cstring>
 #include <strings.h>
+#include <ctime>
+#include <cwchar>
 #include <sys/types.h>
 #include <x86intrin.h>
 #include <cpuid.h>
@@ -91,19 +93,21 @@ void winlite_watch_pages(void* base, SIZE_T n); void winlite_pages_are(void* a, 
 enum : DWORD { EXCEPTION_ACCESS_VIOLATION = 0xC0000005, EXCEPTION_ILLEGAL_INSTRUCTION = 0xC000001D, EXCEPTION_INT_DIVIDE_BY_ZERO = 0xC0000094, EXCEPTION_STACK_OVERFLOW = 0xC00000FD, EXCEPTION_BREAKPOINT = 0x80000003 };
 enum : LONG { EXCEPTION_CONTINUE_SEARCH = 0, EXCEPTION_CONTINUE_EXECUTION = -1 };
 struct EXCEPTION_RECORD { DWORD ExceptionCode, ExceptionFlags; EXCEPTION_RECORD* ExceptionRecord; PVOID ExceptionAddress; DWORD NumberParameters; ULONG_PTR ExceptionInformation[15]; }; struct CONTEXT; struct EXCEPTION_POINTERS { EXCEPTION_RECORD* ExceptionRecord; CONTEXT* ContextRecord; };
-typedef LONG (*PVECTORED_EXCEPTION_HANDLER)(EXCEPTION_POINTERS*); void* AddVectoredExceptionHandler(ULONG first, PVECTORED_EXCEPTION_HANDLER h);
+typedef LONG (*PVECTORED_EXCEPTION_HANDLER)(EXCEPTION_POINTERS*); void* AddVectoredExceptionHandler(ULONG first, PVECTORED_EXCEPTION_HANDLER h); ULONG RemoveVectoredExceptionHandler(void* h);
 void winlite_fault_stack(); // gives the calling thread a stack of its own for faults, so that a stack overflow can still be reported. _beginthreadex does it by itself
 
 // ---- files
 enum : DWORD { GENERIC_READ = 0x80000000, GENERIC_WRITE = 0x40000000, FILE_SHARE_READ = 1, FILE_SHARE_WRITE = 2, FILE_SHARE_DELETE = 4, CREATE_NEW = 1, CREATE_ALWAYS = 2, OPEN_EXISTING = 3, OPEN_ALWAYS = 4, TRUNCATE_EXISTING = 5, FILE_BEGIN = 0, FILE_CURRENT = 1, FILE_END = 2,
-    FILE_ATTRIBUTE_READONLY = 1, FILE_ATTRIBUTE_HIDDEN = 2, FILE_ATTRIBUTE_DIRECTORY = 0x10, FILE_ATTRIBUTE_ARCHIVE = 0x20, FILE_ATTRIBUTE_NORMAL = 0x80, INVALID_FILE_ATTRIBUTES = 0xFFFFFFFF, FILE_FLAG_BACKUP_SEMANTICS = 0x2000000, FILE_FLAG_SEQUENTIAL_SCAN = 0x8000000, FILE_FLAG_WRITE_THROUGH = 0x80000000, FILE_WRITE_ATTRIBUTES = 0x100,
+    FILE_ATTRIBUTE_READONLY = 1, FILE_ATTRIBUTE_HIDDEN = 2, FILE_ATTRIBUTE_DIRECTORY = 0x10, FILE_ATTRIBUTE_ARCHIVE = 0x20, FILE_ATTRIBUTE_NORMAL = 0x80, INVALID_FILE_ATTRIBUTES = 0xFFFFFFFF, FILE_FLAG_BACKUP_SEMANTICS = 0x2000000, FILE_FLAG_SEQUENTIAL_SCAN = 0x8000000, FILE_FLAG_WRITE_THROUGH = 0x80000000, FILE_WRITE_ATTRIBUTES = 0x100, DELETE = 0x10000,
+    FILE_FLAG_DELETE_ON_CLOSE = 0x4000000 /* one program at a time, as Windows does it without sharing: for lock files */,
     MOVEFILE_REPLACE_EXISTING = 1, MOVEFILE_WRITE_THROUGH = 8 };
 struct WIN32_FILE_ATTRIBUTE_DATA { DWORD dwFileAttributes; FILETIME ftCreationTime, ftLastAccessTime, ftLastWriteTime; DWORD nFileSizeHigh, nFileSizeLow; }; enum GET_FILEEX_INFO_LEVELS { GetFileExInfoStandard };
 struct BY_HANDLE_FILE_INFORMATION { DWORD dwFileAttributes; FILETIME ftCreationTime, ftLastAccessTime, ftLastWriteTime; DWORD dwVolumeSerialNumber, nFileSizeHigh, nFileSizeLow, nNumberOfLinks, nFileIndexHigh, nFileIndexLow; };
+#define FILE_FLAG_OWNER_ONLY 0x1000u // Windows has none: a file nobody else may read (json.h)
 #define WL_PATHS(ret, name, ...) ret name(const char* p __VA_ARGS__); ret name(const wchar_t* p __VA_ARGS__);
 #define WL_C ,
 WL_PATHS(HANDLE, CreateFileW, WL_C DWORD access WL_C DWORD share WL_C void* WL_C DWORD how WL_C DWORD flags WL_C HANDLE)
-WL_PATHS(BOOL, DeleteFileW) WL_PATHS(BOOL, CreateDirectoryW, WL_C void*) WL_PATHS(BOOL, RemoveDirectoryW) WL_PATHS(DWORD, GetFileAttributesW) WL_PATHS(BOOL, GetFileAttributesExW, WL_C GET_FILEEX_INFO_LEVELS WL_C void* d) WL_PATHS(BOOL, GetDiskFreeSpaceExW, WL_C ULARGE_INTEGER* mine WL_C ULARGE_INTEGER* all WL_C ULARGE_INTEGER* free)
+WL_PATHS(BOOL, DeleteFileW) WL_PATHS(BOOL, CreateDirectoryW, WL_C void*) WL_PATHS(BOOL, RemoveDirectoryW) WL_PATHS(DWORD, GetFileAttributesW) WL_PATHS(BOOL, SetFileAttributesW, WL_C DWORD a) WL_PATHS(BOOL, GetFileAttributesExW, WL_C GET_FILEEX_INFO_LEVELS WL_C void* d) WL_PATHS(BOOL, GetDiskFreeSpaceExW, WL_C ULARGE_INTEGER* mine WL_C ULARGE_INTEGER* all WL_C ULARGE_INTEGER* free)
 BOOL MoveFileExW(const char* a, const char* b, DWORD); BOOL MoveFileExW(const wchar_t* a, const wchar_t* b, DWORD); inline BOOL MoveFileExA(const char* a, const char* b, DWORD f) { return MoveFileExW(a, b, f); } BOOL CopyFileW(const char* a, const char* b, BOOL keep); BOOL CopyFileW(const wchar_t* a, const wchar_t* b, BOOL keep);
 inline DWORD GetFileAttributesA(const char* p) { return GetFileAttributesW(p); }
 BOOL ReadFile(HANDLE h, void* b, DWORD n, DWORD* done, void*); BOOL WriteFile(HANDLE h, const void* b, DWORD n, DWORD* done, void*); BOOL SetFilePointerEx(HANDLE h, LARGE_INTEGER d, LARGE_INTEGER* at, DWORD from); BOOL SetEndOfFile(HANDLE h); BOOL FlushFileBuffers(HANDLE h); BOOL GetFileSizeEx(HANDLE h, LARGE_INTEGER* n);
@@ -120,7 +124,7 @@ enum : UINT { CP_ACP = 0, CP_UTF8 = 65001 }; int MultiByteToWideChar(UINT, DWORD
 #define _snprintf snprintf
 #define _strdup strdup
 #define sscanf_s sscanf
-std::string narrow(const wchar_t* s, size_t n = (size_t)-1); int _putenv_s(const char* k, const char* v); const wchar_t* _wgetenv(const wchar_t* k); FILE* _wfopen(const wchar_t* p, const wchar_t* m); FILE* _wfopen(const char* p, const wchar_t* m);
+std::string narrow(const wchar_t* s, size_t n = (size_t)-1); int _putenv_s(const char* k, const char* v); const wchar_t* _wgetenv(const wchar_t* k); FILE* _wfopen(const wchar_t* p, const wchar_t* m); FILE* _wfopen(const char* p, const wchar_t* m); int _wputenv_s(const wchar_t* k, const wchar_t* v); int _wputenv_s(const wchar_t* k, const char* v);
 #define _byteswap_ushort __builtin_bswap16
 #define _byteswap_ulong __builtin_bswap32
 #define _byteswap_uint64 __builtin_bswap64
@@ -133,10 +137,12 @@ static inline unsigned char kz_cmpxchg128(volatile long long* p, long long hi, l
 static inline unsigned char kz_bsf(DWORD* i, uint32_t v) { if (!v) return 0; *i = (DWORD)__builtin_ctz(v); return 1; }
 #define _countof(a) (sizeof(a) / sizeof *(a))
 #define ZeroMemory(p, n) memset(p, 0, n)
+#define SecureZeroMemory(p, n) explicit_bzero(p, n)
+inline void* LocalAlloc(UINT, SIZE_T n) { return malloc(n ? n : 1); } inline void* LocalFree(void* p) { free(p); return nullptr; }
 template <size_t N> inline int strcpy_s(char (&d)[N], const char* s) { snprintf(d, N, "%s", s); return 0; }
 template <size_t N> inline int strncpy_s(char (&d)[N], const char* s, size_t n) { snprintf(d, N, "%.*s", (int)n, s); return 0; }
 #define _TRUNCATE ((size_t)4096)
-typedef int errno_t;
+typedef int errno_t; typedef time_t __time64_t; inline time_t _time64(time_t* t) { return time(t); } inline int _wcsicmp(const wchar_t* a, const wchar_t* b) { return wcscasecmp(a, b); }
 
 struct MEMORYSTATUSEX { DWORD dwLength, dwMemoryLoad; unsigned long long ullTotalPhys, ullAvailPhys, ullTotalPageFile, ullAvailPageFile, ullTotalVirtual, ullAvailVirtual, ullAvailExtendedVirtual; };
 BOOL GlobalMemoryStatusEx(MEMORYSTATUSEX* m);                 // the two of physical memory

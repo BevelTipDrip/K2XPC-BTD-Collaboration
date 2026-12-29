@@ -6,5 +6,6 @@ std::string program();           // the AppImage this is; empty when it runs fro
 bool can_add();                  // there is a Steam to add it to, and it is not in its library yet
 bool in_library();               // looked up anew
 bool add();                      // asks Steam to add it; it shows in the library a moment later. false: Steam cannot be asked
+void keyboard();                 // Steam's own on the screen, as STEAM + X does; it types into the window in front
 std::string shortcut(const std::string& list, const std::string& program); // the name of that program's entry in a shortcuts.vdf, empty when it has none or the list cannot be read
 }

@@ -24,7 +24,11 @@ struct Ui {
     bool on(float x0, float y0, float x1, float y1) const { return !pad && px >= x0 && px < x1 && py >= y0 && py < y1; } // the pointer is there
     int hit = -1; std::vector<SDL_FRect> spots; // areas the pointer can press, in page units: next() gives ok with `hit` = which one, and `over` is the one under the pointer
     int over = -1; bool moved = false, down = false; float px = -1, py = -1, wheel = 0; // the pointer: moved since the last next(), pressed, where on the page, notches turned (up: positive)
-    std::string typed; bool erase = false; void typing(bool on); // text from a keyboard, real or on the screen
+    std::string typed; bool erase = false; void typing(bool on); // text from a keyboard, real or on the screen (Steam's comes when the player calls it, not by itself)
+    bool paste = false, start = false, front = false; // since the last next(): Ctrl+V, a controller's START (comes as ok as well), the window came to the front
+    bool pressed = false, released = false; float cx = -1, cy = -1; // the pointer's button went down, up, and where it was last: for pages with places of their own
+    std::string dropped;                       // a file dropped on the window
+    void call();                               // somebody is wanted here: a sound, and the window asks for attention
     bool ps = false, pad = false, keys = false;              // how the page looks: a controller was used last (pad; ps: a PlayStation one), or it is there in Game Mode or over the game and neither keyboard nor mouse was used (keys)
     bool once = false;                         // a click on an area opens it: the second click of a double click must not count
     bool changed = true;                       // the window has to be drawn again

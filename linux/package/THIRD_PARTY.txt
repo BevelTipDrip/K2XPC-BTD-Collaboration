@@ -20,6 +20,8 @@ Inside the program:
   zlib            https://zlib.net                zlib License: licenses/zlib.txt
   Brotli          https://github.com/google/brotli  MIT License: licenses/brotli.txt
   bzip2           https://sourceware.org/bzip2    bzip2 License: licenses/bzip2.txt
+  Online play     https://github.com/Palamartchuk/K2XPC-MP  MIT License: licenses/K2XPC-MP.txt
+  Mbed TLS        https://github.com/Mbed-TLS/mbedtls  Apache License 2.0: licenses/MbedTLS.txt
   libstdc++       https://gcc.gnu.org             GPL 3 with the GCC Runtime Library Exception
 
 The AppImage itself starts with the type 2 runtime of the AppImage project: https://github.com/AppImage/type2-runtime (MIT License; it contains squashfuse, libfuse, zstd, zlib and musl).

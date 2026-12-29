@@ -10,7 +10,7 @@ main = cc('runtime/src/main.cpp', '-DK2XPC_GUI', 'main_k2xpc'); rest = [o for s,
 setup = [cc(f) for f in sorted(glob.glob('tools/setup/*.cpp') + glob.glob('tools/spurecomp/*.cpp'))] # two steps of the first start, inside the program (tools/setup/setup.h)
 link(OUT + '/K2XPC', [main, B + '/trampolines.o'] + rest + setup, EXP + ' ' + LIBS)
 T = '-Wno-unused-function -Iruntime/src'
-link('build/linux/services_tests', [cc('tests/services/test.cpp', T)] + rest + game, LIBS); link('build/linux/spurs_tests', [cc('tests/spurs/test.cpp', T)] + rest + game, LIBS)
+link('build/linux/services_tests', [cc(f.replace('\\', '/'), T) for f in sorted(glob.glob('tests/services/*.cpp')) if 'test_net' not in f] + rest + game, LIBS); link('build/linux/spurs_tests', [cc('tests/spurs/test.cpp', T)] + rest + game, LIBS)
 host = cc('tests/rsx/host.cpp', T)
 link('build/linux/rsx_tests', [cc(f'tests/rsx/{n}.cpp', T) for n in ('test', 'programs', 'eval')] + [host] + gpu, LIBS); link('build/linux/post_tests', [cc('tests/post/test.cpp', T), host] + gpu, LIBS); link('build/linux/rsxreplay', [cc('tools/rsxreplay.cpp', T), host] + gpu, LIBS)
 p('build all: phony build/linux/K2XPC build/linux/k2xpc_game.so build/linux/services_tests build/linux/spurs_tests build/linux/rsx_tests build/linux/post_tests build/linux/rsxreplay')

@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "clip.h"
 #include "sdl_start.h"
 #include "pads.h"
 #include "../../runtime/src/pad.h"
@@ -12,8 +13,8 @@
 bool Ui::game_mode() { static const bool on = [] { const char* d = getenv("XDG_CURRENT_DESKTOP"); return getenv("GAMESCOPE_WAYLAND_DISPLAY") || (d && !strcmp(d, "gamescope")); }(); return on; }
 Ui::Ui(const char* title, bool windowed) {
     SDL_Rect r{ 0, 0, 1280, 800 }; SDL_GetDisplayBounds(SDL_GetPrimaryDisplay(), &r); const bool whole = game_mode() || (!windowed && r.w <= 1280 && r.h <= 800);
-    const float fit = std::min({ 1.f, r.w * .8f / 1280, r.h * .8f / 800 }); const int ww = (int)(1280 * fit), wh = (int)(800 * fit); // the window keeps clear of the title bar and the task bar: 1024x640 on a Deck
-    w = SDL_CreateWindow(title, ww, wh, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (whole ? SDL_WINDOW_FULLSCREEN : 0)); if (!w) kz_log("window: %s", SDL_GetError()); else SDL_SetWindowMinimumSize(w, 640, 400); ds4_start(); SDL_ShowCursor();
+    const float fit = std::min({ 1.f, r.w * .8f / 1280, r.h * .8f / 800 }); int ww = (int)(1280 * fit), wh = (int)(800 * fit); const char* const size = getenv("KZ_UI_SIZE"); const bool drawn = size && sscanf(size, "%dx%d", &ww, &wh) == 2; /* tests: a page of that size, whatever the screen */ // the window keeps clear of the title bar and the task bar: 1024x640 on a Deck
+    w = SDL_CreateWindow(title, ww, wh, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (whole && !drawn ? SDL_WINDOW_FULLSCREEN : 0)); if (!w) kz_log("window: %s", SDL_GetError()); else SDL_SetWindowMinimumSize(w, 640, 400); ds4_start(); SDL_ShowCursor();
     keys = windowed && !whole; switched = SDL_GetTicks(); arrow = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT); hand = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_POINTER); // on a desktop the page starts for the mouse
 }
 bool Ui::full() const { return SDL_GetWindowFlags(w) & SDL_WINDOW_FULLSCREEN; }
@@ -22,10 +23,10 @@ void Ui::people() { keys = true; if (pad) { pad = false; changed = true; SDL_Sho
 Ui::~Ui() { SDL_ShowCursor(); if (arrow) { SDL_SetCursor(arrow); } if (hand) SDL_DestroyCursor(hand); if (w) SDL_DestroyWindow(w); }
 Nav Ui::pads() { // the pads' thread reads them (pads.cpp)
     if (!pad && !keys && ds4_count() + xpad_count() > 0) { pad = changed = true; ps = ds4_count() > 0; }
-    PadState s; uint32_t now = 0; for (int i = 0; i < ds4_count() + xpad_count(); i++) { const bool sony = i < ds4_count(); if (!(sony ? ds4_get(i, s) : xpad_get(i - ds4_count(), s))) continue; uint32_t b = 0; if (s.d1 & 0x10 || s.ly < 50) b |= 1; if (s.d1 & 0x40 || s.ly > 205) b |= 2; if (s.d1 & 0x80 || s.lx < 50) b |= 4; if (s.d1 & 0x20 || s.lx > 205) b |= 8; if (s.d2 & 0x40) b |= 16; if (s.d2 & 0x20) b |= 32; if (s.d2 & 0x80) b |= 64; if (s.d1 & 8) b |= 16; if (b) { if (!pad || ps != sony) changed = true; if (!pad) { SDL_HideCursor(); over = -1; way = 0; down = false; } pad = true; ps = sony; } now |= b; }
+    PadState s; uint32_t now = 0; for (int i = 0; i < ds4_count() + xpad_count(); i++) { const bool sony = i < ds4_count(); if (!(sony ? ds4_get(i, s) : xpad_get(i - ds4_count(), s))) continue; uint32_t b = 0; if (s.d1 & 0x10 || s.ly < 50) b |= 1; if (s.d1 & 0x40 || s.ly > 205) b |= 2; if (s.d1 & 0x80 || s.lx < 50) b |= 4; if (s.d1 & 0x20 || s.lx > 205) b |= 8; if (s.d2 & 0x40) b |= 16; if (s.d2 & 0x20) b |= 32; if (s.d2 & 0x80) b |= 64; if (s.d1 & 8) b |= 16 | 128; if (b) { if (!pad || ps != sony) changed = true; if (!pad) { SDL_HideCursor(); over = -1; way = 0; down = false; } pad = true; ps = sony; } now |= b; }
     static bool primed; static const Ui* whose; if (whose != this) { whose = this; primed = false; } if (!primed) { primed = true; held = now; again = SDL_GetTicks() + 400; return Nav::none; } // what is still held from before does not count here
     const uint32_t fresh = now & ~held; held = now; const uint64_t t = SDL_GetTicks(); if (fresh) again = t + 380; uint32_t use = fresh; if (!use && now & 15 && t >= again) { use = now & 15; again = t + 90; }
-    for (int i = 0; i < 7; i++) if (use >> i & 1) return (Nav)(i + 1); return Nav::none;
+    start = fresh & 128; for (int i = 0; i < 7; i++) if (use >> i & 1) return (Nav)(i + 1); return Nav::none;
 }
 // Tests: KZ_UI_KEYS, one step every 0.7 s. u d l r a b x q: a controller's buttons; '.' waits. Real events: f F11; m a click on the page's last area; e Esc; t Tab; n Enter; j k arrow down and up; p Backspace; h H Home and End;
 // + - the wheel up and down; >X,Y; moves the pointer there (page units); @X,Y; moves and clicks; [X,Y; presses; ] releases
@@ -43,7 +44,7 @@ Nav Ui::scripted() {
     static uint64_t due = SDL_GetTicks() + 1500; if (!script || !*script || SDL_GetTicks() < due) return Nav::none; due += 700; const char* const all = "udlrabxq"; const char c = *script++; scripted_input(c); const char* const p = strchr(all, c); return p ? (Nav)(p - all + 1) : Nav::none;
 }
 Nav Ui::next() {
-    SDL_Event e; Nav n = Nav::none; hit = -1; typed.clear(); erase = moved = false; wheel = 0; const auto in = [&](const SDL_FRect& r) { return px >= r.x && px < r.x + r.w && py >= r.y && py < r.y + r.h; };
+    SDL_Event e; Nav n = Nav::none; hit = -1; typed.clear(); dropped.clear(); erase = moved = paste = start = front = pressed = released = false; wheel = 0; const auto in = [&](const SDL_FRect& r) { return px >= r.x && px < r.x + r.w && py >= r.y && py < r.y + r.h; };
     const auto area = [&] { for (size_t i = 0; i < spots.size(); i++) if (in(spots[i])) return (int)i; return -1; }; const auto link = [&] { for (size_t i = 0; i < links.size(); i++) if (in(links[i].r)) return (int)i; return -1; };
     const auto place = [&](float x, float y) { int iw = 1, ih = 1; SDL_GetWindowSize(w, &iw, &ih); int pw = iw, ph = ih; SDL_GetWindowSizeInPixels(w, &pw, &ph); px = (x * pw / std::max(iw, 1) - ox) / k; py = (y * ph / std::max(ih, 1) - oy) / k; };
     if (SDL_WaitEventTimeout(&e, 16)) do {
@@ -52,7 +53,8 @@ Nav Ui::next() {
         case SDL_EVENT_WINDOW_EXPOSED: case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: case SDL_EVENT_WINDOW_ENTER_FULLSCREEN: case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN: changed = true; break;
         case SDL_EVENT_WINDOW_MOUSE_LEAVE: px = py = -1; over = -1; changed = true; break;
         case SDL_EVENT_TEXT_INPUT: typed += e.text.text; changed = true; break;
-        case SDL_EVENT_KEY_DOWN: if (e.key.key == SDLK_F11 || (e.key.key == SDLK_RETURN && e.key.mod & SDL_KMOD_ALT)) { if (!e.key.repeat && !game_mode()) full(!full()); break; } people(); switch (e.key.key) {
+        case SDL_EVENT_DROP_FILE: if (e.drop.data) dropped = e.drop.data; break; case SDL_EVENT_WINDOW_FOCUS_GAINED: front = true; break;
+        case SDL_EVENT_KEY_DOWN: if (e.key.key == SDLK_F11 || (e.key.key == SDLK_RETURN && e.key.mod & SDL_KMOD_ALT)) { if (!e.key.repeat && !game_mode()) full(!full()); break; } people(); if (e.key.key == SDLK_V && e.key.mod & SDL_KMOD_CTRL) { paste = true; break; } switch (e.key.key) {
             case SDLK_UP: n = Nav::up; break; case SDLK_DOWN: n = Nav::down; break; case SDLK_LEFT: case SDLK_PAGEUP: n = Nav::left; break; case SDLK_RIGHT: case SDLK_PAGEDOWN: n = Nav::right; break; case SDLK_HOME: n = Nav::first; break; case SDLK_END: n = Nav::last; break;
             case SDLK_RETURN: case SDLK_KP_ENTER: if (!e.key.repeat) n = Nav::ok; break; case SDLK_ESCAPE: if (!e.key.repeat) n = Nav::back; break; case SDLK_TAB: if (!e.key.repeat) n = Nav::extra; break; case SDLK_BACKSPACE: erase = changed = true; n = Nav::parent; break; default: break; } break;
         case SDL_EVENT_MOUSE_MOTION: {
@@ -60,9 +62,9 @@ Nav Ui::next() {
             if (pad) { way += std::abs(e.motion.xrel) + std::abs(e.motion.yrel); if (way < 8) break; people(); } // a nudge of the table does not take the page from the controller
             const int l = link(); place(e.motion.x, e.motion.y); moved = true; if (const int o = area(); o != over) { over = o; changed = true; } if (link() != l || down) changed = true; break; }
         case SDL_EVENT_MOUSE_WHEEL: people(); wheel += e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y; break;
-        case SDL_EVENT_MOUSE_BUTTON_DOWN: if (e.button.button == SDL_BUTTON_X1) { people(); n = Nav::parent; } if (e.button.button != 1) break; place(e.button.x, e.button.y); if (e.button.clicks > 1 && area() >= 0 && link() < 0 && once) break; /* the second half of a double click: the first one opened the row, this is another page */
+        case SDL_EVENT_MOUSE_BUTTON_DOWN: if (e.button.button == SDL_BUTTON_X1) { people(); n = Nav::parent; } if (e.button.button != 1) break; place(e.button.x, e.button.y); pressed = true; cx = px; cy = py; if (e.button.clicks > 1 && area() >= 0 && link() < 0 && once) break; /* the second half of a double click: the first one opened the row, this is another page */
             down = true; if (const int l = link(); l >= 0) n = links[l].n; else if ((hit = area()) >= 0) n = Nav::ok; people(); break;
-        case SDL_EVENT_MOUSE_BUTTON_UP: if (e.button.button == 1) { down = false; if (e.button.which == SDL_TOUCH_MOUSEID) { px = py = -1; over = -1; } changed = true; } break;
+        case SDL_EVENT_MOUSE_BUTTON_UP: if (e.button.button == 1) { place(e.button.x, e.button.y); released = true; cx = px; cy = py; down = false; if (e.button.which == SDL_TOUCH_MOUSEID) { px = py = -1; over = -1; } changed = true; } break;
         }
     } while (n == Nav::none && SDL_PollEvent(&e));
     if (const bool p = !pad && (area() >= 0 || link() >= 0); p != pointing) { pointing = p; if (SDL_Cursor* const s = p ? hand : arrow) SDL_SetCursor(s); }
@@ -93,5 +95,10 @@ void Ui::key(float& x, float y, Nav n, const std::wstring& what, bool main, cons
     struct K { const wchar_t* pad, * sony, * keys; uint32_t rgb, sony_rgb; }; const K t = n == Nav::ok ? K{ L"A", L"\x2715", L"ENTER", 0x6FBF4B, 0x8AA6E0 } : n == Nav::back ? K{ L"B", L"\x25CB", L"ESC", 0xE0523F, 0xE0707A } : K{ L"X", L"\x25A1", L"TAB", 0x4E8FE0, 0xD894C8 }; const std::wstring name = pad ? ps ? t.sony : t.pad : t.keys;
     const float nw = std::max(wide(Face::bold, 18, name) + 16, 30.f); box(x, y, x + nw, y + 30, 0x000000, .55f); box(x, y + 28, x + nw, y + 30, pad ? ps ? t.sony_rgb : t.rgb : UI_GREY); text(Face::bold, 18, x + (nw - wide(Face::bold, 18, name)) / 2, y + 2, name, pad ? ps ? t.sony_rgb : t.rgb : UI_WHITE); x += nw + 10; text(Face::regular, 18, x, y + 2, what, UI_GREY); x += wide(Face::regular, 18, what) + 30; links.push_back({ { x0, y, x - 30 - x0, 30 }, n }); // a finger can press it
 }
-void Ui::typing(bool on) { if (on) SDL_StartTextInput(w); else SDL_StopTextInput(w); }
+void Ui::typing(bool on) { SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, "0"); if (on) SDL_StartTextInput(w); else SDL_StopTextInput(w); }
+std::string clip_read() { char* t = SDL_GetClipboardText(); const std::string s = t ? t : ""; SDL_free(t); return s; } bool clip_write(const std::string& s) { return SDL_SetClipboardText(s.c_str()); }
+void Ui::call() { // two tones, half a second; the launcher has no other sound
+    SDL_FlashWindow(w, SDL_FLASH_UNTIL_FOCUSED); if (const char* e = getenv("KZ_MUTE"); e && *e == '1') return; if (!sdl_start(SDL_INIT_AUDIO)) return; static SDL_AudioStream* s = nullptr; if (s) SDL_DestroyAudioStream(s); const SDL_AudioSpec want{ SDL_AUDIO_F32, 1, 48000 }; s = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &want, nullptr, nullptr); if (!s) return;
+    std::vector<float> v(24000); for (size_t i = 0; i < v.size(); i++) { const size_t at = i % 12000; const float t = at / 48000.f, soft = std::min(1.f, std::min(at, 12000 - at) / 600.f); v[i] = .18f * soft * std::sin(6.2831853f * (i < 12000 ? 660.f : 880.f) * t); } SDL_PutAudioStreamData(s, v.data(), (int)(v.size() * sizeof(float))); SDL_FlushAudioStream(s); SDL_ResumeAudioStreamDevice(s);
+}
 void Ui::picture(const std::vector<uint8_t>& png, float x, float y, float pw, float ph) { c->picture(png, (int)(ox + x * k), (int)(oy + y * k), (int)(pw * k), (int)(ph * k)); }

@@ -14,7 +14,7 @@
 #include <vector>
 
 static std::mutex start_lock; bool sdl_start(SDL_InitFlags what) {
-    std::lock_guard g(start_lock); static const bool hints = [] { SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1"); SDL_SetHint(SDL_HINT_AUTO_UPDATE_JOYSTICKS, "0"); SDL_SetHint(SDL_HINT_APP_NAME, "Killzone 2"); SDL_SetHint(SDL_HINT_APP_ID, "k2xpc"); SDL_SetHint(SDL_HINT_AUDIO_DEVICE_STREAM_ROLE, "Game"); SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "0"); return true; }(); (void)hints; return SDL_InitSubSystem(what);
+    std::lock_guard g(start_lock); static const bool hints = [] { SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1"); SDL_SetHint(SDL_HINT_AUTO_UPDATE_JOYSTICKS, "0"); SDL_SetHint(SDL_HINT_APP_NAME, "Killzone 2"); SDL_SetHint(SDL_HINT_APP_ID, "k2xpc"); SDL_SetHint(SDL_HINT_AUDIO_DEVICE_STREAM_ROLE, "Game"); SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "0"); return true; }(); (void)hints; return SDL_WasInit(what) == what || SDL_InitSubSystem(what); // once only: SDL counts the starts in one byte. After 256 it would take the sound for not started, and starting it again frees all streams in use (SDL_QuitAudio)
 }
 static uint16_t ps3_axis(float v) { return (uint16_t)std::clamp((int)std::lround(512.0f + v), 0, 1023); }
 void pad_tilt(PadState& s, float t) { const float a = std::clamp(t, -1.0f, 1.0f) * 1.5707963f; s.sx = ps3_axis(113.0f * std::sin(a)); s.sy = ps3_axis(-113.0f * std::cos(a)); }

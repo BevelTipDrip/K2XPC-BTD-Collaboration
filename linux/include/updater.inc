@@ -40,3 +40,4 @@ bool Updater::install(const fs::path& root) {
     kz_log("update: version %s is in place", version.c_str()); state = UpdateState::done; return true;
 }
 void Updater::tidy(const fs::path&) { if (const std::string i = app_image(); !i.empty()) { std::error_code ec; fs::remove(coming(i), ec); } } // of a download the power cut short
+bool https_text(const std::wstring& url, std::string& text, size_t most) { text.clear(); std::string why; return fetch(fs::path(url).string(), [&](const u8* d, size_t n) { text.append((const char*)d, n); return text.size() <= most; }, why) || (text.clear(), false); }

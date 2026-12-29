@@ -13,6 +13,7 @@
 #include <pthread.h>
 #include <sched.h>
 #include <string>
+#include <sys/file.h>
 #include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
@@ -46,6 +47,7 @@ int MultiByteToWideChar(UINT, DWORD, const char* s, int n, wchar_t* o, int room)
 int WideCharToMultiByte(UINT, DWORD, const wchar_t* s, int n, char* o, int room, const char*, BOOL*) { const std::string t = narrow(s, n < 0 ? wcslen(s) + 1 : (size_t)n); if (!room) return (int)t.size(); if ((int)t.size() > room) { last_error = 122; return 0; } memcpy(o, t.data(), t.size()); return (int)t.size(); }
 int _putenv_s(const char* k, const char* v) { return *v ? setenv(k, v, 1) : unsetenv(k); } // an empty value removes it, as Microsoft's does
 const wchar_t* _wgetenv(const wchar_t* k) { static std::mutex m; static std::map<std::string, std::wstring> kept; const std::string n = narrow(k); const char* v = getenv(n.c_str()); if (!v) return nullptr; std::lock_guard g(m); auto& w = kept[n]; const std::wstring now = widen_utf8(v, strlen(v)); if (w != now) w = now; return w.c_str(); }
+int _wputenv_s(const wchar_t* k, const wchar_t* v) { return _putenv_s(narrow(k).c_str(), narrow(v).c_str()); } int _wputenv_s(const wchar_t* k, const char* v) { return _putenv_s(narrow(k).c_str(), v); }
 FILE* _wfopen(const char* p, const wchar_t* m) { return fopen(p, narrow(m).c_str()); } FILE* _wfopen(const wchar_t* p, const wchar_t* m) { return fopen(narrow(p).c_str(), narrow(m).c_str()); }
 
 // ---- clocks
@@ -88,7 +90,7 @@ namespace {
 struct Object { virtual ~Object() = default; virtual DWORD wait(DWORD) { last_error = ERROR_INVALID_HANDLE; return WAIT_FAILED; } };
 struct Event final : Object { std::mutex m; std::condition_variable cv; bool set, manual; DWORD wait(DWORD ms) override { std::unique_lock l(m); auto on = [&] { return set; }; if (ms == INFINITE) cv.wait(l, on); else if (!cv.wait_for(l, std::chrono::milliseconds(ms), on)) return WAIT_TIMEOUT; if (!manual) set = false; return WAIT_OBJECT_0; } };
 struct Timer final : Object { std::atomic<uint64_t> due{ 0 }; DWORD wait(DWORD ms) override { const uint64_t d = due, end = ms == INFINITE ? ~0ull : mono_ns() + ms * 1000000ull; if (d > end) { sleep_until(end); return WAIT_TIMEOUT; } if (d > mono_ns()) sleep_until(d); return WAIT_OBJECT_0; } }; // one waiter, after it was set: all the runtime needs
-struct File final : Object { int fd; explicit File(int f) : fd(f) {} ~File() override { close(fd); } };
+struct File final : Object { int fd; std::string gone; explicit File(int f) : fd(f) {} ~File() override { if (!gone.empty()) unlink(gone.c_str()); close(fd); } }; // gone: goes with the handle
 struct Shared { std::atomic<uint32_t> ended{ 0 }; std::atomic<int> refs{ 2 }; void drop() { if (!--refs) delete this; } };
 struct Thread final : Object { Shared* s; explicit Thread(Shared* x) : s(x) {} ~Thread() override { s->drop(); } DWORD wait(DWORD ms) override { const uint64_t end = ms == INFINITE ? ~0ull : mono_ns() + ms * 1000000ull; for (;;) { if (s->ended) return WAIT_OBJECT_0; const uint64_t now = mono_ns(); if (now >= end) return WAIT_TIMEOUT; uint32_t no = 0; WaitOnAddress(&s->ended, &no, 4, ms == INFINITE ? INFINITE : (DWORD)((end - now) / 1000000 + 1)); } } };
 struct Start { unsigned (*fn)(void*); void* arg; Shared* s; };
@@ -205,14 +207,20 @@ void* AddVectoredExceptionHandler(ULONG first, PVECTORED_EXCEPTION_HANDLER h) {
     if (!n) { struct sigaction a{}; a.sa_sigaction = on_signal; a.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_NODEFER; sigemptyset(&a.sa_mask); for (int s : { SIGSEGV, SIGBUS, SIGILL, SIGFPE }) sigaction(s, &a, nullptr); } return (void*)h;
 }
 
+ULONG RemoveVectoredExceptionHandler(void* h) { std::lock_guard g(handler_lock); const int n = handler_n; for (int i = 0; i < n; i++) if ((void*)handlers[i] == h) { for (; i + 1 < n; i++) handlers[i] = handlers[i + 1]; handler_n = n - 1; return 1; } return 0; }
+
 // ---- files
 static int fd_of(HANDLE h) { return real(h) ? static_cast<File*>((Object*)h)->fd : -1; }
-HANDLE CreateFileW(const char* p, DWORD access, DWORD, void*, DWORD how, DWORD, HANDLE) {
+HANDLE CreateFileW(const char* p, DWORD access, DWORD, void*, DWORD how, DWORD flags, HANDLE) {
     int f = O_CLOEXEC | (access & GENERIC_WRITE ? (access & GENERIC_READ ? O_RDWR : O_WRONLY) : O_RDONLY); switch (how) { case CREATE_NEW: f |= O_CREAT | O_EXCL; break; case CREATE_ALWAYS: f |= O_CREAT | O_TRUNC; break; case OPEN_ALWAYS: f |= O_CREAT; break; case TRUNCATE_EXISTING: f |= O_TRUNC; break; default: break; }
-    const int fd = open(p, f, 0644); if (fd < 0) { from_errno(); return INVALID_HANDLE_VALUE; } struct stat s; if (!fstat(fd, &s) && S_ISDIR(s.st_mode)) { close(fd); last_error = ERROR_ACCESS_DENIED; return INVALID_HANDLE_VALUE; } last_error = 0; return (HANDLE)(Object*)new File(fd);
+    if (flags & FILE_FLAG_DELETE_ON_CLOSE) { // locked by one at a time; the name must still be this file's afterwards, or the one before has just taken it away
+        const int fd = open(p, f, 0600); if (fd < 0) { from_errno(); return INVALID_HANDLE_VALUE; } struct stat a, b; if (flock(fd, LOCK_EX | LOCK_NB) || fstat(fd, &a) || stat(p, &b) || a.st_ino != b.st_ino || a.st_dev != b.st_dev) { close(fd); last_error = ERROR_SHARING_VIOLATION; return INVALID_HANDLE_VALUE; }
+        last_error = 0; auto* o = new File(fd); o->gone = p; return (HANDLE)(Object*)o; }
+    const int fd = open(p, f, flags & FILE_FLAG_OWNER_ONLY ? 0600 : 0644); if (fd >= 0 && flags & FILE_FLAG_OWNER_ONLY) fchmod(fd, 0600); if (fd < 0) { from_errno(); return INVALID_HANDLE_VALUE; } struct stat s; if (!fstat(fd, &s) && S_ISDIR(s.st_mode)) { close(fd); last_error = ERROR_ACCESS_DENIED; return INVALID_HANDLE_VALUE; } last_error = 0; return (HANDLE)(Object*)new File(fd);
 }
 static DWORD attributes(const struct stat& s) { return S_ISDIR(s.st_mode) ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL | (s.st_mode & S_IWUSR ? 0 : FILE_ATTRIBUTE_READONLY); }
 BOOL DeleteFileW(const char* p) { return unlink(p) ? from_errno() : TRUE; } BOOL CreateDirectoryW(const char* p, void*) { return mkdir(p, 0755) ? from_errno() : TRUE; } BOOL RemoveDirectoryW(const char* p) { return rmdir(p) ? from_errno() : TRUE; }
+BOOL SetFileAttributesW(const char* p, DWORD a) { struct stat s; return stat(p, &s) || chmod(p, a & FILE_ATTRIBUTE_READONLY ? s.st_mode & ~0222 : s.st_mode | S_IWUSR) ? from_errno() : TRUE; } BOOL SetFileAttributesW(const wchar_t* p, DWORD a) { return SetFileAttributesW(narrow(p).c_str(), a); }
 DWORD GetFileAttributesW(const char* p) { struct stat s; if (stat(p, &s)) { from_errno(); return INVALID_FILE_ATTRIBUTES; } return attributes(s); }
 template <class T> static void times(T& o, const struct stat& s) { o.dwFileAttributes = attributes(s); o.ftCreationTime = ft(std::min(s.st_mtim.tv_sec, s.st_ctim.tv_sec), 0); o.ftLastAccessTime = ft(s.st_atim.tv_sec, s.st_atim.tv_nsec); o.ftLastWriteTime = ft(s.st_mtim.tv_sec, s.st_mtim.tv_nsec); o.nFileSizeHigh = (DWORD)((uint64_t)s.st_size >> 32); o.nFileSizeLow = (DWORD)s.st_size; }
 BOOL GetFileAttributesExW(const char* p, GET_FILEEX_INFO_LEVELS, void* d) { struct stat s; if (stat(p, &s)) return from_errno(); times(*(WIN32_FILE_ATTRIBUTE_DATA*)d, s); return TRUE; }
@@ -258,3 +266,13 @@ extern "C" __attribute__((visibility("default"))) void exit(int c) noexcept { ff
 static const bool debugger_welcome = [] { const char* e = getenv("KZ_PTRACE"); return e && *e == '1' && !prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0); }(); // tests: a debugger may attach (SteamOS allows it to parents alone)
 #include <atomic>
 std::atomic<int> kz_ab{ 0 }; static const bool ab = [] { const char* e = getenv("KZ_AB"); if (e) { kz_ab = atoi(e); signal(SIGUSR2, [](int) { kz_ab = !kz_ab; }); } return e != nullptr; }(); // tests
+
+// ---- the player's folders. user-dirs.dirs has lines like XDG_DOCUMENTS_DIR="$HOME/Documents"
+#include "shlobj_core.h"
+#include <fstream>
+HRESULT SHGetKnownFolderPath(KNOWNFOLDERID id, DWORD, HANDLE, wchar_t** p) {
+    *p = nullptr; const char* h = getenv("HOME"); if (!h || *h != '/') return -1; const std::string home = h; auto own = [&](const char* name, const char* usual) { const char* e = getenv(name); return e && *e == '/' ? std::string(e) : home + usual; }; std::string f;
+    if (id == FOLDERID_LocalAppData) f = own("XDG_DATA_HOME", "/.local/share"); else {
+        const std::string key = id == FOLDERID_Documents ? "XDG_DOCUMENTS_DIR=\"" : id == FOLDERID_Desktop ? "XDG_DESKTOP_DIR=\"" : "XDG_DOWNLOAD_DIR=\""; f = home + (id == FOLDERID_Documents ? "/Documents" : id == FOLDERID_Desktop ? "/Desktop" : "/Downloads"); std::ifstream i(own("XDG_CONFIG_HOME", "/.config") + "/user-dirs.dirs");
+        for (std::string l; std::getline(i, l);) if (!l.compare(0, key.size(), key)) { std::string v = l.substr(key.size(), l.rfind('"') - key.size()); if (!v.compare(0, 5, "$HOME")) v = home + v.substr(5); if (!v.empty() && v[0] == '/') f = v; } }
+    const std::wstring w = widen_utf8(f.c_str(), f.size()); *p = (wchar_t*)malloc((w.size() + 1) * sizeof(wchar_t)); wmemcpy(*p, w.c_str(), w.size() + 1); return 0; }
