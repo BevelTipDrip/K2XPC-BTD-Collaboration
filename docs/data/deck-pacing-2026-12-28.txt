@@ -179,3 +179,13 @@ THE DECK AT MSAA 2x, OVERLAY OFF (02:54 to 02:59; else as before, 1280x720, one 
   dm-two  KZ_BEAT=2            3  8  4                     1.5   4.2   3.7 %        46  46  47
 - Shooting is no worse than standing now: 60 holds. What is left, 3 to 8 in 25 s in every view, comes with neither the game nor the card late, mostly.
 - The beat without a frame in reserve takes 16 ms, a whole refresh, off the way to the screen.
+
+237 WITH RTSS OFF (2026-12-29, 03:08 to 03:11; b0e58ab, KZ_FPS=237, KZ_BEAT=2; one run each; pc-rtss as above for comparison). 1 % / 0.1 % low of the calls; a step of the game to its refresh, ms
+                              standing            turning             shooting            light
+  pc-rtss  RTSS 237           237 236   15.2      237 236   15.5      237 236   15.4      236 236   15.3
+  pn-0     no spare frame     236 212   11.4      236 231   13.8      221 170   11.8      236  50   15.1
+  pn-1     one spare frame    236 222   12.2      234 201   11.6      236 236   11.5      238 238   19.3
+- 3 to 4 ms less delay than with RTSS, and not as even: 0.1 % lows of 201 to 236. The margin (1 ms) is what is saved; a larger one gives it back.
+- The spare frame costs nothing in three views (2.2 ms from the last commands to the call), as the beat moves up to the frames.
+- In the light view frames pile up again (12 and 16 ms before the call) although the beat goes as fast as it may to catch up (238.5 a second): the game keeps pace with it. Why is open. pn-0 has a few frames of 20 to 34 ms there.
+- An app was packed on the PC from 03:07:50 to 03:08:08; the first measured view began at 03:08:28.

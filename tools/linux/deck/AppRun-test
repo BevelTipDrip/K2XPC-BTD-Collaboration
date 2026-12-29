@@ -6,9 +6,11 @@ while IFS='=' read -r k v || [ -n "$k" ]; do v=$(printf %s "$v" | tr -d '\r '); 
 # A run from the PC (kb/tools/k2xdeck.py): the script plays, with the switches it is told
 [ -e "$KZ_SDK_ROOT/auto/next.json" ] && exec python3 "$KZ_SDK_ROOT/auto/deckrun.py" "$here/k2xpc/K2XPC"
 # Started by hand: the settings in the game and in the Deck's menu hold, nothing is fixed here: no limiter of our own, no clock of the graphics chip. With a fixed FRAME RATE the game follows the screen (screen-rate; kb/docs/data/deck-pacing-2026-12-28.txt).
-# Each start is recorded: ~/K2XPC-BTD/pace/<start>-screen.pace, with every change of a setting, the clock and the power in it
+# Each start is recorded: ~/K2XPC-BTD/pace/<start>-beat.pace, with every change of a setting, the clock and the power in it
 export KZ_ANIM_NATIVE=1 KZ_REVERB_NATIVE=1 KZ_SYNTH_NATIVE=1 KZ_UPDATE_NATIVE=1 KZ_GEOMETRY_NATIVE=1 KZ_FEEDER_NATIVE=1 KZ_VERTICES_NATIVE=1 KZ_PROBES_NATIVE=2 KZ_FORWARD_NATIVE=1 KZ_SHADOWS_NATIVE=1 KZ_PARTICLE_FEEDERS=1
 export KZ_PRESENT_THREAD=1 KZ_POST_AT_ONCE=1 KZ_STEADY_CLOCK=0
+# The beat (2026-12-29): with a fixed FRAME RATE (30 to 120, MONITOR, HALF) a frame is handed over evenly, just after it is done, at the rate of the screen or the game, whichever is lower. UNCAPPED: no beat, as before.
+export KZ_BEAT=2 KZ_PRESENT_RESERVE=0
 n=$(($(cat "$KZ_SDK_ROOT/pace/starts" 2>/dev/null || echo 0) + 1)); echo $n > "$KZ_SDK_ROOT/pace/starts"
-export KZ_LOG_TIME=1 KZ_FRAMES="$KZ_SDK_ROOT/pace/$n-screen.csv" KZ_PACE_LOG="$KZ_SDK_ROOT/pace/$n-screen.pace"; echo "$(date '+%d %H:%M:%S') start $n: screen" >> "$KZ_SDK_ROOT/pace/list.txt"
+export KZ_LOG_TIME=1 KZ_FRAMES="$KZ_SDK_ROOT/pace/$n-beat.csv" KZ_PACE_LOG="$KZ_SDK_ROOT/pace/$n-beat.pace"; echo "$(date '+%d %H:%M:%S') start $n: beat" >> "$KZ_SDK_ROOT/pace/list.txt"
 exec "$here/k2xpc/K2XPC" "$@"

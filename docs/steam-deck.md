@@ -29,6 +29,21 @@ How a build of ours gets to the Deck (first done 2026-12-28, the user: "can you 
   launcher's stamp counts it and a change makes every player build again. **Pull request 133 has the second one: it does not link with upstream's Linux scripts.** Our check on Linux (`tools/linux`) had linked without the trampolines.
 - In `work` only, not in the pull request: `pipe` is a function of the C library; Windows' jump buffer, `QueryThreadCycleTime`, `Beep`, the F8 key, the unhandled-exception filter; `mem_mapped` and `section_alone` in the part for Linux.
 
+## What the Deck's settings do to the pacing (2026-12-29)
+
+The user: "We may want to do some research into the other frame pacing related settings the deck has". Read in gamescope's source (master of that day; the Deck runs 3.16.30.1+), with what we have measured. Not tried is marked.
+
+| Setting | What it does | What follows |
+|---|---|---|
+| Frame limit on, any value | every swapchain is made FIFO, whatever the game asks for (layer/VkLayer_FROG_gamescope_wsi.cpp, `forceFifo`): each frame waits its turn | done frames pile up: 58 ms from the call to the screen at 60. A 2022 test by camera found 32 to 34 ms of delay without the limit, 76 with it at 60 ([KitGuru and others](https://www.tomshardware.com/news/steam-deck-framerate-limiter-egregiously-raises-input-latency)) |
+| Frame limit and refresh | the limit also picks the screen's rate: the highest that is a whole multiple of it (`_update_app_target_refresh_cycle`), 0.6 s after it was changed | the game follows it within a second (`feature/screen-rate`) |
+| Frame limit off | the game's own present mode holds (newest frame at each refresh) | the queue should go; the beat is the limiter then. **Not tried** |
+| Allow Tearing | only for frames presented "at once", and never while an overlay lies over the picture or gamescope draws itself (steamcompmgr.cpp, FlipType) | nothing for us: the port has not used that mode on the Deck in any run |
+| Performance overlay | one layer more. With the OLED's own correction layer (mura) that makes three, and from three on gamescope draws part of the picture itself (`bWantsPartialComposite`) and waits for the chip (`vulkan_wait`) before the refresh | shooting at MSAA 4x: 15 to 36 missed refreshes in 25 s with it, 4 and 12 without. That the three layers are the reason is inferred |
+| Scaling filter: FSR, NIS, sharp or pixel | gamescope draws the whole picture itself | leave it at linear. **Not tried** |
+| HDR, colour sliders, a mouse pointer that shows | can force the same | **Not tried** |
+| Manual graphics clock | takes power from the processor (15 W for both) | no clear difference in our runs |
+
 **The trap with the limit** (the user, 2026-12-28: "The decks limit for the game is actually 60, but without the game started, it reads 90. You need to watch out for that trap."): Steam keeps limit, refresh rate and tearing per game. Read them while the game runs; `k2xdeck.py` prints them for each view.
 
 ## First session there (the user, 2026-12-28, an OLED Deck, frame limit 60, the pacing changes off)
