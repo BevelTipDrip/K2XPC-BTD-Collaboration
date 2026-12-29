@@ -26,11 +26,12 @@ r.add_argument('name')
 r.add_argument('--save', default='heavy-level2')
 r.add_argument('--views', default='smoky,fire')
 r.add_argument('--seconds', default='25')
+r.add_argument('--only', default='', help='EVERY,MOST,PROGRAM: 11,1200,wws02 for many jobs of one program')
 a = ap.parse_args()
 if a.what == 'record':
     os.makedirs(TAPES, exist_ok=True)
     env = dict(os.environ, K2X_SAVE=a.save, K2X_EXE=PACKAGE)
-    sys.exit(subprocess.run([sys.executable, os.path.join(W, 'kb', 'tools', 'k2xauto.py'), 'run', 'tapes-' + a.name, '--set', 'KZ_NATIVE=0,KZ_JOB_TAPES=' + os.path.join(TAPES, a.name + '.tapes').replace('\\', '/'),
+    sys.exit(subprocess.run([sys.executable, os.path.join(W, 'kb', 'tools', 'k2xauto.py'), 'run', 'tapes-' + a.name, '--set', 'KZ_NATIVE=0,KZ_JOB_TAPES=' + os.path.join(TAPES, a.name + '.tapes').replace('\\', '/') + (';' + a.only.replace(',', ';') if a.only else ''),
                              '--seconds', a.seconds, '--views', a.views], env=env).returncode)
 exe, to = os.path.join(CODE, 'build', 'svc', 'kz2.exe'), os.path.join(CODE, 'build', 'svc', 'tapes', 'K2XPC.exe')      # the game code asks for a program of this name
 os.makedirs(os.path.dirname(to), exist_ok=True)

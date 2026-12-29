@@ -9,12 +9,14 @@ to ask for. Several can work at once, each in a checkout of its own (`git worktr
 
 | Column | |
 |---|---|
+| entry | where in the program the job begins, from where the program lies |
 | same again | the translated program made every step as on the tape |
-| moved | others changed what the job read while it ran (mostly the job manager's lists): on a memory that stands still it would go another way, so it is not compared |
-| memory right | all that the job wrote is the same (`--near`: numbers may be off by so much of themselves) |
+| moved | jobs during which others changed what it read (lists of the job manager). Those lines are not compared, the rest is |
+| memory right | all that the job wrote is the same (`--near`: numbers may be off by so much of themselves), and nothing else was written |
 | us, least / first | the best of twelve runs / the first one, with its data not yet in the cache. **On the Deck the first is the truer one** |
 
-"asks for .., which is not on the tape": the job manager went on to another job than it did then. Not a fault of the program.
+"asks for .., which is not on the tape": the job manager went on to another job than it did then, or the new program reads something that the old one did not. Compare with the line of the translated program: what is not right there cannot be
+right with yours.
 
 ## What makes it fast, by what was measured
 
@@ -22,6 +24,14 @@ to ask for. Several can work at once, each in a checkout of its own (`git worktr
   ([data](data/main-thread-code-2026-12-28.txt)), and the workers' copies push its data out. A new program reads and writes the game's memory where it lies.
 - Whole programs, not single functions: the way in and out of a function costs, too. [[skin-native]] is the example: the job's own program still asks for its room and reports; all between is ours.
 - AVX2 (`x86-64-v3`), as on the Deck. Big-endian memory: turn whole vectors, not single numbers.
+
+## How a native job looks
+
+`runtime/src/native.h`, "A whole job, done natively": `bool f(native::Job& j)` and one line that names program, entry, switch. It reads the game's memory where it lies (`j.in(ea)`), writes there (`j.out(ea, size)`, then `j.wrote(ea, size)`), and
+asks the job manager for what the program asks it (`j.manager(slot, {..})`). A kind of job it does not know: return false **before anything is written or asked**, and the translated program does it. So one can begin with the most common kind.
+
+`j.context` is the job's context in the local store as the job manager laid it out. What it has already loaded for the job (parameters, small inputs) is there too: use it from there; where the large inputs come from in memory stands in the job's
+descriptor or its DMA lists.
 
 ## Order of work
 
@@ -31,3 +41,13 @@ to ask for. Several can work at once, each in a checkout of its own (`git worktr
 4. Then in the game: `k2xauto.py`, the suites, the user's eye.
 
 **Never into git, the kb or an upload:** tapes, `generated/`, anything of the game. Formats described in our own words are fine.
+
+## Rules for a sub-agent
+
+- Work only in the checkout you were given; read whatever else you need. Commit on its branch; never push. No pull requests, issues, comments, nothing on GitHub.
+- **Never start the game**: no `k2xauto.py`, no `K2XPC.exe` or `kz2.exe` but through `k2xtapes.py play`. No `ssh`: the Deck is the user's.
+- `. ./env.sh; ninja -j 5 -C build/svc kz2`: others work beside you. No `git stash`.
+- The kb's hooks decline the first edit of some files and show notes: read them, then repeat the identical command. Leave the kb itself alone; report what belongs into it.
+- Nothing of the game in a commit or a report: no code, no data, no long pieces of the translation. A format in your own words is fine.
+- Every switch off unless set. Compact code in the style of the file beside it, comments that say why.
+- Say what was measured and what is only likely. "Right" is what `play` says, not what the code looks like.
