@@ -6,6 +6,7 @@ os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..'))
 name,mission,section=sys.argv[1],int(sys.argv[2]),int(sys.argv[3]); r='build/runs/'+name; shutil.rmtree(r,ignore_errors=True); os.makedirs(r+'/shots'); os.makedirs(r+'/userdata'); shutil.copytree(os.environ.get('SAVE','build/runs/usr2/userdata')+'/dev_hdd0',r+'/userdata/dev_hdd0')
 env=dict(os.environ,KZ_FAST_START='1',KZ_TEST_UNLOCK='1',KZ_GPU_CACHE='build/cache_svc',KZ_HEIGHT=os.environ.get('H','720'),KZ_FPS=os.environ.get('FPS','60'),KZ_NO_WINDOW='1',KZ_MUTE='1',KZ_FRAMES=r+'/frames.ft',KZ_KBM_LIVE=r+'/kbm.txt',KZ_KBM_LOG='1',KZ_LOG_TIME='1',KZ_SHOT=os.environ.get('SHOT','15'),KZ_SHOT_DIR=r+'/shots')
 for a in sys.argv[4:]: k,v=a.split('=',1); env[k]=v
+if not env['KZ_FPS']: del env['KZ_FPS'] # FPS= : what SETTINGS says, and it can be changed
 open(r+'/userdata/port_settings.txt','w').write(os.environ.get('SETTINGS','').replace(';','\n')+'\n') if os.environ.get('SETTINGS') else None # "weapon_fov 80;msaa 2"
 open(r+'/userdata/controller.txt','w').write('custom 1\npreset 1\nlayout 0\n'+os.environ['CTL'].replace(';','\n').replace('=',' ')+'\n') if os.environ.get('CTL') else None # CUSTOM CONTROLS: "PrimaryFire=R2;crouch_toggle=1"
 open(r+'/pad.txt','w').close()
@@ -18,7 +19,7 @@ def put(s):
 def hold(w,s): put(w); time.sleep(s); put(''); time.sleep(.05)
 def tap(w,after): hold(w,.15); time.sleep(after)
 def alive():
-    if p.poll() is not None: print(name,'ended:',re.findall('FATAL.*',text())[:1]); sys.exit(1)
+    if p.poll() is not None: print(name,'ended:',re.findall('FATAL.*',text())[:1],hex(p.returncode&0xffffffff)); sys.exit(1)
 def wait(s,limit,frm=0):
     t=time.time()
     while time.time()-t<limit:

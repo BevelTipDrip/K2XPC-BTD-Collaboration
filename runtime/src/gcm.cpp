@@ -89,7 +89,7 @@ static int game_fps() {
 static std::atomic<u64> game_flip_n{ 0 }; static std::mutex jit_lock; // under it:
 static double last_game_flip = 0, last_release = 0, period = 0, camera_at = 0, margin = .6, work[30]; static u32 works, lates, frames;
 static double qpc_ms() { static const double f = [] { LARGE_INTEGER q; QueryPerformanceFrequency(&q); return 1000.0 / q.QuadPart; }(); LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart * f; }
-static bool jit_on() { static const bool off = [] { const char* e = getenv("KZ_JIT"); return e && *e == '0'; }(); return !off && port_settings().direct_input && game_fps() != -1; }
+u64 pace_outside(s64* shift); void pace_note(u32 what, u64 value, u64 at = 0); static bool jit_on() { static const bool off = [] { const char* e = getenv("KZ_JIT"); return e && *e == '0'; }(); return !off && port_settings().direct_input && (game_fps() != -1 || pace_outside(nullptr)); }
 static bool jit_log() { static const bool log = getenv("KZ_JIT_LOG") != nullptr; return log; }
 static void jit_blank() { // a blank on which the engine lets the newest frame go
     std::lock_guard g(jit_lock); const double now = qpc_ms(); if (last_release > 0) { const double gap = now - last_release; if (gap > 3 && gap < 60) period = period > 0 ? period * .9 + gap * .1 : gap; } last_release = now;
@@ -109,9 +109,13 @@ void input_soon() { // the main thread, before a camera reads the input: once pe
     if (until > 0) { const double d = until - qpc_ms(); timeline("input wait", (u32)(d * 1000)); thread_local const HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
         if (timer && d > .8) { LARGE_INTEGER due; due.QuadPart = -(LONGLONG)((d - .5) * 10000); if (SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer, 50); }
         while (qpc_ms() < until) YieldProcessor(); if (jit_log()) kz_log("jit: input %.2f ms later", d); }
-    std::lock_guard g(jit_lock); camera_at = qpc_ms();
+    pace_note(12, 0); std::lock_guard g(jit_lock); camera_at = qpc_ms();
 }
 
+// for pacing.cpp: how long a frame of the limit is (0: UNCAPPED); a monitor whose refresh the blanks follow: its next refresh after `at` (0: none is followed)
+static std::atomic<u64> frame_ns{ 0 }, refresh_ns{ 0 }, refresh_at{ 0 }; u64 gcm_frame_ns() { return frame_ns; } static std::atomic<bool> own_place{ false }; bool gcm_own_place() { return own_place; } // Linux: display_next already puts the blanks where the pictures reach the screen best
+u64 gcm_refresh_after(u64 at) { const u64 r = refresh_ns, l = refresh_at; return r && l ? at < l ? l : l + ((at - l) / r + 1) * r : 0; }
+u64 pace_outside(s64* shift); void pace_queue_flip(), pace_take_flip(); // pacing.cpp
 static PPU_FUNC(interrupt_main) {
     for (u64 seen = vblanks;;) {
         if (u64 s = vblank_skip.exchange(0); s > seen) seen = s;
@@ -134,13 +138,14 @@ static void vblank_main() {
     const HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
     LARGE_INTEGER f, t; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t); const double ntsc = f.QuadPart * 1001.0 / 60000.0; double next = (double)t.QuadPart; bool following = false;
     for (;;) {
-        const int fps = game_fps(); const bool uncapped = fps == -1; bool sync = false; const double hz = follow && !uncapped ? display_follow(&sync) : 0, want = uncapped ? 1000 : fps == 0 ? (hz ? hz : 60) : fps < 0 ? (hz ? hz / 2 : 30) : fps == 45 ? 90 : fps <= 60 ? 60 : fps; // blanks a second (the engine counts two of them at 30 and 45)
-        int every = 0; if (sync) { const double q = hz / want; const int r = (int)std::lround(q); if (r >= 1 && std::fabs(q - r) < 0.006 * r) every = r; }
-        if (every) { bool ok = true; for (int i = 0; i < every && ok; i++) ok = display_wait(); if (ok) { if (!following) kz_log("display: frames follow the monitor, one engine blank every %d refreshes", every); following = true; QueryPerformanceCounter(&t); next = (double)t.QuadPart; vblanks++; vblanks.notify_all(); SetEvent(vblank_event); continue; } }
-        if (following) kz_log("display: frames keep to a timer at %.2f Hz", fps <= 0 ? want : want * 1000.0 / 1001.0); following = false;
-        const double was = next; next += fps <= 0 ? f.QuadPart / want : ntsc * 60.0 / want;
+        const int fps = game_fps(); s64 shift = 0; const u64 outside = pace_outside(&shift); const bool uncapped = fps == -1 && !outside; bool sync = false; // outside: a frame limit from somewhere else, whose rhythm the blanks keep to
+        const double hz = follow && !uncapped ? display_follow(&sync) : 0, want = uncapped ? 1000 : fps == 0 ? (hz ? hz : 60) : fps < 0 ? (hz ? hz / 2 : 30) : fps == 45 ? 90 : fps <= 60 ? 60 : fps; // blanks a second (the engine counts two of them at 30 and 45)
+        frame_ns = outside ? outside : uncapped ? 0 : (u64)((fps <= 0 ? 1e9 : 1.001e9) / want * (counts_two(fps) ? 2 : 1)); int every = 0; if (sync && !outside) { const double q = hz / want; const int r = (int)std::lround(q); if (r >= 1 && std::fabs(q - r) < 0.006 * r) every = r; }
+        if (every) { bool ok = true; for (int i = 0; i < every && ok; i++) ok = display_wait(); if (ok) { refresh_ns = (u64)(1e9 / hz); refresh_at = gcm_time_ns(); if (!following) kz_log("display: frames follow the monitor, one engine blank every %d refreshes", every); following = true; QueryPerformanceCounter(&t); next = (double)t.QuadPart; vblanks++; vblanks.notify_all(); SetEvent(vblank_event); continue; } }
+        if (following) kz_log("display: frames keep to a timer at %.2f Hz", fps <= 0 ? want : want * 1000.0 / 1001.0); following = false; refresh_ns = 0;
+        const double was = next; if (outside) next += std::max(outside / (counts_two(fps) ? 2. : 1.) + (double)shift, outside * .2) * 1e-9 * f.QuadPart; else next += fps <= 0 ? f.QuadPart / want : ntsc * 60.0 / want;
 #ifndef _WIN32
-        { bool one = false; double due = 0; const bool on = follow && !uncapped && display_next(was / f.QuadPart, want, fps == 30 || fps == 45 ? fps : want, due, one); if (on) next = due * f.QuadPart; one_blank = one; // Linux: the timer keeps to the screen's refreshes
+        { bool one = false; double due = 0; const bool on = follow && !uncapped && !outside && display_next(was / f.QuadPart, want, fps == 30 || fps == 45 ? fps : want, due, one); if (on) next = due * f.QuadPart; one_blank = one; own_place = on; // Linux: the timer keeps to the screen's refreshes
           static int told = -1; const int state = on ? (one ? 2 : 1) : 0; if (state != told && (state || told > 0)) kz_log("display: %s", on ? (one ? "frames follow the screen, one engine blank a frame" : "frames follow the screen") : "frames keep to a timer"); told = state; }
 #endif
 #ifdef _WIN32
@@ -236,7 +241,7 @@ static void method(u32 m, u32 v) {
     case 0x1D6C: sem_off4097 = v; return;
     case 0x1D70: release(label_ea(0x66616661, sem_off4097), (v & 0xFF00FF00) | (v >> 16 & 0xFF) | (v & 0xFF) << 16); return; // colour pipe swaps red and blue
     case 0x1D74: timeline("release", sem_off4097, v); release(label_ea(0x66616661, sem_off4097), v); return;
-    case M_FLIP: do_flip(v); aside_stats(); return;
+    case M_FLIP: pace_take_flip(); do_flip(v); aside_stats(); return;
     case 0xEB00: // cellGcmSetUserCommand, which the engine has inlined: calls the user handler with the value
     case M_USER: timeline("user command", v); { static const bool now = getenv("KZ_SIGNAL_NOW"); if (now || !rsx_release(RSX_USER_SIGNAL, v)) user_signal(v); } return; // the handler starts jobs that read what was drawn: never before it has arrived
     }
@@ -379,7 +384,7 @@ HLE(cellGcmSetQueueHandler) { h_queue = A32(0); }
 HLE(_cellGcmSetFlipCommand) { // (context*, id)
     u32 cx = A32(0), id = A32(1), cur = ld32(P(cx + 8)); if (id > 7) RET(0x802100FF);
     if (cur + 8 > ld32(P(cx + 4))) { u32 cb = ld32(P(cx + 12)); ctx.r[3] = cx; ctx.r[4] = 2; guest_call(ctx, cb); if ((s32)A32(0)) RET(A32(0)); cur = ld32(P(cx + 8)); }
-    if (static const bool lat = getenv("KZ_LATENCY") != nullptr; lat) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("lat setflip %lld", q.QuadPart); } timeline("game flip", id); jit_game_flip(); // KZ_LATENCY: when the game asked for each flip, which the queue thread shows later ("lat flip")
+    if (static const bool lat = getenv("KZ_LATENCY") != nullptr; lat) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("lat setflip %lld", q.QuadPart); } timeline("game flip", id); jit_game_flip(); pace_queue_flip(); // KZ_LATENCY: when the game asked for each flip, which the queue thread shows later ("lat flip")
     st32(P(cur), 1 << 18 | M_FLIP); st32(P(cur + 4), id); st32(P(cx + 8), cur + 8); RET(OK);
 }
 // Tiling and depth-culling hints describe how the RSX stores surfaces. The renderer keeps surfaces as images, so they are only recorded.

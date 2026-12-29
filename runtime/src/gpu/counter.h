@@ -5,5 +5,6 @@
 
 namespace rsx {
 void counter_present(Present& p);                                      // queue thread, backend_flip: notes the flip, and the panel to draw over it if the counter is on
+void counter_shown(u64 at);                                            // gpu shower: a picture goes to the screen now; from the first one on these are the times that count, not the flips
 extern std::atomic<u32> present_height;                                // vk.cpp: lines of the picture in the window, 0 without a window
 }

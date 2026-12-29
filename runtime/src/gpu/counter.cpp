@@ -92,8 +92,10 @@ static void painter() {
     SetThreadDescription(GetCurrentThread(), L"fps counter"); SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
     for (;;) { const int mode = port_settings().counter; const u32 lines = present_height.load(); if (mode && lines) draw_panel(mode, lines); Sleep(mode ? 250 : 500); }
 }
+static std::atomic<bool> told{ false }; static void note(u64 now) { const u32 k = flip_n.load(std::memory_order_relaxed); flips[k % RING].store(now, std::memory_order_relaxed); flip_n.store(k + 1, std::memory_order_release); }
+void counter_shown(u64 at) { told = true; note(at); }
 void counter_present(Present& p) {
-    const u64 now = gcm_time_ns(); const u32 k = flip_n.load(std::memory_order_relaxed); flips[k % RING].store(now, std::memory_order_relaxed); flip_n.store(k + 1, std::memory_order_release);
+    if (!told) note(gcm_time_ns());
     const int mode = port_settings().counter; if (!mode || !present_height.load()) return;
     if (!running.exchange(true)) std::thread(painter).detach();
     static Image* img = nullptr; static u64 have = 0; static VkPipeline pipe = VK_NULL_HANDLE; static int shown_mode = 0;

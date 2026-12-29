@@ -1,12 +1,52 @@
 # Status (2026-12-14)
 
-## K2XPC 1.1.4, 29 December 2026
+## K2XPC 1.1.5, 29 December 2026
+
+- Even frames (issue 158) and STEADY SHADOWS (asked for in issue 160), both below. K2XPC.exe only: from 1.0.5 on the game code is not built again. Packages in build/release/1.1.5 (zip, source zip, AppImage).
+
+## Even frames, also under a frame limit from outside (issue 158), 29 December 2026 (installed on the PC and the Deck the same day, released in 1.1.5)
+
+- **Issue 158 is right.** Under a limit from RTSS or the driver every picture reached the screen exactly on time, so every counter was flat, but the moment of the game each one showed was off by up to 7 ms: the engine went on in its own rhythm (120 blanks a second) while the present held it at 60. That is judder no frame time graph shows. The user's own setup (120, own limit, 240 Hz) hides it nearly completely.
+- **What changed**, all in K2XPC.exe, no rebuild of the game code (`runtime/src/pacing.cpp`, `gpu/vk.cpp`, `gcm.cpp`; ported from K3XPC, the outside limit is new):
+  - the game's step (0x398348) follows an even clock, exactly one frame of the limit while frames keep up; the sum stays the clock's;
+  - every picture carries the time it shows and goes out as long after that as 95 % of the last ones needed (70 % below the limit), at most half a frame or 8 ms. A thread of its own ("gpu shower") waits, presents and asks for images. Films and menus have no step: their pictures get their flip's time, evened out;
+  - a limit from outside is recognised (nearly every one of 32 pictures held back over 1.2 ms, and slower than the own limit) and the blanks, the step and INPUT DELAY REDUCED keep to its rhythm. Let go within 0.3 s when it is lifted. It is found whether the limiter waits in the present (before or after), in the submit or where an image is asked for;
+  - the FPS counter takes the times at which pictures go to the screen, no longer when the engine asked for them.
+- **By turns**, RTX 3080, a copy of the user's save, turning steadily. within 5 %: how many frame times are that close to the usual one; judder: spread of the difference between what a picture shows and when it comes, in % of a frame; input: mouse to the hand-over of the picture. Before, it was handed over when the graphics card still had 1.4 ms of work (6 at 4K), so the old delays read that much too short:
+
+| | within 5 %, before | now | judder before | now | input before | now |
+|---|---|---|---|---|---|---|
+| 60, the user's settings (1440p) | 80 to 82 % | 98 to 99 % | 5.8 % | 1.2 to 1.5 % | 21.0 ms | 22.9 ms |
+| 120, the same | 90 to 91 % | 98 % | 4.2 to 5.3 % | 1.7 % | 3.3 ms | 5.7 ms |
+| 120 with 60 from outside | 100 % | 100 % | 5.7 % (25 % in another run) | 0.9 to 1.7 % | 38 to 40 ms | 27 to 29 ms |
+| 4K, 8x MSAA: the card cannot hold 120 | 42 to 43 % | 68 to 74 % | 22 % | 5 % | 19.0 ms | 24.2 ms |
+| opening films, menus at 120 | 87 to 90 % (at the hand-over) | 94 to 99 % | | | | |
+| Steam Deck, bridge fight, 45 fps (spread of the frame times) | 27 to 31 % | 20 to 22 % | 30 to 34 % | 18 to 21 % | | |
+
+  Frame rate: the same UNCAPPED at 1440p, at 4K and on the Deck (45.7 against 46.0; the thread takes 0.6 ms of processor time a frame there). The Deck's numbers are from before 85 % became 70 % below the limit, which by simulation of the same recordings is just as even with 1.7 ms less delay.
+- **Also measured**: limits 30, 45, 90; from outside 30, 45, 58, 59.94, 72, 75, 90, 100, 118: 94 to 100 % within 5 %. UNCAPPED stays uneven by nature (24 to 70 %).
+- **Checked**: Vulkan checker with changes of the limit (nothing); resizing, dragging, minimising, F11, pause, quit; missions 2, 4 and 7; 18 starts from a save; suites text 230, services 23,062, pad 39,597, spurs 627, renderer 536: 0 wrong.
+- **Open**: one start (the first after a build, already with this) stood still while loading: "gpu: waiting 10 s ... for commands that a job should have written", as in issue 70. Not seen again in some 40 starts, old and new; cause not found, not shown to belong to this. One test run ended by itself 2 s after its start without an error; not seen again.
+- **Not tried**: the real RTSS and the drivers' own limiters (a stand-in in the renderer, `KZ_TEST_CAP`), a real variable refresh monitor (only the timer they use), HDR, AMD and Intel cards, Game Mode on the Deck's own screen.
+- **Installed** the same day at the user's wish. PC: K2XPC.exe and the skip starter, the ones before in build/snapshots/install-before-even-frames; started with copies of settings and saves, 120 fps, menu 97 % within 5 %, game code untouched. Deck: AppImage dfae814167c19194 (kept in build/release/deck-2912b; before: build/snapshots/K2XPC-deck-before-even-frames.AppImage), tested hidden before in the bridge fight, 45.1 fps, game code untouched. It brings STEADY SHADOWS to the Deck too (OFF).
+- Tools: `tools/bench/pacetest.py`, `evenness.py`; `KZ_PACING=0` the old way, `KZ_PACE_LOG`, `KZ_PACE_PART`, `KZ_TEST_CAP`, `KZ_SHOT_STOP` (tests). Before it: build/snapshots/before-pacing.
+
+## STEADY SHADOWS (issue 160), 29 December 2026 (installed on the PC and, with the even frames above, on the Deck the same day, released in 1.1.5)
+
+- The user tried SHADOW DISTANCE at 300 % at the place of the issue's first video (Corinth River, the flood gate): the shadow on the ground still changes a few metres in front of the player. The slider leaves the near steps (8 and 20 m) alone.
+- **Cause**: not the size of the maps but the blur. It is as many texels wide in each map, so wider on the ground in every farther one, and off centre: the edge moves at the border. New switch STEADY SHADOWS, OFF by default (PC_SETTINGS.md). K2XPC.exe only, no rebuild of the game code. Before it: build/snapshots/before-shadow-steps.
+- **Shown at the video's own spot**, standing still with the border moved across the shadow's tip by hand (1440p): between the first two steps the tip moved 6 pixels, with the switch 0 to 1 at SHADOW QUALITY 4096, 1 to 2 at AUTO (2048 there), no change at 1024, as meant. Between the second and third step (20 m) a smaller difference stays. Not filmed while walking.
+- **Cost** by turns at the flood gate, 1440p, 4096: 226 fps off, 236 on (the scene drifted by more than that), graphics card 3.0 and 2.9 ms, same draws: nothing measurable. Two more levels looked at off and on: no new faults. The page GRAPHICS now has 13 rows, all that fit without scrolling.
+- **Not done**: moving the steps themselves farther out (all ends times 2 or 3 made near shadows softer) and blending two steps (each step is a pass of its own). Not tried: the Deck, AMD, Intel.
+- Suites text 230, services 23,062, pad 39,597: 0 wrong.
+
+## K2XPC 1.1.4, 29 December 2026 (RELEASED the same day)
 
 - SHADOW DISTANCE and GOD MODE's NO HIT EFFECTS (below); asked for in issues 160 and 138. K2XPC.exe only: from 1.0.5 on the game code is not built again. What issue 160 also asks for, softer or farther steps between the shadows' own ranges close by, is not in it: the slider moves the far end only.
 - **Packages** in build/release/1.1.4 (zip, source zip, AppImage), scanned by Defender. The zip over 1.1.3 with copies of the settings and saves: 120 fps, no error, game code untouched; a first start: 60 fps. The AppImage as a hidden copy on the Deck, mission 6 section 1: 60 fps, game code untouched. Suites text, services, pad: 0 wrong.
 - The PC's install has two developer files in tools/spurecomp (gen_tables.py, mfc_report.py) that count in the build stamp: a package test with its game folder needs its tools folder copied too, or it asks to build again. Players have neither.
 
-## SHADOW DISTANCE and GOD MODE without hit effects, 29 December 2026 (installed on the PC and the Deck, not released)
+## SHADOW DISTANCE and GOD MODE without hit effects, 29 December 2026 (installed on the PC and the Deck, released in 1.1.4)
 Asked for by the user. K2XPC.exe only, no rebuild of the game code. Both off / as on the console on a first start. How they work: PC_SETTINGS.md. Before it: build/snapshots/before-shadow-distance.
 
 - **SHADOW DISTANCE**, 50 to 300 % on a slider in GRAPHICS (`shadow_range.cpp`). By turns in the same scene, no frame limit, RTX 3080 and i7-13700KF, frames per second (mean):
