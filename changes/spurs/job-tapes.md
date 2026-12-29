@@ -22,6 +22,8 @@ settings:
   - KZ_JOB_TAPES
   - KZ_TAPE_NEAR
   - KZ_ROUNDS
+  - KZ_TAPE_COLD
+  - KZ_TAPE_WHY
 tests: []
 docs:
   - spu-rewrite.md
@@ -47,7 +49,11 @@ of them twice without a game: exactly as it went ("same again"), then on memory 
   conditional store that failed then is not made twice. All lines are compared, also those that the job should not have touched.
 - A job that asks for something that is not on the tape stops (`Left`), it does not go on with zeros.
 
+- Bytes that a program never sets (it loads a quadword, changes a part, stores the whole): the translated program runs once more with that room inverted, and only what comes out inverted is left out of the comparison, and counted.
+
 ## Interactions
+
+- `KZ_TAPE_COLD=1`: nothing in the cache before the first run. `KZ_TAPE_WHY=1`: names each job that is not right or not native. With [[particles-before]]: what the draw lists would see while an update runs is compared, too.
 
 - KZ_JOBCHECK (upstream) runs a job twice in the game, but only the same translated code; it does not know native jobs.
 - The player's process is named K2XPC.exe, too, as the game code asks for that name: `k2xauto.py` tells them apart by the command line.

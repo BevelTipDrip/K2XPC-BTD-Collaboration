@@ -1,10 +1,10 @@
 ---
 id: particle-update
 title: "KZ_UPDATE_NATIVE: the update of a particle system (wws02) as a whole job in C++, on the game's memory"
-digest: "Reads the last update's state, writes the new one elsewhere. Lines that others change: look and line_update, in the program's order. Not in the game yet."
+digest: "Reads the last update's state, writes the new one elsewhere. Memory that others write: Job::get, once per GET, in the program's order; changes by line_update."
 chapter: native
 plain: "Every particle system is moved on by a job that copied up to 9 KB in for a few particles, half of the time for none. Now it is C++ that works where the data lies."
-gain: "4.9 → 1.3 us a job (on tape)"
+gain: "5.1 → 0.8 us a job"
 area: spurs
 status: active
 default: off
@@ -48,9 +48,13 @@ Formats (system 384 bytes, effect 3,408, emitter 4,128 + 80 of state, particle 1
 
 ## Evidence
 
-- Tape `particles` (1,200 jobs): 1,199 natively, 1,195 equal bit for bit by the agent's own check, except bytes that the program never sets. 4.94 to 1.26 us; what is left is mostly the job manager (some 0.8 us).
-- **Open:** in the newer player, which writes again what others wrote meanwhile, 1,097 natively and 890 right (translated: 1,198). Being looked into; not in the game before that.
+- In the game, second level: 3.11 to 0.79 worker-ms a frame ([data](../../docs/data/native-jobs-2026-12-28.txt)). Alone, with all switches, and in an explosion: no error, pictures as before.
+- Tapes, tolerance 0 (`k2xtapes.py play wws02 --tape .. --set KZ_UPDATE_NATIVE=1`): `particles` 1,197 of 1,200 natively, right 1,198 (translated: 1,198), 5.14 to 0.83 us; `level2` 120 of 120, `tasks` 40 of 40. With nothing in the cache 6.3 to 2.1 us.
+  Left out of the comparison: bytes that the program never sets (14 in each ray record, whole records after the last ray, six words of a request to the main thread); the player proves that they are such.
+- Several workers at once: eight threads on one job up to 4,000 times against the same heap, lists and counters, seven kinds of job, half of them also mixed with the translated program: every job its own place, counters exact, lock free.
 
 ## History and pitfalls
 
 - 2026-12-28: written by a sub-agent from the translated program.
+- At first it read lines that others change plainly (`j.in`) and counted past `line_update`: 890 of 1,200 right in the player that writes again what others wrote. In the game such reads would mostly have been fine; the tape could not tell.
+- The tag calls to the job manager are left out: the bit is touched only by the two calls themselves, and what giving back a tag also does, the job manager does twice between two jobs anyway.

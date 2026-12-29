@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-74 card(s).
+75 card(s).
 
 ## runtime
 
@@ -32,6 +32,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [animation-native](spurs/animation-native.md) | active | off | candidate | KZ_ANIM_NATIVE: the animation jobs (wws24) as a whole in C++, on the game's memory |
 | [aside-default](spurs/aside-default.md) | active | off | submitted | KZ_ASIDE=1 (upstream's switch): only the particles' ray casts go to the task workers, skinning and vertices stay with the jobs |
 | [collide-native](spurs/collide-native.md) | active | off | submitted | KZ_COLLIDE=1: the largest function of Havok's collision program (elf01 23878), natively: the triangles of a shape near a box |
+| [feeder-native](spurs/feeder-native.md) | active | off | candidate | KZ_FEEDER_NATIVE: the particle manager (wws03), which hands out the update's jobs, as a whole job in C++ |
 | [frame-ahead](spurs/frame-ahead.md) | rejected | off | no | KZ_FRAME_AHEAD: the main thread begins its next frame while the draw lists of this one are written (rejected) |
 | [geometry-native](spurs/geometry-native.md) | active | off | candidate | KZ_GEOMETRY_NATIVE: the geometry pass's draw list (elf08) as a whole in C++, written where the card reads it |
 | [job-tapes](spurs/job-tapes.md) | diagnostic | off | no | KZ_JOB_TAPES: real SPU jobs are recorded with all they read and wrote, and run again without the game |

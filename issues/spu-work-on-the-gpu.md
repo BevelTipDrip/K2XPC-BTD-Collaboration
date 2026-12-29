@@ -5,7 +5,7 @@ title: "Move SPU work whose results only the GPU draws to compute shaders: parti
 state: open
 priority: high
 opened: 2026-12-23
-updated: 2026-12-24
+updated: 2026-12-28
 cards:
   - "[[skin-native]]"
   - "[[particles-before]]"
@@ -25,6 +25,9 @@ should make sure it makes way for fully re-writes, ideally informing our framewo
 On the Deck a fifth of all processor time runs the SPU machine itself ([data](../docs/data/deck-pull-requests-2026-12-28.txt)). The user on this order: "Yes, everything you mentioned sounds like the right path." **(1) is done** (2026-12-28, branch `feature/job-tapes`, `tools/k2xtapes.py`, [how to](../docs/spu-rewrite.md)): 1,468 jobs of 14 programs from the second level run again exactly, in seven seconds. The order: (1) a recorder of real jobs with what goes in and what comes out, and a program that runs them without
 the game, the translated one against the native one: so several can work at once, and no launch is needed to check. Recordings hold game data: never in git. (2) The job manager (policy0) natively, handing jobs it knows straight to a function that
 works on the game's memory, as [[skin-native]] does by hand (5.7 to 1.8 ms). (3) Program after program, by what each costs on the Deck.
+
+**Where it stands (2026-12-28, 21:00):** five programs are C++ that works on the game's memory: elf08, wws02, wws24, elf19, elf20. All SPU work at the second level: 22.9 to 13.4 ms a frame ([data](../docs/data/native-jobs-2026-12-28.txt)). Branch `feature/native-jobs`
+(local), all switches off unless set. Being written: wws03. Next by cost: wws01, wws05, elf07 and elf06 (nearly the same writer of commands as elf08), wws04, elf13. Not measured on the Deck yet.
 
 ## Particles (2026-12-25)
 

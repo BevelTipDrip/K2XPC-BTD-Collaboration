@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**47 changes in use**, 11 built but not used, 8 tried and dropped, 8 for measuring. Last card changed: 2026-12-28.
+**47 changes in use**, 12 built but not used, 8 tried and dropped, 8 for measuring. Last card changed: 2026-12-28.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -211,10 +211,11 @@ These work, but are not in the set we use, because the gain was too small or was
 |---|---|---|
 | [animation-native](../changes/spurs/animation-native.md) | The jobs that work out every figure's pose copied their data in and out and ran as translated SPU code. Now they are written in C++ and work where the data lies. | 63 → 11 us a job |
 | [early-block-labels](../changes/renderer/early-block-labels.md) | Give frame memory back to the game a little sooner. | 1 % low moving 205 → 213, shooting 179 → 196 fps; not played with, as a draw could be lost |
+| [feeder-native](../changes/spurs/feeder-native.md) | One job hands out the 400 to 600 small jobs of each particle update, and every frame waits for it. It copied 4 MB in 10,000 pieces for that. | being written |
 | [game-arch](../changes/launcher/game-arch.md) | Build the game code for processors with AVX-512. | none in the frames, though some programs need up to 45 % fewer cycles: no frame waits for them |
-| [geometry-native](../changes/spurs/geometry-native.md) | The list of what to draw was made from 4 MB of data that was copied in and 2 MB copied out again, each frame. Now it is C++ that reads and writes where the data lies. | 4.4 → 0.6 ms a run (on tape) |
+| [geometry-native](../changes/spurs/geometry-native.md) | The list of what to draw was made from 4 MB of data that was copied in and 2 MB copied out again, each frame. Now it is C++ that reads and writes where the data lies. | 3.3 → 0.4 ms a run (on tape) |
 | [occlusion-old-counts](../changes/renderer/occlusion-old-counts.md) | The card stopped about eight times a frame to decide by a pixel count whether a light is drawn. With this it uses the counts of two frames ago, or draws the light anyway. | none shown |
-| [particle-update](../changes/spurs/particle-update.md) | Every particle system is moved on by a job that copied up to 9 KB in for a few particles, half of the time for none. Now it is C++ that works where the data lies. | 4.9 → 1.3 us a job (on tape) |
+| [particle-update](../changes/spurs/particle-update.md) | Every particle system is moved on by a job that copied up to 9 KB in for a few particles, half of the time for none. Now it is C++ that works where the data lies. | 5.1 → 0.8 us a job |
 | [physics-first](../changes/spurs/physics-first.md) | In the physics step the main thread waits for Havok's jobs and ray casts while other jobs are ahead of them in line. Now they go first. | 3 fps when it was built; with everything else in it costs 11 to 15 fps of the 1 % low, so it is off again |
 | [plain-jump](../changes/runtime/plain-jump.md) | Switching from one game object to the next unwound the whole stack. Now it only sets the registers. | 0.1 ms of a logic tick at most |
 | [reverb-native](../changes/spurs/reverb-native.md) | The reverb copied a piece of each delay line in and out for every 5 ms of sound. Now it works where the lines lie in memory. | 80 → 7.5 us a job |

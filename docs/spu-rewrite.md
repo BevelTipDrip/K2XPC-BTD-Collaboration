@@ -36,14 +36,14 @@ descriptor or its DMA lists.
 ## Tasks, and lines that others change (2026-12-28, evening)
 
 - The tape `tasks` has 40 runs each of elf06, 07, 08, 09, 11, 13 (draw lists and what goes before them). Natively: like a job, with the entry of the ELF; no job manager, arguments in $3 and at LS 2780.
-- What others wrote while the job ran is written again when the job looks there. Read such a line with `j.look`, change it with `line_update`, as often as the program does.
+- What others wrote while the job ran is written again when the job looks there. Read such a line with `j.look` (a consistent copy) or `j.get(ea, size)` (where it lies), once for each GET and in the program's order, never with `j.in`; change it with `line_update`.
 - `tools/spu/sym.py`: the exact formula of each result of a function, in the program's order. `tools/spu/tapes-mutants.patch`: taped jobs with changed data, for what the tape does not show. Both made for wws24.
 - **Tapes show common cases only.** Changed jobs, with the translated program as the measure, found three mistakes in the sound that 120 right jobs had hidden. What goes back through the job manager is not on the tape; the player compares it.
 - The translated program takes an estimate from a table for a whole vector if any lane is out of range: lanes that nobody uses can change the last bit.
 - Bytes that a program never sets hold what was there before; a new program differs there and does no harm. Say which.
 - Several agents at once: each a checkout and a scratch folder of its own; files with common names (`b.sh`, `T.py`) have been written over.
 
-Done so far: [animation-native](../changes/spurs/animation-native.md), [reverb-native](../changes/spurs/reverb-native.md), [synth-native](../changes/spurs/synth-native.md).
+Done so far: [animation-native](../changes/spurs/animation-native.md), [reverb-native](../changes/spurs/reverb-native.md), [synth-native](../changes/spurs/synth-native.md), [particle-update](../changes/spurs/particle-update.md). Being written: [geometry-native](../changes/spurs/geometry-native.md), wws03 (feeder-native).
 
 ## Order of work
 

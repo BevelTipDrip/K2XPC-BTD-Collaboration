@@ -12,3 +12,17 @@ Frames, before the limiter of 237: no difference to be seen on this PC (js-off 1
 
 Sound: recorded with KZ_AUDIO_DUMP, tools/spu/soundcheck.py, last 45 s of 61 (snd-off, snd-on): level by channel -12 -14 -101 -180 -31 -30 -31 -30 dB in both; ten bands from 20 Hz to 22 kHz within 1 dB; clicks 1 and 1; no silent blocks with, 1.7 % without.
 With KZ_AUDIO_CHANNELS=6 (snd-51): no click, no gap.
+
+ALL FIVE (js-5: also KZ_UPDATE_NATIVE, KZ_GEOMETRY_NATIVE; feature/native-jobs 4078a18; the same place and switches, one run)
+program                      without (js-off)            with (js-5)
+elf08 geometry lists, 4 parts     1302 us  5.21 ms            168 us  0.67 ms
+wws02 particle update               10 us  3.11 ms              2 us  0.79 ms      (some 300 jobs a frame)
+wws24 animation                     68 us  0.71 ms             13 us  0.12 ms
+elf19 synthesiser                   56 us  0.53 ms              7 us  0.05 ms
+elf20 reverb                       106 us  0.16 ms              8 us  0.01 ms
+all SPU programs                           22.91 ms                   13.42 ms
+Left: wws23 2.74 (native already), wws01 1.71, wws05 1.67, elf07 1.09, wws04 0.90, elf06 0.83, elf13 0.71, wws03 0.66, elf04 0.37, elf09 0.25
+Frames before the limiter, one run each, a PC with other work: 1 % / 0.1 % low 145 / 125 without, 171 / 149 with; frame to frame p99 3.9 and 2.8 ms.
+
+IN THE GAME, no error in any: up-1 (only KZ_UPDATE_NATIVE, no other switch), up-2 (four native programs, all switches), ge-1 (all five; second level, standing, swinging, shooting), ge-2 (corinth-sands, two views), ge-3 (route/blast: 36 s of
+walking and shooting, the canisters explode). Pictures as before: smoke, glow, weapon, light on objects, explosions.

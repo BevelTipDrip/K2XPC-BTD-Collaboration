@@ -40,6 +40,7 @@ Clips (mark EA02): channels that stay and that move, numbers packed in bits (sig
 ## Invariants
 
 - Rounding toward zero, no tiny numbers, and the program's order of additions: only so are the bits the same, and only so can the tapes tell right from wrong.
+- On the tape `tasks` one job of 40 differs in the last bit of one joint: rubbish of an earlier job in an unused lane (see below).
 - A list with something unknown is given back before anything is written: clips with scales or unpacked numbers, a foot that is held, commands 7, A, 10, 15, 16, more than 128 commands. Never seen in the game so far.
 - The list is copied at the start, poses are read when they are used.
 

@@ -426,8 +426,10 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
                 k = len(lines)
                 put('route')
                 if shots:                                     # before its end: with the keys that are still held
-                    for i in range(shots):
-                        wait(r'route: %d\.' % int(os.environ.get('K2X_SHOT_AT', 27 + i)), 90, 'playing the route', k)
+                    wait(r'route: \d+ places', 60, 'starting the route', k)
+                    began, long = time.time(), float(re.search(r'route: \d+ places, .* ([\d.]+) s', ' '.join(str(x) for x in lines[k:])).group(1))
+                    for i in range(shots):                    # one a second, the last just before its end, or from K2X_SHOT_AT seconds on
+                        time.sleep(max(0.0, began + float(os.environ.get('K2X_SHOT_AT') or max(0.0, long - shots)) + i - time.time()))
                         picture(os.path.join(OUT, '%s-route-%d.jpg' % (name, i)))
                 wait(r'route: done', 60 + os.path.getsize(env['KZ_ROUTE']) / 4000, 'playing the route', k)
                 m = last(r'me .* looking (-?\d+)')
