@@ -43,10 +43,11 @@ I next(I s) { return _mm_add_epi32(_mm_mullo_epi32(s, _mm_set1_epi32(0x19660D)),
 float both_ways(I s) { return (std::bit_cast<float>((u32)_mm_cvtsi128_si32(s) >> 9 | 0x3F800000) - 1.f) * 2.f - 1.f; } // the first of them, -1 to 1
 void soon(const u8* p, std::initializer_list<u32> at) { for (const u32 a : at) _mm_prefetch((const char*)p + a, _MM_HINT_T0); }
 
+constexpr std::initializer_list<u32> ASKED = { 0x40, 0x80, 0x9C0, 0xA00, 0xA40, 0xC80, 0xCC0, 0xD00, 0xD40 }; // of an effect
 constexpr u32 PART = 384, SMALL = 128, BIG = 352, HALF = 0x200000, LAST = 0xFFFFF00, PARTS = 64; // PARTS: the program has room for so many of a system
 struct Feeder {
     native::Job& j; SpuThread& t; const bool keeps; alignas(16) u8 par[288]; u32 manager, base, place, frame, jobs = 0; I seed; F eye;
-    struct List { u32 ea, which, free; } updates, lights; // free: all places before it are taken, and stay so (0: others put jobs there, too, so the list's own number is nearer)
+    struct List { u32 ea, which, free; bool alone; } updates, lights; // free: all places before it are taken, and stay so. alone: only managers put jobs there; else the list's own number is nearer
     struct { u32 kind, of, child; } asked[128]; u32 asks = 0;
     alignas(32) u8 system[560], part[3][PART]; const u8* effect; const u8* spots; u32 spot_count = 0, was[PARTS], is[PARTS];
     Feeder(native::Job& j) : j(j), t(j.t), keeps(j.t.before == before::WRITES) {}
@@ -88,9 +89,9 @@ struct Feeder {
 
     // ---- jobs
     void add(List& l, u32 job, u32 size) { // into the first free place of a list of the job manager; every 16 places it is told how far the list goes
-        see(l.ea, 128); u8* const h = g_mem + l.ea; const u32 from = l.free ? l.free : ld16(h + 0x70), list = word(h + 0x3C); u32 i = from; const u64 entry = _byteswap_uint64((u64)((size & 0xFFF) << 16 | 1) << 32 | job);
+        see(l.ea, 128); u8* const h = g_mem + l.ea; const u32 from = l.alone ? l.free : ld16(h + 0x70), list = word(h + 0x3C); u32 i = from; const u64 entry = _byteswap_uint64((u64)((size & 0xFFF) << 16 | 1) << 32 | job);
         for (bool done = false; !done;) { const u32 ea = list + i * 8; if (t.guard) t.guard(ea, 8); see(ea & ~127u, 128); locked(ea, [&](u8* p) { for (u32 k = 16 - (i & 15); k; k--, p += 8, i++) if (!word(p) && !word(p + 4)) { std::atomic_ref<u64>(*(u64*)p).store(entry); return done = true; } return false; }); }
-        i++; if (l.free) l.free = i; if ((i ^ from) & ~15u) { see(l.ea, 128); locked(l.ea + 0x70, [&](u8* p) { if (i <= ld16(p)) return false; st16(p, (u16)i); return true; }); } ready(l.which, 8);
+        l.free = ++i; if ((i ^ from) & ~15u) { see(l.ea, 128); locked(l.ea + 0x70, [&](u8* p) { if (i <= ld16(p)) return false; st16(p, (u16)i); return true; }); } ready(l.which, 8);
     }
     void ready(u32 which, u8 n) { // SPURS wakes a worker for that list when its number goes up. Who sets it back to 0 looks at the list once more afterwards: if it stands at n after the job was put there, the job is seen
         const u32 ea = j.ls32(0x1C4) & ~127u; which &= 15; see(ea, 128); if (std::atomic_ref<u8>(g_mem[ea + which]).load() == n) return; alignas(32) u8 line[128];
@@ -125,30 +126,31 @@ struct Feeder {
     u32 born(const u8* e) const { // at the given places
         u32 n = 0; const u8* list = in(word(e + 0xCB0)); if (spot_count) for (u32 i = 0, m = word(e + 0xCAC); i < m; i++) { const u8* r = in(word(list + i * 4)); const float some = (float)(int)word(r + 0xFD8), by = (float)(int)word(r + 0xFDC); for (u32 k = 0; k < spot_count; k++) n += (u32)std::max((int)fma(by, num(spots + k * 48 + 0x20), some), 0); } return n;
     }
+    void leftovers(u32 emitter) { j.unset(emitter + 0x14, 12); j.unset(emitter + 0x41, 3); j.unset(emitter + 0x4C, 4); }
     void emitters(const u8* e, u32 ea, u32 n) { // the first state of each
         const u8* list = in(word(e + 0xCB0));
         for (u32 i = 0; i < n; i++, ea += 80) {
             const u8* r = in(word(list + i * 4)); u8* w = j.out(ea, 80); memset(w, 0, 80); seed = next(next(seed)); const float from = fma(both_ways(seed), num(r + 0x4C), num(r + 0x48)), by = num(r + 0x7C); float until = 0; bool none = false;
             if (num(r + 0x78) + std::fabs(by) != 0) { seed = next(next(seed)); until = fma(both_ways(seed), by, num(r + 0x78)); none = !(until > 0); }
-            st32(w, none ? 3 : 2); put(w + 4, none ? 0.f : from); put(w + 8, none ? 0.f : until); put(w + 0x3C, 1.f); st32(w + 0x44, ~0u); st32(w + 0x48, 0xEE985707); j.unset(ea + 0x14, 12); j.unset(ea + 0x41, 3); j.unset(ea + 0x4C, 4);
+            st32(w, none ? 3 : 2); put(w + 4, none ? 0.f : from); put(w + 8, none ? 0.f : until); put(w + 0x3C, 1.f); st32(w + 0x44, ~0u); st32(w + 0x48, 0xEE985707); leftovers(ea);
         }
     }
     void done(u32 k, u32 ea, u32 next) { u8* s = part[k % 3]; st32(s + 0x1C, next); memcpy(g_mem + ea, s, PART); for (const auto [at, n] : { std::pair{ 0x24u, 12u }, { 0x75u, 3u }, { 0x88u, 8u }, { 0xA8u, 8u }, { 0xE0u, 0x70u }, { 0x168u, 8u }, { 0x174u, 12u } }) j.unset(ea + at, n); if (!word(s + 0x150)) j.unset(ea + 0xB0, 0x30); }
     void stay(u32 before, u32 after) { // its emitters and its particles as they are
-        wait(before + 0x158, true); const u8 *b = in(before), *a = in(after); const auto copy = [&](u32 from, u32 to, u32 size) { if ((int)size > 0) memcpy(j.out(to, size), in(from), size); }; copy(word(b + 0x84), word(a + 0x84), word(b + 0x80) * 80); if (const u32 n = word(b + 0x98) - word(b + 0x9C)) copy(word(b + 0xA4), word(a + 0xA4), n * word(a + 0x94));
+        wait(before + 0x158, true); const u8 *b = in(before), *a = in(after); const auto copy = [&](u32 from, u32 to, u32 size) { if ((int)size > 0) memcpy(j.out(to, size), in(from), size); }; copy(word(b + 0x84), word(a + 0x84), word(b + 0x80) * 80); if (const u32 n = word(b + 0x98) - word(b + 0x9C)) copy(word(b + 0xA4), word(a + 0xA4), n * word(a + 0x94)); for (u32 k = 0; native::job_unset && k < word(b + 0x80); k++) leftovers(word(a + 0x84) + k * 80);
     }
     void work(u32 sys, u32 n) { // the jobs that move it on
-        jobs += n; alignas(16) u8 blocks[0x50]; const u32 job = take(word(par + 0x14), n * 128 + 256, blocks); light(sys, job); for (u32 k = 0; k < n; k++) update(was[k], is[k], job + 256 + k * 128); mark(blocks, blocks + 0x30); mark(blocks, blocks + 0x3C);
+        jobs += n; alignas(16) u8 blocks[0x50]; const u32 job = take(word(par + 0x14), n * 128 + 256, blocks); for (u32 k = 0; k < n + 2; k++) _m_prefetchw(g_mem + job + k * 128); light(sys, job); for (u32 k = 0; k < n; k++) update(was[k], is[k], job + 256 + k * 128); mark(blocks, blocks + 0x30); mark(blocks, blocks + 0x3C);
     }
     u32 parts(u32 sys, u32 first, u32 mode, u32& alive) { // where its parts will be after this update. Returns the first, 0: no room. first: where they are now, 0: it begins
         u32 ea = word(system + 0x130), old = first, i = 0; const u8* const list = in(word(effect + 0xCA0)); const int more = (int)word(effect + 0xC9C); const u8* drawn = in(word(system + 0x138)); u32 pairs = word(system + 0x134);
         for (; ea; i++) {
             if (i == PARTS) spu_die(t, "wws03: system %08X has more than %u parts", sys, PARTS);
-            const u8 *e = in(ea), *b = first ? in(old) : nullptr; const u32 following = (int)i < more ? word(list + i * 4) : 0; if (following) soon(in(following), { 0x40, 0x80, 0x9C0, 0xA00, 0xA40, 0xC80, 0xCC0 }); if (b) soon(in(word(b + 0x1C)), { 0, 0x40, 0x80 });
+            const u8 *e = in(ea), *b = first ? in(old) : nullptr; const u32 following = (int)i < more ? word(list + i * 4) : 0; if (following) soon(in(following), ASKED); if (b) soon(in(word(b + 0x1C)), { 0, 0x40, 0x80 });
             const u8* pair = nullptr; if (e[0x9E0] && word(e + 0xCD0)) { static const u8 none[8] = {}; pair = pairs ? drawn : none; if (pairs) { pairs--; drawn += 8; } }
             u32 fresh = 0, left = 0; if (b) { left = word(b + 0x98) - word(b + 0x9C); if (mode == 2) { fresh = e[0xCA8] ? born(e) : word(b + 0x70); left += fresh; } } alive += left;
             const bool big = word(e + 0x9F8) || (int)word(e + 0x88) > 0 || (int)word(e + 0x7C) > 0 || word(e + 0xA40) & 0x40; const u32 n = word(e + 0xCAC), one = big ? BIG : SMALL, rays = word(e + 0xA40) & 0x40 ? left : 0;
-            const u32 size = (one * left + 15 & ~15u) + n * 80 + (rays ? rays * 144 + 16 : 0) + PART, at = place, end = at + (size + 15 & ~15u); if ((int)end > (int)(base + HALF)) return 0; place = end; if (!at) return 0;
+            const u32 size = (one * left + 15 & ~15u) + n * 80 + (rays ? rays * 144 + 16 : 0) + PART, at = place, end = at + (size + 15 & ~15u); if ((int)end > (int)(base + HALF)) return 0; place = end; if (!at) return 0; for (u32 c = 0; c < PART; c += 64) _m_prefetchw(g_mem + end + c);
             u8* s = part[i % 3]; const u32 states = at + PART, particles = states + n * 80, told = particles + one * left, answers = told + 16 + rays * 64;
             const auto w = [&](u32 o, u32 v) { st32(s + o, v); }; w(0, b ? word(b) : ~0u); w(4, pair ? word(pair + 4) : 0); w(8, pair ? word(pair) : 0); w(0xC, b ? word(b + 0xC) : 0); w(0x10, ea); w(0x14, sys);
             if ((int)word(e + 0xA38) > -1) w(0x18, word(e + 0xA38)); else { w(0x18, (u32)_mm_cvtsi128_si32(seed) ^ 0x80000000); seed = next(seed); }
@@ -175,13 +177,16 @@ struct Feeder {
     }
     void children(u32 sys) { const u8* list = in(word(system + 0x228)); for (int i = 0, n = (int)word(system + 0x224); i < n; i++) { const u32 child = word(list + i * 4); const u8* c = in(child); see(child, 560); if (c[0x121] && (int)word(c + 0xF4) <= 0) ask(7, sys, child); } } // which have come to their end
     void seen(u32 sys) { // its object in the scene is of this frame: the draw lists leave out what is not (before.h, stamp)
-        const u32 ea = sys + 0x74; locked(ea, [&](u8* p) { const u32 marks = (word(p) & 0xFF9FFFFF) | 0x400000; if (keeps) { alignas(32) u8 old[128], now[128]; const u32 l = ea & ~127u; memcpy(old, in(l), 128); memcpy(now, old, 128); st32(now + (ea - l), marks); st32(now + (ea - l) + 4, frame); before::keep(l, 128, old, now); } st32(p, marks); st32(p + 4, frame); return true; });
+        const u32 ea = sys + 0x74, marks = (look(ea) & 0xFF9FFFFF) | 0x400000; see(ea & ~127u, 128); see(ea & ~127u, 128); locked(ea, [&](u8* p) { if (keeps) { alignas(32) u8 old[128], now[128]; const u32 l = ea & ~127u; memcpy(old, in(l), 128); memcpy(now, old, 128); st32(now + (ea - l), marks); st32(now + (ea - l) + 4, frame); before::keep(l, 128, old, now); } st32(p, marks); st32(p + 4, frame); return true; });
     }
     void run() {
         const u32 ea = j.ls32(j.ls32(j.context + 0x20)); j.manager(0x44, { j.context + 0x44, 0x44 }); u32 tag[7]; for (u32& k : tag) k = j.manager(0x3C, {}); memcpy(par, in(ea), 288); u8* const record = j.out(word(par + 4), 32); manager = word(par); base = word(record + 8); place = word(record + 12); frame = word(par + 0x3C); eye = quad(par + 0x20);
-        updates = { word(par + 0x118), word(par + 0x11C), std::max<u32>(ld16(g_mem + word(par + 0x118) + 0x70), 1) }; lights = { word(par + 0xB0), word(par + 0xB4), 0 }; seed = next(_mm_add_epi32(_mm_set1_epi32((int)word(par + 0x40)), _mm_setr_epi32(0, 1, 2, 3))); memset(part, 0, sizeof part); for (u8* p : part) st32(p + 0x7C, 1);
+        updates = { word(par + 0x118), word(par + 0x11C), ld16(g_mem + word(par + 0x118) + 0x70), true }; lights = { word(par + 0xB0), word(par + 0xB4), 0, false }; seed = next(_mm_add_epi32(_mm_set1_epi32((int)word(par + 0x40)), _mm_setr_epi32(0, 1, 2, 3))); memset(part, 0, sizeof part); for (u8* p : part) st32(p + 0x7C, 1);
         const u32 running = word(par + 0xC), n = word(par + 0x34); const u8* const list = in(word(par + 0x30)); count(running, 0x4000);
-        for (u32 i = 0; i < n; i++) one(word(list + i * 4));
+        for (u32 i = 0; i < n; i++) { // what the next ones need is on its way before their turn comes: it lies all over the memory, and waiting for one line after the other took most of the time
+            if (i + 6 < n) { const u8* s = in(word(list + i * 4 + 24)); for (u32 k = 0; k < 560; k += 64) _mm_prefetch((const char*)s + k, _MM_HINT_T0); } if (i + 3 < n) { const u8* s = in(word(list + i * 4 + 12)); soon(in(word(s + 0x130)), ASKED); soon(in(word(s + 0xF0)), { 0, 0x40, 0x80, 0x140 }); soon(in(word(s + 0x138)), { 0 }); }
+            one(word(list + i * 4));
+        }
         st32(record + 12, place); ask_all(); for (const u32 k : { 2, 3, 4, 5, 0, 1, 6 }) j.manager(0x40, { tag[k] }); count(running, jobs - 0x4001); // from here on the engine may take it for finished
     }
 };
