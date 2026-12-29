@@ -282,3 +282,11 @@ DRIFT (the user: "Even though our cap is technically "60hz" the deck and our cap
 stand still in id-base, but walk 1 ms in ten seconds in id-nogfx and ar-11, turn round and walk 3.5 ms in ten seconds the other way: the screen's clock or the system's (it may be corrected over the network) is not even. Our calls walk with them: from the
 call to the screen 5.1 to 7.7 ms (10 to 90 %) all the time. A fixed grid would have gone through the whole refresh every two and a half minutes. We follow only by a detour (blank -> commands -> done -> call): tied to the refresh directly the call could keep
 its place to a few tenths of a millisecond. To be built.
+
+TURNING AND SHOOTING WITH THE FRAMES EARLIER (2026-12-29, 11:41 to 11:51; tf-13: KZ_ARRIVE=13, tf-0: without; KZ_BEAT=2, KZ_LEAVE_OUT=2; two minutes a view):
+             turning: repeats, last commands to the screen        shooting
+  tf-0       29    29.5 ms                                        26    30.6 ms
+  tf-13      21    18.7                                            1    18.8
+- 19 of the 21 lie between 53 and 71 s. Power and clocks are as before then, but from the last commands to the call it is 17.8 ms instead of 12: the beat had slipped from its place by 6 ms and took some 25 s to come back (it settles behind the frames by a few
+  hundredths of a millisecond at a time). Outside of that stretch 2 in 100 s.
+- So the call has to be tied to the refresh itself: KZ_BEAT=3 (7d11222), KZ_LEAD=9 ms before it. Being measured (b3-13, b3-15).
