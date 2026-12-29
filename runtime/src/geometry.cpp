@@ -28,7 +28,6 @@
 using native::Job;
 
 namespace {
-
 constexpr u32 PARAMS = 0xB00, RECORD = 0xF0, MOST = 0x1400, PIECE = 0x3FFC, NONE = ~0u;
 u32 w(const u8* p) { return ld32((u8*)p); }
 u32 h(const u8* p) { return ld16((u8*)p); }
@@ -68,7 +67,7 @@ struct Program { const u8 *p = nullptr, *code = nullptr; void is(const u8* at) {
 
 struct Work { // what is too large for the stack
     alignas(64) u8 first[PIECE + 0x80]; Entry queue[MOST], other[MOST]; alignas(64) u8 parts[2][0x8000], small[4][0x8000];
-    struct Constant { __m128i v; u32 of; }; alignas(64) Constant constant[0x2000]; u32 now = 0; u16 changed[0x2000]; u32 changes = 0; // the constants of the fragment program at hand that are not as in its code: `of` == now
+    struct Constant { __m128i v; u32 of; }; alignas(64) Constant constant[0x2000]; u32 now = 0; u16 changed[0x2000]; u32 changes = 0, run = 0; struct Sum { u32 run = 0, ea, n, sum; u16 which[12]; __m128i v[12]; } sums[64]; // the constants of the fragment program at hand that are not as in its code: `of` == now
 };
 
 struct Geometry {
@@ -79,7 +78,7 @@ struct Geometry {
     u8 *from, *at, *limit; u32 ea; bool aside; // the piece being written, its address; aside: not there yet
     u32 pending = 0;                         // 1: a fragment program lies in this block that no command names yet; more: the mark that has to be reached before what the card has kept is let go
     // what the card has been told
-    alignas(32) u8 texture[16][32] = {}; struct { u32 ea = 0, name = NONE, sum = NONE; } fragment[32]; u32 fragment_last = 0, fragment_now = 0;
+    alignas(32) u8 texture[16][32] = {}; alignas(32) u32 fragment_name[32], fragment_sum[32], fragment_ea[32]; u32 fragment_last = 0, fragment_now = 0; // the last fragment programs, each with its constants
     u32 address[16] = {}, format[16] = {}, used = 0; struct { u32 name = 0, place = 0; } vertex[12]; u32 vertex_used = 0, vertex_now = 0;
     u32 kind = NONE, targets = 1, blend = 0, cull = 1, depth = 3, alpha = 7; u16 colours = 0xF; u8 blend_all = 0, dither = 0, reference = 0, depth_write = 1, stencil = 0;
 
@@ -126,8 +125,9 @@ struct Geometry {
         if (high > done) { if (!pending) forget(done); else pending = std::max(pending, done); }
         gate = ea + (u32)(at - from); put(0x20000000 | offset(gate)); put(1u, 0x20000000 | offset(gate + 12)); send(); if (before) open(before);
     }
+    void no_fragments() { memset(fragment_name, 0xFF, sizeof fragment_name); memset(fragment_sum, 0xFF, sizeof fragment_sum); memset(fragment_ea, 0, sizeof fragment_ea); fragment_now = 0; }
     void forget(u32 m) { // the card is through with the block of this mark: its label says so from here on, and nothing that it had kept counts any more
-        memset(texture, 0, sizeof texture); for (auto& f : fragment) f = {}; fragment_now = 0; memset(address, 0, sizeof address);
+        memset(texture, 0, sizeof texture); no_fragments(); memset(address, 0, sizeof address);
         fits(8); put(0x41800, asked(0x401) | 1u << 24); fits(8); put(0x41D6C, semaphore << 4); fits(8); put(0x41D74, m | (frame & 0xF0000000));
         fits(8); put(0x41FD8, 1); fits(8); put(0x41FD8, 2); fits(8); put(0x41714, 0); fits(8); put(0x41710, 0);
     }
@@ -163,19 +163,19 @@ struct Geometry {
         const u32 u = (n & 0x3FFF) - 1; const __m256i v = _mm256_loadu_si256((const __m256i*)q); if (u < 16) { if (_mm256_movemask_epi8(_mm256_cmpeq_epi32(v, _mm256_load_si256((const __m256i*)texture[u]))) == -1) return; _mm256_store_si256((__m256i*)texture[u], v); }
         fits(0x28); put((u * 32 + 0x1A00) | 0x1C0000); _mm256_storeu_si256((__m256i*)at, v); at += 28; put((u * 4 + 0x1840) | 0x40000); memcpy(at, q + 28, 4); at += 4;
     }
-    void begin(); void of_kind(u32 n); void as_alone(); void hand_over();
+    void begin(); void of_kind(u32 n); void as_alone(); void hand_over(); void ahead(u32 what, u32 how);
     const u32 at_once = line_others ? 1 : 8; u32 waiting[8], waiting_n = 0; // jobs for the light probes. (A tape is played look by look)
     void set_as(const u8* s);
 
     // ---- one object
-    void vertex_program(const Program& v); void fragment_program(const Program& f); void fragment_used(const Program& f, u32 ea); void stream(const Program& v, u32 ea); void figure(const Program& v, const u8* r); void probes(const u8* r);
+    void vertex_program(const Program& v); void fragment_program(const Program& f, u32 ea_); void fragment_used(const Program& f, u32 ea); void stream(const Program& v, u32 ea); void figure(const Program& v, const u8* r); void probes(const u8* r);
     void lit(const u8* r, const Program& v, const Program& f, const u8* to, float map_); void placed(const u8* r, const Program& v, const Program& f, const u8* to);
     void draw(const u8* r, u32 what), depth_only(const u8* r), object(u32 what);
     u32 sort(u32 list, u32 n); void finish(u32 sp); void run(u32 list, u32 n, bool none);
     alignas(16) u8 after[0x30]; // for the task that comes after
     Geometry(Job& j, Work& k, const u8* params, const u8* d) : j(j), t(j.t), k(k) {
         memcpy(P, params, PARAMS); blocks = w(d); size = w(d + 4); table = w(d + 8); base = w(d + 0xC); base_card = w(d + 0x10); semaphore = w(d + 0x14); label = w(d + 0x18); frame = w(d + 0x1C); count_label = w(d + 0x24); gate = w(d + 0x30); back = w(d + 0x34);
-        report_odd = w(d + 0x3C) & 1; ea = w(d + 0x44); end = w(d + 0x48); mark = w(d + 0x4C); low = w(d + 0x50); high = w(d + 0x54); report = w(d + 0x60); vram = w(d + 0x78); vram_size = w(d + 0x7C); map = w(d + 0x80); piece();
+        report_odd = w(d + 0x3C) & 1; ea = w(d + 0x44); end = w(d + 0x48); mark = w(d + 0x4C); low = w(d + 0x50); high = w(d + 0x54); report = w(d + 0x60); vram = w(d + 0x78); vram_size = w(d + 0x7C); map = w(d + 0x80); no_fragments(); piece();
     }
 };
 
@@ -220,18 +220,20 @@ void Geometry::vertex_program(const Program& v) {
 void Geometry::fragment_used(const Program& f, u32 a) {
     bool local; const u32 o = offset(a, local), x = h(f.code + 6), y = h(f.code + 4) << 4; fits(0x3C); put(0x408E4, o | (local ? 1 : 2), 0x41D60, w(f.code + 8), 0x280B40); for (u32 i = 0; i < 10; i++) put((x >> i & 1) | (y >> i & 0x10));
 }
-void Geometry::fragment_program(const Program& f) { // with its constants. The same one with the same constants as one of the last 32: that is used again
-    const u8 *c = f.code, *code = c + w(c + 0x10); const u32 n = h(f.p + 0xC); u32 sum = 0;
+void Geometry::fragment_program(const Program& f, u32 ea_) { // with its constants. The same one with the same constants as one of the last 32: that is used again
+    const u8 *c = f.code, *code = c + w(c + 0x10); const u32 n = h(f.p + 0xC), changes_ = k.changes; u32 sum = 0;
     const __m128i halves = _mm_setr_epi8(2, 3, 0, 1, 6, 7, 4, 5, 10, 11, 8, 9, 14, 15, 12, 13); // a constant in the code has the halves of each word the other way round
-    if (n) {
+    auto& last = k.sums[ea_ >> 4 & 63]; auto same = [&] { if (last.run != k.run || last.ea != ea_ || last.n != changes_) return false; for (u32 x = 0; x < changes_; x++) { const u32 b = k.changed[x]; if (last.which[x] != b || _mm_movemask_epi8(_mm_cmpeq_epi32(last.v[x], k.constant[b & 0x1FFF].v)) != 0xFFFF) return false; } return true; };
+    if (!n) {} else if (changes_ <= std::size(last.v) && same()) sum = last.sum; else { // (mostly the same constants as the last time with this program)
         __m128i s = _mm_set1_epi32((int)n); const u8* q = f.p + h(f.p + 0x12);
         for (u32 i = 0; i < n; i++, q += 12) { const u8* list = f.p + h(q + 10); for (u32 x = 0, m = h(q + 6); x < m; x++) { const u32 b = h(list + x * 2); if (b == 0xFFFF) continue; const u8* uses = c + w(c + 0x18 + b * 4); if (!h(uses)) continue;
             const auto& have = k.constant[b & 0x1FFF]; s = mixed(turned(have.of == k.now ? _mm_shuffle_epi8(have.v, halves) : _mm_loadu_si128((const __m128i*)(code + h(uses + 2) * 16))), s); } }
         const __m128i one = _mm_shuffle_epi32(s, 0x55), two = _mm_shuffle_epi32(s, 0xAA), three = _mm_shuffle_epi32(s, 0xFF); sum = (u32)_mm_cvtsi128_si32(mixed(three, mixed(two, mixed(one, s))));
+        if (changes_ <= std::size(last.v)) { last.run = k.run; last.ea = ea_; last.n = changes_; last.sum = sum; for (u32 x = 0; x < changes_; x++) { last.which[x] = k.changed[x]; last.v[x] = k.constant[k.changed[x] & 0x1FFF].v; } }
     }
-    const u32 name = f.name(); u32 a = 0, i = 0; for (; i < 32; i++) if (fragment[i].sum == sum && fragment[i].name == name) { a = fragment[i].ea; break; }
-    if (i == 32) {
-        const u32 bytes = w(c) + 15 & ~15u; a = room(bytes, 0x80); fragment_last = fragment_last + 1 & 31; fragment[fragment_last].ea = a; fragment[fragment_last].name = name; fragment[fragment_last].sum = sum; u8* to = g_mem + a; memcpy(to, code, bytes);
+    const u32 name = f.name(); u32 a = 0, there = 0; for (u32 i = 0; i < 32 && !there; i += 8) if ((there = (u32)_mm256_movemask_ps(_mm256_castsi256_ps(_mm256_and_si256(_mm256_cmpeq_epi32(_mm256_load_si256((const __m256i*)(fragment_sum + i)), _mm256_set1_epi32((int)sum)), _mm256_cmpeq_epi32(_mm256_load_si256((const __m256i*)(fragment_name + i)), _mm256_set1_epi32((int)name))))))) a = fragment_ea[i + _tzcnt_u32(there)];
+    if (!there) {
+        const u32 bytes = w(c) + 15 & ~15u; a = room(bytes, 0x80); fragment_last = fragment_last + 1 & 31; fragment_ea[fragment_last] = a; fragment_name[fragment_last] = name; fragment_sum[fragment_last] = sum; u8* to = g_mem + a; memcpy(to, code, bytes);
         for (u32 x = 0; x < k.changes; x++) { const u32 b = k.changed[x]; const u8* uses = c + w(c + 0x18 + b * 4); const __m128i v = _mm_shuffle_epi8(k.constant[b & 0x1FFF].v, halves); for (u32 y = 0, m = h(uses); y < m; y++) _mm_storeu_si128((__m128i*)(to + h(uses + 2 + y * 2) * 16), v); }
         wrote(a, bytes);
     }
@@ -305,7 +307,7 @@ void Geometry::draw(const u8* r, u32 what) {
         const u8* c = q + 4; const u32 rows = (words + 3) >> 2; alignas(16) u8 whole[0x400]; if (c + rows * 16 > last && rows <= sizeof whole / 16 && c < last) { const u32 have = (u32)(last - c); memcpy(whole, c, have); memcpy(whole + have, to, rows * 16 - have); c = whole; } // (of the last row the program takes what is not given from what lies behind it: where the parameters go)
         if (p & 0x8000) changes(f, p, c, rows); else constants(v, p, c, rows); q += 4 + words * 4;
     }
-    placed(r, v, f, to); vertex_program(v); fragment_program(f);
+    placed(r, v, f, to); vertex_program(v); fragment_program(f, w(e + 4));
     // the card's own question whether anything of it was seen: asked, or answered from the last time
     const u32 ask = w(r + 0xEC), flags = w(r + 0xB8), at_ = asked(ask); if (ask == NONE) return figure(v, r + 0xC4);
     if (flags & 4) { if (ask != 0x807) { fits(16); put(0x40100, 0, 0x41E98, at_ | 0x2000000); } figure(v, r + 0xC4); if (ask != 0x807) { fits(16); put(0x40100, 0, 0x41E98, 0x1000000); } }
@@ -322,6 +324,14 @@ void Geometry::object(u32 what) {
         if (kind == 2) depth_only(r); else draw(r, n); if (part) set8(0x147C, 0);
     }
     if (pending > 1) forget(pending); pending = 0;
+}
+
+// What the next objects need is asked for ahead: first the record, then what it names, then what the mesh names. Only that: what is read here is not used otherwise, and what the particles' update is just changing is left out.
+void Geometry::ahead(u32 what, u32 how) {
+    const u8* r = g_mem + (what & ~15u); auto want = [](u32 ea, u32 n) { if (ea) for (u32 l = ea & ~63u; l < ea + n; l += 64) _mm_prefetch((const char*)(g_mem + l), _MM_HINT_T0); }; if (!how) return want(what & ~15u, RECORD); if (scene(what & ~15u, RECORD)) return; const u32 kind_ = (what & 15) + 2, m = kind_ > 2 ? w(r + 0xE0) : 0;
+    if (how == 1) { want(w(r + 0xC8), 0x90); want(w(r + 0xCC), 0x90); want(w(r + 0xD0), 0x30); want(m, 0x90); return; }
+    if (!m || scene(m, 0x90)) return; const u8* q = g_mem + m; const u8* e = q + 0x14 + w(q + 0x14); u32 i = 0; const u32 n = w(q + 0xC) >> 29; for (; i < n && e[i * 0x1C + 0x1A] != kind_; i++) {} if (i == n) return; e += i * 0x1C; const u32 sizes = w(e + 12);
+    want(w(e), std::min((sizes >> 22) * 16, 0x140u)); want(w(e + 4), std::min((sizes >> 11 & 0x7FF) * 16, 0x180u)); want(w(e + 8), (sizes & 0x7FF) * 16); want(w(e + 0x14), e[0x1B] * 16); want(w(q + 0x10) + i * 0x30, 0x30);
 }
 
 u32 Geometry::sort(u32 list, u32 n) { // from the front to the back within each kind, the camera's own things first. The key is a float: kind * 8192 + 4096 + how far, those behind the eye after all others
@@ -354,7 +364,7 @@ void Geometry::finish(u32 sp) {
 void Geometry::run(u32 list, u32 n, bool none) {
     begin(); if (const u32 a = w(P + 0xADC)) { alignas(16) u8 b[0x30]; memcpy(after, see(a, 0x30, b), 0x30); } if (!none) {
         n = sort(list, n); u32 i = 0, stop = n; if (t.half && t.half != SHADOW_LATER) { const u32 part = (u32)t.half >> 8, parts = (u32)t.half & 255; i = n * (part - 1) / parts; stop = n * part / parts; } // halves.h: as spu_entered cuts it
-        for (; i < stop; i++) object(k.queue[i].what);
+        for (; i < stop; i++) { if (i + 9 < stop) ahead(k.queue[i + 9].what, 0); if (i + 6 < stop) ahead(k.queue[i + 6].what, 1); if (i + 3 < stop) ahead(k.queue[i + 3].what, 2); object(k.queue[i].what); }
     }
     hand_over(); if (back) { limit += 4; put(0x20000000 | offset(back)); } send(); if (gate) open(gate);
 }
@@ -363,7 +373,7 @@ bool geometry(Job& j) {
     SpuThread& t = j.t; if (t.touch || t.dma) return false; // (the recorder of transfers sees the program's own)
     alignas(16) u32 a[4]; _mm_store_si128((__m128i*)a, _mm_shuffle_epi32(t.c.r[3], 0x1B)); const u32 params = a[2] & ~15u, desc = a[3]; static thread_local std::unique_ptr<Work> work; if (!work) work = std::make_unique<Work>(); const u32 sp = j.word(1) & kz::kSpuLsMask;
     const u32 was = _mm_getcsr(); _mm_setcsr(kz::kSpuMxcsr); alignas(64) u8 d[0x90], p[PARAMS]; memcpy(d, g_mem + desc, sizeof d); if (before::any(desc, sizeof d)) before::show_kept(d, desc, sizeof d); memcpy(p, g_mem + params, PARAMS); if (t.before >= before::READS && before::any(params, PARAMS)) before::show_kept(p, params, PARAMS);
-    Geometry g(j, *work, p, d); g.run(a[0], a[1], a[2] & 15); g.finish(sp); st32(t.ls + 0x2FD0, 0); _mm_setcsr(was); return true; // 2FD0: how it ended
+    work->run++; Geometry g(j, *work, p, d); g.run(a[0], a[1], a[2] & 15); g.finish(sp); st32(t.ls + 0x2FD0, 0); _mm_setcsr(was); return true; // 2FD0: how it ended
 }
 const native::AddJob mine({ "elf08", 0xA8, "KZ_GEOMETRY_NATIVE", "the geometry pass's list", geometry });
 }
