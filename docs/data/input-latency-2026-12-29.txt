@@ -30,3 +30,14 @@ Upstream: v116-plain (6fdea95, unchanged; its pacing on, as it comes). Ours: 120
 - The flicker: at 60 the monitor shows each picture twice. With ours it refreshes every 8.3 ms (117 a second; 10 to 90 %: 8.2 to 8.6). With upstream's every 7.7 to 17.0 ms (94 a second): it goes to and fro between once and twice.
 - Upstream's notes say that a real variable refresh monitor was not tried. Its picture goes by "the newest frame is shown at each refresh" (MAILBOX), ours is shown at once by a thread of its own: likely the reason, not proven.
 - A trap: with KZ_LATENCY=1 and KZ_PRESENT_LOG=1 upstream's hand-over was even in 85 % only. The input delays taken so (la-60 55.5 ms, lo-60 50.3; la-120 24.1, lo-120 27.6 to the middle; worst 1 % 64.2, 58.5, 30.6, 32.1) are to be measured again without those lines.
+
+THE FRAME THAT STANDS IN THE LINE, AND WITHOUT IT (17:33 to 17:40; KZ_QUEUE_DRAIN=1, 217a338; 20 s of flicks, one run each; marks in the log, as in la-, lo-). From the input to the screen, ms:
+                        middle   worst 10 %  5 %   1 %   0.1 %     over 1.5 periods    off by over 1 ms
+  60   1.1.6 (la-60)     55.5     62.2       63.0  64.2  65.1       0.00 %              37.9 %
+       ours before       50.3     57.0       57.8  58.5  58.9       0.00                 0.0
+       ours, drained     33.6     40.3       41.1  41.8  42.2       0.00                 0.0      (le2-60)
+  120  1.1.6 (la-120)    24.1     27.9       28.7  30.6  33.2       0.56                31.0
+       ours before       27.6     30.9       31.4  32.1  32.5       0.00                 0.0
+       ours, drained     18.9     22.4       23.1  27.6  30.7       0.00                 0.2      (le2-120)
+- When the line began: in la-60, lo-60, lo-120 19 to 22 s before the stretch, with a frame of 16 to 100 ms while the level loaded; it stood in all 1,200 to 2,400 frames after it. In la-120 it did not begin: luck, and why 1.1.6 was quicker than ours at 120.
+- 1.1.6's figures are taken with marks in the log, which make its frames less even (see above); its delay is likely the same without.

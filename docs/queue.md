@@ -3,11 +3,12 @@
 The live work items, one record each in `issues/`. Order: the user's (`order`), then priority, then the
 newest update. Change a record, not this page.
 
-25 record(s): 4 in progress, 20 open, 0 queued, 0 parked, 1 done, 0 dropped.
+26 record(s): 5 in progress, 20 open, 0 queued, 0 parked, 1 done, 0 dropped.
 
-## In progress (4)
+## In progress (5)
 
 - [deck-pacing](../issues/deck-pacing.md) [high]: The Steam Deck at 60: refreshes missed behind the game, its echo in ours, and the drops to 30 in explosions (updated 2026-12-29)
+- [first-release](../issues/first-release.md) [high]: A release of our own for people to test, Windows and Linux (updated 2026-12-29)
 - [gpu-half-busy-uneven-frames](../issues/gpu-half-busy-uneven-frames.md) [high]: In a level: about 115 fps, 0.1 % lows 66 and highs over 150, with the GPU only about 50 % busy (updated 2026-12-23)
 - [build-setup](../issues/build-setup.md) [high]: Build and run K2XPC on this PC: toolchain, game files, folder layout, first runs (updated 2026-12-22)
 - [medievil-tooling](../issues/medievil-tooling.md): MediEvil's skills and capture tools working on K2XPC (updated 2026-12-22)

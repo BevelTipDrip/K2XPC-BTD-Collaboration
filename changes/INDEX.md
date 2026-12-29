@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-87 card(s).
+89 card(s).
 
 ## runtime
 
@@ -20,6 +20,7 @@ _memory, guest threads, lv2 and the cell* libraries, file system, audio, saves, 
 | [particle-vertex](runtime/particle-vertex.md) | active | off | submitted | KZ_PARTICLE_VERTEX=1: the vertices of the particles (wws01, function 050F8), made natively |
 | [particles-before](runtime/particles-before.md) | active | off | submitted | KZ_PARTICLES_BEFORE: the draw lists read the particles of the update before, so nobody waits for this one |
 | [plain-jump](runtime/plain-jump.md) | active | off | no | KZ_PLAIN_JUMP=1: a finished coroutine leaves its stack without unwinding it |
+| [queue-drain](runtime/queue-drain.md) | active | off | candidate | KZ_QUEUE_DRAIN: no frame stands in the line for the rest of the session |
 | [screen-rate](runtime/screen-rate.md) | active | on | candidate | Linux: the game's frame rate follows the screen again after every change of its rate, and at 59 or 62 Hz too |
 | [script-refs](runtime/script-refs.md) | active | on | candidate | KZ_SCRIPT_REFS: script objects that name a deleted game object are found in a table, not by a search |
 | [sound-rays](runtime/sound-rays.md) | active | off | submitted | KZ_SOUND_RAYS=ms: the rays that tell what muffles each sound are cast as often as on the console, not in every frame |
@@ -67,6 +68,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [regflow-tail-calls](spurs/regflow-tail-calls.md) | active | on | submitted | spurecomp: a jump into a function from a table is a call and a return in one, so Havok's programs keep registers in host variables |
 | [reverb-native](spurs/reverb-native.md) | active | off | candidate | KZ_REVERB_NATIVE: the reverb of the sound (elf20) as a whole job in C++ |
 | [shadow-parts](spurs/shadow-parts.md) | active | off | candidate | KZ_SHADOW_PARTS: the sun's shadow maps are written by two or three tasks |
+| [shadow-small](spurs/shadow-small.md) | active | off | no | KZ_SHADOW_SMALL: how small a thing may look and still throw a shadow |
 | [shadows-native](spurs/shadows-native.md) | active | off | candidate | KZ_SHADOWS_NATIVE: the draw lists of the shadow maps (elf06) as a whole in C++ |
 | [skin-native](spurs/skin-native.md) | active | off | submitted | KZ_SKIN=1: the engine's skinning (wws23) done by code of ours on the same worker, three times as fast |
 | [spu-clear](spurs/spu-clear.md) | active | on | submitted | spurecomp: the loop that clears a job program's variables is done at once |

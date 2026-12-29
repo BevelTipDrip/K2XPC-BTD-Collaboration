@@ -24,6 +24,9 @@ when it could be replaced by more modern culling, atleast in part." Down the roa
 
 Material on this PC only (pictures and recordings of the game stay out of git): F9 of 2026-12-27 01:30 in `<workspace>\captures\bugs`, four 4K screenshots of 01:19 to 01:28.
 
+**2026-12-29: the shadows' limit is found:** elf06 leaves out what looks smaller than a limit ([[shadow-small]], `KZ_SHADOW_SMALL`). Taken over from upstream on `feature/upstream-picks`: SHADOW DISTANCE and STEADY SHADOWS. Pieces of buildings that vanish above 100 % detail (issue 164): not upstream's way (it blows up the pieces' boxes; the user: "there's got to be
+better ways of modifying the visibility code"), but a rule of our own in [[visibility-native]], being worked out.
+
 ## Next
 
 1. Where the game decides that an object casts a shadow (elf13 runs once more for the shadow maps), and whether LEVEL OF DETAIL and FIELD OF VIEW move that limit. At the place of the F9 recording: step back and forth, LEVEL OF DETAIL 100 and 250, FIELD OF VIEW 80 and 90.

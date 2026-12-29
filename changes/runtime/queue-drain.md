@@ -1,0 +1,50 @@
+---
+id: queue-drain
+title: "KZ_QUEUE_DRAIN: no frame stands in the line for the rest of the session"
+digest: "Count the waiting frames at the END of the input wait: before it the frame just made is always still there, and one blank longer each second is a stutter."
+chapter: port
+plain: "After a hitch while a level loads, one finished frame stayed in the line for good, and every picture came a whole frame late. Now the game waits one beat longer, once, and the line is empty."
+gain: "from the hand to the screen, PC: 50.3 → 33.6 ms at 60, 27.6 → 18.9 at 120"
+area: runtime
+status: active
+default: off
+origin: ours
+upstream: candidate
+files:
+  - runtime/src/gcm.cpp
+symbols:
+  - input_soon
+settings:
+  - KZ_QUEUE_DRAIN
+tests: []
+docs: []
+issues:
+  - "[[input-latency]]"
+depends_on: []
+related:
+  - "[[frames-ahead]]"
+  - "[[present-thread]]"
+checked: 2026-12-29
+---
+## What it does
+
+Each blank lets one frame go, and the game makes one a blank. A frame that once came to stand in the line (a hitch of some 100 ms while the level loads, seen in four runs of four) stands there for ever: whether it does is luck. When one has stood there before each of the last 60 frames, `input_soon` waits one blank longer, once. One picture is
+shown twice for it.
+
+## Invariants
+
+- Waiting frames = flips the game asked for less flips the queue has reached, counted at the end of the wait. With [[frames-ahead]] n, n - 1 of them are meant to be there.
+- Only where the input wait is on: at a fixed FRAME RATE with INPUT DELAY REDUCED. At UNCAPPED nothing of it runs.
+
+## Interactions
+
+- The upstream input wait (INPUT DELAY REDUCED) aims at the next blank: with a frame in the line its input was read a frame too early, in upstream's builds, too (1.1.6 at 60).
+
+## Evidence
+
+- PC, second level, flicks, 20 s, one run each, from the input to the screen, middle / worst 1 % ([data](../../docs/data/input-latency-2026-12-29.txt)): 60 fps 50.3 / 58.5 to 33.6 / 41.8 ms; 120 fps 27.6 / 32.1 to 18.9 / 27.6. As even as before (no frame over 1.5 periods; off by over 1 ms: 0.0 and 0.2 %). The line was cleared once in each run.
+- The Steam Deck: not tried yet.
+
+## History and pitfalls
+
+- 2026-12-29: the first try counted at the beginning of the wait and stuttered once a second (ld-60: 0.1 % low 29).

@@ -27,6 +27,8 @@ Measured from input to picture, with the worst 10, 5, 1 and 0.1 %. The plan: [la
 **First look (2026-12-29, not in quiet yet; [data](../docs/data/input-latency-2026-12-29.txt)):** at 60 with his limiter 52.6 ms from input to screen in the author's 1.1.4 and 51.3 in ours, his uneven (37.8 % of the frames off by over 1 ms, ours 4.0). Proven with pictures: a picture shows the input read one setflip earlier than the marks' order says. And in both builds one more
 frame waits in the queue all the time: a whole period to be won. To be measured in quiet, with the variants of the plan.
 
+**The frame in the line is found and gone ([[queue-drain]], 2026-12-29): 50.3 to 33.6 ms at 60, 27.6 to 18.9 at 120, as even as before.** To do: the Deck; the user's own play; then the variants of the plan.
+
 ## Found while planning
 
 - The author's fixed rates read the input just in time (`input_soon`, his `docs/INPUT.md`); at UNCAPPED that is off, and the user plays UNCAPPED with RTSS. So the way the user plays reads its input too early.

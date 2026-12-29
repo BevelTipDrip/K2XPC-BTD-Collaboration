@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**49 changes in use**, 22 built but not used, 8 tried and dropped, 8 for measuring. Last card changed: 2026-12-29.
+**49 changes in use**, 24 built but not used, 8 tried and dropped, 8 for measuring. Last card changed: 2026-12-29.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -225,9 +225,11 @@ These work, but are not in the set we use, because the gain was too small or was
 | [physics-native](../changes/spurs/physics-native.md) | What falls, flies and collides is worked out by two programs that the main thread waits for. Their common part is done in C++ now; in an explosion the wait is shorter. | Steam Deck, an explosion: collisions 3.0 → 1.6 ms a frame; with all rays native, too, no missed refresh |
 | [plain-jump](../changes/runtime/plain-jump.md) | Switching from one game object to the next unwound the whole stack. Now it only sets the registers. | 0.1 ms of a logic tick at most |
 | [probes-native](../changes/spurs/probes-native.md) | Some 540 tiny jobs a frame work out how light falls on objects; starting them costs about as much as the work. | 1.7 → 0.25 ms a frame, 511 → 112 jobs |
+| [queue-drain](../changes/runtime/queue-drain.md) | After a hitch while a level loads, one finished frame stayed in the line for good, and every picture came a whole frame late. Now the game waits one beat longer, once, and the line is empty. | from the hand to the screen, PC: 50.3 → 33.6 ms at 60, 27.6 → 18.9 at 120 |
 | [raycast-native](../changes/spurs/raycast-native.md) | Every spark asks with a ray what it would hit. The whole job is done on the game's memory, without copies. | 82 → 18 us a job; on the Steam Deck an explosion at 60 fps: 50 missed refreshes → 2 |
 | [reverb-native](../changes/spurs/reverb-native.md) | The reverb copied a piece of each delay line in and out for every 5 ms of sound. Now it works where the lines lie in memory. | 80 → 7.5 us a job |
 | [ring-vram](../changes/renderer/ring-vram.md) | Index and constant data written straight into video memory. | not measured in the game |
+| [shadow-small](../changes/spurs/shadow-small.md) | The console leaves out the shadow of everything that looks small, from one frame to the next. At 4K one sees it. The limit can be set lower now. | a tenth of the limit: 44 % more things with a shadow, 1 % low 216 → 211 and 199 → 185 fps |
 | [shadows-native](../changes/spurs/shadows-native.md) | The lists of what casts shadows, made on the game's memory instead of copies. | 162 → 24 us a run (on tape) |
 | [steady-clock](../changes/launcher/steady-clock.md) | On the Steam Deck the port holds the graphics chip at the clock that is right for 30 frames a second. At 60 it needs more now and then; now the clock can be chosen. | with ten native programs and a frame in reserve: 60 fps, 0.0 to 0.3 % of the frames off by over 2 ms |
 | [synth-native](../changes/spurs/synth-native.md) | Every sound that plays was unpacked, filtered and mixed by translated SPU code on copies. Now it is C++ that reads the samples where they lie. | 60 → 6 us a job |
