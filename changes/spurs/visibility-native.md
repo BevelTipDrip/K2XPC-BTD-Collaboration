@@ -4,7 +4,7 @@ title: "KZ_VISIBILITY_NATIVE: the visibility program (elf13) natively as a whole
 digest: "Views sorted with the program's own quicksort. Whoever does SPU arithmetic outside spu_run must set its rounding (cut off). =2, =3 compare in the game."
 chapter: native
 plain: "In every frame it is worked out anew which things of the level can be seen. To be done on the game's memory, without copies."
-gain: "151 → 62 us a run, 944 → 461 KB read (on tape); the Deck: not measured yet"
+gain: "Steam Deck: 4.2 → 2.1 ms a frame, in every frame; 151 → 62 us a run on tape"
 area: spurs
 status: active
 default: off
@@ -55,6 +55,7 @@ Given back before anything is written: volumes that hide what is in them, volume
 - Tape `tasks`, us least / first: 151 / 244 with KZ_VISIBLE, 62 / 89 now (picture 327 to 137, sun 104 to 44, lamps 30 to 9); 40 of 40 right. Some 60,000 changed runs against the translated program: 0 different.
 - In the game (2026-12-29, PC): `=2` 49,152 runs in two levels: 0 differ though nothing had changed, 5 where something had. `=3`: first 10 of 16,384 different, then **0 of 16,384** (vb-3) once KZ_VIEW_SHARE's helpers cut numbers off as the SPU does (bbc0da1: a mistake of [[views-shared]], not of this).
 - `=1`: second level, three views, and the canisters' explosion (vi-1, vx-1): no error, pictures as before. No gain in the lows of this PC seen.
+- **Steam Deck (kv-off, kv-on, kv-on2; [data](../../docs/data/deck-pacing-2026-12-28.txt)): 4.24 to 2.06 ms of work a frame, all SPU work 21.8 to 17.5.** Missed refreshes 1, 3 and 2 on the route: no difference to be told.
 
 ## History and pitfalls
 

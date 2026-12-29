@@ -11,6 +11,6 @@ The user: "We have everything performing really well, so make sure this setup ex
 
 What it brought on the Deck, the same explosion at 60 (canisters, one player's route): 50 and 54 missed refreshes this morning, 1 in all in the four runs after the last rewrite. [Data](data/deck-pacing-2026-12-28.txt).
 
-Not in it: visibility as a whole ([visibility-native](../changes/spurs/visibility-native.md), being written). Not checked by ear: how walls muffle sounds ([kdtree-native](../changes/spurs/kdtree-native.md)).
+**Since the evening of 2026-12-29: branch `setup/all-native` (4ad0bea; on this PC) goes on from it with visibility as a whole ([visibility-native](../changes/spurs/visibility-native.md)).** The Deck and the PC package have that one; the exe of e00b992 lies beside it as `K2XPC-e00b992.exe`. Not checked by ear: how walls muffle sounds ([kdtree-native](../changes/spurs/kdtree-native.md)).
 
 Every switch is off unless set, so the branch without switches behaves as `work` does. It holds test code, too (recorders, tapes, routes, `KZ_REFLEX`): for a pull request each change is taken out by itself.

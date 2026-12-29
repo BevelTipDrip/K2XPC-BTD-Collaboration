@@ -366,3 +366,12 @@ MEMORY AHEAD OF TIME, AND THE PROCESSOR AT "PERFORMANCE" (15:38 to 15:45; e00b99
 - "performance" (steamosctl set-cpu-scaling-governor): 44 % more clock, 47 % more power, a sixth less time of the main thread, no fewer missed refreshes: the Deck waits for memory, not for its clock. Not worth the battery.
 - mm-2 was meant to be as mm-1, but ran at 3494 MHz and 13.3 W: **setting the governor back to powersave leaves energy_performance_preference at "performance"** (it was balance_performance; only root may write it, a restart sets it back). So it is a second run at performance: 1 missed (9), none in the explosion, and none at second 3.
   Never switch the governor from a script again without that.
+
+VISIBILITY AS A WHOLE NATIVE (17:06 to 17:13; 4ad0bea, KZ_VISIBILITY_NATIVE 0, 1, 1, everything else native, memory ahead; the same route, the explosion in all three):
+                 elf13, ms a frame: else / explosion     all SPU work: else / explosion     threads busy, route     missed: route, in the explosion
+  kv-off          4.24 / 4.35                             21.8 / 33.2                        3.18                    1   0
+  kv-on           2.06 / 2.04                             17.5 / 29.8                        2.98                    3   2 (second 33)
+  kv-on2          -                                       -                                  -                       2   0
+- (The sums hold elf13's parts twice, "own share" and "helped", as all tables of the day.)
+- The two at second 33: our calls were on time (16.7 ms apart), the screen left out a refresh at 33.878 s, and the second is its echo (the game held for a frame): the kind that is not ours. Too few misses to tell a difference.
+- No error. By hand the test app now starts with it.

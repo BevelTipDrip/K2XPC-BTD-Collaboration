@@ -232,7 +232,7 @@ These work, but are not in the set we use, because the gain was too small or was
 | [steady-clock](../changes/launcher/steady-clock.md) | On the Steam Deck the port holds the graphics chip at the clock that is right for 30 frames a second. At 60 it needs more now and then; now the clock can be chosen. | with ten native programs and a frame in reserve: 60 fps, 0.0 to 0.3 % of the frames off by over 2 ms |
 | [synth-native](../changes/spurs/synth-native.md) | Every sound that plays was unpacked, filtered and mixed by translated SPU code on copies. Now it is C++ that reads the samples where they lie. | 60 → 6 us a job |
 | [vertices-native](../changes/spurs/vertices-native.md) | The corners of each particle on the screen, worked out where the data lies. | 14 → 1.6 us a job (on tape) |
-| [visibility-native](../changes/spurs/visibility-native.md) | In every frame it is worked out anew which things of the level can be seen. To be done on the game's memory, without copies. | 151 → 62 us a run, 944 → 461 KB read (on tape); the Deck: not measured yet |
+| [visibility-native](../changes/spurs/visibility-native.md) | In every frame it is worked out anew which things of the level can be seen. To be done on the game's memory, without copies. | Steam Deck: 4.2 → 2.1 ms a frame, in every frame; 151 → 62 us a run on tape |
 <!-- end -->
 
 ## How to repeat this
