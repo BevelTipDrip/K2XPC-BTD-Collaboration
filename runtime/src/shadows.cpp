@@ -10,14 +10,15 @@
 // A lamp's: +B0 planes, +170 how many; +180 matrix; +1C0 more depth; +1D0 to +1F0 its place, direction, size; +1F4 the least size on the screen for each step of a thing's own measure, +1F8 the least as the lamp sees it; +1FC how large the map is.
 // The sun's: +B0 matrices, 40 each; +1B0, +1C0, +1D0, +1E0 for each step: more depth, the least size on the screen, the least size and by what it is divided; +1F0 planes, D0 each, +C0 how many; +530 the step's place in the map, +550 what
 //   of it is drawn to (8 each: edges); +590 how many steps, +594 for each whether anything is drawn; +570 + 4k: where the card is told to go to what is written here for step k, +580 + 4k: where it goes on.
-// A record: +0 matrix, +80, +90 box, +B4 bits 13 to 6 how large it has to look, 5, 4 which side is left out, 3, 2 which depth is added, 0 casts shadows; +B6 bit 6 not this one; +BC more depth of its own; from +C4 as in lists.h.
+// A record: +0 matrix, +80, +90 box; of the word at +B4 bits 13 to 6 (decimal) how large it has to look, 5, 4 which side is left out, 3, 2 which depth is added, 0 casts shadows; of the byte at +B6 bit 6 not this one; +BC more depth of its
+//   own; from +C4 as in lists.h. Attributes that only an earlier thing had are never turned off (the program's table for that is empty), so the card still has them set.
 #include "lists.h"
 #include <kz/spu_ops.h>
 using namespace lists;
 namespace spu = kz::spu;
 
 namespace {
-constexpr Tables TABLES = { 0, 0, 0xC750, 0xC760, 0xC720, 0xC730, 0xC770 }; constexpr u32 SUN = 0x5A0, LAMP = 0x200, STEPS = 4, MOST = 0x1C00, PLANES = 12, READ = 0x4000; static_assert(STEPS * MOST <= std::size(((Work*)nullptr)->lists));
+constexpr Tables TABLES = { 0, 0, 0xC750, 0xC760, 0xC720, 0xC730, 0xC770 }; constexpr u32 SUN = 0x5A0, LAMP = 0x200, STEPS = 4, MOST = 0x1C00, PLANES = 12, READ = 0x4000; static_assert(STEPS * MOST <= LISTS);
 
 struct Box { __m128 least, most; };
 struct Planes { // a box is beside the light if all of it lies behind one of them
@@ -55,9 +56,9 @@ struct Shadows : List {
     Shadows(Job& j, u32 params, bool lamp, const u8* p) : List(j, work(), TABLES), params(params), lamp(lamp), steps(lamp ? 1 : w(p + 0x590)) { memcpy(P, p, lamp ? LAMP : SUN); }
     void begins(u32 desc) {
         u8 d[0x90]; see(desc, sizeof d, d); const u32 which = w(P); auto from_ = [&](u32 bit, u32 to, u32 o, u32 n) { if (which & bit) memcpy(d + to, P + o, n); };
-        from_(1, 0x30, 4, 8); st32(d + 0x44, w(P + 0x7C)); st32(d + 0x48, w(P + 0x7C) + w(P + 0x80) * 4); from_(4, 0x4C, 0x14, 4); from_(8, 0x50, 0x18, 8); where(d); began = w(d + 0x58); begin();
+        from_(1, 0x30, 4, 8); st32(d + 0x44, w(P + 0x7C)); st32(d + 0x48, w(P + 0x7C) + w(P + 0x80) * 4); from_(4, 0x4C, 0x14, 4); from_(8, 0x50, 0x18, 8); where(d); handed_on = w(d + 0x58); begin();
     }
-    u32 began; // what the card's map is emptied with
+    u32 handed_on; // from the description to the card (1EA8), what for is not known
     void choose_all(), step(u32 i), view(const Matrix& m, float more, const u32* list, u32 n), frame(u32 x, u32 y, u32 x2, u32 y2, u32 sx, u32 sy, u32 sx2, u32 sy2);
     u32 told(u32 ea) { alignas(64) u8 l[128]; for (u32 round = 0;; round++) { Job::look(ea, l); if (const u32 v = ld32(l + (ea & 127))) return v; for (int i = 0; i < 64; i++) _mm_pause(); if (round > 100) std::this_thread::yield(); } } // the engine writes these places while this runs
 };
@@ -76,12 +77,12 @@ void Shadows::choose_all() {
 }
 
 void Shadows::frame(u32 x, u32 y, u32 x2, u32 y2, u32 sx, u32 sy, u32 sx2, u32 sy2) { // where in the map, and that nothing but depth is drawn
-    viewport(x, y, x2 - x, y2 - y, 0, 1); scissor(sx, sy, sx2 - sx, sy2 - sy); fits(12); put(0x80384, 0, 0x3F800000); set8(0x380, 0); colours = 0; coloured(0); fits(8); put(0x41D8C, NONE); if (clears) { fits(8); put(0x41D94, 1); } fits(8); put(0x41EA8, began);
+    viewport(x, y, x2 - x, y2 - y, 0, 1); scissor(sx, sy, sx2 - sx, sy2 - sy); fits(12); put(0x80384, 0, 0x3F800000); set8(0x380, 0); colours = 0; coloured(0); fits(8); put(0x41D8C, NONE); if (clears) { fits(8); put(0x41D94, 1); } fits(8); put(0x41EA8, handed_on);
 }
 void Shadows::view(const Matrix& m, float more, const u32* list, u32 n) {
     if (!n) return; for (u32 i = 0; i < 16; i++) { fits(8); put((i * 4 + 0x1740) | 0x40000, 2); }
     const u8* e = P + 0x90; const u32 sizes = w(e + 12), takes = w(P + 0xA0); Program v, f; v.is(see_large(w(e), (sizes >> 22) * 16, k.parts[0])); f.is(see_large(w(e + 4), (sizes >> 11 & 0x7FF) * 16, k.parts[1]));
-    alignas(32) u8 b[RECORD]; const u8* r = see(list[0], RECORD, b); auto both = [&] { stream(v, w(r + 0xC8)); stream(v, w(r + 0xCC)); }; both(); vertex_program(v); // (what the last thing had and this one has not stays on: the program's table for that is empty)
+    alignas(32) u8 b[RECORD]; const u8* r = see(list[0], RECORD, b); auto both = [&] { stream(v, w(r + 0xC8)); stream(v, w(r + 0xCC)); }; both(); vertex_program(v);
     if (f.name() != fragment_now) { fragment_now = f.name(); fragment_used(f, f.name()); }
     alignas(16) u8 had[16]; memcpy(had, r + 0xC4, 16); const float depth = f32(P + 0x24); float last = -1e9f;
     for (u32 i = 0; i < n; i++) {
