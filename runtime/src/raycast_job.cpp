@@ -4,7 +4,7 @@
 // 190 KB for a job, and mostly the same pieces again and again. Here everything is read where it lies.
 //   parameters 112 bytes: +C a counter that goes up when all is answered, +14 the rays, +18 how many, +20 how many packets of four rays (nobody asks for those), +28 the tree of the world, +30 how deep it is, +40 and +50 the world's
 //              box, +60 which kinds of things meet each other (a table; +20 which rule goes with it)
-//   ray        64 bytes: +0 from, +10 to, +24 what kind of thing it is, +30 (a byte) 1: how far is not wanted, +34 where the answer goes, +38 how many answers it wants (always 1), +3C how many it got
+//   ray        64 bytes: +0 from, +10 to, +24 what kind of thing it is, +30 (a byte) 1: any hit will do, and how far is not wanted, +34 where the answer goes, +38 how many answers it wants (always 1), +3C how many it got
 //   answer     80 bytes: +0 the normal, +10 how far along the ray (0 to 1), +14 which part of a capsule, +18 what the thing says of itself there, +20 the names on the way to what was hit (a triangle's), +44 the thing
 //   thing      +0 its shape, +8 where it is (a matrix), +11 (a byte) 1: not to be hit, +1C what kind of thing it is
 //   shape      +C its kind (below), +10 its radius, +8 what it says of itself
@@ -295,7 +295,7 @@ bool cast(const World& w, const u8* ray, rays::Answer& answer) {
             const float leaves = lesser(reach, lesser(lesser(one<0>(out), one<1>(out)), one<2>(out))), enters = greater(least, greater(greater(one<0>(in), one<1>(in)), one<2>(in))); const int beside = _mm_movemask_ps(_mm_and_ps(none, outside)) & 7, moves = ~_mm_movemask_ps(none) & 7;
             if (!beside && (!moves || leaves > enters)) if (const u8* const thing = at(v); (RAYS_READ(thing + 17, 1), !thing[17]) && word(thing) && w.meet(is, word(thing + 28))) {
                 const Frame f = frame(at(word(thing + 8))); Found found; found.t = best; found.name[0] = ~0u; const bool hit = c.shape(at(word(thing)), { into(f, from), into(f, to) }, found); if (!c.known) return false;
-                if (hit) { any = true; best = found.t; answer.normal = out_of(f, found.normal); answer.t = ray[48] ? 0 : best; answer.side = found.side; answer.of = found.of; answer.says = found.says; answer.thing = v; answer.named = found.named; memcpy(answer.name, found.name, sizeof answer.name); }
+                if (hit && (!any || answer.t > found.t)) { any = true; best = found.t; answer.normal = out_of(f, found.normal); answer.t = ray[48] ? 0 : best; answer.side = found.side; answer.of = found.of; answer.says = found.says; answer.thing = v; answer.named = found.named; memcpy(answer.name, found.name, sizeof answer.name); }
             }
         }
         for (there = false; n && !there;) { const auto& l = later[--n]; most = l.most; reach = length * best; if (!(most > reach)) reach = most; least = l.least; node = l.node; there = reach > least; }
