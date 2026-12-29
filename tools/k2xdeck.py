@@ -84,6 +84,7 @@ def show(names):
         rows = np.frombuffer(raw[:len(raw) // ROW.itemsize * ROW.itemsize], ROW)
         shown, calls = rows[rows['kind'] == 4], rows[rows['kind'] == 1]
         print('%-10s graphics clock at the end of each view: %s' % (n, ', '.join(v.get('gpu_level', '?') for v in r['stretches'])))
+        print('%-10s the Deck during the game: %s' % (n, '; '.join('%s Hz, limit %s, tearing %s' % tuple(v.get('screen', {}).get(k, '?') for k in ('hz', 'limit', 'tearing')) for v in r['stretches'])))
         for v in r['stretches']:
             cut = lambda t: np.sort(t[(t >= v['from'] + 5 * 10**8) & (t < v['to'])].astype(np.int64))
             print('%-10s %-6s' % (n, v['view']), end='')

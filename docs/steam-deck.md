@@ -29,6 +29,8 @@ How a build of ours gets to the Deck (first done 2026-12-28, the user: "can you 
   launcher's stamp counts it and a change makes every player build again. **Pull request 133 has the second one: it does not link with upstream's Linux scripts.** Our check on Linux (`tools/linux`) had linked without the trampolines.
 - In `work` only, not in the pull request: `pipe` is a function of the C library; Windows' jump buffer, `QueryThreadCycleTime`, `Beep`, the F8 key, the unhandled-exception filter; `mem_mapped` and `section_alone` in the part for Linux.
 
+**The trap with the limit** (the user, 2026-12-28: "The decks limit for the game is actually 60, but without the game started, it reads 90. You need to watch out for that trap."): Steam keeps limit, refresh rate and tearing per game. Read them while the game runs; `k2xdeck.py` prints them for each view.
+
 ## First session there (the user, 2026-12-28, an OLED Deck, frame limit 60, the pacing changes off)
 
 The user: "The frametime graph on the deck shows that some frames can take as little as 3mS, while other can take as much as 40. They average out to be <16.66ms, so you can still get an even pacing to the display when this is happening."

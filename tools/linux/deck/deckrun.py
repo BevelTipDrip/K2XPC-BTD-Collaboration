@@ -34,6 +34,17 @@ def userdata(save, settings):
     return dst
 
 
+def screen():
+    """The Deck's limit, the screen's rate and tearing as they are now: Steam keeps them per game, so without the game they read otherwise (90, where the game has 60)."""
+    try: out = subprocess.run(['xprop', '-root'], env=dict(os.environ, DISPLAY=':0'), capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError): return {}
+    want = {'GAMESCOPE_FPS_LIMIT': 'limit', 'GAMESCOPE_DISPLAY_REFRESH_RATE_FEEDBACK': 'hz', 'GAMESCOPE_ALLOW_TEARING': 'tearing'}; r = {}
+    for line in out.splitlines():
+        k = line.split('(')[0]
+        if k in want and '=' in line: r[want[k]] = line.split('=')[1].strip()
+    return r
+
+
 def steamos(*what):
     r = subprocess.run(['steamosctl', *what], capture_output=True, text=True)
     return r.stdout.split(':')[-1].strip()
@@ -222,7 +233,7 @@ def main(program):
             if job.get('pin'):
                 pinner.join()
             used = sorted(((n, round((t - before.get(k, (n, 0))[1]) / ((b - a) / 1e9), 3)) for k, (n, t) in after.items()), key=lambda x: -x[1])
-            result['stretches'].append({'gpu_level': steamos('get-gpu-performance-level'), 'pins': [(t, on, {k: [n, s] for k, (n, s) in th.items()}) for t, on, th in pins], 'view': view, 'from': a, 'to': b, 'threads': [u for u in used if u[1] >= .005]})      # of one processor thread, 1.0 is all of it
+            result['stretches'].append({'screen': screen(), 'gpu_level': steamos('get-gpu-performance-level'), 'pins': [(t, on, {k: [n, s] for k, (n, s) in th.items()}) for t, on, th in pins], 'view': view, 'from': a, 'to': b, 'threads': [u for u in used if u[1] >= .005]})      # of one processor thread, 1.0 is all of it
             nap(2, 'between two views')
         put('quit')
         p.wait(60)
