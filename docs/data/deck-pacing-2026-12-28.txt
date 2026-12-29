@@ -84,3 +84,14 @@ Shown off by over 2 ms (sr-mail, sr-fifo): still 1.0 and 1.2 %, swing 0.8 and 0.
   before (1,120 and 1,190 MHz). The processor was not faster with the automatic clock, and the power was the same (13 to 15 W).
 - The recording of "shown" does not disturb: handed over off by over 2 ms with it 27 / 13 / 23 %, without 22 / 14 / 16. At a rate of its own the engine hands over when a frame is done, not at even times; the screen makes it even.
 - Shooting differs from run to run by a factor of five: one run says little there.
+
+THE SPIKES OF A STILL VIEW ARE THE QUEUE IN FRONT OF THE SCREEN (the user: "with a fixed clock on the GPU, and the view completely static, I can actually see GPU usage jumping from roughly 65 to 85 percent during the largest spikes"). Read
+again from the same runs (tools/linux/deck/read/queue.py, spike.py):
+- A done frame waits 57 to 59 ms, three and a half refreshes, from the handover to the screen, standing still (sr-mail, sr-fifo, lk-game60, lk-cap); 17 ms with KZ_LOCK=1. "Newest frame at each refresh" is a queue there too.
+- Now and then (3 to 6 times in 25 s) the screen repeats a picture although two or three done frames are waiting. The game's frames and the handovers around it are even (15 to 19 ms) and the card is done as fast as ever (4.5 ms at 1,300 MHz).
+- The queue is one frame longer then (74 to 76 ms). After 35 of 46 repeats (standing and turning, those four runs) some 65 ms, four refreshes, later the game is held for a frame, as every image is taken: one handover of some 33 ms. After the others the queue had not been full yet. So a repeat by
+  the compositor shows as a spike in both graphs of the Deck, the second one caused by the first.
+- The chip's usage as the kernel tells it is a snapshot: 0 or 99 to 100 in nine samples of ten. The mean of 20 samples a second wanders from 54 to 98 % in a still view while commands to done stays 4.3 to 4.7 ms. A jump from 65 to 85 on the overlay
+  need not be more work.
+Not known: why the compositor repeats a picture with done frames at hand. To try: the Deck's performance overlay off (with it the compositor has to draw, on the same chip), the picture at the screen's own 1280x800 (it was scaled up from 1280x720),
+fewer images in the swapchain (5 with the thread that presents, 3 without), which would shorten the 58 ms too.
