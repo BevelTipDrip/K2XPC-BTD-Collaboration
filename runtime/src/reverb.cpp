@@ -92,9 +92,8 @@ bool reverb(native::Job& j) {
         const float low = std::fma(width, -0.5f, at), high = std::fma(width, 0.5f, at), round = bits(0x40C90FDA); auto in = [&](float v) { if (v < 0) v = v + round; return v > round ? v - round : v; };
         if (word(b + 0x18) > 1) for (u32 k = 0; k < 7; k++) if (standing >> k & 1) { const float t = num(b + 0x30 + k * 4), x = in(high - t), y = in(t - low), sum = y + x; if (!small(t) || sum - bits(0x358637BD) > width) return false; }
     }
-    for (u32 o = 0x260; o < 0x3D0; o += 16) for (u32 i = 0; i < 16; i += 4) if ((word(r + o + i) & 0x7FFFFFFF) > BIG) return false;
     __m256i most = _mm256_setzero_si256(); const __m256i plain = _mm256_set1_epi32(0x7FFFFFFF); auto see = [&](W v) { most = _mm256_max_epi32(most, _mm256_and_si256(_mm256_castps_si256(v), plain)); }; // (as whole numbers: so one that is none counts as large)
-    for (u32 o = 0xBD0; o < 0x1790; o += 32) see(eight(r + o));
+    for (u32 o = 0x260; o < 0x3C0; o += 32) see(eight(r + o)); for (u32 o = 0xBD0; o < 0x1790; o += 32) see(eight(r + o));
 
     // ---- the ring before the lines: its four taps
     const Ring before(r); const u32 at = word(r + 0x10), filled = word(r + 0x1C); u32 tap_read[4], tap_long[4]; float tap[4], tap_rest[4]; bool tap_new[4]; static_assert(N * 4 == 0x400);
