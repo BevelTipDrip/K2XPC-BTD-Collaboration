@@ -45,8 +45,11 @@ template <class T> struct Com { T* p = nullptr; Com() = default; Com(const Com&)
 constexpr char SYSTEM[] = "Windows"; // what opens the .iso
 #include "launcher_data.inc"
 
+bool off_screen() { return getenv("KZ_LAUNCHER_SHOTS") != nullptr; } // a test: nothing of it opens on the desktop, whatever button its keys hit
+void open_folder(const fs::path& f) { if (off_screen()) kz_log("launcher: would open %ls", f.c_str()); else ShellExecuteW(nullptr, L"open", f.c_str(), nullptr, nullptr, SW_SHOWNORMAL); }
 // CHOOSE FOLDER: another folder to look in for the game and the updates, kept in k2xpc.cfg. Choosing K2XPC's own folder goes back to it.
 bool pick_data_folder(HWND owner) {
+    if (off_screen()) return false;
     IFileOpenDialog* d = nullptr; if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&d)))) return false;
     DWORD o = 0; d->GetOptions(&o); d->SetOptions(o | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST); d->SetTitle(L"Choose the folder with the game, update 1.29 and update 1.28's data");
     IShellItem* start = nullptr; std::error_code ec; if (fs::is_directory(data_folder, ec) && SUCCEEDED(SHCreateItemFromParsingName(data_folder.c_str(), nullptr, IID_PPV_ARGS(&start)))) { d->SetFolder(start); start->Release(); }
@@ -78,7 +81,7 @@ Updater updater; std::thread update_thread;
 std::atomic<int> ps3_left{ 0 }, ps3_result{ -1 }; std::atomic<bool> ps3_busy{ false }, ps3_watch{ false }; std::thread ps3_thread, ps3_setup_thread;
 void ps3_look() { ps3_watch = true; ps3_thread = std::thread([] { while (ps3_watch) { const char* e = getenv("KZ_PS3_WAITING"); /* tests */ if (!ps3_busy) ps3_left = e ? atoi(e) : ps3_waiting(); for (int i = 0; i < 20 && ps3_watch; i++) Sleep(100); } }); }
 void ps3_start_setup(HWND w) {
-    if (ps3_busy || MessageBoxW(w, L"Windows cannot read a PS3 controller by itself. K2XPC can set it up with WinUSB, a driver that is already part of Windows. Nothing is downloaded.\n\nWindows will ask for administrator rights once.\n\n"
+    if (ps3_busy || off_screen() || MessageBoxW(w, L"Windows cannot read a PS3 controller by itself. K2XPC can set it up with WinUSB, a driver that is already part of Windows. Nothing is downloaded.\n\nWindows will ask for administrator rights once.\n\n"
         L"- Use the controller with its USB cable. Bluetooth does not work.\n- The setup counts for this USB port. In another port, do it again.\n- Other programs cannot use the controller after this. To undo it, open Device Manager, uninstall \"PLAYSTATION(R)3 Controller\" and plug it in again.\n\nSet it up now?", L"K2XPC - PS3 controller", MB_OKCANCEL | MB_ICONINFORMATION) != IDOK) return;
     ps3_busy = true; if (ps3_setup_thread.joinable()) ps3_setup_thread.join();
     ps3_setup_thread = std::thread([] { // the same program as administrator, for this and nothing else
@@ -196,10 +199,10 @@ struct Ui {
         auto add = [&](const std::wstring& l, std::function<void()> f) { buttons.push_back({ l, std::move(f) }); };
         if (const int at = online::buttons(add, keep); at != -1) { focus = at; return; } // -2: none of them, a key of the drawn keyboard is chosen
         auto threads = [&] { const size_t at = buttons.size(); add(threads_label(), [this, at] { next_threads(); save_folder(); if (at < buttons.size()) buttons[at].label = threads_label(); }); };
-        auto bye = [this] { quit = true; }; auto open_data = [] { ensure_data_folder(); ShellExecuteW(nullptr, L"open", data_folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL); };
+        auto bye = [this] { quit = true; }; auto open_data = [] { ensure_data_folder(); open_folder(data_folder); };
         auto rescan = [] { check(); }; auto choose = [&] { add(L"CHOOSE FOLDER", [this] { if (pick_data_folder(hwnd)) check(); }); }; auto data_buttons = [&] { add(L"OPEN DATA FOLDER", open_data); choose(); add(L"SCAN AGAIN", rescan); };
         switch (s) {
-        case Status::ready: add(L"PLAY", [] { online::play(); }); online::main_buttons(add); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"SAVES", [] { fs::create_directories(root / "userdata"); ShellExecuteW(nullptr, L"open", (root / "userdata").c_str(), nullptr, nullptr, SW_SHOWNORMAL); }); if (!online::trouble()) /* PLAY OFFLINE has its place then */ add(L"DESKTOP SHORTCUT", [] { const std::string said = make_shortcut(); std::lock_guard g(info_lock); info.note = said; }); add(L"REBUILD", [this] { start_build(); }); add(L"CLEAR SHADER CACHE", [this] { game_shaders_clear(root / "game", root / "userdata/gpu"); std::lock_guard g(info_lock); info.status = Status::needs_shaders; }); add(L"QUIT", bye); break;
+        case Status::ready: add(L"PLAY", [] { online::play(); }); online::main_buttons(add); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"SAVES", [] { fs::create_directories(root / "userdata"); open_folder(root / "userdata"); }); if (!online::trouble()) /* PLAY OFFLINE has its place then */ add(L"DESKTOP SHORTCUT", [] { if (off_screen()) return; const std::string said = make_shortcut(); std::lock_guard g(info_lock); info.note = said; }); add(L"REBUILD", [this] { start_build(); }); add(L"CLEAR SHADER CACHE", [this] { game_shaders_clear(root / "game", root / "userdata/gpu"); std::lock_guard g(info_lock); info.status = Status::needs_shaders; }); add(L"QUIT", bye); break;
         case Status::needs_build: add(L"BUILD GAME CODE", [this] { start_build(); }); threads(); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"QUIT", bye); break;
         case Status::needs_shaders: add(L"PREPARE SHADERS", [this] { start_build(true); }); threads(); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"QUIT", bye); break;
         case Status::build_failed: add(L"TRY AGAIN", [this] { start_build(); }); threads(); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"QUIT", bye); break;
@@ -405,7 +408,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
 // The new version starts in a process of its own, with the notes beside it
 static void restart_updated() {
     const fs::path exe = root / "K2XPC.exe", notes = root / "what changed.txt"; STARTUPINFOW si{ sizeof si }; PROCESS_INFORMATION pi{}; std::wstring cmd = L"\"" + exe.wstring() + L"\"";
-    if (!getenv("KZ_LAUNCHER_SHOTS")) ShellExecuteW(nullptr, L"open", notes.c_str(), nullptr, root.c_str(), SW_SHOWNORMAL);
+    if (!off_screen()) ShellExecuteW(nullptr, L"open", notes.c_str(), nullptr, root.c_str(), SW_SHOWNORMAL);
     SetEnvironmentVariableW(L"KZ_UPDATE_AS", nullptr); kz_log("update: starting the new version"); FILE* x; _wfreopen_s(&x, L"NUL", L"w", stderr); _wfreopen_s(&x, L"NUL", L"w", stdout); // lets go of k2xpc.log, which the new one keeps as the log before
     if (CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, root.c_str(), &si, &pi)) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); } else MessageBoxW(nullptr, L"The update is installed. Start K2XPC.exe again.", L"K2XPC", MB_OK | MB_ICONINFORMATION);
 }
