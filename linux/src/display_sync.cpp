@@ -54,7 +54,7 @@ bool blank(double& t, u32& seq) { // when the last refresh began, in seconds of 
     if (pretend) { timespec c; clock_gettime(CLOCK_MONOTONIC, &c); const double hz = std::fabs(pretend), now = c.tv_sec + c.tv_nsec / 1e9, n = std::floor(now * hz); t = n / hz; seq = (u32)(u64)n; if (pretend < 0) t += (double)((u64)n * 7919 % 97) / 97 * .4 / hz - .4 / hz; return true; }
     drm_wait_vblank v{}; v.request.type = (drm_vblank_seq_type)(_DRM_VBLANK_RELATIVE | (at.index == 1 ? _DRM_VBLANK_SECONDARY : at.index << _DRM_VBLANK_HIGH_CRTC_SHIFT)); v.request.sequence = 0;
     if (call(fd, DRM_IOCTL_WAIT_VBLANK, &v)) return false; t = v.reply.tval_sec + v.reply.tval_usec / 1e6; seq = v.reply.sequence; return t > 0; }
-void shut() { if (fd >= 0) close(fd); fd = -1; known = false; real = 0; }
+void shut() { if (fd >= 0) close(fd); fd = -1; known = false; real = 0; kz_refresh_ns = 0; }
 bool find() { // the screen the window is on: the only one that is lit, or the one with the size and refresh SDL tells
     shut(); variable = false; odd = seen = 0; shifted = false; std::vector<Pipe> all;
     for (int n = 0; n < 8; n++) { const int f = card(n); if (f < 0) continue; u32 ids[32]; drm_mode_card_res r{}; r.crtc_id_ptr = (uintptr_t)ids; r.count_crtcs = 32;
@@ -67,7 +67,7 @@ bool look_now(double now) { // the newest refresh and the time between two
     double t; u32 q; if (!blank(t, q)) { shut(); return false; }
     if (known && q != last_seq) { const double d = t - last_blank, n = std::round(d * at.hz); if (n >= 1 && n < 200) { const double p = d / n; const bool even = std::fabs(p * at.hz - 1) < 0.004 && (u32)n == q - last_seq; seen++; odd += !even; if (even) period += (p - period) * (n > 8 ? .1 : .02); }
         if (seen == 128) { const bool v = odd > 24; if (v != variable) { variable = v; kz_log("display: %s", v ? "its refresh is variable: frames keep to an even timer" : "its refresh is fixed again: frames follow it"); } seen = odd = 0; } }
-    last_blank = t; last_seq = q; known = true; return now - t < 1; // a screen that is off does not refresh
+    last_blank = t; last_seq = q; known = true; kz_refresh_ns.store(variable ? 0 : (u32)(period * 1e9), std::memory_order_relaxed); kz_refresh_at.store((u64)(t * 1e9), std::memory_order_release); return now - t < 1; // a screen that is off does not refresh
 }
 void choose() { // where the blanks should be, from the last frames
     double v[64]; u32 n; { std::lock_guard g(done_lock); if (dones < looked + 24) return; looked = dones; n = std::min(dones, 64u); std::copy(done, done + n, v); } if (n < 24) return;
