@@ -53,6 +53,7 @@ static u64 structure_hash(const u8* code, const FpInfo& i, bool wide, std::vecto
 // STEADY SHADOWS. The sun's shadows come from up to four maps, each for a farther stretch of the ground (shadow_range.cpp). The engine's blur is as many texels wide in each, so on the ground it is wider in every farther one,
 // and it is not even around the middle: at the border between two of them an edge is not only softer but stands up to a hand's breadth elsewhere, and jumps as the player walks (issue 160). Here the farther maps get the blur of the nearest,
 // as far as they are fine enough for it: the samples never stand closer than as many texels as on the console, so SHADOW QUALITY decides how much is left of the jump, and with the console's 1024 nothing changes.
+// SHADOW DISTANCE above 100 % makes every map cover that much more ground (shadow_range.cpp); the blur is made narrower by as much, by the same rule, so that shadows close by look as they did.
 // The programs that draw the sun with a shadow, all of the game's: how long each is, and at which quads stand its matrix from the eye to the map and the offsets of its samples, each from the one before.
 struct SunProgram { u16 size, m[4], taps[12]; };
 static const SunProgram sun_programs[] = {
@@ -72,13 +73,13 @@ static const SunProgram sun_programs[] = {
 static const SunProgram* sun_program(const FpInfo& i, const std::vector<u16>& buffered) {
     for (auto& s : sun_programs) if (i.size == s.size) { auto has = [&](u16 q) { return !q || std::binary_search(buffered.begin(), buffered.end(), q); }; if (std::all_of(s.m, s.m + 4, has) && std::all_of(s.taps, s.taps + 12, has)) return &s; } return nullptr;
 }
-static void sun_steady(const FProg& p, u8* consts) {
+static void sun_blur(const FProg& p, u8* consts, bool steady, float wider) {
     auto quad = [&](u16 q) { return (float*)(consts + 16 * (std::lower_bound(p.buffered.begin(), p.buffered.end(), q) - p.buffered.begin())); }; const SunProgram& s = *p.sun;
     const float a = quad(s.m[0])[0], b = quad(s.m[1])[0], c = quad(s.m[2])[0], per = std::sqrt(a * a + b * b + c * c), *t = quad(s.taps[0]), soft = std::hypot(t[0], t[1]) / per; if (!(soft > 0 && soft < 1e3f)) return; // of the map's width a metre has; metres on the ground
     // The nearest map is drawn last, so what it has is known from the picture before
     extern u64 stat_flips; static u64 flip; static float least = 1e9f, nearest = 1e9f; if (flip != stat_flips) { flip = stat_flips; nearest = least; least = 1e9f; } least = std::min(least, soft);
-    const float fine = shadow_scale ? (float)shadow_scale : std::max(1.f, res_factor()); if (nearest >= soft || fine <= 1) return;
-    const float by = std::max(nearest / soft, 1 / fine); for (u16 q : s.taps) if (q) { float* o = quad(q); for (int i = 0; i < 3; i++) o[i] *= by; }
+    const float fine = shadow_scale ? (float)shadow_scale : std::max(1.f, res_factor()); if (fine <= 1) return;
+    const float by = std::max((steady ? std::min(nearest / soft, 1.f) : 1.f) / wider, 1 / fine); if (by >= 1) return; for (u16 q : s.taps) if (q) { float* o = quad(q); for (int i = 0; i < 3; i++) o[i] *= by; }
 }
 static FProg* fprog_add(const u8* code, FpInfo info, std::vector<u16> buffered, bool wide, bool known, u64 structure) {
     std::vector<u8> c(code, code + info.size); for (u16 q : buffered) memset(&c[q * 16], 0, 16);
@@ -166,7 +167,7 @@ FProg* fprog_get(u32 ea, u32 control, const u8** code) {
 void fprog_constants(const FProg& p, const u8* code, u8* out) {
     const __m128i order = _mm_setr_epi8(1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14); // big-endian halves, low half first
     for (u16 q : p.buffered) { _mm_storeu_si128((__m128i*)out, _mm_shuffle_epi8(_mm_loadu_si128((const __m128i*)(code + q * 16)), order)); out += 16; }
-    if (p.sun && shadow_steady()) sun_steady(p, out - p.buffered.size() * 16);
+    if (p.sun) if (const int reach = shadow_percent(); shadow_steady() || reach > 100) sun_blur(p, out - p.buffered.size() * 16, shadow_steady(), std::max(reach, 100) / 100.f);
 }
 
 // ---- pipelines

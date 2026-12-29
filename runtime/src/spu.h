@@ -51,6 +51,8 @@ struct SpuThread {
     struct Later { u32 ls, ea, size; const kz::SpuProgram* of; u32 no; bool used; } later[48]; u32 later_no = 0; const kz::SpuProgram* loading = nullptr; u32 later_n = 0; // inputs that are still only in main memory, and the program they were to be loaded for: the last one that was. used: its job is over. The next job of the same program may still find it there (the job manager does not load again what the job before had), for everybody else it is gone once their job has something else at its place
     bool in_place = false;                                 // what is loaded now is for a program that is done natively: it reads its inputs where they lie
     struct Tape* tape = nullptr;                           // KZ_JOBCHECK
+    void (*got)(SpuThread&, u32 lsa, u32 ea, u32 size) = nullptr; // after data of more than 16 bytes was loaded (needs c.mem = nullptr: every transfer through the runtime)
+    struct { float scale, console, plane[6][4], eye[3], times, plus; u32 chunk; bool loose; u8* mem; } detail; // LEVEL OF DETAIL above 100 % (spurs.cpp, detail_got)
 };
 inline bool spu_dma_fits(u32 lsa, u32 ea, u32 size) { return size <= 0x4000 && !(size < 16 ? (size & (size - 1)) || ((lsa ^ ea) & 15) || (ea & (size - 1)) : ((size | lsa | ea) & 15)); }
 void spu_settle(SpuThread& t);                             // brings those inputs into the local store

@@ -353,7 +353,7 @@ static void transfer_now(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) {
     }
     if (u32 room = kSpuLsSize - lsa; size > room) { transfer(t, put, lsa, ea, room); transfer(t, put, 0, ea + room, size - room); return; }
     if (size == 128) copy128(d, s); else memcpy(d, s, size);
-    if (put) lines_written(ea, size);
+    if (put) lines_written(ea, size); else if (t.got) t.got(t, lsa, ea, size);
 }
 static void set_pending(SpuThread& t) { t.c.int_pending = (t.ev_status & t.ev_mask) != 0; }
 // Runs a list until its end or a stall. cmd is updated to what is left. True when finished.
