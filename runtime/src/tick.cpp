@@ -47,13 +47,13 @@ PPU_FUNC(sub_00255028) { // (the scheduler's object): called right before the sc
 }
 // The game's clocks. The scheduler has two (at +160 and +224: one stops with the game), and once a frame each goes on by the time since it was last asked (sub_0066D468: +8 that time in us, +16 its own time, +24 the
 // step, +32 how fast it runs). When frames are shown at an even pace, that step has to be as even, or what moves does so unevenly on an even picture. So the clock goes on by the pace, and by a tenth of what it
-// is behind or ahead of the real time.
+// is further behind the real time than half a frame, or less. Never ahead of it: after a hitch frames come in quick succession, and the next step would go backwards (found by dodoflump, reading the code).
 PPU_FUNC(orig_0066D468);
 PPU_FUNC(sub_0066D468) {
     const u32 lr = (u32)ctx.lr, clock = A32(0); const s64 pace = kz_pace_us.load(std::memory_order_relaxed); if (!pace || !(lr == 0x257AA0 || lr == 0x257AA8 || lr == 0x257B2C || lr == 0x257B34)) return orig_0066D468(ctx, base);
     u8* const c = g_mem + clock; const u64 last = ld64(c + 8), time = ld64(c + 16); orig_0066D468(ctx, base);
     const s64 real = (s64)(ld64(c + 8) - last), step = (s64)ld64(c + 24); if (ld8(c + 56) || ld8(c + 57) || real <= 0 || real > pace * 4 || step <= 0) return; // stopped, a fixed step, or a hitch: as it is
-    const s64 even = pace + (real - pace) / 10, scaled = step * even / real; if (even <= 0) return; st64(c + 8, last + even); st64(c + 24, scaled); st64(c + 16, time + scaled);
+    const s64 even = std::min(real, pace + (real - pace * 3 / 2) / 10), scaled = step * even / real; if (even <= 0) return; st64(c + 8, last + even); st64(c + 24, scaled); st64(c + 16, time + scaled);
 }
 PPU_FUNC(orig_002578D0);
 PPU_FUNC(sub_002578D0) { // the scheduler; from the main loop (it is also called from elsewhere, and left alone there)
