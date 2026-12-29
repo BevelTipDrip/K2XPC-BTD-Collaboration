@@ -69,4 +69,5 @@ bool takes(const kz::SpuProgram& p);          // is one of those switched on for
 
 void install();                               // puts those that are switched on in their places; before upstream's own (spu_native.cpp), so that ours is the one where both have the same function
 bool originals();                             // the original runs, for a comparison: nothing is done natively inside it
+extern thread_local int aside;                // job_tapes.cpp. 1: all originals run. 2: and before each that has a native one, what lies in free room of its local store is overwritten: below its stack, and where its own store of room says that it is free
 }

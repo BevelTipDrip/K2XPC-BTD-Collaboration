@@ -69,7 +69,7 @@ static std::vector<Job> read(const char* path, const char* only) {
     fclose(f); return r;
 }
 // The game's memory as the job saw it, and as it left it: by lines of 128 bytes, with a bit for each byte that is known
-struct Line { u8 d[128]; u64 known[2] = {}; bool has(u32 i) const { return known[i >> 6] >> (i & 63) & 1; } void set(u32 i, u8 v) { d[i] = v; known[i >> 6] |= 1ull << (i & 63); } };
+struct Line { u8 d[128]; u64 known[2] = {}, unset[2] = {}; bool has(u32 i) const { return known[i >> 6] >> (i & 63) & 1; } bool loose(u32 i) const { return unset[i >> 6] >> (i & 63) & 1; } /* never set by the program (never_set) */ void set(u32 i, u8 v) { d[i] = v; known[i >> 6] |= 1ull << (i & 63); } };
 using Memory = std::unordered_map<u32, Line>;
 struct Seen { u32 at, n; const u8* d; bool atomic; };
 struct Image { Memory before, after; std::vector<u32> answers, events; std::unordered_set<u32> moved; std::unordered_map<u32, std::vector<Seen>> others; u32 puts = 0, gets = 0, steps = 0; }; // moved: lines that somebody else changed while the job ran (lists of the job manager, buffers that several fill). others: what it found there, one look after another
@@ -127,10 +127,13 @@ static const struct Room { const char* program; u32 from, to; } rooms[] = {
     { "wws02", 0x22200, 0x24200 }, // rays that it asks for: 14 of the 64 bytes (+21, +28, +31), and whole records after the last one
     { "wws02", 0x3E010, 0x3F000 }, // its stack: words of a request to the main thread and of the job for the rays
 };
+// The physics' programs make messages of 32 and 64 bytes on their stack and set a part of each. So these functions get a stack full of rubbish, too (native::aside); in the player only, which always has KZ_ROUNDS
+#define PLAIN(program, at) native::Function{ program, at, "KZ_ROUNDS", "", [](native::Call&) { return false; } }
+static const native::Add plain[] = { PLAIN("elf01", 0x36A8), PLAIN("elf01", 0x3848), PLAIN("elf01", 0x3BA8), PLAIN("elf01", 0x3208), PLAIN("elf01", 0x11970), PLAIN("elf01", 0x7BF0), PLAIN("elf01", 0x77A8) };
 template <class F> static u32 never_set(Image& m, const Job& j, F again) { // the job has just been done and its results are in memory. Returns how many: they are not compared
-    bool any = false; for (auto& r : rooms) any |= !strcmp(r.program, j.program->name); if (!any) return 0;
+    const bool physics = strstr("elf00 elf01", j.program->name); bool any = physics; for (auto& r : rooms) any |= !strcmp(r.program, j.program->name); if (!any) return 0; // (the physics' programs: free room of the local store is overwritten again and again (native::aside), and what is other then came from there)
     std::unordered_map<u32, std::array<u8, 128>> was; for (auto& [ea, l] : m.after) memcpy(was[ea].data(), page_at(ea), 128); if (!again(true)) return 0; u32 n = 0;
-    for (auto& [ea, l] : m.after) { const u8* g = page_at(ea), * o = was[ea].data(); for (u32 i = 0; i < 128; i++) if (l.has(i) && g[i] == (u8)~o[i]) { l.known[i >> 6] &= ~(1ull << (i & 63)); n++; } } return n;
+    for (auto& [ea, l] : m.after) { const u8* g = page_at(ea), * o = was[ea].data(); for (u32 i = 0; i < 128; i++) if (l.has(i) && (physics ? g[i] != o[i] : g[i] == (u8)~o[i])) { l.unset[i >> 6] |= 1ull << (i & 63); n++; } } return n;
 }
 // What the draw lists see of these lines while a particle update runs (KZ_PARTICLES_BEFORE, before.h): what a job overwrites there has to be kept first, by a native one as by the program
 // (every byte of a line, but not what goes out of these buffers: before.h keeps small pieces only, so whether a list of particles is kept depends on the size of its last piece. The draw lists read none: 843,000 reads of theirs on tape)
@@ -144,7 +147,7 @@ static std::unordered_map<u32, std::array<u8, 128>> kept_end(SpuThread& t, const
 }
 int play(int argc, char** argv) {
     const char* only = argc > 3 ? argv[3] : nullptr; const std::vector<Job> jobs = read(argv[2], only); if (jobs.empty()) return 1; Stage* const stage = stage_new(); const u32 rounds = [] { const char* e = getenv("KZ_ROUNDS"); return e ? std::max(1, atoi(e)) : 12; }();
-    static const bool cold = getenv("KZ_TAPE_COLD") != nullptr, why = getenv("KZ_TAPE_WHY") != nullptr, each = getenv("KZ_TAPE_EACH") != nullptr; const double part = near_ ? atof(near_) : 0; struct Sum { double worst = 0; u64 unread = 0, took = 0, slept = 0, looks = 0; u32 ours = 0, unset = 0, jobs = 0, same = 0, moved = 0, right = 0, timed = 0; double us = 0, first = 0; u64 in = 0, out = 0; std::vector<u32> entry; std::string say; }; std::map<std::string, Sum> sums;
+    static const bool cold = getenv("KZ_TAPE_COLD") != nullptr, why = getenv("KZ_TAPE_WHY") != nullptr, each = getenv("KZ_TAPE_EACH") != nullptr, differs = getenv("KZ_TAPE_DIFFERS") != nullptr; const double part = near_ ? atof(near_) : 0; struct Sum { double worst = 0; u64 unread = 0, took = 0, slept = 0, looks = 0; u32 ours = 0, unset = 0, jobs = 0, same = 0, moved = 0, right = 0, timed = 0; double us = 0, first = 0; u64 in = 0, out = 0; std::vector<u32> entry; std::string say; }; std::map<std::string, Sum> sums;
     for (const Job& j : jobs) {
         static const u32 csr = _mm_getcsr(); _mm_setcsr(csr); // a job that was stopped (Left) leaves the program's rounding behind
         Sum& s = sums[j.program->name]; s.jobs++; s.took += j.took; s.slept += j.slept; s.looks += j.looks; if (const u32 e = j.target - j.base; std::find(s.entry.begin(), s.entry.end(), e) == s.entry.end()) s.entry.push_back(e);
@@ -153,7 +156,7 @@ int play(int argc, char** argv) {
         const std::string said = std::move(s.say); s.say.clear(); Image m = image_of(j); s.in += m.gets; s.out += m.puts; s.moved += !m.moved.empty();
         current = &m; double least = 1e9, first = 0; bool right = true; const u32 ours = natively; std::vector<std::pair<u32, u32>> unread; native::Job::leftovers = &unread; std::vector<u8> end; std::unordered_map<u32, std::array<u8, 128>> seen, seen_now; // the local store after the translated program; what the draw lists would have seen
         if (near_) {
-            const auto translated = [&](bool upside_down) { lay_out(m); SpuThread& t = stage_set(*stage, j, &m.answers, &m.events); t.c.mem = nullptr; t.guard = guard; steps = strange = 0; if (upside_down) for (auto& r : rooms) if (!strcmp(r.program, j.program->name)) for (u32 i = r.from; i < r.to; i++) t.ls[i] ^= 0xFF;
+            const auto translated = [&](bool upside_down) { struct Aside { ~Aside() { native::aside = 0; } } back; native::aside = upside_down ? 2 : 1; lay_out(m); SpuThread& t = stage_set(*stage, j, &m.answers, &m.events); t.c.mem = nullptr; t.guard = guard; steps = strange = 0; if (upside_down) for (auto& r : rooms) if (!strcmp(r.program, j.program->name)) for (u32 i = r.from; i < r.to; i++) t.ls[i] ^= 0xFF;
                 if (t.res_ea) { if (m.before.contains(t.res_ea)) t.res_ver = line_read(t.res_ea, t.res_data); else t.res_ea = 0; } bool done = false; const bool keeps = !upside_down && kept_begin(t, j); with_others(t, true); try { spu_run(t.c, *j.program, j.base, j.target, j.ret); if (!upside_down) end.assign(t.ls, t.ls + kSpuLsSize); done = true; } catch (Left&) {} with_others(t, false); t.guard = nullptr; if (keeps) seen = kept_end(t, j, m); return done; };
             if (translated(false)) s.unset += never_set(m, j, translated);
         }
@@ -168,15 +171,16 @@ int play(int argc, char** argv) {
             unread.clear(); with_others(t, true); tape_profile::begin(j.program); const auto t0 = std::chrono::steady_clock::now(); const u32 back = run(t, j); const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count(); tape_profile::end(); with_others(t, false);
             if (!k) first = us; least = std::min(least, us); if (k) continue; right = back == j.back; if (!right && s.say.empty()) s.say = " returns to another place";
             for (auto [a, n] : unread) for (u32 i = 0; i < n; i++) if (const auto l = m.after.find(a + i & ~127u); l != m.after.end() && l->second.has(a + i & 127)) *page_at(a + i) = l->second.d[a + i & 127], s.unread++; // (Job::unread)
-            u32 wrong = 0; for (auto& [ea, l] : m.after) { const u8* g = page_at(ea); for (u32 i = 0; i < 128; i++) if (l.has(i) && g[i] != l.d[i]) {
+            u32 wrong = 0; for (auto& [ea, l] : m.after) { const u8* g = page_at(ea); for (u32 i = 0; i < 128; i++) if (l.has(i) && g[i] != l.d[i] && !l.loose(i)) {
                 if (near_) { const u32 w = i & ~3u; bool all4 = true; for (u32 q = 0; q < 4; q++) all4 &= l.has(w + q); u32 a = ld32((u8*)g + w), b = ld32((u8*)l.d + w); float x, y; memcpy(&x, &a, 4); memcpy(&y, &b, 4); const double off = std::fabs((double)x - y), big = std::max(std::fabs((double)x), std::fabs((double)y)); // a number, a little off?
                     if (all4 && std::isfinite(x) && std::isfinite(y) && off <= part * big) { s.worst = std::max(s.worst, big > 0 ? off / big : 0); i = w + 3; continue; } }
+                if (differs) { printf("  %s %u: %08X %08X, not %08X\n", j.program->name, s.jobs - 1, ea + (i & ~3u), ld32((u8*)g + (i & ~3u)), ld32((u8*)l.d + (i & ~3u))); i |= 3; }
                 if (wrong++ || !s.say.empty()) continue; char b[96]; snprintf(b, sizeof b, " leaves %08X at %08X, not %08X", ld32((u8*)g + (i & ~3u)), ea + (i & ~3u), ld32((u8*)l.d + (i & ~3u))); s.say = b; } }
             for (auto& [ea, l] : m.before) { if (m.moved.contains(ea)) continue; const u8* g = page_at(ea); const auto a = m.after.find(ea); for (u32 i = 0; i < 128; i++) if (l.has(i) && g[i] != l.d[i] && !(a != m.after.end() && a->second.has(i))) { if (!wrong++ && s.say.empty()) { char b[96]; snprintf(b, sizeof b, " writes to %08X, which the program did not", ea + i); s.say = b; } } }
             if (!end.empty()) put_back(j.ls.data(), [&](u32 at, u32 size) { for (u32 i = 0; i < size; i += 4) { const u32 a = ld32(t.ls + at + i), b = ld32(end.data() + at + i); if (a == b) continue; float x, y; memcpy(&x, &a, 4); memcpy(&y, &b, 4); const double off = std::fabs((double)x - y), big = std::max(std::fabs((double)x), std::fabs((double)y));
                 if (std::isfinite(x) && std::isfinite(y) && off <= part * big) { s.worst = std::max(s.worst, off / big); continue; } if (!wrong++ && s.say.empty()) { char c[96]; snprintf(c, sizeof c, " leaves %08X at %05X of the local store, not %08X", a, at + i, b); s.say = c; } } });
             if (!seen_now.empty()) for (auto [a, n] : unread) for (u32 i = 0; i < n; i++) if (const auto b = seen_now.find(a + i & ~127u); b != seen_now.end()) b->second[a + i & 127] = seen[a + i & ~127u][a + i & 127];
-            for (auto& [ea, b] : seen_now) { const Line& l = m.after.at(ea); const auto& a = seen[ea]; for (u32 i = 0; i < 128; i++) if (l.has(i) && b[i] != a[i] && !wrong++ && s.say.empty()) { char c[120]; snprintf(c, sizeof c, " shows the draw lists %02X at %08X while it runs, not %02X", b[i], ea + i, a[i]); s.say = c; } }
+            for (auto& [ea, b] : seen_now) { const Line& l = m.after.at(ea); const auto& a = seen[ea]; for (u32 i = 0; i < 128; i++) if (l.has(i) && !l.loose(i) && b[i] != a[i] && !wrong++ && s.say.empty()) { char c[120]; snprintf(c, sizeof c, " shows the draw lists %02X at %08X while it runs, not %02X", b[i], ea + i, a[i]); s.say = c; } }
             right &= !wrong; }
         if (least < 1e9) { s.us += least; s.first += first; s.timed++; } s.right += right; s.ours += natively != ours; if (each) printf("%s %u: %s,%s\n", j.program->name, s.jobs - 1, right ? "right" : "wrong", s.say.c_str()); if (why && (!right || (near_ && natively == ours))) printf("%s, job %u, %s:%s\n", j.program->name, s.jobs - 1, natively != ours ? "natively" : "as translated", right ? " right" : s.say.c_str()); if (!said.empty()) s.say = said;
     }

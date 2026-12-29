@@ -31,9 +31,10 @@ static void walk(CONTEXT& c, u64* at) {
 }
 void begin(const SpuProgram* p) {
     if (!on) return; if (!sampler) { DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &player, 0, FALSE, DUPLICATE_SAME_ACCESS); all.reserve(400000); sampler = new std::thread([] {
-        LARGE_INTEGER f, q; QueryPerformanceFrequency(&f); s64 next = 0;
+        LARGE_INTEGER f, q; QueryPerformanceFrequency(&f); s64 next = 0; const s64 step = f.QuadPart / 5000;
         while (!quit) {
-            QueryPerformanceCounter(&q); if (q.QuadPart < next || !now.load()) { _mm_pause(); continue; } next = q.QuadPart + f.QuadPart / 5000 + (__rdtsc() >> 4 & 63) * f.QuadPart / 1000000; if (all.size() == all.capacity()) break;
+            QueryPerformanceCounter(&q); if (!now.load()) { next = q.QuadPart + (s64)((__rdtsc() * 0x9E3779B97F4A7C15ull >> 33) % (u64)step); _mm_pause(); continue; } // (anywhere in the run: at once would hit its beginning each time)
+            if (q.QuadPart < next) { _mm_pause(); continue; } next = q.QuadPart + step + (__rdtsc() >> 4 & 63) * f.QuadPart / 1000000; if (all.size() == all.capacity()) break;
             Sample s{}; alignas(16) CONTEXT c; c.ContextFlags = CONTEXT_FULL; busy = true; if ((s.of = now.load()) && SuspendThread(player) != (DWORD)-1) { if (now.load() && GetThreadContext(player, &c)) walk(c, s.at); else s.of = nullptr; ResumeThread(player); if (s.of) all.push_back(s); } busy = false;
         } }); }
     now = p;

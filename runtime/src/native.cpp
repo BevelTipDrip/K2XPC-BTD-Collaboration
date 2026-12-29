@@ -16,7 +16,7 @@ using namespace kz;
 namespace native {
 namespace {
 struct Slot { Function f; bool on; std::atomic<u64> calls{ 0 }, compared{ 0 }, near_{ 0 }, wrong{ 0 }, left{ 0 }, mine{ 0 }, theirs{ 0 }; std::atomic<bool> said{ false }, elsewhere{ false }; };
-constexpr u32 ROOM = 32; Slot* slots[ROOM]; u32 slot_count; SpuFn original[ROOM]; // filled before main; the translated functions, once this has taken their place
+constexpr u32 ROOM = 64; Slot* slots[ROOM]; u32 slot_count; SpuFn original[ROOM]; // filled before main; the translated functions, once this has taken their place
 const u32 every = [] { const char* e = getenv("KZ_NATIVE_CHECK"); return e ? (u32)std::max(atoi(e), 0) : 0u; }();
 thread_local bool in_original;
 const struct { u64 t = __rdtsc(), ns = gcm_time_ns(); double us(double ticks) const { return ticks * (gcm_time_ns() - ns) / 1e3 / (double)(__rdtsc() - t); } } start; // ticks of the processor's counter in microseconds
@@ -55,14 +55,19 @@ Add::Add(const Function& f) {
     const char* e = getenv(f.setting); if (slot_count == ROOM) { fprintf(stderr, "native.cpp: no room for %s\n", f.name); abort(); } auto* s = new Slot; s->f = f; s->on = e && *e && *e != '0'; slots[slot_count++] = s;
 }
 bool originals() { return in_original; }
+thread_local int aside;
 }
 
 // ---- how a program comes here: the first bytes of the translated function become a jump (replace.h), so a function that is new here needs no new game code
 namespace native {
 namespace {
+void rubbish(SpuThread& t, SpuContext& c) { // free room: from the end of the image to the stack, and what the physics' programs have not given out (where that is: two words, from and to)
+    const u32 sp = spu_word0(c.r[1]) & kSpuLsMask, end = c.program->link_base + c.program->mem_size; if (sp > end) memset(t.ls + end, 0x5B, sp - end);
+    if (const u32 room = !strcmp(c.program->name, "elf01") ? 0x27230 : !strcmp(c.program->name, "elf00") ? 0x18FC0 : 0) if (const u32 from = ls32(t, room), to = ls32(t, room + 16); from >= 0x4000 && from < to && to <= kSpuLsSize) memset(t.ls + from, 0x5B, to - from);
+}
 bool here(Slot& s, SpuContext& c) {
-    SpuThread& t = *(SpuThread*)c.user; if (in_original || t.touch || t.tape) return false; // (touch: the recorder of transfers sees the program's own. tape: what it reads where it lies would not be on it)
-    if (!s.said.load(std::memory_order_relaxed) && !s.said.exchange(true)) kz_log("%s=1: %s natively%s", s.f.setting, s.f.name, every && s.f.results ? ", compared" : ""); Call a{ c, t, t.ls };
+    SpuThread& t = *(SpuThread*)c.user; if (aside) { if (aside == 2) rubbish(t, c); return false; } if (in_original || t.touch || t.tape) return false; // (touch: the recorder of transfers sees the program's own. tape: what it reads where it lies would not be on it)
+    if (!s.said.load(std::memory_order_relaxed) && !s.said.exchange(true) && *s.f.name) kz_log("%s=1: %s natively%s", s.f.setting, s.f.name, every && s.f.results ? ", compared" : ""); Call a{ c, t, t.ls };
     return every && s.f.results && !sent && s.calls++ % every == 0 ? compare(s, a) : s.f.run(a);
 }
 template <u32 N> u32 door(SpuContext& c, u8* ls, u32 pc) {
