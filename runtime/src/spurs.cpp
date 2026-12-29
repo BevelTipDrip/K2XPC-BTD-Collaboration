@@ -10,6 +10,7 @@
 #include "gcm.h"
 #include "audit.h"
 #include "ray_memory.h"
+#include "raycast_job.h"
 #include "halves.h"
 #include "skin.h"
 #include "hzb.h"
@@ -244,6 +245,10 @@ struct RayJob { Worker& me; SpuThread& s; const SpuProgram& p; u32 cx = 0, u = 0
     u64 began = 0;
 
     void cast(Worker& by, u32 first, u32 count) const { // on the thread of by. The job's own local store does not change meanwhile: its worker is in share()
+        if (raycast::on) { // KZ_RAYCAST_NATIVE: no local store needed. What it does not know ends the cutting up, and the job goes to the program whole
+            const u64 from = audit::on ? audit::now() : 0; static thread_local std::vector<raycast::Answer> answers; if (!raycast::cast(s.ls + u, copy + first * 64, count, answers)) { bad = true; return; }
+            for (u32 i = 0; i < count; i++) { if (answers[i].hit) answers[i].store(P(at(first + i, 52))); st32(copy + (first + i) * 64 + 60, answers[i].hit); } ended(by, from, count); return;
+        }
         if (!by.rays) { by.rays = spu_new(p.name); by.rays->id = by.id; by.rays->owner = &by; by.rays->ext = ray_ext; by.rays->event = port_event; by.rays->dma = ray_dma; }
         SpuThread& h = *by.rays; const u64 from = audit::on ? audit::now() : 0; spu_reset(h); h.c.mem = nullptr; // so that plain transfers come to ray_dma as well: spu_transfer (spu_context.h) would make them itself
         memcpy(h.ls + p.link_base, s.ls + p.link_base, p.mem_size); memcpy(h.ls + RAY_CX, s.ls + cx, 0x80); memcpy(h.ls + RAY_USER, s.ls + u, 0x70);
@@ -254,6 +259,9 @@ struct RayJob { Worker& me; SpuThread& s; const SpuProgram& p; u32 cx = 0, u = 0
         if (u32 w = 0, m = 0; !piece.bad && piece.at && count <= 256 && differ(h.ls + piece.at, first, count, w, m)) { // (more than 256 are read in parts)
             static std::atomic<u32> seen{ 0 }; if (seen++ < 5) kz_log("KZ_RAY_SPLIT: rays changed in a piece's local store, words %04X; ray %u:%s", m, w, hex(h.ls + piece.at + (w - first) * 64).c_str()); if (m >> 13 & 1) piece.bad = true; }
         if (piece.bad) bad = true;
+        ended(by, from, count);
+    }
+    void ended(const Worker& by, u64 from, u32 count) const {
         if (!audit::on) return;
         const u64 to = audit::now(); if (audit::jobs_now.load(std::memory_order_relaxed)) audit::put(audit::RAY_PIECE, from, to, count, me.index << 8 | by.index);
         if (&by != &me) { audit::count(audit::RAYS_HELPED, 0, count); audit::count(audit::SPU_RUN_NS, to - from); }
@@ -386,7 +394,7 @@ static u32 policy_ext(SpuThread& s, u32 target) {
      if (dbg) { char b[64]; snprintf(b, sizeof b, "POST flip %u spu %u %s r3 %X:", gcm_flips(), me.index, me.job->name, spu_word0(c.r[3])); dbg_text = b; const u32 cx = spu_word0(c.r[3]) & kSpuLsMask; for (u32 i = 0; i < 0x40; i += 4) { snprintf(b, sizeof b, " %08X", ls32(s, cx + i)); dbg_text += b; } const u32 u = ls32(s, cx + 0x20) & kSpuLsMask; dbg_text += " USER"; for (u32 i = 0; i < 0x100; i += 4) { snprintf(b, sizeof b, " %08X", ls32(s, u + i)); dbg_text += b; } dbg_text += " DMA"; c.mem = nullptr; dbg_dma = &dbg_text; }
      const SpuProgram* ran = me.job; const u64 a0 = audit::on ? audit::now() : 0; static const SpuProgram* probes = [] { for (u32 i = 0; i < kSpuProgramCount; i++) if (!strcmp(kSpuPrograms[i]->name, "wws05")) return kSpuPrograms[i]; return (const SpuProgram*)nullptr; }();
      spu_forget_used(s, *ran); const u32 had = s.later_no; const bool ours = s.later_n && native::takes(*ran); if (s.later_n && !spu_jobs_checked && !(spu_probes_in_place && ran == probes) && !ours) spu_settle_for(s, *ran); if (spu_loads_checked) spu_loads_check(s, *ran); const int loads = s.loads; if (loads) c.mem = spu_direct; s.loads = 0; // what the job itself loads it wants at once
-     u32 r; if (job_tapes::on && job_tapes::due(s, *me.job)) r = job_tapes::record(s, *me.job, base, target, ret); else if (spu_jobs_checked && loads) r = spu_job_check(s, *me.job, base, target, ret); else { RayJob rays(me, s, *ran, target - base); SkinJob skin(s, *ran, target - base); if (skin.on()) me.skin = &skin; struct Off { Worker& w; ~Off() { w.skin = nullptr; } } off{ me }; BeforeRun kept(s, ran->name); TouchRun touch(s, me, ran->name); JobSpan span(me, ran->name); if (!skin.on() && native::job(s, *me.job, base, target)) r = ret; else { if (ours) spu_settle_for(s, *ran); rays.share(); r = spu_run(c, *me.job, base, target, ret); } span.end(); } for (u32 k = 0; k < s.later_n; k++) if ((s32)(s.later[k].no - had) < 0) s.later[k].used = true; if (audit::on) audit::count(audit::SPU_RUN_NS, audit::now() - a0); s.loads = loads; if (loads) c.mem = nullptr; if (dbg) { dbg_dma = nullptr; c.mem = g_mem; static FILE* const f = fopen("build/runs/post.txt", "w"); dbg_text += "\n"; fwrite(dbg_text.data(), 1, dbg_text.size(), f); fflush(f); } s.name = pm.name; if (jobs_on) { u64 n = gcm_time_ns() - t0; if (job_stats) job_count(ran->name, n); timeline(ran->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); } return r;
+     u32 r; if (job_tapes::on && job_tapes::due(s, *me.job)) r = job_tapes::record(s, *me.job, base, target, ret); else if (spu_jobs_checked && loads) r = spu_job_check(s, *me.job, base, target, ret); else { RayJob rays(me, s, *ran, target - base); SkinJob skin(s, *ran, target - base); if (skin.on()) me.skin = &skin; struct Off { Worker& w; ~Off() { w.skin = nullptr; } } off{ me }; BeforeRun kept(s, ran->name); TouchRun touch(s, me, ran->name); JobSpan span(me, ran->name); if (raycast::on) rays.share(); if (!skin.on() && native::job(s, *me.job, base, target)) r = ret; else { if (ours) spu_settle_for(s, *ran); if (!raycast::on) rays.share(); r = spu_run(c, *me.job, base, target, ret); } span.end(); } for (u32 k = 0; k < s.later_n; k++) if ((s32)(s.later[k].no - had) < 0) s.later[k].used = true; if (audit::on) audit::count(audit::SPU_RUN_NS, audit::now() - a0); s.loads = loads; if (loads) c.mem = nullptr; if (dbg) { dbg_dma = nullptr; c.mem = g_mem; static FILE* const f = fopen("build/runs/post.txt", "w"); dbg_text += "\n"; fwrite(dbg_text.data(), 1, dbg_text.size(), f); fflush(f); } s.name = pm.name; if (jobs_on) { u64 n = gcm_time_ns() - t0; if (job_stats) job_count(ran->name, n); timeline(ran->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); } return r;
 }
 // job_tapes.h: a worker that plays jobs from a tape, and tasks that run to their end without a wait (the engine's five)
 static u32 task_ext(SpuThread& s, u32 target); static u32 task_stop(SpuThread& s, u32 signal, u32 pc);
