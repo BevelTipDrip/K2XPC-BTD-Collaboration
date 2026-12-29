@@ -83,14 +83,16 @@ double display_follow(bool* sync) {
     *sync = false; look(); static const int way = [] { const char* e = getenv("KZ_DISPLAY_SYNC"); return e ? atoi(e) : 1; }(); if (!way) return refresh;
     if ((calls++ & 63) == 0) { Pipe p = at; // the mode may have changed, or the window moved
         static double told = 0; static u64 was = 0; static u32 idle = 0; const bool moved = told != refresh || was != size;
-        if (fd >= 0 && (moved || !mode_of(fd, at.crtc, p) || std::fabs(p.hz - at.hz) > .001)) shut();
-        if (moved) idle = 0; if (fd < 0 && idle < 32 && idle++ % 8 == 0) { /* four times: opening a card wakes a laptop's second one */ told = refresh; was = size; static std::string said; char b[160]; if (find()) snprintf(b, sizeof b, "display: screen %d of card%d, %u x %u, refreshes at %.3f Hz: frames follow it where the rates fit", at.index, at.card, at.w, at.h, at.hz); else snprintf(b, sizeof b, "display: its refreshes cannot be followed here; frames keep to a timer"); if (said != b) { said = b; kz_log("%s", b); } } }
+        const bool changed = fd >= 0 && (!mode_of(fd, at.crtc, p) || std::fabs(p.hz - at.hz) > .001); if (fd >= 0 && (moved || changed)) shut();
+        if (moved || changed) idle = 0; // a new rate is looked up at once, however often it changes: the Steam Deck's menu sets it from 45 to 90 Hz, and SDL goes on telling the same
+        if (fd < 0 && idle < 32 && idle++ % 8 == 0) { /* four times: opening a card wakes a laptop's second one */ told = refresh; was = size; static std::string said; char b[160]; if (find()) snprintf(b, sizeof b, "display: screen %d of card%d, %u x %u, refreshes at %.3f Hz: frames follow it where the rates fit", at.index, at.card, at.w, at.h, at.hz); else snprintf(b, sizeof b, "display: its refreshes cannot be followed here; frames keep to a timer"); if (said != b) { said = b; kz_log("%s", b); } } }
     return real ? real : refresh.load();
 }
 bool display_next(double last, double blanks, double frames, double& next, bool& one) {
     one = false; if (fd < 0 || !look_now(last) || variable) { std::lock_guard g(done_lock); tick = 0; return false; }
-    auto fits = [&](double rate) { const double q = at.hz / rate, r = std::round(q); return r >= 1 && std::fabs(q - r) < 0.006 * r ? (int)r : 0; };
-    int every = fits(blanks); if (!every && frames < blanks) { every = fits(frames); one = every != 0; } if (!every) { std::lock_guard g(done_lock); tick = 0; return false; }
+    // A twentieth off still fits: 60 on a screen of 59 or 62 Hz is 59 or 62 frames a second then. And never more frames than refreshes: those too many wait in the queue until it is full, and the game goes on in fits and starts (29 ms, 4 ms, 29 ms ..)
+    auto fits = [&](double rate) { const double q = at.hz / rate, r = std::round(q); return r >= 1 && std::fabs(q - r) < 0.05 * r ? (int)r : 0; };
+    int every = fits(blanks); if (!every && frames < blanks) { every = fits(frames); one = every != 0; } if (!every && at.hz < frames) { every = 1; one = frames < blanks; } if (!every) { std::lock_guard g(done_lock); tick = 0; return false; }
     if ((calls & 7) == 0) choose(); double e = 0; const double due = last + every * period; e = last_blank + shift - due; e -= std::round(e / period) * period; next = due + std::clamp(e, -.00015, .00015); // slowly: the engine measures its time step
     std::lock_guard g(done_lock); tick = last; return true;
 }
