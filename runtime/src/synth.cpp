@@ -13,6 +13,7 @@
 // State: 0 pitch, 4 place between two samples, 8 samples needed, C samples passed, 10 place, 14 the same in memory, 18 1: the end was reached, 24 samples left over from the last time, 28 how many of them are used, 2C samples unpacked, 40 the
 //   samples left over, the last at BC, 100 its own address, 104 it plays, 110 loudness in each channel and by how much it changes, 150 the same for the buses, 190 the envelope, 1C0 four filters and 280 the last one
 #include "native.h"
+#include <kz/spu_ops.h>
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -40,7 +41,8 @@ void turned(W* r) { // 8 x 8
 }
 float over(float d) { const float r = 1.f / d, e = std::fma(-r, d, 1.f); return std::fma(e, r, r); } // 1 / d, as the program gets it: an estimate, and one step nearer
 float over(float n, float d) { const float r = 1.f / d, a = n * r, e = std::fma(-a, d, n); return std::fma(e, r, a); }
-float root(float v) { const float r = 1.f / std::sqrt(v), a = r * v, e = std::fma(-r, a, bits(0x3F800001)), h = a * 0.5f; return std::fma(e, h, a); }
+float root(float v, float r) { const float a = r * v, e = std::fma(-r, a, bits(0x3F800001)), h = a * 0.5f; return std::fma(e, h, a); } // r: 1 / root of v, nearly
+float root(float v) { return root(v, 1.f / std::sqrt(v)); }
 
 // ---- what the program knows by heart: how four neighbours are weighed, 256 sets, and how ADPCM guesses the next sample from the last two, 16 ways
 struct Known { alignas(64) float weigh[256][4], one[16], two[16]; Known(const u8* w, const u8* a) { for (u32 i = 0; i < 1024; i++) weigh[0][i] = num(w + i * 4); for (u32 i = 0; i < 16; i++) { one[i] = num(a + i * 16); two[i] = num(a + i * 16 + 4); } } };
@@ -60,7 +62,7 @@ float hyperbolic_sine(float x) { // of numbers below WIDE. The last division is 
 }
 bool filter_known(const u8* p) {
     const u32 kind = word(p); const float gain = num(p + 4), hertz = num(p + 8), Q = num(p + 12); if (!kind) return true; if (kind > 8 || !small(gain) || !small(hertz) || !small(Q) || !(hertz >= 0) || !(Q > 1e-6f) || (kind > 5 && !(gain > 1e-6f))) return false;
-    return kind < 4 || kind > 6 || wide(angle(hertz), Q) < WIDE;
+    return kind < 4 || (kind > 6 ? std::fma(gain + 1.f, over(Q) - 1.f, 2 * root(gain)) > 1e-3f : wide(angle(hertz), Q) < WIDE); // (below 0: it would not be a filter but swing by itself)
 }
 struct Pass { float a1 = 0, a2 = 0, b0 = 1.f, b1 = 0, b2 = 0; };
 Pass pass(const u8* p) { // 0 none, 1 low pass, 2 high pass, 3 all pass, 4 band pass, 5 without a band, 6 a band, 7 the lows, 8 the highs louder or softer: the usual ones
@@ -71,7 +73,7 @@ Pass pass(const u8* p) { // 0 none, 1 low pass, 2 high pass, 3 all pass, 4 band 
             const float a = (sine == 0 ? bits(0x32A501AC) : sine) * hyperbolic_sine(wide(g, Q)); a1 = cosine * -2.f; a2 = 1.f - a; if (kind == 4) { b0 = a; b1 = 0; b2 = -a; } else { b0 = b2 = 1.f; b1 = a1; } float d = a + 1.f;
             if (kind == 6) { const float A = root(gain), more = A * a, less = over(a, A); b0 = more + 1.f; b2 = 1.f - more; a2 = 1.f - less; d = less + 1.f; } by = over(d);
         } else {
-            const float steep = over(Q), A = root(gain), A2 = A + A, up = A + 1.f, down = A - 1.f, less = steep - 1.f, more = gain + 1.f, cu = cosine * up, cd = cosine * down, z = sine * root(std::fma(more, less, A2));
+            const float steep = over(Q), A = root(gain), A2 = A + A, up = A + 1.f, down = A - 1.f, less = steep - 1.f, more = gain + 1.f, cu = cosine * up, cd = cosine * down, y = std::fma(more, less, A2), z = sine * root(y, std::bit_cast<float>(kz::spu_word0(kz::spu::rsqrt_steps(kz::spu_pref(std::bit_cast<u32>(y)))))); // (the translated program takes the console's estimate here and a division everywhere else, spu_ops.h: another number in this vector is beyond ours)
             if (kind == 8) { const float t = up + cd, u = up - cd, v = down + cu, r = down - cu, i0 = z + t, i2 = t - z; b1 = v * (A * -2.f); a1 = r + r; b0 = A * i0; b2 = A * i2; a2 = u - z; by = over(z + u); }
             else { const float t = up - cd, u = up + cd, v = down - cu, r = down + cu, i0 = z + t, i2 = t - z; b1 = A2 * v; a1 = r * -2.f; b0 = A * i0; b2 = A * i2; a2 = u - z; by = over(z + u); }
         }
@@ -140,7 +142,7 @@ bool Voice::look() { // what has to be unpacked this time, and whether that is s
     const float to = std::fma(256.f, pitch, between); passed = (u32)(int)to; needed = passed + (to - (float)(int)to > pitch); kept = begin ? 0 : word(s + 0x24); place = begin ? 0 : word(s + 0x10); at = begin ? word(p + 0x1C) : word(s + 0x14); if (needed + 40 > MOST || kept > 28) return false;
     used = std::min(needed, kept); int more = (int)(needed - used); end = loop == ~0u && end_ <= place + used; if (more <= 0 || end) return true;
     for (bool last = false;;) {
-        u32 n = (u32)more; if (end_ <= place + n) { n = end_ - place; if ((int)n <= 0) return false; last = true; }
+        u32 n = (u32)more; if (end_ <= place + n) { n = end_ - place; if ((int)n <= 0) { end = true; break; } last = true; }
         const u32 k = (n + in_block - 1) / in_block; if (pieces == std::size(piece) || !at || at & 15) return false; piece[pieces++] = { at, k }; place += k * in_block; more -= (int)(k * in_block); unpacked += k * in_block; at += k * block;
         if (loop != ~0u && end_ <= place) { place = loop; at = word(p + 0x20); last = false; } if (more <= 0 || last) { end = last; break; }
     }
@@ -211,10 +213,11 @@ bool synth(native::Job& j) {
     // ---- is it a job as we know it? Nothing is written yet, and nothing asked
     const u32 user = j.ls32(j.context + 0x20) & (kSpuLsSize - 1), count = j.ls32(user + 8), flags = j.ls32(user + 12); if (flags & 4) return last(j, user); if (count > VOICES) return false;
     const u32 mix = j.buffer(1), buses = j.buffer(2), voices = j.buffer(3), block = j.buffer(5); if (std::max({ mix, buses, voices }) > kSpuLsSize - 0x2800 || std::min({ mix, buses, voices, block }) < 0x4000) return false; const u32 speakers = word(j.input(block, 0x100) + 0x20) & 0xFF;
-    Voice voice[VOICES]; const u8* kept[VOICES]; u32 playing = 0; __m256i most = _mm256_setzero_si256();
+    Voice voice[VOICES]; const u8* kept[VOICES]; __m256i most = _mm256_setzero_si256();
     for (u32 i = 0; i < count; i++) {
         Voice& v = voice[i]; v.p = j.input(voices + i * 0x200, 0x200); const u8* s = kept[i] = j.input(voices + 0x1000 + i * STATE, STATE); v.s = const_cast<u8*>(s); const u32 f = word(v.p + 0x80), ea = word(s + 0x100); if (!ea || ea & 127) return false;
-        v.begin = f & 1; v.let_go = f & 2; v.plays = v.begin || (word(s + 0x104) && !(f & 4)); if (!v.plays) continue; playing++; if (!v.look()) return false;
+        v.begin = f & 1; v.let_go = f & 2; v.plays = v.begin || (word(s + 0x104) && !(f & 4)); if (!v.plays) continue; if (!v.look()) return false; for (u32 k = i & ~3u; k < i; k++) if (voice[k].plays && voice[k].pcm != v.pcm) return false; // (four at a time are unpacked, all alike)
+       
         for (u32 k = 0; k < 5; k++) if (!filter_known(v.p + 0x150 + k * 16)) return false;
         if (word(v.p + 0xA8) == 0xE4969569) return false; for (u32 k = 0x90; k < 0xD0; k += 4) if (!small(num(v.p + k))) return false; if (word(v.p + 0x1A0)) for (u32 k = 4; k < 0x30; k += 4) if (!small(num(v.p + 0x1A0 + k))) return false; // (that number: how loud it is in each channel is to be worked out from an angle)
         static const u8 fresh[0x30] = {}; const u8* e = v.begin ? fresh : s + 0x190; if ((!word(e) || v.let_go) && !envelope_known(e, v.p + 0xD0, v.begin, v.let_go)) return false; if (!v.begin) for (u32 k = 0x40; k < STATE; k += 32) if (k != 0x100) most = _mm256_max_epi32(most, _mm256_and_si256(_mm256_castps_si256(eight(s + k)), _mm256_set1_epi32(0x7FFFFFFF)));
@@ -239,7 +242,7 @@ bool synth(native::Job& j) {
     for (u32 i = 0; i < count; i++) {
         Voice& v = voice[i]; if (!v.plays) continue; u8* const s = v.s; const int none = (int)(v.needed - v.unpacked - v.used); // it ends before: silence
         if (none > 0) { memset(v.samples + v.unpacked, 0, (none + 8) * 4); memset(v.samples + v.unpacked / 4, 0, none * 4); } // (at a quarter of the way: the original takes a number of samples for one of bytes, and cuts off what is left of the sound)
-        u32 left = v.used; const u32 loop = word(v.p + 0x14); if ((int)v.used > 0 && v.needed <= v.kept) { if (v.needed > v.passed) left--; if (loop != ~0u && loop <= v.place && !((int)(word(v.p + 0x18) - loop) > (int)N)) left = 0; } left = v.kept - left;
+        u32 left = v.used; const u32 loop = word(v.p + 0x14); if ((int)v.used > 0 && v.needed <= v.kept) { if (v.needed > v.passed) left--; if (loop != ~0u && loop <= v.place && !((int)(word(v.p + 0x18) - loop) > (v.pcm ? 16 : 28))) left = 0; } left = v.kept - left;
         set(s, word(v.p + 4)); set(s + 8, v.needed); set(s + 0xC, v.passed); set(s + 0x10, v.place); set(s + 0x14, v.at); if (v.end) set(s + 0x18, word(s + 0x18) | 1); set(s + 0x1C, 0u); set(s + 0x20, 0u); set(s + 0x28, v.used); set(s + 0x2C, v.unpacked);
         if (v.unpacked && !(word(s + 0x18) & 1)) { left = v.unpacked - (v.passed - v.used); set(s + 0x28, 0u); for (u32 k = 0; k < left + 4; k++) set(s + 0xC0 - (left + 4) * 4 + k * 4, v.samples[(int)(v.unpacked - left - 4 + k)]); } set(s + 0x24, left);
         float* const x = w.x[i]; pitch(x, v.samples - v.used - 3, num(s), s, known); envelope_next(s + 0x190, v.p + 0xD0, v.begin, v.let_go); envelope(x, s + 0x190); if (word(s + 0x194) == 8) v.end = true; if (word(v.p + 0x1A0)) bend(x, v.p + 0x1A0);
