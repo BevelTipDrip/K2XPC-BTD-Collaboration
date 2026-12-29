@@ -101,6 +101,7 @@ What is left out never reaches elf08, the command list, the drawing thread or th
 - **Near the limit of what boxes can do** ([data](../../docs/data/second-level-2026-12-25.txt), 2): with each frame's own depth, the finest cells and no margin only 8 % more of what is left in would go (second level: 82 of 1,067 parts). The
   other hidden draws have boxes that stick out from behind something. So neither a sharper picture nor thinner margins are worth their risk.
 - **What the test costs:** 0.13 ms a frame in the second level (1,700 boxes, 75 to 85 ns each), after 579efb2 (a coarser level first, eight cells at once; the same answers in 18 million boxes).
+- **Verified by the user (2026-12-29), at 30 fps, the hardest case:** "I checked at 30 FPS using frame by frames of recordings with fast mouse flicks, quickly moving vehicles, and exploding level geometry, and elavator lifts; there is no visible pop-in".
 
 ## History and pitfalls
 

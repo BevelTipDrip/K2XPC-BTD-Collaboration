@@ -4,7 +4,7 @@ kind: issue
 title: "How changes go to upstream K2XPC: licence, rules, form, whose words"
 state: open
 opened: 2026-12-22
-updated: 2026-12-28
+updated: 2026-12-29
 cards:
   - "[[game-stamp-pycache]]"
   - "[[ray-split]]"
@@ -266,3 +266,4 @@ None yet.
   #150 to #153 conflict with his main since the merges: to be rebased. None of this is answered or pushed yet.
 - 2026-12-29, upstream 1.1.3 to 1.1.6 read against our pull requests (full report on this PC only): #146 to #149 are in and credited. Of #151 to #155 nothing is in upstream; all still useful. **1.1.5 has its own presenting thread, even step and recognition of an outside limiter: it covers most of #150** (left of it: the second queue, the priorities, the post effects without waiting). A rebase onto 1.1.6: #155 no conflict, #151 one line, #152 three places, #153 and #154 the settings files.
   **Three clashes that Git does not report:** (1) with our two queue threads a flip goes past `pace_take_flip()`: his pacing would be off on 16 threads and more; (2) our native visibility reads the boxes past his fix for issue 164 (pieces of buildings vanish above 100 % LEVEL OF DETAIL); (3) our clock (66D468) and his step (398348) would both correct the game's time. On this PC his pacing is even at the hand-over but not on a G-Sync screen (data/input-latency-2026-12-29.txt). Nothing said to the author yet; the pull requests are on hold.
+- **2026-12-29, the user decides:** the open pull requests (#150 to #155) stay as they are, for upstream to pull if it wants them; no more effort goes into moving them to each new release ("They can pull the PRs if they want, but I won't waste further effort on constantly revising them to work with the current version"). The rebase notes above are kept in case that changes.

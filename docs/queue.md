@@ -25,7 +25,7 @@ newest update. Change a record, not this page.
 - [hidden-objects](../issues/hidden-objects.md) [high]: Up to 93 % of the solid scene is drawn behind something else: the game hides nothing by what stands in front (updated 2026-12-25)
 - [main-thread-waits](../issues/main-thread-waits.md) [high]: The main thread waits: for the particle update in every frame, and in the 15 Hz logic tick (updated 2026-12-25)
 - [cpu-one-frame-ahead](../issues/cpu-one-frame-ahead.md) [high]: The main thread begins its next frame while the draw-list tasks of this one still run: main thread, tasks and card side by side (updated 2026-12-24)
-- [upstream-contributions](../issues/upstream-contributions.md): How changes go to upstream K2XPC: licence, rules, form, whose words (updated 2026-12-28)
+- [upstream-contributions](../issues/upstream-contributions.md): How changes go to upstream K2XPC: licence, rules, form, whose words (updated 2026-12-29)
 - [giant-ticks](../issues/giant-ticks.md): In a fight, single logic ticks compute for 10 to 17 ms and make one frame of 15 to 20 ms each (updated 2026-12-27)
 - [occlusion-query-latency](../issues/occlusion-query-latency.md): The engine waits for occlusion results (pixel counts) from the GPU: hide the latency, or replace the queries (updated 2026-12-27)
 - [dev-game-paths](../issues/dev-game-paths.md): Upstream's dev scripts find the game by fixed European names beside the checkout (updated 2026-12-22)
