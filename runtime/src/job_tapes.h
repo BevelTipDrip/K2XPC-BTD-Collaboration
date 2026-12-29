@@ -1,8 +1,9 @@
 // Jobs of the SPUs on tape: real ones, written down while the game is played, and run again without it. For whoever writes an SPU program anew: the same input for the translated program and for the new one, their output compared,
 // and the time of each. Several can work at once, and nobody has to start the game to try something.
 //
-//   KZ_JOB_TAPES=FILE[,EVERY[,MOST]]     in the game: of each program every EVERY-th job (97), and of those at most MOST (120), spread over the whole session. Written at the end.
-//   kz2 --play-tapes FILE [PROGRAM]      each job twice: exactly as it went (does the program do the same again?), then on memory that looks as it did for the job (is what it leaves there the same, and how long does it take?)
+//   KZ_JOB_TAPES=FILE[,EVERY[,MOST[,PROGRAM]]]     in the game: of each program (or this one) every EVERY-th job (97), and of those at most MOST (120), spread over the whole session. Written at the end.
+//   kz2 --play-tapes FILE [PROGRAM]      each job twice: exactly as it went (does the program do the same again?), then on memory that looks as it did for the job (is what it leaves there the same, and how long does it take?). Lines that
+//                                        somebody else changed meanwhile (moved) are not compared; a job after which the job manager goes on to something that is not on the tape does not count as right.
 //
 //   KZ_TAPE_NEAR=0.00001                 for a program that is (in part) done natively: not run exactly as it went, as it reads and writes in an order of its own; and a number may be off by so much of itself. KZ_ROUNDS=12: how often for the time.
 //

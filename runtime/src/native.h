@@ -13,8 +13,10 @@
 // KZ_LIGHT_PROBES=1 then uses it. KZ_NATIVE_CHECK=n: every n-th call of each function is done twice, first here, then, from the same state, by the original, whose result is kept. What is different, how often, and how long each takes is in
 // the log. What it wrote elsewhere in the local store is mentioned too: scratch room that nobody reads, or a result that was forgotten.
 #pragma once
+#include "before.h"
 #include "spu.h"
 #include <immintrin.h>
+#include <initializer_list>
 #include <vector>
 
 namespace native {
@@ -35,6 +37,28 @@ struct Function {
     u32 stack = 0x1000;                       // so far below the caller's stack pointer the original writes
 };
 struct Add { Add(const Function& f); };
+
+// A whole job, done natively: nothing of it is copied into the local store and back. That is what a program is written anew for: the way in and out of a function costs, and the copies push the data of everybody else out of the cache.
+//   1. What the job gets and leaves: kb docs/spu-rewrite.md; kz2 --play-tapes plays real ones without the game.
+//   2. bool f(native::Job& j). j.context is the local store address of the job's context ($3), as the job manager has laid it out, with what it loaded for the job: read it with j.ls32(address), j.at(address). Everything else is read where it lies: j.in(ea).
+//   3. Results: u8* p = j.out(ea, size); write there; j.wrote(ea, size). Before the first byte: particles that this update overwrites are kept for the draw lists (before.h). After the last: whoever sleeps on that memory is woken.
+//      Counters that others change as well: line_update (spu.h).
+//   4. What the program asks of the job manager (room, one more job, "done"): j.manager(slot, {arguments}): the function whose address stands at context + slot. As often and in the order the program does.
+//   5. static const native::AddJob mine({ "wws24", 0x30, "KZ_ANIM_NATIVE", "animation", f }); the entry counts from where the program lies.
+// false: this job is left to the translated program: then nothing may have been written yet and nothing asked of the job manager.
+struct Job : Call {
+    const u32 base, context; static constexpr u32 HERE = 0x3FFF0;
+    Job(SpuThread& t, u32 base) : Call{ t.c, t, t.ls }, base(base), context(kz::spu_word0(t.c.r[3]) & kz::kSpuLsMask) {}
+    u32 ls32(u32 address) const { return ::ld32(at(address)); }
+    static const u8* in(u32 ea) { return g_mem + ea; }
+    u8* out(u32 ea, u32 size) { if (t.before == before::WRITES) before::keep(ea, size); return g_mem + ea; }
+    void wrote(u32 ea, u32 size) { kz::spu_lines_written(ea, size); }
+    u32 manager(u32 slot, std::initializer_list<u32> args); // returns $3; what else it gives back is in the registers
+};
+struct Whole { const char* program; u32 entry; const char *setting, *name; bool (*run)(Job&); };
+struct AddJob { AddJob(const Whole& w); };
+bool job(SpuThread& t, const kz::SpuProgram& p, u32 base, u32 target); // true: it was done natively
+
 void install();                               // puts those that are switched on in their places; before upstream's own (spu_native.cpp), so that ours is the one where both have the same function
 bool originals();                             // the original runs, for a comparison: nothing is done natively inside it
 }

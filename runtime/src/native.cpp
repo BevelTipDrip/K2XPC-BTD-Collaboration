@@ -72,6 +72,22 @@ template <u32 N> u32 door(SpuContext& c, u8* ls, u32 pc) {
 template <u32... N> constexpr std::array<SpuFn, sizeof...(N)> all_doors(std::integer_sequence<u32, N...>) { return { &door<N>... }; }
 constexpr auto doors = all_doors(std::make_integer_sequence<u32, ROOM>());
 }
+// ---- whole jobs
+static Whole wholes[ROOM]; static bool whole_on[ROOM]; static u32 whole_count;
+AddJob::AddJob(const Whole& w) { if (whole_count == ROOM) return; const char* e = getenv(w.setting); whole_on[whole_count] = e && *e == '1'; wholes[whole_count++] = w; }
+u32 Job::manager(u32 slot, std::initializer_list<u32> args) {
+    u32 k = 3; for (u32 a : args) c.r[k++] = spu_pref(a); c.r[0] = spu_pref(HERE); t.ext(t, ls32(context + slot) & kSpuLsMask & ~3u); return word(3);
+}
+bool job(SpuThread& t, const SpuProgram& p, u32 base, u32 target) {
+    for (u32 k = 0; k < whole_count; k++) {
+        if (!whole_on[k] || target - base != wholes[k].entry || strcmp(p.name, wholes[k].program)) continue;
+        static std::atomic<bool> said[ROOM]; if (!said[k].exchange(true)) kz_log("%s=1: %s, whole jobs", wholes[k].setting, wholes[k].name);
+        alignas(64) SpuVec kept[50]; memcpy(kept, &t.c.r[80], 48 * sizeof(SpuVec)); kept[48] = t.c.r[0]; kept[49] = t.c.r[1]; Job j(t, base); if (!wholes[k].run(j)) { if (t.c.r[0][0] != kept[48][0] || memcmp(&t.c.r[80], kept, 48 * sizeof(SpuVec))) spu_die(t, "native: %s was given back, but not as it came", wholes[k].name); return false; }
+        memcpy(&t.c.r[80], kept, 48 * sizeof(SpuVec)); t.c.r[0] = kept[48]; t.c.r[1] = kept[49]; return true;
+    }
+    return false;
+}
+
 void install() {
     for (u32 k = 0; k < slot_count; k++) {
         Slot& s = *slots[k]; if (!s.on) continue; const SpuProgram* p = nullptr; for (u32 i = 0; i < kSpuProgramCount; i++) if (!strcmp(kSpuPrograms[i]->name, s.f.program)) p = kSpuPrograms[i];
