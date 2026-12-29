@@ -70,51 +70,53 @@ struct Entries { // a list that is read and written again at the same time
     void keep() { const u32 n = r.b(src + 3); u32 i = 0; do r.q(e + i, r.q(src + i)); while ((i += 16) < (n & 0xF0)); src += n; } // the next old entry is one of the new list, too
     void close(u32 room) { store(); const u32 n = written + 1; r.w(track + 4, n); u32 flags = r.w(track + 8), have = flags & 0x3FFFFFFF, to = r.w(track); if ((int)n > (int)have) { if ((int)flags >= 0) give(r, to, have * 4); do have *= 2; while ((int)n > (int)have); to = take(r, have * 4); flags = have; r.w(track, to); } r.put(fresh, to, n * 4 + 15 & ~15u); r.w(track + 8, flags); r.q(ROOM, ai(r.q(ROOM), -0x1000)); }
 };
-u32 child(const Run& r, u32 mesh, u32 name, u32 to) { return r.call(r.w(KINDS + r.w(mesh + 12) * 64 + 36), mesh, name, to); }
 bool apart(const Run& r, u32 in, u32 e, V& how_far) { // they have not come near enough since they were last looked at
     const V m = r.q(in + 160), d = fs(r.one(e + 28), fa(sum842(fm(m, r.q(e + 16))), u(m))); how_far = d; return !more(r.one(r.w(in + 32) + 32), d);
 }
-bool list_against(Run& r, u32 track, u32 input, u32 mesh, u32 names, u32 out) { // names: which ones are near, in order, the last is FFFFFFFF; 0: the same as last time
-    const V before = r.q(ROOM); Frame frame(r, 2000); const u32 F = frame.at, in = F + 400, part = F + 80, shape = F + 752, other = F + 576, then_a = F + 272, then_b = F + 144; r.q(ROOM, ai(before, 0x1000));
-    r.copy(in, input, INPUT); const u32 b = r.w(in + 16), ways = r.w(r.w(in + 32)); r.all(in + 16, part); r.q(part + 32, r.q(b + 32)); r.all(part + 48, b); bool have_a = false, have_b = false; Entries l{ r, track }; l.open(w0(before)); r.all(in + 144, l.ea - l.out[0]);
+// names: which ones are near, in order, the last is FFFFFFFF; 0: the same as last time. With a mesh on both sides (one, mesh) a name is two words, A's and B's, and B's counts first; an entry has A's at +4
+void list_against(Run& r, u32 track, u32 input, u32 one, u32 mesh, u32 names, u32 out) {
+    struct Side { u32 mesh, part, shape, name = ~0u; }; const V before = r.q(ROOM); Frame frame(r, one ? 2416 : 2000); const u32 F = frame.at, in = one ? F + 464 : F + 400, other = one ? F + 640 : F + 576, then_a = one ? F + 336 : F + 272, then_b = one ? F + 208 : F + 144, step = one ? 8 : 4;
+    Side A{ one, F + 80, F + 0x430 }, B{ mesh, one ? F + 144 : F + 80, one ? F + 0x530 : F + 752 }; r.q(ROOM, ai(before, 0x1000)); r.copy(in, input, INPUT); const u32 ways = r.w(r.w(in + 32)); bool have_a = false, have_b = false;
+    const auto stands_for = [&](const Side& s, u32 at) { const u32 whole = r.w(at); r.all(at, s.part); r.q(s.part + 32, r.q(whole + 32)); r.all(s.part + 48, whole); }; if (one) stands_for(A, in); stands_for(B, in + 16); Entries l{ r, track }; l.open(w0(before)); r.all(in + 144, l.ea - l.out[0]);
     const auto way = [&](u32 e, int which) { return r.w(ways + r.b(e + 1) * 32 + WAYS + which); };
+    const auto child = [&](Side& s, u32 name) { if (one && s.name == name) return; s.name = name; r.all(s.part, r.call(r.w(KINDS + r.w(s.mesh + 12) * 64 + 36), s.mesh, name, s.shape)); r.all(s.part + 16, name); };
     for (;;) {
-        u32 name; const u32 e = l.e; bool fresh = false;
-        if (!names) { name = r.w(l.src + 8); l.keep(); }
-        else if (name = r.w(names); name == r.w(l.src + 8)) { l.keep(); names += 4; }
-        else if (name > r.w(l.src + 8)) { const u32 s = l.src; l.src += r.b(s + 3); r.call(way(s, -12), s, (r.b(s) & 14) == 4 ? s + 32 : s + 16, r.w(in + 48), r.w(out + 16), ways); goto next; } // no longer near
+        u32 name, first = ~0u; const u32 e = l.e; bool fresh = false; const u32 old = r.w(l.src + 8), old_first = r.w(l.src + 4); if (names) { name = r.w(names + step - 4); if (one) first = r.w(names); }
+        if (!names) { name = old; first = old_first; l.keep(); }
+        else if (name == old && (!one || first == old_first)) { l.keep(); names += step; }
+        else if (name > old || (one && name == old && first > old_first)) { const u32 s = l.src; l.src += r.b(s + 3); r.call(way(s, -12), s, (r.b(s) & 14) == 4 ? s + 32 : s + 16, r.w(in + 48), r.w(out + 16), ways); goto next; } // no longer near
         else fresh = true;
         if (fresh) {
-            if (!(r.call(r.w(FILTER), r.w(in + 32), r.w(input), r.w(input + 16), mesh, name) >> 24)) { r.w(e, 0x10); r.w(e + 4, ~0u); r.w(e + 8, name); }
+            const u32 meet = one ? r.call(r.w(FILTER + 16), r.w(in + 32), r.w(input), r.w(input + 16), one, mesh, first, name) : r.call(r.w(FILTER), r.w(in + 32), r.w(input), r.w(input + 16), mesh, name); names += step; r.w(e + 4, first); r.w(e + 8, name);
+            if (!(meet >> 24)) r.w(e, 0x10);
             else {
-                const u32 s = child(r, mesh, name, shape); r.all(part + 16, name); r.all(part, s); r.w(e + 4, ~0u); r.w(e + 8, name); const u32 table = ways + r.w(r.w(r.w(in)) + 12) * 16 + r.w(s + 12) + (r.w(r.w(in + 32) + 80) ? 256 : 0); r.b(e + 1, r.b(table)); r.b(e + 2, 0);
+                child(B, name); if (one) child(A, first); const u32 table = ways + r.w(r.w(r.w(in)) + 12) * 16 + r.w(r.w(r.w(in + 16)) + 12) + (r.w(r.w(in + 32) + 80) ? 256 : 0); r.b(e + 1, r.b(table)); r.b(e + 2, 0);
                 const bool swap = way(e, 8) == 2; if (swap) swapped(r, in, other); const u32 kind = way(e, -4) ? 4 : 2; r.b(e, kind + swap); if (kind == 4) { r.w(e + 12, 0xBF800000); r.q(e + 16, _mm_setzero_si128()); } r.b(e + 3, r.call(way(e, -16), swap ? other : in, e, e + (kind == 4 ? 32 : 16)) - e);
             }
-            names += 4;
         }
         switch (const u32 kind = r.b(e)) {
         case 0: case 1: l.e = e + 16; break;
-        case 2: { const u32 s = child(r, mesh, name, shape); r.all(part + 16, name); r.all(part, s); l.e = r.call(way(e, 0), in, e, e + 16, 0u, out); r.b(e + 3, l.e - e); break; }
-        case 3: { swapped(r, in, other); const u32 s = child(r, mesh, name, shape); r.all(part + 16, name); r.all(part, s); const V moment = r.one(out + 3136); const u32 from = r.w(out); l.e = r.call(way(e, 0), other, e, e + 16, 0u, out); r.b(e + 3, l.e - e); swap_contacts(r, out, from, moment); break; }
+        case 2: child(B, name); if (one) child(A, first); l.e = r.call(way(e, 0), in, e, e + 16, 0u, out); r.b(e + 3, l.e - e); break;
+        case 3: { swapped(r, in, other); child(B, name); if (one) child(A, first); const V moment = r.one(out + 3136); const u32 from = r.w(out); l.e = r.call(way(e, 0), other, e, e + 16, 0u, out); r.b(e + 3, l.e - e); swap_contacts(r, out, from, moment); break; }
         case 4: case 5: {
             const bool swap = kind == 5; if (swap) swapped(r, in, other); const u32 my = swap ? other : in, all = r.w(my + 32); V d; bool near_ = false;
             if (!same_number(r.one(e + 12), r.one(all + 144))) {
                 const u32 quality = r.w(all + 208);
                 if (!r.w(quality + 16)) { r.w(e + 12, r.w(all + 160)); d = fm(r.one(quality + 32), num(swap ? 0x3F000000 : 0x3DCCCCCC)); r.q(e + 16, _mm_setzero_si128()); r.w(e + 28, w0(d)); near_ = true; }
                 else {
-                    const u32 then = swap ? then_b : then_a, things = swap ? F + 1264 : F + 1008; if (bool& have = swap ? have_b : have_a; !have) { begin_of_step(r, my, things, then); have = true; if (swap) { const u32 p = r.w(other + 16); r.q(F + 1344, r.q(p + 16)); r.q(F + 1328, r.q(p)); } }
-                    const u32 s = child(r, mesh, name, shape), t = swap ? things : things + 64; r.all(part + 16, name); r.all(part, s); r.all(t, s); r.all(t + 16, name); r.call(way(e, -4), then, e, e + 32, e + 16);
+                    const u32 then = swap ? then_b : then_a, things = F + (one ? swap ? 816 : 1584 : swap ? 1264 : 1008); if (bool& have = swap ? have_b : have_a; !have) { begin_of_step(r, my, things, then); have = true; if (swap) { const u32 p = r.w(other + 16); r.q(things + 80, r.q(p + 16)); r.q(things + 64, r.q(p)); } }
+                    child(B, name); if (one) child(A, first); const auto put = [&](u32 t, const Side& s) { r.all(t, r.w(s.part)); r.all(t + 16, s.name); }; put(swap ? things : things + 64, B); if (one) put(swap ? things + 64 : things, A); r.call(way(e, -4), then, e, e + 32, e + 16);
                 }
             }
             if (!near_) { r.w(e + 12, r.w(r.w(my + 32) + 160)); if (apart(r, my, e, d)) { r.w(e + 28, w0(d)); if (!r.b(e + 2)) l.e = e + r.b(e + 3); else { l.e = r.call(way(e, -8), e, e + 32, r.w(my + 48), r.w(out + 16)); r.b(e + 3, l.e - e); } break; } }
-            r.all(my + 128, w0(d)); const u32 s = child(r, mesh, name, shape); r.all(part, s); r.all(part + 16, name); const V moment = r.one(out + 3136); const u32 from = r.w(out); l.e = r.call(way(e, 0), my, e, e + 32, e + 16, out); r.b(e + 3, l.e - e); if (swap) swap_contacts(r, out, from, moment); break; }
+            r.all(my + 128, w0(d)); child(B, name); if (one) child(A, first); const V moment = r.one(out + 3136); const u32 from = r.w(out); l.e = r.call(way(e, 0), my, e, e + 32, e + 16, out); r.b(e + 3, l.e - e); if (swap) swap_contacts(r, out, from, moment); break; }
         case 6: l.e = e + 32; break;
         }
     next:
         if (l.src == l.src_end && !l.another()) break;
         if (!l.room_for_next()) r.all(in + 144, l.ea - l.out[0]);
     }
-    l.close(w0(before)); return true;
+    l.close(w0(before));
 }
 
 // ---- which triangles of a mesh, or parts of a thing, are near (programs: 13760, 14D98)
@@ -149,11 +151,11 @@ u32 parts_of(const Run& r, u32 b) { // where the triangles come from (program: 1
 }
 u32 in_mesh(Run& r, u32 in, u32 track, u32 out) {
     const V before = r.q(ROOM); const u32 names = w0(before); Frame frame(r, 176); r.q(ROOM, ai(before, 0x1000)); other_way(r, frame.at + 32, in + 64); const int n = near_names(r, r.w(in), r.w(in + 16), frame.at + 32, r.q(in + 160), r.w(in + 32), 0, names);
-    list_against(r, track, in, parts_of(r, r.w(in + 16)), n > -1 ? names : 0, out); r.q(ROOM, before); return track + 16;
+    list_against(r, track, in, 0, parts_of(r, r.w(in + 16)), n > -1 ? names : 0, out); r.q(ROOM, before); return track + 16;
 }
 u32 in_parts(Run& r, u32 in, u32 track, u32 out) { // all parts that are not switched off
     const V before = r.q(ROOM); const u32 names = w0(before), s = r.w(r.w(in + 16)), n = r.w(s + 28); Frame frame(r, 64); r.q(ROOM, ai(before, (int)(n * 4 + 131 & ~127u))); u32 k = 0; for (u32 i = 0; (int)i < (int)n; i++) if (i > 255 || r.w(s + 80 + (i >> 5) * 4) >> (i & 31) & 1) r.w(names + k++ * 4, i); r.w(names + k * 4, ~0u);
-    list_against(r, track, in, s, names, out); r.q(ROOM, before); return track + 16;
+    list_against(r, track, in, 0, s, names, out); r.q(ROOM, before); return track + 16;
 }
 
 // ---- a store for what is fetched: +10 bytes of a line, +20 which bits of an address / 8 choose the row, +30 rows of four, +40 where the lines are, +50 the rows: where each of the four is, whose it is, how long ago it was asked for
@@ -226,9 +228,10 @@ bool pairs(Run& r, u32 all, u32 queue, u32 params, u32 job, u32& result) {
     const u32 from = r.w(job + 0x24) + 8 + r.w(job + 0xC) * 4; if (line_others) [[unlikely]] line_others(from, 4); const u32 to = there(from); r.put(R, to, 0x120); r.unread(to + 28, 4); r.unread(to + 32 + used, 0x100 - used); r.q(ROOM, before); (void)queue; (void)result; return true;
 }
 
-bool f15688(native::Call& a) { Run r(a); return list_against(r, a.word(3), a.word(5), a.word(6), a.word(7), a.word(8)); }
+bool f15688(native::Call& a) { Run r(a); list_against(r, a.word(3), a.word(5), 0, a.word(6), a.word(7), a.word(8)); return true; }
+bool f16d50(native::Call& a) { Run r(a); list_against(r, a.word(3), a.word(5), a.word(6), a.word(7), a.word(8), a.word(9)); return true; }
 bool f43f0(native::Call& a) { const u32 all = a.word(3), queue = a.word(4), params = a.word(5), job = a.word(6); u32 what = 0; { Run r(a); pairs(r, all, queue, params, job, what); what = r.call(0x11970, queue, 3u, job, job, 0u, 0u); } a.c.r[3] = kz::spu_pref(what); return true; }
 bool f13760(native::Call& a) { const u32 in = a.word(3), track = a.word(5), out = a.word(7); u32 end; { Run r(a); end = in_mesh(r, in, track, out); } a.c.r[3] = kz::spu_pref(end); return true; }
 bool f14d98(native::Call& a) { const u32 in = a.word(3), track = a.word(5), out = a.word(7); u32 end; { Run r(a); end = in_parts(r, in, track, out); } a.c.r[3] = kz::spu_pref(end); return true; }
-const native::Add all[] = { native::Function{ "elf01", 0x13760, "KZ_COLLIDE_WHOLE", "collisions, a thing and a mesh", f13760 }, native::Function{ "elf01", 0x14D98, "KZ_COLLIDE_WHOLE", "collisions, a thing and one of parts", f14d98 }, native::Function{ "elf01", 0x43F0, "KZ_COLLIDE_WHOLE", "collisions, a job", f43f0 }, native::Function{ "elf01", 0x15688, "KZ_COLLIDE_WHOLE", "collisions, a list of triangles against a thing", f15688 } };
+const native::Add all[] = { native::Function{ "elf01", 0x13760, "KZ_COLLIDE_WHOLE", "collisions, a thing and a mesh", f13760 }, native::Function{ "elf01", 0x14D98, "KZ_COLLIDE_WHOLE", "collisions, a thing and one of parts", f14d98 }, native::Function{ "elf01", 0x43F0, "KZ_COLLIDE_WHOLE", "collisions, a job", f43f0 }, native::Function{ "elf01", 0x15688, "KZ_COLLIDE_WHOLE", "collisions, a list of triangles against a thing", f15688 }, native::Function{ "elf01", 0x16D50, "KZ_COLLIDE_WHOLE", "collisions, a list of triangles against another", f16d50 } };
 }
