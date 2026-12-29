@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**49 changes in use**, 17 built but not used, 8 tried and dropped, 8 for measuring. Last card changed: 2026-12-28.
+**49 changes in use**, 19 built but not used, 8 tried and dropped, 8 for measuring. Last card changed: 2026-12-29.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -220,8 +220,10 @@ These work, but are not in the set we use, because the gain was too small or was
 | [occlusion-old-counts](../changes/renderer/occlusion-old-counts.md) | The card stopped about eight times a frame to decide by a pixel count whether a light is drawn. With this it uses the counts of two frames ago, or draws the light anyway. | none shown |
 | [particle-update](../changes/spurs/particle-update.md) | Every particle system is moved on by a job that copied up to 9 KB in for a few particles, half of the time for none. Now it is C++ that works where the data lies. | 5.1 → 0.8 us a job |
 | [physics-first](../changes/spurs/physics-first.md) | In the physics step the main thread waits for Havok's jobs and ray casts while other jobs are ahead of them in line. Now they go first. | 3 fps when it was built; with everything else in it costs 11 to 15 fps of the 1 % low, so it is off again |
+| [physics-native](../changes/spurs/physics-native.md) | What falls, flies and collides is worked out by two programs that the main thread waits for. In an explosion a long frame waits for them. | being written, not measured yet |
 | [plain-jump](../changes/runtime/plain-jump.md) | Switching from one game object to the next unwound the whole stack. Now it only sets the registers. | 0.1 ms of a logic tick at most |
 | [probes-native](../changes/spurs/probes-native.md) | Some 540 tiny jobs a frame work out how light falls on objects; starting them costs about as much as the work. | 1.7 → 0.25 ms a frame, 511 → 112 jobs |
+| [raycast-native](../changes/spurs/raycast-native.md) | Every spark asks with a ray what it would hit. The whole job is done on the game's memory, without copies. | being written, not measured yet |
 | [reverb-native](../changes/spurs/reverb-native.md) | The reverb copied a piece of each delay line in and out for every 5 ms of sound. Now it works where the lines lie in memory. | 80 → 7.5 us a job |
 | [ring-vram](../changes/renderer/ring-vram.md) | Index and constant data written straight into video memory. | not measured in the game |
 | [shadows-native](../changes/spurs/shadows-native.md) | The lists of what casts shadows, made on the game's memory instead of copies. | 162 → 24 us a run (on tape) |

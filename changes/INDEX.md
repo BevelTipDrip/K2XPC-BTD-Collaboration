@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-82 card(s).
+84 card(s).
 
 ## runtime
 
@@ -53,11 +53,13 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [particles-late](spurs/particles-late.md) | rejected | off | no | KZ_PARTICLES_LATE: the draw lists begin without waiting for the particle update (rejected) |
 | [physics-awake](spurs/physics-awake.md) | rejected | n/a | no | KZ_PHYSICS_AWAKE=us: the physics' tasks look longer for their next job before they sleep |
 | [physics-first](spurs/physics-first.md) | active | off | candidate | KZ_PHYSICS_FIRST=1: Havok's tasks and the ray casts before all other jobs, as the main thread waits for them |
+| [physics-native](spurs/physics-native.md) | active | off | candidate | The physics' two SPU programs, collide (elf01) and integrate (elf00), natively |
 | [physics-tasks](spurs/physics-tasks.md) | rejected | n/a | no | KZ_PHYSICS_TASKS=6: Havok's collisions on six SPU workers instead of the four the game asks for |
 | [probes-native](spurs/probes-native.md) | active | off | candidate | KZ_PROBES_NATIVE: the light at the place of an object (wws05) in C++, as a job or without one |
 | [quality-keep](spurs/quality-keep.md) | active | on | candidate | KZ_QUALITY_KEEP: an object's level of detail and parts are kept from the last time, while nothing they depend on has changed |
 | [ray-memory](spurs/ray-memory.md) | active | off | submitted | KZ_RAY_MEMORY: particle rays answered from surfaces hit lately and from one long ray along a particle's way |
 | [ray-split](spurs/ray-split.md) | active | off | submitted | KZ_RAY_SPLIT: a ray job (wws04) with many rays is cut into pieces, and workers with nothing to do cast them |
+| [raycast-native](spurs/raycast-native.md) | active | off | candidate | KZ_RAYCAST_NATIVE: the ray casts (wws04) as whole jobs in C++ |
 | [rays-native](spurs/rays-native.md) | active | off | submitted | KZ_RAYS_NATIVE=1: the two large functions of the particles' ray casts (wws04), natively |
 | [rays-physics](spurs/rays-physics.md) | active | off | submitted | KZ_PHYSICS_RAYS=1: the ray casts of elf04 (sounds, game logic, physics) through the same native functions as the particles' |
 | [regflow-interrupts](spurs/regflow-interrupts.md) | active | on | submitted | spurecomp: an SPU's switching of interrupts stores the registers only when a handler really runs |
