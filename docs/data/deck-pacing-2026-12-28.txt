@@ -324,3 +324,13 @@ What grows in the slow frames (waits and jobs of the last 224 s: 80 frames of 22
   Parts of collide and of the ray casts are native already (KZ_COLLIDE, KZ_TRIANGLES, KZ_RAYS_NATIVE); neither program is as a whole.
   CORRECTED THE SAME DAY: the times of the physics' tasks hold their waiting for each other (found by the agent that writes them anew; counted from the same recording, SPU_SLEEP and SPU_SPIN inside each run). Work alone, calm -> slow, ms a frame:
   ray casts 2.4 -> 10.5; collide 0.9 -> 6.5 (all 1.3 -> 8.5); kd-tree 1.7 -> 3.6 (3.7 -> 7.7); integrate 0.5 -> 2.3 (1.0 -> 5.2); sound (elf21) 1.1 -> 4.2. The others do not wait inside a run. Physics together 1.4 -> 8.8, not 2.3 -> 13.7; the main thread's wait for it (0.9 -> 4.5) is as it was.
+
+AN EXPLOSION ON THE DECK BY SCRIPT, AND THE NATIVE RAY CASTS (2026-12-29, 14:06 to 14:16; test/even-beat 9f7700e: ccbce64 with feature/native-raycast and the route's playback; save route-canisters, blast.route: the canisters in the guard tower; 60, MSAA 2, automatic clock, KZ_BEAT=3, KZ_ARRIVE=14, all
+ten native programs, a player who cannot die; jobs recorded; the order off, on, on, off). Seconds 26 to 33 of the route, with the explosion:
+                 pictures   missed refreshes   1 % / 0.1 % low   longest       whole route: missed
+  rd-off            381          54              29.4 / 28.2       35.6 ms       55
+  re-off            382          50              29.4 / 22.5       49.9          51
+  rd-on             418           2              57.2 / 29.5       34.4           6
+  re-on             418           2              57.3 / 29.6       34.0           5
+The five seconds with the most ray jobs, ms of work a frame, re-off -> re-on: ray casts 18.2 (30 jobs) -> 5.7 (36); all SPU work 50.3 -> 37.2; the main thread waits for job lists 2.5 -> 0.7, for physics 1.9 -> 1.8. Off means: KZ_RAYS_NATIVE and KZ_TRIANGLES on, the job around them translated.
+What is left there, by size (re-on): ray casts 5.7, visibility (elf13) 4.4, kd-tree (elf04) 3.7, skinning 3.7, particle update 3.3, collide (elf01) 3.0. In shooting without an explosion (35 s) none missed a refresh, with or without.

@@ -154,6 +154,8 @@ def main(program):
         env['KZ_GPU_CACHE'] = os.path.join(AUTO, 'gpu-' + job['program'])
         if not os.path.isdir(env['KZ_GPU_CACHE']):
             shutil.copytree(os.path.join(ROOT, 'userdata', 'gpu'), env['KZ_GPU_CACHE'])
+    if 'route' in job.get('views', []):
+        env['KZ_ROUTE'] = os.path.join(AUTO, 'routes', job.get('route', 'blast.route'))
     env.update(job.get('set', {}))
     gpu_was, gpu, stop = gpu_as(job['gpu']) if job.get('gpu') else None, [], threading.Event()
     threading.Thread(target=watch_gpu, args=(gpu, stop), daemon=True).start()
@@ -239,6 +241,10 @@ def main(program):
                     way = math.radians(mid + (70 if view == 'swing' else 40) * math.sin(t / 9 * 2 * math.pi))
                     put('face/%.2f/%.2f' % (x + 200 * math.sin(way), y + 200 * math.cos(way)) + (' mouse1' if view == 'fire' and t % 3 < 2.5 else ' r' if view == 'fire' and t % 12 > 11 else ''))
                     nap(0.04, 'measuring')
+                put('')
+            elif view == 'route':                               # what somebody played on the PC (k2xroute.py), from its save: route-canisters and blast.route: an explosion
+                put('route')
+                wait(r'route: done', 150, 'playing the route')
                 put('')
             else:
                 raise Stuck('no such view: ' + view)

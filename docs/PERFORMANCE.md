@@ -223,7 +223,7 @@ These work, but are not in the set we use, because the gain was too small or was
 | [physics-native](../changes/spurs/physics-native.md) | What falls, flies and collides is worked out by two programs that the main thread waits for. In an explosion a long frame waits for them. | being written, not measured yet |
 | [plain-jump](../changes/runtime/plain-jump.md) | Switching from one game object to the next unwound the whole stack. Now it only sets the registers. | 0.1 ms of a logic tick at most |
 | [probes-native](../changes/spurs/probes-native.md) | Some 540 tiny jobs a frame work out how light falls on objects; starting them costs about as much as the work. | 1.7 → 0.25 ms a frame, 511 → 112 jobs |
-| [raycast-native](../changes/spurs/raycast-native.md) | Every spark asks with a ray what it would hit. The whole job is done on the game's memory, without copies. | 82 → 18 us a job, 190 → 17 KB read (on tape) |
+| [raycast-native](../changes/spurs/raycast-native.md) | Every spark asks with a ray what it would hit. The whole job is done on the game's memory, without copies. | 82 → 18 us a job; on the Steam Deck an explosion at 60 fps: 50 missed refreshes → 2 |
 | [reverb-native](../changes/spurs/reverb-native.md) | The reverb copied a piece of each delay line in and out for every 5 ms of sound. Now it works where the lines lie in memory. | 80 → 7.5 us a job |
 | [ring-vram](../changes/renderer/ring-vram.md) | Index and constant data written straight into video memory. | not measured in the game |
 | [shadows-native](../changes/spurs/shadows-native.md) | The lists of what casts shadows, made on the game's memory instead of copies. | 162 → 24 us a run (on tape) |
