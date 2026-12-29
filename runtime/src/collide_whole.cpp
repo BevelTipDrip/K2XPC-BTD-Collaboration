@@ -63,11 +63,12 @@ struct Entries { // a list that is read and written again at the same time
     const Run& r; const u32 track; u32 old, fresh, piece[2], out[2]; u32 next = 1, written = 0, ea, src, src_end, e; bool more_out = false; // track: +0 where the addresses of the pieces are, +4 how many, +8 for how many there is room (negative: they follow at +C)
     void open(u32 room) { // room: 1000 bytes
         old = room; fresh = room + 0x400; piece[0] = room + 0x800; piece[1] = room + 0xA00; out[0] = room + 0xC00; out[1] = room + 0xE00; const u32 n = r.w(track + 4); if ((int)r.w(track + 8) >= 0) r.get(old, r.w(track), n * 4 + 15 & ~15u); else for (u32 i = 0; i < n; i++) r.w(old + i * 4, r.w(track + 12 + i * 4));
-        ea = r.w(old); r.get(piece[0], ea, PIECE); begin(piece[0]); e = out[0] + 16; }
+        ea = r.w(old); bring(piece[0], ea); begin(piece[0]); e = out[0] + 16; }
+    void bring(u32 to, u32 from) { if (line_others) [[unlikely]] line_others(from, PIECE); const u32 n = std::min(there(from) + 31 & ~15u, PIECE); memcpy(r.ls + to, g_mem + from, n); } // what is in it; most have a few entries
     void begin(u32 p) { src = p + 16; src_end = p + r.w(p) + 16; }
-    bool another() { if ((int)r.w(track + 4) <= (int)next) return false; r.get(piece[1], r.w(old + next * 4), PIECE); give(r, r.w(old + next * 4), PIECE); next++; std::swap(piece[0], piece[1]); begin(piece[0]); return true; }
-    void store() { r.w(out[0], e - (out[0] + 16)); r.w(fresh + written * 4, ea); r.put(out[0], ea, PIECE);
-        if (!native::Job::leftovers) return; const u32 used = e - out[0]; r.unread(ea + 4, 12); r.unread(ea + used, PIECE - used); // (what the rest held before)
+    bool another() { if ((int)r.w(track + 4) <= (int)next) return false; bring(piece[1], r.w(old + next * 4)); give(r, r.w(old + next * 4), PIECE); next++; std::swap(piece[0], piece[1]); begin(piece[0]); return true; }
+    void store() { r.w(out[0], e - (out[0] + 16)); r.w(fresh + written * 4, ea); const u32 used = e - out[0]; r.put(out[0], ea, used);
+        if (!native::Job::leftovers) return; r.unread(ea + 4, 12); r.unread(ea + used, PIECE - used); // (what the rest held before)
         for (u32 p = out[0] + 16; p < e && r.b(p + 3); p += r.b(p + 3)) if (r.b(p) < 4) r.unread(ea + (p - out[0]) + 12, 4); else if ((r.b(p) & 14) == 4) { const u32 n = 32 + memory_bytes(r, p + 32); if (n < r.b(p + 3)) r.unread(ea + (p - out[0]) + n, r.b(p + 3) - n); } }
     bool room_for_next() { if ((int)(r.b(src + 3) + e - (out[0] + 16)) <= 416) return true; store(); ea = take(r, PIECE); std::swap(out[0], out[1]); written++; e = out[0] + 16; return false; } // false: it goes on in a new piece
     void keep() { const u32 n = r.b(src + 3); u32 i = 0; do r.q(e + i, r.q(src + i)); while ((i += 16) < (n & 0xF0)); src += n; } // the next old entry is one of the new list, too
