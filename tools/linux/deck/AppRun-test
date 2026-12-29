@@ -10,9 +10,9 @@ while IFS='=' read -r k v || [ -n "$k" ]; do v=$(printf %s "$v" | tr -d '\r '); 
 export KZ_ANIM_NATIVE=1 KZ_REVERB_NATIVE=1 KZ_SYNTH_NATIVE=1 KZ_UPDATE_NATIVE=1 KZ_GEOMETRY_NATIVE=1 KZ_FEEDER_NATIVE=1 KZ_VERTICES_NATIVE=1 KZ_PROBES_NATIVE=2 KZ_FORWARD_NATIVE=1 KZ_SHADOWS_NATIVE=1 KZ_PARTICLE_FEEDERS=1
 export KZ_PRESENT_THREAD=1 KZ_POST_AT_ONCE=1 KZ_STEADY_CLOCK=0
 # The beat (2026-12-29): with a fixed FRAME RATE (30 to 120, MONITOR, HALF) a frame is handed over evenly, just after it is done, at the rate of the screen or the game, whichever is lower. UNCAPPED: no beat, as before.
-export KZ_BEAT=2 KZ_PRESENT_RESERVE=0
+export KZ_BEAT=2 KZ_PRESENT_RESERVE=0 KZ_LEAVE_OUT=2 KZ_PACE_SHOWN=1   # a frame is left out where two still wait in front of the screen, instead of holding the game; and when each was shown
 n=$(($(cat "$KZ_SDK_ROOT/pace/starts" 2>/dev/null || echo 0) + 1)); echo $n > "$KZ_SDK_ROOT/pace/starts"
-# What every thread waits for and every SPU job, the last minutes of it (300 MB in memory, written when the game is left): for the explosions, 2026-12-29
-export KZ_WAITS="$KZ_SDK_ROOT/pace/$n-beat.waits" KZ_WAITS_LAST=300 KZ_WAITS_JOBS=1
+# What every thread waits for and every SPU job, the last minutes of it (900 MB in memory, written when the game is left): for the explosions, 2026-12-29
+export KZ_WAITS="$KZ_SDK_ROOT/pace/$n-beat.waits" KZ_WAITS_LAST=900 KZ_WAITS_JOBS=1
 export KZ_LOG_TIME=1 KZ_FRAMES="$KZ_SDK_ROOT/pace/$n-beat.csv" KZ_PACE_LOG="$KZ_SDK_ROOT/pace/$n-beat.pace"; echo "$(date '+%d %H:%M:%S') start $n: beat" >> "$KZ_SDK_ROOT/pace/list.txt"
 exec "$here/k2xpc/K2XPC" "$@"

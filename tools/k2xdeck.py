@@ -54,7 +54,7 @@ def run(a):
         sys.exit('a game runs on the Deck: left alone')
     number = shortcut()
     pairs = lambda t: dict(x.split('=', 1) for x in t.split(',') if x)
-    job = {'name': a.name, 'set': pairs(a.set), 'settings': pairs(a.settings), 'seconds': a.seconds, 'views': a.views.split(','), 'save': a.save, 'gpu': a.gpu, 'player': a.player, 'jobs': a.jobs, 'program': a.program, 'pin': a.pin}
+    job = {'name': a.name, 'set': pairs(a.set), 'settings': pairs(a.settings), 'seconds': a.seconds, 'views': a.views.split(','), 'save': a.save, 'gpu': a.gpu, 'player': a.player, 'jobs': a.jobs, 'program': a.program, 'pin': a.pin, 'cores': [int(x) for x in a.cores.split(',') if x], 'nice': a.nice}
     ssh('cat > %s/next.json' % THERE, data=json.dumps(job))
     ssh(SESSION + 'timeout 15 steam steam://rungameid/%d >/dev/null 2>&1 < /dev/null' % number)
     limit, t0, seen = 300 + (a.seconds + 5) * len(job['views']), time.time(), False
@@ -116,6 +116,8 @@ q.add_argument('--seconds', type=float, default=20)
 q.add_argument('--views', default='still,swing')
 q.add_argument('--save', default='heavy-level2')
 q.add_argument('--player', action='store_true', help='the build without tools for development')
+q.add_argument('--cores', default='', help='the game on these processors only, from the first view on: 0,1,2,3,4,5 leaves one core (6 and 7 are its halves) to the compositor')
+q.add_argument('--nice', type=int, default=0, help='all threads of the game that much further back in the queue (1 to 19), from the first view on')
 q.add_argument('--pin', default='', choices=['', 'main', 'both', 'pair'], help='every 9 s, by turns, the main thread gets a core of its own (deckrun.py, PINS); then: k2xdeckpins.py')
 q.add_argument('--program', default='', choices=['', 'up', 'prs', 'lean'], help='up: the author\'s version, prs: the pull requests, lean: those and what is being tried on top; all with the author\'s game code and without our switches')
 q.add_argument('--jobs', action='store_true', help='every job of the SPUs and every wait as well: <captures>/deck/NAME.waits')

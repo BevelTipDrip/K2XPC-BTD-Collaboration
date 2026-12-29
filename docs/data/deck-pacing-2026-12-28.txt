@@ -213,3 +213,14 @@ To be tried: the game on six of the eight processors (one core left for the comp
 Its margin has a setting for programs (the property GAMESCOPE_TUNEABLE_VBLANK_REDZONE), but in the source of today what it sets is read nowhere. Not tried on the Deck.
 
 CHECKPOINTS ON THE PC: a session of 2026-12-28 has long frames near three of four, 48 to 69 ms (usually at most 5.5): so not the Deck's speed. The saving itself runs on a thread of its own (22 to 40 ms on the Deck). What the main thread does then is open.
+
+IS IT THE PROCESSOR'S TURN? NO (2026-12-29, 04:55 to 05:02; a minute of the still view each, as st-b, gamescope's log on):
+                                                        refreshes missed    gamescope's own "missed"    our frame late after it    call to screen
+  sc-ref   as it is                                       4                    2                          4                          38 ms
+  sc-core  the game on six of the eight processors        3                    1                          0                          21 ms
+  sc-nice  all the game's threads at nice 10             10                    5                          7                          37 ms
+  (st-a, st-b: 8 and 9)
+- Neither a free core nor a lower priority helps; gamescope's drawing still takes 2.2 to 2.8 ms now and then instead of 0.5 (from its waking to the return of drm_commit). So it is held up in the kernel's display part, not for want of a processor.
+- Nor is it our reading of the chip's clock and power five times a second: of 104 misses 3 come within 5 ms after a reading, 2.6 would by chance (near.py).
+- WITH ONE FRAME WAITING INSTEAD OF TWO OR THREE NO MISS HAD AN ECHO (sc-core). The echo is the full queue. So: do not hold the game when the queue is full, leave a frame out.
+- The checkpoint in the user's session of 04:49 cost no frame at all. The recording of waits there went back 19 s only (two thirds of it MAIN_AT events, now left out), the last explosion was 21 s before the end.

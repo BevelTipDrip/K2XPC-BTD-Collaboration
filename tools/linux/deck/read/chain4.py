@@ -3,7 +3,7 @@ import glob,json,os,sys,numpy as np
 ROW=np.dtype([('kind','<u4'),('frame','<u4'),('v','<u8',5)]); tot={}
 for f in sorted(glob.glob('../captures/deck/*.json'),key=os.path.getmtime):
     n=os.path.basename(f)[:-5]
-    if n.split('-')[0] not in ('sr','bt','ov','dm'): continue
+    if n.split('-')[0] not in (sys.argv[1:] or ['sr','bt','ov','dm']): continue
     try: j=json.load(open(f)); raw=open(f[:-5]+'.pace','rb').read()
     except (OSError,ValueError): continue
     r=np.frombuffer(raw[:len(raw)//ROW.itemsize*ROW.itemsize],ROW); k1=r[r['kind']==1]; k1=k1[np.argsort(k1['frame'],kind='stable')]; k4=r[r['kind']==4]

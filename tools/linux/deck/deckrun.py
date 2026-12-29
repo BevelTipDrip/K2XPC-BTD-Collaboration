@@ -78,6 +78,18 @@ def threads_of(pid):
 PINS = {'main': {'main': {0}}, 'both': {'main': {0, 1}}, 'pair': {'main': {0}, 'gpu queue': {1}}}      # threads by name: their processors; all others keep off these cores (0 and 1 are the two halves of one)
 
 
+def make_way(pid, cores, nice):
+    """All threads of the game on these processors only, or with less of a claim (nice): does the compositor get its turn in time then? New threads take it over from the one that starts them."""
+    for t in os.listdir('/proc/%d/task' % pid):
+        try:
+            if cores:
+                os.sched_setaffinity(int(t), cores)
+            if nice:
+                os.setpriority(os.PRIO_PROCESS, int(t), nice)
+        except OSError:
+            pass                                                # it has just ended
+
+
 def turns(pid, how, seconds, rows, stop):
     """Every so many seconds the threads are placed as PINS says, then free again, and so on. rows: when, placed or not, the processor time of each thread so far."""
     free, on = set(range(os.cpu_count())), False
@@ -212,6 +224,8 @@ def main(program):
             if job.get('gpu'):                                  # again for each view: Steam puts the game's own profile in force once it has started (1,000 MHz fixed on the evening of 2026-12-28, with 'auto' asked for)
                 gpu_as(job['gpu'])
                 nap(2, 'the graphics clock')
+            if job.get('cores') or job.get('nice'):
+                make_way(p.pid, set(job.get('cores') or []), int(job.get('nice') or 0)); nap(2, 'making way')
             before, a = threads_of(p.pid), time.monotonic_ns()
             pins, halt = [], threading.Event()
             if job.get('pin'):
