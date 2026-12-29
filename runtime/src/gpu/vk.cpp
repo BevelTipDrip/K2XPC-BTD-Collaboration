@@ -49,8 +49,22 @@ static constexpr u32 RING_SIZE = 192u << 20, VRING_SIZE = 64u << 20, MIRROR_SIZE
 // ---- memory: blocks per memory type, first fit. Images and buffers never share a block (bufferImageGranularity).
 struct MemBlock { VkDeviceMemory m; u32 type; bool image; u8* map; VkDeviceSize size; std::map<VkDeviceSize, VkDeviceSize> free; };
 static std::vector<MemBlock*> blocks; static std::mutex mem_mutex;
+// KZ_MEMORY_AHEAD=1: the next ordinary block of a kind is asked for by a thread of its own as soon as less than half a block of it is free. On the Steam Deck the driver takes 7 to 10 ms for one, and asked for in the middle of a frame, when
+// something new comes into view, that was a missed refresh each time. Costs up to one block a kind that is in use. If the driver has none left, nobody asks ahead again, and the draw that needs one does it as before.
+struct Asked { u32 type; bool image, none; }; static std::vector<Asked> asked; static std::condition_variable asked_done; static constexpr VkDeviceSize BLOCK = 64 << 20;
+static const bool ask_ahead = [] { const char* e = getenv("KZ_MEMORY_AHEAD"); return e && *e == '1'; }();
+static Asked* asked_for(u32 type, bool image) { for (auto& a : asked) if (a.type == type && a.image == image) return &a; return nullptr; }
+static void ask_next(u32 type, bool image, bool map) { // under mem_mutex
+    if (!ask_ahead || asked_for(type, image)) return; VkDeviceSize left = 0; for (auto* b : blocks) if (b->type == type && b->image == image) for (auto& f : b->free) left += f.second; if (left >= BLOCK / 2) return;
+    asked.push_back({ type, image, false }); std::thread([=] {
+        SetThreadDescription(GetCurrentThread(), L"card memory"); VkMemoryAllocateInfo ai{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; ai.allocationSize = BLOCK; ai.memoryTypeIndex = type; auto* b = new MemBlock{ VK_NULL_HANDLE, type, image, nullptr, BLOCK, {} };
+        const u64 t0 = gcm_time_ns(); bool ok = vkAllocateMemory(vk.dev, &ai, nullptr, &b->m) == VK_SUCCESS; if (ok && map && vkMapMemory(vk.dev, b->m, 0, VK_WHOLE_SIZE, 0, (void**)&b->map) != VK_SUCCESS) { vkFreeMemory(vk.dev, b->m, nullptr); ok = false; }
+        kz_log("gpu: 64 MB more of the card's memory ahead of time (type %u%s), %s, %.2f ms", type, image ? ", images" : "", ok ? "there" : "none left", (gcm_time_ns() - t0) / 1e6);
+        std::lock_guard g(mem_mutex); if (ok) { b->free[0] = b->size; blocks.push_back(b); asked.erase(asked.begin() + (asked_for(type, image) - asked.data())); } else { delete b; asked_for(type, image)->none = true; } asked_done.notify_all();
+    }).detach();
+}
 static Mem mem_take(const VkMemoryRequirements& r, VkMemoryPropertyFlags want, VkMemoryPropertyFlags prefer, bool image) {
-    std::lock_guard g(mem_mutex); u32 type = ~0u;
+    std::unique_lock g(mem_mutex); u32 type = ~0u;
     for (int pass = 0; pass < 2 && type == ~0u; pass++) for (u32 i = 0; i < vk.mem.memoryTypeCount; i++) {
         auto f = vk.mem.memoryTypes[i].propertyFlags, need = pass ? want : want | prefer; if (r.memoryTypeBits >> i & 1 && (f & need) == need) { type = i; break; } }
     if (type == ~0u) kz_fatal(nullptr, "vulkan: no memory type with properties %X", want);
@@ -62,7 +76,9 @@ static Mem mem_take(const VkMemoryRequirements& r, VkMemoryPropertyFlags want, V
         }
         return {};
     };
-    for (auto* b : blocks) if (b->type == type && b->image == image) if (Mem m = fit(b); m.block) return m;
+    const bool map = want & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT; auto look = [&]() -> Mem { for (auto* b : blocks) if (b->type == type && b->image == image) if (Mem m = fit(b); m.block) { if (r.size < BLOCK) ask_next(type, image, map); return m; } return {}; };
+    if (Mem m = look(); m.block) return m;
+    if (auto* a = asked_for(type, image); a && !a->none && r.size < BLOCK) { asked_done.wait(g, [&] { auto* now = asked_for(type, image); return !now || now->none; }); if (Mem m = look(); m.block) return m; } // on its way already
     VkMemoryAllocateInfo ai{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; ai.allocationSize = std::max<VkDeviceSize>(r.size, 64 << 20); ai.memoryTypeIndex = type;
     auto* b = new MemBlock{ VK_NULL_HANDLE, type, image, nullptr, ai.allocationSize, {} }; const u64 t0 = gcm_time_ns(); { audit::Span asks(audit::CARD_MEMORY, (u32)(ai.allocationSize >> 20), type); VKC(vkAllocateMemory(vk.dev, &ai, nullptr, &b->m)); }
     if (want & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) VKC(vkMapMemory(vk.dev, b->m, 0, VK_WHOLE_SIZE, 0, (void**)&b->map));
