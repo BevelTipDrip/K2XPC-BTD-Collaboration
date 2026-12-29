@@ -250,10 +250,10 @@ void spu_loads_check(SpuThread& t, const SpuProgram& p) {
     const auto w = [&](u32 a) { return ld32(t.ls + a); }; const u32 set = w(0x12E0); if (set > 2) return; static std::mutex m; static std::map<std::pair<std::string, u32>, std::array<u64, 4>> all; static u64 jobs; std::lock_guard g(m);
     for (u32 k = 0; k < 16; k++) if (const u32 e = w(0xDF0 + set * 64 + k * 4)) {
         const u32 kb = e >> 16 & 0xFF, at = (t.ls[0x11B0 + (e & 0xFF)] * kb + (e >> 24)) << 10, d = w(0xEB0 + (e & 0xFF) * 8), size = (d & 0x3FFF00) >> 4, ea = w(0xEB0 + (e & 0xFF) * 8 + 4) & ~15u; if (!ea || !size || at + size > kSpuLsSize) continue;
-        auto& s = all[{ p.name, d & 0xFFC000FF }]; s[0]++; bool noted = false; u32 bad = 0; for (u32 i = 0; i < size; i += 16) { bool in = false; for (u32 n = 0; n < t.later_n; n++) in |= at + i >= t.later[n].ls && at + i < t.later[n].ls + t.later[n].size && t.later[n].ea - t.later[n].ls == ea - at; noted |= in; if (!in && memcmp(t.ls + at + i, g_mem + ea + i, 16)) bad++; }
+        auto& s = all[{ p.name, (d & 0xFFC00000) | (size > 4096) }]; s[0]++; bool noted = false; u32 bad = 0; for (u32 i = 0; i < size; i += 16) { bool in = false; for (u32 n = 0; n < t.later_n; n++) in |= at + i >= t.later[n].ls && at + i < t.later[n].ls + t.later[n].size && t.later[n].ea - t.later[n].ls == ea - at; noted |= in; if (!in && memcmp(t.ls + at + i, g_mem + ea + i, 16)) bad++; }
         s[1] += noted; s[2] += bad != 0; s[3] += bad * 16;
     }
-    if (++jobs % 200000 == 0) { std::string o; char b[120]; for (auto& [k, s] : all) { snprintf(b, sizeof b, " %s %08X %llu noted %llu other %llu (%llu KB);", k.first.c_str(), k.second, s[0], s[1], s[2], s[3] >> 10); o += b; } kz_log("loads check: %llu jobs:%s", jobs, o.c_str()); }
+    if (++jobs % 200000 == 0) { for (auto& [k, s] : all) kz_log("loads check: %llu jobs: %s %08X %llu noted %llu other %llu (%llu KB)", jobs, k.first.c_str(), k.second, s[0], s[1], s[2], s[3] >> 10); }
 }
 const u8* spu_input(SpuThread& t, u32 ls, u32 size) {
     ls &= kSpuLsMask; for (u32 k = t.later_n; k--;) { const auto& l = t.later[k]; if (ls >= l.ls && ls + size <= l.ls + l.size) return g_mem + l.ea + (ls - l.ls); if (ls < l.ls + l.size && l.ls < ls + size) settle(t, k); } return t.ls + ls;
