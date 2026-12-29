@@ -92,6 +92,10 @@ static int game_fps() {
 // before the camera reads the input (input_soon, from the camera hooks in kbm.cpp) until that blank, less the time from the camera to the game's flip that nearly all of the last frames kept to
 // (95%), less a margin that grows when frames come after their blank. The frame leaves at the same blank as before, with newer input in it. ORIGINAL, UNCAPPED and KZ_JIT=0: no wait. KZ_JIT_LOG: each frame.
 static std::atomic<u64> game_flip_n{ 0 }; static std::mutex jit_lock; // under it:
+// KZ_QUEUE_DRAIN=1: no frame waits in the line for good. Each blank lets one frame go, and the game makes one a blank: a frame that once came to stand in the line (after a hitch, mostly while a level loads) stands there for the rest of the
+// session, and every picture is a whole frame older than it need be (16.7 ms at 60). So when one has stood there before each of the last 60 frames, the game waits one blank longer, once: the line is empty then, and stays so. One picture is
+// shown twice for it. queue_flip_n: flips that the queue has reached.
+static std::atomic<u64> queue_flip_n{ 0 }; static u32 stood, drained; static bool one_longer; static const bool drain = [] { const char* e = getenv("KZ_QUEUE_DRAIN"); return e && *e == '1'; }();
 static double last_game_flip = 0, last_release = 0, period = 0, camera_at = 0, margin = .6, work[30]; static u32 works, lates, frames;
 static double qpc_ms() { static const double f = [] { LARGE_INTEGER q; QueryPerformanceFrequency(&q); return 1000.0 / q.QuadPart; }(); LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart * f; }
 static bool jit_on() { static const bool off = [] { const char* e = getenv("KZ_JIT"); return e && *e == '0'; }(); return !off && port_settings().direct_input && game_fps() != -1; }
@@ -109,11 +113,15 @@ void input_soon() { // the main thread, before a camera reads the input: once pe
         if (period > 0 && works >= 10 && now - last_release < 4 * period) {
             double w[30]; const u32 m = std::min<u32>(works, 30); std::copy(work, work + m, w); std::sort(w, w + m); const double need = w[m * 95 / 100] + margin;
             double blank = last_release + period; while (blank < now) blank += period; // the next blank that lets a frame go
+            if (one_longer) { one_longer = false; blank += period; }
             if (blank - need > now + .2) until = blank - need; // however long: with a limit on the wait (it was .8 of a frame) single frames of a fast computer did not wait at all, and showed the view a frame too old (issue 123)
         } }
     if (until > 0) { const double d = until - qpc_ms(); timeline("input wait", (u32)(d * 1000)); thread_local const HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
         if (timer && d > .8) { LARGE_INTEGER due; due.QuadPart = -(LONGLONG)((d - .5) * 10000); if (SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer, 50); }
         while (qpc_ms() < until) YieldProcessor(); if (jit_log()) kz_log("jit: input %.2f ms later", d); }
+    if (drain && until > 0) { // counted here: before the wait the frame just made has not been let go yet, also when all is well
+        const u64 waits = k - std::min<u64>(queue_flip_n, k); stood = waits > (u64)std::max(frames_ahead(), 1u) - 1 ? stood + 1 : 0;
+        if (stood >= 60) { stood = 0; one_longer = true; if (++drained <= 20) kz_log("jit: %llu frame(s) stood in the line for 60 frames: one blank longer, once", (unsigned long long)waits); } }
     std::lock_guard g(jit_lock); camera_at = qpc_ms();
 }
 
@@ -197,6 +205,7 @@ static void store_label(u32 ea, u32 v) { std::atomic_ref<u32>(*(u32*)P(ea)).stor
 static void release(u32 ea, u32 v) { if (!rsx_release(ea, v)) store_label(ea, v); }
 static std::atomic<u32> flip_now{ 0 };                                  // cellGcmSetFlipImmediate: buffer + 1, shown by the queue thread without waiting for queued commands
 static void do_flip(u32 id) {
+    queue_flip_n++;
     if (static const bool lat = getenv("KZ_LATENCY") || getenv("KZ_PRESENT_LOG"); lat) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("lat flip %lld", q.QuadPart); }
     timeline("flip", id); if (flip_mode == 1) { u64 v = vblanks; vblanks.wait(v); }
     rsx_flip(bufs[id & 7].offset, bufs[id & 7].pitch, bufs[id & 7].w, bufs[id & 7].h);
