@@ -73,6 +73,7 @@ template <u32... N> constexpr std::array<SpuFn, sizeof...(N)> all_doors(std::int
 constexpr auto doors = all_doors(std::make_integer_sequence<u32, ROOM>());
 }
 // ---- whole jobs
+void (*job_unset)(u32 ea, u32 size);
 static Whole wholes[ROOM]; static bool whole_on[ROOM]; static u32 whole_count;
 AddJob::AddJob(const Whole& w) { if (whole_count == ROOM) return; const char* e = getenv(w.setting); whole_on[whole_count] = e && *e == '1'; wholes[whole_count++] = w; }
 u32 Job::manager(u32 slot, std::initializer_list<u32> args) {
