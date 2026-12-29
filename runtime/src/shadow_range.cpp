@@ -1,9 +1,10 @@
 // SHADOW DISTANCE (GRAPHICS): how far from the eye the sun's own shadows reach, in per cent of what the level says. They are drawn every frame into up to four maps ("steps", "cascades"), each for a longer stretch than the one
-// before: most levels use three, the last ending at 40 to 60 m. Soldiers, vehicles and loose things have a shadow only there; beyond it buildings and scenery keep the shadows of the level's own light. The jumps at the borders
-// between the near steps are not changed here but by STEADY SHADOWS (gpu/pipeline.cpp, sun_steady).
+// before: most levels use three, to 8, 20 and 60 m. Soldiers, vehicles and loose things have a shadow only there; beyond it buildings and scenery keep the shadows of the level's own light. What a player sees of it is the border
+// between two steps, where a shadow turns coarser and softer, a few metres away.
 //  - The sun is an object of the engine (SunLight): +104 how many steps, +110 where each ends, metres. The PPU and the SPU programs that draw the maps and the light all read them from there, every frame.
-//  - Longer: a step more behind the level's own, as far as there is one (the engine has four; one level uses them all), so that near shadows stay as sharp as they are; else the last one is stretched. Shorter: the last step
-//    ends earlier, and those that would begin behind the end are not drawn.
+//  - Longer: every step ends that much farther away, so the borders move out with the end (issue 160: at first only the end moved, and nobody saw a difference). A map then covers more ground with the same texels; gpu/pipeline.cpp
+//    (sun_blur) keeps its blur as narrow on the ground as before, and SHADOW QUALITY AUTO takes larger maps (gpu/state.cpp, wanted_options). Shorter: only the last step ends earlier, and those that would begin behind the end are
+//    not drawn; the near ones stay, or their borders would come closer.
 //  - The level's own values are kept beside the changed ones. If the object holds neither (the level changed it, or another sun stands at that address), what it holds is the level's.
 #include "port_settings.h"
 #include "replace.h"
@@ -21,7 +22,8 @@ static Reach read(u32 sun) { Reach r; r.n = ld32(P(sun + STEPS)); for (int i = 0
 static void write(u32 sun, const Reach& r) { for (int i = 0; i < 4; i++) st32(P(sun + ENDS + i * 4), std::bit_cast<u32>(r.end[i])); st32(P(sun + STEPS), r.n); }
 static Reach stretched(Reach r, int percent) {
     if (percent == 100 || r.n < 1 || r.n > 4 || !(r.end[r.n - 1] > 0 && r.end[r.n - 1] < 1e5f)) return r; const float end = r.end[r.n - 1] * percent / 100;
-    if (percent > 100) { if (r.n < 4) r.n++; } else while (r.n > 1 && r.end[r.n - 2] >= end * .999f) r.n--;
+    if (percent > 100) { for (u32 i = 0; i < r.n; i++) r.end[i] = r.end[i] * percent / 100; return r; }
+    while (r.n > 1 && r.end[r.n - 2] >= end * .999f) r.n--;
     r.end[r.n - 1] = end; return r;
 }
 static std::mutex m; static struct { u32 sun; Reach level, ours; } seen[16];
@@ -29,7 +31,7 @@ static void reach(u32 sun, int percent) {
     std::lock_guard g(m); static int next; const Reach now = read(sun); auto* s = std::find_if(seen, seen + 16, [&](auto& x) { return x.sun == sun; });
     if (s == seen + 16) { if (percent == 100) return; s = &seen[next++ & 15]; *s = { sun, now, now }; } else if (now != s->ours) s->level = s->ours = now;
     const Reach want = stretched(s->level, percent); if (want == now) return; write(sun, want); s->ours = want;
-    kz_log("shadows: the sun's reach %.1f m in %u steps (the level's own: %.1f m in %u)", want.end[want.n - 1], want.n, s->level.end[s->level.n - 1], s->level.n);
+    kz_log("shadows: the sun's reach %.1f m in %u steps, the first to %.1f m (the level's own: %.1f m in %u, %.1f m)", want.end[want.n - 1], want.n, want.end[0], s->level.end[s->level.n - 1], s->level.n, s->level.end[0]);
 }
 static PPUFunc* lights_orig;
 static void lights(PPUContext& __restrict ctx, u8* base) { // r3: +10 how many kinds of lights, +14 the kinds {+4 which, +8 how many, +C the lights}

@@ -1,6 +1,28 @@
 # Status (2026-12-14)
 
-## K2XPC 1.1.5, 29 December 2026
+## K2XPC 1.1.6, 29 December 2026 (RELEASED the same day)
+
+- SHADOW DISTANCE moves every step (issue 160) and the vanishing pieces with LEVEL OF DETAIL above 100 % (issue 164), both below. K2XPC.exe only: from 1.0.5 on the game code is not built again. Packages in build/release/1.1.6 (zip, source zip, AppImage).
+
+## SHADOW DISTANCE moves every step, 29 December 2026 (installed on the PC and the Deck the same day, released in 1.1.6)
+
+- A player wrote in issue 160 that 300 and 100 % look exactly the same. True: up to 1.1.5 the slider only added a step behind the last (60 m), where buildings have the level's own shadows anyway. The places where a shadow turns coarser, 8 and 20 m away, stayed.
+- **Now** above 100 % every step ends that much farther away (300 %: 24, 60, 180 m), the blur stays as narrow on the ground as at 100 % (`sun_blur`, pipeline.cpp) and SHADOW QUALITY AUTO takes larger maps (`wanted_options`, state.cpp). PC_SETTINGS.md. K2XPC.exe only, no rebuild of the game code. Before it: build/snapshots/before-shadow-overhaul.
+- **Seen** at the flood gate, 1440p: thin cable shadows some 15 m away, washed out at 100 %, are as sharp as close by at 300 %, with 4096 and AUTO; at 1024 near ones get softer, as meant. Four directions there and mission 5 section 0: no damage.
+- **Cost** by turns at the flood gate, 1440p, AUTO: 263 fps at 100 %, 254 at 300 % (the numbers swing by more than that); 0.24 ms more on the graphics card. With another game running beside it 9 % less.
+- Suites text 230, services 23,062, pad, renderer: 0 wrong. **On the Deck** (issue 164 below) no fault seen. **Not tested**: walking (looked at standing still only), AMD and Intel on Windows, cut scenes with one step of 4 m (they get 12).
+
+## Issue 164, parts of a building vanish with LEVEL OF DETAIL above 100 %, 29 December 2026 (fixed, installed on the PC and the Deck the same day, released in 1.1.6)
+
+- **Reproduced** at the video's own spot: mission 0 section 6 (Korovis Dam), lower floor of the western gun tower, crouching at the front window, -106.14 243.58 15.44 looking 74. The front plates of the other tower are missing; 25 cm further back they are there. At 50, 80 and 100 % the front is there, at 125 to 300 % it was gone. SHADOW DISTANCE has no part in it.
+- **Cause** (proven by recording elf13's inputs and replaying it outside the game; the earlier guess about zones that are not reached was wrong): the tower is one simple object from 20 m on and a group of 83 pieces before that. The program tests the object's box, and in a group each piece's too, against the openings it is seen through. The window's opening is a flat polygon at x -103.65 whose left edge is at y 244.44; the real window is wider. The tower's large box always reaches into it. Four pieces (two plates, two pillars) do not. With the option the group is there at 22 m, where the console never has it.
+- **Fix** (`detail_got` in `spurs.cpp`, K2XPC.exe only, players do not build the game code again): where a group is there only because of the option, its pieces in the camera's view get a box that reaches everywhere, in the program's own copy. At 100 % and below nothing of it runs. Nearer than the console's own distance the pieces are tested as on the console.
+- **Looked at**: the tower while moving at 300 %, and standing at 100, 125, 150 and 300 %; with the fix switched on and off in one run the plates come and go. Three more places in play (missions 1, 3 and 5, three directions each): nothing missing or wrong. Not looked at: the other levels, AMD and Intel on Windows; the tower itself on the Deck.
+- **Cost** by turns, 1440p, 300 %, no limit: mission 1 section 2 0.16 ms a frame (+- 0.10; about 2 %), Korovis Dam nothing measurable (173 and 175 fps).
+- **On the Deck**, both sliders (this and SHADOW DISTANCE) at 300 % against 100 %, the user's save, no limit, no window, one run each: 74 and 91 fps, picture sound, no errors. The game code there was not built again.
+- Only objects whose first record has versions are covered; a group inside a group would still be tested by the piece (none seen in this level).
+
+## K2XPC 1.1.5, 29 December 2026 (RELEASED the same day)
 
 - Even frames (issue 158) and STEADY SHADOWS (asked for in issue 160), both below. K2XPC.exe only: from 1.0.5 on the game code is not built again. Packages in build/release/1.1.5 (zip, source zip, AppImage).
 

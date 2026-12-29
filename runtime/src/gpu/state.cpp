@@ -834,6 +834,7 @@ struct Options { u32 n, resolve, scale, off, shadow = 0; bool operator==(const O
 static Options wanted_options() {
     static const auto env = [](const char* n) { const char* e = getenv(n); return e ? atoi(e) : -1; }; static const int em = env("KZ_MSAA"), ep = env("KZ_POST_HEIGHT"), ef = env("KZ_FX_OFF"), es = env("KZ_SHADOWS"); const PortSettings p = follow_settings ? port_settings() : PortSettings{};
     const u32 m = em >= 0 ? em : p.msaa, ph = ep >= 0 ? ep : p.post_height, height = res_y.up(720); Options o{ 2, m == 0 ? 0u : m == 1 ? 2u : 1u, 1, ef >= 0 ? (u32)ef : p.fx_off }; o.shadow = (es >= 0 ? es : p.shadows) / 1024;
+    if (const int reach = follow_settings ? shadow_percent() : 100; !o.shadow && reach > 100) if (const float w = std::ceil(std::max(1.f, res_factor()) * reach / 100 - .01f); res_factor() < 4) o.shadow = std::min(4u, (u32)w); // AUTO with SHADOW DISTANCE: as fine on the ground as at 100 %, as far as 4096 goes
     const VkPhysicalDeviceLimits& l = vk.props.limits; const u32 can = l.framebufferColorSampleCounts & l.framebufferDepthSampleCounts & l.framebufferStencilSampleCounts & l.sampledImageColorSampleCounts & l.sampledImageDepthSampleCounts & l.sampledImageStencilSampleCounts;
     for (u32 n = m; n > 2; n /= 2) if (can & n && vk.feat.sampleRateShading) { o.n = n; break; }
     o.n = m == 1 ? 1 : depth_safe(o.n);
