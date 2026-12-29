@@ -201,3 +201,15 @@ At FRAME RATE 60 whole stretches of 20 s have no spike at all (220 to 280, 500 t
    processor, or the way the engine waits for a refresh; not the card, not the handover.
 3. CHECKPOINTS: each of the five saves in it ("write CHECKPNT.DAT, 501008 bytes") cost one frame of 33 to 51 ms (286, 328, 804, 946, 1080 s).
 Besides: 15 to 20 stalls of 540 to 580 ms between 765 and 885 s: the screen went from 60 to 90 Hz and back each time (gamescope's "new refresh cycle"), as when the Deck's menu is opened over a game with a limit.
+
+GAMESCOPE'S OWN REFRESH LOG AGAINST OURS (2026-12-29, 03:59 to 04:04; the user: "Yes, you can do all of that"). st-a (no beat), st-b (KZ_BEAT=2, no frame in reserve): a minute each of the still view, 1280x800, MSAA 2x, FRAME RATE 60, limit on, Allow
+Tearing on, automatic clock, 11.7 W; test/even-beat 905baa8; `gamescopectl vblank_debug 1` for these two, off again after. missed.py.
+- 8 and 9 refreshes without a new picture. After 15 of the 17 one of our frames is done 8 to 15 ms late, 6 to 9 ms after that refresh (all 8 in st-a). That is the user's spike: the compositor's miss comes first, our late frame is its echo.
+- Gamescope says "missed vblank" at 4 of the 17: it wakes 2.15 to 2.2 ms before the refresh (its drawing time, 0.5 ms, and a margin of 1.65), and needed 2.27 to 2.54 that time. At the other 13 it saw nothing wrong.
+- Two or three done frames are waiting each time, so nothing we hand over could have helped.
+- From asking for an image to having it: 0.6 ms in the middle, 3 at 95 %, 4.5 at the most. (So most of the wait is not seen there: the image is asked for late, when one is free to be asked for.)
+OPEN: what holds the 13 up. Not gamescope's drawing. After its drm_commit the kernel does the flip in a worker thread of normal priority: with our game's threads on all eight processors that one, or gamescope itself, may get its turn too late. Inferred.
+To be tried: the game on six of the eight processors (one core left for the compositor), or all of it at lower priority.
+Its margin has a setting for programs (the property GAMESCOPE_TUNEABLE_VBLANK_REDZONE), but in the source of today what it sets is read nowhere. Not tried on the Deck.
+
+CHECKPOINTS ON THE PC: a session of 2026-12-28 has long frames near three of four, 48 to 69 ms (usually at most 5.5): so not the Deck's speed. The saving itself runs on a thread of its own (22 to 40 ms on the Deck). What the main thread does then is open.
