@@ -376,8 +376,36 @@ template <class P> void reach(Pose& p, World& w, const Reach& r, P&& place_again
     place_again(); const Turned s = seen(w.joint[r.a]); rotate(p.joint[r.a], from_to(s.back(minus(at3(w.joint[r.c] + 4), A)), s.back(to), part)); if (r.turn && r.to >= 0) memcpy(p.joint[r.c], p.joint[r.to], 16);
 }
 
+// Both feet on the ground, and the hips no higher than the legs reach. What the engine keeps for it, 160 bytes: +0 height of the ground, from and to which height of a foot it counts less and less, how fast a foot goes up; +10 and down; +20 up; +30 up for
+// the figure; +40 on, how much by now, how fast that changes, whether the hips move; +50 how far the hips go, where they are. For each foot, 80 bytes from +60: its three joints; +10 the axis of the knee; +20 a value or a flag that holds it
+// where it is, +28 the ground under it; +30 how the ground lies; +40 the ground that it has got to; +50 where it goes, +60 how it lies there; +70 how far that is from the figure's ground.
+struct Feet { static bool fine(const u8* f) { for (u32 k = 0; k < 2; k++) { const u8* l = f + 0x60 + k * 0x80; if (be32(l + 0x24) != ~0u || (int)be32(l + 0x20) >= 0) return false; for (u32 i = 0; i < 3; i++) if (be32(l + i * 4) >= JOINTS) return false; } return true; } }; // (held where it is: never seen)
+void bef_to(u8* p, float f) { f += 0.f; u32 v; memcpy(&v, &f, 4); v = _byteswap_ulong(v); memcpy(p, &v, 4); }
+F4 arc(F4 a, F4 b_, float t) { // between two rotations, another way than in "between"
+    const F4 m = _mm_mul_ps(a, b_); const float d = _mm_cvtss_f32(_mm_add_ss(_mm_add_ss(_mm_add_ss(m, _mm_permute_ps(m, 0x55)), _mm_permute_ps(m, 0xAA)), _mm_permute_ps(m, 0xFF))), c = __builtin_fabsf(d), u = 1 - t; const F4 b = d < 0 ? _mm_xor_ps(b_, set4(-0.f)) : b_; float x = u, y = t;
+    if (0.998999953f > c) { const float w = arc_cosine(c); float s, k, e; sine_cosine(w, s, k); const float r = 1 / s, more_ = less(s, r, ONE_UP); sine_cosine(u * w, e, k); x = e * r; x = with(more_, x, x); sine_cosine(t * w, e, k); y = e * r; y = with(more_, y, y); }
+    return _mm_fmadd_ps(a, set4(x), _mm_mul_ps(b, set4(y)));
+}
+void stand(Pose& p, World& w, u8* f, const u8* figure, const Skeleton& s) {
+    const float want = be32(f + 0x40) ? 1.f : 0.f, had = bef(f + 0x44); if (want == 0 && had == 0) return; float part = with(want - had, bef(f + 0x48), had); if (.01f > part) part = 0; bef_to(f + 0x44, part);
+    const Joint none{ _mm_setr_ps(0, 0, 0, 1), _mm_setzero_ps(), set4(1) }; auto again = [&] { place(w, p, none, s); }; again(); F4 m[4]; matrix_from(m, figure); const F4 up4 = native::Call::quad(f + 0x20); auto v3 = [](const u8* q) { return V3{ bef(q), bef(q + 4), bef(q + 8) }; };
+    const V3 up = v3(f + 0x20), up_here = v3(f + 0x30); const float ground = bef(f), from = bef(f + 4), to = bef(f + 8), under = dot(v3(figure + 48), up) + ground; float counts[2], away[2];
+    for (u32 k = 0; k < 2; k++) {
+        u8* l = f + 0x60 + k * 0x80; const V3 at = at3(w.joint[be32(l + 8)] + 4); const float high = dot(at, up_here), h = std::max(std::min(high, to), from) - from, x = over(h, to - from), floor = bef(l + 0x28), was = bef(l + 0x40); counts[k] = less(with(x, -2, 3), x * x, 1);
+        const float now = with(counts[k], (floor > was ? bef(f + 12) : bef(f + 16)) * (floor - was), was); away[k] = now - under; bef_to(l + 0x40, now); const float lift = high + now - ground;
+        const F4 place_ = _mm_add_ps(_mm_fmadd_ps(m[2], set4(at.z), _mm_fmadd_ps(m[1], set4(at.y), _mm_mul_ps(m[0], set4(at.x)))), m[3]); put4(l + 0x50, _mm_add_ps(_mm_fmadd_ps(set4(lift), up4, _mm_fnmadd_ps(place_, _mm_blend_ps(up4, _mm_setzero_ps(), 8), place_)), _mm_setzero_ps()));
+        memcpy(l + 0x60, l + 0x30, 16); st32(l + 0x70, 1); bef_to(l + 0x74, away[k]);
+    }
+    if (be32(f + 0x4C)) { const float hips = with(std::min(away[0], away[1]), bef(f + 0x50) * part, bef(f + 0x54)) * .5f; bef_to(f + 0x54, hips); p.joint[2][6] += hips; } else bef_to(f + 0x54, 0); // joint 2: the hips
+    auto here = [&](V3 v) { auto r = [&](const F4& c) { alignas(16) float q[4]; _mm_store_ps(q, c); return with(q[2], v.z, with(q[1], v.y, q[0] * v.x)); }; return V3{ r(m[0]), r(m[1]), r(m[2]) }; }; const u8* parents = s.p + 24 + be32(s.p + 24);
+    for (u32 k = 0; k < 2; k++) {
+        const u8* l = f + 0x60 + k * 0x80; Reach r; r.a = be32(l); r.b = be32(l + 4); r.c = be32(l + 8); r.to = -1; r.place = v3(l + 0x50); r.axis = v3(l + 0x10); r.value = -1; r.part = part; r.turn = false; const F4 lay = _mm_load_ps(w.joint[r.c]);
+        again(); reach(p, w, r, again); again(); const F4 lies = times(other_way(_mm_load_ps(w.joint[std::min(be16(parents + r.c * 2), JOINTS - 1)])), times(from_to(here(up), here(v3(l + 0x60)), 1), lay)); float* q = p.joint[r.c]; _mm_store_ps(q, _mm_add_ps(arc(_mm_load_ps(q), lies, part * counts[k]), _mm_setzero_ps()));
+    }
+}
+
 // ---- the job
-enum What : u32 { END, PLAY_HERE, PLAY, BLEND, MATRICES, PUT_VALUES, PUT_JOINTS, GET_JOINTS = 8, GET_VALUES, ROOT = 0xB, WEIGHTS, SKELETON, REACH, BOUNDS = 0x11, DONE, PLACE_JOINT, GET_JOINT, TURN_JOINT = 0x17, MOVE_JOINT, MOVE_JOINT_ALONG };
+enum What : u32 { END, PLAY_HERE, PLAY, BLEND, MATRICES, PUT_VALUES, PUT_JOINTS, GET_JOINTS = 8, GET_VALUES, ROOT = 0xB, WEIGHTS, SKELETON, REACH, STAND, BOUNDS = 0x11, DONE, PLACE_JOINT, GET_JOINT, TURN_JOINT = 0x17, MOVE_JOINT, MOVE_JOINT_ALONG };
 struct List {
     alignas(16) u8 head[0x120], what[128 * 8], with[128 * 16]; u32 n; bool own; // copied: it is small, and who made it may use the place again. own: with a skeleton of its own; if not, the skeletons are in the commands
     u32 op(u32 i) const { return be32(what + i * 8); }
@@ -402,6 +430,7 @@ bool knows(List& l, const Job& j) { // can all of this list be done here?
             case MOVE_JOINT_ALONG: if (joint >= JOINTS || second > 3) return false; break;
             case WEIGHTS: if (second > JOINTS) return false; break;
             case REACH: { Reach r; r.read(j.in(first)); if (!r.fine()) return false; break; }
+            case STAND: if (!Feet::fine(j.in(first))) return false; break;
             case PUT_VALUES: case PUT_JOINTS: case ROOT: case BOUNDS: case DONE: break;
             default: return false;
         }
@@ -431,6 +460,7 @@ __declspec(noinline) void work(Job& j, List& l, Skeleton s, u32 list) {
             case ROOT: { Pose& p = st.top(); if (!(p.moved & 4)) break; bring(p, s); u8* o = j.out(list, 0x80); h[3] |= 2; memcpy(o, h, 4); put4(o + 0x50, _mm_load_ps(p.joint[0])); put4(o + 0x60, _mm_load_ps(p.joint[0] + 4)); j.wrote(list, 0x80); break; } // what the root has moved, for whoever sent the list
             case WEIGHTS: { Pose& p = st.top(); const u8* in = j.in(ea); memset(p.weight, 0, s.joints); memcpy(p.weight, in, std::min(s.joints, second + 3 & ~3u)); p.weights = true; leave(i, in, second); if (const int k = (s16)be16(a + 10); k != -1) { const u32 n = std::min((u32)std::max(k, 0), s.values); memset(p.value_weight, 255, n); memset(p.value_weight + n, 0, s.values - n); p.value_weights = true; } break; }
             case REACH: { Pose& p = st.top(); Reach r; r.read(j.in(ea)); leave(i, j.in(ea), 0x40); placed(p, false); reach(p, w, r, [&] { w.of = nullptr; placed(p, false); }); w.of = nullptr; bring(p, s); break; }
+            case STAND: { Pose& p = st.top(); bring(p, s); w.of = nullptr; u8* f = j.out(ea, 0x160); stand(p, w, f, h + 16, s); j.wrote(ea, 0x160); leave(i, f, 0x160); break; }
             case BOUNDS: { const u8* boxes = j.in(ea); const u32 size = s.joints * 24 + 15 & ~15u; leave(i, boxes, size); bounds_to(j.out(second, 32), placed(st.top(), false), boxes, s.joints); j.wrote(second, 32); break; }
             case DONE: line_update(ea & ~127u, [&](u8* c) { st32(c + (ea & 124), ld32(c + (ea & 124)) + 1); return true; }); break;
             case PLACE_JOINT: { // where it is, as a matrix; second half 1: in the figure's space, else to its parent
