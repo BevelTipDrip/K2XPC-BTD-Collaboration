@@ -227,7 +227,7 @@ static void copy_image(SpuThread& t, u32 lsa, u32 ea, u32 size) {
     u32 at = ea - t.image_ea; const u32 end = at + size; const auto copy = [&](u32 to) { if (to <= at) return; memcpy(t.ls + t.image_ls + at, g_mem + t.image_ea + at, to - at); if (dma_stats) dma_count("images", false, t.image_ea, to - at); };
     if (!spu_jobs_checked) for (auto [a, b] : unread(*t.image)) { if (b <= at) continue; if (a >= end) break; copy(a); at = std::min(b, end); } copy(end);
 }
-static void settle(SpuThread& t, u32 k) { auto& l = t.later[k]; if (dma_stats) dma_count("settled", false, l.ea, l.size); memcpy(t.ls + l.ls, g_mem + l.ea, l.size); l = t.later[--t.later_n]; }
+static void settle(SpuThread& t, u32 k) { auto& l = t.later[k]; if (dma_stats) dma_count((std::string("settled for ") + (l.of ? l.of->name : "?") + " by " + t.name).c_str(), false, l.ea, l.size); memcpy(t.ls + l.ls, g_mem + l.ea, l.size); l = t.later[--t.later_n]; }
 void spu_settle(SpuThread& t) { while (t.later_n) settle(t, t.later_n - 1); }
 static bool strange_to(const SpuThread::Later& l, const SpuProgram& p) { static const bool all = [] { const char* e = getenv("KZ_SETTLE_ALL"); return e && *e == '1'; }(); return !all && l.of && l.of != &p && (native::takes(*l.of) || (spu_probes_in_place && !strcmp(l.of->name, "wws05"))); }
 void spu_settle_for(SpuThread& t, const SpuProgram& p) { for (u32 k = t.later_n; k--;) if (!strange_to(t.later[k], p)) settle(t, k); }
