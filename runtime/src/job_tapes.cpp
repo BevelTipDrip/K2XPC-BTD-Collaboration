@@ -16,6 +16,7 @@
 #define NOMINMAX
 #include <windows.h>
 using namespace kz;
+namespace tape_profile { void begin(const SpuProgram* p); void end(); void report(); } // tape_profile.cpp
 namespace job_tapes {
 static const char* const near_ = getenv("KZ_TAPE_NEAR"); static constexpr u32 PAGE = 4096, PAGES = kSpuLsSize / PAGE; static constexpr char MARK[8] = { 'K', '2', 'X', 'T', 'A', 'P', 'E', '1' };
 struct Head { char program[16]; u32 base, target, ret, back; State state; u32 tape, page[PAGES]; }; // on file: this, the context before and after, the tape
@@ -164,7 +165,7 @@ int play(int argc, char** argv) {
                 lay_out(m); stage_set(*stage, j, &m.answers, &m.events); if (t.res_ea) { if (m.before.contains(t.res_ea)) t.res_ver = line_read(t.res_ea, t.res_data); else t.res_ea = 0; }
             }
             if (!k && !cold) out_of_cache(m); if (cold) { for (const Memory* w : { &m.before, &m.after }) for (auto& [ea, l] : *w) for (u32 i = 0; i < 128; i += 64) _mm_clflush(g_mem + ea + i); _mm_mfence(); }
-            unread.clear(); with_others(t, true); const auto t0 = std::chrono::steady_clock::now(); const u32 back = run(t, j); const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count(); with_others(t, false);
+            unread.clear(); with_others(t, true); tape_profile::begin(j.program); const auto t0 = std::chrono::steady_clock::now(); const u32 back = run(t, j); const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count(); tape_profile::end(); with_others(t, false);
             if (!k) first = us; least = std::min(least, us); if (k) continue; right = back == j.back; if (!right && s.say.empty()) s.say = " returns to another place";
             for (auto [a, n] : unread) for (u32 i = 0; i < n; i++) if (const auto l = m.after.find(a + i & ~127u); l != m.after.end() && l->second.has(a + i & 127)) *page_at(a + i) = l->second.d[a + i & 127], s.unread++; // (Job::unread)
             u32 wrong = 0; for (auto& [ea, l] : m.after) { const u8* g = page_at(ea); for (u32 i = 0; i < 128; i++) if (l.has(i) && g[i] != l.d[i]) {
@@ -181,6 +182,6 @@ int play(int argc, char** argv) {
     }
     printf("%-9s %6s %5s  %10s  %12s  %12s  %9s %9s  %8s %8s\n", "program", "entry", "jobs", "same again", "moved", "memory right", "us, least", "us, first", "KB in", "KB out");
     for (auto& [name, s] : sums) { const u32 n = std::max(1u, s.timed); std::string at; for (u32 e : s.entry) { char b[12]; snprintf(b, sizeof b, "%s%X", at.empty() ? "" : ",", e); at += b; } printf("%-9s %6s %5u  %10u  %12u  %5u of %-4u  %9.2f %9.2f  %8.1f %8.1f %s\n", name.c_str(), at.c_str(), s.jobs, s.same, s.moved, s.right, s.jobs, s.us / n, s.first / n, s.in / 1024. / s.jobs, s.out / 1024. / s.jobs, ((s.ours ? " natively " + std::to_string(s.ours) + ";" : std::string()) + (s.took ? [&] { char b[120]; snprintf(b, sizeof b, " in the game %.1f us, %.1f of it waiting, %.0f looks for nothing;", s.took / 10. / s.jobs, s.slept / 10. / s.jobs, (double)s.looks / s.jobs); return std::string(b); }() : std::string()) + (s.unset ? " " + std::to_string(s.unset) + " bytes the program never sets;" : std::string()) + (s.unread ? " " + std::to_string(s.unread / s.jobs) + " bytes a job that nobody reads are not compared;" : "") + (near_ && s.worst > 0 ? " numbers off by at most " + [&] { char b[32]; snprintf(b, sizeof b, "%.1e", s.worst); return std::string(b); }() + ";" : std::string()) + s.say.substr(0, 200)).c_str()); }
-    return 0;
+    tape_profile::report(); return 0;
 }
 }
