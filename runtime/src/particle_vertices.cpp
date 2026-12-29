@@ -2,7 +2,7 @@
 //
 // A job makes the vertices of one system of particles, after its update (particle_update.cpp, which has the formats of system, object and particle at its head). Its arguments are four words: the system, the view, the format.
 //   format   a bit for each thing that a vertex has, in this order: place (12 bytes, always), 200 the way since the frame before, 20 the normal (11, 11 and 10 bits each), 10 the colour, 400 four bytes from curves, 1 the place in the
-//            texture (2 bytes). A vertex is 18 to 34 bytes, one directly behind the other, and the whole is filled up to 16
+//            texture (2 bytes). A vertex is 18 to 30 bytes, one directly behind the other, and the whole is filled up to 16
 //   view     320 bytes: +0 turns a normal for the light, +40, +50, +60 right, forward, up, +70 where the eye is, +80 where the lamp shines to and +90 its colour, +A0 where the eye is for the fading of a whole system, +B0 to the picture,
 //            +F0 and back, +134 the lock on which the card waits: {the jump that holds it, how many still write, what takes its place}
 //   vertices 144 bytes (system +4): +64 where they go
@@ -15,7 +15,7 @@
 //
 // Eight particles at once, each number of them in a vector of its own; the arithmetic is the program's, step by step, with its rounding: the bytes are the same. The SPU knows numbers that are none for the processor (over 2^128), and what
 // it makes of a length of 0 depends on them. So the same steps are here twice (Quick, Exact): where a number is out of bounds, or a direction is wanted of something too short to have one, eight are done again with the SPU's own arithmetic.
-// Left to the program: the lamp dimmed by a grid. (The program makes that grid before it has fetched the particles, from what lies at the start of its local store.)
+// Left to the program: the lamp dimmed by a grid (which the program makes before it has fetched the particles, from what lies at the start of its local store), more than 64 pictures in a texture, and what the whole system has out of bounds.
 #include "native.h"
 #include "kz/spu_ops.h"
 #include <algorithm>
@@ -88,19 +88,24 @@ template <class N> Vec<N> fma(const Vec<N>& a, N b, const Vec<N>& c) { return { 
 template <class N> N dot(const Vec<N>& a, const Vec<N>& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 template <class N> Vec<N> cross(const Vec<N>& a, const Vec<N>& b) { return { less(b.y, a.z, a.y * b.z), less(b.z, a.x, a.z * b.x), less(b.x, a.y, a.x * b.y) }; }
 
-struct P3 { float x, y, z; };
-P3 point(const u8* p) { return { num(p), num(p + 4), num(p + 8) }; }
-P3 operator+(P3 a, P3 b) { return { a.x + b.x, a.y + b.y, a.z + b.z }; }
-P3 operator-(P3 a, P3 b) { return { a.x - b.x, a.y - b.y, a.z - b.z }; }
-P3 operator*(P3 a, float b) { return { a.x * b, a.y * b, a.z * b }; }
-struct Within { bool ok = true; float operator()(float v, float most) { ok &= std::fabs(v) < most; return v; } P3 operator()(P3 v, float most) { (*this)(v.x, most); (*this)(v.y, most); (*this)(v.z, most); return v; } }; // so that nothing in between can leave the processor's range
+struct alignas(16) P3 { float x, y, z, w; }; // (w: what lies behind it)
+__m128 quad(const P3& p) { return _mm_load_ps(&p.x); }
+P3 point(__m128 v) { P3 p; _mm_store_ps(&p.x, v); return p; }
+P3 point(const u8* p) { return point(native::Call::quad(p)); }
+P3 operator+(const P3& a, const P3& b) { return point(_mm_add_ps(quad(a), quad(b))); }
+P3 operator-(const P3& a, const P3& b) { return point(_mm_sub_ps(quad(a), quad(b))); }
+P3 operator*(const P3& a, float b) { return point(_mm_mul_ps(quad(a), _mm_set1_ps(b))); }
+struct Within { // so that nothing in between can leave the processor's range
+    __m128 bad = _mm_setzero_ps(); template <int LANES> void look(__m128 v, float most) { bad = _mm_or_ps(bad, _mm_blend_ps(_mm_setzero_ps(), _mm_cmpnlt_ps(_mm_andnot_ps(_mm_set1_ps(-0.f), v), _mm_set1_ps(most)), LANES)); } bool ok() const { return !_mm_movemask_ps(bad); }
+    float operator()(const u8* p, float most) { const float v = num(p); look<1>(_mm_set_ss(v), most); return v; } P3 three(const u8* p, float most) { const __m128 v = native::Call::quad(p); look<7>(v, most); return point(v); } P3 four(const u8* p, float most) { const __m128 v = native::Call::quad(p); look<15>(v, most); return point(v); }
+};
 
 struct Curve { const u8* at; u32 of; float from[8], value[8], slope[8]; };
 struct Corners { u16 at[5]; }; // in the texture, two bytes each: of the four corners and of the middle
 struct System { // what is the same for all of them
     const u8 *system, *effect, *object, *view, *how, *particles; u32 system_ea, object_ea, view_ea, how_ea, effect_ea, particles_ea, format, count, stride, to, size, vertices;
     bool in_object, flat, lit, lamp, dimmed, stretched, alike, pictured, trail; u32 fades, frames, first; float often; bool random, round_x, round_y;
-    P3 m[4], right, up, back, forward, eye, picture[4], from_picture[2]; float picture_w[4], drawn, stretch, roundness, fade, far_[4], far_part[2];
+    P3 m[4], right, up, back, forward, eye, picture[4], from_picture[2]; float drawn, stretch, roundness, fade, far_[4], far_part[2];
     P3 light[9], turn[3], sun, colour, middle, down, above; float dim, keeps, from_above;
     Curve curve[4]; Corners corner[64 * 4];
 };
@@ -138,7 +143,7 @@ template <class N> struct Batch {
         return pick(both(behind, above(k(d[2]), far)), k(1), pick(above(k(d[0]), far), N::none(), pick(above(far, k(d[3])), N::none(), pick(behind, away, near_))));
     }
     V3 in_picture(const V3& at, const V3& speed) { // the speed as it is seen
-        auto seen = [&](const V3& p, V3& t) { t = through(s.picture, p) + v3(s.picture[3]); return fma(k(s.picture_w[2]), p.z, fma(k(s.picture_w[1]), p.y, k(s.picture_w[0]) * p.x)) + k(s.picture_w[3]); };
+        auto seen = [&](const V3& p, V3& t) { t = through(s.picture, p) + v3(s.picture[3]); return fma(k(s.picture[2].w), p.z, fma(k(s.picture[1].w), p.y, k(s.picture[0].w) * p.x)) + k(s.picture[3].w); };
         const N way = pick(above(N::none(), dot(v3(s.forward), speed)), k(-1), k(1)); V3 a, b; const N wa = seen(at, a), wb = seen(fma(speed, way * k(.5f), at), b), e = over(wb); if constexpr (!N::EXACT) odd = _mm256_or_ps(odd, _mm256_cmp_ps(size_of(wb).v, _mm256_set1_ps(0x1p-10f), _CMP_NGT_UQ));
         const N x = take(b.x * e, wa, a.x), y = take(b.z * e, wa, a.z); const P3 &f = s.from_picture[0], &g = s.from_picture[1];
         const V3 r{ fma(k(f.x), x, k(g.x) * y), fma(k(f.y), x, k(g.y) * y), fma(k(f.z), x, k(g.z) * y) }; return r * way;
@@ -173,10 +178,9 @@ template <class N> struct Batch {
         { I8 t = _mm256_setzero_si256(); if (s.round_x) t = _mm256_and_si256(pattern(above(number, k(.5f))), _mm256_set1_epi32(1)); if (s.round_y) t = _mm256_or_si256(t, _mm256_and_si256(_mm256_or_si256(pattern(above(number, k(.75f))), pattern(above(k(.25f), number))), _mm256_set1_epi32(2))); o.turned = t; }
         V3 a0, a1, a2, corner[4]; turn(p, 48, a0, a1, &a2); square(at, a0, a1, size, corner); const bool ways = format & 0x200, normals = s.lit || format & 0x20; const u32 middles = s.vertices == 12;
         if (ways) { // since the frame before
-            if (s.trail) {
-                const F8 bx = quads(p, 80, y, z, w); const V3 before{ bx, y, z }; within(before, 0x1p20f); within(was, 0x1p12f); const N far = k(s.drawn); const V3 then = placed(fma(before - at, far, at)); V3 b0, b1, old[4]; turn(p, 96, b0, b1, nullptr); square(then, b0, b1, was, old);
-                for (u32 i = 0; i < 4; i++) o.way[i] = packed((corner[i] - old[i]) * far); if (middles) o.way[4] = packed(at - then);
-            } else { for (u32 i = 0; i < 4; i++) o.way[i] = _mm256_setzero_si256(); if (middles) o.way[4] = packed(at - off); }
+            V3 then; const N far = k(s.drawn); if (s.trail || middles) { const F8 bx = quads(p, 80, y, z, w); const V3 before{ bx, y, z }; within(before, 0x1p20f); then = placed(fma(before - at, far, at)); }
+            if (s.trail) { within(was, 0x1p12f); V3 b0, b1, old[4]; turn(p, 96, b0, b1, nullptr); square(then, b0, b1, was, old); for (u32 i = 0; i < 4; i++) o.way[i] = packed((corner[i] - old[i]) * far); } else for (u32 i = 0; i < 4; i++) o.way[i] = _mm256_setzero_si256();
+            if (middles) o.way[4] = packed(at - then);
         }
         if (s.stretched) {
             within(speed, 0x1p20f); V3 v = s.in_object ? through(s.m, speed) : speed; if (s.pictured) v = in_picture(at, v); within(v, 0x1p24f); V3 along, side; N length;
@@ -202,23 +206,24 @@ void across(I8 a, I8 b, I8 c, I8 d, u8* to) { // the four words of each of the e
     const I8 e = _mm256_unpacklo_epi32(a, b), f = _mm256_unpacklo_epi32(c, d), g = _mm256_unpackhi_epi32(a, b), h = _mm256_unpackhi_epi32(c, d), r[4] = { _mm256_unpacklo_epi64(e, f), _mm256_unpackhi_epi64(e, f), _mm256_unpacklo_epi64(g, h), _mm256_unpackhi_epi64(g, h) };
     for (u32 k = 0; k < 4; k++) { _mm_store_si128((__m128i*)(to + k * 32), _mm256_castsi256_si128(r[k])); _mm_store_si128((__m128i*)(to + 128 + k * 32), _mm256_extracti128_si256(r[k], 1)); }
 }
-struct Pen { // whole lines, each once and in order, past the cache: nobody reads them here, and on some systems they cannot be read
-    u8* to; u32 have = 0; alignas(64) u8 kept[64 + 8 * 12 * 34 + 64]; explicit Pen(u8* to) : to(to) {}
+struct Pen { // whole lines, each once and in order, never read again: the memory may be write-combined. Not past the cache: the renderer copies them for its draws soon after
+    u8* to; u32 have = 0; alignas(64) u8 kept[64 + 8 * 12 * 30 + 64]; explicit Pen(u8* to) : to(to) {}
     void add(const System& s, const Eight& e, u32 n) {
-        alignas(32) u8 row[5][8][32]; const bool middle = s.vertices == 12; auto load = [](const u32* p) { return swapped(_mm256_load_si256((const I8*)p)); };
+        alignas(32) u8 row[5][8][32]; bool wide = false; const bool middle = s.vertices == 12; auto load = [](const u32* p) { return swapped(_mm256_load_si256((const I8*)p)); };
         for (u32 i = 0; i < 4u + middle; i++) { I8 w[7]; u32 k = 3; for (u32 c = 0; c < 3; c++) w[c] = load(e.place[c][i]); for (u32 c = 3; c < 7; c++) w[c] = _mm256_setzero_si256(); if (s.format & 0x200) w[k++] = swapped(e.way[i]); if (s.format & 0x20) w[k++] = swapped(e.normal[i]); if (s.format & 0x10) w[k++] = e.colour[i]; if (s.format & 0x400) w[k++] = e.bytes;
-            across(w[0], w[1], w[2], w[3], row[i][0]); if (k > 4) across(w[4], w[5], w[6], w[3], row[i][0] + 16); }
+            across(w[0], w[1], w[2], w[3], row[i][0]); if (wide = k > 4; wide) across(w[4], w[5], w[6], w[3], row[i][0] + 16); }
         static constexpr u8 SQUARE[4] = { 0, 1, 2, 3 }, FAN[12] = { 4, 0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0 }; const u8* const order = middle ? FAN : SQUARE; alignas(32) u32 f[8]; _mm256_store_si256((I8*)f, _mm256_add_epi32(_mm256_slli_epi32(e.frame, 2), e.turned)); u8* p = kept + have; const bool picture = (s.format & 7) == 1;
-        for (u32 k = 0; k < n; k++) { const u16* const c = s.corner[f[k]].at; for (u32 v = 0; v < s.vertices; v++, p += s.size) { const u32 i = order[v]; _mm256_storeu_si256((I8*)p, _mm256_load_si256((const I8*)row[i][k])); if (picture) memcpy(p + s.size - 2, c + i, 2); } }
+        for (u32 k = 0; k < n; k++) { const u16* const c = s.corner[f[k]].at; for (u32 v = 0; v < s.vertices; v++, p += s.size) { const u32 i = order[v]; const __m128i* const r = (const __m128i*)row[i][k]; _mm_storeu_si128((__m128i*)p, r[0]); if (wide) _mm_storeu_si128((__m128i*)p + 1, r[1]); if (picture) memcpy(p + s.size - 2, c + i, 2); } }
         have = (u32)(p - kept); lines(have & ~63u);
     }
-    void lines(u32 n) { if (!n) return; for (u32 i = 0; i < n; i += 32) _mm256_stream_si256((I8*)(to + i), _mm256_load_si256((const I8*)(kept + i))); to += n; have -= n; memcpy(kept, kept + n, 64); }
-    void end() { const u32 n = have + 15 & ~15u; memset(kept + have, 0, 16); for (u32 i = 0; i < n; i += 16) _mm_store_si128((__m128i*)(to + i), _mm_load_si128((const __m128i*)(kept + i))); _mm_sfence(); }
+    void lines(u32 n) { if (!n) return; for (u32 i = 0; i < n; i += 32) _mm256_store_si256((I8*)(to + i), _mm256_load_si256((const I8*)(kept + i))); to += n; have -= n; memcpy(kept, kept + n, 64); }
+    void end() { const u32 n = have + 15 & ~15u; memset(kept + have, 0, 16); for (u32 i = 0; i < n; i += 16) _mm_store_si128((__m128i*)(to + i), _mm_load_si128((const __m128i*)(kept + i))); }
 };
 
 // ---- memory that others change as well
 template <class Fn> u32 change(native::Job& j, u32 ea, Fn f) { // returns what was there. f(what is there, what to put there): false leaves it
-    u32 was = 0; line_update(ea, [&](u8* l) { std::atomic_ref<u32> a(*(u32*)(l + (ea & 127))); u32 old = a.load(std::memory_order_relaxed); for (;;) { u32 to; if (!f(was = _byteswap_ulong(old), to)) return false; if (j.t.before == before::WRITES) before::keep(ea, 4); if (a.compare_exchange_weak(old, _byteswap_ulong(to))) return true; } }); return was;
+    u32 was = 0; line_update(ea, [&](u8* l) { std::atomic_ref<u32> a(*(u32*)(l + (ea & 127))); u32 old = a.load(std::memory_order_relaxed); for (;;) { u32 to; if (!f(was = _byteswap_ulong(old), to)) return false; to = _byteswap_ulong(to);
+        if (const u32 d = old ^ to; d && j.t.before == before::WRITES) { const u32 from = _tzcnt_u32(d) / 8; before::keep(ea + from, 4 - _lzcnt_u32(d) / 8 - from); } if (a.compare_exchange_weak(old, to)) return true; } }); return was; // (only the bytes that differ are kept: the main thread may write to the others)
 }
 u32 count(native::Job& j, u32 ea, u32 by) { return change(j, ea, [&](u32 v, u32& to) { to = v + by; return true; }); }
 void set(native::Job& j, u32 ea, u32 to) { change(j, ea, [&](u32, u32& v) { v = to; return true; }); }
@@ -226,34 +231,36 @@ void enter(native::Job& j, u32 ea) { for (u32 n = 0; !change(j, ea, [](u32 v, u3
 
 // ---- the job
 void soon(const u8* p, std::initializer_list<u32> at) { for (const u32 a : at) _mm_prefetch((const char*)p + a, _MM_HINT_T0); } // all at once, not one after another
-void corners(System& s, const u8* e) { // where each picture lies in the texture, also turned round
-    auto byte = [](float v) { v *= 255.f; return v > 0 ? (u32)(int)v & 255 : 0; }; const u32 n = std::max(s.frames, 1u), across = word(e + 0xCD8), down = word(e + 0xCDC); auto over = [](float d) { const float r = 1.f / d; return __builtin_fmaf(__builtin_fmaf(-r, d, 1.f), r, r); };
-    const float w = s.frames ? over((float)(int)across) : 0, h = s.frames ? over((float)(int)down) : 0;
+void corners(System& s, u32 across, u32 down) { // where each picture lies in the texture, also turned round
+    auto over = [](float d) { const float r = 1.f / d; return __builtin_fmaf(__builtin_fmaf(-r, d, 1.f), r, r); }; const float w = s.frames ? over((float)(int)across) : 0, h = s.frames ? over((float)(int)down) : 0; const u32 n = std::max(s.frames, 1u), ways = s.round_y ? 4 : s.round_x ? 2 : 1;
+    auto bytes = [](__m128 v) { return _mm_and_si128(_mm_cvttps_epi32(_mm_max_ps(_mm_mul_ps(v, _mm_set1_ps(255)), _mm_setzero_ps())), _mm_set1_epi32(255)); };
     for (u32 i = 0; i < n; i++) {
         float x = 0, y = 0, z = 1, v = 1; if (s.frames) { const float t = (float)(int)(i / across) * h; x = w * (float)(int)(i % across); y = 1.f - (t + h); z = w + x; v = 1.f - t; }
-        for (u32 k = 0; k < 4; k++) { const float a = k & 1 ? z : x, b = k & 2 ? v : y, c = k & 1 ? x : z, d = k & 2 ? y : v; const u32 l = byte(a), t = byte(b) << 8, r = byte(c), u = byte(d) << 8; s.corner[i * 4 + k] = { { (u16)(l | t), (u16)(r | t), (u16)(r | u), (u16)(l | u), (u16)(byte((a + c) * .5f) | byte((b + d) * .5f) << 8) } }; }
+        const __m128 q = _mm_setr_ps(x, y, z, v); alignas(16) u32 b[4], m[4]; _mm_store_si128((__m128i*)b, bytes(q)); _mm_store_si128((__m128i*)m, bytes(_mm_mul_ps(_mm_add_ps(q, _mm_movehl_ps(q, q)), _mm_set1_ps(.5f))));
+        for (u32 k = 0; k < ways; k++) { const u32 l = b[k & 1 ? 2 : 0], r = b[k & 1 ? 0 : 2], t = b[k & 2 ? 3 : 1] << 8, u = b[k & 2 ? 1 : 3] << 8; s.corner[i * 4 + k] = { { (u16)(l | t), (u16)(r | t), (u16)(r | u), (u16)(l | u), (u16)(m[0] | m[1] << 8) } }; }
     }
 }
 bool known(native::Job& j, System& s) { // is it one that is done here? Nothing is written or asked before that is clear
     const u8* a = j.at(j.ls32(j.context + 0x20) & ~15u); s.system_ea = word(a); s.view_ea = word(a + 4); s.format = word(a + 8); const u8 *y = s.system = j.in(s.system_ea), *v = s.view = j.in(s.view_ea); soon(y, { 0, 0x30, 0x90 }); soon(v, { 0, 0x40, 0x80, 0xC0, 0x100, 0x134 });
     s.effect_ea = word(y + 0x10); s.object_ea = word(y + 0x14); s.how_ea = word(y + 4); s.particles_ea = word(y + 0xA4); const u8 *e = s.effect = j.in(s.effect_ea), *o = s.object = j.in(s.object_ea), *m = s.how = j.in(s.how_ea); s.particles = j.in(s.particles_ea);
-    soon(e, { 0x14, 0x9E4, 0xA00, 0xA2C, 0xCB8, 0xCC0 }); soon(o, { 0x20, 0x5F, 0x170, 0x1B0, 0x1F0, 0x200 }); soon(m, { 0x64 }); s.count = word(y + 0x98) - word(y + 0x9C); s.stride = word(y + 0x94); soon(s.particles, { 0, 0x40, 0x80, 0xC0 });
+    soon(e, { 0x14, 0x9E4, 0xA00, 0xA2C, 0xCB8, 0xCC0 }); soon(o, { 0x20, 0x5F, 0x170, 0x1B0, 0x1F0, 0x200 }); soon(m, { 0x64 }); s.count = word(y + 0x98) - word(y + 0x9C); s.stride = word(y + 0x94); for (u32 k = 0; k < 8 && k < s.count; k++) soon(s.particles + k * s.stride, { 0, 64 });
     s.to = word(m + 0x64); s.lit = e[0x9EC]; const u32 dims = word(e + 0x9F0), more = word(e + 0xA2C), across = word(e + 0xCD8), down = word(e + 0xCDC); if ((int)s.count <= 0 || s.count > 0x10000 || s.stride < 128 || s.stride & 15 || !s.to || s.to & 63 || (s.lit && dims > 1) || (int)more < 0 || more > 64) return false;
-    s.frames = across && down ? across * down : 0; if (s.frames && (across > 64 || down > 64 || s.frames > 64)) return false; s.first = word(e + 0xCE8); s.random = e[0xCE4]; s.round_x = e[0xCBD]; s.round_y = e[0xCBE]; if (s.first >= 0x100000) return false; corners(s, e);
+    s.frames = across && down ? across * down : 0; if (s.frames && (across > 64 || down > 64 || s.frames > 64)) return false; s.first = word(e + 0xCE8); s.random = e[0xCE4]; s.round_x = e[0xCBD]; s.round_y = e[0xCBE]; if (s.first >= 0x100000) return false; if ((s.format & 7) == 1) corners(s, across, down);
     s.size = 12 + 4 * (u32)std::popcount(s.format & 0x630) + ((s.format & 7) == 1) * 2; s.vertices = word(e + 0x9E4) == 1 ? 12 : 4; s.flat = word(e + 0x14); s.in_object = e[0xA20]; s.stretched = e[0xCBC]; s.alike = e[0xCC4]; s.pictured = e[0xCC5];
-    Within in; auto f = [&](const u8* p, float most) { return in(num(p), most); }; auto p = [&](const u8* p, float most) { return in(point(p), most); }; if (s.in_object) { for (u32 i = 0; i < 3; i++) s.m[i] = p(o + 0x20 + i * 16, 64); s.m[3] = p(o + 0x50, 0x1p20f); } else s.m[3] = {};
-    s.right = p(v + 0x40, 2); s.forward = p(v + 0x50, 2); s.back = { -s.forward.x, -s.forward.y, -s.forward.z }; s.up = p(v + 0x60, 2); s.eye = p(v + 0x70, 0x1p20f); s.drawn = f(e + 0xA24, 1024); s.trail = s.drawn > 0; s.stretch = f(e + 0xCC0, 1024); s.roundness = f(e + 0x9E8, 16); s.often = f(e + 0xCE0, 1024); if (s.often < 0) return false;
-    if (s.stretched && s.pictured) { for (u32 i = 0; i < 4; i++) { s.picture[i] = p(v + 0xB0 + i * 16, 65536); s.picture_w[i] = f(v + 0xBC + i * 16, 65536); } s.from_picture[0] = p(v + 0xF0, 65536); s.from_picture[1] = p(v + 0x110, 65536); }
-    using One = Batch<Quick>; auto first = [](Quick q) { return _mm256_cvtss_f32(q.v); }; One one(s); auto length = [&](P3 d) { const Vec<Quick> q = One::v3(d); return first(one.root(dot(q, q))); }; const P3 lo = p(y + 0x30, 0x1p24f), hi = p(y + 0x40, 0x1p24f); s.fades = word(e + 0xA0C); s.fade = 1;
-    if (s.fades - 1 < 2) { for (u32 i = 0; i < 4; i++) s.far_[i] = f(e + 0xA10 + i * 4, 0x1p24f); for (u32 i = 0; i < 2; i++) { const float d = s.far_[i * 2 + 1] - s.far_[i * 2]; if (d != 0 && std::fabs(d) < 0x1p-20f) return false; s.far_part[i] = d != 0 ? 1.f / d : 0; } if (s.fades == 1) s.fade = first(one.faded(Quick::all(length((lo + hi) * .5f - p(v + 0xA0, 0x1p20f))))); }
+    Within in; if (s.in_object) { for (u32 i = 0; i < 3; i++) s.m[i] = in.three(o + 0x20 + i * 16, 64); s.m[3] = in.three(o + 0x50, 0x1p20f); } else s.m[3] = {};
+    s.right = in.three(v + 0x40, 2); s.forward = in.three(v + 0x50, 2); s.back = { -s.forward.x, -s.forward.y, -s.forward.z }; s.up = in.three(v + 0x60, 2); s.eye = in.three(v + 0x70, 0x1p20f); s.drawn = in(e + 0xA24, 1024); s.trail = s.drawn > 0; s.stretch = in(e + 0xCC0, 1024); s.roundness = in(e + 0x9E8, 16); s.often = in(e + 0xCE0, 1024); if (s.often < 0) return false;
+    if (s.stretched && s.pictured) { for (u32 i = 0; i < 4; i++) { s.picture[i] = in.four(v + 0xB0 + i * 16, 65536); } s.from_picture[0] = in.three(v + 0xF0, 65536); s.from_picture[1] = in.three(v + 0x110, 65536); }
+    using One = Batch<Quick>; auto first = [](Quick q) { return _mm256_cvtss_f32(q.v); }; One one(s); auto length = [&](P3 d) { const Vec<Quick> q = One::v3(d); return first(one.root(dot(q, q))); }; const P3 lo = in.three(y + 0x30, 0x1p24f), hi = in.three(y + 0x40, 0x1p24f); s.fades = word(e + 0xA0C); s.fade = 1;
+    if (s.fades - 1 < 2) { for (u32 i = 0; i < 4; i++) s.far_[i] = in(e + 0xA10 + i * 4, 0x1p24f); for (u32 i = 0; i < 2; i++) { const float d = s.far_[i * 2 + 1] - s.far_[i * 2]; if (d != 0 && std::fabs(d) < 0x1p-20f) return false; s.far_part[i] = d != 0 ? 1.f / d : 0; } if (s.fades == 1) s.fade = first(one.faded(Quick::all(length((lo + hi) * .5f - in.three(v + 0xA0, 0x1p20f))))); }
     if (s.lit) {
-        for (u32 i = 0; i < 3; i++) s.turn[i] = p(v + i * 16, 2); s.down = p(v + 0x80, 2); s.colour = p(v + 0x90, 65536); s.keeps = f(e + 0xA04, 1024); s.from_above = f(e + 0xA08, 1024); for (u32 i = 0; i < 9; i++) p(o + 0x170 + i * 16, 65536); s.lamp = s.colour.x != 0 || s.colour.y != 0 || s.colour.z != 0; s.dimmed = dims == 1;
+        for (u32 i = 0; i < 3; i++) s.turn[i] = in.three(v + i * 16, 2); s.down = in.three(v + 0x80, 2); s.colour = in.three(v + 0x90, 65536); s.keeps = in(e + 0xA04, 1024); s.from_above = in(e + 0xA08, 1024); for (u32 i = 0; i < 9; i++) in.three(o + 0x170 + i * 16, 65536); s.lamp = s.colour.x != 0 || s.colour.y != 0 || s.colour.z != 0; s.dimmed = dims == 1;
         const Vec<Quick> t = One::through(s.turn, One::v3({ -s.down.x, -s.down.y, -s.down.z })); s.sun = { first(t.x), first(t.y), first(t.z) };
-        if (s.lamp && s.dimmed) { const float d = length(hi - lo); if (!(d > 0x1p-10f)) return false; s.middle = (lo + hi) * .5f; s.dim = first(one.over(Quick::all(d))) * (f(e + 0x9F4, 1024) * 4.f); }
+        if (s.lamp && s.dimmed) { const float d = length(hi - lo); if (!(d > 0x1p-10f)) return false; s.middle = (lo + hi) * .5f; s.dim = first(one.over(Quick::all(d))) * (in(e + 0x9F4, 1024) * 4.f); }
     }
+    if (s.format & 0x400) for (u32 i = 0; i < std::min(more, 4u); i++) if (const u32 c = word(j.in(word(e + 0xA30) + i * 16))) soon(j.in(c), { 0x84, 0xC0, 0xE3 });
     for (u32 i = 0; i < 4; i++) { Curve& c = s.curve[i]; c.of = 0; c.at = nullptr; if (!(s.format & 0x400) || !more) continue; if (i >= more) { c.of = j.ls32(0x19A84 + i * 16); continue; } // (behind the last the program reads what an earlier job has left there)
-        const u8* t = j.in(word(e + 0xA30) + i * 16); c.of = word(t + 4); if (!word(t)) continue; c.at = j.in(word(t)); for (u32 k = 0; k < 8; k++) { const u8* q = c.at + 0x84 + k * 12; c.from[k] = f(q, 0x1p20f); c.value[k] = f(q + 4, 0x1p20f); c.slope[k] = f(q + 8, 0x1p20f); } }
-    return in.ok;
+        const u8* t = j.in(word(e + 0xA30) + i * 16); c.of = word(t + 4); if (!word(t)) continue; c.at = j.in(word(t)); for (u32 k = 0; k < 8; k++) { const u8* q = c.at + 0x84 + k * 12; c.from[k] = in(q, 0x1p20f); c.value[k] = in(q + 4, 0x1p20f); c.slope[k] = in(q + 8, 0x1p20f); } }
+    return in.ok();
 }
 void light(native::Job& j, System& s) { // the coefficients, while nobody changes them
     static constexpr float PART[9] = { 0.282094777f, -0.488602489f, 0.488602489f, -0.488602489f, 1.09254837f, -1.09254837f, 0.315391541f, -1.09254837f, 0.546274185f };
@@ -271,7 +278,8 @@ __declspec(noinline) void work(native::Job& j, System& s) {
     const u32 lock = word(s.view + 0x134); if (count(j, lock + 4, ~0u) == 1) { alignas(64) u8 l[128]; native::Job::look(lock + 8, l); set(j, lock, word(l + (lock + 8 & 127))); } // the last one lets the card go on
 }
 bool vertices(native::Job& j) {
-    const u32 mode = _mm_getcsr(); _mm_setcsr(kSpuMxcsr); struct Back { u32 m; ~Back() { _mm_setcsr(m); } } b{ mode }; System s; if (!known(j, s)) return false; work(j, s); return true;
+    const u32 mode = _mm_getcsr(); _mm_setcsr(kSpuMxcsr); struct Back { u32 m; ~Back() { _mm_setcsr(m); } } b{ mode }; System s; if (known(j, s)) { work(j, s); return true; }
+    static std::atomic<u32> told{ 0 }; if (told.load(std::memory_order_relaxed) < 4 && told++ < 4) kz_log("KZ_VERTICES_NATIVE: left to the program: %u particles, effect %08X, format %X, light %u/%u, pictures %u x %u", s.count, s.effect_ea, s.format, s.effect[0x9EC], word(s.effect + 0x9F0), word(s.effect + 0xCD8), word(s.effect + 0xCDC)); return false;
 }
 const native::AddJob mine({ "wws01", 0x30, "KZ_VERTICES_NATIVE", "particle vertices", vertices });
 }
