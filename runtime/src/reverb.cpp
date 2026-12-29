@@ -4,7 +4,7 @@
 // 16 lines goes through three filters each (one makes up for the part of a sample in the line's length, which is moved up and down slowly; one takes away what does not swing; one takes away the highs), gets weaker by what the
 // line's length asks for, is mixed (each with each, a Hadamard matrix) and goes back into the lines. Four of the 16 are heard. Two last filters, then it is added to the channels of the mix, each with its loudness.
 //
-// The rings (four lines of up to 12,000 samples, 200 KB in all) are read and written where they lie; the program copied a piece of each into its local store and back. So is the state, 6400 bytes, if it was not loaded.
+// The rings (the first one second long, the 16 lines 600 to 1450 samples each; 260 KB in all) are read and written where they lie; the program copied a piece of each into its local store and back. So is the state, 6400 bytes, if it was not loaded.
 // The arithmetic is the console's: cut off instead of rounded, in the program's order. What it makes is the same to the last bit, so nothing can add up over time.
 //
 // The job's parameters (context + 20): .., .., where the state begins behind the settings, the state in main memory, its size, .., which of the eight buses it listens to. Buffers of the job: 1 the mix, eight channels of 256 numbers; 2 the
@@ -22,6 +22,7 @@ constexpr u32 N = 256, LINES = 16, SETTINGS = 0x780, STATE = 0x1900, PART = N * 
 constexpr u32 BIG = 0x53800000;                                                    // 2^40: from here on the original runs, whose numbers go further than ours
 const __m256i TURN = _mm256_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12, 3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12);
 constexpr float bits(u32 v) { return std::bit_cast<float>(v); }
+float fused(float a, float b, float c) { return _mm_cvtss_f32(_mm_fmadd_ss(_mm_set_ss(a), _mm_set_ss(b), _mm_set_ss(c))); } // a b + c, cut off once, on every system
 u32 word(const u8* p) { return ld32((u8*)p); }
 float num(const u8* p) { return bits(word(p)); }
 void set(u8* p, u32 v) { st32(p, v); }
@@ -46,10 +47,10 @@ void turned4(W* r) { const W a = _mm256_unpacklo_ps(r[0], r[1]), b = _mm256_unpa
 struct Pass { float a1 = 0, a2 = 0, b0 = 1, b1 = 0, b2 = 0; };
 Pass pass(bool high, float hertz) { // the usual second-order low or high pass, not steep; sine and cosine as the console's library works them out
     const float w = std::max(std::min(hertz * bits(0x3909421D), bits(0x40490FB0)), bits(0x32A501AC)), k = w * bits(0x3F22F983) + 0.f, k5 = k + 0.5f; const int q = (int)k5; const float n = (float)q;
-    const float x = std::fma(-n, bits(0x33A22168), std::fma(-n, bits(0x3FC90FD9), w)), x2 = x * x, x3 = x2 * x;
-    const float c = std::fma(std::fma(std::fma(x2, bits(0xBAB24992), bits(0x3D2AA035)), x2, bits(0xBEFFFFDF)), x2, 1.f), s = std::fma(std::fma(std::fma(x2, bits(0xB94C8C6D), bits(0x3C088342)), x2, bits(0xBE2AAAA1)), x3, x);
+    const float x = fused(-n, bits(0x33A22168), fused(-n, bits(0x3FC90FD9), w)), x2 = x * x, x3 = x2 * x;
+    const float c = fused(fused(fused(x2, bits(0xBAB24992), bits(0x3D2AA035)), x2, bits(0xBEFFFFDF)), x2, 1.f), s = fused(fused(fused(x2, bits(0xB94C8C6D), bits(0x3C088342)), x2, bits(0xBE2AAAA1)), x3, x);
     float sine = q & 1 ? c : s; if (q & 2) sine = -sine; const int p = (q & 3) + 1; float cosine = p & 1 ? c : s; if (p & 2) cosine = -cosine;
-    const float d = sine + 1.f, r = 1.f / d, off = std::fma(-r, d, 1.f), by = std::fma(off, r, r), t = (high ? -1.f : 1.f) - cosine, h = t * (high ? -0.5f : 0.5f), a1 = cosine * -2.f, a2 = 1.f - sine;
+    const float d = sine + 1.f, r = 1.f / d, off = fused(-r, d, 1.f), by = fused(off, r, r), t = (high ? -1.f : 1.f) - cosine, h = t * (high ? -0.5f : 0.5f), a1 = cosine * -2.f, a2 = 1.f - sine;
     return { a1 * by, a2 * by, h * by, t * by, h * by };
 }
 void keep(u8* f, const Pass& p) { same(f, p.a1); same(f + 0x10, p.a2); same(f + 0x20, p.b0); same(f + 0x30, p.b1); same(f + 0x40, p.b2); }
@@ -89,7 +90,7 @@ bool reverb(native::Job& j) {
     for (u32 o = 0; o < 16; o += 4) if (word(p + 0x700 + o)) return false;                                                     // one more filter at the end: not seen
     const u32 speakers = word(b + 0x20), standing = word(b + 0x1C); { // where it is heard: only from all around
         const u8* a = p + 0x6E0; const float at = num(a), width = num(a + 4); if (!small(at) || !small(width) || !small(num(a + 16)) || !small(num(a + 20)) || word(a + 8) != 2 || word(a + 24) != 0xE4969569 || speakers & ~0x7Fu || standing != ((word(a + 12) == ~0u ? speakers : word(a + 12)) & speakers)) return false;
-        const float low = std::fma(width, -0.5f, at), high = std::fma(width, 0.5f, at), round = bits(0x40C90FDA); auto in = [&](float v) { if (v < 0) v = v + round; return v > round ? v - round : v; };
+        const float low = fused(width, -0.5f, at), high = fused(width, 0.5f, at), round = bits(0x40C90FDA); auto in = [&](float v) { if (v < 0) v = v + round; return v > round ? v - round : v; };
         if (word(b + 0x18) > 1) for (u32 k = 0; k < 7; k++) if (standing >> k & 1) { const float t = num(b + 0x30 + k * 4), x = in(high - t), y = in(t - low), sum = y + x; if (!small(t) || sum - bits(0x358637BD) > width) return false; }
     }
     __m256i most = _mm256_setzero_si256(); const __m256i plain = _mm256_set1_epi32(0x7FFFFFFF); auto see = [&](W v) { most = _mm256_max_epi32(most, _mm256_and_si256(_mm256_castps_si256(v), plain)); }; // (as whole numbers: so one that is none counts as large)
@@ -99,7 +100,7 @@ bool reverb(native::Job& j) {
     const Ring before(r); const u32 at = word(r + 0x10), filled = word(r + 0x1C); u32 tap_read[4], tap_long[4]; float tap[4], tap_rest[4]; bool tap_new[4]; static_assert(N * 4 == 0x400);
     if (!before.good() || before.bytes & 127 || at < before.begin || at + PART > before.end || at & 15) return false; const u8* const places = j.input(0xF170, 16); // (constants of the program)
     for (u32 k = 0; k < 4; k++) {
-        float t = std::fma(tap_by, num(places + k * 4), tap_from); t = bits(0x3BAEC33E) > t ? bits(0x3BAEC33E) : t > 1.f ? 1.f : t; tap[k] = t; tap_read[k] = word(r + 0x160 + k * 4); tap_long[k] = word(r + 0x120 + k * 4); tap_new[k] = num(r + 0xA0 + k * 4) != t;
+        float t = fused(tap_by, num(places + k * 4), tap_from); t = bits(0x3BAEC33E) > t ? bits(0x3BAEC33E) : t > 1.f ? 1.f : t; tap[k] = t; tap_read[k] = word(r + 0x160 + k * 4); tap_long[k] = word(r + 0x120 + k * 4); tap_new[k] = num(r + 0xA0 + k * 4) != t;
         if (tap_new[k]) { const float n = t * 48000.f; const int w = (int)n; tap_rest[k] = 1.f - (n - (float)w); tap_long[k] = n > (float)w ? w + 1 : w; const u32 a = at - tap_long[k] * 4; tap_read[k] = before.begin > a ? a + before.bytes : a; }
         if (tap_long[k] > filled || tap_read[k] < before.begin || tap_read[k] >= before.end || tap_read[k] & 3) return false;
     }
@@ -119,7 +120,7 @@ bool reverb(native::Job& j) {
     }
 
     // ---- what is in the rings, all of it before anything is written
-    static thread_local Work w; const u8* from[LINES]; for (u32 k = 0; k < LINES; k++) from[k] = piece(Ring(r + 0x3D0 + k * 0x80), line[k].read, w.room[k]);
+    static thread_local Work& w = *new (_mm_malloc(sizeof(Work), 64)) Work; const u8* from[LINES]; for (u32 k = 0; k < LINES; k++) from[k] = piece(Ring(r + 0x3D0 + k * 0x80), line[k].read, w.room[k]);
     for (u32 i = 0; i < N; i += 8) for (u32 h = 0; h < 2; h++) { W v[8]; for (u32 k = 0; k < 8; k++) { v[k] = eight(from[h * 8 + k] + i * 4); see(v[k]); } turned(v); for (u32 k = 0; k < 8; k++) w.x[i + k][h] = v[k]; }
     u8 room[4][PART]; const u8* t[4]; for (u32 k = 0; k < 4; k++) t[k] = piece(before, tap_read[k], room[k]); const u8* const in = j.input(buses + bus * PART, PART); u8* const channels = j.inout(mix, 8 * PART);
     for (u32 i = 0; i < N; i += 8) { W v[4]; for (u32 k = 0; k < 4; k++) { v[k] = eight(t[k] + i * 4); see(v[k]); } turned4(v); for (u32 k = 0; k < 4; k++) { w.early[i + k] = _mm256_castps256_ps128(v[k]); w.early[i + k + 4] = _mm256_extractf128_ps(v[k], 1); } const W x = eight(in + i * 4); see(x); _mm256_store_ps(w.in + i, x); }
@@ -164,7 +165,7 @@ bool reverb(native::Job& j) {
 
     // how much weaker each gets on its way: a thousandth is left after so many seconds. 10 ^ (-3 length / (seconds rate)), as the console's library works it out
     W fade[2]; {
-        const float each = bits(0x37AEC33E), by = 1.f / seconds, a = each * by, e1 = std::fma(-a, seconds, each), per = std::fma(e1, by, a); const u8* const lengths = j.input(0xF130, 64);
+        const float each = bits(0x37AEC33E), by = 1.f / seconds, a = each * by, e1 = fused(-a, seconds, each), per = fused(e1, by, a); const u8* const lengths = j.input(0xF130, 64);
         for (u32 h = 0; h < 2; h++) {
             const W y = _mm256_mul_ps(_mm256_mul_ps(_mm256_set1_ps(per), _mm256_mul_ps(eight(lengths + h * 32), _mm256_set1_ps(-3.f))), _mm256_set1_ps(bits(0x40549A77))), up = _mm256_andnot_ps(_mm256_castsi256_ps(_mm256_srai_epi32(_mm256_castps_si256(y), 31)), _mm256_set1_ps(bits(0x3F7FFFFF)));
             const __m256i n = _mm256_cvttps_epi32(_mm256_add_ps(y, up)); const W f = _mm256_mul_ps(_mm256_sub_ps(_mm256_cvtepi32_ps(n), y), _mm256_set1_ps(bits(0x3F317217))), f2 = _mm256_mul_ps(f, f), f4 = _mm256_mul_ps(f2, f2); auto c = [](u32 v) { return _mm256_set1_ps(bits(v)); };
@@ -198,7 +199,7 @@ bool reverb(native::Job& j) {
         for (u32 k = 0; k < 8; k++) { const float want = k == 7 ? deep : standing >> k & 1 ? loud : 0.f, is = num(g + k * 4); set(g + 0x20 + k * 4, (want - is) * (1.f / N)); int from_ = -1; if (k < 7 && standing >> k & 1) { from_ = back; do { from_ += way; if (from_ > 3 || from_ < 0) { from_ -= way; way = -way; } } while (from_ == back); back = from_; } set(g + 0x40 + k * 4, (u32)from_); } // which of the four goes to which speaker: 0 1 2 3 2 1 ..
         for (u32 k = 0; k < 7; k++) if (speakers >> k & 1) {
             u8* const c = channel; channel += PART; const int lane = (int)word(g + 0x40 + k * 4); const float is = num(g + k * 4), by = num(g + 0x20 + k * 4); if (lane < 0 || (is == 0 && by == 0)) continue;
-            const float by4 = by * 4.f; const V more = _mm_set1_ps(by4); V l = _mm_setr_ps(is, is + by, is + (by + by), std::fma(by, 3.f, is));
+            const float by4 = by * 4.f; const V more = _mm_set1_ps(by4); V l = _mm_setr_ps(is, is + by, is + (by + by), fused(by, 3.f, is));
             for (u32 i = 0; i < N; i += 4) { const V x = _mm_setr_ps(((float*)&w.heard[i])[lane], ((float*)&w.heard[i + 1])[lane], ((float*)&w.heard[i + 2])[lane], ((float*)&w.heard[i + 3])[lane]); four(c + i * 4, _mm_add_ps(four(c + i * 4), _mm_mul_ps(l, x))); l = _mm_add_ps(l, more); } set(g + k * 4, _mm_cvtss_f32(l));
         }
     }
