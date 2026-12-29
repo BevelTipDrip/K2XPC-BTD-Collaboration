@@ -73,6 +73,40 @@ bool solve(native::Call& call) {
         out += r.b(SIZES + kind) * 4;
     }
 }
+
+// What came out of it, for the game: of each row how hard it pushed and how fast the two still move along it, 8 bytes each. The program sends each of them by itself (program: 126A0)
+constexpr u32 LENGTHS = 0x187E0; // how many bytes a row of each kind has
+bool results(native::Call& call) {
+    if (call.word(8) || call.word(9)) return false; Run r(call); const u32 info = call.word(3), bodies = call.word(7); u32 out = call.word(4), p = call.word(5);
+    for (u32 q = p + 16;;) { const u32 kind = r.b(q + 3); if (!kind) break; if (kind > 23 || 1u << kind & (1u << 4 | 1u << 6 | 1u << 9 | 1u << 10 | 1u << 17 | 1u << 18)) return false; q += kind == 2 ? r.w(q + 4) : r.b(LENGTHS + kind); } // kinds that no recorded run has: the program does it
+    const V per = r.one(info + 268), first = fm(per, r.one(info + 80)), third = fm(per, r.one(info + 88)), scale = fm(per, csflt<0>(r.one(info + 276))); Body a{}, b{}; V still{}; bool wild = false; u32 to = 0, step = 0, from = 0;
+    const auto word = [&](u32 ea, V v) { st32(g_mem + ea, w0(v)); }; const auto sent = [&] { if (from && to > from) spu_lines_written(from, to - from + 8); }; const auto put = [&](V push, V speed) { word(to, push); word(to + 4, speed); to += step; }; const auto at = [&](u32 k) { return r.one(out + k * 4); };
+    const auto along = [&](u32 k) { const V n = r.q(k), x_ = r.q(k + 16), y_ = r.q(k + 32); const auto f = [&](auto o) { using O = decltype(o); return O::clean(sum<O>(O::madd(still, n, O::madd(a.w, x_, O::mul(b.w, y_))))); }; return fm(scale, !wild && tame(largest(mag(n), largest(mag(x_), mag(y_)))) ? f(Host()) : f(Exact())); };
+    const auto turned = [&](u32 k) { return fm(scale, sum842(fma(a.w, r.q(k), fm(b.w, r.q(k + 16))))); };
+    const auto header = [&] { sent(); from = to = r.w(p + 8); step = r.b(p + 1); const u32 ea = bodies + (r.h(p + 4) << 7), eb = bodies + (r.h(p + 6) << 7); p += 16;
+        if (!to) for (u32 kind; (kind = r.b(p + 3)) > 4; p += r.b(LENGTHS + kind)) out += r.b(SIZES + kind) * 4; // nobody wants them
+        a.v = r.q(ea + 64); a.w = r.q(ea + 80); b.v = r.q(eb + 64); b.w = r.q(eb + 80); still = fs(a.v, b.v); wild = !tame(largest(mag(still), largest(mag(a.w), mag(b.w)))); };
+    for (header();;) {
+        const u32 kind = r.b(p + 3);
+        switch (kind) {
+        case 0: sent(); r.all(call.word(10), 0); return true;
+        case 1: header(); continue;
+        case 2: p += r.w(p + 4); continue;
+        case 3: to += step * r.b(p + 4); p += 16; continue;
+        case 5: case 7: case 15: case 16: put(at(0), fms(first, r.one(p + 12), along(p))); break;
+        case 8: put(at(0), fm(at(1), fms(first, r.one(p + 12), along(p)))); break;
+        case 11: case 12: put(at(0), fms(per, r.one(p + 28), turned(p))); break;
+        case 14: r.w(p + 28, w0(fa(at(2), r.one(p + 28)))); [[fallthrough]];
+        case 13: put(at(0), fm(at(1), fms(per, r.one(p + 28), turned(p)))); break;
+        case 19: case 20: { const V one = fms(first, r.one(p + 12), along(p)), two = fms(first, r.one(p + 60), along(p + 48)); put(at(0), one); put(at(1), two); break; }
+        case 21: case 22: { // friction has a place of its own
+            const u32 ea = r.w(p + (kind == 21 ? 104 : 140)); const V k = at(kind == 21 ? 2 : 3); word(ea, at(0)); word(ea + 4, fm(k, fms(third, r.one(p + 12), along(p)))); word(ea + 8, at(1)); word(ea + 12, fm(k, fms(third, r.one(p + 60), along(p + 48))));
+            if (kind == 22) { word(ea + 16, at(2)); word(ea + 20, fm(k, fm(k, fms(third, r.one(p + 124), turned(p + 96))))); } spu_lines_written(ea, kind == 21 ? 16 : 24); break; }
+        case 23: break;
+        }
+        out += kind == 23 ? 0 : r.b(SIZES + kind) * 4; p += r.b(LENGTHS + kind);
+    }
+}
 bool f0f0b0(native::Call& a) { if (!solve(a)) return false; a.c.r[3] = _mm_setzero_si128(); return true; }
-const native::Add add = native::Function{ "elf00", 0xF0B0, "KZ_INTEGRATE_NATIVE", "bodies, the solver", f0f0b0 };
+const native::Add add[] = { native::Function{ "elf00", 0xF0B0, "KZ_INTEGRATE_NATIVE", "bodies, the solver", f0f0b0 }, native::Function{ "elf00", 0x126A0, "KZ_INTEGRATE_NATIVE", "bodies, what the solver found", results } };
 }

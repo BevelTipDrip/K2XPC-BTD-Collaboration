@@ -61,9 +61,10 @@ thread_local int aside;
 // ---- how a program comes here: the first bytes of the translated function become a jump (replace.h), so a function that is new here needs no new game code
 namespace native {
 namespace {
+int fill() { return aside == 2 ? 0x5B : 0xD3; } // two kinds: what lies there already may be one of them
 void rubbish(SpuThread& t, SpuContext& c) { // free room: from the end of the image to the stack, and what the physics' programs have not given out (where that is: two words, from and to)
-    const u32 sp = spu_word0(c.r[1]) & kSpuLsMask, end = c.program->link_base + c.program->mem_size; if (sp > end) memset(t.ls + end, 0x5B, sp - end);
-    if (const u32 room = !strcmp(c.program->name, "elf01") ? 0x27230 : !strcmp(c.program->name, "elf00") ? 0x18FC0 : 0) if (const u32 from = ls32(t, room), to = ls32(t, room + 16); from >= 0x4000 && from < to && to <= kSpuLsSize) memset(t.ls + from, 0x5B, to - from);
+    const u32 sp = spu_word0(c.r[1]) & kSpuLsMask, end = c.program->link_base + c.program->mem_size; if (sp > end) memset(t.ls + end, fill(), sp - end);
+    if (const u32 room = !strcmp(c.program->name, "elf01") ? 0x27230 : !strcmp(c.program->name, "elf00") ? 0x18FC0 : 0) if (const u32 from = ls32(t, room), to = ls32(t, room + 16); from >= 0x4000 && from < to && to <= kSpuLsSize) memset(t.ls + from, fill(), to - from);
 }
 bool here(Slot& s, SpuContext& c) {
     SpuThread& t = *(SpuThread*)c.user; if (aside) return false; if (in_original || t.touch || t.tape) return false; // (touch: the recorder of transfers sees the program's own. tape: what it reads where it lies would not be on it)
@@ -72,8 +73,8 @@ bool here(Slot& s, SpuContext& c) {
 }
 template <u32 N> u32 door(SpuContext& c, u8* ls, u32 pc) {
     Slot& s = *slots[N]; if (pc != s.f.pc) return original[N](c, ls, pc); // (a program may also come back into the middle of it)
-    if (aside == 2) { // free room is overwritten, and what the caller keeps in registers: the function puts them on its stack and brings them back, and may not look at them
-        rubbish(*(SpuThread*)c.user, c); alignas(64) SpuVec kept[48]; memcpy(kept, &c.r[80], sizeof kept); memset((void*)&c.r[80], 0x5B, sizeof kept); pc = original[N](c, ls, pc); memcpy(&c.r[80], kept, sizeof kept); return pc; }
+    if (aside >= 2) { // free room is overwritten, and what the caller keeps in registers: the function puts them on its stack and brings them back, and may not look at them
+        rubbish(*(SpuThread*)c.user, c); alignas(64) SpuVec kept[48]; memcpy(kept, &c.r[80], sizeof kept); memset((void*)&c.r[80], fill(), sizeof kept); pc = original[N](c, ls, pc); memcpy(&c.r[80], kept, sizeof kept); rubbish(*(SpuThread*)c.user, c); memset((void*)&c.r[4], fill(), 76 * sizeof c.r[4]); return pc; } // (after it, too: what it leaves in free room and in the registers of a callee is not a result)
     return here(s, c) ? spu_word0(c.r[0]) & kSpuLsMask & ~3u : original[N](c, ls, pc);
 }
 template <u32... N> constexpr std::array<SpuFn, sizeof...(N)> all_doors(std::integer_sequence<u32, N...>) { return { &door<N>... }; }

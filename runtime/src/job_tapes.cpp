@@ -135,8 +135,8 @@ static const struct Room { const char* program; u32 from, to; } rooms[] = {
 static const native::Add plain[] = { PLAIN("elf01", 0x36A8), PLAIN("elf01", 0x3848), PLAIN("elf01", 0x3BA8), PLAIN("elf01", 0x3208), PLAIN("elf01", 0x11970), PLAIN("elf01", 0x7BF0), PLAIN("elf01", 0x77A8) };
 template <class F> static u32 never_set(Image& m, const Job& j, F again) { // the job has just been done and its results are in memory. Returns how many: they are not compared
     const bool physics = strstr("elf00 elf01", j.program->name); bool any = physics; for (auto& r : rooms) any |= !strcmp(r.program, j.program->name); if (!any) return 0; // (the physics' programs: free room of the local store is overwritten again and again (native::aside), and what is other then came from there)
-    std::unordered_map<u32, std::array<u8, 128>> was; for (auto& [ea, l] : m.after) memcpy(was[ea].data(), page_at(ea), 128); if (!again(true)) return 0; u32 n = 0;
-    for (auto& [ea, l] : m.after) { const u8* g = page_at(ea), * o = was[ea].data(); for (u32 i = 0; i < 128; i++) if (l.has(i) && (physics ? g[i] != o[i] : g[i] == (u8)~o[i])) { l.unset[i >> 6] |= 1ull << (i & 63); n++; } }
+    std::unordered_map<u32, std::array<u8, 128>> was; for (auto& [ea, l] : m.after) memcpy(was[ea].data(), page_at(ea), 128); u32 n = 0;
+    for (int kind = 1; kind <= (physics ? 2 : 1); kind++) if (again(kind)) for (auto& [ea, l] : m.after) { const u8* g = page_at(ea), * o = was[ea].data(); for (u32 i = 0; i < 128; i++) if (l.has(i) && !l.loose(i) && (physics ? g[i] != o[i] : g[i] == (u8)~o[i])) { l.unset[i >> 6] |= 1ull << (i & 63); n++; } }
     if (getenv("KZ_TAPE_UNSET")) for (const u8* p = j.tape.data(), * end = p + j.tape.size(); p + 16 <= end;) { u32 h[4]; memcpy(h, p, 16); p += 16 + h[3]; if (h[0] == 5 || h[0] == 2) for (u32 i = 0; i < h[3]; i += 4) if (const auto l = m.after.find(h[2] + i & ~127u); l != m.after.end() && l->second.loose(h[2] + i & 127)) printf("  unset %s %u: size %X +%X from %05X at %08X\n", j.program->name, (u32)h[0], h[3], i, h[1] + i, h[2] + i); }
     return n;
 }
@@ -161,9 +161,9 @@ int play(int argc, char** argv) {
         const std::string said = std::move(s.say); s.say.clear(); Image m = image_of(j); s.in += m.gets; s.out += m.puts; s.moved += !m.moved.empty();
         current = &m; double least = 1e9, first = 0; bool right = true; const u32 ours = natively; std::vector<std::pair<u32, u32>> unread; native::Job::leftovers = &unread; std::vector<u8> end; std::unordered_map<u32, std::array<u8, 128>> seen, seen_now; // the local store after the translated program; what the draw lists would have seen
         if (near_) {
-            const auto translated = [&](bool upside_down) { struct Aside { ~Aside() { native::aside = 0; } } back; native::aside = upside_down ? 2 : 1; lay_out(m); SpuThread& t = stage_set(*stage, j, &m.answers, &m.events); t.c.mem = nullptr; t.guard = guard; steps = strange = 0; if (upside_down) for (auto& r : rooms) if (!strcmp(r.program, j.program->name)) for (u32 i = r.from; i < r.to; i++) t.ls[i] ^= 0xFF;
+            const auto translated = [&](int upside_down) { struct Aside { ~Aside() { native::aside = 0; } } back; native::aside = 1 + upside_down; lay_out(m); SpuThread& t = stage_set(*stage, j, &m.answers, &m.events); t.c.mem = nullptr; t.guard = guard; steps = strange = 0; if (upside_down) for (auto& r : rooms) if (!strcmp(r.program, j.program->name)) for (u32 i = r.from; i < r.to; i++) t.ls[i] ^= 0xFF;
                 if (t.res_ea) { if (m.before.contains(t.res_ea)) t.res_ver = line_read(t.res_ea, t.res_data); else t.res_ea = 0; } bool done = false; const bool keeps = !upside_down && kept_begin(t, j); with_others(t, true); try { spu_run(t.c, *j.program, j.base, j.target, j.ret); if (!upside_down) end.assign(t.ls, t.ls + kSpuLsSize); done = true; } catch (Left&) {} with_others(t, false); t.guard = nullptr; if (keeps) seen = kept_end(t, j, m); return done; };
-            if (translated(false)) s.unset += never_set(m, j, translated);
+            if (translated(0)) s.unset += never_set(m, j, translated);
         }
         for (u32 k = 0; k < rounds; k++) {
             lay_out(m); SpuThread& t = stage_set(*stage, j, &m.answers, &m.events); if (t.res_ea) { if (const auto l = m.before.find(t.res_ea); l != m.before.end() && l->second.known[0] == ~0ull && l->second.known[1] == ~0ull) t.res_ver = line_read(t.res_ea, t.res_data); else t.res_ea = 0; } // a line it was watching
