@@ -388,14 +388,15 @@ static u32 policy_ext(SpuThread& s, u32 target) {
      spu_forget_used(s, *ran); const u32 had = s.later_no; const bool ours = s.later_n && native::takes(*ran); if (s.later_n && !spu_jobs_checked && !(spu_probes_in_place && ran == probes) && !ours) spu_settle_for(s, *ran); const int loads = s.loads; if (loads) c.mem = spu_direct; s.loads = 0; // what the job itself loads it wants at once
      u32 r; if (job_tapes::on && job_tapes::due(s, *me.job)) r = job_tapes::record(s, *me.job, base, target, ret); else if (spu_jobs_checked && loads) r = spu_job_check(s, *me.job, base, target, ret); else { RayJob rays(me, s, *ran, target - base); SkinJob skin(s, *ran, target - base); if (skin.on()) me.skin = &skin; struct Off { Worker& w; ~Off() { w.skin = nullptr; } } off{ me }; BeforeRun kept(s, ran->name); TouchRun touch(s, me, ran->name); JobSpan span(me, ran->name); if (!skin.on() && native::job(s, *me.job, base, target)) r = ret; else { if (ours) spu_settle_for(s, *ran); rays.share(); r = spu_run(c, *me.job, base, target, ret); } span.end(); } for (u32 k = 0; k < s.later_n; k++) if ((s32)(s.later[k].no - had) < 0) s.later[k].used = true; if (audit::on) audit::count(audit::SPU_RUN_NS, audit::now() - a0); s.loads = loads; if (loads) c.mem = nullptr; if (dbg) { dbg_dma = nullptr; c.mem = g_mem; static FILE* const f = fopen("build/runs/post.txt", "w"); dbg_text += "\n"; fwrite(dbg_text.data(), 1, dbg_text.size(), f); fflush(f); } s.name = pm.name; if (jobs_on) { u64 n = gcm_time_ns() - t0; if (job_stats) job_count(ran->name, n); timeline(ran->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); } return r;
 }
-// job_tapes.h: a worker that plays jobs from a tape
+// job_tapes.h: a worker that plays jobs from a tape, and tasks that run to their end without a wait (the engine's five)
+static u32 task_ext(SpuThread& s, u32 target); static u32 task_stop(SpuThread& s, u32 signal, u32 pc);
 struct Stage { Inst in; Worker w; };
 Stage* stage_new() { auto* g = new Stage; g->w.in = &g->in; g->w.spu = spu_new("tape"); return g; }
 SpuThread& stage_set(Stage& g, const job_tapes::Job& j, const std::vector<u32>* answers) {
     Worker& w = g.w; SpuThread& s = *w.spu; spu_reset(s); u32* const sleep_on = s.c.sleep_on; u8* const mem = s.c.mem; memcpy(s.ls, j.ls.data(), kSpuLsSize); s.c = j.c; s.c.ls = s.ls; s.c.user = &s; s.c.mem = mem; s.c.sleep_on = sleep_on; s.c.depth = s.c.nesting = 0;
     s.res_ea = j.state.res_ea; s.ev_status = j.state.ev_status; s.ev_mask = j.state.ev_mask; s.stalled = j.state.stalled; s.stall_notify = j.state.stall_notify; s.out_mbox = j.state.out_mbox; s.out_full = j.state.out_full != 0;
     s.ext = policy_ext; s.stop = nullptr; s.event = [](SpuThread&, u32, u32, u32) { return 0u; }; s.owner = &w; s.name = j.program->name; s.watch_line = 0; s.line_stored = nullptr; s.loads = 0; s.later_n = 0; s.image = nullptr; s.tape = nullptr; s.guard = nullptr; s.dec_base = kz_timebase() + 0x40000000; /* the timer does not run out: what a job does must not depend on how fast it is */
-    w.policy = spu_find_program(s.ls + LS_POLICY); w.job = j.program; w.job_base = j.base; w.skin = nullptr; for (auto& p : w.plugins) p = {}; w.answers = answers; w.answered = 0; s.c.program = w.policy; s.c.bias = 0; spu_bind(&s); return s;
+    w.policy = spu_find_program(s.ls + LS_POLICY); w.job = j.program; w.job_base = j.base; w.skin = nullptr; for (auto& p : w.plugins) p = {}; w.answers = answers; w.answered = 0; s.c.program = w.policy; s.c.bias = 0; if (j.ret == TASK_RETURN) { s.ext = task_ext; s.stop = task_stop; w.policy = nullptr; w.job = nullptr; s.c.program = j.program; } spu_bind(&s); return s;
 }
 static void run_policy(Worker& me, u32 wid) {
     SpuThread& s = *me.spu; Workload& w = me.in->w[wid];
@@ -431,7 +432,7 @@ static u32 task_ext(SpuThread& s, u32 target) {
         me.after = what == 1 ? A_YIELD : A_WAIT; { u32 csr = _mm_getcsr(); SwitchToFiber(me.fiber); _mm_setcsr(csr); }
         c.r[3] = spu_pref(0); return ret;
     case 3: { // poll: bit 0 = another task of this set can run, bit 1 = another workload should run
-        u32 r = any(runnable_tasks(P(ea))) ? 1 : 0; if (poll_workload(me) != (u32)me.wid) r |= 2;
+        u32 r = 0; extern bool spu_on_tape(SpuThread&, u32&, bool); if (me.answers) r = me.answered < me.answers->size() ? (*me.answers)[me.answered++] : 0; else if (!spu_on_tape(s, r, false)) { r = any(runnable_tasks(P(ea))) ? 1 : 0; if (poll_workload(me) != (u32)me.wid) r |= 2; spu_on_tape(s, r, true); }
         c.r[3] = spu_pref(r); return ret; }
     }
     spu_die(s, "task system call %u is not implemented", what);
@@ -541,7 +542,7 @@ static void run_taskset(Worker& me, u32 wid) {
         // the jobs, which run beside them: Windows gives a thread of higher priority a processor at once, and one of the fast ones where there are two kinds.
         static const int prio = [] { const char* e = getenv("KZ_TPRIO"); return e ? atoi(e) : THREAD_PRIORITY_HIGHEST; }(); const bool up = prio && in.nspus > 1; if (up) SetThreadPriority(GetCurrentThread(), prio);
         struct Down { bool up; ~Down() { if (up) SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL); } } down{ up };
-        const u64 t0 = jobs_on ? gcm_time_ns() : 0; JobSpan span(me, p->name); { BeforeRun kept(*ran, p->name); TouchRun touch(*ran, me, p->name); spu_run(ran->c, *p, LS_IMAGE, entry, TASK_RETURN); } span.end(); if (schedules) lights_start(in, wid, ts, lights_run); if (jobs_on) { const u64 n = gcm_time_ns() - t0; if (job_stats) job_count(p->name, n); timeline(p->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); }
+        const u64 t0 = jobs_on ? gcm_time_ns() : 0; JobSpan span(me, p->name); { BeforeRun kept(*ran, p->name); TouchRun touch(*ran, me, p->name); if (job_tapes::on && strstr("elf06 elf07 elf08 elf09 elf11 elf13", p->name) /* the others wait for events */ && job_tapes::due(*ran, *p)) job_tapes::record(*ran, *p, LS_IMAGE, entry, TASK_RETURN); else spu_run(ran->c, *p, LS_IMAGE, entry, TASK_RETURN); } span.end(); if (schedules) lights_start(in, wid, ts, lights_run); if (jobs_on) { const u64 n = gcm_time_ns() - t0; if (job_stats) job_count(p->name, n); timeline(p->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); }
     } else {
         if (!slot) {
             auto* t = new Task; t->spu = spu_new("task"); task_load(*t->spu, me, wid, ts, (u32)id, t->entry, t->program); detail_view(*t->spu, t->program);
