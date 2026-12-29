@@ -1,5 +1,5 @@
 The pull requests on the Steam Deck (OLED, Zen 2 with 4 cores and 8 threads, 15 W), 2026-12-28, 17:41 to 18:06. The user had said that the Deck is free. The first numbers from hardware by AMD.
-Start of the second level, FRAME RATE 60, 1280x800, 20 s a view, one run each, automatic graphics clock (1,000 MHz in all). Values as SHOWN on the screen (VK_KHR_present_wait).
+Start of the second level, FRAME RATE 60, 1280x800, 20 s a view, one run each, graphics clock 1,000 MHz (written as automatic at first; held there by upstream's STEADY GRAPHICS CLOCK). Values as SHOWN on the screen (VK_KHR_present_wait).
 pu: the author's 1.1.2. ps: all pull requests (test/all-prs), nothing set. h: KZ_PARTICLES_HALF=2. t: and KZ_PRESENT_THREAD=1. a: h and KZ_FRAMES_AHEAD=2. All with the author's game code, built under Linux with the author's app.
 Programs: test/deck-plain and test/deck-prs, each with the recorder of when a frame was shown.
   pu-60   still   46.5 fps  1 % low  28.6  longest  50.1 ms  off by over 2 ms  30.6 %   14.6 W  threads busy 6.13 of 8

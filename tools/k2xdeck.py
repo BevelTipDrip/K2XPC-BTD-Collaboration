@@ -83,6 +83,7 @@ def show(names):
         raw = open(os.path.join(OUT, n + '.pace'), 'rb').read()
         rows = np.frombuffer(raw[:len(raw) // ROW.itemsize * ROW.itemsize], ROW)
         shown, calls = rows[rows['kind'] == 4], rows[rows['kind'] == 1]
+        print('%-10s graphics clock at the end of each view: %s' % (n, ', '.join(v.get('gpu_level', '?') for v in r['stretches'])))
         for v in r['stretches']:
             cut = lambda t: np.sort(t[(t >= v['from'] + 5 * 10**8) & (t < v['to'])].astype(np.int64))
             print('%-10s %-6s' % (n, v['view']), end='')

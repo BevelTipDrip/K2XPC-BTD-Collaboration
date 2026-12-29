@@ -1,0 +1,26 @@
+How evenly frames come on the Steam Deck at 60, 2026-12-28, 21:52 to 22:10. The user: "The deck is awake, you're good to check it"; "The game has a setting that appears to force the deck to 1000mhz on the GPU ... trying the same tests with
+automatic clocks is probably worth it"; "I saw a game setting for killzone 2 called "steady the clocks" somewhere".
+Start of the second level, 1280x800, 25 s a view, one run each. test/deck-native with six native programs (KZ_ANIM, REVERB, SYNTH, UPDATE, GEOMETRY, FEEDER; one manager), the corrected tick, particles at full rate, the thread that presents.
+  u6-60    FRAME RATE 60
+  u6-none  the same, KZ_TICK_SPREAD=0
+  u6-cap   UNCAPPED and KZ_CAP=60: the port's own limiter, one finished frame in reserve
+  u7-auto  the same, KZ_STEADY_CLOCK=0, automatic graphics clock (882 to 1,040 MHz)
+  u7-1300  the same, 1,300 MHz fixed
+
+ALL RUNS ON THE DECK BEFORE u7 WERE AT 1,000 MHz, not automatic as written with them: upstream's STEADY GRAPHICS CLOCK (linux/src/deck_clock.cpp, on by default) holds the chip there while a mission is played, set after our script had chosen "auto".
+Its author measured that at 30 frames a second with the old processor load: left alone the chip fell to 500 MHz in battles.
+
+              handed over by the game: off by over 2 ms / 1 % low / longest             shown (gamescope): off by over 2 ms
+              still                 swing                  fire                          still   swing   fire
+  n2-on       26.3 %  48.8  22.8    19.2 %  44.3  28.9     18.7 %  50.6  29.9            57      28      20       (the old tick)
+  u6-60       16.3    47.9  24.6    14.2    35.6  42.3     17.0    40.6  40.6            39      24      30
+  u6-none     25.1    47.4  22.0    15.2    48.2  26.8     28.2    31.7  64.5            48      23      33
+  u6-cap       0.2    55.6  19.0     3.0    38.9  43.3     16.1    29.6  54.9            25      26      36
+  u7-auto      0.4    55.1  19.6     1.4    54.3  28.0     20.9    37.0  37.3            30      32      39
+  u7-1300      0.3    57.2  18.8     0.4    55.8  20.2     10.7    45.7  24.5            24      17      35
+  u6-jobs (as u6-cap, every wait recorded; fire, then swing): swing 0.5, fire 0.7 %, longest 21: no burst in it
+
+Ticks with a piece left: 9 of 900 (u6-60), 5 (u6-cap); before: 896.
+BURSTS: while turning and shooting, now and then 3 to 12 frames in a row of 26 to 58 ms, for 0.2 to 0.4 s. The card is done 6 to 7 ms after each of them (flip to call), but the commands themselves come 30 to 58 ms apart: the game is late, not the card.
+One frame in reserve covers the first of them. The power stands at 14.8 W then, the limit.
+SHOWN: spread over 10 to 24 ms even where the calls are flat (u6-cap, still: 1,438 of 1,499 calls at 16 to 18 ms, shown 733). So that is made behind the game: gamescope had FPS_LIMIT 90, ALLOW_TEARING 1. In the afternoon shown frames were in step.

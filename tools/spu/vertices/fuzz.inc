@@ -1,0 +1,54 @@
+// scratch: changed jobs of wws01; the translated program's result is the measure
+struct Fz {
+    std::mt19937 g; Image& m; std::vector<u8>& ls; u32 wild; // wild: per mille of numbers that are out of the ordinary
+    u32 R(u32 n) { return g() % n; } bool P(u32 pct) { return R(100) < pct; } float F(float a, float b) { return a + (b - a) * (float)(g() >> 8) / 16777216.f; }
+    u32 get(u32 ea) { const Line& l = m.before.at(ea & ~127u); return ld32((u8*)l.d + (ea & 127)); }
+    void w(u32 ea, u32 v) { Line& l = m.before[ea & ~127u]; for (u32 i = 0; i < 4; i++) l.set((ea & 127) + i, (u8)(v >> (24 - i * 8))); }
+    void b(u32 ea, u32 v) { m.before[ea & ~127u].set(ea & 127, (u8)v); }
+    float odd(float v) { if (R(1000) >= wild) return v; static const u32 k[] = { 0, 0x80000000, 1, 0x80000001, 0x00800000, 0x7F7FFFFF, 0xFF7FFFFF, 0x7F800000, 0xFFC00001, 0x7FFFFFFF, 0x20000000, 0xA0000000, 0x1F000000, 0x5F000000, 0x60000000, 0x4B000000, 0xCB000000, 0x3F800000, 0x0C000000, 0x8C000000 }; return std::bit_cast<float>(k[R(sizeof k / 4)]); }
+    void f(u32 ea, float v) { w(ea, std::bit_cast<u32>(odd(v))); }
+    void tame(u32 ea, float v) { w(ea, std::bit_cast<u32>(v)); }
+    void vec(u32 ea, float k) { for (u32 i = 0; i < 3; i++) f(ea + i * 4, F(-k, k)); }
+    void unit4(float* q) { float d = 0; for (u32 i = 0; i < 4; i++) { q[i] = F(-1, 1); d += q[i] * q[i]; } d = 1 / std::sqrt(d + 1e-9f); for (u32 i = 0; i < 4; i++) q[i] *= d; }
+    void quat(u32 ea) { float q[4]; unit4(q); if (P(5)) { q[0] = q[1] = q[2] = 0; q[3] = 1; } for (u32 i = 0; i < 4; i++) f(ea + i * 4, q[i]); }
+    void rows(u32 ea, u32 a, u32 b_, u32 c, float k) { float q[4]; unit4(q); const float x = q[0], y = q[1], z = q[2], w = q[3], M[9] = { 1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y), 2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x), 2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y) }; const u32 at[3] = { a, b_, c }; for (u32 r = 0; r < 3; r++) for (u32 e = 0; e < 3; e++) tame(ea + at[r] + e * 4, M[r * 3 + e] * k); }
+};
+static std::string mutate(const Job& j, Image& m, std::vector<u8>& ls, u32 seed, std::vector<std::pair<u32, u32>>& out) {
+    const u32 what = getenv("KZ_MUT") ? strtoul(getenv("KZ_MUT"), 0, 0) : ~0u; Fz z{ std::mt19937(seed), m, ls, 0 }; if (what & 1 && z.P(30)) z.wild = z.P(50) ? 3 : 20; m.moved.clear(); m.others.clear(); m.after.clear();
+    const u32 a = ld32(&ls[(spu_word0(j.c.r[3]) & kSpuLsMask) + 0x20]) & ~15u, sys = ld32(&ls[a]), cam = ld32(&ls[a + 4]); u32 format = ld32(&ls[a + 8]); const u32 def = z.get(sys + 0x10), obj = z.get(sys + 0x14), how = z.get(sys + 4), old = z.get(sys + 0xA4); u32 n = z.get(sys + 0x98) - z.get(sys + 0x9C), stride = z.get(sys + 0x94), more = z.get(def + 0xA2C); char t[400];
+    const u32 OUTS = 0x50000000, PARTS = 0x51000000, TABLE = 0x52000000;
+    if (what & 2) { if (z.P(60)) { format = 0x10 | (z.P(50) ? 0x20 : 0) | (z.P(30) ? 0x200 : 0) | (z.P(30) ? 0x400 : 0) | (z.P(85) ? 1 : z.R(8)) | (z.P(50) ? 8 : 0); if (z.P(5)) format &= ~0x10; st32(&ls[a + 8], format); } }
+    if (what & 4) { // the effect
+        if (z.P(40)) z.w(def + 0x14, z.P(50) ? 0 : 4); if (z.P(40)) z.w(def + 0x9E4, z.R(3)); if (z.P(50)) z.tame(def + 0x9E8, z.P(20) ? 0.f : z.P(20) ? 1.f : z.F(0, 1)); if (z.P(40)) z.b(def + 0x9EC, z.R(2)); if (z.P(40)) z.w(def + 0x9F0, z.R(20) ? z.R(2) : z.R(4)); if (z.P(50)) z.tame(def + 0x9F4, z.F(0, 4));
+        if (z.P(50)) z.tame(def + 0xA04, z.F(0, 2)); if (z.P(50)) z.tame(def + 0xA08, z.P(30) ? 0.f : z.F(-1, 2)); if (z.P(50)) z.w(def + 0xA0C, z.R(4)); if (z.P(50)) { float d[4] = { z.F(0, 5), 0, 0, 0 }; d[1] = d[0] + (z.P(20) ? 0.f : z.F(-1, 10)); d[2] = d[1] + (z.P(20) ? 0.f : z.F(-1, 20)); d[3] = d[2] + (z.P(20) ? 0.f : z.F(-1, 30)); for (u32 i = 0; i < 4; i++) z.tame(def + 0xA10 + i * 4, d[i]); }
+        if (z.P(40)) z.b(def + 0xA20, z.R(2)); if (z.P(50)) z.tame(def + 0xA24, z.P(30) ? 0.f : z.F(-1, 10)); if (z.P(40)) z.b(def + 0xCBC, z.R(2)); if (z.P(50)) z.b(def + 0xCBD, z.R(2)); if (z.P(50)) z.b(def + 0xCBE, z.R(2)); if (z.P(40)) z.b(def + 0xCC4, z.R(2)); if (z.P(40)) z.b(def + 0xCC5, z.R(2)); if (z.P(50)) z.tame(def + 0xCC0, z.P(10) ? 0.f : z.F(-2, 40));
+        if (z.P(50)) { z.w(def + 0xCD8, z.R(9)); z.w(def + 0xCDC, z.R(9)); if (z.P(3)) z.w(def + 0xCD8, 13); } if (z.P(50)) z.tame(def + 0xCE0, z.P(30) ? 1.f : z.F(0, 9)); if (z.P(50)) z.b(def + 0xCE4, z.R(2)); if (z.P(40)) z.w(def + 0xCE8, z.R(40));
+        if (z.P(60)) { more = z.R(6); z.w(def + 0xA2C, more); z.w(def + 0xA30, TABLE); for (u32 i = 0; i < std::max(more, 4u); i++) { z.w(TABLE + i * 16, z.P(15) ? 0 : TABLE + 0x1000 + i * 0x100); z.w(TABLE + i * 16 + 4, z.R(6)); z.w(TABLE + i * 16 + 8, 0); z.w(TABLE + i * 16 + 12, 0); float at = z.F(-0.5f, 0.2f); for (u32 k = 0; k < 64; k++) z.w(TABLE + 0x1000 + i * 0x100 + k * 4, 0x40000000); for (u32 k = 0; k < 8; k++) { z.tame(TABLE + 0x1084 + i * 0x100 + k * 12, at); z.tame(TABLE + 0x1088 + i * 0x100 + k * 12, z.F(-0.2f, 1.2f)); z.tame(TABLE + 0x108C + i * 0x100 + k * 12, z.F(-3, 3)); at += z.F(-0.02f, 0.4f); } } }
+        for (u32 i = 0; i < 4; i++) st32(&ls[0x19A84 + i * 16], z.R(6)); }
+    if (what & 8) { // the object, its light
+        if (z.P(60)) { z.rows(obj + 0x20, 0, 16, 32, z.P(70) ? 1.f : z.F(0.2f, 3)); for (u32 i = 0; i < 3; i++) z.tame(obj + 0x50 + i * 4, z.F(-300, 300)); } for (u32 i = 0; i < 9; i++) for (u32 k = 0; k < 4; k++) z.tame(obj + 0x170 + i * 16 + k * 4, z.F(-1, 2)); z.w(obj + 0x200, 1 + z.R(2)); }
+    if (what & 16) { // the view
+        const u32 lock = z.get(cam + 0x134); z.rows(cam, 0, 16, 32, 1); z.rows(cam, 0x40, 0x50, 0x60, 1); z.tame(cam + 0x80, z.F(-1, 1)); z.tame(cam + 0x84, z.F(-1, 1)); z.tame(cam + 0x88, z.P(20) ? 0.f : z.F(-1, 1)); for (u32 i = 0; i < 3; i++) z.tame(cam + 0x90 + i * 4, z.P(30) ? 0.f : z.F(0, 2)); if (z.P(30)) z.w(lock + 4, 1 + z.R(3)); if (z.P(10)) { const u32 how_ = z.R(4); for (u32 i = 0; i < 4; i++) z.tame(cam + 0xBC + i * 16, how_ == 0 ? 0.f : how_ == 1 ? z.F(-1e-4f, 1e-4f) : how_ == 2 ? z.F(-1e-30f, 1e-30f) : z.F(-2, 2)); } }
+    float mid[3]; for (u32 i = 0; i < 3; i++) mid[i] = std::bit_cast<float>(z.get(old + i * 4));
+    if (what & 32) { // the particles
+        if (z.P(60)) { n = z.P(97) ? 1 + z.R(40) : 1 + z.R(700); } stride = z.P(80) ? 128 : 352; z.w(sys + 0x98, n + 3); z.w(sys + 0x9C, 3); z.w(sys + 0x94, stride); z.w(sys + 0xA4, PARTS); for (u32 i = 0; i < 3; i++) if (z.P(40)) mid[i] = z.F(-300, 300);
+        const bool still = z.P(20); for (u32 k = 0; k < n; k++) { const u32 p = PARTS + k * stride; for (u32 i = 0; i < stride; i += 4) z.w(p + i, 0x41414141); for (u32 i = 0; i < 3; i++) { const float x = mid[i] + z.F(-9, 9); z.f(p + i * 4, x); z.f(p + 80 + i * 4, x - z.F(-0.2f, 0.2f)); } z.vec(p + 16, z.P(10) ? 30.f : 3.f); if (still || z.P(5)) for (u32 i = 0; i < 3; i++) z.w(p + 16 + i * 4, z.P(80) ? 0 : z.P(50) ? 0x0C123456 : 0x15123456);
+            z.f(p + 32, z.F(0.01f, 9)); z.f(p + 36, 1); z.f(p + 40, z.P(5) ? 0.f : z.F(0, z.P(5) ? 40.f : 2.f)); z.w(p + 44, z.P(10) ? z.g() & 0xFFFFFF00 : z.P(5) ? ~0u : z.g()); z.quat(p + 48); z.quat(p + 96); z.f(p + 112, z.F(0, 2)); z.w(p + 116, z.g()); } }
+    if (what & 64) for (u32 i = 0; i < 3; i++) { const float r = z.P(4) ? 0.f : z.F(0, 12); z.tame(sys + 0x30 + i * 4, mid[i] - r); z.tame(sys + 0x40 + i * 4, mid[i] + r); }
+    if (what & 16 && z.P(60)) for (u32 i = 0; i < 3; i++) { z.tame(cam + 0x70 + i * 4, mid[i] + z.F(-20, 20)); z.tame(cam + 0xA0 + i * 4, mid[i] + z.F(-20, 20)); }
+    z.w(how + 0x64, OUTS); const u32 room = n * 12 * 34 + 512; for (u32 i = 0; i < room; i += 4) z.w(OUTS + i, 0x55AA55AA); snprintf(t, sizeof t, "n %u stride %u format %X flat %u fan %u lit %u/%u fades %u inobj %u trail %g str %u alike %u pict %u uv %ux%u more %u wild %u", n, stride, format, z.get(def + 0x14), z.get(def + 0x9E4), z.get(def + 0x9EC) >> 24, z.get(def + 0x9F0), z.get(def + 0xA0C), z.get(def + 0xA20) >> 24, std::bit_cast<float>(z.get(def + 0xA24)), z.get(def + 0xCBC) >> 24, z.get(def + 0xCC4) >> 24, z.get(def + 0xCC4) >> 16 & 255, z.get(def + 0xCD8), z.get(def + 0xCDC), more, z.wild); return t;
+}
+static int fuzz(const std::vector<Job>& jobs) {
+    Stage* const stage = stage_new(); const u32 times = atoi(getenv("KZ_FUZZ")), first = getenv("KZ_SEED") ? atoi(getenv("KZ_SEED")) : 0; u32 left = 0, other = 0, ours = 0, wrong = 0; u64 bytes = 0;
+    for (u32 seed = first; seed < first + times; seed++) {
+        const Job& from = jobs[seed % jobs.size()]; Job j; j.program = from.program; j.base = from.base; j.target = from.target; j.ret = from.ret; j.back = from.back; j.state = from.state; j.c = from.c; j.end = from.end; j.tape = from.tape; j.ls = from.ls; Image m = image_of(j); std::vector<std::pair<u32, u32>> out; const std::string say = mutate(j, m, j.ls, seed, out); current = &m; m.steps += 100000; std::vector<std::pair<u32, u32>> unread; native::Job::leftovers = &unread;
+        auto go = [&](bool native) { lay_out(m); SpuThread& t = stage_set(*stage, j, &m.answers); t.res_ea = 0; t.c.mem = nullptr; t.guard = guard; steps = strange = outside = 0; int r = 1; try { if (native) r = native_job(t, j); else spu_run(t.c, *j.program, j.base, j.target, j.ret); } catch (Left&) { r = -2; } t.guard = nullptr; return r; };
+        if (go(false) < 0) { left++; if (getenv("KZ_SAY")) printf("seed %u left: %08X %s\n", seed, strange, say.c_str()); continue; } std::unordered_map<u32, std::array<u8, 128>> made; for (auto& [ea, l] : m.before) memcpy(made[ea].data(), g_mem + ea, 128);
+        const int r = go(true); if (r == 0) { other++; bool clean = true; for (auto& [ea, l] : m.before) for (u32 i = 0; i < 128; i++) clean &= !l.has(i) || g_mem[ea + i] == l.d[i]; if (!clean) { wrong++; printf("seed %u: given back, but changed\n", seed); } if (getenv("KZ_SAY")) printf("seed %u back: %s\n", seed, say.c_str()); continue; } ours++;
+        if (r < 0) { if (wrong++ < 12) printf("seed %u: %s %08X %08X: %s\n", seed, outside_put ? "writes" : "reads", outside, strange, say.c_str()); continue; }
+        for (auto [a, n] : unread) for (u32 i = 0; i < n; i++) g_mem[a + i] = made[a + i & ~127u][a + i & 127];
+        u32 bad = 0, at = ~0u; for (auto& [ea, l] : made) for (u32 i = 0; i < 128; i++) if (g_mem[ea + i] != l[i]) { bad++; at = std::min(at, ea + i); } for (auto& [ea, l] : made) if (ea >= 0x50000000 && ea < 0x51000000) for (u32 i = 0; i < 128; i += 4) bytes += ld32(l.data() + i) != 0x55AA55AA ? 4 : 0;
+        if (bad && wrong++ < 12) { const u32 b = at & ~3u; printf("seed %u: %u bytes, first %08X: %08X not %08X: %s\n", seed, bad, b, ld32(g_mem + b), ld32(made[b & ~127u].data() + (b & 127)), say.c_str()); }
+    }
+    printf("fuzz: %u jobs: %u not run, %u given back, %u natively, %u wrong; %llu KB of vertices; %u of %u eights exact\n", times, left, other, ours, wrong, (unsigned long long)bytes >> 10, fz_exact, fz_batches); return 0;
+}

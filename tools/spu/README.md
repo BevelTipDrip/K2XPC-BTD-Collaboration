@@ -10,5 +10,6 @@ they put out does: never into git.
 | `fuzz/` | the same for the sound (elf19, elf20): `fuzz.py` puts `mutate.inc` into a checkout's `job_tapes.cpp` (do not commit that). The translated program is the measure. It found three mistakes that 120 right jobs had hidden |
 | `fuzz-lists/` | recorded runs of the geometry lists (elf08) changed in 25 ways: `fuzz.py on` puts it into a checkout's `job_tapes.cpp`, `off` takes it out; `fz.sh ROUNDS` |
 | `feeder/` | wws03: changed jobs (`fuzz.inc`, `fuzz.sh`), and `stress.inc`: two managers and three workers on the same lists, a million jobs, none may be lost or doubled |
+| `vertices/` | wws01: changed jobs (`go.sh TIMES SEED`), eight threads on one job (`st.sh`), time by kind (`kinds_time.py`) |
 | `soundcheck.py` | compares recordings of the game's sound: loudness, bands, clicks, gaps |
 | `spui/` | an interpreter for SPU code that plays tapes (counts, traces), with a disassembler and a small decompiler |

@@ -1,17 +1,19 @@
 ---
 id: shadows-native
 title: "KZ_SHADOWS_NATIVE: the draw lists of the shadow maps (elf06) as a whole in C++"
-digest: "Being written. Shares its writer of commands with geometry-native; parts as in shadow-parts."
+digest: "elf06 never turns a vertex attribute off, and looks at the streams again when only the indices differ. The sun's steps are written last to first."
 chapter: native
 plain: "The lists of what casts shadows, made on the game's memory instead of copies."
-gain: "being written"
+gain: "162 → 24 us a run (on tape)"
 area: spurs
 status: active
 default: off
 origin: ours
 upstream: candidate
 files:
-  - runtime/src/native.h
+  - runtime/src/shadows.cpp
+  - runtime/src/lists.cpp
+  - runtime/src/lists.h
 symbols: []
 settings:
   - KZ_SHADOWS_NATIVE
@@ -28,20 +30,23 @@ checked: 2026-12-28
 ---
 ## What it does
 
-A sub-agent is at it (2026-12-28).
+The shadow maps' lists: {description, a lamp's parameters or 0, the sun's, counter}. Leaves out what looks too small from the camera, lies beside the planes, or looks too small from the lamp (for the sun: too small for that step). The sun's
+steps are written last to first; for each the program waits until its two words (+580 + 4k, +570 + 4k) are filled in. Formats: the head of `shadows.cpp`.
 
 ## Invariants
 
-- The same results as the program, to the last bit, wherever anybody reads them.
+- As in the digest; and 5A50 in elf06 is the loop that draws one view, not a level-of-detail step (that is elf13's).
 
 ## Interactions
 
-None known yet.
+- [[shadow-parts]]: later parts do not clear and have higher marks; done natively. [[geometry-native]], [[forward-native]]: the same `lists.cpp`.
+- Given back: more than 4 steps or 12 planes, runs whose transfers are recorded.
 
 ## Evidence
 
-None yet.
+- Tape `tasks`: 40 of 40; 162 to 24 us, first run 206 to 31. 1,600 changed runs: none different.
+- Not in the game yet.
 
 ## History and pitfalls
 
-- 2026-12-28: begun.
+- 2026-12-28: written by a sub-agent from the translated program.

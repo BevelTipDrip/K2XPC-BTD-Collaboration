@@ -198,6 +198,9 @@ def main(program):
         for view in job.get('views', ['still']):
             m = last(ME)
             x, y, mid = float(m[1]), float(m[2]), float(m[4])
+            if job.get('gpu'):                                  # again for each view: Steam puts the game's own profile in force once it has started (1,000 MHz fixed on the evening of 2026-12-28, with 'auto' asked for)
+                gpu_as(job['gpu'])
+                nap(2, 'the graphics clock')
             before, a = threads_of(p.pid), time.monotonic_ns()
             pins, halt = [], threading.Event()
             if job.get('pin'):
@@ -219,7 +222,7 @@ def main(program):
             if job.get('pin'):
                 pinner.join()
             used = sorted(((n, round((t - before.get(k, (n, 0))[1]) / ((b - a) / 1e9), 3)) for k, (n, t) in after.items()), key=lambda x: -x[1])
-            result['stretches'].append({'pins': [(t, on, {k: [n, s] for k, (n, s) in th.items()}) for t, on, th in pins], 'view': view, 'from': a, 'to': b, 'threads': [u for u in used if u[1] >= .005]})      # of one processor thread, 1.0 is all of it
+            result['stretches'].append({'gpu_level': steamos('get-gpu-performance-level'), 'pins': [(t, on, {k: [n, s] for k, (n, s) in th.items()}) for t, on, th in pins], 'view': view, 'from': a, 'to': b, 'threads': [u for u in used if u[1] >= .005]})      # of one processor thread, 1.0 is all of it
             nap(2, 'between two views')
         put('quit')
         p.wait(60)

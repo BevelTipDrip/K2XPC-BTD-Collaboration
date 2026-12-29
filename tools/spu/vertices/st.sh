@@ -1,0 +1,1 @@
+cd <scratch>/particles/w01/fz; P="<workspace>/K2XPC-upstream/build/package/test-tapes/game/k2xpc_game.dll"; T=$1; shift; env KZ_NATIVE=0 KZ_GAME_MODULE="$P" KZ_TAPE_NEAR=0 KZ_VERTICES_NATIVE=1 "$@" timeout 100 ./build/svc/tapes/K2XPC.exe --play-tapes "<workspace>/captures/tapes/$T.tapes" wws01 2>&1 | grep -v "native code"

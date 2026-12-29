@@ -1,5 +1,5 @@
 SPU programs natively on the Steam Deck (OLED, 4 cores / 8 threads, 15 W), 2026-12-28, 20:58 to 21:11. The user: "The deck is back on, you can start the runs".
-Start of the second level, FRAME RATE 60, 1280x800, 20 s a view, one run each, automatic graphics clock (1,000 MHz in all). test/deck-native (feature/native-jobs 4078a18, Linux corrections, recorder of when a frame was shown), the user's
+Start of the second level, FRAME RATE 60, 1280x800, 20 s a view, one run each, graphics clock 1,000 MHz (written as automatic at first; it was held there by upstream's STEADY GRAPHICS CLOCK: deck-pacing-2026-12-28.txt). test/deck-native (feature/native-jobs 4078a18, Linux corrections, recorder of when a frame was shown), the user's
 switches.txt (presenting thread on), KZ_PARTICLES_HALF=1: particles at full rate at 60. One program, switched: only the switches differ.
   n2-old   nothing native of the new five, KZ_SETTLE_ALL=1: inputs of the light jobs are copied for nothing, as before today
   n2-off   the same without KZ_SETTLE_ALL: card loads-used
