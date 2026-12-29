@@ -4,7 +4,7 @@ The user: "We have everything performing really well, so make sure this setup ex
 
 | | |
 |---|---|
-| Branch | **`setup/all-native-2026-12-29`** (on this PC; not on GitHub until the user says so). On `work` (upstream 1.1.2 and our changes), with the ten native programs, the native ray casts, collision tree and physics, the pacing of the Deck, and `KZ_MEMORY_AHEAD` |
+| Branch | **`setup/all-native-2026-12-29`** (e00b992; on the fork since 2026-12-29, the user: "Yes, you can push it to GitHub."). On `work` (upstream 1.1.2 and our changes), with the ten native programs, the native ray casts, collision tree and physics, the pacing of the Deck, and `KZ_MEMORY_AHEAD` |
 | On the Deck | `~/Applications/K2XPC-BTD-test-x86_64.AppImage`, built from it; started by hand it switches on what `tools/linux/deck/AppRun-test` lists, over `switches.txt` |
 | On the PC | package `play-native`; `py -3.14 kb/tools/k2xplay.py --native` starts it with the player's own saves and settings and all switches (`ALL` and `NATIVE` in k2xplay.py) |
 | Game code | that of `feature/native-jobs`: nothing in it changed since |
