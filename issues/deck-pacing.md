@@ -27,7 +27,7 @@ One spike on the graph is three things:
 | | What | Whose | State |
 |---|---|---|---|
 | 1 | The screen repeats a picture, some 8 times a minute, with two or three done frames waiting (104 in 739 s) | SteamOS: gamescope or the kernel | open, leads below |
-| 2 | Some 65 ms later the game is held for a frame, as the queue is full: the larger spike | ours | `KZ_LEAVE_OUT=2`: 0 echoes after 19 repeats, 17 ms less delay (test branch) |
+| 2 | Some 65 ms later the game is held for a frame, as the queue is full: the larger spike | ours | `KZ_LEAVE_OUT=2`: 1 echo after 118 repeats in ten minutes, 17 ms less delay (test branch) |
 | 3 | 4 to 28 frames in a row at 33 ms in explosions, the card done after 6 ms | ours | open, a recording of the waits is needed first |
 
 ## Leads for 1, in the order to try
@@ -36,7 +36,7 @@ This Deck (read 2026-12-29): SteamOS **3.9.5** (build 20261023.100), kernel 7.2.
 
 | # | Lead | For | Against | Test | State |
 |---|---|---|---|---|---|
-| 1 | Gamescope wakes too late from deep CPU sleep. Its developer measured 330 to 720 us on another handheld; fixed in 3.16.30.2, SteamOS 3.9.8 | low load, any setting; the 350 us of C3 here; this Deck has no fix (`cpuidle` is not in its gamescope) | too short for the misses with 2.2 to 2.8 ms (12 of 34 logged) | C3 off for a run (root, until a restart); then the update | **baseline running** |
+| 1 | Gamescope wakes too late from deep CPU sleep. Its developer measured 330 to 720 us on another handheld; fixed in 3.16.30.2, SteamOS 3.9.8 | low load, any setting; the 350 us of C3 here; this Deck has no fix (`cpuidle` is not in its gamescope) | too short for the misses with 2.2 to 2.8 ms (12 of 34 logged) | C3 off for a run (root, until a restart); then the update | **baseline: 11.8 a minute (118 in ten minutes)**; next C3 off |
 | 2 | GFXOFF: the graphics core is switched off between frames | wake-up of 0.4 to 2 ms; gamescope issue 1589 (OLED Decks, open since 2024); a fixed clock does not prevent it | gamescope drew nothing on the card in the logged runs | `amdgpu_gfxoff` in debugfs (root, once per boot) | open |
 | 3 | The kernel's flip worker has normal priority and runs after gamescope's call has returned | misses that gamescope does not notice | one core left free: 3 misses against 4, 8, 9 (a minute each: too short to tell) | `sudo gpu-trace`, only looks | open |
 | 4 | Newer kernels (7.2 on) can report a done flip a refresh late | the same misses; this kernel is one of them | never reported as an occasional fault on this chip | the same trace | open |

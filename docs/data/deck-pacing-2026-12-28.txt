@@ -232,3 +232,10 @@ A FRAME LEFT OUT INSTEAD OF THE GAME HELD (2026-12-29, 05:12 to 05:18; test/even
 - No echo any more: every repeat costs one picture left out (5, 8, 6) and nothing else. 17 ms less delay.
 - The repeats themselves stay (13 against 19; one run each, and they come 3 to 10 a minute from run to run).
 - The 13 in lo-2 swing: 11 of them at 38.1 to 39.2 s, 30 to 31 ms each: a stretch at 30 like those of the explosions. lo-0 has one frame of 47 ms at the same place.
+
+THE BASELINE BEFORE ANYTHING IS CHANGED (2026-12-29, 10:35 to 10:46; id-base; SteamOS 3.9.5 build 20261023.100, kernel 7.2.7-valve2-2, gamescope 3.16.30.1-2 without the idle fix; ten minutes of the still view, 1280x800, MSAA 2x, FRAME RATE 60, limit
+on, Allow Tearing on, automatic clock, on the charger; KZ_BEAT=2, KZ_LEAVE_OUT=2; idle.py, eye.py):
+  118 refreshes repeated a picture: 11.8 a minute (95 %: 9.7 to 13.9); by the minute 13 16 9 12 14 15 17 5 11 6
+  after 1 of the 118 the game had a frame of over 25 ms (KZ_LEAVE_OUT); 115 pictures left out; 20 ms from the call to the screen
+  the processors' idle time: C1 19 %, C2 63 %, C3 17 % (into C3 some 1,150 times a second, all processors together); 10.8 W, processor at 2,425 MHz
+Single minutes run from 5 to 17: runs of one minute say nothing about a setting.
