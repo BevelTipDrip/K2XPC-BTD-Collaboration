@@ -401,6 +401,7 @@ static void shot_copy(VkCommandBuffer cb, VkImage t) { // after the frame is dra
     std::swap(m.oldLayout, m.newLayout); m.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT; m.dstAccessMask = 0; vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0, nullptr, 1, &m);
 }
 static void shot_write(const Present& p) { if (!shot_due) return; shot_due = false; vkQueueWaitIdle(vk.queue); char n[80]; snprintf(n, sizeof n, "%06llu_%s%s_%ux%u.raw", (unsigned long long)shot_n - 1, swap_hdr ? "hdr" : "sdr", p.scene ? "_scene" : "", swap_w, swap_h); if (FILE* f = fopen((std::string(screen_shot()) + n).c_str(), "wb")) { fwrite(shot_buffer.mem.map, 1, (size_t)swap_w * swap_h * 4, f); fclose(f); } }
+static int lag_how; static u32 lag_us = ~0u; // see KZ_REFLEX. How frames are held: 1 NVIDIA Reflex, 2 AMD Anti-Lag 2, 0 by us; the interval the swapchain was told, ~0: none yet
 static void swap_create() {
     std::lock_guard nobody_waits(shown_mutex); { std::lock_guard g(to_wait_mutex); to_wait.clear(); present_id = 0; }
     vkDeviceWaitIdle(vk.dev); VkSurfaceCapabilitiesKHR c; VkResult cr = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(vk.phys, surface, &c);
@@ -428,6 +429,7 @@ static void swap_create() {
             const VkFullScreenExclusiveEXT keep = fe.fullScreenExclusive; fe.fullScreenExclusive = VK_FULL_SCREEN_EXCLUSIVE_APPLICATION_CONTROLLED_EXT; if (surface_caps2 && surface_caps2(vk.phys, &si, &c2) == VK_SUCCESS) { exclusive_told = 2; kz_log("display: fullscreen; the driver %s", fc.fullScreenExclusiveSupported ? "can take the monitor for the game alone" : "cannot take the monitor for the game alone: it is borderless"); } fe.fullScreenExclusive = keep; }
     }
 #endif
+    VkSwapchainLatencyCreateInfoNV lc{ VK_STRUCTURE_TYPE_SWAPCHAIN_LATENCY_CREATE_INFO_NV }; lc.latencyModeEnable = VK_TRUE; if (lag_how == 1) { lc.pNext = ci.pNext; ci.pNext = &lc; } lag_us = ~0u; // Reflex
     VkSwapchainKHR old = swap; const VkResult sr = vkCreateSwapchainKHR(vk.dev, &ci, nullptr, &swap);
     if (sr == VK_ERROR_SURFACE_LOST_KHR) { swap = old; surface_again(); return; } VKC(sr); if (old) vkDestroySwapchainKHR(vk.dev, old, nullptr);
     vkGetSwapchainImagesKHR(vk.dev, swap, &n, nullptr); swap_images.resize(n); vkGetSwapchainImagesKHR(vk.dev, swap, &n, swap_images.data());
@@ -496,6 +498,21 @@ static void pace_log_start() {
 // frame waits behind the one in the call (RESERVE): the next call comes as evenly as the limiter lets go. Costs that frame of delay. The game's clocks go by the limiter's pace while it holds.
 static double pace_set(const char* name, double usual) { const char* e = getenv(name); return e ? atof(e) : usual; }
 static const double pace_cap = [] { const double fps = pace_set("KZ_CAP", 0); return fps > 0 ? 1e9 / fps : 0; }(); // KZ_CAP=fps, with FRAME RATE at UNCAPPED: no more frames than that. Below the monitor's rate, and not the rate of another limiter
+// ---- KZ_REFLEX=1: the driver holds the frames (NVIDIA Reflex, VK_NV_low_latency2; AMD Anti-Lag 2, VK_AMD_anti_lag), at UNCAPPED. It sleeps right before the call that presents, in the thread that presents: that is where RTSS's own Reflex limiter does it, and
+// where the calls came most evenly. The limit: KZ_CAP, or as Reflex has it for a variable refresh rate: a little below the monitor's (r - r * r / 3600: 224 at 240). Without either extension our own wait (KZ_CAP) does it. At a fixed FRAME RATE the engine's
+// blanks are the clock (KZ_BEAT): a second one, in whole microseconds, would drift against them.
+static PFN_vkSetLatencySleepModeNV lag_mode; static PFN_vkLatencySleepNV lag_sleep; static PFN_vkSetLatencyMarkerNV lag_mark; static PFN_vkWaitSemaphoresKHR lag_wait; static PFN_vkAntiLagUpdateAMD lag_amd;
+static VkSemaphore lag_sem; static u64 lag_value, lag_id;
+static double lag_cap() { static const bool on = [] { const char* e = getenv("KZ_REFLEX"); return e && *e == '1'; }(); if (pace_cap > 0 || !on) return pace_cap; const double r = display_hz(); return r > 30 ? 1e9 / (r - r * r / 3600) : 0; } // ns a frame; 0: none
+static bool lag_hold(double cap) { // before the call: true if the driver has held the frame
+    if (!lag_how || cap <= 0) return false; const u32 us = (u32)std::lround(cap / 1000);
+    if (lag_how == 2) { VkAntiLagPresentationInfoAMD at{ VK_STRUCTURE_TYPE_ANTI_LAG_PRESENTATION_INFO_AMD }; at.stage = VK_ANTI_LAG_STAGE_INPUT_AMD; at.frameIndex = ++lag_id; VkAntiLagDataAMD d{ VK_STRUCTURE_TYPE_ANTI_LAG_DATA_AMD }; d.mode = VK_ANTI_LAG_MODE_ON_AMD; d.maxFPS = (u32)std::lround(1e9 / cap); d.pPresentationInfo = &at;
+        lag_amd(vk.dev, &d); at.stage = VK_ANTI_LAG_STAGE_PRESENT_AMD; lag_amd(vk.dev, &d); return true; }
+    if (us != lag_us) { VkLatencySleepModeInfoNV m{ VK_STRUCTURE_TYPE_LATENCY_SLEEP_MODE_INFO_NV }; m.lowLatencyMode = VK_TRUE; m.minimumIntervalUs = us; const VkResult r = lag_mode(vk.dev, swap, &m); kz_log("gpu: NVIDIA Reflex holds the frames, %u us each%s", us, r == VK_SUCCESS ? "" : ": refused"); lag_us = us; if (r != VK_SUCCESS) { lag_how = 0; return false; } }
+    VkLatencySleepInfoNV s{ VK_STRUCTURE_TYPE_LATENCY_SLEEP_INFO_NV }; s.signalSemaphore = lag_sem; s.value = ++lag_value; if (lag_sleep(vk.dev, swap, &s) != VK_SUCCESS) return false;
+    VkSemaphoreWaitInfo w{ VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO }; w.semaphoreCount = 1; w.pSemaphores = &lag_sem; w.pValues = &s.value; lag_wait(vk.dev, &w, 100000000); return true;
+}
+static void lag_marker(u64 id, VkLatencyMarkerNV what) { VkSetLatencyMarkerInfoNV m{ VK_STRUCTURE_TYPE_SET_LATENCY_MARKER_INFO_NV }; m.presentID = id; m.marker = what; lag_mark(vk.dev, swap, &m); }
 struct ToShow { u32 image, frame; u64 flip, held; }; // held: how long the recorder had to wait for its image
 static std::mutex swap_mutex, queue_mutex; static std::condition_variable swap_cv; static std::deque<ToShow> to_show; static std::deque<std::pair<u32, VkSemaphore>> images_free; // under swap_mutex
 static bool pace_stop, pace_parked = true, swap_stale, surface_gone; static VkQueue present_queue; static bool present_alone; static VkFence image_done[16]; static u32 images_held, pace_acquire_at; // images_held: those we have, free or not
@@ -516,10 +533,16 @@ static void raise_driver() { // the threads that start in the graphics driver or
 }
 // KZ_BEAT=1, with a fixed FRAME RATE: a frame is handed over at the engine's blank and KZ_BEAT_AT ms (2), not when the card happens to be done with it. So what one frame takes more than another does not show in the calls, and the screen
 // (a variable one goes by the calls) or the compositor gets them evenly. A frame that is late goes at once, and the next one keeps to the grid. One done frame may wait (RESERVE): it is there when the next one takes long.
-static const bool by_beat = [] { const char* e = getenv("KZ_BEAT"); return e && *e == '1'; }(); static const double beat_after = pace_set("KZ_BEAT_AT", 2) * 1e6;
+// KZ_BEAT=2: the beat has the blanks' rate, but not a fixed place after them: it settles KZ_BEAT_MARGIN ms (1) behind the moment at which 24 frames of 25 are done, and moves there by a few hundredths of a millisecond a frame. With
+// KZ_PRESENT_RESERVE=0 that margin is all the delay it costs.
+static const int beat_kind = [] { const char* e = getenv("KZ_BEAT"); return e ? atoi(e) : 0; }(); static const bool by_beat = beat_kind == 1 || beat_kind == 2; static const double beat_margin = pace_set("KZ_BEAT_MARGIN", 1) * 1e6;
+static double beat_steer(double due, double done) { // how much later (or earlier, below 0) the next frame is due than one frame on: from how long before their moment the last 125 were done
+    static double early[125]; static u32 n; early[n++ % 125] = due - done; if (n < 25) return done > due ? done - due : 0; double v[125]; const u32 k = std::min(n, 125u), at = k / 25; std::copy(early, early + k, v); std::nth_element(v, v + at, v + k);
+    const double off = beat_margin - v[at]; return std::clamp(off * .02, -3e4, 6e4); }
+static const double beat_after = pace_set("KZ_BEAT_AT", 2) * 1e6;
 static double beat_for(double last) { // when the frame after the one of `last` is due; 0: no grid
     const u32 blank = kz_beat_blank.load(std::memory_order_relaxed); if (!by_beat || !blank) return 0; const double base = (double)kz_beat_at.load(std::memory_order_acquire) + beat_after, every = (double)blank * kz_beat_count.load(std::memory_order_relaxed), now = (double)gcm_time_ns();
-    double due = last > 0 ? last + every : now; if (now - due > every * .6) due = now; const double k = std::round((due - base) / blank); double t = base + k * blank; if (last > 0 && t - last < every - blank * .5) t += blank; return t; }
+    double due = last > 0 ? last + every : now; if (now - due > every * .6) due = now; if (beat_kind == 2) return due; const double k = std::round((due - base) / blank); double t = base + k * blank; if (last > 0 && t - last < every - blank * .5) t += blank; return t; }
 #ifndef _WIN32
 static void first_in_line() { // Linux raises no thread for a player by itself. Realtime where it is allowed, else through rtkit, which gives the person at the screen a better place
     const sched_param one{ 1 }; if (!sched_setscheduler(0, SCHED_RR | SCHED_RESET_ON_FORK, &one)) { kz_log("gpu: the thread that presents runs in real time"); return; } const int tid = (int)syscall(SYS_gettid); if (!setpriority(PRIO_PROCESS, tid, -10)) { kz_log("gpu: the thread that presents has a better place (nice -10)"); return; }
@@ -536,14 +559,14 @@ static void presenter_for_limiter() {
         ToShow f; bool waited = false; { std::unique_lock g(swap_mutex);
             if (pace_stop || swap_stale) { to_show.clear(); pace_parked = true; swap_cv.notify_all(); swap_cv.wait(g, [] { return !pace_stop && !swap_stale; }); passes = next = last_beat = 0; last_back = 0; kz_pace_us.store(0, std::memory_order_relaxed); }
             g.unlock(); pace_images(); g.lock(); if (to_show.empty()) { waited = true; swap_cv.wait_for(g, std::chrono::microseconds(500)); if (to_show.empty()) continue; } f = to_show.front(); }
-        while (vkWaitForFences(vk.dev, 1, &image_done[f.image], VK_TRUE, 300000) == VK_TIMEOUT) pace_images(); // done, before the call: an overlay (RTSS) draws into the image inside of it, on this queue, and does not wait for the other one. With a reserve it is done long since
+        while (vkWaitForFences(vk.dev, 1, &image_done[f.image], VK_TRUE, 300000) == VK_TIMEOUT) pace_images(); const double was_done = (double)gcm_time_ns(); // done, before the call: an overlay (RTSS) draws into the image inside of it, on this queue, and does not wait for the other one. With a reserve it is done long since
         if (pace_lock && wait_shown && present_id >= (u64)pace_lock) for (int n = 0; n < 8 && wait_shown(vk.dev, swap, present_id + 1 - pace_lock, 8000000) == VK_TIMEOUT; n++) pace_images();
-        if (const double due = beat_for(last_beat); due > 0) { u64 now = gcm_time_ns(); beats++; beats_late += (double)now > due + 3e5; while ((double)(now = gcm_time_ns()) < due) { pace_images(); if (due - (double)now > 1200000) sleep_us((u64)std::min((due - (double)now - 1000000) / 1000, 500.)); else _mm_pause(); } last_beat = due; } else last_beat = 0;
-        const double cap = port_settings().fps == -1 ? pace_cap : 0; /* only UNCAPPED: at a rate of its own the engine has a clock already, and two of them drift against each other */ if (!cap) next = 0;
-        if (cap > 0) { u64 now = gcm_time_ns(); if (next == 0 || (double)now - next > cap) next = (double)now; while ((double)(now = gcm_time_ns()) < next) { pace_images(); if (next - (double)now > 1200000) sleep_us((u64)std::min((next - (double)now - 1000000) / 1000, 500.)); else _mm_pause(); } next += cap; }
-        VkPresentInfoKHR p{ VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; p.waitSemaphoreCount = 1; p.pWaitSemaphores = &sem_render[f.image]; p.swapchainCount = 1; p.pSwapchains = &swap; p.pImageIndices = &f.image; Timed times; p.pNext = timed(times, f.frame); const u64 call = gcm_time_ns(); VkResult r;
+        if (const double due = beat_for(last_beat); due > 0) { u64 now = gcm_time_ns(); beats++; beats_late += (double)now > due + 3e5; while ((double)(now = gcm_time_ns()) < due) { pace_images(); if (due - (double)now > 1200000) sleep_us((u64)std::min((due - (double)now - 1000000) / 1000, 500.)); else _mm_pause(); } last_beat = beat_kind == 2 ? due + beat_steer(due, was_done) : due; } else last_beat = 0;
+        const double cap = port_settings().fps == -1 ? lag_cap() : 0; const bool held = lag_hold(cap); /* only UNCAPPED: at a rate of its own the engine has a clock already, and two of them drift against each other */ if (!cap) next = 0;
+        if (cap > 0 && !held) { u64 now = gcm_time_ns(); if (next == 0 || (double)now - next > cap) next = (double)now; while ((double)(now = gcm_time_ns()) < next) { pace_images(); if (next - (double)now > 1200000) sleep_us((u64)std::min((next - (double)now - 1000000) / 1000, 500.)); else _mm_pause(); } next += cap; }
+        VkPresentInfoKHR p{ VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; p.waitSemaphoreCount = 1; p.pWaitSemaphores = &sem_render[f.image]; p.swapchainCount = 1; p.pSwapchains = &swap; p.pImageIndices = &f.image; Timed times; p.pNext = timed(times, f.frame); VkPresentIdKHR named{ VK_STRUCTURE_TYPE_PRESENT_ID_KHR }; const u64 id = ++lag_id; const bool marks = held && lag_how == 1 && !p.pNext; if (marks) { named.swapchainCount = 1; named.pPresentIds = &id; p.pNext = &named; lag_marker(id, VK_LATENCY_MARKER_PRESENT_START_NV); } const u64 call = gcm_time_ns(); VkResult r;
         { audit::Span s(audit::PRESENT, f.frame); if (present_alone) r = vkQueuePresentKHR(present_queue, &p); else { std::lock_guard g(queue_mutex); r = vkQueuePresentKHR(vk.queue, &p); } }
-        const u64 back = gcm_time_ns(); empty += waited;
+        const u64 back = gcm_time_ns(); empty += waited; if (marks) lag_marker(id, VK_LATENCY_MARKER_PRESENT_END_NV);
         if (last_back) { const double x = (double)(back - last_back); held_by = back - call > 500000 || cap > 0 || last_beat > 0 || pace_lock ? std::min(held_by + 1, 8) : std::max(held_by - 1, 0); passes = passes < 1e6 ? x : passes + (std::clamp(x, .5 * passes, 2 * passes) - passes) / 6; kz_pace_us.store(held_by >= 4 && x < 60e6 ? (u32)(passes / 1000) : 0, std::memory_order_relaxed); }
         last_back = back; if (pace_file) pace_row({ 1, f.frame, f.flip, 0, 0, call, back }); shown_rows(f.frame);
         { std::lock_guard g(swap_mutex); to_show.pop_front(); images_held--; if (r == VK_ERROR_SURFACE_LOST_KHR) surface_gone = swap_stale = true; else if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) swap_stale = true; else if (r < 0) VKC(r); else surface_lost_in_a_row = 0; } swap_cv.notify_all();
@@ -786,6 +809,14 @@ void vk_init(const InitOptions& o) {
     const char* pace_to = getenv("KZ_PACE_LOG"); const bool tells = (pace_lock || (pace_to && *pace_to)) && has(VK_KHR_PRESENT_ID_EXTENSION_NAME) && has(VK_KHR_PRESENT_WAIT_EXTENSION_NAME); if (tells) { ext.push_back(VK_KHR_PRESENT_ID_EXTENSION_NAME); ext.push_back(VK_KHR_PRESENT_WAIT_EXTENSION_NAME); }
     const bool clocks = has(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME); if (clocks) ext.push_back(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME);
 #endif
+    VkPhysicalDeviceTimelineSemaphoreFeatures tl{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES }; VkPhysicalDevicePresentIdFeaturesKHR named{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR }; VkPhysicalDeviceAntiLagFeaturesAMD al{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ANTI_LAG_FEATURES_AMD }; bool ids_there = false;
+#ifndef _WIN32
+    ids_there = tells;
+#endif
+    if (const char* e = getenv("KZ_REFLEX"); o.window && e && *e == '1') { // see lag_hold
+        if (has(VK_NV_LOW_LATENCY_2_EXTENSION_NAME) && has(VK_KHR_PRESENT_ID_EXTENSION_NAME) && has(VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME) && !ids_there) { lag_how = 1; tl.timelineSemaphore = named.presentId = VK_TRUE; ext.push_back(VK_NV_LOW_LATENCY_2_EXTENSION_NAME); ext.push_back(VK_KHR_PRESENT_ID_EXTENSION_NAME); ext.push_back(VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME); }
+        else if (has(VK_AMD_ANTI_LAG_EXTENSION_NAME)) { f2.pNext = &al; vkGetPhysicalDeviceFeatures2(vk.phys, &f2); al.pNext = nullptr; if (al.antiLag) { lag_how = 2; ext.push_back(VK_AMD_ANTI_LAG_EXTENSION_NAME); } }
+        kz_log("gpu: frames held by %s", lag_how == 1 ? "NVIDIA Reflex" : lag_how == 2 ? "AMD Anti-Lag 2" : "our own wait: this driver has neither Reflex nor Anti-Lag 2"); }
     if (has(VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME) && !(no && *no == '1')) { f2.pNext = &ed; vkGetPhysicalDeviceFeatures2(vk.phys, &f2); vk.eds = ed.extendedDynamicState; } if (vk.eds) ext.push_back(VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME);
     VkPhysicalDeviceConditionalRenderingFeaturesEXT cr{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CONDITIONAL_RENDERING_FEATURES_EXT }; const char* nc = getenv("KZ_NO_CONDITIONAL");
     if (has(VK_EXT_CONDITIONAL_RENDERING_EXTENSION_NAME) && !(nc && *nc == '1')) { f2.pNext = &cr; vkGetPhysicalDeviceFeatures2(vk.phys, &f2); vk.conditional = cr.conditionalRendering; cr.inheritedConditionalRendering = VK_FALSE; cr.pNext = nullptr; } if (vk.conditional) ext.push_back(VK_EXT_CONDITIONAL_RENDERING_EXTENSION_NAME);
@@ -806,11 +837,14 @@ void vk_init(const InitOptions& o) {
         if (by.driverID == VK_DRIVER_ID_MESA_RADV) { f2.pNext = &f16; vkGetPhysicalDeviceFeatures2(vk.phys, &f2); vk.real_half = f16.shaderFloat16; f16.shaderInt8 = VK_FALSE; f16.pNext = nullptr; vk.depth_direct = true; } }
     // D32S8 as well with Mesa's driver (on a Steam Deck the copies took 2.2 of 20 ms). AMD's own driver keeps the copy: it has read this depth wrongly on several cards (depth_test.cpp).
     vk.depth_direct |= d24; if (const char* e = getenv("KZ_MS_DEPTH")) vk.depth_direct = *e != '0';
-    VkDeviceCreateInfo di{ VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO }; di.queueCreateInfoCount = 1; di.pQueueCreateInfos = &qi; di.enabledExtensionCount = (u32)ext.size(); di.ppEnabledExtensionNames = ext.data(); di.pEnabledFeatures = &f; void* chain = nullptr; if (vk.real_half) chain = &f16; if (vk.eds) { ed.pNext = chain; chain = &ed; } if (vk.conditional) { cr.pNext = chain; chain = &cr; } di.pNext = chain;
+    VkDeviceCreateInfo di{ VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO }; di.queueCreateInfoCount = 1; di.pQueueCreateInfos = &qi; di.enabledExtensionCount = (u32)ext.size(); di.ppEnabledExtensionNames = ext.data(); di.pEnabledFeatures = &f; void* chain = nullptr; if (vk.real_half) chain = &f16; if (vk.eds) { ed.pNext = chain; chain = &ed; } if (vk.conditional) { cr.pNext = chain; chain = &cr; } if (lag_how == 1) { tl.pNext = chain; named.pNext = &tl; chain = &named; } if (lag_how == 2) { al.pNext = chain; chain = &al; } di.pNext = chain;
 #ifndef _WIN32
     if (tells) { waits_.pNext = chain; di.pNext = &ids; }
 #endif
     VKC(vkCreateDevice(vk.phys, &di, nullptr, &vk.dev));
+    if (lag_how == 1) { lag_mode = (PFN_vkSetLatencySleepModeNV)vkGetDeviceProcAddr(vk.dev, "vkSetLatencySleepModeNV"); lag_sleep = (PFN_vkLatencySleepNV)vkGetDeviceProcAddr(vk.dev, "vkLatencySleepNV"); lag_mark = (PFN_vkSetLatencyMarkerNV)vkGetDeviceProcAddr(vk.dev, "vkSetLatencyMarkerNV"); lag_wait = (PFN_vkWaitSemaphoresKHR)vkGetDeviceProcAddr(vk.dev, "vkWaitSemaphoresKHR");
+        VkSemaphoreTypeCreateInfo ty{ VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO }; ty.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE; VkSemaphoreCreateInfo sc{ VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; sc.pNext = &ty; if (!lag_mode || !lag_sleep || !lag_mark || !lag_wait || vkCreateSemaphore(vk.dev, &sc, nullptr, &lag_sem) != VK_SUCCESS) { kz_log("gpu: Reflex cannot be used"); lag_how = 0; } }
+    if (lag_how == 2 && !(lag_amd = (PFN_vkAntiLagUpdateAMD)vkGetDeviceProcAddr(vk.dev, "vkAntiLagUpdateAMD"))) lag_how = 0;
 #ifndef _WIN32
     if (clocks) calibrate = (PFN_vkGetCalibratedTimestampsEXT)vkGetDeviceProcAddr(vk.dev, "vkGetCalibratedTimestampsEXT");
 #endif
