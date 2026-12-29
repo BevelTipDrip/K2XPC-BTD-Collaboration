@@ -103,6 +103,7 @@ static __forceinline bool same128(const void* a, const void* b) {
     for (int i = 0; i < 4; i++) x = _mm256_or_si256(x, _mm256_xor_si256(_mm256_loadu_si256((const __m256i*)a + i), _mm256_loadu_si256((const __m256i*)b + i)));
     return _mm256_testz_si256(x, x);
 }
+void (*line_others)(u32 ea, u32 size);
 u32 line_read(u32 ea, void* out) {
     auto& w = res_word(ea);
     for (;;) {
@@ -153,7 +154,7 @@ static void line_sleep(SpuThread& t, std::atomic<u32>& w, u32 want, u32 ms) { //
 static void touched(SpuThread& t, u32 ea, u32 how, u32 size) { const u64 n = audit::now(); audit::put(audit::TOUCH, n, n, ea, t.touch << 3 | how, size, t.name); }
 static void getllar(SpuThread& t, u32 lsa, u32 ea) {
     ea &= ~127u; if (audit::on && ea - 0xE0010000u < 0x1000) label_look(ea); if (t.tape && t.tape->replay && on_tape(t, 1, lsa, ea, t.ls + (lsa & 0x3FF80), 128, true)) { t.atomic_status = 4; t.atomic_ready = true; return; }
-    if (t.guard) t.guard(ea, 128); t.res_ver = line_read(ea, t.res_data); t.res_ea = ea;
+    if (t.guard) t.guard(ea, 128); if (t.others) t.others(ea, 128); t.res_ver = line_read(ea, t.res_data); t.res_ea = ea;
     copy128(t.ls + (lsa & 0x3FF80), t.res_data);
     if (t.before == before::READS_ALL && (t.viewed = before::any(ea, 128) && before::show_kept(t.ls + (lsa & 0x3FF80), ea, 128))) copy128(t.view, t.ls + (lsa & 0x3FF80));
     // A program polling a line nobody touches: slow down, then sleep in short steps until the line changes.
@@ -296,7 +297,7 @@ static void transfer(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) {
 }
 static void transfer_now(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) {
     if (!size) return; if (audit::on && !put && ea - 0xE0010000u < 0x1000) label_look(ea); if (dma_stats) { static const bool places = *getenv("KZ_DMASTATS") == '2'; if (places && !put && size > 1024 && !strncmp(t.name, "policy", 6)) dma_places(lsa, ea, size); } if (dbg_dma) { char b[64]; snprintf(b, sizeof b, " %s %X %08X %X;", put ? "P" : "G", lsa, ea, size); *dbg_dma += b; }
-    lsa &= kSpuLsMask; if (t.guard) t.guard(ea, size);
+    lsa &= kSpuLsMask; if (t.guard) t.guard(ea, size); if (t.others && !put) t.others(ea, size);
     if (t.dma && t.dma(t, put, lsa, ea, size)) return; if (t.touch) touched(t, ea, put, size);
     if (!spu_dma_fits(lsa, ea, size))
         spu_die(t, "invalid DMA: %s lsa %X ea %08X size %X", put ? "PUT" : "GET", lsa, ea, size);

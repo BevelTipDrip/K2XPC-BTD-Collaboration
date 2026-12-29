@@ -51,6 +51,7 @@ struct Job : Call {
     Job(SpuThread& t, u32 base) : Call{ t.c, t, t.ls }, base(base), context(kz::spu_word0(t.c.r[3]) & kz::kSpuLsMask) {}
     u32 ls32(u32 address) const { return ::ld32(at(address)); }
     static const u8* in(u32 ea) { return g_mem + ea; }
+    static u32 look(u32 ea, void* line) { if (line_others) line_others(ea & ~127u, 128); return line_read(ea, line); } // a line that others change while the job runs, all of it at one moment (GETLLAR)
     const u8* input(u32 address, u32 size) { return spu_input(t, address, size); } // what the job manager was to load to this local store address: always ask here, never at(): it mostly still lies in main memory, and is read there
     u8* out(u32 ea, u32 size) { if (t.before == before::WRITES) before::keep(ea, size); return g_mem + ea; }
     void wrote(u32 ea, u32 size) { kz::spu_lines_written(ea, size); }

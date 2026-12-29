@@ -62,15 +62,22 @@ static std::vector<Job> read(const char* path, const char* only) {
 // The game's memory as the job saw it, and as it left it: by lines of 128 bytes, with a bit for each byte that is known
 struct Line { u8 d[128]; u64 known[2] = {}; bool has(u32 i) const { return known[i >> 6] >> (i & 63) & 1; } void set(u32 i, u8 v) { d[i] = v; known[i >> 6] |= 1ull << (i & 63); } };
 using Memory = std::unordered_map<u32, Line>;
-struct Image { Memory before, after; std::vector<u32> answers; std::unordered_set<u32> moved; u32 puts = 0, gets = 0, steps = 0; }; // moved: lines that somebody else changed while the job ran (lists of the job manager): there it finds what was there first, and what it leaves there is not compared
+struct Seen { u32 at, n; const u8* d; bool atomic; };
+struct Image { Memory before, after; std::vector<u32> answers; std::unordered_set<u32> moved; std::unordered_map<u32, std::vector<Seen>> others; u32 puts = 0, gets = 0, steps = 0; }; // moved: lines that somebody else changed while the job ran (lists of the job manager, buffers that several fill). others: what it found there, one look after another
 static Image image_of(const Job& j) {
     Image m; const u8* p = j.tape.data(), * end = p + j.tape.size();
     auto wrote = [&](u32 ea, const u8* d, u32 n) { for (u32 i = 0; i < n; i++) m.after[ea + i & ~127u].set(ea + i & 127, d[i]); m.puts += n; };
-    auto saw = [&](u32 ea, const u8* d, u32 n) { m.gets += n; for (u32 i = 0; i < n; i++) { const u32 l = ea + i & ~127u, k = ea + i & 127; if (auto a = m.after.find(l); a != m.after.end() && a->second.has(k)) { if (a->second.d[k] != d[i]) m.moved.insert(l); continue; } Line& b = m.before[l]; if (b.has(k)) { if (b.d[k] != d[i]) m.moved.insert(l); } else b.set(k, d[i]); } };
+    auto saw = [&](u32 ea, const u8* d, u32 n) { m.gets += n; for (u32 i = 0; i < n; i++) { const u32 l = ea + i & ~127u, k = ea + i & 127; if (auto a = m.after.find(l); a != m.after.end() && a->second.has(k)) { if (a->second.d[k] != d[i]) { m.moved.insert(l); a->second.d[k] = d[i]; } continue; } Line& b = m.before[l]; if (b.has(k)) { if (b.d[k] != d[i]) m.moved.insert(l); } else b.set(k, d[i]); } };
     while (p + 16 <= end) {
         u32 h[4]; memcpy(h, p, 16); const u8* d = p + 16; p = d + h[3]; m.steps++;
         if (h[0] == 1 || h[0] == 6) saw(h[2], d, h[3]); else if (h[0] == 4 || h[0] == 5) wrote(h[2], d, h[3]); else if (h[0] == 2) { u32 q[4]; memcpy(q, p, 16); u32 s = 1; if (q[0] == 3) memcpy(&s, p + 16, 4); if (!s) wrote(h[2], d, h[3]); } // done: the line is as it put it
         else if (h[0] == 9) { u32 v; memcpy(&v, d, 4); m.answers.push_back(v); }
+    }
+    // A conditional store that failed is not made again here: it succeeds at once, on what the job found when it looked again. So what it had found before is left out.
+    if (!m.moved.empty()) for (p = j.tape.data(); p + 16 <= end;) {
+        u32 h[4]; memcpy(h, p, 16); const u8* d = p + 16; p = d + h[3];
+        if (h[0] == 1 || h[0] == 6) { for (u32 l = h[2] & ~127u; l < h[2] + h[3]; l += 128) if (m.moved.contains(l)) { const u32 a = std::max(l, h[2]), b = std::min(l + 128, h[2] + h[3]); m.others[l].push_back({ a - l, b - a, d + (a - h[2]), h[0] == 1 }); } }
+        else if (h[0] == 2 && m.moved.contains(h[2])) { u32 q[4], s = 1; memcpy(q, p, 16); if (q[0] == 3) memcpy(&s, p + 16, 4); auto& o = m.others[h[2]]; if (s && !o.empty() && o.back().atomic) o.pop_back(); }
     }
     return m;
 }
@@ -81,6 +88,10 @@ static void lay_out(const Image& m) { // Whole lines, so that every run finds th
     for (auto& [ea, l] : m.after) { u8* g = page_at(ea); const auto b = m.before.find(ea); for (u32 i = 0; i < 128; i++) g[i] = b != m.before.end() && b->second.has(i) ? b->second.d[i] : l.has(i) ? (u8)~l.d[i] : 0; }
     for (auto& [ea, l] : m.before) if (!m.after.contains(ea)) { u8* g = page_at(ea); if (l.known[0] == ~0ull && l.known[1] == ~0ull) memcpy(g, l.d, 128); else for (u32 i = 0; i < 128; i++) g[i] = l.has(i) ? l.d[i] : 0; }
 }
+static std::unordered_map<u32, u32> looks; static void others_did(u32 ea, u32 size) { // the memory as the others had made it when the job looked there for the n-th time
+    for (u32 l = ea & ~127u; l < ea + size; l += 128) if (const auto o = current->others.find(l); o != current->others.end()) if (u32& n = looks[l]; n < o->second.size()) { const Seen& s = o->second[n++]; memcpy(g_mem + l + s.at, s.d, s.n); }
+}
+static void with_others(SpuThread& t, bool on) { const bool any = on && !current->others.empty(); looks.clear(); t.others = line_others = any ? others_did : nullptr; if (any) t.c.mem = nullptr; }
 static u32 outside; static bool outside_put; // where a native job read or wrote that it had no business to
 #ifdef _WIN32
 static int asks(EXCEPTION_POINTERS* e) { const auto& x = *e->ExceptionRecord; if (x.ExceptionCode != EXCEPTION_ACCESS_VIOLATION) return EXCEPTION_CONTINUE_SEARCH; outside = (u32)(x.ExceptionInformation[1] - (u64)g_mem); outside_put = x.ExceptionInformation[0] != 0; return EXCEPTION_EXECUTE_HANDLER; }
@@ -104,17 +115,17 @@ int play(int argc, char** argv) {
           bool regs = true; for (u32 k = 80; k < 128; k++) regs &= !memcmp(&t.c.r[k], &j.end.r[k], 16); const bool same = !tape.lost && tape.at == tape.d.size() && !tape.other && back == j.back && regs; s.same += same; if (!same && s.say.empty()) s.say = " again:" + (tape.say.empty() ? std::string(regs ? " ends early" : " other registers") : tape.say); }
         const Image m = image_of(j); s.in += m.gets; s.out += m.puts; s.moved += !m.moved.empty();
         current = &m; double least = 1e9, first = 0; bool right = true; const u32 ours = natively; std::vector<u8> end; // the local store after the translated program
-        if (near_) { lay_out(m); SpuThread& t = stage_set(*stage, j, &m.answers); t.c.mem = nullptr; t.guard = guard; steps = strange = 0; if (t.res_ea) { if (m.before.contains(t.res_ea)) t.res_ver = line_read(t.res_ea, t.res_data); else t.res_ea = 0; } try { spu_run(t.c, *j.program, j.base, j.target, j.ret); end.assign(t.ls, t.ls + kSpuLsSize); } catch (Left&) {} t.guard = nullptr; }
+        if (near_) { lay_out(m); SpuThread& t = stage_set(*stage, j, &m.answers); t.c.mem = nullptr; t.guard = guard; steps = strange = 0; if (t.res_ea) { if (m.before.contains(t.res_ea)) t.res_ver = line_read(t.res_ea, t.res_data); else t.res_ea = 0; } with_others(t, true); try { spu_run(t.c, *j.program, j.base, j.target, j.ret); end.assign(t.ls, t.ls + kSpuLsSize); } catch (Left&) {} with_others(t, false); t.guard = nullptr; }
         for (u32 k = 0; k < rounds; k++) {
             lay_out(m); SpuThread& t = stage_set(*stage, j, &m.answers); if (t.res_ea) { if (const auto l = m.before.find(t.res_ea); l != m.before.end() && l->second.known[0] == ~0ull && l->second.known[1] == ~0ull) t.res_ver = line_read(t.res_ea, t.res_data); else t.res_ea = 0; } // a line it was watching
             if (!k) { // once with care: a job that goes another way than on the tape may ask for anything
-                t.c.mem = nullptr; t.guard = guard; bool left = false; strange = outside = steps = 0; const bool lock = near_ && m.moved.empty(); if (lock) lock_pages(m, true); try { run(t, j); } catch (Left&) { left = true; } if (lock) lock_pages(m, false); t.guard = nullptr;
+                t.c.mem = nullptr; t.guard = guard; bool left = false; strange = outside = steps = 0; const bool lock = near_ && m.moved.empty(); if (lock) lock_pages(m, true); with_others(t, true); try { run(t, j); } catch (Left&) { left = true; } with_others(t, false); if (lock) lock_pages(m, false); t.guard = nullptr;
                 if (left) { right = false; if (s.say.empty()) { char b[96]; if (outside) snprintf(b, sizeof b, " %s %08X, which the program did not", outside_put ? "writes to" : "reads", outside); else if (!strange) snprintf(b, sizeof b, " waits for what somebody else did"); else snprintf(b, sizeof b, " asks for %08X, which is not on the tape", strange); s.say = b; } break; }
                 lay_out(m); stage_set(*stage, j, &m.answers); if (t.res_ea) { if (m.before.contains(t.res_ea)) t.res_ver = line_read(t.res_ea, t.res_data); else t.res_ea = 0; }
             }
-            const auto t0 = std::chrono::steady_clock::now(); const u32 back = run(t, j); const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count();
+            with_others(t, true); const auto t0 = std::chrono::steady_clock::now(); const u32 back = run(t, j); const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count(); with_others(t, false);
             if (!k) first = us; least = std::min(least, us); if (k) continue; right = back == j.back; if (!right && s.say.empty()) s.say = " returns to another place";
-            u32 wrong = 0; for (auto& [ea, l] : m.after) { if (m.moved.contains(ea)) continue; const u8* g = page_at(ea); for (u32 i = 0; i < 128; i++) if (l.has(i) && g[i] != l.d[i]) {
+            u32 wrong = 0; for (auto& [ea, l] : m.after) { const u8* g = page_at(ea); for (u32 i = 0; i < 128; i++) if (l.has(i) && g[i] != l.d[i]) {
                 if (near_) { const u32 w = i & ~3u; bool all4 = true; for (u32 q = 0; q < 4; q++) all4 &= l.has(w + q); u32 a = ld32((u8*)g + w), b = ld32((u8*)l.d + w); float x, y; memcpy(&x, &a, 4); memcpy(&y, &b, 4); const double off = std::fabs((double)x - y), big = std::max(std::fabs((double)x), std::fabs((double)y)); // a number, a little off?
                     if (all4 && std::isfinite(x) && std::isfinite(y) && off <= part * big) { s.worst = std::max(s.worst, big > 0 ? off / big : 0); i = w + 3; continue; } }
                 if (wrong++ || !s.say.empty()) continue; char b[96]; snprintf(b, sizeof b, " leaves %08X at %08X, not %08X", ld32((u8*)g + (i & ~3u)), ea + (i & ~3u), ld32((u8*)l.d + (i & ~3u))); s.say = b; } }

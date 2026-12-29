@@ -38,6 +38,7 @@ struct SpuThread {
     u32 watch_line = 0; const u8* wrote = nullptr;          // what that store put there (null: not a conditional store); res_data is what was there before
     bool (*dma)(SpuThread&, bool put, u32 lsa, u32 ea, u32 size) = nullptr; // sees every transfer first (not the atomic ones); true: done, nothing more to do
     void (*guard)(u32 ea, u32 size) = nullptr;             // job_tapes.cpp: asked before anything is read
+    void (*others)(u32 ea, u32 size) = nullptr;            // the same: before a read, what others had written there by then
     int half = 0;                                           // halves.h
     u32 before = 0; bool viewed = false; alignas(16) u8 view[128]; // before.h: what this program is there; its last atomic read gave it something kept, and what it was given
     u32 touch = 0;                                          // audit::TOUCH: the run whose transfers are recorded; 0: none
@@ -73,7 +74,9 @@ inline void ls_w32(SpuThread& t, u32 a, u32 v) { st32(t.ls + a, v); }
 
 // ---- guest lines, for native code that shares structures with SPU programs
 // Runs f(line pointer) with conditional stores to the line excluded; f returns false if it changed nothing.
+extern void (*line_others)(u32 ea, u32 size);               // job_tapes.cpp: SpuThread::others for native code. Null in the game
 template <class F> inline bool line_update(u32 ea, F f) {
+    if (line_others) [[unlikely]] line_others(ea & ~127u, 128);
     auto& w = kz::res_word(ea); u32 v = kz::res_lock(w);
     bool changed = f(g_mem + (ea & ~127u)); kz::res_unlock(w, v, changed); return changed;
 }
