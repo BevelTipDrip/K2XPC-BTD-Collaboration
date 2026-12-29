@@ -55,8 +55,8 @@ WITH REAL "SHOWN" TIMES (test/deck-lock, 23:00 to 23:20; ten native programs, 1,
   KZ_LOCK=2 (a refresh early)                                          31 / 29 / 41      without a frame in reserve: 36 / 17 / 74
   FRAME RATE 60, no KZ_CAP (what the user found best)                  10 / 14 / 17
   UNCAPPED with KZ_CAP=60                                              14 / 31 / 48
-KZ_LOCK is worse than what the user had found by hand: not kept. The chip was not busier at a missed refresh. Waiting for the "shown" times itself disturbs the handover (7 to 13 % off by over 2 ms instead of 0.1 to 0.3): these runs compare only
-with each other.
+KZ_LOCK is worse than what the user had found by hand: not kept. The chip was not busier at a missed refresh. (That waiting for the "shown" times disturbs the handover, as written here at first, is wrong: see the last section. These runs had MSAA 4x at 1280x720, v10 and
+before the console's two samples at 1280x800: the user's own settings are copied at each start.)
 
 THE SAME SESSION AGAINST THE LOG (the user: "Can you not see when the setting was changed in the log and where that aligns with the frames?"). Settings, the screen's rate (gamescope's "new refresh cycle") and the handovers, by frame number:
   flip            screen    FRAME RATE   MSAA    off by over 2 ms: the game's own frames / handed over
@@ -67,3 +67,20 @@ THE SAME SESSION AGAINST THE LOG (the user: "Can you not see when the setting wa
   81,300-96,291   60 Hz     60           4x       2.7 %  /  3.2 %      the game on its timer (16.6833 ms; the screen: 16.666): the slack falls and jumps
 At 59 Hz the card did the same work (10.7 to 12.0 ms a frame, 1,300 draws, no uploads, no textures dropped, the same 121 of 478 objects hidden). So: more frames than refreshes, not the card, the hiding of objects or the memory.
 Whether the 59 and 62 Hz were chosen in the Deck's menu or set by Steam is not in the log.
+
+WITH THE GAME ON THE SCREEN'S CLOCK (feature/screen-rate in test/deck-lock e804374; 23:44 to 23:56; five runs, 25 s a view, ten native programs, FRAME RATE 60, no KZ_CAP, screen 60 Hz, tearing off, on battery; 1280x720, MSAA 4x, post effects
+640x360). The user: "the manual clock ends up having some undesirable behavior: there are periods of time where the GPU is not actively loader/fully saturated, and in those moments the CPU can clock up".
+Refreshes a minute without a new frame (from the average rate), and when the card is done after the commands (middle, 95 %), ms
+                                  still            swing            fire              graphics clock, middle   processor, MHz (highest core): still / swing / fire
+  sr-mail   newest frame, auto     9   6.6  9.8    14   8.0  9.8    94   8.3 15.8     1,064 / 1,040 / 1,250    2,954 / 2,425 / 2,600
+  sr-mail0  the same               5   6.4  9.5    15   7.9  9.7    19   7.6 11.2     1,075 / 1,040 / 1,307    2,875 / 2,425 / 2,602
+  sr-fifo   FIFO, auto             7   6.5  9.8    14   8.0  9.6    65   7.9 13.1     1,082 / 1,040 / 1,284    3,088 / 2,425 / 2,737
+  sr-fifo0  the same               4   6.4  9.3     9   7.9  9.4    44   8.0 15.5     1,064 / 1,040 / 1,256    2,925 / 2,425 / 2,728
+  sr-fix0   newest, 1,300 fixed    7   4.4  5.6    21   6.5 14.2    27   7.3 10.5     1,300                    2,970 / 2,425 / 2,742
+  lk-game60 (before, 1,300)       10   4.4  5.6    15   6.3 10.1    19   7.2 10.2
+Shown off by over 2 ms (sr-mail, sr-fifo): still 1.0 and 1.2 %, swing 0.8 and 0.8, fire 5.4 and 4.9.
+- Newest frame or FIFO: no difference that is larger than between two runs of the same.
+- The clock: standing and turning no difference. Shooting the four automatic runs have 19, 44, 65, 94, the two fixed ones 19 and 27. In sr-mail and sr-fifo most missed refreshes come with the card taking 13 to 14 ms instead of 8, its clock lower just
+  before (1,120 and 1,190 MHz). The processor was not faster with the automatic clock, and the power was the same (13 to 15 W).
+- The recording of "shown" does not disturb: handed over off by over 2 ms with it 27 / 13 / 23 %, without 22 / 14 / 16. At a rate of its own the engine hands over when a frame is done, not at even times; the screen makes it even.
+- Shooting differs from run to run by a factor of five: one run says little there.

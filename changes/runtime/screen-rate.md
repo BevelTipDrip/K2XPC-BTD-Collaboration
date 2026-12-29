@@ -4,7 +4,7 @@ title: "Linux: the game's frame rate follows the screen again after every change
 digest: "Upstream looks for a changed screen rate after 8 s, only four times, then keeps to a timer (59.94). More frames than refreshes fill the queue: 29, 4, 29 ms."
 chapter: port
 plain: "On the Steam Deck the screen's rate is a slider. When it is not exactly the game's 60, or has been changed four times, game and screen drift against each other, and the picture turns uneven for a while, again and again. Now the game goes along with the screen."
-gain: "not yet measured in the game; in a pretended screen 60.003 a second instead of 59.940 after the fourth change"
+gain: "on a pretended screen 60.003 a second instead of 59.940 after the fourth change; on the Deck with one change no different from before"
 area: runtime
 status: active
 default: on
@@ -54,6 +54,7 @@ With a fixed FRAME RATE the engine's blanks come from a timer that upstream move
 - [Data](../../docs/data/deck-pacing-2026-12-28.txt), "THE SAME SESSION AGAINST THE LOG": the user's session. Screen 60 Hz, followed: 1.0 % of the handovers off by over 2 ms. Screen 59 Hz (50 s): 18 %, the game's own frames 40 %. Back at 60: 0.1 %.
 - After the fourth look the game's period was 16.6833 ms (the timer) for the last 21,000 frames; the screen's was 16.666.
 - `tools/linux/screen/run.sh`: a pretended screen of 90, 60, 62, 59, 60, 50, 60, 90, 60 Hz. The old code does as in the session; the new one is on the screen's rate within a second each time.
+- On the Deck (five runs at 60 Hz, one change of the rate at the start): it runs, as even as before the change. A slider moved during play is not tried yet.
 
 ## History and pitfalls
 

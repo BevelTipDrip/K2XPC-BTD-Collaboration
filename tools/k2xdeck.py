@@ -84,6 +84,8 @@ def show(names):
         rows = np.frombuffer(raw[:len(raw) // ROW.itemsize * ROW.itemsize], ROW)
         shown, calls = rows[rows['kind'] == 4], rows[rows['kind'] == 1]
         print('%-10s graphics clock at the end of each view: %s' % (n, ', '.join(v.get('gpu_level', '?') for v in r['stretches'])))
+        log = open(os.path.join(OUT, n + '.log'), encoding='utf-8', errors='replace').read() if os.path.exists(os.path.join(OUT, n + '.log')) else ''
+        print('%-10s the game: %s' % (n, '; '.join(x.strip() for x in re.findall(r'port settings: (\d+x\d+.*?), post effects|gpu: (\d+ samples.*)', log) for x in x if x)))   # the user's own, copied at each start: runs with others do not compare
         print('%-10s the Deck during the game: %s' % (n, '; '.join('%s Hz, limit %s, tearing %s' % tuple(v.get('screen', {}).get(k, '?') for k in ('hz', 'limit', 'tearing')) for v in r['stretches'])))
         for v in r['stretches']:
             cut = lambda t: np.sort(t[(t >= v['from'] + 5 * 10**8) & (t < v['to'])].astype(np.int64))

@@ -78,6 +78,15 @@ Test version of all: `test/all-prs` 4cbabea. The thread that presents hides from
 
 Each by itself on plain 1.1.2 shows no gain ([data](../docs/data/small-prs-2026-12-28.txt)); the texts say so. F9 recordings replay as before.
 Texts and a draft answer to the author: `K2XPC-upstream/build/pr/` (in no repo). `tools/linux/linkcheck.sh` builds and links any branch with upstream's own Linux scripts, half a minute each.
+**2026-12-28, night: 1.1.3 has #146 to #149, and the author closed #133** ("since you split it into smaller pull requests"); #150 to #155 stay open. His review asks for:
+
+| PR | He asks for | Ours |
+|---|---|---|
+| 150 | the list of images emptied at a change of the window; a clock that is never ahead; a menu option, off at first | done on `rework/even-frames` 8cb44ac (on 1.1.3, this PC only): EVEN FRAME TIMES on the DISPLAY page, switched while the game runs. rsx 536 checks, pad, text: no failure; links for Linux. Not tried in the game yet. Its text is rewritten |
+| 151 | the old way when video memory runs out, instead of the end; he tries a 4 GB card and a Deck first | open. It scales by the size of the card, not by what is free; the end at a failed allocation is upstream's own (`VKC`), our change only needs more (textures up to 2 GB, vertices 256 MB) |
+| 152 to 154 | on the experimental branch first | conflicts with 1.1.3 to be resolved |
+| 155 | waits | |
+
 **All together (the user, 2026-12-28):** "I'd like to submit all the PRs at the same time, Including the neweat performance patches and frame stabilization work." So nothing is opened until the whole set is ready: the two bugs put right, the even pacing, hidden objects and particles with their corrections, the rest of #133.
 **On the rebuild (the user, 2026-12-28):** "I think the rebuild of the game code is a necessary evil, because ultimately, the trade off is much higher frame rates." So: separate pull requests, all that need one in a single release.
 Still to come: the author's review; each time one is taken, the rest moved onto it.
