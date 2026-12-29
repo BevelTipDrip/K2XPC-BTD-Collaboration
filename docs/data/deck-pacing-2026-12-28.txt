@@ -224,3 +224,11 @@ IS IT THE PROCESSOR'S TURN? NO (2026-12-29, 04:55 to 05:02; a minute of the stil
 - Nor is it our reading of the chip's clock and power five times a second: of 104 misses 3 come within 5 ms after a reading, 2.6 would by chance (near.py).
 - WITH ONE FRAME WAITING INSTEAD OF TWO OR THREE NO MISS HAD AN ECHO (sc-core). The echo is the full queue. So: do not hold the game when the queue is full, leave a frame out.
 - The checkpoint in the user's session of 04:49 cost no frame at all. The recording of waits there went back 19 s only (two thirds of it MAIN_AT events, now left out), the last explosion was 21 s before the end.
+
+A FRAME LEFT OUT INSTEAD OF THE GAME HELD (2026-12-29, 05:12 to 05:18; test/even-beat b0c3d24, 1280x800, MSAA 2x, FRAME RATE 60, the Deck's limit on, 40 s a view, one run each; eye.py). still / swing / fire:
+                            refreshes repeated    of those with a frame of the game over 25 ms after it    the game's frames over 25 ms    call to screen, ms    from the last commands to the screen
+  lo-0  KZ_BEAT=2             0   6   7             -   4   6                                                 0   7  17                      38  36  36            47  48  49
+  lo-2  and KZ_LEAVE_OUT=2    5   8   6             0   0   0                                                 0  13   0                      20  19  20            30  30  31
+- No echo any more: every repeat costs one picture left out (5, 8, 6) and nothing else. 17 ms less delay.
+- The repeats themselves stay (13 against 19; one run each, and they come 3 to 10 a minute from run to run).
+- The 13 in lo-2 swing: 11 of them at 38.1 to 39.2 s, 30 to 31 ms each: a stretch at 30 like those of the explosions. lo-0 has one frame of 47 ms at the same place.
