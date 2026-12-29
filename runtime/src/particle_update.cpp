@@ -81,7 +81,7 @@ Turns turns(const u8* p, float t) { // three turns, one about each axis: keys of
 F turn_at(const u8* p, float t) { const Turns q = turns(p, t); return unit(times(times(q.z, q.y), q.x)); }
 F turn_near(const u8* p, float t, F by) { const Turns q = turns(p, t); const F b = _mm_blend_ps(by, all(1), 8), x = unit(mul(q.x, b)), y = unit(mul(q.y, b)), z = unit(mul(q.z, b)); return times(times(z, y), x); } // each only so far
 struct Quarter { F x, y; Quarter() { // a quarter turn, back about x and on about y: with the program's sine, and under its rounding (volatile: the compiler would round in its own way)
-    auto of = [](volatile float v) { const float a = v, y = a * a; return _mm_setr_ps(fma(fma(fma(y, -0.000195072687f, 0.00833207555f), y, -0.166666523f), y * a, a), fma(fma(fma(y, -0.00136022479f, 0.0416566916f), y, -0.499999017f), y, 1.f), 0, 0); };
+    auto of = [](float v) { const volatile float w = v; const float a = w, y = a * a; return _mm_setr_ps(fma(fma(fma(y, -0.000195072687f, 0.00833207555f), y, -0.166666523f), y * a, a), fma(fma(fma(y, -0.00136022479f, 0.0416566916f), y, -0.499999017f), y, 1.f), 0, 0); };
     x = unit(_mm_permute_ps(of(-0.785398126f), 0x68)); y = unit(_mm_permute_ps(of(0.785398126f), 0x62)); } };
 const Quarter& quarter() { static const Quarter q; return q; }
 
@@ -171,7 +171,7 @@ struct Moves { // what the effect does to its particles: +A40 of it
         return fma(less1, 1.4426949f, (float)((int)(u >> 23 & 255) - 0x7E - low)) + fma(less1, 1.92596286e-08f, x * __builtin_fmaf(fma(fma(y, 0.29884398f, 0.399765491f), y, 0.666667879f), y, -less1) * 1.44269502f);
     }
 };
-F angles_to_turn(F a) {
+F angles_to_turn(F a) { // about x, y and z, one after the other
     const F h = mul(a, all(.5f)), g = mul(h, all(0.636619747f)); const I n = _mm_cvttps_epi32(add(g, _mm_or_ps(_mm_and_ps(g, all(-0.f)), all(.5f)))), m = _mm_add_epi32(n, _mm_set1_epi32(1)); const F w = _mm_cvtepi32_ps(n), r = less(w, all(7.54978942e-08f), less(w, all(1.57079613f), h)), y = mul(r, r);
     const F s = fma(fma(fma(y, all(-0.000195072687f), all(0.00833207555f)), y, all(-0.166666523f)), mul(y, r), r), c = fma(fma(fma(y, all(-0.00136022479f), all(0.0416566916f)), y, all(-0.499999017f)), y, all(1));
     auto pick = [&](I k) { return flip(_mm_blendv_ps(s, c, _mm_castsi128_ps(_mm_slli_epi32(k, 31))), _mm_castsi128_ps(_mm_slli_epi32(_mm_srli_epi32(k, 1), 31))); }; // the quarter it is in
@@ -211,7 +211,7 @@ void struck(const Moves& m, I& seed, u8* p, u32 n, const u8*& answer, const u8* 
             const F to = flip(v, all(-0.f)); const float into = dot3(wall, to), d = -dot3(v, wall), stays = 1.f - slip_of(m.p, p); seed = next(seed); const F slides = mul(fma(wall, all(d > 0 ? d : 0.f), v), all(1.f - stays)), back = _mm_fmsub_ps(wall, all(into * 2.f), to);
             put(p + 0x10, fma(sub(fma(sub(back, slides), fma(all(num(m.p + 0x20C)), from_0_to_1(seed), all(num(m.p + 0x208))), slides), v), all(num(m.p + 0x234)), v));
         }
-        put(p + 0x130, wall); p[0x154] = (u8)(p[0x154] | 1); if (m.p[0x228] && !m.p[0x229]) p[0x154] |= 2; else if (m.p[0x228]) p[0x154] |= 2;
+        put(p + 0x130, wall); p[0x154] = (u8)(p[0x154] | (m.p[0x228] ? 3 : 1));
     }
 }
 void object(Rays& r, const Moves& m, u8* p, F at, F v, F q, float size, u32 age, float life) { // its matrix, and its next ray
@@ -330,7 +330,7 @@ Place moved_to(const Spot& s, const Place& p, const u8* spot) {
 // ---- the job
 struct Sys { u32 before, after, shared, vertices; const u8 *was, *is, *par, *effect, *object, *from; const u8* spots; u32 object_ea, emitters, parts, born, extra; const u8* emitter[16]; };
 bool objects(native::Job& j, const Sys& s) { // those of 352 bytes: is there anything that is not done here?
-    const u8 *e = s.effect, *m = e + 0xA40, *p = j.in(word(s.was + 0xA4)); const bool rays = m[3] & 0x40, sound = rays && m[0x240] && ld16((u8*)m + 0x23C); const float step = (num(s.object + 0xE0) - num(s.object + 0xD0)) * 32767.f; if (word(s.is + 0x90) != 1 || word(s.is + 0x94) != BIG || s.born || e[0xA20] || (rays && word(s.is + 0x150) < s.parts)) return false;
+    const u8 *e = s.effect, *m = e + 0xA40, *p = j.in(word(s.was + 0xA4)); const bool rays = m[3] & 0x40, sound = rays && m[0x240] && ld16((u8*)m + 0x23C); const float step = (num(s.object + 0xE0) - num(s.object + 0xD0)) * 32767.f; if (word(s.is + 0x90) != 1 || word(s.is + 0x94) != BIG || s.born || e[0xA20] || (rays && word(s.is + 0x150) < s.parts) || (sound && !word(s.was + 0x158))) return false; // (+158: the answers are there)
     const u8 *a = rays ? j.in(word(s.was + 0x164)) : nullptr, *const end = rays ? a + word(s.was + 0x154) * 80 : nullptr;
     for (u32 n = s.parts; n; n--, p += BIG) {
         if (word(p + 0xC8) || ((word(p + 0xC4) || word(p + 0xD0)) && (aged(ld16((u8*)p + 0x76), num(p + 0x20), step) == 0x7FFF || m[0x229]))) return false; // it gives back what belongs to it
