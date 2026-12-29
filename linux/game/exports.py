@@ -3,6 +3,7 @@
   trampolines.S  goes into the program: each of those names jumps through a slot that game_link.cpp fills from that table"""
 import re, sys
 names = re.findall(r'\?((?:orig|sub)_[0-9A-F]{8})@@', open(sys.argv[1]).read()); assert names; out = sys.argv[2]
+names = [n for n in names if not (n[:4] == 'sub_' and 'orig_' + n[4:] in names)] # a hooked function is the program's own (hooks.txt): with a trampoline of that name it would be there twice. On Windows the program's own wins
 with open(out + '/exports.cpp', 'w', newline='\n') as f:
     f.write('// The functions of the game module that the runtime calls, in the order of trampolines.S (linux/game/exports.py)\n#include "kz/ppu_context.h"\n')
     f.writelines(f'void {n}(PPUContext& __restrict ctx, uint8_t* base);\n' for n in names)

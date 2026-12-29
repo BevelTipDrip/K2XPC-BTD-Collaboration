@@ -234,34 +234,38 @@ static void poll_aside(); static void aside_stats();
 // The place up to which commands are read (control +4) is told as before, as nothing here points into them; that all is done only when the renderer has done it too.
 #include "queue_pipe.h"
 enum : u32 { Q_SET = 1, Q_CONSTANTS, Q_METHOD, Q_METHODS, Q_METHODS_SAME, Q_TICK, Q_RELEASE = 0x80, Q_FLIP, Q_USER };
-static bool stages; static QueuePipe* pipe; static u32 shadow[0x800]; static bool known[0x800]; static u8 plain[0x800]; static struct { u32 ea; u64 at; } written_label[64];
-static void stage_release(u32 ea, u32 v) { pipe->item(Q_RELEASE, ea, v); auto& w = written_label[ea >> 4 & 63]; w = { ea, pipe->at }; pipe->publish(); }
+static bool stages; static QueuePipe* items; static u32 shadow[0x800]; static bool known[0x800]; static u8 plain[0x800]; static struct { u32 ea; u64 at; } written_label[64];
+static void stage_release(u32 ea, u32 v) { items->item(Q_RELEASE, ea, v); auto& w = written_label[ea >> 4 & 63]; w = { ea, items->at }; items->publish(); }
 static void stage_method(u32 m, u32 v) {
-    if (m < 0x2000) { const u32 k = m >> 2; if (const u8 p = plain[k]; p == 1 || p == 2) { if (known[k] && shadow[k] == v) return; const bool first = !known[k]; known[k] = true; shadow[k] = v; if (p == 1 || !first) { pipe->pair(Q_SET, m, v); return; } } }
-    pipe->item(Q_METHOD, m, v);
+    if (m < 0x2000) { const u32 k = m >> 2; if (const u8 p = plain[k]; p == 1 || p == 2) { if (known[k] && shadow[k] == v) return; const bool first = !known[k]; known[k] = true; shadow[k] = v; if (p == 1 || !first) { items->pair(Q_SET, m, v); return; } } }
+    items->item(Q_METHOD, m, v);
 }
 static void stage_methods(u32 m, const u32* w, u32 n, bool same) {
     const u8 p = plain[m >> 2];
-    if (p == 3 && !same && plain[(m >> 2) + n - 1] == 3) { pipe->group = ~0ull; u32* d = pipe->room(n + 1); d[0] = Q_CONSTANTS << 24 | n; for (u32 i = 0; i < n; i++) d[1 + i] = bs(w[i]); pipe->done(n + 1); return; }
+    if (p == 3 && !same && plain[(m >> 2) + n - 1] == 3) { items->group = ~0ull; u32* d = items->room(n + 1); d[0] = Q_CONSTANTS << 24 | n; for (u32 i = 0; i < n; i++) d[1 + i] = bs(w[i]); items->done(n + 1); return; }
     bool registers = p == 1 || p == 2; if (!same) for (u32 i = 1; i < n && !registers; i++) registers = (u8)(plain[(m >> 2) + i] - 1) < 2; // any of those the copy has goes through the copy
     if (registers) { for (u32 i = 0; i < n; i++) stage_method(same ? m : m + i * 4, bs(w[i])); return; }
-    pipe->group = ~0ull; u32* d = pipe->room(n + 2); d[0] = (same ? Q_METHODS_SAME : Q_METHODS) << 24 | (n + 1); d[1] = m; memcpy(d + 2, w, n * 4); pipe->done(n + 2);
+    items->group = ~0ull; u32* d = items->room(n + 2); d[0] = (same ? Q_METHODS_SAME : Q_METHODS) << 24 | (n + 1); d[1] = m; memcpy(d + 2, w, n * 4); items->done(n + 2);
 }
 // KZ_STAGES_CORE=n: the two on the two halves of core n. Windows takes a thread that looks again and again for a busy one and gives it a core of its own, at the cost of those that work.
+#ifdef _WIN32
 static void stage_place(u32 half) { static const int core = [] { const char* e = getenv("KZ_STAGES_CORE"); return e ? atoi(e) : -1; }(); if (core >= 0 && core * 2 + 1 < (int)cpu_count()) SetThreadAffinityMask(GetCurrentThread(), 1ull << (core * 2 + half)); }
+#else
+static void stage_place(u32) {}
+#endif
 namespace rsx { extern std::atomic<u32> watch_waiting; } // gpu/watch.h
 static void stage_main() { // the renderer's thread
     stage_place(0);
     thread_critical(); { const char* e = getenv("KZ_QPRIO"); SetThreadPriority(GetCurrentThread(), e ? atoi(e) : THREAD_PRIORITY_HIGHEST); } rsx_tick(RSX_ACQUIRED); u64 since = 0;
     for (u32 n = 0;;) {
         immediate();
-        if (!pipe->any()) {
+        if (!items->any()) {
             const u64 from = audit::on ? audit::now() : 0; bool asked = false; n = 0;
             // With nothing to do it still answers those who touched memory that the card owns. The one who reads the commands can be such a one: it then sleeps in the middle of a command, without having said that it waits.
-            while (!pipe->any()) { n++; if (pipe->waiting.load(std::memory_order_acquire) || rsx::watch_waiting.load(std::memory_order_acquire)) { asked = true; if (pause_work(n)) idle_tick(); } queue_pause(n, since); }
+            while (!items->any()) { n++; if (items->waiting.load(std::memory_order_acquire) || rsx::watch_waiting.load(std::memory_order_acquire)) { asked = true; if (pause_work(n)) idle_tick(); } queue_pause(n, since); }
             if (audit::on) if (const u64 to = audit::now(); to - from > 1000) audit::put(audit::QUEUE_STAGE, from, to, asked);
         }
-        pipe->read([](u32 t, const u32* w, u32 k) {
+        items->read([](u32 t, const u32* w, u32 k) {
             switch (t) {
             case Q_SET: rsx_set(w, k); return;
             case Q_CONSTANTS: rsx_constants(w, k); return;
@@ -280,18 +284,18 @@ static void stage_main() { // the renderer's thread
 static void stages_start() {
     const char* e = getenv("KZ_QUEUE_STAGES"); if (!e || *e != '1') return; if (!rsx_stages_possible()) { kz_log("KZ_QUEUE_STAGES: not with this renderer, or while commands are recorded"); return; }
     for (u32 k = 0; k < 0x800; k++) plain[k] = (u8)rsx_plain(k * 4);
-    pipe = new QueuePipe; pipe->nap = [] { SwitchToThread(); }; stages = true; SetThreadDescription(GetCurrentThread(), L"gpu reader"); std::thread(stage_main).detach(); stage_place(1); kz_log("KZ_QUEUE_STAGES=1: one thread reads the commands, one draws");
+    items = new QueuePipe; items->nap = [] { SwitchToThread(); }; stages = true; SetThreadDescription(GetCurrentThread(), L"gpu reader"); std::thread(stage_main).detach(); stage_place(1); kz_log("KZ_QUEUE_STAGES=1: one thread reads the commands, one draws");
 }
 static void method(u32 m, u32 v) {
     method_count[m >> 2 & 0x3FFF]++;
     if (stages) switch (m) { // what the renderer's thread has to do in its turn
     case 0x0050: stage_release(CONTROL + 8, v); return;
-    case 0x0068: { const u32 ea = label_ea(sem_dma, sem_off); pipe->publish(); if (auto& w = written_label[ea >> 4 & 63]; w.ea) pipe->wait_for(w.at); break; } // (another label with the same place in the table: waits for nothing, but does no harm)
+    case 0x0068: { const u32 ea = label_ea(sem_dma, sem_off); items->publish(); if (auto& w = written_label[ea >> 4 & 63]; w.ea) items->wait_for(w.at); break; } // (another label with the same place in the table: waits for nothing, but does no harm)
     case 0x006C: stage_release(label_ea(sem_dma, sem_off), v); return;
     case 0x1D70: stage_release(label_ea(0x66616661, sem_off4097), (v & 0xFF00FF00) | (v >> 16 & 0xFF) | (v & 0xFF) << 16); return;
     case 0x1D74: stage_release(label_ea(0x66616661, sem_off4097), v); return;
-    case M_FLIP: { pipe->item(Q_FLIP, v); const u32 ea = LABELS + 0x10; written_label[ea >> 4 & 63] = { ea, pipe->at }; pipe->publish(); return; }
-    case 0xEB00: case M_USER: pipe->item(Q_USER, v); pipe->publish(); return;
+    case M_FLIP: { items->item(Q_FLIP, v); const u32 ea = LABELS + 0x10; written_label[ea >> 4 & 63] = { ea, items->at }; items->publish(); return; }
+    case 0xEB00: case M_USER: items->item(Q_USER, v); items->publish(); return;
     }
     switch (m) {
     case 0x0050: release(CONTROL + 8, v); return;                            // reference
@@ -300,9 +304,9 @@ static void method(u32 m, u32 v) {
     case 0x0068: { // acquire: wait until the label holds v
         u32 ea = label_ea(sem_dma, sem_off); auto w = std::atomic_ref<u32>(*(u32*)P(ea));
         const bool must_wait = w.load() != bs(v); const u64 asked = must_wait && audit::on ? audit::now() : 0; if (must_wait) timeline("wait label", ea, v);
-        if (stages) pipe->waiting.store(true, std::memory_order_release);
+        if (stages) items->waiting.store(true, std::memory_order_release);
         u64 since = 0; for (u32 i = 0; w.load(std::memory_order_acquire) != bs(v); i++) { poll_aside(); if (!stages && (i >= 4000 || (i >= 256 && pause_work(i)))) idle_tick(); queue_pause(i, since); if (static u64 told; i > 8000 && since != told && gcm_time_ns() - since > 10000000000ull) { told = since; kz_log("gpu: still waiting for label %08X to become %X (now %X)", ea, v, bs(w.load())); } }
-        if (asked) audit::put(audit::QUEUE_LABEL, asked, audit::now(), ea, v); timeline("label held", ea, v); if (stages) { pipe->waiting.store(false, std::memory_order_release); pipe->item(Q_TICK, RSX_ACQUIRED); } else rsx_tick(RSX_ACQUIRED); return; }
+        if (asked) audit::put(audit::QUEUE_LABEL, asked, audit::now(), ea, v); timeline("label held", ea, v); if (stages) { items->waiting.store(false, std::memory_order_release); items->item(Q_TICK, RSX_ACQUIRED); } else rsx_tick(RSX_ACQUIRED); return; }
     case 0x006C: timeline("release 6C", sem_off, v); release(label_ea(sem_dma, sem_off), v); return;
     case 0x1D6C: sem_off4097 = v; return;
     case 0x1D70: release(label_ea(0x66616661, sem_off4097), (v & 0xFF00FF00) | (v >> 16 & 0xFF) | (v & 0xFF) << 16); return; // colour pipe swaps red and blue
@@ -367,15 +371,15 @@ static void fifo_main() {
     for (u32 idle = 0;;) {
         if (!stages) { immediate(); poll_aside(); } u32 put = bs(ctl(0).load(std::memory_order_acquire));
         if (stages && get == put) { // all is read; that it is done is told when the renderer is through
-            if (!idle) { timeline("idle", get); if (audit::on) idle_from = audit::now(); pipe->publish(); pipe->waiting.store(true, std::memory_order_release); }
-            if (pipe->drained()) ctl(4).store(bs(get), std::memory_order_release); queue_pause(++idle, since); continue; }
+            if (!idle) { timeline("idle", get); if (audit::on) idle_from = audit::now(); items->publish(); items->waiting.store(true, std::memory_order_release); }
+            if (items->drained()) ctl(4).store(bs(get), std::memory_order_release); queue_pause(++idle, since); continue; }
         if (get == put) { if (!idle) { timeline("idle", get); if (audit::on) idle_from = audit::now(); } if (!aside.on) ctl(4).store(bs(get), std::memory_order_release); if (pause_work(++idle)) idle_tick(); queue_pause(idle, since); continue; }
-        if (idle) { timeline("commands", get); if (audit::on) audit::put(audit::QUEUE_IDLE, idle_from, audit::now(), get); } if (idle && stages) pipe->waiting.store(false, std::memory_order_release); idle = 0; if (put != last_put) { last_put = put; if (stages) pipe->item(Q_TICK, RSX_NEW_COMMANDS); else rsx_tick(RSX_NEW_COMMANDS); }
+        if (idle) { timeline("commands", get); if (audit::on) audit::put(audit::QUEUE_IDLE, idle_from, audit::now(), get); } if (idle && stages) items->waiting.store(false, std::memory_order_release); idle = 0; if (put != last_put) { last_put = put; if (stages) items->item(Q_TICK, RSX_NEW_COMMANDS); else rsx_tick(RSX_NEW_COMMANDS); }
         u32 c = rd(get), n = c >> 18 & 0x7FF;
         if (c == (0x20000000 | get) || c == (get | 1)) { // a jump to itself: a job has not finished the commands that follow and will replace this word
-            if (!wait) { timeline("wait for job", get); if (audit::on) { job_from = audit::now(); job_at = get; } } if (stages && !wait) { pipe->publish(); pipe->waiting.store(true, std::memory_order_release); } if (!stages && !aside.on && (!wait || pause_work(wait)) && !rsx::post_on_gpu && set_aside(get, ret, put)) { wait = 0; gcm_job_wait = false; continue; } if (pause_long(wait)) gcm_job_wait = true; if (pause_work(++wait) && !stages) idle_tick(); queue_pause(wait, since);
+            if (!wait) { timeline("wait for job", get); if (audit::on) { job_from = audit::now(); job_at = get; } } if (stages && !wait) { items->publish(); items->waiting.store(true, std::memory_order_release); } if (!stages && !aside.on && (!wait || pause_work(wait)) && !rsx::post_on_gpu && set_aside(get, ret, put)) { wait = 0; gcm_job_wait = false; continue; } if (pause_long(wait)) gcm_job_wait = true; if (pause_work(++wait) && !stages) idle_tick(); queue_pause(wait, since);
             if (static u64 told; wait > 8000 && since != told && gcm_time_ns() - since > 10000000000ull && (told = since)) kz_log("gpu: waiting 10 s at IO %08X (%08X) for commands that a job should have written", get, gcm_io_to_ea(get)); continue; }
-        if (wait) { timeline("job done", get); if (audit::on) audit::put(audit::QUEUE_JOB, job_from, audit::now(), job_at); gcm_job_wait = false; wait = 0; if (stages) { pipe->waiting.store(false, std::memory_order_release); pipe->item(Q_TICK, RSX_ACQUIRED); } else rsx_tick(RSX_ACQUIRED); }
+        if (wait) { timeline("job done", get); if (audit::on) audit::put(audit::QUEUE_JOB, job_from, audit::now(), job_at); gcm_job_wait = false; wait = 0; if (stages) { items->waiting.store(false, std::memory_order_release); items->item(Q_TICK, RSX_ACQUIRED); } else rsx_tick(RSX_ACQUIRED); }
         if ((c & 0xE0000003) == 0x20000000) get = c & 0x1FFFFFFC;        // jump
         else if ((c & 3) == 1) get = c & 0xFFFFFFFC;                     // jump, long form
         else if ((c & 3) == 2) { if (ret != ~0u) kz_fatal(nullptr, "gpu: nested call at %08X", get); ret = get + 4; get = c & 0xFFFFFFFC; }

@@ -30,7 +30,11 @@ static const u64 ROOM = [] { const char* e = getenv("KZ_WAITS_LAST"); const int 
 static std::atomic<Event*> blocks[BLOCKS]; static std::atomic<u64> used{ 0 }; static std::atomic<u32> frame{ 0 }; static std::atomic<bool> closed{ false };
 static std::mutex names_lock; static std::vector<std::string> names{ "" }; static std::unordered_map<const void*, u32> name_of;
 u64 now() { return gcm_time_ns(); }
+#ifdef _WIN32
 u64 cycles() { ULONG64 c = 0; QueryThreadCycleTime(GetCurrentThread(), &c); return c; }
+#else
+u64 cycles() { timespec t; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t); return (u64)t.tv_sec * 1000000000ull + (u64)t.tv_nsec; } // (ns, not cycles)
+#endif
 static u32 name_find(const char* s) {
     std::lock_guard g(names_lock); auto [i, fresh] = name_of.try_emplace(s, 0); if (!fresh) return i->second;
     for (u32 k = 0; k < names.size(); k++) if (names[k] == s) return i->second = k;
@@ -54,6 +58,7 @@ bool same(u64 key, const void* p, size_t n) {
     const u64 h = rsx::hash_bytes(p, n); auto [i, fresh] = last.try_emplace(key, h); const bool s = !fresh && i->second == h; i->second = h; return s;
 }
 static void head_and_names(FILE* f, u64 n) { std::vector<std::string> all; { std::lock_guard g(names_lock); all = names; } const u32 head[2] = { sizeof(Event), (u32)all.size() }; fwrite("KZWAITS1", 1, 8, f); fwrite(head, 4, 2, f); fwrite(&n, 8, 1, f); for (auto& s : all) { const u32 k = (u32)s.size(); fwrite(&k, 4, 1, f); fwrite(s.data(), 1, k, f); } }
+#ifdef _WIN32
 // F8, with KZ_WAITS_LAST: the minute before the key was pressed and five seconds after it go into a file of their own (NAME-f8-1.waits ..) while the game runs on. Nothing is copied: the thread below reads them where they lie, which is
 // minutes before their place is used again. It is a thread of the lowest priority, for the processor and for the disk. A beep when the key is taken, a higher one when the file is there.
 static std::atomic<u32> marks{ 0 }; static std::atomic<bool> saving{ false };
@@ -72,6 +77,9 @@ static void look_at_key() { // on the queue thread, once a frame
     static bool was; const bool down = GetAsyncKeyState(VK_F8) & 0x8000; if (down == was) return; was = down; if (!down || saving.load()) return; DWORD who = 0; GetWindowThreadProcessId(GetForegroundWindow(), &who); if (who != GetCurrentProcessId()) return;
     const u32 n = ++marks; const u64 t = now(); put(MARK, t, t, n); if (n > 20) { kz_log("waits: F8: twenty are enough"); return; } saving = true; std::thread(save_moment, n, t).detach();
 }
+#else
+static std::atomic<bool> saving{ false }; static void look_at_key() {} // (no F8 here)
+#endif
 static void write() {
     if (closed.exchange(true)) return; for (int i = 0; i < 1000 && saving.load(); i++) Sleep(20); Sleep(20);                        // whoever is in put() now gets to its end
     FILE* f = fopen(file, "wb"); if (!f) { kz_log("waits: cannot write %s", file); return; }
