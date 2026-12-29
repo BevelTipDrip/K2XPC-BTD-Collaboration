@@ -147,3 +147,6 @@ is HUGE."
 - 2026-12-23: opened on the user's idea; shares, askers and the two waits read.
 - 2026-12-23 01:04: the user's run with the development build and `-Stacks wws04`, read: two functions, one byte-code interpreter.
 - 2026-12-23: the user: build the test. `KZ_PARTICLE_RAYS=0` built ([particle-rays](../changes/spurs/particle-rays.md)), not run yet.
+- 2026-12-29: raycast-native done (the Deck's explosion: 2 missed refreshes instead of 50). Being written: [[physics-native]], [[kdtree-native]]. **What is left on the Deck by the time the runs take** (re-on, 99 s with an explosion, 25.4 ms a frame in all, waits in the runs counted): elf04 5.0 (a third to a half of it waiting), **elf13 visibility 4.4 (and 1.3 more in the workers
+  that help it)**, skinning 2.8 (native), elf01 2.4, particle update 1.5 (native), sound elf22 1.2, elf00 1.2. The user: "Is it worth a analyzing visibility too?" Yes: it runs in every frame, not only in explosions, at the head of the chain of the draw lists; it reads 944 KB a run and writes 94, has 24 functions, and 40 runs are on tape (`tasks`): 588 us as translated,
+  193 with KZ_VISIBLE (355 the first time: the copying). KZ_VISIBLE, views-shared, quality-keep and hzb hook into it: a whole program would have to take all four along.
