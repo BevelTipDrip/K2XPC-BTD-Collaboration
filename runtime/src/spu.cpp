@@ -1,6 +1,7 @@
 // SPU channels and MFC. Contract: docs/SPU.md. Design and known races: docs/SPURS.md.
 // DMA runs synchronously inside the command, so a tag group is complete unless one of its lists is stalled.
 #include "job_tapes.h"
+#include "native.h"
 #include "spu.h"
 #include "before.h"
 #define WIN32_LEAN_AND_MEAN
@@ -228,22 +229,31 @@ static void copy_image(SpuThread& t, u32 lsa, u32 ea, u32 size) {
 }
 static void settle(SpuThread& t, u32 k) { auto& l = t.later[k]; if (dma_stats) dma_count("settled", false, l.ea, l.size); memcpy(t.ls + l.ls, g_mem + l.ea, l.size); l = t.later[--t.later_n]; }
 void spu_settle(SpuThread& t) { while (t.later_n) settle(t, t.later_n - 1); }
+const u8* spu_input(SpuThread& t, u32 ls, u32 size) {
+    ls &= kSpuLsMask; for (u32 k = t.later_n; k--;) { const auto& l = t.later[k]; if (ls >= l.ls && ls + size <= l.ls + l.size) return g_mem + l.ea + (ls - l.ls); if (ls < l.ls + l.size && l.ls < ls + size) settle(t, k); } return t.ls + ls;
+}
+static bool put_off(SpuThread& t, u32 lsa, u32 ea, u32 size) { // true: it stays where it is until somebody asks for it
+    if (t.later_n) if (auto& l = t.later[t.later_n - 1]; l.ls + l.size == lsa && l.ea + l.size == ea) { l.size += size; return true; }
+    if (t.later_n == std::size(t.later)) return false; t.later[t.later_n++] = { lsa, ea, size }; return true;
+}
 // True: done
 static bool load(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) {
     for (u32 k = t.later_n; k--;) if (auto& l = t.later[k]; lsa < l.ls + l.size && l.ls < lsa + size) { if (!put && lsa <= l.ls && lsa + size >= l.ls + l.size) l = t.later[--t.later_n]; else settle(t, k); }
     if (!t.loads || put || size < 256) return false;
     if (!(t.image && ea - t.image_ea < t.image->mem_size && ea - t.image_ea == lsa - t.image_ls)) { t.image = image_at(ea); t.image_ea = ea; t.image_ls = lsa; }
-    if (t.image) { copy_image(t, lsa, ea, size); return true; }
+    if (t.image) { // a program done natively (native.h, "whole jobs") needs of itself only its head, by which it is known; and what is loaded after it is its input
+        t.in_place = native::takes(*t.image); if (!t.in_place || !put_off(t, lsa, ea, size)) copy_image(t, lsa, ea, size); else if (ea == t.image_ea) memcpy(t.ls + lsa, g_mem + ea, 64); return true;
+    }
+    if (t.in_place && lsa >= 0x4000) return put_off(t, lsa, ea, size);
     if (t.loads < 2 || lsa < 0x4000 || size <= 4096) return false;
-    if (t.later_n) if (auto& l = t.later[t.later_n - 1]; l.ls + l.size == lsa && l.ea + l.size == ea) { l.size += size; return true; }
-    if (t.later_n == 16) return false; t.later[t.later_n++] = { lsa, ea, size }; return true;
+    return put_off(t, lsa, ea, size);
 }
 u32 spu_job_check(SpuThread& t, const SpuProgram& p, u32 base, u32 target, u32 ret) {
     static const u32 every = std::max(1, atoi(getenv("KZ_JOBCHECK"))); static thread_local u32 count; if (t.tape || !t.held.empty() || ++count % every) { if (!(spu_probes_in_place && !strcmp(p.name, "wws05"))) spu_settle(t); return spu_run(t.c, p, base, target, ret); }
     struct Half { SpuContext c; u8 ls[kSpuLsSize]; u32 a[8]; bool b[2]; u64 dec; }; static thread_local Half* h0 = (Half*)_mm_malloc(sizeof(Half), 64), * h1 = (Half*)_mm_malloc(sizeof(Half), 64);
     const auto keep = [&](Half& h) { h.c = t.c; memcpy(h.ls, t.ls, kSpuLsSize); const u32 a[8] = { t.res_ea, t.res_ver, t.atomic_status, t.stalled, t.stall_notify, t.ev_status, t.ev_mask, t.out_mbox }; memcpy(h.a, a, 32); h.b[0] = t.atomic_ready; h.b[1] = t.out_full; h.dec = t.dec_base; };
     const auto back = [&](const Half& h) { t.c = h.c; memcpy(t.ls, h.ls, kSpuLsSize); t.res_ea = h.a[0]; t.res_ver = h.a[1]; t.atomic_status = h.a[2]; t.stalled = h.a[3]; t.stall_notify = h.a[4]; t.ev_status = h.a[5]; t.ev_mask = h.a[6]; t.out_mbox = h.a[7]; t.atomic_ready = h.b[0]; t.out_full = h.b[1]; t.dec_base = h.dec; };
-    SpuThread::Later later[16]; const u32 n = t.later_n; memcpy(later, t.later, sizeof later); spu_settle(t); t.c.mem = nullptr; const int loads = t.loads; t.loads = 0; keep(*h0); Tape tape; t.tape = &tape; const u32 r = spu_run(t.c, p, base, target, ret); keep(*h1);
+    SpuThread::Later later[std::size(t.later)]; const u32 n = t.later_n; memcpy(later, t.later, sizeof later); spu_settle(t); t.c.mem = nullptr; const int loads = t.loads; t.loads = 0; keep(*h0); Tape tape; t.tape = &tape; const u32 r = spu_run(t.c, p, base, target, ret); keep(*h1);
     static thread_local u32 seed = 0x9E3779B9u * (count + 1); u32 kind = 0; const auto junk = [&](u32 from, u32 size) { static const u32 fixed[4] = { 0xFFFFFFFF, 0, 0x7FC00000, 0x01010101 }; for (u32 i = 0; i < size; i += 4) { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; *(u32*)(t.ls + from + i) = kind < 4 ? fixed[kind] : seed; } };
     const bool grid = n && spu_probes_in_place && !strcmp(p.name, "wws05");
     const auto again = [&](const Unread& where, bool inputs) { // what is other this time

@@ -78,6 +78,7 @@ AddJob::AddJob(const Whole& w) { if (whole_count == ROOM) return; const char* e 
 u32 Job::manager(u32 slot, std::initializer_list<u32> args) {
     u32 k = 3; for (u32 a : args) c.r[k++] = spu_pref(a); c.r[0] = spu_pref(HERE); t.ext(t, ls32(context + slot) & kSpuLsMask & ~3u); return word(3);
 }
+bool takes(const SpuProgram& p) { for (u32 k = 0; k < whole_count; k++) if (whole_on[k] && !strcmp(p.name, wholes[k].program)) return true; return false; }
 bool job(SpuThread& t, const SpuProgram& p, u32 base, u32 target) {
     for (u32 k = 0; k < whole_count; k++) {
         if (!whole_on[k] || target - base != wholes[k].entry || strcmp(p.name, wholes[k].program)) continue;
