@@ -241,8 +241,20 @@ static Use use_of(const SpuThread& t, const SpuThread::Later& l) {
     return u;
 }
 static bool strange_to(const SpuThread& t, const SpuThread::Later& l, const SpuProgram& p) { return !settle_all && l.of && l.of != &p && use_of(t, l) != THIS && (l.used || native::takes(*l.of) || (spu_probes_in_place && !strcmp(l.of->name, "wws05"))); }
-void spu_forget_used(SpuThread& t, const SpuProgram& p) { if (!settle_all) for (u32 k = t.later_n; k--;) if (t.later[k].used && t.later[k].of != &p && use_of(t, t.later[k]) == OTHER) t.later[k] = t.later[--t.later_n]; }
+static const bool forget_all = getenv("KZ_FORGET_ALL"); // for a test: the first rule, by which such a note was gone as soon as another program had a job
+void spu_forget_used(SpuThread& t, const SpuProgram& p) { if (!settle_all) for (u32 k = t.later_n; k--;) if (t.later[k].used && t.later[k].of != &p && (forget_all || use_of(t, t.later[k]) == OTHER)) t.later[k] = t.later[--t.later_n]; }
 void spu_settle_for(SpuThread& t, const SpuProgram& p) { for (u32 k = t.later_n; k--;) if (!strange_to(t, t.later[k], p)) settle(t, k); }
+// KZ_LOADS_CHECK=1: before each job, does it find what the job manager believes to be in its buffers, in the local store or by a note? By program and kind of buffer: how often it does not. (An input that the engine changes while it is kept differs, too.)
+const bool spu_loads_checked = [] { const char* e = getenv("KZ_LOADS_CHECK"); return e && *e != '0'; }();
+void spu_loads_check(SpuThread& t, const SpuProgram& p) {
+    const auto w = [&](u32 a) { return ld32(t.ls + a); }; const u32 set = w(0x12E0); if (set > 2) return; static std::mutex m; static std::map<std::pair<std::string, u32>, std::array<u64, 4>> all; static u64 jobs; std::lock_guard g(m);
+    for (u32 k = 0; k < 16; k++) if (const u32 e = w(0xDF0 + set * 64 + k * 4)) {
+        const u32 kb = e >> 16 & 0xFF, at = (t.ls[0x11B0 + (e & 0xFF)] * kb + (e >> 24)) << 10, d = w(0xEB0 + (e & 0xFF) * 8), size = (d & 0x3FFF00) >> 4, ea = w(0xEB0 + (e & 0xFF) * 8 + 4) & ~15u; if (!ea || !size || at + size > kSpuLsSize) continue;
+        auto& s = all[{ p.name, d & 0xFFC000FF }]; s[0]++; bool noted = false; u32 bad = 0; for (u32 i = 0; i < size; i += 16) { bool in = false; for (u32 n = 0; n < t.later_n; n++) in |= at + i >= t.later[n].ls && at + i < t.later[n].ls + t.later[n].size && t.later[n].ea - t.later[n].ls == ea - at; noted |= in; if (!in && memcmp(t.ls + at + i, g_mem + ea + i, 16)) bad++; }
+        s[1] += noted; s[2] += bad != 0; s[3] += bad * 16;
+    }
+    if (++jobs % 200000 == 0) { std::string o; char b[120]; for (auto& [k, s] : all) { snprintf(b, sizeof b, " %s %08X %llu noted %llu other %llu (%llu KB);", k.first.c_str(), k.second, s[0], s[1], s[2], s[3] >> 10); o += b; } kz_log("loads check: %llu jobs:%s", jobs, o.c_str()); }
+}
 const u8* spu_input(SpuThread& t, u32 ls, u32 size) {
     ls &= kSpuLsMask; for (u32 k = t.later_n; k--;) { const auto& l = t.later[k]; if (ls >= l.ls && ls + size <= l.ls + l.size) return g_mem + l.ea + (ls - l.ls); if (ls < l.ls + l.size && l.ls < ls + size) settle(t, k); } return t.ls + ls;
 }
