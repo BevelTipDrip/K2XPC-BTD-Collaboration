@@ -1,7 +1,7 @@
 ---
 id: tick-spread
 title: "KZ_TICK_SPREAD=16: the parts of a logic tick a quarter of a tick apart"
-digest: "Holds back the tick's 2nd part and its physics steps by the clock. Never while F24A48 (Havok's snapshot) is 0: a world's first step has to come at once."
+digest: "Holds back the tick's 2nd part and its physics steps, by frames; what is left when the next tick is due makes that frame the longest. Never while F24A48 is 0."
 chapter: often
 plain: "The game's logic runs 15 times a second, in four pieces that were spread over 67 ms on the console. At 240 fps they fell into frames right after one another. Now they come a quarter of a tick apart."
 gain: "long frames 7.2 → 3.9 a second, 1 % low 178 → 188 fps"
@@ -48,6 +48,8 @@ The hook on sub_00255028 (called right before the scheduler looks at the tick) h
 
 ## Invariants
 
+- **Nothing may be left when the next tick is due**: the scheduler does it in the same frame as the tick. So a piece's place is counted from frame start to frame start with half a frame's grace, and it waits only as long as enough frames are
+  left (`left`, `s.length`). Three pieces need three frames: below some 45 frames a second they come together, as without this. Watch "N ticks, M of them after catching up" in the log: M should be next to nothing at any frame rate.
 - **Nothing is held back while the word at F24A48 is 0.** It points to Havok's snapshot of the world that ray queries search. A physics step throws it away at its start (sub_00508098) and the next is made after it, so a new world has none
   until its first step. The queries of the first tick are built one frame later (sub_00509148) and read through that pointer.
 - When the tick is due (the scheduler's own comparison, in floats), nothing is hidden: else the tick would come with a piece missing. The log says so if it ever happens.
@@ -82,3 +84,7 @@ The hook on sub_00255028 (called right before the scheduler looks at the tick) h
 - First version: crash in the menu's scene, at the first tick of the first world (read through 0 in sub_00509148). Holding back only the logic part ran; only the steps crashed; all but the first 30 ticks ran. Then the pointer was found.
 - **A listing that drops lines misleads:** `fnr.sh` leaves out lines with xer_ca, and with them the subtraction that makes +336 "steps done" and not "steps to do".
 - Not played by the user yet. To look at: bodies and debris that physics moves, doors, lifts, vehicles.
+- **2026-12-28: at 60 frames a second it did the opposite of what it is for.** Waiting until 16, 32 and 48 ms after the *end* of the tick, each part missed its frame, and the last physics step fell into the frame of the next tick: 896 of 900
+  ticks on the Steam Deck at 60, 2,791 of 3,600 in the user's session there; 4 of 900 at 237, which is all that had been looked at. dodoflump said it from reading the code (pull request 133: "At 30 to 60 fps that pushes work into the same frame
+  as the next tick"). Corrected on `feature/tick-frames`: on the PC at 60, 887 to 4 of 900,
+  frame to frame p99 15.2 to 2.9 ms ([data](../../docs/data/tick-at-60-2026-12-28.txt)).

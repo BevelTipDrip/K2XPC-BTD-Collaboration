@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**47 changes in use**, 16 built but not used, 8 tried and dropped, 8 for measuring. Last card changed: 2026-12-28.
+**48 changes in use**, 16 built but not used, 8 tried and dropped, 8 for measuring. Last card changed: 2026-12-28.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -150,6 +150,7 @@ translated code still does. C++ can read the game's memory where it is, and use 
 <!-- cards: ahead -->
 | Change | What was wrong, and what we did | Measured | Switch |
 |---|---|---|---|
+| [even-clock](../changes/runtime/even-clock.md) | When frames are shown evenly, the game's time has to go on just as evenly, or what moves does so unevenly on an even picture. After a hitch that clock could get ahead of the real time and then step back. | - | always on |
 | [frames-ahead](../changes/renderer/frames-ahead.md) | The game waited until the graphics side had finished the frame before. With one frame more between them, a slow frame on one side no longer stops the other. Costs up to one frame of delay. | 1 % low 187 → 213 fps in a light view, 143 → 151 in a heavy one | `KZ_FRAMES_AHEAD=2` |
 <!-- end -->
 

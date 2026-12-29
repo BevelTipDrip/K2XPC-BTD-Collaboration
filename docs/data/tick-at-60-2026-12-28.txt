@@ -1,0 +1,22 @@
+The logic tick at 60 frames a second, 2026-12-28 evening. Cause: the user's session on the Steam Deck ("With a 60 FPS cap, I still can't get it perfectly flat on the second graph ... I'm still getting a mix of frames that are 3mS and some that
+are 30-40ms+", and "The original author brought up some bugs in a post on the original PR"), and dodoflump's comment of 2026-12-29 01:24 UTC on pull request 133.
+
+HOW OFTEN A PIECE OF THE LAST TICK IS STILL MISSING WHEN THE NEXT IS DUE (log, "N ticks, M of them after catching up")
+  Steam Deck, 60, test/deck-native (n2-on, n2-off)        900   896, 889
+  Steam Deck, the user's session, 60 and UNCAPPED         3600  2791
+  PC, 237 (ge-1, up-2, the user's sessions)               900   4 to 6
+  PC, FRAME RATE 60, before (tg-60o)                      900   887
+  PC, FRAME RATE 60, corrected (tg-60)                    900   4
+
+PC, second level, shooting, FRAME RATE 60, 50 s each, before the limiter (six native programs, one particle manager)
+             1 % low   0.1 % low   frame to frame p99   standard deviation
+  tg-60o     54.5      46.3        15.21 ms             2.70 ms
+  tg-60      55.7      50.5         2.89                0.60
+  (tf-60o, tf-60: 31.6 / 17.5 and 56.4 / 53.2; another build ran beside the first, not used)
+  tf-90      76.6      67.6         4.49                corrected, FRAME RATE 90
+  tf-237     156       126          4.14                corrected, UNCAPPED at 237; before: fe-1, fe-2 156 to 158 / 140 to 144. 25 s each, agents at work: nothing to be read from it
+
+THE USER'S SESSION ON THE DECK (test app, start 1, 21:17 to 21:25; switches.txt of the Deck, none of the new native programs), time between shown frames
+  at 60:  long stretches with 1 % of the frames over 16.9 to 17.2 ms, then single frames of 33.3 ms: 36 in 15 s, 11 in 15 s, 11 in 15 s. A frame that is not done at the screen's refresh waits for the next one; nothing is in reserve.
+  UNCAPPED (from 3:00 on): middle 10.8 to 13.4 ms (71 to 88 fps), 1 % of the frames over 19 to 28 ms. Long ones come more often at one place in the tick (42 of 126 in one eighth of it).
+So two causes: single frames twice as long as the others (the tick is one of them), and no finished frame in reserve at a fixed rate. KZ_CAP=60 with UNCAPPED keeps one in reserve (card present-thread); to be tried on the Deck.

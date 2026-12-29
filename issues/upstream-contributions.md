@@ -250,3 +250,8 @@ None yet.
 - 2026-12-24: the user, on the first three branches: "you can stage everything in advance". Two branches ready, two found not to stand alone.
 - 2026-12-24: the series of nine, measured step by step; the first plan (single branches) given up, as three of the nine do nothing alone.
 - 2026-12-24: upstream 1.1.0 came out; the user: "Yes you may" (move the series and the stamp fix there, make them work on Linux, measure again). Done.
+- **2026-12-28, 20:24 (local; the author's comment of 2026-12-29 01:24 UTC on #133): #146, #147, #148 and #149 are merged.** "They also do more here than you promised": Corinth Sands at 1440p, average of two runs, 177 to 197 standing, 258 to 274 turning. For the rest:
+  #151 next: fall back to the old way when video memory runs out (now fatal); he wants to try a 4 GB card and a Steam Deck first. #150: `pace_pause` does not clear `to_show` (corrected on our side), `clock_even` can get ahead (corrected, [[even-clock]]), and
+  a menu option, off by default, as it adds a frame of delay. #152 to #154 fit the experimental branch first; for #152: particles one update late even without half rate (33 ms at 30 fps), the tick spread at 30 to 60 fps (**right, and worse than he
+  thought**: [[tick-spread]], corrected), `lights_start` uses last frame's arguments and compares afterwards. #153: off by default; lifts, doors, collapsing walls. #155 waits for a release that needs a rebuild anyway. "Feel free to close #133."
+  #150 to #153 conflict with his main since the merges: to be rebased. None of this is answered or pushed yet.
