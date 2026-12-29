@@ -40,11 +40,12 @@ Not there on Linux, and said so where it matters: opening `.iso` files (copy the
 | Controllers, rumble, tilt (SDL 3) | `linux/src/pads.cpp` |
 | Sound (SDL 3, through PipeWire) | `linux/include/audio_device.inc` |
 | Text and pictures (FreeType, fontconfig, libpng) | `linux/src/canvas.cpp` |
+| Online play: Winsock, and Windows' cryptography, certificates and TLS, for the shared sources | `linux/include/winlite`, `linux/src/winsock.cpp`, `linux/src/wincrypt.cpp`; Mbed TLS, `linux/mbedtls` |
 | Films (FFmpeg's H.264 decoder, `lib/libffh264.so`) | `linux/src/h264.cpp`, `linux/ffmpeg`, `linux/tools/ffmpeg.py` |
 | The Deck's motion sensors | `linux/src/steam_hid.cpp`, `runtime/src/gyro.h`, `runtime/src/steam_pad.h` |
 | Steam's library | `linux/src/steam_library.cpp` |
 | The graphics clock | `linux/src/deck_clock.cpp` |
-| Setup screen, dialogs | `linux/src/launcher.cpp`, `ui.cpp`, `dialogs.cpp`; what the launcher knows is shared: `runtime/src/launcher_data.inc` |
+| Setup screen, dialogs | `linux/src/launcher.cpp`, `ui.cpp`, `dialogs.cpp`; what the launcher knows is shared: `runtime/src/launcher_data.inc`; so are the ONLINE pages and the drawn keyboard: `launcher_online.cpp`, `launcher_entry.cpp`, with `by_system.h` for words that differ |
 | The game module's exports and imports | `linux/game/exports.py`, `runtime/src/game_link.cpp` |
 | Package | `linux/tree.sh`, `linux/package`, `linux/tools/appdir_tar.py` |
 
@@ -58,7 +59,7 @@ Things that are different on purpose:
 
 ## Building it (on Windows, from `port/`)
 
-Needs in `build/linux`: a Linux sysroot (Valve's Steam Runtime sniper), clang 19.1.7 for Linux, SDL 3 and FFmpeg 7.1.1 sources, the AppImage type 2 runtime. SDL is built once with `bash linux/sdl.sh`; it runs an old wayland-scanner on a Linux machine with Steam's sniper runtime.
+Needs in `build/linux`: a Linux sysroot (Valve's Steam Runtime sniper), clang 19.1.7 for Linux, SDL 3 and FFmpeg 7.1.1 sources, the AppImage type 2 runtime, and Mbed TLS 4.1.2 for online play (`bash linux/sources.sh` fetches and checks it). SDL is built once with `bash linux/sdl.sh`; it runs an old wayland-scanner on a Linux machine with Steam's sniper runtime.
 
 ```
 . ./env.sh; . linux/tc.sh
@@ -73,6 +74,13 @@ Tests run on the Deck, in a folder of their own that can be deleted afterwards (
 `section.py NAME -1 0` continues from the save in `~/K2XPC/dev/save`; `WINDOW=1` works in Game Mode as well, but Steam stays in front until its `GAMESCOPECTRL_BASELAYER_APPID` names the game. Capped frame rates must be measured on the screen, in front. `python linux/tools/same_names.py` (on the PC) looks for types of one name with different contents.
 
 Gyro, prompts and ADD TO STEAM have scripts of their own in `build/linux`: `gyro.py` (the view against made-up turns, `fakedeck.py`; `KZ_HIDRAW=FILE` stands for the device), `rest.sh` (the real sensors lying still), `prompts.py` (pictures of menus and HUD), `uitest.sh` with `fakesteam` (`KZ_STEAM_LIST=FILE` stands for Steam's list), `realgo.sh` with `realwrap.sh` (one start by the real Steam). A scripted controller (`KZ_PAD`, `KZ_PAD_LIVE`) leaves the real ones alone unless `KZ_PAD_REAL=1` is set. End only your own test processes, by their id: the player may be playing.
+
+## Online play
+ONLINE (when the game is ready to play) leads to WARZONE's servers, as on Windows ([ONLINE.md](ONLINE.md)). It is off until a server is chosen there. Everything goes with the Deck's buttons: right and left change between the buttons and a list, and names are typed on a keyboard drawn on the page, or on Steam's (STEAM + X, or STEAM'S KEYBOARD).
+An invitation is a copied link or a `.k2invite` file (Downloads, the desktop, an SD card, or OTHER FILE). Running a server is not possible here. REBUILD GAME CODE, CHOOSE FOLDER, the graphics clock and the like are under TOOLS once the game is ready.
+- **A socket has a number that is never used again**, and closing it wakes whoever waits for it. On Linux itself that thread would wait for ever, or read what is for the next socket (`tests/services/test_sockets.cpp`, the same checks on both systems).
+- **The player's key** is sealed with a secret of this user, `~/.local/share/K2XPC/online-secret`, as Linux has nothing like DPAPI that is there in Game Mode. Without that file `player.cfg` cannot be read; a saved account file can. Files with keys can be read by their owner only.
+- Tests: `KZ_UI_SIZE=1280x800` sets the size of the page that `KZ_UI_OUT` writes, `KZ_LAUNCHER_CLIP=FILE` stands for the clipboard, `KZ_ONLINE_PUBLIC=FILE` for the list of public servers.
 
 ## Sources
 

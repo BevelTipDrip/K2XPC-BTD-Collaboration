@@ -44,8 +44,13 @@ LLVM 19.1.5 (clang-cl, lld-link and clang's headers), toolchain/llvm
   https://github.com/llvm/llvm-project/releases/tag/llvmorg-19.1.5
   Apache License 2.0 with LLVM Exceptions: toolchain/llvm/LICENSE.TXT
 
+Online play, inside K2XPC.exe, from K2XPC-MP by Palamartchuk
+  https://github.com/Palamartchuk/K2XPC-MP
+  MIT License: at the end of this file
+
 K2XPC contains nothing of the game: no data, no code. You need your own copy.
 EOT
+{ printf '\nOnline play\n\n'; cat online/LICENSE.txt; } >> "$O/THIRD_PARTY.txt"
 cat > "$O/README.txt" <<'EOT'
 K2XPC - Killzone 2 on PC, from your own copy
 
@@ -69,6 +74,8 @@ Put this folder somewhere you can write to (not Program Files).
    it uses: AUTO suits most PCs, fewer leaves room for other programs. About a minute with 16 threads, two with 4; longer on
    older processors. Each thread can need 1.5 GB of memory, so choose fewer if the PC runs short.
 4. PLAY.
+
+ONLINE is for WARZONE and off by default. It needs a server that somebody runs: a public one from the list on that page, or one you got a link for.
 
 DESKTOP SHORTCUT in the launcher puts a shortcut on your desktop that starts the game straight away, without the launcher. If
 something is missing it opens the launcher instead. In Steam, add K2XPC.exe and write  --play  in its launch options for the same.

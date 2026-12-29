@@ -173,12 +173,13 @@ warm light, a clock, and the player's own game art (`ICON0.PNG`, `PIC1.PNG` from
   (`subdirs`, `there` in launcher.cpp; before, a step of a directory iterator that failed ended the program). With many buttons they get narrower.
 - **The first build**: BUILD GAME CODE runs `game_build_run` on a thread with a progress bar (stage, files, seconds); CANCEL stops it.
   The check after starting (`game_build_current`) hashes about 180 MB, in the background.
-- **Play** returns the EBOOT and `<install>/userdata` to `main`, which runs the game in the same process. SAVES opens that folder;
-  REBUILD builds again.
+- **Play** returns the EBOOT and `<install>/userdata` to `main`, which runs the game in the same process. SAVES opens that folder.
+  Once the game is ready, TOOLS has what is seldom needed: the folders, REBUILD, CLEAR SHADER CACHE, and the rows that say where the files are.
+- **ONLINE** beside PLAY: servers, invitations, friends, the account (`launcher_online.cpp`, ONLINE.md). Off by default.
 - Keyboard (arrows, Tab, Enter, Esc), mouse, and XInput controllers (D-pad or stick, A, B). Laid out on 1280x720 and scaled; per
   monitor DPI.
 - Tests: `KZ_LAUNCHER_SHOTS=folder` draws off screen, without a window, and saves the page every 2 s; `KZ_LAUNCHER_KEYS="4:enter,90:esc"`
-  presses keys. A first launch tested so: the build from the launcher (13 compilers at once), then PLAY into the game.
+  presses keys, in seconds from when the copy was looked through. A first launch tested so: the build from the launcher (13 compilers at once), then PLAY into the game.
 
 ## Which folder is update 1.29 (21 December 2026, issues 28 and 31)
 Until then the version and title ID in a folder's PARAM.SFO decided. Players extract one package over the other, or take the other region's update, and the launcher said "not found" beside a folder that held the right EBOOT. Now the contents decide (`look_at`, `pick` in launcher.cpp):
