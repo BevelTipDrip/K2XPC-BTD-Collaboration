@@ -309,3 +309,6 @@ STEADY GRAPHICS CLOCK off; one run each). handoff.py, latency.py:
 - At the same speed our way is 10 to 11 ms FASTER from the last commands to the screen (3 to 11 from the step): gamescope makes every swapchain FIFO while a limit is set, and a game that holds 60 fills its queue; his "newest frame at each refresh" is not in force then.
 - His whole version waits less in the queue only because it does not hold 60 and the queue runs dry: every second or third refresh repeats a picture.
 - On the PC at RTSS's 237 it is the other way round: his hand-off 9.7 ms, ours 11.3 without and 15.2 with a spare frame (present-thread-2026-12-28.txt).
+- Once more as the app starts by hand (12:15 to 12:19, b3-14, ccbce64, one minute a view): 3, 2 and 2 repeats, last commands to the screen 18.9, 19.6, 19.5 ms, the call 7.1 ms before the picture (95 %: 7.2). 14.0 against 14.2 ms cannot be the reason for more repeats: b3-15 was a good run.
+  Together 8 in nine minutes, 0.9 a minute; the author's hand-off 22 in three, 7.3. After a repeat one of 8 calls came late as an echo; with his way 18 of 22.
+- The Deck's graphics clock outside of the runs is the user's own setting: by hand at 1300 MHz since the session of 03:15 (at 1006 s of it), so the explosion session (9-beat) ran at 1300 too. The runs put it back to that.
