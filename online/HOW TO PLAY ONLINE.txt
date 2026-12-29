@@ -118,5 +118,10 @@ GOOD TO KNOW
   - Rank, points and clan are kept by the server. They are not your Skirmish
     rank, and another server does not know them.
   - MODIFIERS and AIM ASSIST for the mouse do nothing in online matches.
-  - Voice chat and text chat in a match do not work yet.
+  - Voice chat is off until you want it: ONLINE, MORE, VOICE CHAT, or F7 in
+    a match. Hold T to talk to the players near you, enemies too, or Y (Z on
+    a German keyboard) for the radio to your own side. On the Steam Deck
+    hold R4 to talk, or L4 for the radio. The server has to pass the voices
+    on. If it does not, you just hear nobody.
+  - Text chat in a match does not work yet.
   - You can change your name once in 30 days: ONLINE, MORE, MY ACCOUNT.

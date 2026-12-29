@@ -13,6 +13,8 @@ Needs VS 2022 BuildTools with the clang-cl, CMake and Windows SDK components, pl
 
 Use dash-style flags with clang-cl: Git Bash rewrites /flags into paths.
 
+CMake fetches the source of Opus, for voice chat, from its makers the first time it runs, and checks it. Without a net, unpack opus-1.5.2 yourself and add `-DFETCHCONTENT_SOURCE_DIR_OPUS=<folder>`.
+
 The renderer needs the Vulkan SDK at build time (VULKAN_SDK, default C:/VulkanSDK/1.4.363.0). Once, after the shader extraction in GRAPHICS.md:
 
     python tools/shaders/pack.py gamedata/shaders/shaders.pkl gamedata/shaders/programs.bin
