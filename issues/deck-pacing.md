@@ -30,6 +30,12 @@ One spike on the graph is three things:
 | 2 | Some 65 ms later the game is held for a frame, as the queue is full: the larger spike | ours | `KZ_LEAVE_OUT=2`: 1 echo after 118 repeats in ten minutes, 17 ms less delay (test branch) |
 | 3 | 4 to 28 frames in a row at 33 ms in explosions, the card done after 6 ms | ours | open, a recording of the waits is needed first |
 
+## Found in a trace (2026-12-29): most of what is left is ours
+
+48 s, 17 refreshes without a new picture: **10 times our frame came after gamescope had chosen** (its choice: 2 to 5 ms before the refresh; our call: 6 to 7 ms as a rule, and gamescope takes note of it up to 4 ms later). 4 times the kernel's worker began
+too late, twice gamescope was woken 2 ms late, once open. With the deep queue of before another frame covered for a late one; with `KZ_LEAVE_OUT` none does. **Next: `KZ_ARRIVE=11`** (built, on this PC): the frames 11 ms before the refresh, for 4 to 5 ms
+of delay. Expected, if the trace is typical: some 5 a minute instead of 12.
+
 ## Leads for 1, in the order to try
 
 This Deck (read 2026-12-29): SteamOS **3.9.5** (build 20261023.100), kernel 7.2.7-valve2-2, gamescope 3.16.30.1-2, Mesa 26.2.0-devel (steamos_26.05.19), CPU idle states C1, C2 (out in 18 us) and **C3 (out in 350 us, stays at least 700)**, C3 in heavy use.
@@ -37,8 +43,8 @@ This Deck (read 2026-12-29): SteamOS **3.9.5** (build 20261023.100), kernel 7.2.
 | # | Lead | For | Against | Test | State |
 |---|---|---|---|---|---|
 | 1 | Gamescope wakes too late from deep CPU sleep. Its developer measured 330 to 720 us on another handheld; fixed in 3.16.30.2, SteamOS 3.9.8 | low load, any setting; the 350 us of C3 here; this Deck has no fix (`cpuidle` is not in its gamescope) | too short for the misses with 2.2 to 2.8 ms (12 of 34 logged) | C3 off for a run (root, until a restart); then the update | **ruled out here**: 11.8 a minute before (118 in ten minutes), 14.2 with C3 off (71 in five) |
-| 2 | GFXOFF: the graphics core is switched off between frames | wake-up of 0.4 to 2 ms; gamescope issue 1589 (OLED Decks, open since 2024); a fixed clock does not prevent it | gamescope drew nothing on the card in the logged runs | `amdgpu_gfxoff` in debugfs (root, once per boot) | **next**, `tools/linux/deck/misses.sh` |
-| 3 | The kernel's flip worker has normal priority and runs after gamescope's call has returned | misses that gamescope does not notice | one core left free: 3 misses against 4, 8, 9 (a minute each: too short to tell) | a trace of our own, only looks | **next**, same script |
+| 2 | GFXOFF: the graphics core is switched off between frames | wake-up of 0.4 to 2 ms; gamescope issue 1589 (OLED Decks, open since 2024); a fixed clock does not prevent it | gamescope drew nothing on the card in the logged runs | `amdgpu_gfxoff` in debugfs (root, once per boot) | **ruled out**: 11.6 a minute without it (58 in five minutes) |
+| 3 | The kernel's flip worker has normal priority and runs after gamescope's call has returned | misses that gamescope does not notice | one core left free: 3 misses against 4, 8, 9 (a minute each: too short to tell) | a trace of our own, only looks | **found in the trace: 4 of 17** |
 | 4 | Newer kernels (7.2 on) can report a done flip a refresh late | the same misses; this kernel is one of them | never reported as an occasional fault on this chip | the same trace | open |
 | 5 | Gamescope's lead before the refresh (2.1 ms) is too short | its own log | cannot be set from outside | `gamescopectl composite_force 1` makes it 4 ms: a diagnosis only | open |
 | 6 | One layer fewer on the OLED | | | `gamescopectl paint_mura_plane 0` | open |

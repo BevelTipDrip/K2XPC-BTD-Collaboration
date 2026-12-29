@@ -244,3 +244,18 @@ THE DEEPEST SLEEP STATE OFF: NO FEWER (2026-12-29, 10:50 to 10:56; id-noc3; as i
   71 repeats: 14.2 a minute (95 %: 10.9 to 17.5) against 11.8 (9.7 to 13.9); by the minute 13 16 13 18 11; C3 not entered once; 11.6 W instead of 10.8
   after 5 of the 71 the game had a frame of over 25 ms
 So the late wake-up from C3, which SteamOS 3.9.8 puts right, is not what makes this Deck miss. The update may still help by its other changes (kernel, driver, three more pacing fixes); there is no longer a reason to expect it.
+
+A TRACE OF THE MISSES (2026-12-29, 11:04 to 11:06; id-trace, set-up of id-base; tools/linux/deck/misses.sh as root by the user, read with trace.py, tracelook.py, arrive.py). 48 s of play in it, 17 refreshes without a flip.
+The usual refresh, ms before it: gamescope's timer wakes it at 2.3 (1 to 99 %: 7.4 to 1.5), it paints at 2.2, its commit call at 1.9 takes 0.08, the kernel's worker begins at 1.8 and is done 0.04 after the refresh, the flip is told at 0.07.
+The 17:
+  10  OUR FRAME CAME AFTER GAMESCOPE HAD CHOSEN. Our call reaches it 6 to 7 ms before the refresh as a rule (1,318 of 2,869 calls), 1 to 5 ms before in 438; it takes note of it after 0.24 ms (middle), but 1.96 at 95 % and up to 3.9 ms.
+   4  the frame was there, gamescope committed at 1.4 to 2 ms, the kernel's worker had not begun by the refresh (0.0 and 0.37 ms after it, or later)
+   2  gamescope itself was woken only 0.0 and 0.2 ms before the refresh
+   1  committed at 4.3 ms, not flipped: open
+No GFXOFF in any of them: 660 calls to amdgpu_gfx_off_ctrl, 0.33 ms the longest. Gamescope drew nothing itself; it had three layers.
+SO THE LARGEST PART IS OURS SINCE THE QUEUE IS SHORT: with KZ_LEAVE_OUT one frame waits instead of two or three, and a frame that comes too late is no longer covered by another. (With the deep queue, st-a to sc-nice, the misses were of the other kinds.)
+The moment comes from upstream's choose() (linux/src/display_sync.cpp): nine frames of ten done 4 ms and some before the refresh. Too late for gamescope on this Deck. Built: KZ_ARRIVE=ms (07d3200 and after, test/even-beat): 11 for a first try. It costs some
+4 to 5 ms of delay.
+
+GFXOFF OFF: NO FEWER (11:07 to 11:12; id-nogfx; as id-base, `amdgpu_gfxoff` 0, five minutes): 58 repeats, 11.6 a minute (95 %: 8.6 to 14.6) against 11.8. After none of them did the game have a frame of over 25 ms at once (0 of 58).
+id-trace itself does not count as a run: from 30 to 75 s into the view, before the trace began, the game had 49 to 56 frames a second, the chip 14.8 W and its clock fell to 580 MHz: something else took the power for 45 s (not known what). The trace begins at 73.8 s.
