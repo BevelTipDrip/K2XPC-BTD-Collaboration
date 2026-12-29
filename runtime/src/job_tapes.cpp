@@ -23,7 +23,7 @@ struct Kept { Head h{}; SpuContext c, end; std::vector<u8> tape; }; struct Of { 
 static std::string file; static char one[16]; static u32 every = 97, most = 120; static std::mutex lock; static std::map<std::string, Of> all; static std::vector<std::array<u8, PAGE>> pages; static std::unordered_multimap<u64, u32> by_sum; static bool written;
 static void write();
 const bool on = [] {
-    const char* e = getenv("KZ_JOB_TAPES"); if (!e || !*e) return false; file = e; if (const size_t k = file.find(','); k != std::string::npos) { sscanf(file.c_str() + k + 1, "%u,%u,%15s", &every, &most, one); file.resize(k); } every = std::max(every, 1u);
+    const char* e = getenv("KZ_JOB_TAPES"); if (!e || !*e) return false; file = e; std::replace(file.begin(), file.end(), ';', ','); if (const size_t k = file.find(','); k != std::string::npos) { sscanf(file.c_str() + k + 1, "%u,%u,%15s", &every, &most, one); file.resize(k); } every = std::max(every, 1u);
     static void (*before)(); before = kz_at_exit; kz_at_exit = [] { write(); if (before) before(); }; return true; }();
 static u32 page_of(const u8* p) { // lock held. The local store of most jobs is the same for the most part: each page is kept once
     u64 s = 0; for (u32 i = 0; i < PAGE; i += 8) { u64 v; memcpy(&v, p + i, 8); s = (s ^ v) * 0x9E3779B97F4A7C15ull; s ^= s >> 29; }
