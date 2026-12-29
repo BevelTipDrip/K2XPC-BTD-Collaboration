@@ -95,10 +95,10 @@ static void stick_until(s64 now) { // the lock is held. No further than 50 ms af
     stick.way.x += stick_goes(stick.speed.x, stick.want.x, dt) * stick.full.x; stick.way.y += stick_goes(stick.speed.y, stick.want.y, dt) * stick.full.y;
 }
 // GYRO AIMING: what the controller itself is turned joins the stick's way, asked for at the same moments, so it reaches the next frame as well.
-static bool gyro_steers(bool& ride); static std::atomic<u64> gyro_time; static bool gyro_turns() { return now_ms() - gyro_time < 500; } // it turned a vehicle or its gun just now
+bool pad_mine(); /* two_copies.cpp */ static bool gyro_steers(bool& ride); static std::atomic<u64> gyro_time; static bool gyro_turns() { return now_ms() - gyro_time < 500; } // it turned a vehicle or its gun just now
 static void gyro_until(s64 ticks) { // the stick's lock is held
     static const double hz = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return (double)f.QuadPart; }(); static double had_r, had_u; static s64 had_at; static bool was; static u64 said;
-    gyro_world = gfx_now(GFX_GYRO_TYPE) != 0; bool ride = false; const bool on = gyro_steers(ride); if (!on && !was) return; double r, u; if (!gyro_way(ticks / hz, r, u)) return; const double dr = r - had_r, du = u - had_u; const bool on_from = was && ticks - had_at < hz * .25; had_r = r; had_u = u; had_at = ticks; was = on; if (!on || !on_from) return; // what was turned before it steers does not count
+    gyro_world = gfx_now(GFX_GYRO_TYPE) != 0; bool ride = false; const bool on = gyro_steers(ride) && pad_mine(); if (!on && !was) return; double r, u; if (!gyro_way(ticks / hz, r, u)) return; const double dr = r - had_r, du = u - had_u; const bool on_from = was && ticks - had_at < hz * .25; had_r = r; had_u = u; had_at = ticks; was = on; if (!on || !on_from) return; // what was turned before it steers does not count
     const double k = gfx_now(GFX_GYRO_SENS) / 100. * (ride ? 1 / (.005 * vehicle_speed) : stick_zoom / (.005 * mouse_speed * aim_now)); if (ride) gyro_time = now_ms(); stick.way.x += dr * k; stick.way.y += (invert_y ? 1 : -1) * du * k; // INVERT belongs to the mouse and is undone by what the counts become
     if (static const bool log = getenv("KZ_GYRO_LOG") != nullptr; log && now_ms() - said > 100) { said = now_ms(); kz_log("gyro: right %.2f up %.2f, sights factor %.3f%s", r, u, stick_zoom.load(), ride ? ", vehicle" : ""); }
 }

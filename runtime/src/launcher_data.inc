@@ -162,6 +162,7 @@ std::unique_ptr<GameBuild> build; std::thread build_thread; ULONGLONG build_star
 fs::path root, config_file, data_folder; // data_folder: where the launcher looks, root / kDataFolderName unless the player chose another (k2xpc.cfg: scan_folder)
 fs::path chosen_scan; // k2xpc.cfg: scan_folder; empty: the default one
 fs::path default_data_folder() { return root / kDataFolderName; }
+bool built_before() { return there(root / BY_SYSTEM("game/k2xpc_game.dll", "game/k2xpc_game.so")); } // an update can need the game code built anew (game_link.h)
 LaunchChoice ready_choice() { LaunchChoice c{ true, info.eboot, root / "userdata", info.folder }; std::copy(std::begin(info.dlc.file), std::end(info.dlc.file), c.dlc); return c; } // with info_lock held
 // The note goes only into K2XPC's own folder: a folder the player chose is theirs, and K2XPC only reads it.
 void ensure_data_folder() { if (data_folder == default_data_folder()) make_data_folder(data_folder); }
@@ -169,10 +170,10 @@ void ensure_data_folder() { if (data_folder == default_data_folder()) make_data_
 // Folders chosen with launchers before the data folder (k2xpc.cfg): used when the data folder holds no game, so that an existing install keeps working.
 fs::path chosen_game;   // game_folder
 bool look_up = true;    // update_check 0 in k2xpc.cfg: the launcher does not ask GitHub for a newer version
-fs::path load_folder() { std::ifstream f(config_file); std::string k, v; fs::path game; while (f >> k && std::getline(f >> std::ws, v)) { if (k == "game_folder") chosen_game = game = fs::u8path(v); else if (k == "update_folder") chosen_update = fs::u8path(v); else if (k == "data_folder") chosen_data = fs::u8path(v); else if (k == "scan_folder") chosen_scan = fs::u8path(v); else if (k == "update_check") look_up = v != "0"; else if (k == "build_threads") build_threads = std::min((unsigned)atoi(v.c_str()), game_build_threads()); } data_folder = chosen_scan.empty() ? default_data_folder() : chosen_scan; return game; }
+fs::path load_folder() { std::ifstream f(config_file); std::string k, v; fs::path game; while (f >> k && std::getline(f >> std::ws, v)) { if (k == "game_folder") chosen_game = game = fs::u8path(v); else if (k == "update_folder") chosen_update = fs::u8path(v); else if (k == "data_folder") chosen_data = fs::u8path(v); else if (k == "scan_folder") chosen_scan = fs::u8path(v); else if (online::key(k, v)) {} else if (k == "update_check") look_up = v != "0"; else if (k == "build_threads") build_threads = std::min((unsigned)atoi(v.c_str()), game_build_threads()); } data_folder = chosen_scan.empty() ? default_data_folder() : chosen_scan; return game; }
 void save_folder(const fs::path& p = chosen_game) {
     std::ofstream f(config_file, std::ios::trunc); auto put = [&](const char* k, const fs::path& v) { const auto u = v.u8string(); if (!u.empty()) f << k << " " << std::string(reinterpret_cast<const char*>(u.data()), u.size()) << "\n"; };
-    put("game_folder", p); put("update_folder", chosen_update); put("data_folder", chosen_data); put("scan_folder", chosen_scan); if (build_threads) f << "build_threads " << build_threads << "\n"; if (!look_up) f << "update_check 0\n";
+    put("game_folder", p); put("update_folder", chosen_update); put("data_folder", chosen_data); put("scan_folder", chosen_scan); if (build_threads) f << "build_threads " << build_threads << "\n"; if (!look_up) f << "update_check 0\n"; online::keys(f);
 }
 
 void check() {

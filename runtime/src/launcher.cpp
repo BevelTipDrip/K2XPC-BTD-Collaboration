@@ -2,6 +2,8 @@
 // warm light, the player's own game art (ICON0 and PIC1 from their PS3_GAME folder, read at run time, never shipped) and a row of
 // actions for keyboard, mouse or controller. Everything is laid out on a 1280x720 page and scaled to the window.
 #include "launcher.h"
+#include "launcher_online.h"
+#include "by_system.h"
 #include "game_build.h"
 #include "ps3pad.h"
 #include "runtime.h"
@@ -98,7 +100,7 @@ struct Ui {
     HWND hwnd = nullptr; Com<ID2D1Factory> d2d; Com<ID2D1RenderTarget> rt; Com<ID2D1HwndRenderTarget> hrt; Com<IWICBitmap> offscreen; Com<IDWriteFactory> dw; Com<IWICImagingFactory> wic; // offscreen: KZ_LAUNCHER_SHOTS, for tests
     Com<IDWriteTextFormat> f_brand, f_sub, f_title, f_label, f_value, f_button, f_small, f_clock;
     Com<ID2D1Bitmap> icon, pic; fs::path art_from;
-    std::vector<Button> buttons; int focus = 0; float scale = 1, ox = 0, oy = 0; double t0 = 0; bool quit = false, updated = false, asked = false; LaunchChoice choice;
+    std::vector<Button> buttons; int focus = 0; float scale = 1, ox = 0, oy = 0; double t0 = 0; bool quit = false, updated = false, asked = false, tools = false; /* TOOLS is open: what is seldom needed */ LaunchChoice choice;
     // What costs is drawn once and kept: the field, and the page with its texts, on layers of the window's size. A frame is then the field, the ribbons (one small picture), the chosen button's light and
     // the page. The page is drawn again when what it says changes (page_key), and once a second. Before (1.0.4) everything was drawn at every refresh of the monitor: 24 shapes and each text four times (GitHub issues 51 and 53).
     Com<ID2D1BitmapRenderTarget> field, page_layer; Com<ID2D1Bitmap> ribbon_picture; bool by_pad = false; LPARAM mouse_last = -1; /* a controller was used last: its buttons are named */ std::wstring drawn_key; double drawn_at = -9, painted = -9; bool active = true, shown = true;
@@ -106,6 +108,11 @@ struct Ui {
     static double now() { static const double f = [] { LARGE_INTEGER q; QueryPerformanceFrequency(&q); return (double)q.QuadPart; }(); LARGE_INTEGER c; QueryPerformanceCounter(&c); return c.QuadPart / f; }
     void drop_layers() { field = {}; page_layer = {}; ribbon_picture = {}; drawn_key.clear(); }
     WORD pad_last = 0; float stick_last = 0; double pad_look[4]{}; std::wstring own_version = wide(updater_own_version());
+    // What the ONLINE pages put on the panel beside their texts: 0, 1: a key of the drawn keyboard, the chosen one; 2: a line being typed; 3, 4: an entry of a list, the chosen one
+    void cell(const std::wstring& t, D2D1_RECT_F r, int look) {
+        fill(r, look == 1 || look == 4 ? 0xFF6A2B : look == 2 ? 0x000000 : 0xFFFFFF, look == 1 ? 0.45f : look == 4 ? 0.30f : look == 2 ? 0.45f : look == 3 ? 0.05f : 0.10f, 6); if (look == 1 || look == 4) { Com<ID2D1SolidColorBrush> e; rt->CreateSolidColorBrush(rgb(0xFFA36B, 0.95f), e.put()); rt->DrawRoundedRectangle(D2D1::RoundedRect(r, 6, 6), e, 1.5f); }
+        const float mid = (r.top + r.bottom) / 2; if (look < 2) text(t, f_button, { r.left, mid - 12, r.right, r.bottom }, 0xFFFFFF); else text(look == 2 ? t : fit(t, f_value, r.right - r.left - 24), f_value, { r.left + 12, mid - 12, r.right - 6, r.bottom }, 0xF4F0EB);
+    }
 
     void font(Com<IDWriteTextFormat>& f, const wchar_t* family, float size, DWRITE_FONT_WEIGHT w, DWRITE_TEXT_ALIGNMENT a = DWRITE_TEXT_ALIGNMENT_LEADING) {
         dw->CreateTextFormat(family, nullptr, w, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"en-us", f.put()); f->SetTextAlignment(a); f->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
@@ -186,11 +193,15 @@ struct Ui {
         if (updater.busy()) { buttons.clear(); if (updater.state == UpdateState::downloading) buttons.push_back({ L"CANCEL", [] { updater.cancel = true; } }); focus = 0; return; } // nothing else while files are being replaced
         const std::wstring keep = focus >= 0 && focus < (int)buttons.size() ? buttons[focus].label : L""; buttons.clear();
         auto add = [&](const std::wstring& l, std::function<void()> f) { buttons.push_back({ l, std::move(f) }); };
+        if (const int at = online::buttons(add, keep); at != -1) { focus = at; return; } // -2: none of them, a key of the drawn keyboard is chosen
         auto threads = [&] { const size_t at = buttons.size(); add(threads_label(), [this, at] { next_threads(); save_folder(); if (at < buttons.size()) buttons[at].label = threads_label(); }); };
         auto bye = [this] { quit = true; }; auto open_data = [] { ensure_data_folder(); ShellExecuteW(nullptr, L"open", data_folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL); };
         auto rescan = [] { check(); }; auto choose = [&] { add(L"CHOOSE FOLDER", [this] { if (pick_data_folder(hwnd)) check(); }); }; auto data_buttons = [&] { add(L"OPEN DATA FOLDER", open_data); choose(); add(L"SCAN AGAIN", rescan); };
+        if (s != Status::ready) tools = false;
         switch (s) {
-        case Status::ready: add(L"PLAY", [this] { std::lock_guard g(info_lock); choice = ready_choice(); quit = true; }); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"SAVES", [] { fs::create_directories(root / "userdata"); ShellExecuteW(nullptr, L"open", (root / "userdata").c_str(), nullptr, nullptr, SW_SHOWNORMAL); }); add(L"DESKTOP SHORTCUT", [] { const std::string said = make_shortcut(); std::lock_guard g(info_lock); info.note = said; }); add(L"REBUILD", [this] { start_build(); }); add(L"CLEAR SHADER CACHE", [this] { game_shaders_clear(root / "game", root / "userdata/gpu"); std::lock_guard g(info_lock); info.status = Status::needs_shaders; }); add(L"QUIT", bye); break;
+        case Status::ready:
+            if (tools) { add(L"OPEN DATA FOLDER", open_data); choose(); add(L"DESKTOP SHORTCUT", [] { const std::string said = make_shortcut(); std::lock_guard g(info_lock); info.note = said; }); add(L"REBUILD", [this] { tools = false; start_build(); }); add(L"CLEAR SHADER CACHE", [this] { tools = false; game_shaders_clear(root / "game", root / "userdata/gpu"); std::lock_guard g(info_lock); info.status = Status::needs_shaders; }); add(L"BACK", [this] { back(); }); break; }
+            add(L"PLAY", [] { online::play(); }); online::main_buttons(add); add(L"SAVES", [] { fs::create_directories(root / "userdata"); ShellExecuteW(nullptr, L"open", (root / "userdata").c_str(), nullptr, nullptr, SW_SHOWNORMAL); }); add(L"TOOLS", [this, s] { tools = true; rebuild_buttons(s); }); add(L"QUIT", bye); break;
         case Status::needs_build: add(L"BUILD GAME CODE", [this] { start_build(); }); threads(); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"QUIT", bye); break;
         case Status::needs_shaders: add(L"PREPARE SHADERS", [this] { start_build(true); }); threads(); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"QUIT", bye); break;
         case Status::build_failed: add(L"TRY AGAIN", [this] { start_build(); }); threads(); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"QUIT", bye); break;
@@ -203,8 +214,14 @@ struct Ui {
             else buttons.push_back({ u == UpdateState::checking ? L"CHECKING\x2026" : L"CHECK FOR UPDATES", [this] { if (updater.state != UpdateState::checking) { asked = true; look_for_update(true); } } });
             buttons.back().top = true;
             if (ps3_left > 0) { buttons.push_back({ ps3_busy ? L"SETTING UP\x2026" : L"SET UP PS3 CONTROLLER", [this] { ps3_start_setup(hwnd); } }); buttons.back().top = buttons.back().ps3 = true; } }
-        focus = 0; (void)keep;                                       // a new state: its main action first
+        focus = 0;                                                   // a new state: its main action first
     }
+    void online_attach() {
+        online::attach({ hwnd, [this](const wchar_t* choose) { Status s; { std::lock_guard g(info_lock); s = info.status; } rebuild_buttons(s); for (size_t k = 0; k < buttons.size(); k++) if (buttons[k].label == choose) focus = (int)k; },
+            [this] { std::lock_guard g(info_lock); choice = ready_choice(); quit = true; }, [] { save_folder(); }, [] { std::lock_guard g(info_lock); return info.status == Status::ready; } });
+    }
+    void back() { // ESC and B
+        if (online::back()) return; if (!tools) { quit = true; return; } Status s; { std::lock_guard g(info_lock); s = info.status; } tools = false; rebuild_buttons(s); for (size_t k = 0; k < buttons.size(); k++) if (buttons[k].label == L"TOOLS") focus = (int)k; }
     void start_build(bool shaders_only = false) {
         Info i; { std::lock_guard g(info_lock); i = info; } if (i.eboot.empty() || (build && build->stage != BuildStage::done && build->stage != BuildStage::failed && build->stage != BuildStage::cancelled && build->stage != BuildStage::idle)) return;
         if (build_thread.joinable()) build_thread.join();
@@ -219,14 +236,15 @@ struct Ui {
     void follow() {
         Status bs; { std::lock_guard g(info_lock); bs = info.status; }
         static Status last = (Status)-1; static UpdateState ulast = UpdateState::idle; static int plast = 0; const int ps = ps3_busy ? -1 : ps3_left > 0; const UpdateState us = updater.state; if (bs != last || us != ulast || ps != plast) { const int at = focus; const bool same = bs == last && !updater.busy() && ulast < UpdateState::downloading; rebuild_buttons(bs); if (same && at < (int)buttons.size()) focus = at; last = bs; ulast = us; plast = ps; }
+        online::follow();
         if (offscreen == nullptr) ps3_tell(hwnd);
         if (us == UpdateState::done) { updated = true; quit = true; }
     }
     // Everything the page shows that can change: another key, another page
     std::wstring page_key() {
         std::wstring k; auto add = [&](auto v) { k += std::to_wstring((long long)v); k += L' '; }; RECT cr; GetClientRect(hwnd, &cr); SYSTEMTIME st; GetLocalTime(&st);
-        add(cr.right); add(cr.bottom); add(st.wMinute); add(focus); add(by_pad); add((int)updater.state.load()); add(asked); if (updater.busy()) add((uint64_t)updater.got / 500000); if (build) { add((int)build->stage.load()); add(build->done.load()); add(build->total.load()); }
-        for (auto& b : buttons) k += b.label + L'|'; std::lock_guard g(info_lock); add((int)info.status); if (info.status == Status::building) add((GetTickCount64() - build_started) / 1000); k += info.folder.wstring() + L'|' + info.iso.wstring() + L'|' + info.update.wstring() + L'|' + info.data.wstring() + L'|' + data_folder.wstring() + L'|' + wide(info.detail) + wide(info.note); return k;
+        add(cr.right); add(cr.bottom); add(st.wMinute); add(focus); add(by_pad); add(tools); add((int)updater.state.load()); add(asked); if (updater.busy()) add((uint64_t)updater.got / 500000); if (build) { add((int)build->stage.load()); add(build->done.load()); add(build->total.load()); }
+        k += online::key_of_page(); for (auto& b : buttons) k += b.label + L'|'; std::lock_guard g(info_lock); add((int)info.status); if (info.status == Status::building) add((GetTickCount64() - build_started) / 1000); k += info.folder.wstring() + L'|' + info.iso.wstring() + L'|' + info.update.wstring() + L'|' + info.data.wstring() + L'|' + data_folder.wstring() + L'|' + wide(info.detail) + wide(info.note); return k;
     }
     bool changed() { return page_key() != drawn_key; }
     Com<ID2D1BitmapRenderTarget> layer() { Com<ID2D1BitmapRenderTarget> l; rt->CreateCompatibleRenderTarget(l.put()); if (l) l->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE); return l; }
@@ -269,18 +287,22 @@ struct Ui {
         float y = box.top + 18; const float lx = box.left + 24, vx = lx + 134, rx = box.right - 22;
         auto row = [&](const wchar_t* label, const std::wstring& v, uint32_t c = 0xF4F0EB, bool one_line = false) { const std::wstring t = one_line ? fit(v, f_value, rx - vx) : v; const float h = std::max(measure(t, f_value, rx - vx).height, 22.f); text(label, f_label, { lx, y + 3, vx - 8, y + 24 }, 0xFFB98A); text(t, f_value, { vx, y, rx, y + h + 2 }, c); y += h + 11; };
         auto where = [&](const fs::path& p) { if (p.empty()) return std::wstring(L"\x2717  not found"); const fs::path r = p.lexically_relative(data_folder); fs::path s = !r.empty() && *r.begin() != L".." ? r : p; if (s == L".") return std::wstring(L"\x2713  right in the DATA FOLDER"); return L"\x2713  " + s.make_preferred().wstring(); };
+        auto say = [&](const std::wstring& t, uint32_t c = 0xDDD5CD) { const float h = measure(t, f_small, rx - lx).height; text(t, f_small, { lx, y, rx, y + h + 2 }, c); y += h + 7; };
+        if (online::open() && !updater.busy()) online::texts([&](const wchar_t* label, const std::wstring& v, uint32_t c) { row(label, v, c); }, say, [&](const std::wstring& t, float x0, float y0, float x1, float y1, int look) { cell(t, { x0, y0, x1, y1 }, look); }, y);
+        else {
         const bool have_data = !i.data.empty() || (!i.update.empty() && update_has_data(i.update)), have_update = i.have_update; constexpr uint32_t WHITE = 0xF4F0EB, WARN = 0xFFD56A;
-        row(L"DATA FOLDER", fs::path(data_folder).make_preferred().wstring() + (chosen_scan.empty() ? L"" : L"   (chosen)"), WHITE, true);
+        const bool details = i.status != Status::ready || tools;     // once all is there, TOOLS shows where it is, and ONLINE has the room
+        if (details) row(L"DATA FOLDER", fs::path(data_folder).make_preferred().wstring() + (chosen_scan.empty() ? L"" : L"   (chosen)"), WHITE, true);
         const GameVersion* gv = game_version(i.sfo.title_id);
-        if (i.status != Status::checking) { row(L"GAME", i.status == Status::iso_problem ? L"\x2717  " + i.iso.filename().wstring() : i.status == Status::bad_archive ? L"\x2717" + where(i.iso.empty() ? i.folder : i.iso).substr(1) : where(i.ps3_game.empty() ? fs::path() : i.iso.empty() ? i.folder : i.iso), i.ps3_game.empty() || i.status == Status::bad_archive ? WARN : WHITE, true); if (i.status != Status::other_disc) { row(L"UPDATE 1.29", where(have_update ? i.update : fs::path()), have_update ? WHITE : WARN, true); row(L"1.28 DATA", have_data ? where(!i.data.empty() ? i.data : i.update) : where({}), have_data ? WHITE : WARN, true); }
+        if (details && i.status != Status::checking) { row(L"GAME", i.status == Status::iso_problem ? L"\x2717  " + i.iso.filename().wstring() : i.status == Status::bad_archive ? L"\x2717" + where(i.iso.empty() ? i.folder : i.iso).substr(1) : where(i.ps3_game.empty() ? fs::path() : i.iso.empty() ? i.folder : i.iso), i.ps3_game.empty() || i.status == Status::bad_archive ? WARN : WHITE, true); if (i.status != Status::other_disc) { row(L"UPDATE 1.29", where(have_update ? i.update : fs::path()), have_update ? WHITE : WARN, true); row(L"1.28 DATA", have_data ? where(!i.data.empty() ? i.data : i.update) : where({}), have_data ? WHITE : WARN, true); }
             if (i.status != Status::other_disc && (!have_update || !have_data)) row(L"REQUIRED", L"BCES00081, BCUS98116 or BCAS20066 disc, update " + wide(kGameRequired.app_ver) + L" with a decrypted EBOOT, update 1.28's data", WARN); } // once all of it is there, STATUS says so
-        if (i.status != Status::checking) { const std::string have = dlc_list(i.dlc, 0), locked = dlc_list(i.dlc, 1), odd = dlc_list(i.dlc, 2); std::wstring t; auto add = [&](const std::string& l, const wchar_t* mark, const wchar_t* tail) { if (!l.empty()) t += (t.empty() ? L"" : L"\n") + std::wstring(mark) + (l.size() > 1 ? L"  map packs " : L"  map pack ") + wide(l) + tail; };
+        if (details && i.status != Status::checking) { const std::string have = dlc_list(i.dlc, 0), locked = dlc_list(i.dlc, 1), odd = dlc_list(i.dlc, 2); std::wstring t; auto add = [&](const std::string& l, const wchar_t* mark, const wchar_t* tail) { if (!l.empty()) t += (t.empty() ? L"" : L"\n") + std::wstring(mark) + (l.size() > 1 ? L"  map packs " : L"  map pack ") + wide(l) + tail; };
             add(have, L"\x2713", L""); add(locked, L"\x2717", L" still encrypted, not used (K2XPC does not decrypt)"); add(odd, L"\x2717", L" damaged, not used"); row(L"DLC", t.empty() ? L"none (optional)" : t, locked.empty() && odd.empty() ? WHITE : WARN); }
         if (!i.note.empty()) row(L"NOTE", wide(i.note), WHITE);
         if (!gv && !i.eboot.empty()) row(L"NOTE", L"K2XPC was not tested with " + wide(i.sfo.title_id) + L", but its update 1.29 is the same game code. Please report anything that looks wrong.", WARN);
         if (gv && !gv->tested) row(L"NOTE", std::wstring(L"The ") + gv->region + L" version is the same game, but less tested than the European one. Please report anything that looks wrong.", WARN); // the European copy is what K2XPC was played through on
         uint32_t sc; const std::wstring sl = status_line(i, sc); row(L"STATUS", sl, sc);
-        auto say = [&](const std::wstring& t, uint32_t c = 0xDDD5CD) { const float h = measure(t, f_small, rx - lx).height; text(t, f_small, { lx, y, rx, y + h + 2 }, c); y += h + 7; };
+        if (!tools && !updater.busy()) online::main_texts([&](const wchar_t* label, const std::wstring& v, uint32_t c) { row(label, v, c); }, i.status == Status::ready ? 2 : 0);
         auto bar = [&](float part) { const D2D1_RECT_F b{ lx, y + 3, rx, y + 15 }; fill(b, 0xFFFFFF, 0.16f, 6); if (part > .01f) fill({ b.left, b.top, b.left + (b.right - b.left) * std::min(part, 1.f), b.bottom }, 0xFF7A35, 1, 6); y += 24; };
         // an update, the build while it runs, or its error when it failed
         if (updater.busy() || (us == UpdateState::failed && i.status != Status::building)) {
@@ -300,8 +322,10 @@ struct Ui {
         } else if (i.status == Status::needs_shaders) {
             say(L"The shader cache was cleared, a map pack was added or K2XPC was updated. PREPARE SHADERS makes the shaders from your copy: about ten seconds, then nothing waits for them while you play.");
         } else if (i.status == Status::needs_build) {
-            say(L"First launch: about a minute on a fast PC, a few on a slower one. The build downloads nothing, and nothing of the game leaves this PC.");
+            if (built_before()) say(L"The game code has to be built once more for this version of K2XPC. Your saves and settings stay as they are.", 0xFFFFFF);
+            say(L"This takes about a minute on a fast PC, a few on a slower one. The build downloads nothing, and nothing of the game leaves this PC.");
             if (y < box.bottom - 54) say(L"THREADS: more is faster. Each compiler can use up to 1.5 GB of memory; AUTO uses as many as the free memory allows.");
+        }
         }
         ends = y + 8;
         // the actions
@@ -315,7 +339,7 @@ struct Ui {
             { Com<ID2D1SolidColorBrush> e; rt->CreateSolidColorBrush(on ? rgb(0xFFA36B, 0.95f) : news ? rgb(0xFF8A45, 0.8f) : rgb(0xFFFFFF, 0.26f), e.put()); rt->DrawRoundedRectangle(D2D1::RoundedRect(b.r, 7, 7), e, on ? 2.f : 1.f); }
             text(b.label, f_button, { b.r.left, (b.r.top + b.r.bottom) / 2 - 12, b.r.right, b.r.bottom }, 0xFFFFFF);
         }
-        text(by_pad ? L"\x2190 \x2192  choose     \x24B6  select     \x24B7  quit" : L"\x2190 \x2192  choose     ENTER  select     ESC  quit", f_small, { 64, H - 58, 640, H - 34 }, 0xD9D0C7);
+        const std::wstring keys = entry::on() ? std::wstring(by_pad ? L"\x24B6  letter     \x24CD  delete     START  done     \x24B7  cancel" : L"type it     ENTER  done     ESC  cancel") : (by_pad ? L"\x2190 \x2192  choose     \x24B6  select     \x24B7  " : L"\x2190 \x2192  choose     ENTER  select     ESC  ") + std::wstring(tools && !online::open() ? L"back" : online::back_word()); text(keys, f_small, { 64, H - 58, 640, H - 34 }, 0xD9D0C7);
         { const std::wstring own = L"K2XPC needs your own copy of the game. It ships nothing of it."; text(own, f_small, { W - 64 - measure(own, f_small, 2000).width - 2, H - 58, W - 60, H - 34 }, 0xC4BBB2); }
     }
     bool make_target() {
@@ -336,16 +360,21 @@ struct Ui {
         e->Initialize(st, WICBitmapEncoderNoCache); e->CreateNewFrame(fr.put(), nullptr); fr->Initialize(nullptr); fr->WriteSource(offscreen, nullptr); fr->Commit(); e->Commit();
     }
     void activate() { if (focus >= 0 && focus < (int)buttons.size()) { auto f = buttons[focus].act; f(); } }
-    void move(int d) { if (!buttons.empty()) focus = (focus + d + (int)buttons.size()) % (int)buttons.size(); }
+    void go(int dx, int dy) { if (online::steer(dx, dy)) { if (entry::keys_chosen()) focus = -1; } else if (focus < 0) focus = 0; else move(dx + dy); }
+    void move(int d) { if (!buttons.empty()) focus = focus < 0 ? (d > 0 ? 0 : (int)buttons.size() - 1) : (focus + d + (int)buttons.size()) % (int)buttons.size(); }
     D2D1_POINT_2F page(LPARAM lp) { const float dpi = (float)GetDpiForWindow(hwnd) / 96.f; return { (GET_X_LPARAM(lp) / dpi - ox) / scale, (GET_Y_LPARAM(lp) / dpi - oy) / scale }; }
+    std::wstring pressed; // the button the mouse went down on
     int hit(D2D1_POINT_2F p) { for (size_t k = 0; k < buttons.size(); k++) { auto& r = buttons[k].r; if (p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom) return (int)k; } return -1; }
     void pad() {
         XINPUT_STATE s; WORD held = 0; float sx = 0; const double now_s = now();
         for (DWORD u = 0; u < 4; u++) if (now_s < pad_look[u]) continue; else if (XInputGetState(u, &s) != ERROR_SUCCESS) pad_look[u] = now_s + 1.5; else { held |= s.Gamepad.wButtons; if (std::abs(s.Gamepad.sThumbLX) > std::abs(sx)) sx = s.Gamepad.sThumbLX; } // asking for a controller that is not there is slow: every 1.5 s
         const WORD down = held & ~pad_last; pad_last = held; if (down || std::abs(sx) > 16000) by_pad = true;
-        if (down & (XINPUT_GAMEPAD_DPAD_LEFT | XINPUT_GAMEPAD_DPAD_UP)) move(-1); if (down & (XINPUT_GAMEPAD_DPAD_RIGHT | XINPUT_GAMEPAD_DPAD_DOWN)) move(1);
-        const float st = sx > 16000 ? 1.f : sx < -16000 ? -1.f : 0.f; if (st != stick_last && st) move((int)st); stick_last = st;
-        if (down & XINPUT_GAMEPAD_A) activate(); if (down & XINPUT_GAMEPAD_B) quit = true;
+        const float st = sx > 16000 ? 1.f : sx < -16000 ? -1.f : 0.f; if (st != stick_last && st) go((int)st, 0); stick_last = st; pad_down(down);
+    }
+    void pad_down(WORD down) {
+        if (down & XINPUT_GAMEPAD_DPAD_LEFT) go(-1, 0); if (down & XINPUT_GAMEPAD_DPAD_RIGHT) go(1, 0); if (down & XINPUT_GAMEPAD_DPAD_UP) go(0, -1); if (down & XINPUT_GAMEPAD_DPAD_DOWN) go(0, 1);
+        if (entry::on() && down & XINPUT_GAMEPAD_X) entry::erase(); if (entry::on() && down & XINPUT_GAMEPAD_START) { entry::accept(); return; }
+        if (down & XINPUT_GAMEPAD_A) { if (entry::on() && focus < 0) entry::press(); else activate(); } if (down & XINPUT_GAMEPAD_B) back();
     }
 };
 Ui* ui;
@@ -357,14 +386,17 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_DPICHANGED: { const RECT* r = (const RECT*)l; SetWindowPos(h, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE); if (ui && ui->hrt) { ui->hrt->SetDpi((float)HIWORD(w), (float)HIWORD(w)); ui->drop_layers(); } return 0; }
     case WM_MOUSEMOVE: if (ui) { if (l != ui->mouse_last) { if (ui->mouse_last != -1) ui->by_pad = false; ui->mouse_last = l; } // Windows also sends it when nothing moved
         const int k = ui->hit(ui->page(l)); if (k >= 0) ui->focus = k; } return 0;
-    case WM_LBUTTONUP: if (ui) { const int k = ui->hit(ui->page(l)); if (k >= 0) { ui->focus = k; ui->activate(); } } return 0;
+    case WM_DROPFILES: { wchar_t f[1024] = L""; if (DragQueryFileW((HDROP)w, 0, f, 1024)) online::drop(f); DragFinish((HDROP)w); return 0; }
+    case WM_CHAR: if (w == 0x16 && online::open() && online::paste()) return 0; if (entry::on()) entry::letter((wchar_t)w); return 0;
+    case WM_LBUTTONDOWN: if (ui) { const D2D1_POINT_2F p = ui->page(l); if (online::click(p.x, p.y, true) && entry::on()) ui->focus = -1; const int k = ui->hit(p); ui->pressed = k >= 0 ? ui->buttons[k].label : L""; } return 0;
+    case WM_LBUTTONUP: if (ui) { const D2D1_POINT_2F p = ui->page(l); online::click(p.x, p.y, false); const int k = ui->hit(p); if (std::exchange(ui->pressed, L"") == (k >= 0 ? ui->buttons[k].label : L"") && k >= 0) { /* only a click that began on it, not the end of one that closed a dialog */ ui->focus = k; ui->activate(); } } return 0;
     case WM_KEYDOWN: if (ui) ui->by_pad = false;
         if (!ui) break;
-        if (w == VK_LEFT || w == VK_UP || (w == VK_TAB && GetKeyState(VK_SHIFT) < 0)) ui->move(-1); else if (w == VK_RIGHT || w == VK_DOWN || w == VK_TAB) ui->move(1);
-        else if (w == VK_RETURN || w == VK_SPACE) ui->activate(); else if (w == VK_ESCAPE) ui->quit = true;
+        if (w == VK_TAB) ui->move(GetKeyState(VK_SHIFT) < 0 ? -1 : 1); else if (w == VK_LEFT) ui->go(-1, 0); else if (w == VK_RIGHT) ui->go(1, 0); else if (w == VK_UP) ui->go(0, -1); else if (w == VK_DOWN) ui->go(0, 1);
+        else if (entry::on() && (ui->focus < 0 || w == VK_SPACE)) { if (w == VK_RETURN) entry::accept(); else if (w == VK_ESCAPE) ui->back(); } else if (w == VK_RETURN || w == VK_SPACE) ui->activate(); else if (w == VK_ESCAPE) ui->back();
         return 0;
     case WM_CLOSE: if (ui) ui->quit = true; return 0;
-    case WM_ACTIVATE: if (ui) ui->active = LOWORD(w) != WA_INACTIVE; if (ui && LOWORD(w) != WA_INACTIVE) { Status st; { std::lock_guard g(info_lock); st = info.status; } // back from Explorer: look at the data folder again
+    case WM_ACTIVATE: if (ui && LOWORD(w) != WA_INACTIVE) online::focus(); if (ui) ui->active = LOWORD(w) != WA_INACTIVE; if (ui && LOWORD(w) != WA_INACTIVE) { Status st; { std::lock_guard g(info_lock); st = info.status; } // back from Explorer: look at the data folder again
         if (st == Status::no_folder || st == Status::no_game || st == Status::other_disc || st == Status::bad_archive || st == Status::no_update || st == Status::no_update_data || st == Status::no_eboot || st == Status::encrypted || st == Status::other_copy || st == Status::not_elf) check(); } break;
     }
     return DefWindowProcW(h, m, w, l);
@@ -393,12 +425,14 @@ static LaunchChoice run_page(bool checked = false) {
     const int ph = std::min({ std::max(MulDiv(720, dpi, 96), wh * 72 / 100), wh * 92 / 100, ww * 92 / 100 * 9 / 16 }), pw = ph * 16 / 9; RECT r{ 0, 0, pw, ph }; AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, FALSE, 0, dpi);
     u.hwnd = CreateWindowExW(0, c.lpszClassName, L"K2XPC", WS_OVERLAPPEDWINDOW, work.left + (ww - (r.right - r.left)) / 2, work.top + std::max(0L, (wh - (r.bottom - r.top)) / 2), r.right - r.left, r.bottom - r.top, nullptr, nullptr, c.hInstance, nullptr);
     if (!u.hwnd) kz_log("launcher: CreateWindowExW failed (%lu)", GetLastError());
+    DragAcceptFiles(u.hwnd, TRUE); u.online_attach();
     // Tests: KZ_LAUNCHER_SHOTS=folder draws off screen (no window shown) and saves the page every 2 s; KZ_LAUNCHER_KEYS="2:right,3:enter" presses keys
     fs::path shots; if (const wchar_t* e = _wgetenv(L"KZ_LAUNCHER_SHOTS")) { shots = e; fs::create_directories(shots); u.wic->CreateBitmap(1280, 720, GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad, u.offscreen.put()); }
-    struct Key { double at; WPARAM vk; }; std::vector<Key> keys;
+    struct Key { double at; WPARAM vk; }; std::vector<Key> keys; std::vector<std::pair<double, std::string>> acts;
     if (const char* e = getenv("KZ_LAUNCHER_KEYS")) for (std::string k : [&] { std::vector<std::string> v; std::string x = e; size_t a = 0; for (size_t b; (b = x.find(',', a)) != std::string::npos; a = b + 1) v.push_back(x.substr(a, b - a)); v.push_back(x.substr(a)); return v; }()) {
         const size_t c = k.find(':'); if (c == std::string::npos) continue; const std::string n = k.substr(c + 1);
-        keys.push_back({ atof(k.c_str()), (WPARAM)(n == "left" ? VK_LEFT : n == "right" ? VK_RIGHT : n == "enter" ? VK_RETURN : n == "esc" ? VK_ESCAPE : 0) });
+        keys.push_back({ atof(k.c_str()), (WPARAM)(n == "left" ? VK_LEFT : n == "right" ? VK_RIGHT : n == "enter" ? VK_RETURN : n == "esc" ? VK_ESCAPE : n == "up" ? VK_UP : n == "down" ? VK_DOWN : 0) });
+        if (n.starts_with("=") || n.starts_with("pad-") || n.starts_with("click=")) acts.push_back({ atof(k.c_str()), n }); // "=text" types it, "pad-a", "click=x/y" on the page of 1280x720
     }
     if (!u.make_target()) {
         MessageBoxW(nullptr, L"K2XPC cannot draw its window on this PC (Direct2D). Updating the graphics driver may help; userdata\\k2xpc.log has the details.", L"K2XPC", MB_OK | MB_ICONERROR);
@@ -413,7 +447,11 @@ static LaunchChoice run_page(bool checked = false) {
         // In front: 30 frames a second, and at once when something changes. Behind another window: the ribbons stand still, and it is drawn only when it says something new. Minimised: nothing is drawn.
         const bool front = u.active || !shots.empty(); if (front) u.pad(); u.follow(); if (u.shown && (front ? Ui::now() - u.painted > 0.031 || u.changed() : u.changed())) u.draw(); if (u.quit) break;
         if (shots.empty()) MsgWaitForMultipleObjectsEx(0, nullptr, front && u.shown ? 10 : 200, QS_ALLINPUT, MWMO_INPUTAVAILABLE); // sleeps until then or until the mouse, a key or Windows has something
-        { const double t = GetTickCount64() / 1000.0 - u.t0; for (auto& k : keys) if (k.vk && t >= k.at) { proc(u.hwnd, WM_KEYDOWN, k.vk, 0); k.vk = 0; } }
+        { static bool looked = false; static double from = 0; if (std::lock_guard g(info_lock); !looked) { looked = info.status != Status::checking && info.status != Status::combining; from = GetTickCount64() / 1000.0; } /* the keys' seconds count from when the copy was looked through, however slow the disk is: a key too early would be for another button */
+            const double t = looked ? GetTickCount64() / 1000.0 - from : -1; for (auto& k : keys) if (k.vk && t >= k.at) { proc(u.hwnd, WM_KEYDOWN, k.vk, 0); k.vk = 0; }
+            for (auto& [when, n] : acts) if (!n.empty() && t >= when) { const std::string a = std::exchange(n, ""); if (a[0] == '=') for (char ch : a.substr(1)) proc(u.hwnd, WM_CHAR, (WPARAM)(uint8_t)ch, 0);
+                else if (a[0] == 'p') { static const std::pair<const char*, WORD> all[] = { { "a", XINPUT_GAMEPAD_A }, { "b", XINPUT_GAMEPAD_B }, { "x", XINPUT_GAMEPAD_X }, { "start", XINPUT_GAMEPAD_START }, { "left", XINPUT_GAMEPAD_DPAD_LEFT }, { "right", XINPUT_GAMEPAD_DPAD_RIGHT }, { "up", XINPUT_GAMEPAD_DPAD_UP }, { "down", XINPUT_GAMEPAD_DPAD_DOWN } }; for (auto& [w, b] : all) if (a.substr(4) == w) { u.by_pad = true; u.pad_down(b); } }
+                else { const float x = (float)atof(a.c_str() + 6), y = (float)atof(a.c_str() + a.find('/') + 1); const int k = u.hit({ x, y }); online::click(x, y, true); online::click(x, y, false); if (k >= 0) { u.focus = k; u.activate(); } } } }
         if (!shots.empty()) {
             const double t = GetTickCount64() / 1000.0 - u.t0; Sleep(16);
             if (t >= next_shot) { wchar_t n[32]; swprintf(n, 32, L"launcher_%03d.png", shot_n++); u.save_shot(shots / n); next_shot += 2; }
@@ -421,7 +459,7 @@ static LaunchChoice run_page(bool checked = false) {
         }
     }
     if (getenv("KZ_LAUNCHER_COST")) kz_log("launcher: cost %.3f ms a frame, of it the ribbons %.3f, handing it over and waiting for the monitor %.3f; %d frames, the page %d times", 1000 * u.cost / std::max(u.cost_n, 1), 1000 * u.cost_ribbons / std::max(u.cost_n, 1), 1000 * u.cost_wait / std::max(u.cost_n, 1), u.cost_n, u.page_n);
-    ps3_watch = false; if (ps3_thread.joinable()) ps3_thread.join(); if (ps3_setup_thread.joinable()) ps3_setup_thread.join();
+    online::detach(); ps3_watch = false; if (ps3_thread.joinable()) ps3_thread.join(); if (ps3_setup_thread.joinable()) ps3_setup_thread.join();
     if (build) build->cancel = true; if (build_thread.joinable()) build_thread.join(); updater.cancel = true; if (update_thread.joinable()) update_thread.join();
     if (u.updated) { u.choice = {}; restart_updated(); }
     DestroyWindow(u.hwnd); UnregisterClassW(c.lpszClassName, c.hInstance); ui = nullptr;
@@ -429,14 +467,14 @@ static LaunchChoice run_page(bool checked = false) {
 }
 
 LaunchChoice launcher_run(bool direct) {
-    root = game_install_root(); config_file = root / "k2xpc.cfg"; load_folder(); Updater::tidy(root); game_build_tidy(root, root / "game"); // before anything looks whether the game is built
+    root = game_install_root(); config_file = root / "k2xpc.cfg"; load_folder(); online::load(); Updater::tidy(root); game_build_tidy(root, root / "game"); // before anything looks whether the game is built
     if (direct) { // --play, the DESKTOP SHORTCUT: the same checks without a window; when all is ready the game starts at once, else the launcher shows what is missing
         ensure_data_folder(); check();
-        for (;;) { { std::lock_guard g(info_lock); if (info.status != Status::checking && info.status != Status::combining) { if (info.status == Status::ready) return ready_choice(); break; } } Sleep(10); }
+        for (;;) { { std::lock_guard g(info_lock); if (info.status != Status::checking && info.status != Status::combining) { if (info.status == Status::ready && online::direct()) return online::finish(ready_choice()); break; } } Sleep(10); }
         kz_log("launcher: skip-launcher start, but not ready: the launcher shows why");
     }
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     LaunchChoice out = run_page(direct);
-    CoUninitialize(); return out;
+    CoUninitialize(); return online::finish(out);
 }

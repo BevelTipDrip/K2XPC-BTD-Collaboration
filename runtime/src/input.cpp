@@ -97,7 +97,9 @@ int pad_prompts() { // 0 the game's own PlayStation buttons, 2 Xbox ones, 3 a St
     if (int k = last_kind) return k == 1 ? 0 : k; static std::atomic<u64> next; static std::atomic<int> x; if (u64 t = GetTickCount64(); t >= next) { next = t + 1000; x = dualshocks() == 0 && xinput_at(0) >= 0 ? xinput_kind(xinput_at(0)) : 0; } return x;
 }
 static void zones(PadState& p) { stick_zone(p.lx, p.ly, gfx_now(GFX_ZONE_LEFT)); stick_zone(p.rx, p.ry, gfx_now(GFX_ZONE_RIGHT)); } // LEFT and RIGHT STICK DEADZONE, for every kind of controller: all are read through here
+bool pad_mine(); // two_copies.cpp
 static bool port_read2(int port, PadState& p) {
+    if (!pad_mine()) { PadState q; const int n = dualshocks(); return port < n ? ds4_get(port, q) : xinput_at(port - n) >= 0; } // still connected, nothing pressed
     int n = dualshocks(); if (port < n) { const bool r = ds4_get(port, p); if (r) zones(p); if (r && doing(p)) last_kind = 1; return r; }
     int u = xinput_at(port - n); const bool r = u >= 0 && xinput_read(u, p); if (r) zones(p); if (r && doing(p)) last_kind = xinput_kind(u); return r;
 }
@@ -140,7 +142,7 @@ HLE(cellPadGetData) { // (port, {s32 length, u16 button[64]}*)
 // VIBRATION OFF (PC SETTINGS > CONTROLLER): the motors stay still; the game is told it worked. VIBRATION STRENGTH (ACCESSIBILITY): both motors get that share. The game only switches the small one on and off, the controllers take a strength for it (a PS3 controller does not: on from half the strength on).
 void pad_rumble_stop() { for (int i = 0; i < 4; i++) { ds4_rumble(i, 0, 0); xinput_rumble(i, 0, 0); } }
 HLE(cellPadSetActDirect) { // (port, {u8 small motor on/off, u8 large motor 0..255}*)
-    if (!pad_on) RET(PAD_UNINIT); u32 port = A32(0); if (port > 6) RET(PAD_PARAM); u8* p = P(A(1)); int n = dualshocks(); const int part = vibration_percent(); const u8 m[2] = { (u8)(p[0] ? 255 * part / 100 : 0), (u8)((p[1] * part + 99) / 100) }; // what was asked for at all stays more than nothing
+    if (!pad_on) RET(PAD_UNINIT); u32 port = A32(0); if (port > 6) RET(PAD_PARAM); u8* p = P(A(1)); int n = dualshocks(); const int part = pad_mine() ? vibration_percent() : 0; const u8 m[2] = { (u8)(p[0] ? 255 * part / 100 : 0), (u8)((p[1] * part + 99) / 100) }; // what was asked for at all stays more than nothing
     if (static const bool log = getenv("KZ_RUMBLE_LOG") != nullptr; log) kz_log("rumble: %u %u at %d%%: %u %u", p[0], p[1], part, m[0], m[1]);
     if ((int)port < n) { ds4_rumble((int)port, m[0], m[1]); RET(OK); }
     int u = xinput_at((int)port - n); if (u < 0) RET(PAD_NODEV);

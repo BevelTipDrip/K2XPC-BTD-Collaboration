@@ -4,6 +4,7 @@
 #include "game_build.h"
 #include "../../tools/setup/setup.h"
 #include "launcher.h"
+#include "launcher_online.h"
 #include "hle.h"
 #include "ps3pad.h"
 #ifndef _WIN32
@@ -72,11 +73,13 @@ static void keep_logs(const std::filesystem::path& dir) {
 #endif
 #ifdef _WIN32
 int main(int argc, char** argv) {
+    launcher_args(argc, argv);
 #else
 // Ends at once: ending the usual way destroys the condition variables that worker threads still wait on, and glibc then waits for those threads for ever.
 static int run(int argc, char** argv);
 int main(int argc, char** argv) { const int r = run(argc, argv); fflush(nullptr); _exit(r); }
 static int run(int argc, char** argv) {
+    launcher_args(argc, argv);
 #endif
 #ifdef _WIN32
     if (argc == 2 && (!strcmp(argv[1], "--ps3-setup") || !strcmp(argv[1], "--ps3-undo"))) { // started by the launcher as administrator, for the PS3 controller's driver and nothing else
@@ -90,7 +93,7 @@ static int run(int argc, char** argv) {
     if (HANDLE e = GetStdHandle(STD_ERROR_HANDLE); !e || e == INVALID_HANDLE_VALUE) {
         if (argc >= 3 && !strcmp(argv[1], "--build-game") && AttachConsole(ATTACH_PARENT_PROCESS)) { FILE* x; freopen_s(&x, "CONOUT$", "w", stdout); freopen_s(&x, "CONOUT$", "w", stderr); }
         else {
-            const auto dir = game_install_root() / "userdata"; std::error_code ec; std::filesystem::create_directories(dir, ec); keep_logs(dir);
+            const auto dir = launcher_user_folder(); std::error_code ec; std::filesystem::create_directories(dir, ec); keep_logs(dir);
             FILE* x; if (!_wfreopen_s(&x, (dir / "k2xpc.log").c_str(), L"w", stderr)) { setvbuf(stderr, nullptr, _IONBF, 0); _dup2(_fileno(stderr), _fileno(stdout)); }
         }
     }
@@ -142,11 +145,11 @@ static int run(int argc, char** argv) {
     if (const char* e = kz_game_attach(module.c_str())) { fprintf(stderr, "%s: %ls\n", e, module.c_str()); return 1; }
     u32 code = ld32(g_mem + (u32)entry);
     if (code < kz_text_begin || code >= kz_text_end || !kz_func_table[(code - kz_text_begin) / 4]) { fprintf(stderr, "this EBOOT does not match the recompiled code\n"); return 1; }
+    fs_init(eboot_path.c_str(), user_path.c_str()); // before anybody asks for an import: with that online play starts, and it reads the player's folder
     u32 named = 0, done = 0;
     for (u32 i = 0; i < kz_import_count; i++) if (const char* n = import_name(kz_imports[i].nid)) { named++; done += import_lookup(n) != nullptr; }
     kz_log("loaded: entry %08X, %u functions, %u imports (%u named, %u implemented)", code, kz_func_count, kz_import_count, named, done);
 
-    fs_init(eboot_path.c_str(), user_path.c_str());
     if (const std::string why = archive_problem(fs_disc_root() / "PS3_GAME/USRDIR/data_ps3.psarc"); !why.empty()) kz_fatal(nullptr, "%s", why.c_str()); // started past the launcher
     if (const char* e = getenv("KZ_PROGRAMS"); !packs_prepared(e ? e : "gamedata/shaders/programs.bin", fs_packs())) { rsx::programs_incomplete = true; kz_log("map packs: their shaders are not prepared, so they are translated while playing"); }
     port_settings_load(); port_menu_init(); cheats_init(); skirmish_init(); spawn_guard_init(); shadow_range_init(); soldier_detail_init(); head_bob_init(); pace_install(); kbm_init(); movie_pause_start();
