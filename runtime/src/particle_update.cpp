@@ -10,7 +10,7 @@
 // Time runs in every curve from key to key. Then the vertices' job (wws01) is put on its list, if there is something to draw.
 //
 // Most systems have nothing alive, and what the program does for them is mostly to fetch 9 KB; here it is read where it lies. The arithmetic is the program's, step by step, with its rounding: the numbers are the same.
-// Left to the program: systems with new particles, those whose particles hit things or are objects of their own (352 bytes each), an emitter's first step, and what no tape has shown.
+// Left to the program: systems whose particles hit things or are objects of their own (352 bytes each), an emitter's first step, and what no tape has shown.
 #include "native.h"
 #include "kz/spu_ops.h"
 #include <algorithm>
@@ -187,47 +187,48 @@ constexpr u32 DEAD = 0xFFFE, SMALL = 128;
 __declspec(noinline) void far_out(F v0, F at0, float drag, F push, F wind, F blown, float t, F& v, F& at) { // numbers up to 2 to the 129 are nothing special to an SPU; the unused fourth ones get there
     const I k = _mm_castps_si128(all(t)), old = _mm_castps_si128(v0), n = spu::fa(spu::fnms(_mm_castps_si128(all(drag)), old, old), spu::fm(spu::fa(spu::fa(_mm_castps_si128(push), _mm_castps_si128(wind)), _mm_castps_si128(blown)), k)); v = _mm_castsi128_ps(n); at = _mm_castsi128_ps(spu::fma(n, k, _mm_castps_si128(at0)));
 }
-u32 move(const Moves& m, I& seed, const u8* in, u8* out, u32 n, Box& box) { // returns how many are left; the dead are left out
-    const float step = m.dt * 32767.f; u8* to = out;
+// Returns how many are left; the dead are left out. born: new ones, which move for the part of the step that they have lived (their age) and grow no older; all stay where they are.
+u32 move(const Moves& m, I& seed, const u8* in, u8* out, u32 n, Box& box, bool born = false) {
+    const float step = m.dt * 32767.f, dt = born ? 0 : m.dt; u8* to = out;
     for (; n; n--, in += SMALL) {
         const u32 state = ld16((u8*)in + 0x76), age = state >> 1; const bool fresh = state & 1; const float life = num(in + 0x20), old = (float)(int)age * OF_LIFE;
         F blown = _mm_setzero_ps(); if (m.what & 1 && m.wild) { seed = next(seed); const F r = both_ways(seed); const float d = dot3(r, r); if (d > std::bit_cast<float>(0x0DA2425Fu)) blown = mul(mul(mul(r, all(root_over(d))), m.turmoil), all(slope(m.p + 0x1A8, old))); }
-        u32 now = age; if (state != DEAD && !fresh) { const float x = step * over(life); const u32 more = std::fabs(life) < TINY || x >= 4294967296.f ? ~0u : x > 0 ? (u32)x : 0; now = age + std::max(more, 1u); if (now > 0x7FFE) now = 0x7FFF; }
-        if (now * 2 == DEAD) continue;
+        u32 now = age; if (state != DEAD && !fresh && !born) { const float x = step * over(life); const u32 more = std::fabs(life) < TINY || x >= 4294967296.f ? ~0u : x > 0 ? (u32)x : 0; now = age + std::max(more, 1u); if (now > 0x7FFE) now = 0x7FFF; }
+        const bool dead = now * 2 == DEAD; if (dead && !born) continue;
         F at = quad(in), v = quad(in + 0x10); const F q = quad(in + 0x30); const I was_at = _mm_loadu_si128((const I*)in), was_turned = _mm_loadu_si128((const I*)(in + 0x30)); u32 colour; memcpy(&colour, in + 0x2C, 4); float size = num(in + 0x28);
         if (m.what & 4) {
             const float k = old * 31.f; const int i = (int)k; auto four = [&](int i) { return mul(_mm_cvtepi32_ps(_mm_cvtepu8_epi32(_mm_loadu_si32(m.p + 0x6C + i * 4))), all(0.00392156839f)); }; const F a = four(i), b = i == 31 ? a : four(i + 1); const float w = k - (float)i;
             const F c = mul(_mm_max_ps(_mm_min_ps(fma(a, all(1.f - w), mul(b, all(w))), all(1)), _mm_setzero_ps()), all(255)); const I x = _mm_cvttps_epi32(c); colour = (u32)_mm_cvtsi128_si32(_mm_shuffle_epi8(x, _mm_setr_epi8(0, 4, 8, 12, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1)));
         }
         if (m.what & 1) {
-            const float t = fresh ? old * life + m.dt : m.dt; float drag = m.drag * t; if (m.drag_curve) drag *= slope(m.p + 0x134, old); const F push = m.own_way ? mul(quad(in + 0x40), lane<2>(m.push)) : m.push;
+            const float t = fresh ? old * life + dt : dt; float drag = m.drag * t; if (m.drag_curve) drag *= slope(m.p + 0x134, old); const F push = m.own_way ? mul(quad(in + 0x40), lane<2>(m.push)) : m.push;
             const F v0 = v, at0 = at; v = add(less(all(drag), v, v), mul(add(add(push, m.wind), blown), all(t))); at = fma(v, all(t), at);
             if (const I a = _mm_castps_si128(v), b = _mm_castps_si128(at); spu::ext(a) || spu::ext(b)) far_out(v0, at0, drag, push, m.wind, blown, t, v, at);
         }
-        F turned_to = q; if (m.what & 2) {
+        F turned_to = q; const bool spins = m.what & 2 && !born; if (spins) {
             const u32 own = 0x9E3779B1u * ld16((u8*)in + 0x74); const F r = both_ways(next(next(_mm_add_epi32(_mm_set1_epi32((int)own), _mm_setr_epi32(0, 1, 2, 3))))), a = fma(r, m.spin_by, m.spin);
             turned_to = times(q, angles_to_turn(m.spin_same ? a : mul(a, all(m.spin_log == -INFINITY ? 0.f : power(old * life * m.spin_log)))));
         }
         if (m.what & 8) size = slope(m.p + 8, old) * num(in + 0x24);
         const F c = xyz(at), r = all(size); F lo = c, hi = c;
         if (m.effect[0xCBC]) { const float l = length(v), s = m.stretch * l, by = 1.f > s ? 1.f : s; const F tail = less(mul(mul(v, all(over(l > 9.99999997e-07f ? l : 9.99999997e-07f))), all(by)), r, c); lo = _mm_min_ps(c, tail); hi = _mm_max_ps(c, tail); }
-        box.add(sub(lo, r)); box.add(add(hi, r));
+        if (!dead) { box.add(sub(lo, r)); box.add(add(hi, r)); }
         const I life_line = _mm_loadu_si128((const I*)(in + 0x20)), last_line = _mm_loadu_si128((const I*)(in + 0x70)), way = _mm_loadu_si128((const I*)(in + 0x40)); // (it may be written where it is read)
-        put(to, at); put(to + 0x10, v); _mm_storeu_si128((I*)(to + 0x20), life_line); put(to + 0x28, size); memcpy(to + 0x2C, &colour, 4); if (m.what & 2) put(to + 0x30, turned_to); else _mm_storeu_si128((I*)(to + 0x30), was_turned);
-        _mm_storeu_si128((I*)(to + 0x40), way); _mm_storeu_si128((I*)(to + 0x50), was_at); _mm_storeu_si128((I*)(to + 0x60), was_turned); _mm_storeu_si128((I*)(to + 0x70), _mm_blend_epi32(last_line, _mm_srli_si128(life_line, 8), 1)); st16(to + 0x76, (u16)(now * 2)); to += SMALL;
+        put(to, at); put(to + 0x10, v); _mm_storeu_si128((I*)(to + 0x20), life_line); put(to + 0x28, size); memcpy(to + 0x2C, &colour, 4); if (spins) put(to + 0x30, turned_to); else _mm_storeu_si128((I*)(to + 0x30), was_turned);
+        if (!born) { _mm_storeu_si128((I*)(to + 0x40), way); _mm_storeu_si128((I*)(to + 0x50), was_at); _mm_storeu_si128((I*)(to + 0x60), was_turned); _mm_storeu_si128((I*)(to + 0x70), _mm_blend_epi32(last_line, _mm_srli_si128(life_line, 8), 1)); } st16(to + 0x76, (u16)(now * 2)); to += SMALL;
     }
     return (u32)(to - out) / SMALL;
 }
 
 // ---- emitters
-struct Place { F turn, at, world, world_turn, before; }; // in the system's space and in the world; and where it was
+struct Place { F turn, at, world, world_turn, before, before_turn, size; }; // in the system's space and in the world; and where it was
 struct Spot { const u8 *effect, *object; float now, dt; F eye, body_turn; bool in_world; };
 F with_kind(u32 kind, F size) { return kind == 1 ? _mm_permute_ps(size, 0x06) : kind == 2 ? _mm_permute_ps(size, 0x58) : size; }
 Place place(const Spot& s, I& seed, const u8* e, const u8* state, Box& box) {
     seed = next(seed); const F r = both_ways(seed), size = fma(curve(e + 0xBF0, s.now), r, curve(e + 0xA60, s.now)); const u32 what = word(e + 0xC), kind = word(e + 0x10); const F full = what & 0x60 ? lane<0>(size) : with_kind(kind, size);
     seed = next(seed); const F q = both_ways(seed); Place p; { const F a = curve(e + 0x120, s.now), b = curve(e + 0x2B0, s.now); p.at = fma(q, b, a); if (spu::ext(_mm_castps_si128(p.at))) p.at = _mm_castsi128_ps(spu::fma(_mm_castps_si128(q), _mm_castps_si128(b), _mm_castps_si128(a))); } p.turn = times(turn_at(e + 0x440, s.now), turn_near(e + 0x750, s.now, q)); if (kind == 1) p.turn = times(quarter().y, p.turn); else if (kind == 2) p.turn = times(quarter().x, p.turn); // (far: a last key's time may be as large as numbers get)
     if (s.in_world) { p.world = p.at; p.world_turn = p.turn; } else { p.world = add(turn(s.body_turn, xyz(p.at)), quad(s.object + 0x50)); p.world_turn = times(s.body_turn, p.turn); }
-    p.before = !s.in_world && word(state) ? quad(state + 0x20) : p.world;
+    const bool moved = !s.in_world && word(state); p.before = moved ? quad(state + 0x20) : p.world; p.before_turn = moved ? quad(state + 0x30) : p.world_turn; p.size = full;
     const F half = turn(p.world_turn, xyz(mul(full, all(.5f)))); box.add(xyz(add(p.at, half))); box.add(xyz(sub(p.at, half))); return p;
 }
 u32 emit(const Spot& s, I& seed, const u8* e, u8* state, const Place& p) { // returns how many are due
@@ -245,13 +246,52 @@ u32 emit(const Spot& s, I& seed, const u8* e, u8* state, const Place& p) { // re
     left = 0 > left ? 0.f : left; put(state + 12, left); put(state + 0x20, p.world); put(state + 0x30, p.world_turn); return (u32)(int)left;
 }
 
+// ---- new particles
+F between(F a, F b, float t) { // turns: the short way from one to the other
+    const F s = mul(a, b); const float d = first(s) + first(lane<1>(s)) + first(lane<2>(s)) + first(lane<3>(s)), c = std::fabs(d), o = 1.f - c, rest = 1.f - t; float x = rest, y = t;
+    if (0.998999953f > c) {
+        const float r = 1.f / std::sqrt(std::max(o, TINY)), h = r * o, root = fma(less(r, h, 1.00000012f), h * .5f, h), angle = root * fma(fma(fma(fma(c, -0.0012624911f, 0.0066700899f), c, -0.0170881264f), c, 0.0308918804f), (c * c) * (c * c), fma(fma(fma(c, -0.0501743034f, 0.0889789909f), c, -0.214598805f), c, 1.57079625f));
+        const F v = mul(_mm_setr_ps(1, rest, t, rest), all(angle)), g = mul(v, all(0.636619747f)); const I n = _mm_cvttps_epi32(add(g, all(.5f))); const F w = _mm_cvtepi32_ps(n), e = less(w, all(7.54978942e-08f), less(w, all(1.57079613f), v)), q = mul(e, e);
+        const F sine = fma(fma(fma(q, all(-0.000195072687f), all(0.00833207555f)), q, all(-0.166666523f)), mul(q, e), e), cosine = fma(fma(fma(q, all(-0.00136022479f), all(0.0416566916f)), q, all(-0.499999017f)), q, all(1));
+        const F of = flip(_mm_blendv_ps(sine, cosine, _mm_castsi128_ps(_mm_slli_epi32(n, 31))), _mm_castsi128_ps(_mm_slli_epi32(_mm_srli_epi32(n, 1), 31))); const float k = 1.f / first(of); const F part = mul(of, all(k)), whole = fma(all(less(first(of), k, 1.00000012f)), part, part); x = first(lane<1>(whole)); y = first(lane<2>(whole));
+    }
+    return fma(a, all(x), mul(0 > d ? flip(b, all(-0.f)) : b, all(y)));
+}
+void circle(float degrees, float& x, float& y) { // roughly: a parabola for each quarter
+    static const volatile float full = 6.28318501f; const float a = degrees * 0.0174532905f * 1024.f, f = full, k = 1.f / f, p = a * k; const int n = (int)fma(less(p, f, a), k, p); const float s = __builtin_fmaf((float)(n & 255), 0.00390625f, -.5f), c = fma(s * -0.850270033f, s, 0.712567508f);
+    switch (n >> 8 & 3) { case 0: x = c + s; y = c - s; break; case 1: x = c - s; y = -c - s; break; case 2: x = -c - s; y = s - c; break; default: x = s - c; y = c + s; }
+}
+struct Births { // where and how an emitter's new particles begin
+    const Spot& s; const u8 *e; const Place& p; F way_a, way_b, turned_a, turned_b, speed, own; float side; F life, life_by, turn; Turns by; float later = 0, each; I& seed;
+    Births(const Spot& s, I& seed, const u8* e, const Place& p, u32 n) : s(s), e(e), p(p), seed(seed) {
+        way_a = all(slope(e + 0xD80, s.now)); way_b = all(slope(e + 0xDE0, s.now)); turned_a = all(slope(e + 0xE40, s.now)); turned_b = all(slope(e + 0xEA0, s.now)); own = mul(times_far(all(over(s.dt > 9.99999975e-05f ? s.dt : 9.99999975e-05f)), p.world, p.before), all(num(e + 0xFD0))); side = e[0xFD4] ? -1.f : 1.f; each = over((float)(int)n) * s.dt;
+        life = curve(s.effect + 0xA0, s.now); life_by = curve(s.effect + 0x230, s.now); turn = turn_at(s.effect + 0x3C0, s.now); by = turns(s.effect + 0x6D0, s.now);
+    }
+    static F times_far(F k, F a, F b) { return _mm_castsi128_ps(spu::fm(_mm_castps_si128(k), spu::fs(_mm_castps_si128(a), _mm_castps_si128(b)))); } // (the unused fourth numbers may be out of our range: see far_out)
+    void one(u8* q) {
+        later += each; seed = next(seed); const F l = _mm_castsi128_ps(spu::fma(_mm_castps_si128(life_by), _mm_castps_si128(both_ways(seed)), _mm_castps_si128(life))); const float lives = first(l), speed = first(lane<1>(l)), size = first(lane<2>(l));
+        float lived = 1; if (lives > 0) { const float v = over(lives) * (s.dt - later), w = v > 1.f ? 1.f : v; lived = w > 0 ? w : 0; }
+        if (lived < 1) {
+            const u32 what = word(e + 0xC); seed = next(next(seed)); const float around = first(fma(turned_b, both_ways(seed), turned_a)); seed = next(next(seed)); const float down = first(fma(way_b, both_ways(seed), way_a)); float x1, y1, x2, y2; circle(around, x1, y1); circle(down, x2, y2); const F way = _mm_setr_ps(y1 * x2, x1, y1 * y2, y1 * y2);
+            seed = next(seed); const F from = what & 0x20 ? mul(mul(way, _mm_max_ps(quad(e + 0xFC0), from_0_to_1(seed))), lane<0>(p.size)) : mul(mul(both_ways(seed), p.size), all(.5f));
+            const float part = over(s.dt > 0.000999999931f ? s.dt : 0.000999999931f) * later, f = 0 > part ? 0.f : part > 1.f ? 1.f : part; const F turned_now = between(p.before_turn, p.world_turn, f), here = ::turn(turned_now, xyz(from)), out = ::turn(turned_now, xyz(way));
+            seed = next(seed); const u32 age = (u32)std::clamp((int)(lived * 32767.f), 0, 0x7FFF); const int number = std::min((int)(first(from_0_to_1(seed)) * 32767.f), 0x7FFF); auto i = [](F v) { return _mm_castps_si128(v); };
+            const F at = _mm_castsi128_ps(spu::fa(i(here), spu::fma(spu::fs(i(p.world), i(p.before)), i(all(f)), i(p.before)))), v = _mm_castsi128_ps(spu::fma(i(all(side * speed)), i(out), i(own))); const float d = dot3(v, v), r = root_over(d);
+            put(q, at); put(q + 0x10, v); put(q + 0x20, lives); put(q + 0x24, size); put(q + 0x28, size); st16(q + 0x74, (u16)(s16)number); st16(q + 0x76, (u16)(age * 2 | 1)); put(q + 0x40, 9.99999975e-05f > (d > TINY ? r * d : 0.f) ? _mm_setzero_ps() : mul(v, all(r)));
+            seed = next(seed); const F own_turn = both_ways(seed), none = _mm_setr_ps(0, 0, 0, 1); auto some = [&](F to, float t) { return mul(between(none, to, std::fabs(t)), 0 > t ? _mm_setr_ps(-1, -1, -1, 1) : all(1)); };
+            F t = times(turn, unit(times(times(some(by.x, first(own_turn)), some(by.y, first(lane<1>(own_turn)))), some(by.z, first(lane<2>(own_turn)))))); const u32 kind = word(s.effect + 0x14); if (kind == 4) t = times(p.world_turn, t); else if (kind == 2) t = times(quarter().x, t); else if (kind == 1) t = times(quarter().y, t); put(q + 0x30, t);
+        } else { put(q + 0x20, 1.f); st32(q + 0x24, 0); st32(q + 0x28, 0); st16(q + 0x74, 0); st16(q + 0x76, DEAD); } // over before it began
+        memcpy(q + 0x50, q, 16); memcpy(q + 0x60, q + 0x30, 16); memcpy(q + 0x70, q + 0x28, 4);
+    }
+};
+
 // ---- the job
-struct Sys { u32 before, after, shared, vertices; const u8 *was, *is, *par, *effect, *object, *from; u32 object_ea, emitters, parts, extra; const u8* emitter[16]; };
+struct Sys { u32 before, after, shared, vertices; const u8 *was, *is, *par, *effect, *object, *from; u32 object_ea, emitters, parts, born, extra; const u8* emitter[16]; };
 bool known(native::Job& j, Sys& s) { // is it one that is done here? Nothing is written or asked before that is clear
     const u8* a = j.at(j.ls32(j.context + 0x20)); s.before = word(a); s.after = word(a + 4); s.shared = word(a + 8); s.was = j.in(s.before); s.is = j.in(s.after); s.par = j.in(s.shared); s.effect = j.in(word(s.was + 0x10)); s.object_ea = word(s.was + 0x14); s.object = j.in(s.object_ea);
-    const u8 *e = s.effect, *o = s.object; s.emitters = word(e + 0xCAC); s.parts = word(s.is + 0x98) - word(s.is + 0x9C); s.from = j.in(word(s.was + 0x84)); s.extra = word(o + (word(o + 0x110) ? 0xF8 : 0x104));
-    if (s.emitters - 1 > 15 || word(s.is + 0xA0) || (s.parts && (word(s.is + 0x90) || word(s.is + 0x94) != SMALL || word(e + 0xA40) & 0x40)) || word(s.is + 0x154) || !(num(o + 0xE0) > num(o + 0xD0)) || (int)s.parts < 0 || word(e + 0x9E4) == 2 || word(s.is + 0x14) != s.object_ea) return false;
-    const u8* list = j.in(word(e + 0xCB0)); for (u32 i = 0; i < s.emitters; i++) { const u8 *r = s.emitter[i] = j.in(word(list + i * 4)), *st = s.from + i * 80; if (!word(st) || word(r + 0xC) & 0x40 || (word(r + 0x1010) && word(s.par + 8) && st[0x40])) return false; } // (+1010: it tells the sound what it does)
+    const u8 *e = s.effect, *o = s.object; s.emitters = word(e + 0xCAC); s.parts = word(s.is + 0x98) - word(s.is + 0x9C); s.born = word(s.is + 0xA0); s.from = j.in(word(s.was + 0x84)); s.extra = word(o + (word(o + 0x110) ? 0xF8 : 0x104));
+    if (s.emitters - 1 > 15 || (s.born && (e[0xCA8] || (int)word(e + 0x7C) > 0)) || s.born > s.parts || (s.parts && (word(s.is + 0x90) || word(s.is + 0x94) != SMALL || word(e + 0xA40) & 0x40)) || word(s.is + 0x154) || !(num(o + 0xE0) > num(o + 0xD0)) || (int)s.parts < 0 || word(e + 0x9E4) == 2 || word(s.is + 0x14) != s.object_ea) return false;
+    const u8* list = j.in(word(e + 0xCB0)); u32 due = 0; for (u32 i = 0; i < s.emitters; i++) { const u8 *r = s.emitter[i] = j.in(word(list + i * 4)), *st = s.from + i * 80; if (!word(st) || word(r + 0xC) & 0x40 || (word(r + 0x1010) && word(s.par + 8) && st[0x40]) || (s.born && (word(r + 0xC) & 0x22) == 2)) return false; due += (u32)std::max((int)num(st + 12), 0); } if (due < s.born) return false; // (+1010: it tells the sound what it does)
     if (!word(s.is + 8) || !word(s.is + 4) || !o[0x124] || !s.parts) { s.vertices = 0; return true; }
     s.vertices = word(e + 0x9E4) == 1 ? 12 : 4; return s.parts * s.vertices * j.in(word(s.is + 4))[0x58] <= word(j.in(word(s.par + 4)) + 4);
 }
@@ -259,11 +299,15 @@ void work(native::Job& j, const Sys& s) {
     const u8 *e = s.effect, *o = s.object; const bool hits = word(e + 0xA40) & 0x40; j.manager(0x44, { j.context + 0x44, 0x44 }); u32 tag[7]; for (u32 k = 0; k < 5; k++) tag[k] = j.manager(0x3C, {}); while (!std::atomic_ref<const u32>(*(const u32*)(s.was + 0x158)).load()) look_again(j, s.before + 0x158); // (the answers to its rays)
     if (hits) for (u32 k = 5; k < 7; k++) tag[k] = j.manager(0x3C, {});
     I seed = words(o + 0x150); Spot at{ e, o, num(o + 0xE0), 0, quad(s.par + 0x10), {}, e[0xA20] != 0 }; at.dt = at.now - num(o + 0xD0); if (!at.in_world) at.body_turn = to_turn(o + 0x20);
-    Box emitters, box; u32 due = 0, going = 0; const bool off = e[0xCA8]; { const u32 ea = word(s.is + 0x84), size = s.emitters * 80; u8* to = j.out(ea, size); for (u32 i = 0; i < s.emitters; i++, to += 80) { const u8* from = s.from + i * 80; const Place p = place(at, seed, s.emitter[i], from, emitters); going += word(from) != 3 && !o[0x121]; memcpy(to, from, 80); if (!off) due += emit(at, seed, s.emitter[i], to, p); } j.wrote(ea, size); }
-    u32 left = 0; if (s.parts) { const u32 ea = word(s.is + 0xA4), size = s.parts * SMALL; const u32 tag = j.manager(0x3C, {}); left = move(Moves(e, s.par, at.dt), seed, j.in(word(s.was + 0xA4)), j.out(ea, size), s.parts, box); j.wrote(ea, left * SMALL); j.manager(0x40, { tag }); }
+    const u32 CHUNK = 0x10000 / SMALL, born_ea = word(s.is + 0xA4); u8* const born = s.born ? j.out(born_ea, s.born * SMALL) : nullptr; u32 made = 0; const u32 ring = s.born ? j.manager(0x3C, {}) : 0; const Moves moves(e, s.par, at.dt); // (the program has room for so many at a time, and moves them when it is full)
+    Box emitters, box; u32 due = 0, going = 0; const bool off = e[0xCA8]; { const u32 ea = word(s.is + 0x84), size = s.emitters * 80; u8* to = j.out(ea, size); for (u32 i = 0; i < s.emitters; i++, to += 80) { const u8* from = s.from + i * 80; const Place p = place(at, seed, s.emitter[i], from, emitters); going += word(from) != 3 && !o[0x121]; memcpy(to, from, 80);
+        if (const u32 n = made < s.born ? (u32)std::max((int)num(from + 12), 0) : 0) { Births b(at, seed, s.emitter[i], p, n); for (u32 k = 0; k < n && made < s.born; k++) { b.one(born + made++ * SMALL); if (made % CHUNK == 0 || made == s.born) { u8* c = born + (made - 1) / CHUNK * CHUNK * SMALL; move(moves, seed, c, c, (u32)(born + made * SMALL - c) / SMALL, box, true); } } }
+        if (!off) due += emit(at, seed, s.emitter[i], to, p); } j.wrote(ea, size); }
+    if (born) { j.wrote(born_ea, s.born * SMALL); j.manager(0x40, { ring }); }
+    u32 left = 0; const u32 old = s.parts - s.born; if (old) { const u32 ea = born_ea + s.born * SMALL, size = old * SMALL, tag = j.manager(0x3C, {}); left = move(moves, seed, j.in(word(s.was + 0xA4)), j.out(ea, size), old, box); j.wrote(ea, left * SMALL); j.manager(0x40, { tag }); }
     { u8* r = j.out(s.object_ea + 0x150, 16); _mm_storeu_si128((I*)r, _mm_shuffle_epi8(seed, SWAP)); j.wrote(s.object_ea + 0x150, 16); } if (off) going = s.emitters * s.extra; if ((int)going > 0) count(j, s.object_ea + 0x128, going);
     u8* const is = j.out(s.after, 384); const Matrix body = matrix(o + 0x20); if (at.in_world) { if (box.empty()) box = emitters; } else if (box.empty()) box = { add(emitters.lo, body.r[3]), add(emitters.hi, body.r[3]) };
-    const Box other = moved(at.in_world ? body : inverse(body), box); const Box &world = at.in_world ? other : box, &own = at.in_world ? box : other; put(is + 0x30, world.lo); put(is + 0x40, world.hi); put(is + 0x50, own.lo); put(is + 0x60, own.hi); st32(is + 0x70, due); st32(is + 0x9C, s.parts - left);
+    const Box other = moved(at.in_world ? body : inverse(body), box); const Box &world = at.in_world ? other : box, &own = at.in_world ? box : other; put(is + 0x30, world.lo); put(is + 0x40, world.hi); put(is + 0x50, own.lo); put(is + 0x60, own.hi); st32(is + 0x70, due); st32(is + 0x9C, old - left); left += s.born;
     if (hits) for (u32 k = 5; k < 7; k++) j.manager(0x40, { tag[k] }); j.wrote(s.after, 384);
     const u32 scene = word(is + 12); if (s.vertices && left) { // a job for wws01
         const u32 n = left * s.vertices, heap = word(s.par + 4), how = word(is + 4), draw = word(is + 8); Marks m; const u32 place = take(j, heap, n * j.in(how)[0x58], m); mark(j, heap, m);
