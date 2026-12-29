@@ -88,11 +88,14 @@ static void lay_out(const Image& m) { // Whole lines, so that every run finds th
     for (auto& [ea, l] : m.after) { u8* g = page_at(ea); const auto b = m.before.find(ea); for (u32 i = 0; i < 128; i++) g[i] = b != m.before.end() && b->second.has(i) ? b->second.d[i] : l.has(i) ? (u8)~l.d[i] : 0; }
     for (auto& [ea, l] : m.before) if (!m.after.contains(ea)) { u8* g = page_at(ea); if (l.known[0] == ~0ull && l.known[1] == ~0ull) memcpy(g, l.d, 128); else for (u32 i = 0; i < 128; i++) g[i] = l.has(i) ? l.d[i] : 0; }
 }
-static std::unordered_map<u32, u32> looks; static u64 some[1024]; static u32 bit_of(u32 l) { return l >> 7 & 0xFFFF; } // some: is there anything for such a line? (most looks are at others, and the time counts)
+struct Looks { u32 line, n; const std::vector<Seen>* at; u32 key() const { return line >> 7 & 0xFFFF; } }; static std::vector<Looks> looks; static u16 first_of[65536]; // by key. The time counts, and most looks are at lines that nobody else changed
 static void others_did(u32 ea, u32 size) { // the memory as the others had made it when the job looked there for the n-th time
-    for (u32 l = ea & ~127u; l < ea + size; l += 128) if (some[bit_of(l) >> 6] >> (bit_of(l) & 63) & 1) if (const auto o = current->others.find(l); o != current->others.end()) if (u32& n = looks[l]; n < o->second.size()) { const Seen& s = o->second[n++]; memcpy(g_mem + l + s.at, s.d, s.n); }
+    for (u32 l = ea & ~127u; l < ea + size; l += 128) if (u32 k = first_of[l >> 7 & 0xFFFF]) for (Looks* o = &looks[k - 1], * end = looks.data() + looks.size(); o != end && o->key() == (l >> 7 & 0xFFFF); o++) if (o->line == l) { if (o->n < o->at->size()) { const Seen& s = (*o->at)[o->n++]; memcpy(g_mem + l + s.at, s.d, s.n); } break; }
 }
-static void with_others(SpuThread& t, bool on) { const bool any = on && !current->others.empty(); looks.clear(); memset(some, 0, sizeof some); if (any) for (auto& [l, s] : current->others) some[bit_of(l) >> 6] |= 1ull << (bit_of(l) & 63); t.others = line_others = any ? others_did : nullptr; if (any) t.c.mem = nullptr; }
+static void with_others(SpuThread& t, bool on) {
+    const bool any = on && !current->others.empty(); looks.clear(); memset(first_of, 0, sizeof first_of); if (any) { for (auto& [l, s] : current->others) looks.push_back({ l, 0, &s }); std::sort(looks.begin(), looks.end(), [](const Looks& a, const Looks& b) { return a.key() < b.key(); }); }
+    for (u32 k = (u32)looks.size(); k--;) first_of[looks[k].key()] = (u16)(k + 1); t.others = line_others = any ? others_did : nullptr; if (any) t.c.mem = nullptr;
+}
 static std::unordered_map<u32, Line> loose; static void never_set(u32 ea, u32 size) { for (u32 i = ea; i < ea + size; i++) loose[i & ~127u].set(i & 127, 0); } // Job::unset
 static u32 outside; static bool outside_put; // where a native job read or wrote that it had no business to
 #ifdef _WIN32
