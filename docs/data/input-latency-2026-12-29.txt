@@ -14,3 +14,19 @@ AT 60, HIS LIMITER IN BOTH (20 s, some 1,215 frames, one run each), ms:
   ours: all switches, KZ_FRAMES_AHEAD=1, KZ_PRESENT_THREAD=1, KZ_PRESENT_RESERVE=0, KZ_POST_AT_ONCE=1, KZ_BEAT=2 (b0c3d24)
 - He holds 60 here (no frame over one and a half periods), but unevenly. Ours is even and 1.3 ms quicker, so evenness costs nothing at this rate.
 - In both, one frame waits in the queue the whole time (just before each setflip one flip is open). While pictures were taken (la-2, lb-2) none did. So the state can be left: a whole period (16.7 ms at 60, 8.3 at 120) to be won in both builds. Why it stays in it is open.
+
+UPSTREAM 1.1.6 AGAINST OURS, HOW EVEN THE FRAMES COME (2026-12-29, 16:14 to 16:23; second level, 4K, MSAA 2, detail 250 %, 240 Hz G-Sync, RTSS running at 237 without holding anything; the game's own limiter in both; 12 s a view, one run each; an agent was reading and building a little beside it).
+Upstream: v116-plain (6fdea95, unchanged; its pacing on, as it comes). Ours: 1208b58 with everything native, KZ_FRAMES_AHEAD=1, KZ_BEAT=2, no spare frame. No line in the log (k2xeven.py).
+                       handed over: within 5 %, 1 % / 0.1 % low     on the screen: within 5 %, 1 % / 0.1 % low, longest
+  60   upstream  flick      100 %    58 /  56                             63 %    53 /  52    19.5 ms
+                 swing       99      58 /  56                             78      53 /  44    24.3
+       ours      flick      100      60 /  59                            100      59 /  58    17.3
+                 swing      100      60 /  57                            100      58 /  57    17.9
+  120  upstream  flick       76      78 /  76                             51      81 /  76    13.3
+                 swing       66      81 /  72                             51      78 /  68    15.2
+       ours      flick      100     120 / 120                             98     114 / 113     8.9
+                 swing      100     120 / 118                             98     115 / 111     9.1
+- The user, watching: "it was jittery with lots of VRR flicker and stutters, I can only imagine it's being measured from a different point?" Yes: upstream's own tool (evenness.py) looks at the hand-over, and there it is even at 60.
+- The flicker: at 60 the monitor shows each picture twice. With ours it refreshes every 8.3 ms (117 a second; 10 to 90 %: 8.2 to 8.6). With upstream's every 7.7 to 17.0 ms (94 a second): it goes to and fro between once and twice.
+- Upstream's notes say that a real variable refresh monitor was not tried. Its picture goes by "the newest frame is shown at each refresh" (MAILBOX), ours is shown at once by a thread of its own: likely the reason, not proven.
+- A trap: with KZ_LATENCY=1 and KZ_PRESENT_LOG=1 upstream's hand-over was even in 85 % only. The input delays taken so (la-60 55.5 ms, lo-60 50.3; la-120 24.1, lo-120 27.6 to the middle; worst 1 % 64.2, 58.5, 30.6, 32.1) are to be measured again without those lines.

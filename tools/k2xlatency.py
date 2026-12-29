@@ -47,6 +47,8 @@ def marks(text, pace=None):
         call[k[ok]] = c[ok]
     else:                                                       # the author's: the next present after the flip, each only once
         c, j = t(r'\] present'), 0
+        if len(c) < len(flip) / 2:                             # since 1.1.5 his presenting thread leaves only the mark after the call
+            c = t('lat present')
         for k in range(len(flip)):
             while j < len(c) and c[j] < flip[k]:
                 j += 1
