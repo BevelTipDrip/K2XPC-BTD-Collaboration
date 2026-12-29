@@ -1,0 +1,15 @@
+# The public servers for online play (WARZONE): one link on a line of its own for each, the most important first, 16 at most.
+# K2XPC reads this file when somebody opens ONLINE or has online play switched on, and then shows the matches of all of them. An empty list is fine: players then
+# need a link or an invitation from whoever runs a server.
+#
+#   https://github.com/dodoflump/K2XPC#join=ADDRESS/KEY main
+#
+# is what a line looks like. The server makes the link itself (INVITE, when it is open to everybody). A word after the link:
+#   main       where WARZONE begins. One server
+#   official   the points of this server count as the official ranks. One server, as servers do not share their points
+#
+# A line like this one, without the first #, tells everybody when to meet, in UTC and every week:
+#
+#   # meet Saturday 20:00
+#
+# No server is on the list yet.
