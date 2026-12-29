@@ -45,6 +45,7 @@ struct Add { Add(const Function& f); };
 //      Counters that others change as well: line_update (spu.h).
 //   4. What the program asks of the job manager (room, one more job, "done"): j.manager(slot, {arguments}): the function whose address stands at context + slot. As often and in the order the program does.
 //   5. static const native::AddJob mine({ "wws24", 0x30, "KZ_ANIM_NATIVE", "animation", f }); the entry counts from where the program lies.
+//   A task (elf06, 07, 08, 09, 11, 13: draw lists and what goes before them) is done the same way, with the entry of its ELF: {"elf08", 0xA8, ..}. It has no job manager and no context: its arguments are the 16 bytes at LS 2780 and in $3, and the image is there.
 // false: this job is left to the translated program: then nothing may have been written yet and nothing asked of the job manager.
 struct Job : Call {
     const u32 base, context; static constexpr u32 HERE = 0x3FFF0;
