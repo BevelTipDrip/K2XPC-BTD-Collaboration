@@ -67,6 +67,8 @@ The user: "I think it's worth adding both to the game options. Reserve can be ei
 - **Found on the way, in a simulation** (`tools/linux/deck/read/simreserve.py`): a frame could belong to a refresh it is always a little too late for, up to 0.6 of one, and then went at once at any place: after a stutter with 50 and 75 %, and **at 90 Hz with 9 + 5 ms from the start**. `line_right` puts it one refresh later for good. 1,296 combinations of 45 to
   120 Hz, reserve, lead and stutters: all at the wait that was asked for. The user had asked about 90 Hz the same evening; measured on the Deck it still is not.
 
+- **FRAME RATE: VRR** (f00bb63, not yet tried in the game): `kz_vrr_ns`, a least time from one picture to the next (240 Hz: 1 / 237 s), held by this thread; the engine runs as at UNCAPPED. Our other rates are a grid, on which a late picture waits for the next place: right for a fixed refresh, wrong for a variable one (the user: our cap "break[s] on vrr").
+
 ## Evidence
 
 [Data](../../docs/data/present-thread-2026-12-28.txt). In `work` and in the play command since 2026-12-28. The user had played both forms: "both run quite good, the "middle" one [none in reserve] was smooth when I was actually in-game, with only a small blip here or there."

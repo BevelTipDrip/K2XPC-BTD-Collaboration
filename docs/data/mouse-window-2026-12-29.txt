@@ -47,3 +47,20 @@ THE EVEN CUT IN THE GAME (KZ_MOUSE_CUT=1, KZ_MOUSE_READER=2; 22:18 to 22:45; sec
 - UNCAPPED without any limiter (mp-new, mp-old, 254 pictures a second): no pace, so no cut: 59 / 35 % and 53 / 32 % off. As meant, and no gain.
 - The reader: 9,992 reports in 9,992 looks in 10 s, 1.5 to 1.9 ms between two at most. Buttons, wheel, the menu with the pointer (selects and opens), Alt+Tab away (ignored) and back (turns again): work.
 - Not tried: a mouse with 8,000 reports a second, a hand.
+
+THE USER'S OWN SESSION WITH THE CUT (release-20261229-233802, d390a63; a mouse of 8,000 reports a second, up to 6,700 seen; MSAA 4, detail 250 %, shadow distance 200: a scene of 190 to 235 pictures a second). The user: "with the RTSS cap, 0 frames ahead, 100% reserve, and uncapped it
+didn't appear to be working, it was very uneven. Capping the FPS with our own limited instead of RTSS and using any combination of reserve and frames ahead was good, as long as it could hold the cap (or very close to it). Right now, there's an issue with our framerate cap that causes it to
+break on vrr, and uncapped+RTSS doesn't work."
+  s, setting                              calls a second, 1 % / 0.1 % low   held by a limiter   the cut on
+  23-144   UNCAPPED, 0 ahead, 100 %       some 215                            6 %                13 %
+  290-325  UNCAPPED, 2 ahead, OFF         216   180 / 169                    19                  33
+  591-650  UNCAPPED, 2 ahead, 100 %       218   181 / 171                    53                  69
+  146-187  MONITOR 240, 0 ahead, 100 %    221   154 / 152                     0                 100
+  406-443  MONITOR 240, 0 ahead, OFF      234   167 / 159                     0                 100
+  239-288  120, 2 ahead, OFF              120   120 / 119                     0                 100
+- RIGHT, and our mistake: the pace the cut goes by was there only while the limiter really held a picture. Pictures with the mouse moving off by over 0.5 ms of the time to the next picture (replay; the pairing of frames and calls adds some per cent to all): UNCAPPED, 0 ahead, 100 %: 13.5 % with all that
+  had come, 34.9 as it ran, 7.5 with the cut always on. At MONITOR 4.0 as it ran, 10.6 without. Without any limiter (mp-new): 51 and 11 %. Since ebe808f there is a pace while pictures come regularly.
+- RIGHT too: at MONITOR 59 to 78 % of the refreshes came in whole steps of 4.167 ms: at its own rate the G-Sync screen has a fixed refresh. And our rates are a grid: with 4.3 to 4.9 ms a frame a picture misses its place and waits for the next, in a pattern of 6 pictures. Not the 15 Hz tick, as first thought from
+  the user's picture of RTSS's graph.
+- FRAME RATE: VRR (f00bb63): a least time between two pictures, 237 at 240 Hz, no grid. A model (a frame needs 4.3 ms, every 15th 0.8 more): 1 % low 192, a grid of 240 120. Not yet tried in the game.
+- The reserve was empty before 5,500 to 5,900 of 6,000 pictures at 0 ahead: where the game does not reach the limit it cannot fill.

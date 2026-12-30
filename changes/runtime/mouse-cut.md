@@ -58,7 +58,7 @@ The user, 2026-12-29: ""frames ahead" can introduce a feeling of judder when pan
 ## Interactions
 
 - [[frames-ahead]] 1 at UNCAPPED: evened too, but half a frame older. FRAME RATE of its own: the cut goes by the moment after `input_soon`'s wait.
-- [[present-thread]]: without it there is no pace behind RTSS, and the cut does nothing.
+- [[present-thread]]: without it there is no pace, and the cut does nothing.
 
 ## Evidence
 
@@ -69,6 +69,7 @@ The user, 2026-12-29: ""frames ahead" can introduce a feeling of judder when pan
 
 ## History and pitfalls
 
+- **2026-12-29, the user's session behind RTSS: "it was very uneven".** The pace came and went with the limiter's hold in a scene that did not reach 237, and a cut that switches is worse than none (35 % off, 13 without, 7 always on). Since ebe808f the pace holds while pictures come regularly. The script had not shown it: our own limiter counts as holding always. Test behind RTSS, and in a scene that is too heavy for the limit.
 - 2026-12-29: the first form missed the newest report for some 20 pictures whenever the card was full for a moment and frames began sooner. Tuned by playing recorded times back with the recorded pace; with a made-up constant pace the same replay blamed the wrong thing.
 - 2026-12-29: first planned as reading at the frame's start alone; with 1,000 reports 4 or 5 fall into a frame then, and it would have added the tick's time on slow processors.
 - To compare: `k2xhand.py` tells from one recording how even the windows are and how even they would have been without the cut.
