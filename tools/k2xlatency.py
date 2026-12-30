@@ -38,6 +38,10 @@ def marks(text, pace=None):
     cam = np.array([(int(a) / 1e4, float(b)) for a, b in re.findall(r'lat cam (\d+) (-?[\d.]+)', text)]).reshape(-1, 2)
     if not len(cam):
         cam = np.array([(int(a) / 1e4, float(b)) for a, b in re.findall(r'lat view (\d+) (-?[\d.]+)', text)]).reshape(-1, 2)
+    cuts, k = np.array([int(a) / 1e4 for a in re.findall(r'lat cut (\d+)', text)]), None          # KZ_MOUSE_CUT: the hand counts up to a moment before it is asked for: that is the reading (the mark comes before the frame's camera, up to a frame older)
+    if len(cuts) and len(cam):
+        k = np.clip(np.searchsorted(cuts, cam[:, 0], 'right') - 1, 0, len(cuts) - 1)
+        cam = np.column_stack([np.where(cam[:, 0] - cuts[k] < 14, cuts[k], cam[:, 0]), cam[:, 1]])
     setflip, flip = t('lat setflip'), t('lat flip')
     call = np.full(len(flip), np.nan)
     if pace is not None and len(pace):                          # ours: each row says which flip it was

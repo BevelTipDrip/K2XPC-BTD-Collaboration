@@ -59,7 +59,7 @@ if a.series:
 if a.native:
     a.package, a.set, a.name = 'play-native', ALL + ',' + NATIVE, 'native'
 if a.release:
-    a.package, a.set, a.name = 'play-release', '', 'release'
+    a.package, a.set, a.name = 'play-release', '', 'release' if a.name == 'work' else a.name
 if a.pace:
     a.set, a.name = a.set + ',KZ_EVEN_PACE=1,KZ_CAP=230', a.name + '-pace'
 a.set = ','.join(filter(None, (a.set, a.also)))
