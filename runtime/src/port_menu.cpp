@@ -427,8 +427,6 @@ static bool edit_packages(std::vector<u8>& d, const Page& what, size_t blanks) {
     bool any = false; for (auto& q : pages) if (*q.id && !strcmp(q.package, what.package)) { const bool ok = edit_package(d, q, any ? 0 : blanks); if (!ok) kz_log("port menu: the page %s stays as it is", q.id); any |= ok; } return any;
 }
 // ---- pages on the way into a match
-// The first page of all. A new player's first start went on to the brightness before anything else was seen; it stays where the options have it (GoToGammaCorrection)
-static bool edit_first(std::string& s) { return replace_once(s, "\"index.gotogammacorrection\", \"true\")", "\"index.gotogammacorrection\", \"false\")"); }
 // A new player's first WARZONE asks for a region, from the server's list. With one entry there is nothing to choose: the page takes it by itself, as a press on it does. OPTIONS, CHANGE REGION is another page
 static bool edit_region(std::string& s) {
     return replace_once(s, "<_s name=\"regionselect\" >" + nl, "<_s name=\"regionselect\" >" + nl + "local gTaken = false" + nl)
@@ -680,7 +678,7 @@ static bool edit_match_options(std::string& s) {
     s.replace(a, b - a, T("With AI bots the match is unranked: no points")); return true;
 }
 static const Page create_options = { "(no package)", "/kin/menu/online/creategame/options.jsp", "kin-preparsed_menu_online_creategame_options", edit_match_options };
-static const Page match_pages[] = { { "(no package)", "/kin/index.jsp", "", edit_first }, { "(no package)", "/kin/menu/online/connect/regionselect.jsp", "", edit_region }, { "(no package)", "/kin/menu/online/joingame/joinsearch.jsp", "", edit_search }, { "(no package)", "/kin/menu/online/connect/universeselect.jsp", "", edit_servers }, { "(no package)", "/kin/menu/online/creategame/creategamepresetmenu.jsp", "", edit_create }, { "(no package)", "/kin/menu/online/menu.jsp", "", edit_online }, { "(no package)", "/kin/menu/online/connect/authorizationsuccess.jsp", "", edit_accepted }, create_options };
+static const Page match_pages[] = { { "(no package)", "/kin/menu/online/connect/regionselect.jsp", "", edit_region }, { "(no package)", "/kin/menu/online/joingame/joinsearch.jsp", "", edit_search }, { "(no package)", "/kin/menu/online/connect/universeselect.jsp", "", edit_servers }, { "(no package)", "/kin/menu/online/creategame/creategamepresetmenu.jsp", "", edit_create }, { "(no package)", "/kin/menu/online/menu.jsp", "", edit_online }, { "(no package)", "/kin/menu/online/connect/authorizationsuccess.jsp", "", edit_accepted }, create_options };
 // 0x269C58 makes the list of what the server has to compare: {how many, address, room}, the fourth of its arguments on the stack, then sixteen bytes each, {field, mask, comparison, value}. Field 12 is ranked or
 // not. Field 5 is MY RANK ONLY, the player's own group of ranks. Online everybody is in one, 0 (net.cpp), and every match says so, but this list asks for the group the points give: from 200 points on nobody found any match
 static std::atomic<bool> any_rank{ false }; static PPUFunc* filters_orig;

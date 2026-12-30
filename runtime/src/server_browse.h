@@ -31,7 +31,7 @@ Company company(const std::vector<ServerSeen>& all);
 // The public servers: links in one file, the most important first, one in each line (online/server.txt). The word "main" after a link: the project's own server. K2XPC-MP before 0.1.2 takes the first link and passes over the rest
 constexpr size_t kPublicMax = 16;
 struct PublicLink : InviteLink { bool main = false; };
-std::vector<PublicLink> public_links(const std::filesystem::path& folder, bool* known = nullptr); // waits for the net. known: there was an answer, now or before; the list can be empty all the same. Without an answer the ones it had the last time
+std::vector<PublicLink> public_links(const std::filesystem::path& folder, bool* known = nullptr, bool* fresh = nullptr); // waits for the net. known: there was an answer, now or before; the list can be empty all the same. fresh: this one is of now. Without an answer the ones it had the last time
 
 struct MatchFilter { uint32_t field, mask, how, value; }; // what the game asks a server for, in its own numbers: 1 to 6 how many players, at least, at most, maps, rank, missions, 7 to 14 the generic fields; 1 <, 2 <=, 3 >, 4 >=, 5 ==, 6 !=
 bool match_fits(const OpenMatch& m, const std::vector<MatchFilter>& all);

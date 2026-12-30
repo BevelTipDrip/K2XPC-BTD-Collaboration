@@ -1,6 +1,7 @@
 // Tests of the native system services. Library functions are called the way the engine calls them: through guest memory, with callbacks that
 // read and write structures at the offsets found in the engine's own code. Expected movie data come from a recording of a real PS3.
 // usage: services_tests <EBOOT.elf> <empty folder for user data> [test]
+#include "../../runtime/src/career.h"
 #include "../../runtime/src/cheats.h"
 #include "../../runtime/src/ac3.h"
 #include "../../runtime/src/audio_out.h"
@@ -344,14 +345,26 @@ static void test_cheats_online() {
     for (u32 what = 0; what <= 5; what++) {
         const bool works = what == 0 || what == 5; playing(what); CHECK(aim_assist_now() == works, "%u: aim assist", what); CHECK(gyro_now() == (works ? 2 : 0), "%u: gyro", what); CHECK(gfx_now(GFX_GYRO) == 2, "the setting stays");
         if (!works) { CHECK(kbm_row_value(ROW_ASSIST) == tr("OFF") && gfx_value(GFX_GYRO) == tr("OFF"), "%u: the pages", what); kbm_row_press(ROW_ASSIST); gfx_step(GFX_GYRO, 1); } }
+    playing(2); kbm_row_press(ROW_RESET); gfx_step(GFX_INPUT, 1); CHECK(gfx_now(GFX_INPUT) == 1); playing(0); CHECK(aim_assist_now(), "SET TO DEFAULT online"); CHECK(!gyro_now() && gfx_value(GFX_GYRO) == tr("OFF"), "the original's input has no gyro"); gfx_step(GFX_INPUT, 1); CHECK(!gfx_now(GFX_INPUT) && gyro_now() == 2, "and INPUT DELAY online");
+    kbm_row_press(ROW_RESET); CHECK(!aim_assist_now(), "in the campaign it is one of the settings"); kbm_row_press(ROW_ASSIST); gfx_step(GFX_INPUT, 1); CHECK(!gfx_now(GFX_GYRO), "there it switches the gyro off"); gfx_step(GFX_GYRO, 1); CHECK(!gfx_now(GFX_INPUT) && gyro_now() == 1); on(GFX_GYRO, 2);
     playing(0); CHECK(aim_assist_now() && gyro_now() == 2, "both are back"); kbm_row_press(ROW_ASSIST); on(GFX_GYRO, 0);
     st32(P(p + 0x54), 0); playing(2); cheats_play(); on(GFX_AMMO, 0); on(GFX_GRENADES, 0); on(GFX_GOD, 0); on(GFX_CROSSHAIR, 0); st32(P(PROFILE), was_profile); st32(P(STATE), was_state);
+}
+
+// The points of SKIRMISH and those of a server have one place in the profile: each gets it at its time, and the save always has SKIRMISH's
+static void test_career() {
+    const u32 PROFILE = 0x11B0780, was = ld32(P(PROFILE)), p = 0x0F100000, SCORE = 0xA54, WINS = 0xACC; mem_commit(p, 0x10000); memset(P(p), 0, 0x6000); st32(P(PROFILE), p); std::error_code ec; std::filesystem::remove(fs_user_root() / "career_online.bin", ec); std::vector<u8> out, d(0x5AEC, 7);
+    auto have = [&](u32 score, u32 wins) { return ld32(P(p + SCORE)) == score && ld32(P(p + WINS)) == wins; }; auto put = [&](u32 score, u32 wins) { st32(P(p + SCORE), score); st32(P(p + WINS), wins); }; auto saved = [&](u32 score) { out.clear(); return career_clean("PROFILE.DAT", 0, d.data(), 0x5AEC, out) && ld32(&out[SCORE - 0x24]) == score && out[SCORE - 0x25] == 7 && out[0xAD0 - 0x24] == 7; };
+    put(30, 1); st32(P(p + 0xA50), 5); st32(P(p + 0xAD0), 6); career_update(false); CHECK(have(30, 1) && !career_clean("PROFILE.DAT", 0, d.data(), 0x5AEC, out), "never online: nothing is changed");
+    career_update(true); CHECK(have(0, 0) && saved(30), "a player who is new online"); put(700, 9); career_update(true); CHECK(have(700, 9) && saved(30), "the server's numbers are not saved over"); career_update(false); CHECK(have(30, 1) && saved(30)); put(60, 2); CHECK(saved(60), "SKIRMISH goes on");
+    career_update(true); CHECK(have(700, 9) && saved(60), "as the player left"); career_update(false); CHECK(have(60, 2) && ld32(P(p + 0xA50)) == 5 && ld32(P(p + 0xAD0)) == 6, "nothing beside it"); CHECK(!career_clean("CHECKPNT.DAT", 0, d.data(), 0x5AEC, out) && !career_clean("PROFILE.DAT", 0x1000, d.data(), 0x100, out));
+    st32(P(PROFILE), was); std::filesystem::remove(fs_user_root() / "career_online.bin", ec);
 }
 
 static const char* only;
 #include "test_net.cpp"
 static PPU_FUNC(everything) {
-    struct { const char* name; void (*fn)(); } tests[] = { NET_TESTS { "store", test_store }, { "savedata", test_savedata }, { "cheats", test_cheats }, { "cheats_online", test_cheats_online }, { "mix", test_mix }, { "clock", test_clock }, { "ring", test_ring }, { "ac3", test_ac3 }, { "video", test_video }, { "trophies", test_trophies }, { "system", test_system }, { "fibers", test_fibers } };
+    struct { const char* name; void (*fn)(); } tests[] = { NET_TESTS { "store", test_store }, { "savedata", test_savedata }, { "cheats", test_cheats }, { "cheats_online", test_cheats_online }, { "career", test_career }, { "mix", test_mix }, { "clock", test_clock }, { "ring", test_ring }, { "ac3", test_ac3 }, { "video", test_video }, { "trophies", test_trophies }, { "system", test_system }, { "fibers", test_fibers } };
     for (auto& t : tests) { if (only && strcmp(only, t.name)) continue; int before = failures; double a = seconds(); printf("%s\n", t.name); t.fn(); printf("  %s, %.1f s\n", failures == before ? "ok" : "FAILED", seconds() - a); }
     printf("%d checks, %d failed\n", checks.load(), failures.load()); fflush(stdout); TerminateProcess(GetCurrentProcess(), failures ? 1 : 0); ctx.r[3] = 0;
 }

@@ -55,12 +55,13 @@ static std::string whole(const ServerList& l) {
     return !l.use.empty() && !server_list_find(l, l.use) ? "The server that was chosen is not in the list." : "";
 }
 std::string server_list_read(const fs::path& file, ServerList& l) {
-    l = {}; Json j; if (std::string w = load(file, j); !w.empty()) return w; ServerList r; if (const Json* a = j.at("servers")) for (auto& e : a->l) { ServerEntry s; if (std::string w = take(e, s); !w.empty()) return "One of the servers in the list cannot be used: " + w + "."; r.servers.push_back(s); }
-    if (const Json* u = j.at("use")) { if (u->kind != Json::text) return "The list of servers is damaged."; r.use = u->s; } if (std::string w = whole(r); !w.empty()) return w; l = r; return {};
+    l = {}; Json j; if (std::string w = load(file, j); !w.empty()) return w; ServerList r; if (const Json* a = j.at("servers")) for (auto& e : a->l) { ServerEntry s; if (std::string w = take(e, s); !w.empty()) { if (r.skipped.empty()) r.skipped = "One of the servers in your list cannot be used: " + w + ". The others work."; continue; } r.servers.push_back(s); }
+    if (const Json* u = j.at("use")) { if (u->kind != Json::text) return "The list of servers is damaged."; r.use = u->s; if (!r.skipped.empty() && !server_list_find(r, r.use)) r.use.clear(); } if (std::string w = whole(r); !w.empty()) return w; l = r; return {};
 }
 std::string server_list_write(const fs::path& file, const ServerList& l) {
-    if (std::string w = whole(l); !w.empty()) return w; Json j, list; if (std::string w = load(file, j); !w.empty()) return w; const Json* old = j.at("servers"); list.kind = Json::list;
+    if (std::string w = whole(l); !w.empty()) return w; Json j, list; if (ServerList was; true) if (std::string w = server_list_read(file, was); !w.empty()) return w; /* what cannot be read is not written over */ if (std::string w = load(file, j); !w.empty()) return w; const Json* old = j.at("servers"); list.kind = Json::list;
     for (auto& s : l.servers) { Json e; if (old) for (auto& o : old->l) if (const Json* i = o.at("id"); i && i->s == s.id) { e = o; break; } give(s, e); list.l.push_back(e); }
+    if (old) for (auto& o : old->l) { ServerEntry x; const Json* i = o.at("id"); if (!take(o, x).empty() && !(i && server_list_find(l, i->s))) list.l.push_back(o); } // one that cannot be used stays: perhaps a newer version can
     j.set("servers", list); j.set("use", json_text(l.use)); std::string s; print(s, j); return replace(file, s + "\n") ? "" : "The list of servers cannot be saved in K2XPC's userdata folder.";
 }
 const ServerEntry* server_list_find(const ServerList& l, const std::string& id) { for (auto& s : l.servers) if (s.id == id) return &s; return nullptr; }

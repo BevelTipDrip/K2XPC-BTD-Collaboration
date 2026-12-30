@@ -16,4 +16,6 @@ std::string player_key_sign(const std::string& key, const std::string& text);   
 struct Player { std::string key, name, mark; int64_t saved = 0; };                        // name may be empty; mark: of the key, not in the file; saved: when the player last made a file of it (account.h), 0: never
 std::string player_load(const std::filesystem::path& folder, Player& p, bool make = true); // make: a missing file is made, with a new key. One that cannot be read (from another PC or Windows user) is not touched
 std::string player_save(const std::filesystem::path& folder, const Player& p);
+std::string player_rename(const std::filesystem::path& folder, const std::string& key, const std::string& name); // only while the account there is still the one with this key
+std::string player_forget(const std::filesystem::path& folder, const std::string& key); // the same: player.cfg and the game's settings that have this key go, those of another account stay
 std::string player_aside(const std::filesystem::path& folder);                            // makes room for another key: the old file stays beside it as player.old.cfg. Ask first: names at servers belong to the old key

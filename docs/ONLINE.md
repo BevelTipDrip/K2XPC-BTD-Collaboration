@@ -67,8 +67,9 @@ There is no password and no address of a player: the key is the account (`accoun
 - **A copy on this PC**, encrypted for this Windows user like `player.cfg`, in `%LOCALAPPDATA%\K2XPC\accounts\<mark>` (one that K2XPC-MP kept is found as well). A new K2XPC in another folder offers it before it asks for a name. It is made when the launcher opens, never by a hidden one of a test (`KZ_LAUNCHER_SHOTS`); `KZ_ACCOUNT_HOME=<folder>` stands for all these places.
 
 A folder copied to somebody else does not take the account along: its keys cannot be read there, and the launcher says that. Another account can take the place of the one in use; the first stays in the list of this PC.
-**CHANGE NAME** and **DELETE MY ACCOUNT** ask the servers of the player's list at once (`POST /k2mp/account`), and the public ones that answer, where WARZONE may have led. A name can be changed once in 30 days, and nobody else gets the old one
-for that time; points, matches and clan go along. If one server says no, the name stays as it was when none said yes; else that server goes on with the old one, and the launcher says which. Deleting forgets the key only when it is done everywhere on the list.
+**CHANGE NAME** and **DELETE MY ACCOUNT** ask the servers of the player's list at once (`POST /k2mp/account`), and the public ones that answer and are not hidden, where WARZONE may have led. A name can be changed once in 30 days, and nobody else gets the old one
+for that time; points, matches and clan go along. If one server says no, the name stays as it was when none said yes; else that server goes on with the old one, and the launcher says which. Deleting asks first: the question names every server that is asked, and those that are not (hidden, or no answer now). Exactly these are asked then, for exactly this account.
+The key is forgotten only when each of them has said that the account is gone or was never there. If a second K2XPC has changed the account or the list meanwhile, nothing of the other account is touched (`player_forget`, `player_rename`).
 **One account at two places:** the second sign-in is refused (-997) while the first one lives, and the game says that the account is playing already. A session that has been silent for 12 seconds, after a crash, makes room.
 **A key that is lost:** only the host can help, `k2mp-admin give NAME NEWNAME` (`Servers/SVO/Join/Accounts.cs`). It takes a week, and ends if the name's own key comes in that time. A key that was stolen cannot be called back by its player; the host can give the name to a new one.
 
@@ -109,7 +110,7 @@ keeps only the code's SHA-256, in `server/access.json`, with the uses left.
 Nobody has to point their copy at a server. WARZONE is over the player's own servers and the public ones together: JOIN GAME has the matches of all of them in one list, and choosing one goes there, whatever server it is on.
 
 - **Which servers** (`server_browse.h`). The player's own, and those in `online/server.txt`: links of open servers, one in each line, the most important first, at most 16. With online play on, the launcher and the game read the file at
-  each start, every ten minutes while they run, and keep it as `userdata/servers_public.txt` for when it cannot be reached. 
+  each start, every ten minutes while they run, and keep it as `userdata/servers_public.txt` for when it cannot be reached. At a start the servers of that copy are asked at once, while the new list is on its way. A new list takes its place even when it is empty; one that could not be read changes nothing.
   `main` after a link is where WARZONE begins (MAIN SERVER): a mark in this file, never in what a server says.
 - **The order** (`browse_before`), in the launcher as in OPTIONS, CHANGE SERVER: those that answer, then where more people are, then the shorter delay. The delay is how long the server's port took to answer the TCP connection of such a request, the shortest
   of the last four (`tunnel_delay`); a server without a tunnel is on this PC or in the home network and has none. It is the way to the server. A match runs over its server, so the way of its host comes on top.
@@ -125,7 +126,7 @@ Nobody has to point their copy at a server. WARZONE is over the player's own ser
   address. When somebody comes or waits as well, the launcher makes a sound and its button in the taskbar blinks. Times and numbers are all that is kept (`data/company.json` at the server, `Company.cs`).
 - Each server is asked on a thread of its own while online play is on (when the launcher opens and every minute while its first page is shown) or ONLINE is open, when WARZONE is chosen and when JOIN GAME searches. The search waits up to 2.5 seconds for answers that are still to come. One that is off holds up nothing.
 - **Where WARZONE begins** (`choose` in `warzone.cpp`): at the server on this PC or one entered by hand, if that is what the launcher started with; else at the one chosen in the launcher or joined last (`use`), if it answers;
-  else where the most people are; else at any that answers. One that turns out to be gone, or does not let the player in, is passed over for the next. Only when none is left a message says so: the game waits up to 9 seconds for that,
+  else where the most people are; else at any that answers. One that turns out to be gone, or does not let the player in, is passed over for the next. So is one that does not let the player in within 20 seconds of being chosen (`kTripMost`); if the player chose it, a message says that it does not answer. Only when none is left a message says so: the game waits up to 9 seconds for that,
   as a server that was off may be back. The game is told the server before it signs in, so its own page with the servers does not open.
 - **JOIN GAME** (`edit_others` in `port_menu.cpp`) puts the rows of all servers in one order (`rank_of`): more people first, then the shorter delay, full matches last. `search_filters` gives the filters of the page to `match_fits`, so they count for all. Beside the list,
   the place where the closed servers had their region says on which server the chosen match is and how far that is, `NAME  -  45 MS` (in Japanese, Korean and Chinese it is a column). Behind the size stands how many bots the match has, `1/32  BOTS: 6`: the server counts only
@@ -165,7 +166,7 @@ the player's file (`sub_004B1EC8` in `net.cpp`), so no server is asked and none 
 - Names and rules are text of other people: length, control characters and letters that turn the line around are checked, and `<` and `>` do not reach the page.
 - A server outside the local network is used only with an encrypted connection (`tunnel`).
 - The player's key and name are the same everywhere. Each server gets only signed tickets, never the key.
-- A file that is damaged or from a newer version is not overwritten. Entries it does not know are kept.
+- A file that is damaged or from a newer version is not overwritten. Entries it does not know are kept. A single server in it that cannot be used is left out and stays in the file as it is; the launcher says so, and the others work.
 - The game asks for its ticket before the page opens. At the choice K2XPC replaces it with one for the server chosen (`renew_ticket` in `net.cpp`).
 - A server that is off, does not answer or has an unknown name ends in the game's error page (code -10 or 4002; 5021 when the host leaves during a match; -16 when the server ended the session, also after a ban). The game
   called that an "unrecoverable error" of the player's network; now the page says that the host has left, the server is off or the connection failed (`edit_error` in `port_menu.cpp`). With a tunnel K2XPC knows more:
@@ -289,7 +290,9 @@ Ports are the server's: universe 10071, sign-in 10075, lobby 10078, matches 1007
 - The page CHEATS (PC_SETTINGS.md) has no effect online: `net_online` in `net.cpp` says whether the game is signed in at a server or in a match
   with others. The campaign and SKIRMISH keep the cheats.
 - AIM ASSIST (keyboard and mouse) and GYRO AIMING are off online by the same test (`aim_assist_now`, `gyro_now` in `kbm.cpp`), on Windows, Linux and the Deck.
-  Their rows say OFF there and do not change; what the player has set stays for the campaign and SKIRMISH. A controller keeps the aim assist of the PS3 game.
+  Their rows say OFF there and do not change; what the player has set stays for the campaign and SKIRMISH, also after SET TO DEFAULT or another INPUT DELAY online. A controller keeps the aim assist of the PS3 game.
+- SKIRMISH with RANKS AND UNLOCKS and a server keep points, ribbons and wins in the same place of the profile, and after a sign-in the server's page writes its own there and saves. `career.cpp` lends the place out: online it has the server's,
+  otherwise SKIRMISH's, and the save has SKIRMISH's at any time. So neither adds to the other.
 
 ## Friends
 The game has a list of friends of its own: WARZONE, JOIN GAME, tab JOIN FRIEND. It shows the friends who are in a match, and CROSS joins them. On the console

@@ -33,20 +33,30 @@ std::string player_key_sign(const std::string& key, const std::string& text) {
 // ---- player.cfg: "name = ", "key = "
 static const char kUnread[] = BY_SYSTEM("This player's key (player.cfg) cannot be read on this PC: it belongs to another Windows user or PC, or is damaged.",
     "This player's account (player.cfg) cannot be opened: the secret it was sealed with, ~/.local/share/K2XPC/online-secret, is missing or is not the same any more.");
-std::string player_save(const fs::path& folder, const Player& p) {
+static std::string save(const fs::path& folder, const Player& p) { // whoever changes the file holds its lock
     if (!player_key_valid(p.key) || (!p.name.empty() && !net_name_problem(p.name).empty())) return "This player cannot be saved."; const std::string sealed = rpcn_seal(p.key); if (sealed.empty()) return BY_SYSTEM("Windows could not encrypt the player's key.", "The player's key could not be sealed: the secret in ~/.local/share/K2XPC cannot be read or written.");
     return replace(folder / "player.cfg", BY_SYSTEM("# The player's own key: written by K2XPC, for this Windows user only. Whoever loses it loses the names it has at servers.\n", "# The player's own key: written by K2XPC, for this user only. ~/.local/share/K2XPC/online-secret opens it. Whoever loses either loses the names it has at servers.\n") + (p.name.empty() ? "" : "name = " + p.name + "\n") + (p.saved > 0 ? "saved = " + std::to_string(p.saved) + "\n" : "") + "key = " + sealed + "\n") ? "" : "The player's key cannot be saved in K2XPC's userdata folder.";
 }
+std::string player_save(const fs::path& folder, const Player& p) { const FileLock one(folder / "player.cfg"); return save(folder, p); }
 std::string player_load(const fs::path& folder, Player& p, bool make) {
     p = {}; std::string s; const Got g = slurp(folder / "player.cfg", s, 16384); if (g == Got::no) return kUnread;
     if (g == Got::missing) { if (!make) return "This player has no key yet."; const FileLock one(folder / "player.cfg"); if (std::error_code ec; fs::exists(folder / "player.cfg", ec)) return player_load(folder, p, false); // another K2XPC made it just now
-        p.key = player_key_make(); if (p.key.empty()) return BY_SYSTEM("Windows could not make a key for this player.", "No key could be made for this player."); if (std::string w = player_save(folder, p); !w.empty()) { p = {}; return w; } p.mark = player_key_mark(p.key); return {}; }
+        p.key = player_key_make(); if (p.key.empty()) return BY_SYSTEM("Windows could not make a key for this player.", "No key could be made for this player."); if (std::string w = save(folder, p); !w.empty()) { p = {}; return w; } p.mark = player_key_mark(p.key); return {}; }
     for (size_t i = 0; i < s.size();) {
         size_t e = s.find('\n', i); if (e == s.npos) e = s.size(); std::string l = s.substr(i, e - i); i = e + 1; if (l.ends_with('\r')) l.pop_back();
         if (l.starts_with("name = ")) { if (net_name_problem(l.substr(7)).empty()) p.name = l.substr(7); } else if (l.starts_with("saved = ")) p.saved = std::max(0ll, strtoll(l.c_str() + 8, nullptr, 10)); else if (l.starts_with("key = ")) p.key = rpcn_unseal(l.substr(6)); }
     if (!player_key_valid(p.key)) { p = {}; return kUnread; } p.mark = player_key_mark(p.key); return {};
 }
+static const char kOther[] = "This PC plays with another account by now, which stays as it is.";
+std::string player_rename(const fs::path& folder, const std::string& key, const std::string& name) {
+    const FileLock one(folder / "player.cfg"); Player p; if (std::string w = player_load(folder, p, false); !w.empty()) return w; if (p.key != key) return kOther; p.name = name; return save(folder, p);
+}
+std::string player_forget(const fs::path& folder, const std::string& key) {
+    const FileLock one(folder / "player.cfg"); std::error_code ec; Player p; if (std::string w = player_load(folder, p, false); fs::exists(folder / "player.cfg", ec) && !w.empty()) return w; if (!p.key.empty() && p.key != key) return kOther;
+    fs::remove(folder / "player.cfg", ec); for (const char* f : { "online_here.cfg", "online_list.cfg" }) if (NetSettings s; fs::exists(folder / f, ec)) { net_settings_read(folder / f, s); if (s.player_key.empty() || s.player_key == key) fs::remove(folder / f, ec); }
+    return fs::exists(folder / "player.cfg", ec) ? "Its file, player.cfg in K2XPC's userdata folder, could not be removed. Is another program using it?" : "";
+}
 std::string player_aside(const fs::path& folder) {
-    std::error_code ec; const fs::path f = folder / "player.cfg"; if (fs::exists(f, ec)) { fs::path old = folder / "player.old.cfg"; for (int n = 2; fs::exists(old, ec); n++) old = folder / ("player.old" + std::to_string(n) + ".cfg"); fs::rename(f, old, ec); if (ec) return "The old key cannot be put aside: another program uses it."; }
+    const FileLock one(folder / "player.cfg"); std::error_code ec; const fs::path f = folder / "player.cfg"; if (fs::exists(f, ec)) { fs::path old = folder / "player.old.cfg"; for (int n = 2; fs::exists(old, ec); n++) old = folder / ("player.old" + std::to_string(n) + ".cfg"); fs::rename(f, old, ec); if (ec) return "The old key cannot be put aside: another program uses it."; }
     return {};
 }

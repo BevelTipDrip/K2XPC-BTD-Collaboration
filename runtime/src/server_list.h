@@ -20,6 +20,7 @@ struct ServerEntry {           // what a client has to know of one server; also 
 struct ServerList {
     std::vector<ServerEntry> servers; // in the order shown
     std::string use;                  // the id the game goes to without asking; empty: with more than one, the game's page asks
+    std::string skipped;              // an entry of the file that cannot be used: what is wrong, as a sentence. It is not in `servers`, stays in the file as it is, and the others work
 };
 constexpr size_t kServersMax = 10;
 
@@ -29,7 +30,7 @@ std::string server_entry_parse(std::string_view json, ServerEntry& e);          
 std::string server_entry_text(const ServerEntry& e, std::string& json);
 
 std::string server_list_read(const std::filesystem::path& file, ServerList& l);       // a missing file is an empty list
-std::string server_list_write(const std::filesystem::path& file, const ServerList& l); // replaces the file at once; what a newer version has put into it stays. Says no when the file there cannot be read
+std::string server_list_write(const std::filesystem::path& file, const ServerList& l); // replaces the file at once; what a newer version has put into it stays, and an entry that cannot be used as well. Says no when the list there cannot be read
 const ServerEntry* server_list_find(const ServerList& l, const std::string& id);
 std::string server_list_put(ServerList& l, const ServerEntry& e);                     // adds it, or replaces the one with its id; says no when it is full
 void server_list_remove(ServerList& l, const std::string& id);                        // `use` is emptied when it was that one

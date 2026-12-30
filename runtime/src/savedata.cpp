@@ -5,6 +5,7 @@
 #include "save_store.h"
 #include "dialogs.h"
 #include "cheats.h"
+#include "career.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -79,8 +80,7 @@ static u32 run(PPUContext& ctx, bool saving, const std::string& called, u32 err_
             if (h == INVALID_HANDLE_VALUE || !SetFilePointerEx(h, o, nullptr, FILE_BEGIN) || !ReadFile(h, P(b), size, &n, nullptr)) e = SD_FAILURE; if (h != INVALID_HANDLE_VALUE) CloseHandle(h); done = n;
         } else if (!saving) e = SD_PARAM;
         else if (op == 2) { if (!store().erase(fn)) e = SD_FAILURE; }
-        else if (std::vector<u8> clean; store().write(fn, cheats_clean(fn, off, P(b), size, clean) ? clean.data() : P(b), size, off, op == 1)) done = size;
-        else e = GetLastError() == ERROR_DISK_FULL ? SD_NOSPACE : SD_ACCESS;
+        else { std::vector<u8> clean; bool other = cheats_clean(fn, off, P(b), size, clean); other |= career_clean(fn, off, P(b), size, clean); if (store().write(fn, other ? clean.data() : P(b), size, off, op == 1)) done = size; else e = GetLastError() == ERROR_DISK_FULL ? SD_NOSPACE : SD_ACCESS; }
         kz_log("save data %s: %s %s, %u bytes at %u -> %08X", name.c_str(), op == 0 ? "read" : op == 2 ? "delete" : "write", fn.c_str(), size, off, e);
         if (e) { if (saving) store().abort(); return e; }
     }

@@ -268,7 +268,7 @@ static Way response_to(float x, float y) { // the stick's place, -1 to 1 each, t
 bool pad_host_state(PadState& p); // input.cpp
 static std::atomic<u64> ride_tick; // when a vehicle or a mounted gun last asked for the turning
 static bool gyro_steers(bool& ride) { // with a controller in use; on foot in WHILE AIMING only through a weapon's sights, in vehicles and at mounted guns always: their guns are always aimed
-    const int how = gyro_now(); if (!how || gfx_now(GFX_INPUT) != 0 || kbm_active() || movie_paused()) return false; const u64 t = now_ms(), s = soldier_tick, v = ride_tick; ride = v > s; return t - std::max(s, v) <= 250 && (ride || how == 2 || aim_sight); }
+    const int how = gyro_now(); if (!how || kbm_active() || movie_paused()) return false; const u64 t = now_ms(), s = soldier_tick, v = ride_tick; ride = v > s; return t - std::max(s, v) <= 250 && (ride || how == 2 || aim_sight); }
 struct NoRise { // LINEAR and DYNAMIC: the engine's limit on how fast the turning may rise (2EEEE0; the curve at +18 of the help's settings, which it does without when there is none) is left out for the length of a call. The pull towards targets, in the same help, stays
     u32 at = 0, was = 0; explicit NoRise(u32 help) { if (!pad_curve() || kbm_active() || !mapped(help)) return; const u32 set = ld32(P(help + 8)); if (!mapped(set)) return; at = set + 0x18; was = ld32(P(at)); st32(P(at), 0); } ~NoRise() { if (at) st32(P(at), was); } NoRise(const NoRise&) = delete;
 };
@@ -719,10 +719,10 @@ static void controls_load() {
 }
 const char* kbm_row_label(int r) { return r == ROW_INVERT ? "INVERT MOUSE" : r == ROW_ASSIST ? "AIM ASSIST" : r == ROW_AIM ? "AIM" : r == ROW_SPRINT ? "SPRINT" : r == ROW_CROUCH ? "CROUCH" : r == ROW_RESET ? "SET TO DEFAULT" : kbm_actions[r - ROW_ACTIONS].label; }
 bool aim_assist_now() { return aim_assist && !net_online(); }
-int gyro_now() { const int how = gfx_now(GFX_GYRO); return how && net_online() ? 0 : how; }
+int gyro_now() { const int how = gfx_now(GFX_GYRO); return how && (gfx_now(GFX_INPUT) || net_online()) ? 0 : how; } // INPUT DELAY: ORIGINAL has no gyro
 std::string kbm_row_value(int r) { if (r == ROW_INVERT) return tr(invert_y ? "ON" : "OFF"); if (r == ROW_ASSIST) return tr(aim_assist_now() ? "ON" : "OFF"); if (r == ROW_AIM) return tr(toggle_aim ? "TOGGLE" : "HOLD"); if (r == ROW_SPRINT) return tr(toggle_sprint ? "TOGGLE" : "HOLD"); if (r == ROW_CROUCH) return tr(toggle_crouch ? "TOGGLE" : "HOLD"); if (r == ROW_RESET) return " "; return waiting == r ? std::string(tr("PRESS A KEY")) : kbm_key_name(bound[r - ROW_ACTIONS]); }
 void kbm_row_press(int r) {
-    if (r < 0 || r >= ROW_COUNT) return; if (r == ROW_INVERT) invert_y = !invert_y; else if (r == ROW_ASSIST) { if (net_online()) return; aim_assist = !aim_assist; } else if (r == ROW_AIM) toggle_aim = !toggle_aim; else if (r == ROW_SPRINT) toggle_sprint = !toggle_sprint; else if (r == ROW_CROUCH) toggle_crouch = !toggle_crouch; else if (r == ROW_RESET) controls_default(); else { waiting = r; rows_changed = true; return; } rows_changed = true; controls_save();
+    if (r < 0 || r >= ROW_COUNT) return; if (r == ROW_INVERT) invert_y = !invert_y; else if (r == ROW_ASSIST) { if (net_online()) return; aim_assist = !aim_assist; } else if (r == ROW_AIM) toggle_aim = !toggle_aim; else if (r == ROW_SPRINT) toggle_sprint = !toggle_sprint; else if (r == ROW_CROUCH) toggle_crouch = !toggle_crouch; else if (r == ROW_RESET) { const bool kept = net_online() && aim_assist; controls_default(); if (kept) aim_assist = true; /* it is off here anyway, and was chosen for the campaign and SKIRMISH */ } else { waiting = r; rows_changed = true; return; } rows_changed = true; controls_save();
 }
 static void key_chosen(int k) { // Esc keeps what it was, Delete leaves the action without a key. A key does one thing on foot and one in vehicles, so another action loses it.
     const int a = waiting.exchange(-1) - ROW_ACTIONS; rows_changed = true; if (a < 0 || (k == 0x01 && a != A_PAUSE) || k == 0x43 || k == 0x57 || k == 0x15B || k == 0x15C) return; // F9, F11 and the Windows keys are taken

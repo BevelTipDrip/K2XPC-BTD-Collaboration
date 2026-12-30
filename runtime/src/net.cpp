@@ -31,6 +31,7 @@
 #include "sysutil.h"
 #include "net.h"
 #include "by_system.h"
+#include "career.h"
 #include "cheats.h"
 #include "net_settings.h"
 #include "invite.h"
@@ -513,7 +514,7 @@ bool net_online() {
     if (with_others()) return true; if (!on) return false; std::lock_guard g(lock); for (auto& [id, k] : socks) { sockaddr_in h{}; int l = sizeof h; if (k.type == 1 && !getpeername(k.s, (sockaddr*)&h, &l)) return true; } return false;
 }
 void net_callbacks(PPUContext& ctx) { // from cellSysutilCheckCallback, as on the console
-    if (!on) return; if (net_online()) cheats_online(); ticket_callback(ctx); empty_lists_sent(); pals_callback(ctx); friends_playing(ctx);
+    if (!on) return; const bool online = net_online(); career_update(online); if (online) cheats_online(); ticket_callback(ctx); empty_lists_sent(); pals_callback(ctx); friends_playing(ctx);
 }
 // Lookup of another player's NP ID by name: it is made from the name alone
 static std::atomic<u32> np_id{ 1 };
