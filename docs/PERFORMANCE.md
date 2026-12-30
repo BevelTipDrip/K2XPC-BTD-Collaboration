@@ -150,7 +150,7 @@ translated code still does. C++ can read the game's memory where it is, and use 
 <!-- cards: ahead -->
 | Change | What was wrong, and what we did | Measured | Switch |
 |---|---|---|---|
-| [custom-cap](../changes/renderer/custom-cap.md) | Players can type their own frame rate cap in the launcher, such as 59.997. A picture that comes late is shown at once, and the beat catches up in small steps, so it suits screens with and without a variable refresh. | in a model only: 1 % low at a cap that is a little too heavy 154 → 188, much too heavy 97 → 144; the same where the cap is held | always on |
+| [custom-cap](../changes/renderer/custom-cap.md) | Players can type their own frame rate cap in the launcher, such as 59.997. A picture that comes late is shown at once, and the beat catches up in small steps, so it suits screens with and without a variable refresh. | held: as even as a fixed rate (Steam Deck at 60: 60.0, 0.0 % of the pictures off by over 2 ms). Too heavy a cap, in a model: 1 % low 155 → 190 | always on |
 | [even-clock](../changes/runtime/even-clock.md) | When frames are shown evenly, the game's time has to go on just as evenly, or what moves does so unevenly on an even picture. After a hitch that clock could get ahead of the real time and then step back. | - | always on |
 | [frames-ahead](../changes/renderer/frames-ahead.md) | The game waited until the graphics side had finished the frame before. With one frame more between them, a slow frame on one side no longer stops the other. Costs up to one frame of delay. | 1 % low 187 → 213 fps in a light view, 143 → 151 in a heavy one | `KZ_FRAMES_AHEAD=2` |
 <!-- end -->
