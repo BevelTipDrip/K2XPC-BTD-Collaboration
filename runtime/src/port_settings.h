@@ -2,10 +2,13 @@
 #pragma once
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdlib>
 #include <string>
 struct PortSettings { int width = 1280, height = 720; int fps = 30; int fov = 80; int weapon_fov = 60; int aim_fov = 70; bool direct_input = true; int display = 1; bool vibration = true; int counter = 0; int msaa = 0, post_height = 0; unsigned fx_off = 0; int cut_fps = 30; bool trophies = true; int shadows = 0, lod = 100; }; // cut_fps: 30 cut scenes at the console's rate (ORIGINAL), 1 at FRAME RATE (UNLOCKED) // fps: 30, 45, 60, 75, 90, 120, 0 the monitor's refresh, -2 half of it, -1 UNCAPPED. counter: 0 off, 1 FPS, 2 DETAILED // display: 0 a window, 1 borderless over the whole monitor, 2 exclusive fullscreen // direct_input: the controller turns the view in every frame, as the mouse does (kbm.cpp); off: the console's 15 Hz // these are what the console does. The last three are horizontal angles: the world, the weapon and arms, the world while aiming
 extern std::atomic<int> shot_live;                                     // tests: the next frame goes to live_N.bmp (gpu/state.cpp)
+constexpr int FPS_VRR = -3; // FRAME RATE: VRR: a little below the most the screen can do. At its own rate a screen with G-Sync or FreeSync falls back to fixed refreshes, and a picture that comes late waits for the next of them
+inline double vrr_rate(double hz) { return hz > 40 ? std::floor(hz * .9875 + .01) : 60; } // 240: 237, 165: 162, 144: 142
 PortSettings port_settings();                                          // any thread
 void port_settings_load();
 bool gpu_integrated();                                                 // gpu/vk.cpp: no graphics card of its own, only what is built into the processor. Makes a Vulkan instance: not for every frame

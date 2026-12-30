@@ -24,6 +24,10 @@ The controls page (INPUT.md) uses `PORTK5` (row 5 pressed), `PORTV5` (its value 
 Below the dead zones it has CUSTOM CONTROLS and its rows (remapping, sliders, presets): INPUT.md, last section.
 their numbers counted over all lists. The pause menu's OPTIONS had places for six entries (`item0` to `item5`, tags 10 to 15); ours add a seventh, `item6`. An entry without a place stops the page's script.
 
+## FRAME RATE: VRR
+
+For screens with a variable refresh (G-Sync, FreeSync), on Windows (`fps -3`): a little below the most the screen can do, 237 at 240 Hz, 162 at 165, 142 at 144, by our own limiter. MONITOR asks for exactly the screen's rate: there such a screen falls back to fixed refreshes, and a picture that comes late waits for the next one (a session on a 240 Hz screen: gaps of up to 6.5 ms, 78 % of the refreshes in whole steps). Not together with another limiter at about the same rate (RTSS): two clocks drift against each other. It only helps while the game reaches that rate.
+
 ## FRAMES AHEAD
 
 How far the game may work ahead of the graphics card (`frames_ahead` in port_settings.txt: 0 AUTO, -1 for 0, 1, 2). It takes effect at once. **0**: it waits until the card is done with the frame before: the youngest picture, but no frame in hand when there is more to do than usual. **2**: a frame in hand, for a frame of delay. **1**: between them; at a FRAME RATE of its own it is as good as 0, at UNCAPPED the worst of the three, as what moves then moves unevenly. **AUTO**: 2 at UNCAPPED on Windows, else 1.
