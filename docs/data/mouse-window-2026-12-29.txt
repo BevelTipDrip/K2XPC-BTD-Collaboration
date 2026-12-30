@@ -43,7 +43,7 @@ THE EVEN CUT IN THE GAME (KZ_MOUSE_CUT=1, KZ_MOUSE_READER=2; 22:18 to 22:45; sec
   the same, FRAME RATE 120 (me-120)                  0.2 /  0.0                           0.2                                         0.0
 - 0 ahead with a reserve of 100 % unless said. Most of what is left in me-new lies in one second in which the card made 222 pictures, not 237: their larger step is right.
 - At 120 without the cut 4 % of the windows are off by a whole frame (none, then two): input_soon misses its blank. With it none.
-- The hand is 1.1 to 1.4 ms older than what had arrived; 2 ahead without a reserve up to 3.9 where the card is full (the frames begin there up to 2 ms sooner or later).
+- How much older the hand is than the moment it is asked for (k2xhand.py, middle): 1.3 to 1.4 ms in a light view; over the whole turn, whose views fill the card now and then, 3.2 (0 ahead, reserve) and 3.9 (2 ahead, none), as frames begin there up to 2 ms sooner or later; at 120 1.2 to 1.4. The margin goes back within a second or two. A shorter memory (64 askings) would have cost 1.4 to 1.8 ms, with 0.6 % off by over 1 ms (replay).
 - UNCAPPED without any limiter (mp-new, mp-old, 254 pictures a second): no pace, so no cut: 59 / 35 % and 53 / 32 % off. As meant, and no gain.
 - The reader: 9,992 reports in 9,992 looks in 10 s, 1.5 to 1.9 ms between two at most. Buttons, wheel, the menu with the pointer (selects and opens), Alt+Tab away (ignored) and back (turns again): work.
 - Not tried: a mouse with 8,000 reports a second, a hand.

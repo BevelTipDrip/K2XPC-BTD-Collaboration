@@ -4,7 +4,7 @@ title: "KZ_MOUSE_CUT, KZ_MOUSE_READER: each picture shows one frame's time of th
 digest: "hand(): all that arrived (tick, shot). hand_shown(): the even cut (camera), one answer a frame. No window calls in a frame: a fast mouse slows them."
 chapter: ahead
 plain: "Pans juddered on even pictures, because each showed whatever mouse movement had arrived when the game asked. Now every picture gets the movement of exactly one frame's time."
-gain: "a steady pan at 237: pictures off by over 1 ms of movement 22.9 % → 0.1 %, worst 1 % 5.5 → 1.2 pixels; the hand some 1.3 ms older"
+gain: "a steady pan at 237: pictures off by over 1 ms of movement 22.9 % → 0.1 %, worst 1 % 5.5 → 1.2 pixels; the hand 1.3 ms older, 3.2 where the card is full"
 area: runtime
 status: active
 default: off
@@ -63,7 +63,7 @@ The user, 2026-12-29: ""frames ahead" can introduce a feeling of judder when pan
 ## Evidence
 
 - `tests/mouse/run.sh`: 60, 120, 237 fps, 1,000 and 8,000 reports, frames even or in pairs, with and without hitches: worst 1 % 0.18 to 0.20 ms, none over 1 ms, nothing lost. As it was: 1.5 to 1.8, in pairs 5 to 16.
-- **In the game (d390a63, [data](../../docs/data/mouse-window-2026-12-29.txt)), a steady pan of 1,000 reports a second at 237: pictures off by over 1 ms of movement 22.9 to 0.1 %, the worst 1 % 5.5 to 1.2 pixels.** 2 ahead: none and 0.8; FRAME RATE 120: none and 0.2. The hand 1.1 to 1.4 ms older.
+- **In the game (d390a63, [data](../../docs/data/mouse-window-2026-12-29.txt)), a steady pan of 1,000 reports a second at 237: pictures off by over 1 ms of movement 22.9 to 0.1 %, the worst 1 % 5.5 to 1.2 pixels.** 2 ahead: none and 0.8; FRAME RATE 120: none and 0.2. The hand 1.3 ms older in a light view, 3.2 (middle) where the card is full now and then.
 - Buttons, wheel, menus, Alt+Tab tried with real input through Windows. Not yet: 8,000 reports, a hand.
 - Suites without the game (d2521c7): text, controllers, renderer in nine variants passed.
 
