@@ -18,10 +18,11 @@ struct MousePath { // written by one thread at a time, read by any without a loc
 };
 struct EvenCut { // the moment up to which a picture shows the hand: one frame's time after the one before
     static constexpr uint32_t LOOK = 64; double grid = 0, off = 0, last = 0, early[LOOK]{}; uint32_t n = 0;
-    // t: now, pace: from one picture to the next (0: none), need: how old the newest report can be, all ns. It lies as late as it can: `need` before the second earliest of the last 64 askings, and gets there by a hundredth of a frame at a time, which nobody sees. No pace, or a
-    // hitch: all that has arrived
-    double next(double t, double pace, double need) {
+    // t: now, pace: from one picture to the next (0: none), newest: when the last report came, all ns. It lies as late as it can: no later than what had come at the second worst of the last 64 askings, and gets there by a hundredth of a frame at a time, which nobody sees. A hand
+    // at rest sends nothing: then as if the last report were 1.2 ms old. No pace, or a hitch: all that has arrived
+    double next(double t, double pace, double newest) {
+        const double have = t - newest < 3e6 ? std::min(newest, t) : t - 1.2e6;
         const bool goes = pace > 1e6 && pace < 6e7 && last > 0 && t - last < 4 * pace; last = t; if (!goes) { grid = 0; return t; } if (!grid) { grid = t; off = 0; n = 0; return t; }
-        grid += pace; early[n++ % LOOK] = t - grid; const uint32_t k = std::min(n, LOOK); double a = 1e18, b = 1e18; for (uint32_t i = 0; i < k; i++) if (early[i] < a) { b = a; a = early[i]; } else b = std::min(b, early[i]); const double want = need - (k < 16 ? a : b);
-        off += std::clamp((want - off) * .05, -.01 * pace, .015 * pace); if (t - (grid - off) > need + 2.5 * pace || grid - off > t + 2.5 * pace) { grid = t; off = need; n = 0; } return std::min(grid - off, t); }
+        grid += pace; early[n++ % LOOK] = have - grid; const uint32_t k = std::min(n, LOOK); double a = 1e18, b = 1e18; for (uint32_t i = 0; i < k; i++) if (early[i] < a) { b = a; a = early[i]; } else b = std::min(b, early[i]); const double want = 5e4 - (k < 16 ? a : b);
+        off += std::clamp((want - off) * .05, -.01 * pace, .015 * pace); if (have - (grid - off) > 2.5 * pace || grid - off > t + 2.5 * pace) { grid = have; off = 0; n = 0; } return std::min(grid - off, t); }
 };
