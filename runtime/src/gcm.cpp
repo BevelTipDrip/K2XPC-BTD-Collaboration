@@ -107,8 +107,9 @@ static double beat_ahead(double was, double next, double step) { const double ta
 static double qpc_ms() { static const double f = [] { LARGE_INTEGER q; QueryPerformanceFrequency(&q); return 1000.0 / q.QuadPart; }(); LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart * f; }
 static bool jit_on() { static const bool off = [] { const char* e = getenv("KZ_JIT"); return e && *e == '0'; }(); return !off && port_settings().direct_input && game_fps() != -1; }
 static bool jit_log() { static const bool log = getenv("KZ_JIT_LOG") != nullptr; return log; }
-static void jit_blank() { // a blank on which the engine lets the newest frame go
-    std::lock_guard g(jit_lock); const double now = qpc_ms(); if (last_release > 0) { const double gap = now - last_release; if (gap > 3 && gap < 60) period = period > 0 ? period * .9 + gap * .1 : gap; } last_release = now;
+static void jit_blank() { // a blank on which the engine lets the newest frame go: called just before it does. The time and the leave change together, under the lock: the camera is often reached within a millisecond of a blank, and with one of them old
+    // and the other new it did not wait at all, or a blank too long
+    std::lock_guard g(jit_lock); leaves.fetch_or(1); const double now = qpc_ms(); if (last_release > 0) { const double gap = now - last_release; if (gap > 3 && gap < 60) period = period > 0 ? period * .9 + gap * .1 : gap; } last_release = now;
     if (camera_at == 0) return; const bool late = last_game_flip < camera_at; // this frame's flip had not come yet
     lates += late; if (++frames == 60) { margin = lates > 3 ? std::min(margin + .3, 3.0) : lates == 0 ? std::max(margin - .05, .4) : margin; lates = frames = 0; } // more margin when more than 5% come late
     if (jit_log()) kz_log("jit: %s %.2f ms before the blank, margin %.2f ms", late ? "late, camera" : "flip", now - (late ? camera_at : last_game_flip), margin); camera_at = 0;
@@ -119,8 +120,8 @@ void input_soon() { // the main thread, before a camera reads the input: once pe
     if (jit_on()) { std::lock_guard g(jit_lock); const double now = qpc_ms();
         if (period > 0 && works >= 10 && now - last_release < 4 * period) {
             double w[30]; const u32 m = std::min<u32>(works, 30); std::copy(work, work + m, w); std::sort(w, w + m); const double need = w[m * 95 / 100] + margin;
-            double blank = last_release + period, step = period; if (const double s = beat_step.load(std::memory_order_acquire); s > 0) { static const double ms = [] { LARGE_INTEGER q; QueryPerformanceFrequency(&q); return 1000. / q.QuadPart; }(); step = s * ms; blank = beat_ahead(beat_was.load(std::memory_order_relaxed), beat_next.load(std::memory_order_relaxed), s) * ms; } // CUSTOM: the leave that is really next. By the mean time between them a late one made the wait longer, the next later still, and so on: 45 frames a second at 60 on the Steam Deck
-            while (blank < now) blank += step; // the next blank that lets a frame go
+            double blank = last_release + period, step = period; if (const double s = beat_step.load(std::memory_order_acquire); s > 0) { static const double ms = [] { LARGE_INTEGER q; QueryPerformanceFrequency(&q); return 1000. / q.QuadPart; }(); const double was = beat_was.load(std::memory_order_relaxed); step = s * ms; blank = beat_ahead(was, beat_next.load(std::memory_order_relaxed), s) * ms; if (drain && last_release < was * ms) blank = was * ms; /* that one is due and has not let a frame go yet */ } // CUSTOM: the leave that is really next. By the mean time between them a late one made the wait longer, the next later still, and so on: 45 frames a second at 60 on the Steam Deck
+            while (blank < now - (drain ? step / 2 : 0)) blank += step; // the next blank that lets a frame go. Due and not come yet is still the next: it takes the frame that waits
             if (drain) { // how many blanks belong to frames made before this one
                 const u64 s = leaves.load(std::memory_order_acquire), gone = (s >> 1) + (s & 1), waits = k > gone ? std::min<u64>(k - gone, 3) : 0; const int hold = (int)std::max(frames_ahead(), 1u) - 1; blank += ((int)waits - hold) * step;
                 if (static u32 told = 0; (int)waits > hold && last_game_flip < last_release && told < 20) { told++; kz_log("jit: %u frame(s) stood in the line: the next waits for them", (u32)waits - hold); } }
@@ -147,7 +148,7 @@ static PPU_FUNC(interrupt_main) {
         // The engine shows a new frame at every second vertical blank: its handler (v1.00: 0x48F40) counts 0xED18CC down from 2 and lets the next frame go at 0.
         // 30 and 45 fps keep that (blanks at 60 and 90 Hz); otherwise every blank is the last one, and the blanks come as often as the frames should (vblank_main).
         for (u64 now = vblanks; seen < now; seen++) { if (h_vblank == 0xE78C70 && !counts_two(game_fps())) st32(P(0xED18CC), 1);
-            const bool lets_go = h_vblank == 0xE78C70 && ld32(P(0xED18CC)) == 1; if (lets_go) { const u32 which = ld32(P(0xED18D0)); timeline("lets a frame go", which); leave_ea.store(which == 0x7FFFFFFF ? 0 : ld32(P(0xFE1180 + 20)) + which * ld32(P(0xFE1180 + 24)), std::memory_order_relaxed); leaves.fetch_or(1); } call1(ctx, h_vblank, 1); if (lets_go) jit_blank(); }
+            const bool lets_go = h_vblank == 0xE78C70 && ld32(P(0xED18CC)) == 1; if (lets_go) { const u32 which = ld32(P(0xED18D0)); timeline("lets a frame go", which); leave_ea.store(which == 0x7FFFFFFF ? 0 : ld32(P(0xFE1180 + 20)) + which * ld32(P(0xFE1180 + 24)), std::memory_order_relaxed); jit_blank(); } call1(ctx, h_vblank, 1); }
     }
 }
 // The engine's vertical blank: 59.94 Hz (the console's) for 30 and 60 frames a second, 89.91 Hz for 45 and 90, 74.93 for 75, 119.88 Hz for 120, the monitor's refresh for DISPLAY (0), half of it for HALF DISPLAY (-2).
