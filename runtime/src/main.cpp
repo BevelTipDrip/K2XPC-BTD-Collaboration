@@ -103,7 +103,7 @@ static int run(int argc, char** argv) {
     if (argc >= 4 && !strcmp(argv[1], "--prepare-shaders")) return prepare_shaders(argv);
     cpu_count(); // sets the affinity asked for by tests, before there are threads
     // Without arguments: the launcher (the player's copy, the first build, Play); with them: kz2 <EBOOT.elf> [user folder]
-    std::string eboot_path, user_path; const bool direct = argc == 2 && !strcmp(argv[1], "--play"); // the skip-launcher exe
+    std::string eboot_path, user_path; const bool direct = argc == 2 && !strcmp(argv[1], "--play"); // the launcher's DESKTOP SHORTCUT
     if (argc < 2 || direct) {
 #ifdef _WIN32
         DWORD ids[2]; if (GetConsoleProcessList(ids, 2) == 1) ShowWindow(GetConsoleWindow(), SW_HIDE); // started from Explorer: nobody reads this console

@@ -1,5 +1,11 @@
 # Status (2026-12-14)
 
+## DESKTOP SHORTCUT instead of K2XPC Skip Launcher.exe, 29 December 2026 (released in 1.1.7)
+
+- 4 of 69 scanners on VirusTotal flag the skip launcher of 1.1.6, K2XPC.exe none of 70. A try with its own label, the same file every build, was worse: Microsoft (Wacatac.B!ml, what players saw in issue 139) and Kaspersky too. Dropped.
+- **Now** the exe is gone, and a button in the launcher puts a shortcut to `K2XPC.exe --play` on the desktop (the user's idea: an option instead of a file that is there from the start). K2XPC.md. K2XPC.exe only, no rebuild of the game code. Before it: build/snapshots/before-shortcut.
+- **Tested** in a copy: the button makes the shortcut, the shortcut starts the game without the launcher and it ends with code 0. Defender finds nothing in the zip. **VirusTotal** (uploaded by the user the same night): no scanner flags the zip.
+
 ## K2XPC 1.1.6, 29 December 2026 (RELEASED the same day)
 
 - SHADOW DISTANCE moves every step (issue 160) and the vanishing pieces with LEVEL OF DETAIL above 100 % (issue 164), both below. K2XPC.exe only: from 1.0.5 on the game code is not built again. Packages in build/release/1.1.6 (zip, source zip, AppImage).

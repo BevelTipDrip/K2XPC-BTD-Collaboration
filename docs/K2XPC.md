@@ -224,8 +224,13 @@ The skip-launcher start does not ask GitHub. Tests: `tools/bench/updatetest.sh`;
 - PlayStation controllers in the launcher (the game reads them, the launcher only XInput).
 - A longer pipeline list: play every level once with a development build and make `pipelines.k2x` again.
 
-## K2XPC Skip Launcher.exe (20 December 2026)
+## DESKTOP SHORTCUT: the game without the launcher (29 December 2026)
 
-A small program next to K2XPC.exe (`runtime/skip/skip_launcher.cpp`, target `k2xpc_skip`) that starts `K2XPC.exe --play` and waits for it. With
-`--play` K2XPC makes the launcher's checks without a window (`launcher_run(true)`); when the copy is ready the game starts at once, otherwise
-the launcher opens and shows what is missing or what is still to do (a build, the shaders). For a shortcut on the desktop or in another launcher.
+A button of the launcher once everything is ready. It puts "Killzone 2 (K2XPC)" on the desktop, a shortcut to `K2XPC.exe --play` (`make_shortcut`, launcher.cpp;
+tests: `KZ_SHORTCUT_DIR`). With `--play` K2XPC makes the launcher's checks without a window (`launcher_run(true)`); when the copy is ready the game starts at once,
+otherwise the launcher opens and shows what is missing or still to do.
+
+Up to 1.1.6 the package held a second program for this, K2XPC Skip Launcher.exe. Virus scanners took it for a trojan (VirusTotal: 4 of 69, K2XPC.exe 0 of 70), and with
+its own label and no time of building in it Microsoft and Kaspersky flagged it too. Do not bring it back, and do not have K2XPC.exe write one: a program that unpacks
+another is what scanners look for. The updater leaves an old one in place; it still works.
+

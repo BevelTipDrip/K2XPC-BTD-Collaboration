@@ -15,6 +15,7 @@
 #include <dwrite.h>
 #include <wincodec.h>
 #include <shobjidl.h>
+#include <shlobj.h>
 #include <shellapi.h>
 #include <xinput.h>
 #include <algorithm>
@@ -51,6 +52,18 @@ bool pick_data_folder(HWND owner) {
     if (SUCCEEDED(d->Show(owner)) && SUCCEEDED(d->GetResult(&r)) && SUCCEEDED(r->GetDisplayName(SIGDN_FILESYSPATH, &p))) {
         const fs::path f = fs::path(p).lexically_normal(); chosen_scan = fs::equivalent(f, default_data_folder(), ec) ? fs::path() : f; data_folder = chosen_scan.empty() ? default_data_folder() : chosen_scan; save_folder(); ok = true; }
     if (p) CoTaskMemFree(p); if (r) r->Release(); d->Release(); return ok;
+}
+
+// DESKTOP SHORTCUT: a shortcut on the desktop to K2XPC.exe --play, which starts the game without showing the launcher. Only when the player asks for it; pressed again it is written anew (after the folder was moved).
+// It stands for K2XPC Skip Launcher.exe of up to 1.1.6, a second program that virus scanners took for a trojan. Returns what to tell the player. Tests: KZ_SHORTCUT_DIR=folder instead of the desktop
+std::string make_shortcut() {
+    fs::path dir; if (const wchar_t* e = _wgetenv(L"KZ_SHORTCUT_DIR")) dir = e; else { wchar_t* d = nullptr; if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Desktop, 0, nullptr, &d))) dir = d; CoTaskMemFree(d); }
+    std::wstring self(32768, L'\0'); self.resize(GetModuleFileNameW(nullptr, self.data(), (DWORD)self.size())); const fs::path file = dir / L"Killzone 2 (K2XPC).lnk";
+    IShellLinkW* l = nullptr; IPersistFile* f = nullptr; HRESULT h = dir.empty() ? E_FAIL : CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&l));
+    if (SUCCEEDED(h)) h = l->SetPath(self.c_str()); if (SUCCEEDED(h)) h = l->SetArguments(L"--play"); if (SUCCEEDED(h)) h = l->SetWorkingDirectory(fs::path(self).parent_path().c_str());
+    if (SUCCEEDED(h)) l->SetDescription(L"Starts the game without the K2XPC launcher"); if (SUCCEEDED(h)) h = l->QueryInterface(IID_PPV_ARGS(&f)); if (SUCCEEDED(h)) h = f->Save(file.c_str(), TRUE);
+    if (f) f->Release(); if (l) l->Release(); kz_log("launcher: shortcut %ls: %08lX", file.c_str(), (unsigned long)h);
+    return SUCCEEDED(h) ? "Shortcut \"Killzone 2 (K2XPC)\" is on your desktop. It starts the game without the launcher. Start K2XPC.exe to see the launcher again." : "The shortcut could not be put on your desktop.";
 }
 
 // ---- the page
@@ -177,7 +190,7 @@ struct Ui {
         auto bye = [this] { quit = true; }; auto open_data = [] { ensure_data_folder(); ShellExecuteW(nullptr, L"open", data_folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL); };
         auto rescan = [] { check(); }; auto choose = [&] { add(L"CHOOSE FOLDER", [this] { if (pick_data_folder(hwnd)) check(); }); }; auto data_buttons = [&] { add(L"OPEN DATA FOLDER", open_data); choose(); add(L"SCAN AGAIN", rescan); };
         switch (s) {
-        case Status::ready: add(L"PLAY", [this] { std::lock_guard g(info_lock); choice = ready_choice(); quit = true; }); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"SAVES", [] { fs::create_directories(root / "userdata"); ShellExecuteW(nullptr, L"open", (root / "userdata").c_str(), nullptr, nullptr, SW_SHOWNORMAL); }); add(L"REBUILD", [this] { start_build(); }); add(L"CLEAR SHADER CACHE", [this] { game_shaders_clear(root / "game", root / "userdata/gpu"); std::lock_guard g(info_lock); info.status = Status::needs_shaders; }); add(L"QUIT", bye); break;
+        case Status::ready: add(L"PLAY", [this] { std::lock_guard g(info_lock); choice = ready_choice(); quit = true; }); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"SAVES", [] { fs::create_directories(root / "userdata"); ShellExecuteW(nullptr, L"open", (root / "userdata").c_str(), nullptr, nullptr, SW_SHOWNORMAL); }); add(L"DESKTOP SHORTCUT", [] { const std::string said = make_shortcut(); std::lock_guard g(info_lock); info.note = said; }); add(L"REBUILD", [this] { start_build(); }); add(L"CLEAR SHADER CACHE", [this] { game_shaders_clear(root / "game", root / "userdata/gpu"); std::lock_guard g(info_lock); info.status = Status::needs_shaders; }); add(L"QUIT", bye); break;
         case Status::needs_build: add(L"BUILD GAME CODE", [this] { start_build(); }); threads(); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"QUIT", bye); break;
         case Status::needs_shaders: add(L"PREPARE SHADERS", [this] { start_build(true); }); threads(); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"QUIT", bye); break;
         case Status::build_failed: add(L"TRY AGAIN", [this] { start_build(); }); threads(); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"QUIT", bye); break;
@@ -417,7 +430,7 @@ static LaunchChoice run_page(bool checked = false) {
 
 LaunchChoice launcher_run(bool direct) {
     root = game_install_root(); config_file = root / "k2xpc.cfg"; load_folder();
-    if (direct) { // the skip-launcher exe: the same checks without a window; when all is ready the game starts at once, else the launcher shows what is missing
+    if (direct) { // --play, the DESKTOP SHORTCUT: the same checks without a window; when all is ready the game starts at once, else the launcher shows what is missing
         ensure_data_folder(); check();
         for (;;) { { std::lock_guard g(info_lock); if (info.status != Status::checking && info.status != Status::combining) { if (info.status == Status::ready) return ready_choice(); break; } } Sleep(10); }
         kz_log("launcher: skip-launcher start, but not ready: the launcher shows why");
