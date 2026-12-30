@@ -326,7 +326,7 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
         if p.poll() is not None:
             f = find('FATAL')
             raise Stuck('the game ended while %s%s' % (what, ': ' + lines[f[0]][1][:300] if f else ''))
-        if person() != who:
+        if person() != who and not os.environ.get('K2X_OTHER_INPUT'):      # K2X_OTHER_INPUT=1: another script of ours moves the mouse meanwhile
             raise Stuck('somebody is at the PC: stopped while %s' % what)
 
     def wait(pattern, limit, what, since=0):
@@ -396,7 +396,7 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
             time.sleep(1)
         result['front'] = in_front(p.pid)
         for n, view in enumerate(views):
-            if n and view not in ('swing', 'slow', 'walk', 'fire', 'flick') and not view.startswith(('at/', 'hold', 'route/')):
+            if n and view not in ('swing', 'slow', 'walk', 'fire', 'flick') and not view.startswith(('at/', 'hold', 'route/', 'pan/')):
                 m = last(r'me (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) looking (-?\d+)')
                 if not m:
                     raise Stuck('the log has no place to turn from')
@@ -445,6 +445,9 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
                     put('')
                     nap(0.44 + random.random() * 0.4, 'measuring')
                     k += 1
+            elif view.startswith('pan/'):                     # pan/COUNTS/REPORTS: a steady pan through Windows, as a mouse sends it (k2xpan.py), for the seconds; pan/clicks: the buttons and the wheel
+                w = view.split('/')[1:]
+                by_us(lambda: print('  ' + (subprocess.run([sys.executable, '-B', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'k2xpan.py')] + ([w[0], w[1] if len(w) > 1 else '1000', str(seconds)] if w[0] != 'clicks' else ['clicks']), capture_output=True, text=True).stdout.strip() or 'clicked'), flush=True))
             elif view.startswith('route/'):                   # route/NAME: what somebody played (k2xroute.py), then still for the seconds; only what comes after the route is measured
                 k = len(lines)
                 put('route')

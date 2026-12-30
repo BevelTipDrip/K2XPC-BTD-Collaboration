@@ -28,7 +28,7 @@ docs:
 - At a FRAME RATE of its own the reading waits for its moment (`input_soon`) and is even with 2 ahead (120: 90 % within 0.04 ms).
 - Controllers the same: the stick's way is asked for at the same moment.
 
-**Built** (d2521c7, release/btd-0.1; [[mouse-cut]]): 1 and 2 below. To try in the game with the user's own hand: about 20 s of a steady pan with it and without (`k2xplay.py --release`, and `--also KZ_MOUSE_CUT=0,KZ_MOUSE_READER=0`), the same place and settings; then `k2xhand.py`.
+**Built** (d2521c7, release/btd-0.1; [[mouse-cut]]): 1 and 2 below. By script with 1,000 reports a second (the user's wish: "Try testing it with a script that runs at 1000hz first"): off by over 1 ms 22.9 to 0.1 %. To try with the user's own hand, RTSS or another limiter on (without one there is no pace and no cut): about 20 s of a steady pan with it and without (`k2xplay.py --release`, and `--also KZ_MOUSE_CUT=0,KZ_MOUSE_READER=0`), the same place and settings; then `k2xhand.py`.
 
 ## To do, in this order
 

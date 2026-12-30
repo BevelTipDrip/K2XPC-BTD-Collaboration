@@ -31,3 +31,19 @@ ADDENDUM: THE SESSION BY STRETCH (start: measured, frame starts against the pres
 - The tick itself, from the waits of the last minutes: begins at the frame's start and ends 1.2 to 1.9 ms later in the middle, worst 5 % 1.6 to 2.9. The camera reads after it, in every setting.
 - MONITOR (240) with RTSS at 237: a frame's commands wait a drifting 0 to 4.2 ms for their blank (inferred): delay, not unevenness. input_soon's margin climbs to its 3 ms and it practically no longer waits. No beat of 3 a second in the starts at 0 and 2 ahead.
 - The reserve: still no real gain in the starts found; 0 ahead without it behind RTSS lasted 4 s only. Most play at 2 ahead was at a detail of 200 to 250 %, most at 0 with 100 % at 150 %: the two were not compared on equal terms.
+
+THE EVEN CUT IN THE GAME (KZ_MOUSE_CUT=1, KZ_MOUSE_READER=2; 22:18 to 22:45; second level, 4K, MSAA 4, detail 250 %, the user's other settings; RTSS NOT running, our own limiter KZ_CAP=237 in its place; k2xpan.py: SendInput, 1,000 reports a second of 4 counts, 60 degrees a second for
+12 s; the view of each picture from "lat cam"; one run each)
+                                                    off by over 0.5 / 1 ms of movement    worst 1 %, pixels in the middle of 3,840    middle
+  the old way (mc-old)                              47.0 / 22.9 %                         5.5                                         0.6
+  first form, d2521c7 (mc-new)                      14.1 /  1.8                           2.5                                         0.4
+  a time for each report, 32ce7ec (md-new)           6.0 /  2.4                           3.5                                         0.1
+  quicker back, slower forward, d390a63 (me-new)     2.6 /  0.1                           1.2                                         0.1
+  the same, 2 ahead, no reserve (me-a2)              0.3 /  0.0                           0.8                                         0.1
+  the same, FRAME RATE 120 (me-120)                  0.2 /  0.0                           0.2                                         0.0
+- 0 ahead with a reserve of 100 % unless said. Most of what is left in me-new lies in one second in which the card made 222 pictures, not 237: their larger step is right.
+- At 120 without the cut 4 % of the windows are off by a whole frame (none, then two): input_soon misses its blank. With it none.
+- The hand is 1.1 to 1.4 ms older than what had arrived; 2 ahead without a reserve up to 3.9 where the card is full (the frames begin there up to 2 ms sooner or later).
+- UNCAPPED without any limiter (mp-new, mp-old, 254 pictures a second): no pace, so no cut: 59 / 35 % and 53 / 32 % off. As meant, and no gain.
+- The reader: 9,992 reports in 9,992 looks in 10 s, 1.5 to 1.9 ms between two at most. Buttons, wheel, the menu with the pointer (selects and opens), Alt+Tab away (ignored) and back (turns again): work.
+- Not tried: a mouse with 8,000 reports a second, a hand.
