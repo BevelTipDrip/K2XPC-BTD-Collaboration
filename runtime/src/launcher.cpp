@@ -2,6 +2,8 @@
 // warm light, the player's own game art (ICON0 and PIC1 from their PS3_GAME folder, read at run time, never shipped) and a row of
 // actions for keyboard, mouse or controller. Everything is laid out on a 1280x720 page and scaled to the window.
 #include "launcher.h"
+#include "dialogs.h"
+#include "port_settings.h"
 #include "game_build.h"
 #include "ps3pad.h"
 #include "runtime.h"
@@ -169,6 +171,13 @@ struct Ui {
         return {};
     }
 
+    void ask_cap() { // CUSTOM CAP
+        std::wstring t = wide(cap_text(cap_read(settings_file()) / 1000.)); EnableWindow(hwnd, FALSE);
+        while (dialog_text(L"Frames per second for FRAME RATE: CUSTOM, from 30 to 1000", t, 12) == TextResult::ok) {
+            const int v = cap_parse(t); if (v && cap_write(settings_file(), v)) break;
+            MessageBoxW(hwnd, v ? L"userdata\\port_settings.txt could not be written." : L"Please type a number from 30 to 1000. Three decimals count, as in 59.997.", L"K2XPC", MB_OK | MB_ICONWARNING); }
+        EnableWindow(hwnd, TRUE); SetForegroundWindow(hwnd);
+    }
     void rebuild_buttons(Status s) {
         if (updater.busy()) { buttons.clear(); if (updater.state == UpdateState::downloading) buttons.push_back({ L"CANCEL", [] { updater.cancel = true; } }); focus = 0; return; } // nothing else while files are being replaced
         const std::wstring keep = focus >= 0 && focus < (int)buttons.size() ? buttons[focus].label : L""; buttons.clear();
@@ -177,7 +186,7 @@ struct Ui {
         auto bye = [this] { quit = true; }; auto open_data = [] { ensure_data_folder(); ShellExecuteW(nullptr, L"open", data_folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL); };
         auto rescan = [] { check(); }; auto choose = [&] { add(L"CHOOSE FOLDER", [this] { if (pick_data_folder(hwnd)) check(); }); }; auto data_buttons = [&] { add(L"OPEN DATA FOLDER", open_data); choose(); add(L"SCAN AGAIN", rescan); };
         switch (s) {
-        case Status::ready: add(L"PLAY", [this] { std::lock_guard g(info_lock); choice = ready_choice(); quit = true; }); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"SAVES", [] { fs::create_directories(root / "userdata"); ShellExecuteW(nullptr, L"open", (root / "userdata").c_str(), nullptr, nullptr, SW_SHOWNORMAL); }); add(L"REBUILD", [this] { start_build(); }); add(L"CLEAR SHADER CACHE", [this] { game_shaders_clear(root / "game", root / "userdata/gpu"); std::lock_guard g(info_lock); info.status = Status::needs_shaders; }); add(L"QUIT", bye); break;
+        case Status::ready: add(L"PLAY", [this] { std::lock_guard g(info_lock); choice = ready_choice(); quit = true; }); { const size_t at = buttons.size(); add(cap_label(), [this, at] { ask_cap(); if (at < buttons.size()) buttons[at].label = cap_label(); }); } add(L"OPEN DATA FOLDER", open_data); choose(); add(L"SAVES", [] { fs::create_directories(root / "userdata"); ShellExecuteW(nullptr, L"open", (root / "userdata").c_str(), nullptr, nullptr, SW_SHOWNORMAL); }); add(L"REBUILD", [this] { start_build(); }); add(L"CLEAR SHADER CACHE", [this] { game_shaders_clear(root / "game", root / "userdata/gpu"); std::lock_guard g(info_lock); info.status = Status::needs_shaders; }); add(L"QUIT", bye); break;
         case Status::needs_build: add(L"BUILD GAME CODE", [this] { start_build(); }); threads(); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"QUIT", bye); break;
         case Status::needs_shaders: add(L"PREPARE SHADERS", [this] { start_build(true); }); threads(); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"QUIT", bye); break;
         case Status::build_failed: add(L"TRY AGAIN", [this] { start_build(); }); threads(); add(L"OPEN DATA FOLDER", open_data); choose(); add(L"QUIT", bye); break;

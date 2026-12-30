@@ -63,7 +63,7 @@ It has a folder of its own and can stand beside an official K2XPC. To take your 
 your K2XPC folder into this one before the first start. Keep the original: both write to their own copy from then on.
 
 What we suggest, under PC SETTINGS or OPTIONS, PC DISPLAY: with G-Sync or FreeSync, FRAME RATE: VRR, without another limiter such as
-RTSS. With an ordinary screen, a FRAME RATE your PC holds. FRAMES AHEAD and FRAME RESERVE at AUTO; with them you can trade delay for
+RTSS. With an ordinary screen, a FRAME RATE your PC holds. Any other limit: CUSTOM CAP in the launcher, then FRAME RATE: CUSTOM. FRAMES AHEAD and FRAME RESERVE at AUTO; with them you can trade delay for
 steadier frames.
 
 If something is wrong, it helps to know whether one of our changes does it. Open a command prompt in this folder and start it so:

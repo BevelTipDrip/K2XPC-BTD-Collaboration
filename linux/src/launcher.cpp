@@ -4,6 +4,7 @@
 #include "../../runtime/src/game_build.h"
 #include "../../runtime/src/iso.h"
 #include "../../runtime/src/runtime.h"
+#include "../../runtime/src/port_settings.h"
 #include "../../runtime/src/port_text.h"
 #include "../../runtime/src/updater.h"
 #include "deck_clock.h"
@@ -93,6 +94,22 @@ void read_text(Ui& u, const std::wstring& title, const fs::path& file) {
     }
 }
 
+// ---- CUSTOM CAP: a number, typed or changed with the arrows
+void type_cap(Ui& u) {
+    std::wstring t = wide(cap_text(cap_read(settings_file()) / 1000.)); bool bad = false; u.changed = true; u.typing(true);
+    for (;;) {
+        if (u.changed) {
+            u.page(); u.box(64, 44, 70, 84, UI_RED); u.text(Face::bold, 30, 84, 42, L"CUSTOM CAP", UI_WHITE); u.lines(Face::regular, 20, 64, 108, 1150, 2, L"Frames per second for FRAME RATE: CUSTOM in the game, from 30 to 1000. Three decimals count, as in 59.997.", UI_GREY);
+            u.box(64, 190, 464, 250, 0x000000, .6f); u.box(64, 248, 464, 250, bad ? UI_BAD : UI_GREY); u.text(Face::regular, 28, 84, 200, t, UI_WHITE); const float x1 = 86 + u.wide(Face::regular, 28, t); u.box(x1, 202, x1 + 3, 238, UI_RED);
+            u.lines(Face::regular, 20, 64, 274, 1150, 2, bad ? L"This is not a number from 30 to 1000." : u.pad ? L"\x2190 \x2192  one frame less or more     \x2191 \x2193  a tenth     STEAM + X  keyboard" : L"\x2190 \x2192  one frame less or more     \x2191 \x2193  a tenth", bad ? UI_BAD : UI_GREY);
+            float x = 64; u.key(x, 740, Nav::ok, L"OK", true); u.key(x, 740, Nav::back, L"Cancel"); u.show(); }
+        const Nav k = u.next(); for (wchar_t c : wide(u.typed)) if (((c >= L'0' && c <= L'9') || c == L'.' || c == L',') && t.size() < 12) { t += c; bad = false; u.changed = true; } if (u.erase && !t.empty()) { t.pop_back(); bad = false; u.changed = true; }
+        if (const int by = k == Nav::left ? -1000 : k == Nav::right ? 1000 : k == Nav::down ? -100 : k == Nav::up ? 100 : 0) { const int v = cap_parse(t); t = wide(cap_text(std::clamp((v ? v : 60000) + by, CAP_LEAST, CAP_MOST) / 1000.)); bad = false; u.changed = true; }
+        if (k == Nav::ok) { const int v = cap_parse(t); if (v) { if (!cap_write(settings_file(), v)) kz_log("launcher: port_settings.txt cannot be written"); break; } bad = u.changed = true; } if (k == Nav::back || k == Nav::quit) break;
+    }
+    u.typing(false); u.changed = true;
+}
+
 // ---- the page
 struct Page {
     Ui& u; bool direct; struct Action { std::wstring name; std::function<void()> f; }; std::vector<Action> actions; int at = 0; bool quit = false, updated = false, asked = false; UpdateState up_was = UpdateState::idle; LaunchChoice choice; std::vector<uint8_t> art; fs::path art_of; Status was = (Status)-1; std::wstring drawn; std::wstring steam_say; uint32_t steam_rgb = UI_WHITE; uint64_t steam_until = 0, steam_look = 0; // ADD TO STEAM: what became of it, and until when Steam may take
@@ -116,6 +133,7 @@ struct Page {
             add(L"CHOOSE FOLDER", [this] { fs::path p; if (browse(u, p)) { std::error_code ec; chosen_scan = fs::equivalent(p, default_data_folder(), ec) ? fs::path() : p; data_folder = chosen_scan.empty() ? default_data_folder() : chosen_scan; save_folder(); check(); } u.changed = true; }); if (!game_mode) add(L"OPEN DATA FOLDER", [] { ensure_data_folder(); open_folder(data_folder); });
             if (s == Status::ready) { add(L"REBUILD GAME CODE", [this] { start_build(false); }); add(L"PREPARE SHADERS AGAIN", [this] { game_shaders_clear(root / "game", root / "userdata/gpu"); start_build(true); }); }
         }
+        if (s == Status::ready) add(cap_label(), [this] { type_cap(u); actions[at].name = cap_label(); });
         if (deck_clock_possible()) { const auto name = [] { return deck_clock_on() ? L"STEADY GRAPHICS CLOCK: ON" : L"STEADY GRAPHICS CLOCK: OFF"; }; add(name(), [this, name] { deck_clock_set(!deck_clock_on()); actions[at].name = name(); }); }
         if (!steam_until && steam::can_add()) add(L"ADD TO STEAM", [this] {
             if (steam::add()) { steam_until = GetTickCount64() + 60000; steam_look = 0; steam_rgb = UI_AMBER; steam_say = L"Asking Steam to add K2XPC to your library\x2026"; } else { steam_rgb = UI_BAD; steam_say = L"Steam cannot be asked. In Steam: Games, then Add a Non-Steam Game to My Library."; } refill(); });

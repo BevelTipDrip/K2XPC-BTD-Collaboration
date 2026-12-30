@@ -1,0 +1,25 @@
+// FRAME RATE: the player's own number (CUSTOM), its place in port_settings.txt, and the order in which the menu goes through the rates.
+#include "../../runtime/src/port_settings.h"
+#include "../../runtime/src/runtime.h"
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <sstream>
+#include <vector>
+extern double test_hz; extern std::filesystem::path test_root; static int wrong, checks;
+static void is(bool ok, const char* what) { checks++; if (!ok) { wrong++; printf("WRONG: %s\n", what); } }
+static std::string order() { std::string o; const std::string first = gfx_value(GFX_FPS); std::string v = first; do { o += (o.empty() ? "" : " | ") + v; gfx_step(GFX_FPS, 1); v = gfx_value(GFX_FPS); } while (v != first && o.size() < 600); return o; }
+int main() {
+    const struct { const wchar_t* text; int want; } P[] = { { L"59.997", 59997 }, { L"59,997", 59997 }, { L" 60 fps", 60000 }, { L"60", 60000 }, { L"30", 30000 }, { L"29.999", 0 }, { L"1000", 1000000 }, { L"1000.001", 0 }, { L"", 0 }, { L".", 0 }, { L"abc", 0 }, { L"60.0.1", 0 }, { L"-60", 0 }, { L"143.8564", 143856 }, { L"99999999999999999999", 0 }, { L"237.", 237000 } };
+    for (auto& p : P) { const int v = cap_parse(p.text); is(v == p.want, "cap_parse"); if (v != p.want) printf("  \"%ls\": %d, not %d\n", p.text, v, p.want); }
+    is(cap_text(59.997) == "59.997", "text 59.997"); is(cap_text(60) == "60", "text 60"); is(cap_text(100) == "100", "text 100"); is(cap_text(59.94) == "59.94", "text 59.94"); is(cap_text(239.9966) == "239.997", "text 239.997");
+    for (int v = CAP_LEAST; v <= CAP_MOST; v += 7) { const std::string s = cap_text(v / 1000.); if (cap_parse(std::wstring(s.begin(), s.end())) != v) { is(false, "a number does not come back as it was written"); break; } } checks++;
+    const auto f = test_root / "port_settings.txt"; std::filesystem::create_directories(test_root); std::error_code ec; std::filesystem::remove(f, ec);
+    is(cap_read(f) == 60000, "60 without a file"); is(cap_write(f, 59997) && cap_read(f) == 59997, "written without a file");
+    { std::ofstream o(f); o << "display 1\nfps 60\nmsaa 2\ncustom_fps 50000\ngyro 1\n"; } is(cap_write(f, 143856), "written"); { std::ifstream i(f); std::stringstream s; s << i.rdbuf(); is(s.str() == "display 1\nfps 60\nmsaa 2\ngyro 1\ncustom_fps 143856\n", "the rest of the file stays"); }
+    port_settings_load(); is(custom_fps() == 143.856 && port_settings().fps == 60, "loaded");
+    for (double hz : { 240., 60., 59.94006, 90., 144., 0. }) { test_hz = hz; const std::string o = order(); printf("%8.3f Hz: %s\n", hz, o.c_str()); is(o.find("143.856") != o.npos, "CUSTOM is there"); }
+    test_hz = 240; for (int n = 0; n < 40 && gfx_now(GFX_FPS) != FPS_CUSTOM; n++) gfx_step(GFX_FPS, 1); is(gfx_now(GFX_FPS) == FPS_CUSTOM, "CUSTOM can be chosen"); is(cap_read(f) == 143856, "the game keeps the number when it saves"); is(frames_ahead() == 1, "AUTO is 1 at CUSTOM");
+    { std::ifstream i(f); std::stringstream s; s << i.rdbuf(); is(s.str().find("fps -4\n") != std::string::npos, "saved as -4"); } gfx_step(GFX_FPS, 1); is(gfx_now(GFX_FPS) == -1, "UNCAPPED is the last"); gfx_step(GFX_FPS, 1); is(gfx_now(GFX_FPS) == 30, "then 30 again");
+    printf("settings: %d checks, %d wrong\n", checks, wrong); return wrong != 0;
+}

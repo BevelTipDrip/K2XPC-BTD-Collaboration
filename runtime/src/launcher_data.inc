@@ -160,6 +160,9 @@ struct Info {
 std::mutex info_lock; Info info; std::atomic<int> check_serial{ 0 };
 std::unique_ptr<GameBuild> build; std::thread build_thread; ULONGLONG build_started = 0;
 fs::path root, config_file, data_folder; // data_folder: where the launcher looks, root / kDataFolderName unless the player chose another (k2xpc.cfg: scan_folder)
+// FRAME RATE: CUSTOM in the game: its number is typed here (CUSTOM CAP) and kept with the settings of the game
+fs::path settings_file() { return root / "userdata" / "port_settings.txt"; }
+std::wstring cap_label() { return L"CUSTOM CAP: " + wide(cap_text(cap_read(settings_file()) / 1000.)) + L" FPS"; }
 fs::path chosen_scan; // k2xpc.cfg: scan_folder; empty: the default one
 fs::path default_data_folder() { return root / kDataFolderName; }
 LaunchChoice ready_choice() { LaunchChoice c{ true, info.eboot, root / "userdata", info.folder }; std::copy(std::begin(info.dlc.file), std::end(info.dlc.file), c.dlc); return c; } // with info_lock held

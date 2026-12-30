@@ -1,0 +1,2 @@
+# bash tests/settings/run.sh: the player's own frame rate, its file, and the order of the rates. Nothing of the game is needed.
+cd "$(dirname "$0")/../.." && . ./env.sh && mkdir -p build/tests/settings && clang-cl -nologo -std:c++20 -O1 -EHsc -D_CRT_SECURE_NO_WARNINGS -Iruntime/include tests/settings/test.cpp tests/settings/host.cpp runtime/src/port_settings.cpp runtime/src/port_text.cpp -Febuild/tests/settings/test.exe -Fobuild/tests/settings/ && ./build/tests/settings/test.exe
