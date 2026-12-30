@@ -5,7 +5,7 @@ sockets, "the network is up" and a signed-in identity. `runtime/src/net.cpp` has
 used and `offline.cpp` answers as before (SERVICES.md, "Offline"): the program opens no connection for it, and the launcher asks nobody before ONLINE is opened.
 
 This comes from [K2XPC-MP](https://github.com/Palamartchuk/K2XPC-MP) by Palamartchuk. Its players, servers, links and invitations fit with these: what goes over the network kept its names (`/k2mp/...`, `K2MP`).
-K2XPC has no server in it and names none. Whoever wants to run one finds a server and its source at K2XPC-MP.
+K2XPC has no server in it. The public ones it offers are in `online/server.txt`. Whoever wants to run one finds a server and its source at K2XPC-MP.
 
 **To play:** ONLINE in the launcher, a name, then a server: a public one from the list, a link that somebody sent (copy it, OPEN INVITATION), or HOST ON THIS PC where a server lies beside K2XPC.exe.
 After that PLAY, and in the game WARZONE, JOIN GAME.
@@ -22,7 +22,7 @@ A made invitation is put into the folder `invitations` beside K2XPC.exe.
 
 ### The first start
 Who never had a server (no `servers.json`) and opens ONLINE is offered one: from an invitation in the folder `invitations`, from a link among what is copied, or the first server of `online/server.txt` that answers.
-That file comes from this repository, from raw.githubusercontent.com (so GitHub sees the player's address, and the servers on the list do too). It names no server yet, and nobody's address is in the program; the page then says
+That file comes from this repository, from raw.githubusercontent.com (so GitHub sees the player's address, and the servers on the list do too). It is the only place that names a server: nobody's address is in the program. When the list is empty or none of them answers, the page says
 how to get a link. The file explains itself.
 With online play off, WARZONE in the game says that it is switched on in the launcher, and leads back to the menu as before (`offline.cpp`).
 
