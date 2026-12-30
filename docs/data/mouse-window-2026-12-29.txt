@@ -1,0 +1,18 @@
+WHEN THE MOUSE IS READ (2026-12-29; 854ec61 and before; RTSS at 237, 240 Hz G-Sync; an agent's evaluation, repeated once; in .pace files kind 3 is the game's steps, kind 2 the monitor's refreshes)
+
+UNCAPPED, no reserve (fa-un-0, -1, -2; k2xlatency marks)   0 ahead          1 ahead          2 ahead
+  frame starts, sd, ms                                     0.04 to 0.13     2.7 to 3.2       0.04 to 0.10
+  from one reading to the next, 1 % / 99 %, ms             2.1-2.3 / 6.1-6.3   0.7-1.2 / 9.4-10.1   2.2 / 6.2
+  off from the pictures' time by over 1 ms                 22 to 23 %       68 to 97 %       22 to 24 %
+  steps of the game's clock, sd, ms                        0.003 to 0.009   0.17 to 0.18     0.003 to 0.008
+On the screen, a pan of 90 degrees a second, FOV 90, 3840 wide, in the middle (calculated; a step is 12.7 pixels): 0 and 2 ahead usually 0.6 to 0.8 pixels off, worst 5 % 5 to 6, worst 1 % 6 to 6.6; 1 ahead usually 8 to 10, worst 1 % 16 to 18.
+
+THE USER'S SESSION (release-20261229-204524, 37 minutes; places not controlled): FRAME RATE at MONITOR (240) from 66 to 1,337 s, then UNCAPPED; RTSS holding from about 882 s. Frame starts against the calls' middle, UNCAPPED, RTSS holding, LEVEL OF DETAIL 150 %:
+  ahead  reserve   seconds   off by over 0.5 / 1 ms
+  0      100 %     124         2.3 /   0.4 %
+  0      none        4         0.2 /   0.1      too short
+  1      none       22       100   / 100
+  2      none       34        10.0 /   2.1
+  2      100 %      30         7.1 /   1.1
+  At MONITOR with 2 ahead and 100 %: 0.4 % at a detail of 150 %, 37.5 % at 200 %.
+Scripts: <workspace>/captures/research/mouse.
