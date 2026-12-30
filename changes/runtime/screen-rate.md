@@ -1,7 +1,7 @@
 ---
 id: screen-rate
 title: "Linux: the game's frame rate follows the screen again after every change of its rate, and at 59 or 62 Hz too"
-digest: "Upstream looks for a changed screen rate after 8 s, only four times, then keeps to a timer (59.94). More frames than refreshes fill the queue: 29, 4, 29 ms."
+digest: "Still broken (2026-12-30): after the 4th change of the screen's rate in play it is lost for good; AUTO then goes by SDL's 89.887. look_now closes it."
 chapter: port
 plain: "On the Steam Deck the screen's rate is a slider. When it is not exactly the game's 60, or has been changed four times, game and screen drift against each other, and the picture turns uneven for a while, again and again. Now the game goes along with the screen."
 gain: "on a pretended screen 60.003 a second instead of 59.940 after the fourth change; on the Deck with one change no different from before"
@@ -29,7 +29,7 @@ depends_on: []
 related:
   - "[[present-thread]]"
   - "[[steady-clock]]"
-checked: 2026-12-28
+checked: 2026-12-30
 ---
 ## What it does
 
@@ -62,3 +62,4 @@ With a fixed FRAME RATE the engine's blanks come from a timer that upstream move
 - 2026-12-28: found because the user asked: "Can you not see when the setting was changed in the log and where that aligns with the frames?" Until then the unevenness was put down to `KZ_CAP` alone, to the anti-aliasing and to the clock.
 - 2026-12-29: **`KZ_ARRIVE=ms`** (test/even-beat): nine of ten frames are to be done so long before the refresh. Upstream aims at 4 to 9 ms, which is too late for gamescope: it chooses the picture 2 to 5 ms before the refresh and takes note of a frame up to 4 ms after the call. 13: 1.2 repeated pictures a minute instead of 11.8 on the Deck, still view.
 - 2026-12-29: `KZ_ARRIVE` was held to 85 % of a refresh ("15" was 14.2 ms at 60 Hz; at 90 Hz 0.4 ms before the call). Without that limit since ccbce64 (test/even-beat); 14 with `KZ_BEAT=3`, `KZ_LEAD=9` ([present-thread](../renderer/present-thread.md)). 90 Hz: not measured.
+- 2026-12-30: **point 1 above does not hold in play.** The user: AUTO on the Deck "always 90". Their session: four looks, then never again; AUTO at 80 to 101 on a screen of 76 Hz and at 84 on one of 60. The pretended screen of the test never fails a question; the real one seems to while its rate changes ([data](../../docs/data/deck-screen-lost-2026-12-30.txt)). Proposed, not built: start the count again whenever a screen that was followed is lost, and keep looking on that same card.

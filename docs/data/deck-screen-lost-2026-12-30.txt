@@ -1,0 +1,37 @@
+THE SCREEN IS LOST AFTER THE FOURTH CHANGE OF ITS RATE (Steam Deck, the user's own session, log of 2026-12-30)
+
+The user: "Auto on the deck doesn't lock to 60, it's always 90(89.9xxx)" and "When the decks display is set to any
+refresh rate, the in-game auto setting always shows ~90".
+
+Measured (tools/k2xscreenlost.py LOG 2266): fps of stretches of 300 frames without any change of a setting or of the
+screen. "Deck says": the refresh cycle gamescope told last. "found": the kernel's rate our code read last.
+
+before  60        Deck says 60.0  found 60.003  follow  blocks  14  fps median  60.0   59.8.. 60.7
+before  AUTO      Deck says 60.0  found 60.003  follow  blocks  90  fps median  60.0   58.7.. 61.0
+before  UNCAPPED  Deck says 60.0  found 60.003  timer   blocks  33  fps median  59.8   38.9.. 84.9
+before  AUTO      Deck says 90.0  found 90.004  follow  blocks  34  fps median  86.1   67.9.. 90.6
+before  UNCAPPED  Deck says 90.0  found 90.004  timer   blocks  60  fps median  88.0   79.0..101.4
+before  90        Deck says 90.0  found 90.004  follow  blocks  23  fps median  84.0   62.5.. 90.0
+before  AUTO      Deck says 60.0  found 90.004  timer   blocks   1  fps median  90.7   90.7.. 90.7
+AFTER   AUTO      Deck says 90.0  found 60.003  timer   blocks   6  fps median  86.3   82.8.. 86.6
+AFTER   AUTO      Deck says 76.0  found 60.003  timer   blocks  15  fps median  92.1   79.8..101.4
+AFTER   UNCAPPED  Deck says 76.0  found 60.003  timer   blocks  55  fps median  75.2   64.8.. 81.0
+AFTER   75        Deck says 76.0  found 60.003  timer   blocks  10  fps median  71.7   65.1.. 75.1
+AFTER   75        Deck says 73.0  found 60.003  timer   blocks   1  fps median  70.0   70.0.. 70.0
+AFTER   UNCAPPED  Deck says 90.0  found 60.003  timer   blocks   1  fps median  86.0   86.0.. 86.0
+AFTER   90        Deck says 90.0  found 60.003  timer   blocks  13  fps median  81.8   74.5.. 86.2
+AFTER   90        Deck says 60.0  found 60.003  timer   blocks   3  fps median  84.6   82.8.. 85.4
+AFTER   AUTO      Deck says 60.0  found 60.003  timer   blocks   8  fps median  84.0   82.6.. 85.4
+AFTER   60        Deck says 60.0  found 60.003  timer   blocks  55  fps median  60.0   58.9.. 61.2
+AFTER   60        Deck says 90.0  found 60.003  timer   blocks   1  fps median  60.0   60.0.. 60.0
+AFTER   UNCAPPED  Deck says 60.0  found 60.003  timer   blocks  28  fps median  59.8   59.0.. 86.9
+found lines: 4  given up lines: 0
+
+Read in the code (linux/src/display_sync.cpp, the same up to 3349dcb): when the slider moves, the question for the last
+refresh fails once; look_now() then closes the screen. display_follow() starts its count of looks (idle) again only when
+it sees the change itself, with the screen still open, so here it never does. The looks left are number 0, 8, 16 and 24:
+four, over the whole session. The log has exactly four "refreshes at" lines and no fifth, though gamescope told twelve
+changes from then on. After that the rate is SDL's, 89.887, for AUTO and for the menu.
+
+Inferred, not tried: that the question fails because the screen is being set up anew at that moment.
+Not explained: why AUTO and 90 ran at 84 on a screen of 60 while UNCAPPED stayed at 60.
