@@ -18,3 +18,13 @@ THE USER'S SESSION THERE (sixty-20261230-132919, 13:29 to 13:31; fixed 60, FRAME
 - From 45 s to the end: 60.02 a second, 1 % / 0.1 % low 60.0 / 59.7, longest 18.15 ms. One picture off by more than 0.2 ms: at 85.2 s, 18.15 ms and then 15.19. F8 was pressed at 92 s.
 - Its cause, from F8's recording: the game and the queue were in time. The first of the frame's batches began on the card 2.87 ms after it was sent; usual 0.32, at most 0.40 in the 120 pictures around it. The card then worked as long as always (6.3 ms, usual 6.1). So the card was
   late to begin: something else had it for 2.5 ms, or it had gone to sleep (it works 6 of 16.7 ms). Which of the two this recording cannot tell; WPR JitterGpu could (skill gpu-profiling). The picture was still some 9 ms in front of the refresh [inferred: no refreshes were recorded in this session].
+
+THE SAME WITH G-SYNC AT 240 HZ (gs-60, 14:04 to 14:09; the user had switched back; 4f767e8, play-release, MSAA 2, everything at AUTO, the same four views of 50 s, one run, everything recorded). "its refresh is variable": the frames keep to a timer at 59.94 Hz.
+          a second, 1 % / 0.1 % low, longest      late pictures (over 1.25 steps)     from the input to the screen, middle / worst 1 %
+  smoky   59.9  59.9 / 59.8  17.5 ms              0                                   35.8 / 49.8 ms
+  turning 59.9  59.9 / 59.2  18.1                 0                                   36.7 / 45.1
+  light   59.9  59.9 / 59.9  16.7                 0                                   33.8 / 42.0
+  a pan   59.9  59.9 / 58.5  17.5                 0                                   35.1 / 43.4
+- No late picture in some 12,000: the one of the night (qn-60) did not come again. 5 to 6 ms quicker than on the fixed 60 Hz screen, where a finished picture stands 11 ms in front of the refresh.
+- The card began more than 2 ms late 25 times in 14,742 starts (menus and loading in it), on the fixed screen 15 in 14,770 (card-starts-late).
+- After the level had loaded the presenting thread kept pictures back by 38 ms and took some twenty seconds to come down to 3.

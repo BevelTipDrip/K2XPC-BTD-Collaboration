@@ -30,6 +30,7 @@ How long the card takes to begin after a rest of 1.5 ms or more (`tools/k2xcards
 | that session, F8 (the last minute) | 3,978 | 0.32 ms | 1.11 | 18.2 | 113 | 4 |
 | that session, all of it | 6,678 | 0.32 | 1.58 | 18.2 | 434 | 57 |
 | fx-60, 4 minutes by script (MSAA 2) | 14,770 | 0.34 | 0.86 | 16.3 | 34 | 15 |
+| gs-60, the same with G-Sync at 240 Hz | 14,742 | 0.34 | 0.63 | 10.9 | 42 | 25 |
 
 So it is rare, but not a single case. On a fixed screen at 60 nothing shows, since the pictures stand some 11 ms in front of the refresh; with G-Sync, and near the limit of the card, it would.
 
