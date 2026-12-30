@@ -100,7 +100,7 @@ int gfx_now(int r) { return settings[r].now; }
 static std::string reserve_text(int v) { // with its length where a frame's time is known
     const int f = settings[GFX_FPS].now; const bool free = f == -1 || f == FPS_VRR; const double hz = f == FPS_CUSTOM ? custom_fps() : f == 0 || f == -2 ? display_hz() / (f ? 2 : 1) : f, T = free ? kz_pace_us.load() / 1000. : hz > 1 ? 1000 / hz : 0; if (v < 0) return tr("OFF");
 #ifdef _WIN32
-    if (!v) return std::string(tr("AUTO")) + " (" + (free ? std::string(tr("OFF")) : "1 MS") + ")";
+    if (!v) { char a[32]; snprintf(a, sizeof a, " (%.1f MS)", reserve_auto((hz > 1 ? 1000 / hz : 1000 / 60.) * 1e6, 1e6) / 1e6); return std::string(tr("AUTO")) + (free ? " (" + std::string(tr("OFF")) + ")" : std::string(a)); }
 #else
     if (!v) return std::string(tr("AUTO")) + " (" + (free ? std::string(tr("OFF")) : "5 MS") + ")";
 #endif

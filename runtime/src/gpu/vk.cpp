@@ -570,7 +570,7 @@ static const double beat_margin = pace_set("KZ_BEAT_MARGIN", 5) * 1e6; // as whe
 #endif
 static double beat_steer(double due, double done, double every) { // how much later (or earlier, below 0) the next frame is due than one frame on: from how long before their moment the last 125 were done
     static double early[125]; static u32 n; early[n++ % 125] = due - done; if (n < 25) return done > due ? done - due : 0; double v[125]; const u32 k = std::min(n, 125u), at = k / 25; std::copy(early, early + k, v); std::nth_element(v, v + at, v + k);
-    const double off = reserve_ns(every, beat_margin) - v[at]; return std::clamp(off * .02, -3e4, 6e4); }
+    const double off = reserve_ns(every, reserve_auto(every, beat_margin)) - v[at]; return std::clamp(off * .02, -3e4, 6e4); }
 static const double beat_after = pace_set("KZ_BEAT_AT", 2) * 1e6;
 // KZ_BEAT=3: every frame has a refresh of its own, and how long before it the frame is done comes from where the blanks lie (display_sync.cpp), which knows no whole refreshes. So a frame could belong to a refresh it is always a little too late for: after a stutter with much
 // FRAME RESERVE, and at 90 Hz with 9 + 5 ms, longer than a refresh. It then goes at once, at any place. Or it stands one refresh too long in front of the screen. So once in 30 frames: all too late though the game holds its rate: one refresh later for good (a picture stays for two);
