@@ -18,6 +18,11 @@ docs:
 ---
 ## Now (2026-12-29)
 
+**2026-12-30, 21:20: ON HOLD.** The user: "Hold off on the release, because there's definitely something weird going on with the frame pacing architecture... Can you draw me a diagram of the frame start/present pipeline". Drawn from measured times: [frame-pipeline](../docs/data/frame-pipeline-2026-12-30.txt). Also decided by them:
+- No tip to use 57 or 65 against flicker at 60 ("I wouldn't suggest 57/65"): taken out of README and release text (fac93e8; the packages of 15:08 still have it).
+- No quicker way back after loading: "The input delay when loading in is fine. Frametime stability is more important, we can deal with input latency for a moment after loading."
+- **AUTO on the Deck**: "Auto on the deck doesn't lock to 60, it's always 90(89.9xxx)". The menu's number is wrong: `display_hz` on Linux tells SDL's rate, which stays at 89.887 while the kernel's is 60.003 (`display_follow` uses that). Whether the frames themselves went at 90 in their session is open: its log was not read yet (the Deck slept).
+
 **The user:** "I'd like to build windows/Linux versions and post a release on our repo for people to test." Nothing is published without a go for the finished text and files.
 
 ## Before anything goes out

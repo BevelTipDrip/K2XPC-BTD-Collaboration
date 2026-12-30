@@ -1,0 +1,14 @@
+ONE FRAME AT A CAP, STEP BY STEP (2026-12-30; ra-60, ra-120, ra-c237: 9ed2aa7, G-Sync, 240 Hz, 4K, MSAA 2, everything at AUTO; middle values of 3,000 to 7,000 frames; tools/k2xpipe.py). Milliseconds before (-) or after the blank that lets the frame go:
+                                         60        120       CUSTOM 237
+  the frame begins (main thread)        -16.9      -8.6      -4.4       its logic takes 1.2 to 1.6 ms, a tick is among it 15 times a second
+  waits on purpose (input_soon)          14.6       6.7       2.6       lasting
+  reads the input (camera)               -1.3      -1.1      -1.1
+  asks for the flip                      -0.6      -0.6      -0.6
+  gets past the leave (queue)            +0.3      +0.2       0.0
+  first batch sent / begins on the card  +1.1/1.4  +0.7/0.8  +0.4/0.6
+  handed over                            +8.9      +5.4      +3.5       (with 1 ms of reserve at 60: +5.7, the picture being done at +5.6)
+WHAT THE FLIP CONTAINS (qt-60, a timeline of 120 frames, 1704950; tools/k2xtljobs.py; ms after the blank before): camera 14.22, flip asked for 14.95, then elf13 (visibility) 15.16 to 15.56, elf08 (geometry) 15.34, elf07, elf06 to 15.60, elf09, in every frame. So the draw lists made with a
+camera begin AFTER the flip command of the same turn of the main loop: they are in the next one's. That is the "one frame deeper" of the pictures of the 29th (correlation 0.998 with the input before, 0.975 with its own; input-latency-2026-12-29.txt).
+- At 60 a picture is some 28 ms old when it shows, from the reading of its input: 1.7 until its lists are done, 16.3 WAITING FOR ITS BLANK, 5.6 queue and card, 3.3 reserve, 0.9 to the screen (G-Sync).
+- The wait before the camera holds up the flip of the lists that are ready already. Asking for that flip before the wait instead of after it could let them go a blank sooner: some 14 ms at 60, 6 at 120 [estimated; it changes the order of the engine's own steps; nothing built].
+- The wait puts all of the work into the last 2 ms before the blank, with 0.4 ms of margin, and leaves 14 unused.
