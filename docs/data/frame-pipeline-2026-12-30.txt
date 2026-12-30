@@ -12,3 +12,20 @@ camera begin AFTER the flip command of the same turn of the main loop: they are 
 - At 60 a picture is some 28 ms old when it shows, from the reading of its input: 1.7 until its lists are done, 16.3 WAITING FOR ITS BLANK, 5.6 queue and card, 3.3 reserve, 0.9 to the screen (G-Sync).
 - The wait before the camera holds up the flip of the lists that are ready already. Asking for that flip before the wait instead of after it could let them go a blank sooner: some 14 ms at 60, 6 at 120 [estimated; it changes the order of the engine's own steps; nothing built].
 - The wait puts all of the work into the last 2 ms before the blank, with 0.4 ms of margin, and leaves 14 unused.
+
+MEASURED PICTURE BY PICTURE, NOT ADDED UP (k2xlatency.py, "read to screen", the middle; 90 % within 0.5 ms of it unless said): ra-60 (reserve 4 ms) smoky 29.3, swing 31.5, light 28.3, pan 29.5. gs-60 (1 ms) 26.6 (smoky, 90 %: 29.4), 28.5, 25.5, 26.8. qn-60-2 (2 ahead, 1 ms) smoky 43.5, so 16.9 more. ra-120 smoky 16.5. ra-c237 smoky 11.2.
+The user, on the first drawing: "where is 28ms coming from? How can in Input window meant for a frame that spends 16.66ms on screen extend to 28ms?" It is the age of a picture when it appears, not a window: two are in the making at once. What waits 16.3 ms are the drawing instructions, not a finished picture ("finished and waiting" was wrong). The page was drawn anew: pictures as rows, one picture with each setting under it, the clocks with the one that leads.
+A picture that misses its beat by a little goes at once, not a beat later (the label keeps the leave): the reserve has to take that up too.
+
+DOES THE WAIT FOR THE INPUT COST EVENNESS? (tools/k2xinputlate.py; the runs of the 30th; nothing run for it)
+The user: "I think the scheme being used to wait for Inputs ia less than ideal, if we are losing CPU/GPU time and frametime stability, it's not worth the small gain. If it's disturbing pacing enough that we are adding margin back in somewhere else, it could even have a negative impact on end to end latency."
+                 waits   game too late for the beat    pictures over 0.5 ms off, of these within 45 ms of a missed beat (by chance)
+  gs-60          14.4      0.65 % of 13,722              8 of 11,881     0  (0.0)      reserve 1 ms
+  ra-60          14.6      0.16 % of 13,716              0 of 11,881     -             reserve 4 ms
+  ra-120          6.7      0.07 % of  9,344              0 of  7,075     -
+  ra-c237 still   2.6      14 frames                     0 of  6,992     -
+  ra-c237 turning          77 frames                    30 of  6,986    18  (3.5)
+- At 60 the pictures that came late were not those that missed the beat: the reserve was made longer for delays on the way to the card. At 237, turning in the heavy view, more than half are. That both happen together does not show which causes which.
+- Read in the code (gcm.cpp, jit_blank): the margin grows only when more than 3 of 60 frames miss the beat, and shrinks again by 0.05 ms down to 0.4 when none does. So it accepts up to 5 % of misses on purpose: made for delay, not for evenness.
+- What it saves, worked out: 14.6 ms at 60, 6.7 at 120, 2.6 at 237. What the longer reserve costs: 2.8 (measured), 1.1, 0.1. No run of ours has the wait off (KZ_JIT=0, INPUT DELAY: ORIGINAL), neither here nor on the Deck.
+- To try: the wait off, with 1 ms and with the usual reserve, at 60, 120 and 237. Then a gentler wait: a fixed share of the frame in hand, none where the game has no time to spare.
