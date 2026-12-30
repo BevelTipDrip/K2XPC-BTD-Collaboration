@@ -108,7 +108,7 @@ def show(name, v, r):
     f = lambda x: ' '.join('%6.1f' % y for y in np.percentile(x, P))
     print('%-10s %-6s %6d frames, %5.1f shown a second | input to screen %s | read to screen %s | age %s | last commands to screen %5.1f' % (
         name, v, r['n'], 1000 / r['shown'].mean(), f(r['whole']), f(r['read']), f(r['age']), np.median(r['cmd'])))
-    print('%-17s shown: 1 %% %5.0f, 0.1 %% %5.0f, longest %5.1f ms, over 1.5 periods %.2f %% | calls: 1 %% %5.0f, 0.1 %% %5.0f | seen wrong by over 0.25 ms %4.1f %%, over 1 ms %4.1f %% | never seen %.2f %% | %d flicks: turned %s ms after the hand%s' % (
+    print('%-17s shown: 1 %% %5.0f, 0.1 %% %5.0f, longest %5.1f ms, over 1.5 periods %.2f %% | calls: 1 %% %5.0f, 0.1 %% %5.0f | turned by the hand, shown wrong by over 0.25 ms %4.1f %%, over 1 ms %4.1f %% | never seen %.2f %% | %d flicks: turned %s ms after the hand%s' % (
         '', low(r['shown'], 99), low(r['shown'], 99.9), r['shown'].max(), 100 * (r['shown'] > 1.5 * r['period']).mean(), low(r['call'], 99), low(r['call'], 99.9), 100 * (r['wrong'] > .25).mean(), 100 * (r['wrong'] > 1).mean(),
         100 * r['unseen'], len(r['hit']), '%.1f (%.1f to %.1f)' % tuple(np.percentile(r['hit'], (50, 5, 95))) if len(r['hit']) else '-', '' if r['n'] >= 10000 else ' | under 10,000 frames: the 0.1 %% rests on %d' % max(1, r['n'] // 1000)))
 

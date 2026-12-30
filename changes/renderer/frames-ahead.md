@@ -59,7 +59,7 @@ The user's aim, from MediEvil: "things are set up to let the CPU run ahead, to t
 
 ## Evidence
 
-- **0, 1 and 2 side by side (2026-12-29, [data](../../docs/data/frames-ahead-0-1-2-2026-12-29.txt)).** Behind RTSS at 237, from the input to the screen 13.1, 14.6 to 15.0 and 17.3 ms; what moves shown wrong by over 1 ms in 22, 90 to 99 and 23 % of the frames. 0 costs no frame rate, not even with a full card. Through an explosion it has nothing in hand: 0.1 % low on the
+- **0, 1 and 2 side by side (2026-12-29, [data](../../docs/data/frames-ahead-0-1-2-2026-12-29.txt)).** Behind RTSS at 237, from the input to the screen 13.1, 14.6 to 15.0 and 17.3 ms; what moves by the game's clock off by over 0.25 ms in 0.1 to 0.5, 9 to 16 and 0.1 to 0.3 % of the frames (what the mouse turns off by over 1 ms: 22, 90 to 99, 23 %: k2xlatency.py's "seen wrong" is that). 0 costs no frame rate, not even with a full card. Through an explosion it has nothing in hand: 0.1 % low on the
   screen 201 against 217, on six cores 159 against 184. At 120: 18.6, 18.8, 26.7 ms.
 - **In the menu since then** (FRAMES AHEAD: AUTO, 0, 1, 2; release/btd-0.1), at once and without a new start. The user: "We should probably makes this user selectable as 1, or 2 frames. Does 0 frames technically work? What's the penalty?"
 
