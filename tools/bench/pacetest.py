@@ -1,5 +1,5 @@
 # pacetest.py NAME PACING [ENV=VALUE ..]: how even the frames are under several limits, in a real window, from a copy of a save (SAVE), standing or turning evenly (TURN=look/200/0).
-# PHASES: "FPS:CAP ..", CAP a frame limit from outside (vk.cpp, KZ_TEST_CAP; 0 none, b: it waits after the present). H, W: size; SECS: length of a phase; SET: more settings "a b;c d". Prints evenness.py per phase.
+# PHASES: "FPS:CAP ..", CAP a frame limit from outside (vk.cpp, KZ_TEST_CAP; 0 none, b: it waits after the present; 0_2_27: none, a present takes 2 ms, a picture 27 on the graphics card). H, W: size; SECS: length of a phase; SET: more settings "a b;c d". Prints evenness.py per phase.
 import os,sys,time,subprocess,evenness
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..')); E=os.environ.get
 n,pacing=sys.argv[1:3]; r='build/runs/'+n; phases=E('PHASES','60:0 120:0 120:60 -1:72b').split(); secs=float(E('SECS','6'))
@@ -27,7 +27,7 @@ def look():
         time.sleep(.7)
 threading.Thread(target=look,daemon=True).start()
 for x in phases:
-    f,c=x.split(':'); put(r+'.live','fps '+f); put(r+'.cap',c); time.sleep(float(E('SETTLE','3')))
+    f,c=x.split(':'); put(r+'.live','fps '+f); put(r+'.cap',c.replace('_',' ')); time.sleep(float(E('SETTLE','3')))
     for again in range(4): # a phase during which another game ran is done again
         while others()>1 and p.poll() is None: time.sleep(.5)
         time.sleep(1); seen[0]=0; a=time.perf_counter_ns()

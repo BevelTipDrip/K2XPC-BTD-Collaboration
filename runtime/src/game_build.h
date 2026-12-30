@@ -2,10 +2,10 @@
 // the bundled clang compiles the result and lld links it against the exe. Nothing of the game is in what K2XPC ships.
 // The install folder holds what it needs (docs/K2XPC.md):
 //   sdk/include/kz/*.h  sdk/game/*.cpp, k2xpc_game.def  sdk/lib/kz2.lib    the runtime's side
-//   tools/ppurecomp.exe  tools/hooks.txt  tools/spurecomp/*.py               the recompilers
+//   tools/ppurecomp.exe  tools/hooks.txt                                    the PPU recompiler
 //   toolchain/llvm/bin/clang-cl.exe, lld-link.exe, lib/clang/*/include      the compiler
-//   toolchain/python/python.exe                                             for the SPU recompiler and the shaders (KZ_PYTHON names another)
-//   sdk/shaders/pipelines.k2x  tools/shaders/*.py  tools/psarc/psarc.py     the shaders: render states and program hashes, no code
+//   sdk/shaders/pipelines.k2x                                               the shaders: render states and program hashes, no code
+// The SPU recompiler and the collection of the shaders are in the exe itself (tools/setup, --recompile-spu and --collect-shaders). Up to 1.1.7 they were Python scripts.
 #pragma once
 #include <atomic>
 #include <cstdint>
@@ -54,6 +54,7 @@ struct GameBuild {
 };
 bool game_build_run(GameBuild& b);         // blocks; false: b.error says why
 bool game_build_current(const std::filesystem::path& root, const std::filesystem::path& eboot, const std::filesystem::path& out); // the module is there and was built from this EBOOT by this K2XPC
+void game_build_tidy(const std::filesystem::path& root, const std::filesystem::path& out); // when the launcher starts, before it looks whether the game is built: takes away the Python files of versions up to 1.1.7
 // The program pack, the pipeline list and the driver cache are there
 constexpr int kShaderTranslator = 3; // raise when the shader translator writes other code for the same programs: the driver's cache is of no use then, and the launcher has the shaders prepared again (2: constants rounded to half precision here, 18 December 2026; 3: polygon stipple, 22 December 2026)
 // A map pack (dlc_N_data_ps3.psarc): whole (a decrypted PSARC archive with all its data there), still encrypted, or damaged. The game starts with any of them, but takes
@@ -62,7 +63,7 @@ constexpr int kShaderTranslator = 3; // raise when the shader translator writes 
 std::string archive_problem(const std::filesystem::path& file);
 enum class PackState { whole, encrypted, damaged };
 PackState pack_check(const std::filesystem::path& file);
-// The packs in use, as "1:150611248 2:176158970" (number and size), from files[1] to files[9]; and whether the program pack was made with all of them (packs.txt beside it, prepare.py).
+// The packs in use, as "1:150611248 2:176158970" (number and size), from files[1] to files[9]; and whether the program pack was made with all of them (packs.txt beside it, tools/setup/collect.cpp).
 // tried: one that could not be read counts as well, or the launcher would ask for the shaders for ever
 std::string packs_id(const std::filesystem::path* files);
 bool packs_prepared(const std::filesystem::path& programs, const std::string& id, bool tried = false);

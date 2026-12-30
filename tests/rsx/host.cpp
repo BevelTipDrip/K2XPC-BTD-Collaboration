@@ -34,7 +34,7 @@ void timeline(const char*, u32, u32) {}
 void thread_critical() {} bool shadow_steady() { return false; } int shadow_percent() { return 100; }
 int pad_prompts() { return 0; }
 u64 gcm_flips() { return 0; }
-bool pace_on() { return false; } u64 pace_due(u64, u64 ready) { return ready; } void pace_note(u32, u64, u64) {} void pace_shown(u64, u64) {} u64 pace_flip_shows() { return 0; } // no frames to pace
+bool pace_on() { return false; } u64 pace_due(u64, u64 ready) { return ready; } void pace_note(u32, u64, u64) {} void pace_shown(u64, u64, u32) {} u32 pace_later() { return 0; } u64 pace_flip_shows() { return 0; } // no frames to pace
 void display_window(void*) {}
 #ifndef _WIN32
 void display_frame_done(double) {} // the tests have no screen to follow

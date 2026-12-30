@@ -1,5 +1,28 @@
 # Status (2026-12-14)
 
+## A package without Python and scripts (issue 168), 30 December 2026 (installed on the PC and the Deck the same day, released in 1.1.8)
+
+As in K3XPC 1.0.9. K2XPC.exe itself does what the Python scripts did; how, and what happens on an update, is in K2XPC.md, "No Python and no scripts". Backup: build/snapshots/before-no-python (sources), install-before-no-python (the PC's install and the Deck's AppImage).
+
+- **The game that comes out is the same.** Built once with 1.1.7 as released and once with this version, on this PC: 555 of 555 compiled files the same, k2xpc_game.dll the same but for the link time in its header, program pack and pipeline list the same. Shader collection compared with Europe's and the USA's disc, with and without patches, with three map packs, a damaged pack, and four kinds of pipeline list that were there before.
+- **Installed games are kept**: a copy of the install on this PC with the new files over it started ready, without a build, and Python was gone. Also tried: an update cut short, changed scripts (builds again), a foreign file in Python's folder (stays), CLEAR SHADER CACHE and PREPARE SHADERS, CANCEL, missing and wrong files. 1.1.7's own updater was not run with it: it only installs what is published.
+- **Speed**: Corinth Sands, 720p, no limit, by turns: 1.1.7 239.9 and 242.9 fps, this 245.2 and 242.7.
+- **On the Deck** the packed AppImage gives the same SPU files and shaders as Windows, accepts the game built by the version before, and plays the campaign at 60 fps. A full build there takes 6 minutes. Its k2xpc_game.so differs from an older one in the place of two blocks only: spursjob_02.cpp and wws24_03.cpp have the same size, so the order of the folder decides which is linked first (the same in 1.1.7); all 53,014 functions have the same names and sizes.
+- Suites text, unpack, services, spurs, rsx, post, ppu, pad: 0 wrong.
+- **Not proven**: that it stops the virus alarms. The 1.1.7 zip had 0 detections on VirusTotal and two players still got one.
+- **Found, not changed**: the first build fails at linking when K2XPC's own folder has letters such as ö or é in its path (link.rsp is not written as UTF-8). 1.1.7 does the same.
+
+## Issues 169 and 171, 30 December 2026 (fixed, installed on the PC and the Deck the same day, released in 1.1.8)
+
+Both in K2XPC.exe only: the game code is not built again. Backup: build/snapshots/before-169-171.
+
+- **Issue 169, the frame rate stays down after a heavy scene: our bug since 1.1.5.** The search for a frame limit from outside (issue 158) took "nearly every present was held back 1.2 ms or more" as proof. On some PCs a present takes that long on its own; then any scene the computer was too slow for looked like a limit, the engine kept to it, and nothing let go again. Seen here with an overloaded card (4320 lines, 8x MSAA) and presents that take 2 ms: 1.1.7 slides 95, 90, 81 fps; now 94. With a scene of 27 ms per picture and back: 1.1.7 stays at 36.5 of 120, now 120 at once.
+- **How a limit is told now** (`runtime/src/pacing.cpp`, `pace_shown`): pictures are handed over 0.8 ms later on purpose, four, then four not, three times. A real limit then holds them 0.8 ms less; a slow present takes as long as ever. Two such answers in a row before a limit is believed (nothing is slowed down until then), again every 64 pictures, three misses and it is dropped. The delay is before the submit when that is where the time goes, else before the present (`gpu/vk.cpp`). Real limits of 30, 45, 58, 60, 72, 90 (waiting before or after the present, or in the submit) are found and kept as evenly as before, but it takes 1 to 5 s instead of half a second.
+- **Not better than before, not worse:** a limiter that waits where a picture is asked for (`KZ_TEST_CAP=60a`) stays uneven, and so does a forced limit of 40 on the Deck (1.1.7 is worse there). Never tried with the real RTSS, nor on the PC of the report, whose own cost of a present is not known: that it is the cause there follows from the model and the test, not from a log.
+- **Issue 171, the game stands still at the end of a Skirmish match.** The player's call stack ends in the engine's entity destructor (0x679DB8), in "while (first child) SetParent(first child, 0)", for a turret when the map is taken down. If that child says it has no parent, SetParent (0x6793A0) returns at once and the loop never ends. `runtime/src/entity_links.cpp` looks for this and for its twin (a child that is not in its parent's list: SetParent looks for it for ever or crashes), takes it out and logs it ("entities: ..."). A list that fits is never touched.
+- **What breaks the list is NOT known.** 11 matches, 5 of them on Radec Academy, with a recorder for every list showed nothing. Forced (`KZ_TEST_LINKS=1`, `2`; with a '-' the guard is off): without the guard the match hangs or crashes at its end, with it it ends as usual. If a player's log has an "entities:" line, that is the next clue.
+- Tests: text, pad, services, rsx, spurs, ppu pass; whole Radec Academy match through its end; campaign on the Deck at 60.00 fps with the packed AppImage. Tools: `pacetest.py` caps like `0_2_27` (no limit, a present takes 2 ms, a picture 27 on the card), `KZ_PACE_SAY=1`.
+
 ## DESKTOP SHORTCUT instead of K2XPC Skip Launcher.exe, 29 December 2026 (released in 1.1.7)
 
 - 4 of 69 scanners on VirusTotal flag the skip launcher of 1.1.6, K2XPC.exe none of 70. A try with its own label, the same file every build, was worse: Microsoft (Wacatac.B!ml, what players saw in issue 139) and Kaspersky too. Dropped.

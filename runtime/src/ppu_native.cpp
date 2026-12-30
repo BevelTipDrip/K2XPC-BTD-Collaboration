@@ -134,7 +134,9 @@ static void start() {
 }
 }
 
+void entity_links_start(); // entity_links.cpp
 void ppu_native_start() {
+    entity_links_start();
     messages::start();
     refs::start();
     if (getenv("KZ_LOAD_LOG")) if (PPUFunc* f = function_at(0x256EE0)) part_due = (PPUFunc*)kz::replace_function((void*)f, (void*)&part_logged);

@@ -6,6 +6,8 @@
 | Run | What |
 |---|---|
 | `tools/spurecomp/run.sh` | generate everything (about 5 s) |
+| `K2XPC.exe --recompile-spu EBOOT.elf OUT` | the same in C++ (`spu_*.cpp`, 0.2 s): what players run. The scripts are its reference; a change goes into both |
+| `tests/spurecomp/same.sh [EXE]` | both, compared file by file |
 | `tools/spurecomp/build.cmd <generated/spu> <build dir> 5` | clang-cl 19 + Ninja -> `kz_spu.lib` (about 30 s with 5 jobs) |
 | `tools/spurecomp/tests/run_tests.ps1 [-Break <insn>]` | build and run the tests (about 3 min) |
 | `tools/spurecomp/mfc_report.py <EBOOT.elf>` | MFC commands and stop codes per program |

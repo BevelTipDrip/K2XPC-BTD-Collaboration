@@ -60,23 +60,49 @@ static u64 flips_even() { // the queue thread's
 }
 void pace_take_flip() { u32 n = got; const u32 p = put; if (p - n > 64) n = p; u64 w = 0; if (n != p) { w = ring[n % 64]; n++; } if (w) no_step = 0; got = n; pace_note(3, w); flip_shows = w ? w & ~1ull : flips_even(); }
 u64 pace_flip_shows() { return flip_shows.exchange(0); }
-// ---- a limit from outside. The shower's thread tells how long each picture was held back in its present; vblank_main asks for the rhythm
+// ---- a limit from outside. The shower's thread tells how long each picture was held back in its present; vblank_main asks for the rhythm.
+// Being held back proves nothing: a present can take 2 ms on its own, and then every scene the computer is too slow for looked like a limit; the engine kept to it, and the frame rate stayed down for good after
+// a few explosions (issue 169). But a real limit lets the pictures out at its own times: one that is handed over 1 ms later is held 1 ms less, and still comes at the same moment. So some are handed over later on
+// purpose, four, then four not, three times: before a limit is believed, and every 64 pictures from then on. The answer also tells how much of the time is the present's own.
 static std::atomic<u64> cap_ns{ 0 }; static std::atomic<s64> cap_shift{ 0 };
 u64 pace_outside(s64* shift) { const u64 c = cap_ns; if (c && shift) *shift = cap_shift.exchange(0); return c; }
-void pace_shown(u64 back, u64 held) { // the present came back at `back`, after `held` ns
-    constexpr u32 N = 32; constexpr s64 WAIT = 900000, SOME = 400000; static s64 h[N]; static u64 t[N]; static u32 n, waited, since; static s64 first; static double cap; static u64 banned, ban = 30000000000ull; const u64 was = n ? t[(n - 1) % N] : 0;
-    pace_note(11, held); auto off = [](const char* why) { cap = 0; cap_ns = 0; n = 0; pace_note(10, 0); static u32 told; if (told++ < 20) kz_log("pacing: %s", why); };
-    if (n && back - was > 150000000) { n = 0; if (cap) off("a long frame: is there still a frame limit from outside?"); } // loading: from the start
-    h[n % N] = (s64)held; t[n % N] = back; n++; waited = waited << 1 | ((s64)held > SOME); if (n < N) return; // one bit for each of the last pictures
-    u64 apart[N - 1]; for (u32 k = 0; k + 1 < N; k++) apart[k] = t[(n + k + 1) % N] - t[(n + k) % N]; std::nth_element(apart, apart + N / 2, apart + N - 1); const double usual = (double)apart[N / 2]; /* the usual time between two; single long frames do not count */  s64 s[N]; std::copy(h, h + N, s); std::sort(s, s + N); const s64 q = s[1]; // nearly every picture waits for the limit this long at least
-    if (!cap) {
-        const u64 own = gcm_frame_ns(); if (back < banned || s[N / 8] < 1200000 || usual > 7e7 || (own && usual < own * 1.001)) return; // nearly every picture was held back, and they come slower than the engine lets them go
-        cap = usual; first = s[N / 2]; since = 0; cap_shift = 0; cap_ns = (u64)cap; pace_note(10, (u64)cap); static u32 told; if (told++ < 20) kz_log("pacing: a frame limit from outside, %.2f a second: frames keep to it", 1e9 / cap); return;
+static std::atomic<u32> later_ns{ 0 }; // the test runs: by how much
+u32 pace_later() { static u32 n; const u32 d = later_ns; if (!d) { n = 0; return 0; } return n++ / 4 % 2 ? 0 : d; } // the recorder, once a picture: how much later it is handed over, before the submit and before the present
+void pace_shown(u64 back, u64 held, u32 later) { // the present came back at `back`, after `held` ns; it was handed over `later` on purpose
+    constexpr u32 N = 32; constexpr double WAIT = 900000, SOME = 400000, LATER = 800000; static double h[N]; static u64 t[N]; static u32 n, waited; static double cap; static u64 banned, ban = 2000000000ull; // h, t: of the last pictures; waited: one bit for each
+    static double with[16], without[16], base; static u32 withs, withouts, same, last_later, since, next, bad, good; static bool testing; // base: what a present takes although nothing waits
+    const u64 was = n ? t[(n - 1) % N] : 0; pace_note(11, held); static const bool say = getenv("KZ_PACE_SAY") != nullptr;
+    auto test = [&](bool on) { testing = on; withs = withouts = same = 0; last_later = ~0u; later_ns = on ? (u32)LATER : 0; };
+    auto off = [&](const char* why) { cap = 0; cap_ns = 0; cap_shift = 0; n = 0; test(false); pace_note(10, 0); static u32 told; if (told++ < 20) kz_log("pacing: %s", why); };
+    if (n && back - was > 150000000) { n = 0; if (cap) off("a long frame: is there still a frame limit from outside?"); else if (testing) test(false); } // loading: from the start
+    h[n % N] = (double)(held + later); t[n % N] = back; n++; waited = waited << 1 | (held > SOME); // as it would have been
+    if (testing) { // the first two of four still show the ones before
+        same = later == last_later ? same + 1 : 0; last_later = later; if (same >= 2) { if (later && withs < 16) with[withs++] = (double)held; else if (!later && withouts < 16) without[withouts++] = (double)held; }
+        if (withs >= 6 && withouts >= 6) {
+            std::sort(with, with + withs); std::sort(without, without + withouts); const double usually = without[withouts / 2], less = usually - with[withs / 2]; test(false); next = 64;
+            if (say) kz_log("PS test: held %.2f, less %.2f, base %.2f, cap %.2f, bad %u good %u", usually / 1e6, less / 1e6, base / 1e6, cap / 1e6, bad, good);
+            const bool yes = less > .5 * LATER; if (!cap) {
+                if (n < N) return; good = yes ? good + 1 : 0; bad = yes ? 0 : bad + 1; if (good < 2) { if (bad < 2) test(true); else { bad = 0; banned = back + ban; ban = std::min<u64>(ban * 2, 60000000000ull); } return; } // twice, for the frames before may still have been catching up. Until then nothing is slowed down
+                double a[N - 1]; for (u32 i = 0; i + 1 < N; i++) a[i] = (double)(t[(n + i + 1) % N] - t[(n + i) % N]); std::nth_element(a, a + N / 2, a + N - 1);
+                cap = a[N / 2]; since = bad = good = 0; base = 0; cap_shift = 0; cap_ns = (u64)cap; pace_note(10, (u64)cap); static u32 told; if (told++ < 20) kz_log("pacing: a frame limit from outside, %.2f a second: frames keep to it", 1e9 / cap); return;
+            }
+            if (yes) base = std::min(base * .8, std::max(0., usually - LATER)); else if (less < .25 * LATER && usually < 6000000) base = usually; // nothing waited: all of it is the present's own. That is looked for from below, for it may get less
+            if (yes) { bad = 0; if (++good == 10) ban = 2000000000ull; } else { next = 32; if (++bad == 3) { banned = back + ban; ban = std::min<u64>(ban * 4, 600000000000ull); off("that was no frame limit"); return; } } // (after the first the frames start earlier, and then there is something that waits)
+        }
     }
-    if (++since == 120 && first > 2000000 && q > first / 2 + WAIT) { banned = back + ban; ban *= 4; off("that was no frame limit"); return; } // later frames wait just as long
-    if (since > N && std::popcount(waited) < 4) { off("no frame limit from outside any more"); return; } // or the frames do not reach it
+    if (n < N) return;
+    u64 apart[N - 1]; for (u32 k = 0; k + 1 < N; k++) apart[k] = t[(n + k + 1) % N] - t[(n + k) % N]; std::sort(apart, apart + N - 1); const double usual = (double)apart[N / 2]; /* the usual time between two; single long frames do not count */ double s[N]; std::copy(h, h + N, s); std::sort(s, s + N); const double q = s[1]; // nearly every picture waits for the limit this long at least
+    if (!cap) {
+        const u64 own = gcm_frame_ns(); if (testing || back < banned || s[N / 8] < 1200000 || usual > 7e7 || (own && usual < own * 1.001) || apart[N - 5] - apart[3] > .1 * usual) return; // nearly every picture was held back, and they come evenly, and slower than the engine lets them go
+        good = bad = 0; test(true); return;
+    }
+    if (++since > N) {
+        if (std::popcount(waited) < 4) { off("no frame limit from outside any more"); return; } // or the frames do not reach it
+        if (std::fabs(usual / cap - 1) > .03) { off("another frame rate: is there still a frame limit from outside?"); return; } // a limit does not change with the scene
+    }
+    if (!testing && next && !--next) test(true);
     if (waited == ~0u) cap += .1 * (usual - cap); else if (!(waited & 1)) cap *= .9995; // only while every picture is held back is the time between them the limit's. Not held back at all: is this slower than the limit?
-    cap_ns = (u64)cap; if (cap_shift.load() == 0) { const s64 by = std::clamp((q - WAIT) / 6, -(s64)cap / 20, (s64)cap / 6); cap_shift = by; for (auto& x : h) x -= by; } // what comes will wait that much less
+    cap_ns = (u64)cap; if (!testing && cap_shift.load() == 0) { const s64 by = (s64)std::clamp((q - base - WAIT) / 6, -cap / 20, cap / 6); cap_shift = by; for (auto& x : h) x -= (double)by; } // what comes will wait that much less
 }
 // ---- when to show a picture. The shower's
 u64 pace_due(u64 world, u64 ready) {

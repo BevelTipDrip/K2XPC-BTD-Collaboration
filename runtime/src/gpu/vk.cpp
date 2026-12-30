@@ -28,7 +28,7 @@
 #include "sdl_start.h"
 #include <SDL3/SDL_vulkan.h>
 #endif
-bool pace_on(); u64 pace_due(u64 world, u64 ready); void pace_note(u32 what, u64 value, u64 at = 0), pace_shown(u64 back, u64 held); // pacing.cpp
+bool pace_on(); u64 pace_due(u64 world, u64 ready); void pace_note(u32 what, u64 value, u64 at = 0), pace_shown(u64 back, u64 held, u32 later); u32 pace_later(); // pacing.cpp
 namespace rsx {
 Device vk; std::atomic<u32> vk_errors{ 0 }; Batch* cur; Buffer ring, vmem; VkDeviceSize vmem_ring_base;
 VkDescriptorSetLayout set_state, set_tex, set_capture; VkPipelineLayout pipe_layout; VkDescriptorSet state_set; u64 stat_waits, stat_wait_us;
@@ -331,7 +331,7 @@ static void window_extensions(std::vector<const char*>& ext) { ext = { VK_KHR_SU
 static std::atomic<int> surface_lost_in_a_row{ 0 };
 // Pictures are shown by a thread of their own, so that each can go out at its time (pacing.cpp) without anybody waiting for it: the recorder hands over the image, the fence behind it says when the GPU is done.
 // The queue may be used by one thread at a time (queue_lock), and the swapchain is the shower's. Whoever takes the swapchain away lets the shower finish first (show_all).
-static std::mutex queue_lock, show_lock; static std::condition_variable show_cv; struct ToShow { u32 image; u64 world; Batch* b; u64 sent; /* how long its submit took, ns */ }; static std::deque<ToShow> to_show; static bool show_busy, show_quit; static std::thread shower; static std::atomic<int> show_result{ 0 };
+static std::mutex queue_lock, show_lock; static std::condition_variable show_cv; struct ToShow { u32 image; u64 world; Batch* b; u64 sent; /* how long its submit took, ns */ u32 later; bool here; /* handed over that much later on purpose (pacing.cpp); already done before the submit */ }; static std::deque<ToShow> to_show; static bool show_busy, show_quit; static std::thread shower; static std::atomic<int> show_result{ 0 };
 // It also asks for the images, one ahead: with a limit the display gives one back at a refresh, and the recorder, which asked itself, stood still that long.
 struct Free { u32 image; VkSemaphore ready; }; static std::deque<Free> free_images; static bool fetch = false; static std::atomic<u32> acquire_at{ 0 }; static std::atomic<bool> in_turn{ false }; // in_turn: pictures wait for the refresh (FIFO)
 static void shower_main(); static void show_all() { std::unique_lock g(show_lock); fetch = false; show_cv.notify_all(); show_cv.wait(g, [] { return to_show.empty() && !show_busy; }); }
@@ -464,17 +464,18 @@ static void record_draws(VkCommandBuffer cb, Batch& b) {
     if (in_pass) kz_fatal(nullptr, "gpu: batch ends inside a render pass");
 }
 static bool free_empty() { std::lock_guard g(show_lock); return free_images.empty(); }
-// Tests: a frame limit from outside, as RTSS and the drivers have it. KZ_TEST_CAP=60: it waits in the present, before the picture goes out; 60b: after; 60a: where an image is asked for; 60s: in the submit. A path: what that file says, also when it changes
+// Tests: a frame limit from outside, as RTSS and the drivers have it. KZ_TEST_CAP=60: it waits in the present, before the picture goes out; 60b: after; 60a: where an image is asked for; 60s: in the submit. A path: what that file says, also when it changes; there after it, in ms, what a present takes on its own and what the graphics card needs for a picture ("0 2 27")
 static void test_limit(char where) {
-    static const char* const e = getenv("KZ_TEST_CAP"); if (!e) return; static double hz = atof(e); static char at = e[strlen(e) - 1]; static u64 due; static u32 n;
-    if (strchr(e, '/') && where == 'f' && n++ % 30 == 0) if (FILE* f = fopen(e, "r")) { char x[16] = ""; fgets(x, sizeof x, f); fclose(f); hz = atof(x); at = 'f'; for (char c : { 'a', 'b', 's' }) if (strchr(x, c)) at = c; }
+    static const char* const e = getenv("KZ_TEST_CAP"); if (!e) return; static double hz = atof(e); static char at = e[strlen(e) - 1]; static u64 due; static u32 n; static std::atomic<float> cost{ 0 }, work{ 0 }; static auto until = [](u64 then) { while (gcm_time_ns() < then) { if ((s64)(then - gcm_time_ns()) > 4000000) Sleep(1); else YieldProcessor(); } };
+    if (where == 'g') { static u64 done; until(done + (u64)(work * 1e6f)); done = gcm_time_ns(); return; } if (where == 'b') until(gcm_time_ns() + (u64)(cost * 1e6f));
+    if (strchr(e, '/') && where == 'f' && n++ % 30 == 0) if (FILE* f = fopen(e, "r")) { char x[32] = ""; fgets(x, sizeof x, f); fclose(f); hz = atof(x); float c2 = 0, w2 = 0; sscanf(x, "%*s %f %f", &c2, &w2); cost = c2; work = w2; at = 'f'; for (char c : { 'a', 'b', 's' }) if (strchr(x, c)) at = c; }
     if (!(hz > 0) || where != (at == 'a' || at == 'b' || at == 's' ? at : 'f')) return; const u64 len = (u64)(1e9 / hz);
     while (gcm_time_ns() < due) { if ((s64)(due - gcm_time_ns()) > 4000000) Sleep(1); else YieldProcessor(); } const u64 now = gcm_time_ns(); due = now > due + 200000 ? now + len : due + len;
 }
 static VkResult present_limited(const VkPresentInfoKHR& p, u64& at) { test_limit('f'); at = gcm_time_ns(); const VkResult r = vkQueuePresentKHR(vk.queue, &p); test_limit('b'); return r; }
-static void show(u32 image, u64 world, bool theirs, u64 waited = 0) { // theirs: from the shower, which leaves what follows from a failure to the recorder
+static void show(u32 image, u64 world, bool theirs, u64 waited = 0, u32 later = 0) { // theirs: from the shower, which leaves what follows from a failure to the recorder
     VkPresentInfoKHR p{ VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; p.waitSemaphoreCount = 1; p.pWaitSemaphores = &sem_render[image]; p.swapchainCount = 1; p.pSwapchains = &swap; p.pImageIndices = &image;
-    u64 at = 0, t0, t1; VkResult r; { std::lock_guard g(queue_lock); t0 = gcm_time_ns(); r = present_limited(p, at); t1 = gcm_time_ns(); } pace_note(9, world, at); if (theirs) { counter_shown(at); pace_shown(t1, t1 - t0 + waited); }
+    u64 at = 0, t0, t1; VkResult r; { std::lock_guard g(queue_lock); t0 = gcm_time_ns(); r = present_limited(p, at); t1 = gcm_time_ns(); } pace_note(9, world, at); if (theirs) { counter_shown(at); pace_shown(t1, t1 - t0 + waited, later); }
     if (static const bool lat = getenv("KZ_LATENCY") != nullptr; lat) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("lat present %lld", q.QuadPart); } // KZ_LATENCY: when each frame went to the screen
     if (r == VK_ERROR_SURFACE_LOST_KHR) { if (theirs) show_result = r; else surface_again(); } else if (r == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) swap_again = true; else if (r < 0 && r != VK_ERROR_OUT_OF_DATE_KHR) VKC(r); else if (r >= 0) surface_lost_in_a_row = 0;
 }
@@ -499,10 +500,10 @@ static void shower_main() {
             else { asked = 0; if (r != VK_ERROR_OUT_OF_DATE_KHR && r != VK_ERROR_SURFACE_LOST_KHR && r != VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) VKC(r); std::lock_guard g(show_lock); fetch = false; show_result = r; } // the recorder makes a new swapchain
             continue; }
         for (u32 n = 1;; n++) { const VkResult r = vkWaitForFences(vk.dev, 1, &s.b->fence, VK_TRUE, 1000000000ull); if (r == VK_SUCCESS) break; if (r < 0) VKC(r); if (n == 10) kz_fatal(nullptr, "vulkan: the GPU did not finish a picture in 10 s"); }
-        s.b->shown = true; s.b->shown.notify_all(); // its fence may be used again
-        const u64 ready = gcm_time_ns(), due = pace_due(s.world, ready); pace_note(4, s.world);
+        test_limit('g'); s.b->shown = true; s.b->shown.notify_all(); // its fence may be used again
+        const u64 ready = gcm_time_ns(), due = std::max(pace_due(s.world, ready), s.later ? ready : 0) + (s.here ? 0 : s.later); pace_note(4, s.world);
         for (u64 now; (now = gcm_time_ns()) < due;) { const u64 left = due - now; if (left > spin + 100000 && timer) { LARGE_INTEGER t; t.QuadPart = -(LONGLONG)((left - spin) / 100); if (SetWaitableTimer(timer, &t, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer, INFINITE); } else YieldProcessor(); }
-        pace_note(5, gcm_time_ns() - ready); show(s.image, s.world, true, waited + s.sent); waited = 0;
+        pace_note(5, gcm_time_ns() - ready); show(s.image, s.world, true, waited + s.sent, s.later); waited = 0;
     }
 }
 static void record(Batch& b) {
@@ -577,9 +578,11 @@ static void record(Batch& b) {
     }
     vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, b.times, 1); VKC(vkEndCommandBuffer(cb)); static const VkPipelineStageFlags at = VK_PIPELINE_STAGE_TRANSFER_BIT;
     if (image != ~0u) { si.waitSemaphoreCount = si.signalSemaphoreCount = 1; si.pWaitSemaphores = &acquire; si.pWaitDstStageMask = &at; si.pSignalSemaphores = &sem_render[image]; }
-    VKC(vkResetFences(vk.dev, 1, &b.fence)); u64 sent = 0; { std::lock_guard g(queue_lock); const u64 t0 = gcm_time_ns(); if (image != ~0u) test_limit('s'); VKC(vkQueueSubmit(vk.queue, 1, &si, b.fence)); sent = gcm_time_ns() - t0; } if (screen_shot()) shot_write(b.present);
+    VKC(vkResetFences(vk.dev, 1, &b.fence)); u64 sent = 0; static u64 sent_before; const u32 later = image != ~0u && pace_on() ? pace_later() : 0; const bool here = later && sent_before > 600000; // where a limit from outside waits: in the submit, or later on
+    if (here) for (const u64 to = gcm_time_ns() + later; gcm_time_ns() < to;) YieldProcessor();
+    { std::lock_guard g(queue_lock); const u64 t0 = gcm_time_ns(); if (image != ~0u) test_limit('s'); VKC(vkQueueSubmit(vk.queue, 1, &si, b.fence)); sent = gcm_time_ns() - t0; if (image != ~0u) sent_before = sent + (here ? later : 0); } if (screen_shot()) shot_write(b.present);
     if (static const bool log = getenv("KZ_PRESENT_LOG") != nullptr; log && image != ~0u) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("present %lld", q.QuadPart); } // pacing measurements
-    if (image != ~0u && !pace_on()) show(image, b.present.world, false); else if (image != ~0u) { b.shown = false; { std::lock_guard g(show_lock); to_show.push_back({ image, b.present.world, &b, sent }); } show_cv.notify_all(); }
+    if (image != ~0u && !pace_on()) show(image, b.present.world, false); else if (image != ~0u) { b.shown = false; { std::lock_guard g(show_lock); to_show.push_back({ image, b.present.world, &b, sent, later, here }); } show_cv.notify_all(); }
 }
 static void recorder_main() {
     SetThreadDescription(GetCurrentThread(), L"gpu recorder"); thread_critical();

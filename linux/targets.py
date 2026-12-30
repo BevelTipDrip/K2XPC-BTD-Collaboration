@@ -7,7 +7,8 @@ game = [f.replace('\\', '/') for d in ('ppu', 'spu') for f in sorted(glob.glob(f
 p('rule so\n  command = ld.lld.exe @$out.rsp -o $out\n  rspfile = $out.rsp\n  rspfile_content = -shared -O1 --gc-sections --icf=safe -z now -z relro -z noexecstack --hash-style=gnu -soname k2xpc_game.so $in\n  description = $out'); p('build build/linux/k2xpc_game.so: so', ' '.join(game))
 LIBS = 'build/linux/ffmpeg/libffh264.so ' + LIBS; EXP = '--export-dynamic-symbol=exit --export-dynamic-symbol=kz_* --export-dynamic-symbol=_Z*kz_* --export-dynamic-symbol=_Z12sub_* --export-dynamic-symbol=_ZN2kz*'
 main = cc('runtime/src/main.cpp', '-DK2XPC_GUI', 'main_k2xpc'); rest = [o for s, o in OB.items() if not s.endswith('/main.cpp')]; gpu = [o for s, o in OB.items() if '/gpu/' in s] + [OB['linux/src/' + n] for n in ('winlite.cpp', 'window_thread.cpp', 'canvas.cpp', 'pads.cpp')] + [OB['runtime/src/port_text.cpp']]
-link(OUT + '/K2XPC', [main, B + '/trampolines.o'] + rest, EXP + ' ' + LIBS)
+setup = [cc(f) for f in sorted(glob.glob('tools/setup/*.cpp') + glob.glob('tools/spurecomp/*.cpp'))] # two steps of the first start, inside the program (tools/setup/setup.h)
+link(OUT + '/K2XPC', [main, B + '/trampolines.o'] + rest + setup, EXP + ' ' + LIBS)
 T = '-Wno-unused-function -Iruntime/src'
 link('build/linux/services_tests', [cc('tests/services/test.cpp', T)] + rest + game, LIBS); link('build/linux/spurs_tests', [cc('tests/spurs/test.cpp', T)] + rest + game, LIBS)
 host = cc('tests/rsx/host.cpp', T)

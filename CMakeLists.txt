@@ -67,6 +67,11 @@ add_custom_target(k2xpc_game_import DEPENDS ${CMAKE_BINARY_DIR}/k2xpc_game_impor
 option(K2XPC_PACKAGE "build the exe as the package's K2XPC.exe" OFF)
 enable_language(RC)
 add_executable(kz2 ${RUNTIME_SRC} runtime/res/k2xpc.rc)
+# Two steps of the first start on a player's PC, inside the exe: the SPU recompiler and the collection of the shaders (tools/setup/setup.h). Not part of the game's own code, so no counts and no inlining across files.
+file(GLOB KZ_SETUP_SRC CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tools/setup/*.cpp ${CMAKE_SOURCE_DIR}/tools/spurecomp/*.cpp)
+add_library(kz_setup STATIC ${KZ_SETUP_SRC})
+target_compile_options(kz_setup PRIVATE -O2 -EHsc -W3 -D_CRT_SECURE_NO_WARNINGS)
+target_link_libraries(kz2 PRIVATE kz_setup)
 if(K2XPC_PACKAGE)
   set_target_properties(kz2 PROPERTIES OUTPUT_NAME K2XPC)
   target_compile_definitions(kz2 PRIVATE K2XPC_GUI)

@@ -28,9 +28,9 @@ namespace fs = std::filesystem;
 
 namespace {
 #ifdef _WIN32
-constexpr char CLANG[] = "toolchain/llvm/bin/clang-cl.exe", LINKER[] = "toolchain/llvm/bin/lld-link.exe", PYTHON[] = "toolchain/python/python.exe", RECOMPILER[] = "tools/ppurecomp.exe", MODULE[] = "k2xpc_game.dll";
+constexpr char CLANG[] = "toolchain/llvm/bin/clang-cl.exe", LINKER[] = "toolchain/llvm/bin/lld-link.exe", RECOMPILER[] = "tools/ppurecomp.exe", MODULE[] = "k2xpc_game.dll";
 #else
-constexpr char CLANG[] = "toolchain/llvm/bin/clang", LINKER[] = "toolchain/llvm/bin/ld.lld", PYTHON[] = "toolchain/python/bin/python3", RECOMPILER[] = "tools/ppurecomp", MODULE[] = "k2xpc_game.so";
+constexpr char CLANG[] = "toolchain/llvm/bin/clang", LINKER[] = "toolchain/llvm/bin/ld.lld", RECOMPILER[] = "tools/ppurecomp", MODULE[] = "k2xpc_game.so";
 #endif
 #ifdef _WIN32
 // SHA-256 with the system's provider
@@ -45,11 +45,13 @@ struct Sha256 {
 bool read_all(const fs::path& p, std::vector<uint8_t>& d) { std::ifstream f(p, std::ios::binary); if (!f) return false; d.assign(std::istreambuf_iterator<char>(f), {}); return true; }
 uint64_t be(const uint8_t* p, int n) { uint64_t v = 0; for (int i = 0; i < n; i++) v = v << 8 | p[i]; return v; }
 
-// What was built from what: the EBOOT's segments, this K2XPC's game link and the bytes of everything the build uses
-std::string stamp_of(const fs::path& root, const std::string& segments) {
-    Sha256 s; s.add(segments.data(), segments.size()); s.add(&kGameLinkVersion, sizeof kGameLinkVersion);
+constexpr int kSetupVersion = 1; // raise when the SPU recompiler (tools/spurecomp, inside this program) writes other code for the game: players then have it built again
+
+// What was built from what: the EBOOT's segments, this K2XPC's game link and the bytes of everything the build uses. scripts: as up to 1.1.7, when the SPU recompiler was Python and its files counted too
+std::string stamp_of(const fs::path& root, const std::string& segments, bool scripts = false) {
+    Sha256 s; s.add(segments.data(), segments.size()); s.add(&kGameLinkVersion, sizeof kGameLinkVersion); if (!scripts) s.add(&kSetupVersion, sizeof kSetupVersion);
     std::vector<fs::path> files;
-    for (const char* d : { "sdk", "tools" }) for (auto& e : fs::recursive_directory_iterator(root / d, fs::directory_options::skip_permission_denied)) if (e.is_regular_file()) files.push_back(e.path());
+    for (const char* d : { "sdk", "tools" }) for (auto& e : fs::recursive_directory_iterator(root / d, fs::directory_options::skip_permission_denied)) if (e.is_regular_file() && (scripts || (e.path().extension() != ".py" && e.path().extension() != ".pyc"))) files.push_back(e.path());
     for (const char* t : { CLANG, LINKER }) files.push_back(root / t);
     std::sort(files.begin(), files.end());
     for (auto& f : files) { std::vector<uint8_t> d; if (!read_all(f, d)) continue; auto n = fs::relative(f, root).generic_string(); s.add(n.data(), n.size()); s.add(d.data(), d.size()); }
@@ -147,7 +149,35 @@ void game_shaders_clear(const fs::path& out, const fs::path& gpu) {
 }
 bool game_build_current(const fs::path& root, const fs::path& eboot, const fs::path& out) {
     std::string seg; if (eboot_check(eboot, &seg) != EbootState::ok || !fs::exists(out / MODULE)) return false;
-    std::ifstream f(out / "k2xpc_game.stamp"); std::string s; f >> s; return s == stamp_of(game_tools_root(), seg);
+    std::ifstream f(out / "k2xpc_game.stamp"); std::string s; f >> s; const std::string now = stamp_of(game_tools_root(), seg); if (s == now) return true;
+#ifndef _WIN32 // built by 1.1.7, whose AppImage held the same tools and Python's scripts: the same game code (tools/package/stamp.py)
+    if (s == "4d32c4eb0e427b5001216c9aace4f635e48c93a4a7599774001c6ed02ad124a6" && now == "c189595dd97ac62e9b2aa6585b2369f1c582f1a2438367878c6529d26bf6b443") return true;
+#endif
+    return false;
+}
+
+// Up to 1.1.7 Python and our scripts for it did part of the setup. An update puts files in place and takes none away, so these stay behind in an install that is updated. The game built with them is the one this
+// version builds, so it is kept: its stamp is written anew first, when everything it was built from is still there and the scripts are 1.1.7's. Then the files go, by name; whatever else is in those folders stays, and
+// with it the folder. Only where K2XPC is installed, never in its source.
+void game_build_tidy(const fs::path& root, const fs::path& out) {
+#ifdef _WIN32
+    static const char* const SCRIPTS[] = { "tools/psarc/psarc", "tools/shaders/extract", "tools/shaders/prepare", "tools/shaders/sho", "tools/spurecomp/analyze", "tools/spurecomp/floatrun", "tools/spurecomp/programs", "tools/spurecomp/regflow", "tools/spurecomp/spu_isa", "tools/spurecomp/spurecomp", "tools/versions/pspatch" };
+    std::error_code ec; const fs::path python = root / "toolchain/python"; bool any = fs::exists(python, ec); for (const char* n : SCRIPTS) any |= fs::exists(root / (std::string(n) + ".py"), ec);
+    if (!any || _wgetenv(L"KZ_SDK_ROOT") || fs::exists(root / "CMakeLists.txt", ec) || !fs::exists(root / RECOMPILER, ec) || !fs::exists(root / CLANG, ec)) return;
+    try {
+        std::string had; { std::ifstream f(out / "k2xpc_game.stamp"); f >> had; } Sha256 s; for (const char* n : SCRIPTS) { const std::string name = std::string(n) + ".py"; std::vector<uint8_t> d; if (read_all(root / name, d)) { s.add(name.data(), name.size()); s.add(d.data(), d.size()); } }
+        if (!had.empty() && s.hex() == "c9b0d413cdfdcb7732698e1e97201ee40ea38a9b8faf3f5e46d50f6cf45ee67b" && had == stamp_of(root, kGameRequired.segments_sha256, true)) {
+            const fs::path fresh = out / "k2xpc_game.stamp.new"; bool ok; { std::ofstream f(fresh); f << stamp_of(root, kGameRequired.segments_sha256) << "\n"; f.close(); ok = !f.fail(); } if (ok) fs::rename(fresh, out / "k2xpc_game.stamp", ec); if (!ok || ec) { kz_log("game build: the stamp cannot be written; the next start tries again"); return; }
+            kz_log("game build: the game built by the version before is kept");
+        }
+        unsigned gone = 0; for (const char* n : SCRIPTS) { const fs::path f = root / n; gone += fs::remove(fs::path(f) += ".py", ec); gone += fs::remove(f.parent_path() / "__pycache__" / (f.filename().string() + ".cpython-312.pyc"), ec); }
+        for (const char* n : { "gen_tables", "mfc_report" }) gone += fs::remove(root / "tools/spurecomp" / (std::string(n) + ".py"), ec); // in the first packages by mistake
+        for (const char* n : { "LICENSE.txt", "_asyncio.pyd", "_bz2.pyd", "_ctypes.pyd", "_decimal.pyd", "_elementtree.pyd", "_hashlib.pyd", "_lzma.pyd", "_msi.pyd", "_multiprocessing.pyd", "_overlapped.pyd", "_queue.pyd", "_socket.pyd", "_sqlite3.pyd", "_ssl.pyd", "_uuid.pyd", "_wmi.pyd", "_zoneinfo.pyd",
+            "libcrypto-3.dll", "libffi-8.dll", "libssl-3.dll", "pyexpat.pyd", "python.cat", "python.exe", "python3.dll", "python312._pth", "python312.dll", "python312.zip", "pythonw.exe", "select.pyd", "sqlite3.dll", "unicodedata.pyd", "vcruntime140.dll", "vcruntime140_1.dll", "winsound.pyd" }) gone += fs::remove(python / n, ec);
+        for (const char* d : { "tools/psarc", "tools/shaders", "tools/spurecomp", "tools/versions" }) { fs::remove(root / d / "__pycache__", ec); fs::remove(root / d, ec); } fs::remove(python, ec); // (a folder that is not empty stays)
+        if (gone) kz_log("game build: %u files of older versions that are not needed any more are gone (Python and its scripts)", gone);
+    } catch (const std::exception& e) { kz_log("game build: older files could not be looked through: %s", e.what()); }
+#endif
 }
 
 PackState pack_check(const fs::path& file) {
@@ -209,9 +239,11 @@ bool game_build_run(GameBuild& b) {
 #else
     const fs::path self = fs::read_symlink("/proc/self/exe"), implib = T / "sdk/game/exports.cpp";
 #endif
-    for (const fs::path& p : { T / RECOMPILER, T / "tools/hooks.txt", T / "tools/spurecomp/spurecomp.py", T / CLANG, T / LINKER, implib, T / "sdk/game/k2xpc_game.def" })
+    for (const fs::path& p : { T / RECOMPILER, T / "tools/hooks.txt", T / CLANG, T / LINKER, implib, T / "sdk/game/k2xpc_game.def" })
         if (!fs::exists(p)) return fail("this K2XPC is incomplete: " + p.string() + " is missing");
-    fs::path python = T / PYTHON; if (const wchar_t* e = _wgetenv(L"KZ_PYTHON")) python = e;
+#ifdef _WIN32 // the SPU recompiler and the shaders' collection are in this program (tools/setup), each a run of its own
+    wchar_t self[MAX_PATH]; GetModuleFileNameW(nullptr, self, MAX_PATH);
+#endif
     std::error_code ec; fs::remove_all(work, ec); fs::create_directories(work / "ppu"); fs::create_directories(work / "spu"); fs::create_directories(work / "obj");
     const fs::path ppu = work / "ppu", spu = work / "spu", obj = work / "obj";
     // The game's archive, checked before the long build: the shaders are collected from it at the end
@@ -228,7 +260,7 @@ bool game_build_run(GameBuild& b) {
     if (int r = run(q(T / RECOMPILER) + L" " + q(b.eboot) + L" " + q(ppu) + L" " + q(T / "tools/hooks.txt") + L" --jobs " + std::to_wstring(workers), work / "ppurecomp.log"); r) return fail("the PPU recompiler failed (" + std::to_string(r) + "):\n" + tail(work / "ppurecomp.log"));
     if (b.cancel) return fail("cancelled");
     b.stage = BuildStage::spu;
-    if (int r = run(q(python) + L" -E -s " + q(T / "tools/spurecomp/spurecomp.py") + L" " + q(b.eboot) + L" " + q(spu) + L" --jobs " + std::to_wstring(workers), work / "spurecomp.log"); r) return fail(r < 0 ? "Python cannot be started: " + python.string() : "the SPU recompiler failed (" + std::to_string(r) + "):\n" + tail(work / "spurecomp.log"));
+    if (int r = run(q(self) + L" --recompile-spu " + q(b.eboot) + L" " + q(spu) + L" --jobs " + std::to_wstring(workers), work / "spurecomp.log"); r) return fail(r < 0 ? "K2XPC cannot start the SPU recompiler" : "the SPU recompiler failed (" + std::to_string(r) + "):\n" + tail(work / "spurecomp.log"));
     if (b.cancel) return fail("cancelled");
 
     // Compile: the flags of CMakeLists.txt (Release), PPU and SPU each with their own
@@ -305,14 +337,11 @@ bool game_build_run(GameBuild& b) {
     const fs::path patches = b.eboot.parent_path() / "patch_data_ps3", programs = b.out / "shaders/programs.bin", gpu = b.gpu.empty() ? R / "userdata/gpu" : b.gpu;
     fs::create_directories(programs.parent_path(), ec); fs::create_directories(gpu, ec);
     std::wstring packs; for (int n = 1; n <= 9; n++) if (!b.dlc[n].empty()) packs += L" --pack " + std::to_wstring(n) + L" " + q(b.dlc[n]);
-    if (int r = run(q(python) + L" -E -s " + q(T / "tools/shaders/prepare.py") + L" " + q(archive) + L" " + q(b.eboot) + L" " + q(T / "sdk/shaders/pipelines.k2x") + L" " + q(programs) + L" " + q(gpu) + L" --jobs " + std::to_wstring(b.jobs ? b.jobs : std::max(1u, game_build_threads() - 1)) + (fs::is_directory(patches) ? L" --patches " + q(patches) : L"") + packs, work / "shaders.log"); r)
-        return fail(r < 0 ? "Python cannot be started: " + python.string() : "collecting the shaders failed (" + std::to_string(r) + "):\n" + tail(work / "shaders.log"));
+    if (int r = run(q(self) + L" --collect-shaders " + q(archive) + L" " + q(b.eboot) + L" " + q(T / "sdk/shaders/pipelines.k2x") + L" " + q(programs) + L" " + q(gpu) + L" --jobs " + std::to_wstring(b.jobs ? b.jobs : std::max(1u, game_build_threads() - 1)) + (fs::is_directory(patches) ? L" --patches " + q(patches) : L"") + packs, work / "shaders.log"); r)
+        return fail(r < 0 ? "K2XPC cannot start the shaders' collection" : "collecting the shaders failed (" + std::to_string(r) + "):\n" + tail(work / "shaders.log"));
     if (b.cancel) return fail("cancelled");
     b.stage = BuildStage::pipelines;
     if (!translator_current(gpu)) { fs::remove(gpu / "driver_cache.bin", ec); fs::remove(gpu / "translator.txt", ec); } // made with other shader code: nothing of it would be used again
-#ifdef _WIN32
-    wchar_t self[MAX_PATH]; GetModuleFileNameW(nullptr, self, MAX_PATH);
-#endif
     if (int r = run_counting(q(self) + L" --prepare-shaders " + q(gpu) + L" " + q(programs) + L" " + std::to_wstring(workers), work / "pipelines.log", b); r)
         return fail("preparing the shaders failed (" + std::to_string(r) + "):\n" + tail(work / "pipelines.log"));
     { std::ofstream s(gpu / "translator.txt"); s << kShaderTranslator << "\n"; }

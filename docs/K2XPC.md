@@ -35,15 +35,15 @@ Microsoft's `longjmp` unwinds to and without "returns twice" (tried: the game st
    segments `7aace058…`). The launcher finds the disc folder (holding PS3_GAME) and the updates of its TITLE_ID in
    `UPDATE AND GAME DATA HERE` (below), or in a folder of their own (CHOOSE FOLDER). PLAY
    sets `KZ_DISC` to the disc, and the shaders are collected from the disc's data_ps3.psarc with the update's .pspatch applied
-   (`prepare.py --patches`, `tools/versions/pspatch.py`). The
+   (`--patches`, below). The
    segments rather than the whole file, because decryption tools may write the same code and data with different headers.
-2. `tools/ppurecomp.exe` (3.4 s; 11.5 s on one thread) and `tools/spurecomp/spurecomp.py` (3.3 s; 13.4 s on one, Python with `-E -s`)
+2. `tools/ppurecomp.exe` (3.4 s; 11.5 s on one thread) and `K2XPC.exe --recompile-spu` (0.2 s; 0.7 s on one; `tools/spurecomp/spu_*.cpp`)
    write the code into `game/build`. Both take `--jobs N`; what they write does not depend on it.
 3. `ppu_funcs.h` (50,000 declarations, the first line of every PPU file) is read once into a precompiled header, which saves each
    PPU file a quarter of its time. Then the bundled clang compiles the 555 files with the flags of `CMakeLists.txt` (Release), the largest first, as many at once as the
    processors and the free memory allow (about 1.5 GB each), or as many as the player chose (THREADS, below).
 4. `lld-link` against `sdk/lib/kz2.lib` only. `game/k2xpc_game.stamp` records what it was built from (the EBOOT's segments, the game
-   link version, every file of `sdk/`, `tools/` and the compiler): `game_build_current` says whether a rebuild is needed.
+   link version, every file of `sdk/`, `tools/` and the compiler, and `kSetupVersion`, to be raised when the SPU recompiler writes other code): `game_build_current` says whether a rebuild is needed.
    The 300 MB of sources and objects are deleted afterwards (`KZ_KEEP_BUILD=1` keeps them).
 
 ### THREADS
@@ -64,8 +64,8 @@ The module is the same with every number, and the same as before these changes, 
 ## Shaders on first launch
 The renderer compiles a pipeline the first time a draw needs it, and the draw waits for it: on an empty cache that is stutter
 (Corinth Sands at 1440p: 211 waits, 1.57 s in all, frames up to 73.7 ms). So the first launch prepares them all, after the game code:
-1. **SHADERS** (`tools/shaders/prepare.py`, Python, 6 s): every RSX program of the player's `data_ps3.psarc` and EBOOT, as
-   `extract.py` collects them, written as the renderer's program pack (`game/shaders/programs.bin`, as `pack.py` writes it).
+1. **SHADERS** (`K2XPC.exe --collect-shaders`, `tools/setup/collect.cpp`, 3 to 4 s): every RSX program of the player's `data_ps3.psarc` and EBOOT, as
+   `tools/shaders/extract.py` collects them, written as the renderer's program pack (`game/shaders/programs.bin`, as `pack.py` writes it).
 2. It fills in `sdk/shaders/pipelines.k2x` with that code and adds the pipelines to `<user>/gpu/pipelines.bin`.
 3. **PIPELINES** (`kz2 --prepare-shaders GPU_DIR PROGRAMS [THREADS]`, 3 s on an RTX 3080 whose driver knows them already): Vulkan without a window compiles every one of
    them into the driver's cache (`driver_cache.bin`), with progress.
@@ -105,10 +105,9 @@ the log went to `userdata/k2xpc.log`, the first launch built the game code and s
 `tools/package/make_package.sh` lays it out from a build (183 MB, nearly all of it clang and lld):
 
     K2XPC.exe                     sdk/include/kz/*.h    sdk/game/game_module.cpp, fltused.cpp, k2xpc_game.def    sdk/lib/K2XPC.lib
-    tools/ppurecomp.exe, hooks.txt                      tools/spurecomp/spurecomp.py, spu_isa.py, programs.py, analyze.py
+    tools/ppurecomp.exe, hooks.txt
     toolchain/llvm/bin/clang-cl.exe, lld-link.exe       toolchain/llvm/lib/clang/19/include    toolchain/llvm/LICENSE.TXT
-    sdk/shaders/pipelines.k2x     tools/shaders/prepare.py, extract.py, sho.py    tools/psarc/psarc.py
-    toolchain/python/             Python's embeddable package, whole (python.exe, python312.zip, its modules, LICENSE.txt)
+    sdk/shaders/pipelines.k2x
     THIRD_PARTY.txt               what of others is included, and where its licence is
     game/                         written on first launch
 
@@ -120,11 +119,16 @@ must be writable (not Program Files).
   against its GPG signature with the LLVM release keys (signed by the release manager's key B6C8 F982 82B9 44E3 B0D5 C253 0FC3 042E
   345A D05D). Only clang-cl, lld-link, clang's headers and the licence are kept: 148 MB. The same version as Visual Studio's clang,
   and the same code: six generated files (PPU and SPU) compiled with both give identical objects, byte for byte.
-- Python 3.12.10's embeddable package for x64 from python.org (11 MB, 22 MB unpacked), checked against python.org's MD5 (python.org
-  lists no SHA-256 for it; its Sigstore bundle would need the Sigstore tool). Its `python312._pth` leaves the script's folder off the
-  module path, so `spurecomp.py` and `prepare.py` add their own.
-- A first launch with nothing else (no Visual Studio, no installed Python, PATH only System32): game code and shaders in 69.6 s; the
+- A first launch with nothing else (no Visual Studio, PATH only System32; measured with the Python scripts of versions up to 1.1.7): game code and shaders in 69.6 s; the
   game then ran Corinth Sands at 1440p at its 120 fps limit, with 0 waits for pipelines.
+
+## No Python and no scripts (30 December 2026)
+Up to 1.1.7 the SPU recompiler and the collection of the shaders were Python scripts, and Python 3.12 came with K2XPC. Some players' virus scanners take packages with scripts for something bad (issue 168). Now `K2XPC.exe` does both, each in
+a run of its own: `--recompile-spu EBOOT OUT [--jobs N]` and `--collect-shaders ARCHIVE EBOOT LIST PROGRAMS GPU_DIR [--jobs N] [--patches DIR] [--pack N FILE ..]` (`tools/setup`, `tools/spurecomp/spu_*.cpp`).
+- **The scripts stay in the source as the reference.** `tests/spurecomp/same.sh [EXE]` runs both and compares every file. A change goes into both, and `kSetupVersion` goes up when other game code comes out. Test builds (`--no-flow`, `--steps`, `--poison`, `--verify`, `--count`) are still made with the scripts.
+- **An update does not build the game again.** `game_build_tidy` runs when the launcher starts, before it looks whether the game is built: where 1.1.7's scripts are there and the old stamp (which counts them, and what Python left beside them) fits, it writes the new stamp first and then deletes
+  the scripts and Python by name. A foreign file stays. Other scripts than 1.1.7's: they go, and the game is built again. It does nothing beside a `CMakeLists.txt` or with `KZ_SDK_ROOT`. The AppImage cannot be written to, so there the pair of stamps is in `game_build_current`; `tools/package/stamp.py FOLDER` prints both.
+- `make_package.sh` and `linux/tree.sh` stop when a script gets into a package. `tools/ppurecomp`, `hooks.txt`, `sdk` and the compiler must stay as they are in 1.1.7, or every player builds the game again.
 
 ## Versions: Europe and USA (16 December 2026)
 The USA disc (BCUS98116) and its update 1.29 are the European ones byte for byte except for the title ID in PARAM.SFO: the update's EBOOT.elf,
@@ -202,7 +206,7 @@ The launcher looks for `dlc_1_data_ps3.psarc` to `dlc_9` anywhere in the data fo
 - **The maps**: update 1.29 knows them already (names, loading pictures, trophies). A map is offered when the game can open its `LocalCachePS3/lumps/levels.multi_player.mp_level_09.core` .. `_16` (9E958), and Skirmish's map list then has it.
 - **What is in them**: two maps each, three files a map (level, assets, ambient sound). 1: Wasteland Bullet (09), Vekta Cruiser (10). 2: Beach Head (11), Southern Hills (12). 3: Suljeva Cliffside (13), Arctower Landing (14). The user's EU and USA files are the same, byte for byte.
 - **Shaders**: the packs hold 194 programs the game does not have (80, 73 and 41). The renderer refuses programs it does not know until they have come back in four frames (the reused-memory fault of 21 December 2026), so 16 to 256 draws were left out in each map's first moments. Now the launcher's shader
-  step reads the packs too (`prepare.py --pack N FILE`) and writes beside the program pack what is in it (`game/shaders/packs.txt`, number and size). With a pack that is not in it (added later, or another file) the launcher asks for PREPARE SHADERS; one that cannot be read is marked `!` and not asked for again.
+  step reads the packs too (`--pack N FILE`) and writes beside the program pack what is in it (`game/shaders/packs.txt`, number and size). With a pack that is not in it (added later, or another file) the launcher asks for PREPARE SHADERS; one that cannot be read is marked `!` and not asked for again.
   Started without the launcher (`KZ_DLC_N`) and with packs not in it, the renderer takes unknown programs at once (`programs_incomplete`), with their constants in the buffer.
 - **Tested**: all six maps in Skirmish with 12 bots at 60 fps and 720p (RTX 3080), walked through by a script for about three minutes each: loading pictures, names, radar, objectives, bots, shooting, respawning; no draw left out, no unknown program, no fatal error, no gap in the sound; long frames only while loading, as on an original map. Leaving a match and starting another pack map in the same run. The launcher with the real packs: first build, a pack added later, one marked unreadable. **Not tested**: the sound by ear, a match to its end, Warzone, Asian packs, AMD and Intel cards.
 

@@ -406,7 +406,7 @@ static LaunchChoice run_page(bool checked = false) {
     }
     if (shots.empty()) ShowWindow(u.hwnd, SW_SHOWNORMAL);
     double next_shot = 1.0; int shot_n = 0;
-    ps3_look(); Updater::tidy(root); look_for_update(); ensure_data_folder(); if (!checked) check(); // checked: the skip-launcher start already looked, and found something to show
+    ps3_look(); look_for_update(); ensure_data_folder(); if (!checked) check(); // checked: the skip-launcher start already looked, and found something to show
     while (!u.quit) {
         MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
         if (u.quit || !u.rt) break;
@@ -429,7 +429,7 @@ static LaunchChoice run_page(bool checked = false) {
 }
 
 LaunchChoice launcher_run(bool direct) {
-    root = game_install_root(); config_file = root / "k2xpc.cfg"; load_folder();
+    root = game_install_root(); config_file = root / "k2xpc.cfg"; load_folder(); Updater::tidy(root); game_build_tidy(root, root / "game"); // before anything looks whether the game is built
     if (direct) { // --play, the DESKTOP SHORTCUT: the same checks without a window; when all is ready the game starts at once, else the launcher shows what is missing
         ensure_data_folder(); check();
         for (;;) { { std::lock_guard g(info_lock); if (info.status != Status::checking && info.status != Status::combining) { if (info.status == Status::ready) return ready_choice(); break; } } Sleep(10); }

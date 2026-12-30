@@ -6,9 +6,6 @@ As separate files, to build the game's code on this machine from your own copy:
   LLVM 19.1.7 (clang, lld and clang's headers), as built by the xPack project, k2xpc/toolchain/llvm
     https://github.com/xpack-dev-tools/clang-xpack/releases/tag/v19.1.7-1
     Apache License 2.0 with LLVM Exceptions, and the licences of what it links: k2xpc/licenses/clang
-  Python 3.12, as built by the python-build-standalone project, k2xpc/toolchain/python
-    https://github.com/astral-sh/python-build-standalone
-    Python Software Foundation License: k2xpc/licenses/Python.txt
 
 As separate libraries, k2xpc/lib. You may replace each with a compatible build of your own:
   SDL 3 (libSDL3.so.0)                       https://www.libsdl.org                zlib License: licenses/SDL3.txt

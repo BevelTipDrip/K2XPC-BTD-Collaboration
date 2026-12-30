@@ -2,6 +2,7 @@
 #include "cpus.h"
 #include "runtime.h"
 #include "game_build.h"
+#include "../../tools/setup/setup.h"
 #include "launcher.h"
 #include "hle.h"
 #include "ps3pad.h"
@@ -101,6 +102,7 @@ static int run(int argc, char** argv) {
 #endif
     if (argc >= 3 && !strcmp(argv[1], "--build-game")) return build_game(argc, argv);
     if (argc >= 4 && !strcmp(argv[1], "--prepare-shaders")) return prepare_shaders(argv);
+    if (setup::wanted(argc, argv)) return setup::main(argc, argv); // --recompile-spu, --collect-shaders
     cpu_count(); // sets the affinity asked for by tests, before there are threads
     // Without arguments: the launcher (the player's copy, the first build, Play); with them: kz2 <EBOOT.elf> [user folder]
     std::string eboot_path, user_path; const bool direct = argc == 2 && !strcmp(argv[1], "--play"); // the launcher's DESKTOP SHORTCUT

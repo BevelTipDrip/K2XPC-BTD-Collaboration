@@ -3,12 +3,12 @@
 # -DK2XPC_PACKAGE=ON, made here when missing) into OUT (default build/package/K2XPC).
 # No game data and no generated code goes in: the game module is built from the player's EBOOT on first launch.
 # The toolchain comes from build/toolchain (tools/package/get_toolchain.sh): clang-cl and lld-link of the LLVM project's 19.1.5 release
-# (the version of Visual Studio's, so that the game code compiles as in development) and Python's 3.12.10 embeddable package.
+# (the version of Visual Studio's, so that the game code compiles as in development). No scripts of any kind go in: some virus scanners take them for something bad (up to 1.1.7 Python was here).
 cd "$(dirname "$0")/../.."; B=${1:-build/pkg}; O=${2:-build/package/K2XPC}
 . ./env.sh; [ -f "$B/build.ninja" ] || cmake -S . -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang-cl -DK2XPC_PACKAGE=ON -DKZ_PGO_RT=use > /dev/null || exit 1
 ninja -C "$B" kz2 | grep -E "error|FAILED" && exit 1
-TC=build/toolchain; [ -x "$TC/llvm/bin/clang-cl.exe" ] && [ -x "$TC/python/python.exe" ] || { echo "build/toolchain is missing: run tools/package/get_toolchain.sh"; exit 1; }
-rm -rf "$O"; mkdir -p "$O/sdk/include/kz" "$O/sdk/game" "$O/sdk/lib" "$O/sdk/shaders" "$O/tools/spurecomp" "$O/tools/shaders" "$O/tools/psarc" "$O/tools/versions" "$O/toolchain/llvm/bin" "$O/toolchain/llvm/lib/clang" "$O/game"
+TC=build/toolchain; [ -x "$TC/llvm/bin/clang-cl.exe" ] || { echo "build/toolchain is missing: run tools/package/get_toolchain.sh"; exit 1; }
+rm -rf "$O"; mkdir -p "$O/sdk/include/kz" "$O/sdk/game" "$O/sdk/lib" "$O/sdk/shaders" "$O/tools" "$O/toolchain/llvm/bin" "$O/toolchain/llvm/lib/clang" "$O/game"
 cp "$B/K2XPC.exe" "$O/"
 D="$O/UPDATE AND GAME DATA HERE"; mkdir -p "$D"   # where the player puts the game; the launcher writes the same note when it is missing (kDataFolderNote in launcher.cpp)
 sed 's/$/\r/' > "$D/READ ME - WHAT GOES HERE.txt" <<'EOT'
@@ -35,20 +35,14 @@ cp "$B/K2XPC.lib" "$O/sdk/lib/"
 cp runtime/include/kz/*.h "$O/sdk/include/kz/"
 cp runtime/game/game_module.cpp runtime/game/fltused.cpp runtime/game/k2xpc_game.def "$O/sdk/game/"
 cp build/tools/ppurecomp.exe tools/ppurecomp/hooks.txt "$O/tools/"
-cp tools/spurecomp/spurecomp.py tools/spurecomp/regflow.py tools/spurecomp/floatrun.py tools/spurecomp/spu_isa.py tools/spurecomp/programs.py tools/spurecomp/analyze.py "$O/tools/spurecomp/"
 cp runtime/game/shaders/pipelines.k2x "$O/sdk/shaders/"     # render states and program hashes: tools/shaders/pipeline_list.py
-cp tools/shaders/prepare.py tools/shaders/extract.py tools/shaders/sho.py "$O/tools/shaders/"; cp tools/psarc/psarc.py "$O/tools/psarc/"; cp tools/versions/pspatch.py "$O/tools/versions/"
-cp -r "$TC/llvm/." "$O/toolchain/llvm/"; mkdir -p "$O/toolchain/python"; cp -r "$TC/python/." "$O/toolchain/python/"
+cp -r "$TC/llvm/." "$O/toolchain/llvm/"
 cat > "$O/THIRD_PARTY.txt" <<'EOT'
-K2XPC includes these programs of others, unchanged, to build the game on this PC from your own copy:
+K2XPC includes this program of others, unchanged, to build the game on this PC from your own copy:
 
 LLVM 19.1.5 (clang-cl, lld-link and clang's headers), toolchain/llvm
   https://github.com/llvm/llvm-project/releases/tag/llvmorg-19.1.5
   Apache License 2.0 with LLVM Exceptions: toolchain/llvm/LICENSE.TXT
-
-Python 3.12.10, embeddable package for x64, toolchain/python
-  https://www.python.org/downloads/release/python-31210/
-  Python Software Foundation License: toolchain/python/LICENSE.txt
 
 K2XPC contains nothing of the game: no data, no code. You need your own copy.
 EOT
@@ -95,4 +89,5 @@ PS3 controller: plug it in with its USB cable (no Bluetooth) and press SET UP PS
 port. It then uses WinUSB, a driver that is part of Windows, and other programs cannot use it. To undo it: Device Manager, uninstall
 "PLAYSTATION(R)3 Controller", plug it in again.
 EOT
+find "$O" -type f | grep -iE "\.(py|pyc|pyd|ps1|bat|cmd|vbs|js|sh)$|python" && { echo "scripts in the package"; exit 1; }
 du -sh "$O" | cut -f1
