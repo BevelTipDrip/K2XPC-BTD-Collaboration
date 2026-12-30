@@ -66,7 +66,7 @@ void thread_critical();                                                // the ca
 // The engine's vertical blanks as an even grid (gcm.cpp, vblank_main), for the thread that presents (gpu/vk.cpp, KZ_BEAT): when the last one was due, how far apart they are, how many make a frame. kz_beat_blank 0: UNCAPPED, no grid.
 inline std::atomic<u64> kz_refresh_at{ 0 }; inline std::atomic<u32> kz_refresh_ns{ 0 }; // Linux: the screen's own refreshes as the kernel tells them (display_sync.cpp): the last one, and how far apart they are; 0: not known
 inline std::atomic<u64> kz_beat_at{ 0 }; inline std::atomic<u32> kz_beat_blank{ 0 }, kz_beat_count{ 1 };
-void sleep_us(u64 us); inline void (*kz_step_note)(u64 game_us); inline std::atomic<u32> kz_pace_us{ 0 }; /* with an even pace (gpu/vk.cpp): the time from one frame to the next on the screen; 0: none */ void game_sleep(PPUContext& ctx); bool mem_mapped(u32 a);
+inline u32 kz_frame_no = 0; /* the main thread: the frame it works on (tick.cpp) */ inline void (*kz_hand_note)(u64 now, u64 cut, double x, u64 newest); void sleep_us(u64 us); inline void (*kz_step_note)(u64 game_us); inline std::atomic<u32> kz_pace_us{ 0 }; /* with an even pace (gpu/vk.cpp): the time from one frame to the next on the screen; 0: none */ void game_sleep(PPUContext& ctx); bool mem_mapped(u32 a);
 
 // Calls a guest function through its descriptor on the current thread.
 void guest_call(PPUContext& ctx, u32 opd);

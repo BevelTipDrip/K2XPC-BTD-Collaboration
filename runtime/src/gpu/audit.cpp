@@ -74,7 +74,8 @@ static void save_moment(u32 number, u64 pressed) {
     fclose(f); SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_END); kz_log("waits: F8, number %u: %llu events written to %s in %.1f s", number, (unsigned long long)(end - from), name.c_str(), (double)(s64)(now() - pressed - AFTER) / 1e9); if (!closed.load()) Beep(1320, 90); saving = false;
 }
 static void look_at_key() { // on the queue thread, once a frame
-    static bool was; const bool down = GetAsyncKeyState(VK_F8) & 0x8000; if (down == was) return; was = down; if (!down || saving.load()) return; DWORD who = 0; GetWindowThreadProcessId(GetForegroundWindow(), &who); if (who != GetCurrentProcessId()) return;
+    static std::atomic<bool> pressed_now{ false }; static const bool asks = [] { std::thread([] { SetThreadDescription(GetCurrentThread(), L"waits: F8"); for (bool was = false;; Sleep(10)) { const bool down = GetAsyncKeyState(VK_F8) & 0x8000; if (down == was) continue; was = down; DWORD who = 0; if (down) GetWindowThreadProcessId(GetForegroundWindow(), &who); if (who == GetCurrentProcessId()) pressed_now = true; } }).detach(); return true; }(); (void)asks; // on a thread of its own: with a fast mouse Windows takes 20 to 30 times as long to answer (measured in MGS2)
+    if (!pressed_now.load(std::memory_order_relaxed) || !pressed_now.exchange(false) || saving.load()) return;
     const u32 n = ++marks; const u64 t = now(); put(MARK, t, t, n); if (n > 20) { kz_log("waits: F8: twenty are enough"); return; } saving = true; std::thread(save_moment, n, t).detach();
 }
 #else

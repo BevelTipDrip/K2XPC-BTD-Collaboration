@@ -1,3 +1,4 @@
+#include "mouse_path.h"
 #include "kbm.h"
 #include "steam_pad.h"
 #include "cheats.h"
@@ -79,31 +80,44 @@ std::string kbm_key_name(int k) {
 }
 
 // ---- events, written by the window thread (or a test script), read by the game at its own pace. Counters never go back, so nothing is lost or seen twice.
-static std::atomic<bool> held[KEY_COUNT]; static std::atomic<u32> presses[KEY_COUNT]; u32 kbm_presses(int key) { return key > 0 && key < KEY_COUNT ? presses[key].load() : 0; } static std::atomic<s64> moved_x, moved_y; static std::atomic<u64> kbm_time, pad_time;
+static std::atomic<bool> held[KEY_COUNT]; static std::atomic<u32> presses[KEY_COUNT]; u32 kbm_presses(int key) { return key > 0 && key < KEY_COUNT ? presses[key].load() : 0; } static std::atomic<s64> moved_x, moved_y; static MousePath mouse_path; /* the same with its times */ static std::atomic<u64> kbm_time, pad_time;
 static std::atomic<float> mouse_speed{ 10 }, aim_speed{ 100 }, vehicle_speed{ 10 }; /* VEHICLE SENSITIVITY: tanks, exoskeletons, mounted guns. AIM SENSITIVITY: per cent of the mouse's while looking through a weapon's sights */ static std::atomic<float> aim_now{ 1 }; static u32 aim_sight; /* the sights looked through (0: none) */ static std::atomic<bool> invert_y, aim_assist /* AIM ASSIST: with the mouse, off unless asked for */, toggle_aim, toggle_sprint, toggle_crouch, crouch_latched;
 // Where the hand has turned to: the mouse's counts, and what the controller's stick adds, in fractions of a count. The stick (stick_main) says how fast it wants to turn; the way is worked out up to the very moment somebody asks, so a
 // frame shows its own moment. It used to be added in whole counts every 2 ms or so: at 60 fps the turn differed by 7.5 % from frame to frame, 3.3 % in the original (GitHub issue 33). Speeds are parts of the top speed; `full`: counts a second at the top.
 static u64 now_ms() { return GetTickCount64(); }
 static std::atomic<float> stick_zoom{ 1 }; // what the sights slow the controller's turning by
-struct Way { double x = 0, y = 0; }; static struct Stick { std::mutex lock; Way way, speed, want, full; s64 upto = 0, seen = 0; } stick; static constexpr double STICK_RISE = 2.3; // of the top speed, per second (stick_main)
+struct Way { double x = 0, y = 0; }; static struct Stick { std::mutex lock; Way way, speed, want, full; s64 upto = 0, seen = 0; struct { s64 t = 0; Way way; } trail[64]; u32 trails = 0; } stick; /* trail: where the way was when, for a moment a little back */ static constexpr double STICK_RISE = 2.3; // of the top speed, per second (stick_main)
 static double stick_goes(double& v, double want, double dt) { // over dt; the speed rises at a limited rate and falls at once; with LINEAR and DYNAMIC it is there at once
     if (pad_curve()) { v = want; return want * dt; }
     if (want * v < 0) v = 0; const double left = std::fabs(want) - std::fabs(v); if (left <= 0) { v = want; return v * dt; }
     const double up = std::min(left / STICK_RISE, dt), was = v, s = want > 0 ? 1 : -1; v = up < dt ? want : v + s * STICK_RISE * up; return was * up + s * STICK_RISE * up * up / 2 + want * (dt - up);
 }
 static void stick_until(s64 now) { // the lock is held. No further than 50 ms after the stick was last read
-    static const double hz = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return (double)f.QuadPart; }(); const s64 end = std::min(now, stick.seen + (s64)(hz * .05)); const double dt = (end - stick.upto) / hz; if (now > stick.upto) stick.upto = now; if (dt <= 0) return;
-    stick.way.x += stick_goes(stick.speed.x, stick.want.x, dt) * stick.full.x; stick.way.y += stick_goes(stick.speed.y, stick.want.y, dt) * stick.full.y;
+    static const double hz = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return (double)f.QuadPart; }(); const s64 end = std::min(now, stick.seen + (s64)(hz * .05)); const double dt = (end - stick.upto) / hz; const bool on = now > stick.upto; if (on) stick.upto = now;
+    if (dt > 0) { stick.way.x += stick_goes(stick.speed.x, stick.want.x, dt) * stick.full.x; stick.way.y += stick_goes(stick.speed.y, stick.want.y, dt) * stick.full.y; } if (on) { auto& t = stick.trail[stick.trails++ % 64]; t.t = now; t.way = stick.way; }
 }
+static Way stick_at(s64 when) { // the lock is held
+    if (when >= stick.upto) { stick_until(when); return stick.way; } const u32 n = std::min(stick.trails, 64u); Way later = stick.way; s64 later_t = stick.upto;
+    for (u32 i = 1; i <= n; i++) { auto& p = stick.trail[(stick.trails - i) % 64]; if (p.t <= when) { const double f = later_t > p.t ? double(when - p.t) / double(later_t - p.t) : 1; return { p.way.x + (later.x - p.way.x) * f, p.way.y + (later.y - p.way.y) * f }; } later = p.way; later_t = p.t; } return later; }
+static Way gyro_sum; // what the controller itself was turned; the stick's lock is held
 // GYRO AIMING: what the controller itself is turned joins the stick's way, asked for at the same moments, so it reaches the next frame as well.
 static bool gyro_steers(bool& ride); static std::atomic<u64> gyro_time; static bool gyro_turns() { return now_ms() - gyro_time < 500; } // it turned a vehicle or its gun just now
 static void gyro_until(s64 ticks) { // the stick's lock is held
     static const double hz = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return (double)f.QuadPart; }(); static double had_r, had_u; static s64 had_at; static bool was; static u64 said;
     gyro_world = gfx_now(GFX_GYRO_TYPE) != 0; bool ride = false; const bool on = gyro_steers(ride); if (!on && !was) return; double r, u; if (!gyro_way(ticks / hz, r, u)) return; const double dr = r - had_r, du = u - had_u; const bool on_from = was && ticks - had_at < hz * .25; had_r = r; had_u = u; had_at = ticks; was = on; if (!on || !on_from) return; // what was turned before it steers does not count
-    const double k = gfx_now(GFX_GYRO_SENS) / 100. * (ride ? 1 / (.005 * vehicle_speed) : stick_zoom / (.005 * mouse_speed * aim_now)); if (ride) gyro_time = now_ms(); stick.way.x += dr * k; stick.way.y += (invert_y ? 1 : -1) * du * k; // INVERT belongs to the mouse and is undone by what the counts become
+    const double k = gfx_now(GFX_GYRO_SENS) / 100. * (ride ? 1 / (.005 * vehicle_speed) : stick_zoom / (.005 * mouse_speed * aim_now)); if (ride) gyro_time = now_ms(); gyro_sum.x += dr * k; gyro_sum.y += (invert_y ? 1 : -1) * du * k; // INVERT belongs to the mouse and is undone by what the counts become
     if (static const bool log = getenv("KZ_GYRO_LOG") != nullptr; log && now_ms() - said > 100) { said = now_ms(); kz_log("gyro: right %.2f up %.2f, sights factor %.3f%s", r, u, stick_zoom.load(), ride ? ", vehicle" : ""); }
 }
-static Way hand() { LARGE_INTEGER t; std::lock_guard g(stick.lock); QueryPerformanceCounter(&t); stick_until(t.QuadPart); gyro_until(t.QuadPart); return { moved_x + stick.way.x, moved_y + stick.way.y }; }
+static Way hand() { LARGE_INTEGER t; std::lock_guard g(stick.lock); QueryPerformanceCounter(&t); stick_until(t.QuadPart); gyro_until(t.QuadPart); return { moved_x + stick.way.x + gyro_sum.x, moved_y + stick.way.y + gyro_sum.y }; }
+static double qpc_ns(s64 ticks) { static const double k = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return 1e9 / (double)f.QuadPart; }(); return ticks * k; }
+// The hand for the picture this frame makes: while the pictures come at a pace, up to a moment one frame's time after the one before (mouse_path.h), the same for everything in the frame. The game's logic goes on taking all that has arrived (hand): what it is ahead of the picture, or behind,
+// the late turn makes up. KZ_MOUSE_CUT=0: all that has arrived, here too.
+static const int mouse_reader = [] { const char* e = getenv("KZ_MOUSE_READER"); return e ? std::clamp(atoi(e), 0, 2) : 0; }();
+static Way hand_shown() {
+    static const bool on = [] { const char* e = getenv("KZ_MOUSE_CUT"); return e && *e == '1'; }(); if (!on) return hand(); static EvenCut even; static u32 of = ~0u; static double asked; static Way w; LARGE_INTEGER q; QueryPerformanceCounter(&q); const double t = qpc_ns(q.QuadPart); if (of == kz_frame_no && t - asked < 8e6) return w; of = kz_frame_no; asked = t;
+    const double cut = even.next(t, kz_pace_us.load(std::memory_order_relaxed) * 1e3, mouse_reader ? 1.5e6 : 1.4e6); // how old the newest report can be: the reader takes them once a millisecond
+    if (cut < t) { const s64 when = q.QuadPart - (s64)((t - cut) / qpc_ns(1)); std::lock_guard g(stick.lock); if (!mouse_path.at(cut, w.x, w.y)) { w.x = (double)moved_x; w.y = (double)moved_y; } const Way s = stick_at(when); gyro_until(when); w.x += s.x + gyro_sum.x; w.y += s.y + gyro_sum.y; } else w = hand();
+    if (kz_hand_note) kz_hand_note((u64)t, (u64)cut, w.x, (u64)mouse_path.newest()); if (static const bool lat = getenv("KZ_LATENCY") != nullptr; lat) kz_log("lat cut %lld", (long long)(q.QuadPart - (s64)((t - cut) / qpc_ns(1)))); return w; }
 static std::atomic<double> shot_x, shot_y;                             // where the hand was when the fire key went down
 static std::atomic<int> waiting{ -1 }, swallow{ 0 }; static void key_chosen(int k); // an options row waits for a key; the one it gets does nothing else
 // TEST: a route. KZ_ROUTE_SAVE=file: where the player is and looks, 100 times a second, and every key, while somebody plays; KZ_ROUTE=file: played again (route_step) while the word "route" stands in the file of KZ_KBM_LIVE.
@@ -118,7 +132,7 @@ static void key_event(int k, bool down) {
 }
 static void release_all() { for (auto& h : held) h = false; swallow = 0; }
 static std::atomic<s64> circled, sided;                                // for valves: thousandths of a radian the mouse went round clockwise, and counts to the right in straight strokes
-static void mouse_event(int dx, int dy) { if (!dx && !dy) return; if (static const bool lat = getenv("KZ_LATENCY") != nullptr; lat) { static u64 last; LARGE_INTEGER q; QueryPerformanceCounter(&q); if ((u64)q.QuadPart - last > 3000000) kz_log("lat input %lld", q.QuadPart); last = q.QuadPart; } /* the first movement after 0.3 s still */ if (static const bool log = getenv("KZ_RAW_TEST") != nullptr; log) kz_log("raw: mouse %d %d", dx, dy); moved_x += dx; moved_y += dy; kbm_time = now_ms(); static Turning t; const auto [round, straight] = t.add(dx, dy, kbm_time); circled += (s64)std::lround(round * 1000); sided += (s64)straight; }
+static void mouse_event(int dx, int dy) { if (!dx && !dy) return; if (static const bool lat = getenv("KZ_LATENCY") != nullptr; lat) { static u64 last; LARGE_INTEGER q; QueryPerformanceCounter(&q); if ((u64)q.QuadPart - last > 3000000) kz_log("lat input %lld", q.QuadPart); last = q.QuadPart; } /* the first movement after 0.3 s still */ if (static const bool log = getenv("KZ_RAW_TEST") != nullptr; log) kz_log("raw: mouse %d %d", dx, dy); { static std::atomic_flag writing = ATOMIC_FLAG_INIT; while (writing.test_and_set(std::memory_order_acquire)) _mm_pause(); /* a test script moves it beside the reader */ LARGE_INTEGER q; QueryPerformanceCounter(&q); const s64 x = moved_x += dx, y = moved_y += dy; mouse_path.add((s64)qpc_ns(q.QuadPart), x, y); writing.clear(std::memory_order_release); } kbm_time = now_ms(); static Turning t; const auto [round, straight] = t.add(dx, dy, kbm_time); circled += (s64)std::lround(round * 1000); sided += (s64)straight; }
 bool kbm_active() { return kbm_time >= pad_time; }
 void kbm_pad_used() { pad_time = now_ms(); }
 
@@ -385,7 +399,7 @@ static struct { u64 time = 0; float a = -1; double yaw = 0, pitch = 0, mx = 0, m
 static bool late_turn(int who, float blend, double& yaw, double& pitch) {
     auto& l = late; auto& t = turn_now; const float a = std::min(std::max(blend, 0.f), 1.f);
     if (t.used[who] || t.a != a || t.time != l.time) {
-        t = {}; t.a = a; t.time = l.time; const Way w = hand(); t.mx = w.x; t.my = w.y; t.on = l.on && now_ms() - l.time <= 200 && game_listens();
+        t = {}; t.a = a; t.time = l.time; const Way w = hand_shown(); t.mx = w.x; t.my = w.y; t.on = l.on && now_ms() - l.time <= 200 && game_listens();
         if (t.on) { t.yaw = l.yaw[1] + (t.mx - l.mx) * l.kx - (l.yaw[0] + (l.yaw[1] - l.yaw[0]) * a); double more = (t.my - l.my) * l.ky; if (l.lo < l.hi) more = std::min(std::max(l.at + more, l.lo), l.hi) - l.at; t.pitch = l.pitch[1] + more - (l.pitch[0] + (l.pitch[1] - l.pitch[0]) * a); }
     }
     t.used[who] = true; yaw = t.yaw; pitch = t.pitch; return t.on;
@@ -395,7 +409,7 @@ void input_soon(); // gcm.h
 PPU_FUNC(orig_006977E0); // per drawn frame: a camera object. +B0 its matrix, +68 how far the blend between the last two states is
 static u32 view_rep, view_lr; static void view_logged(const Basis& b, int how) { if (static const bool lat = getenv("KZ_LATENCY") != nullptr; lat) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("lat view %lld %.4f %d %08X %08X %.4f", q.QuadPart, atan2f(b.m[3], b.m[4]) * 57.29578f, how, view_rep, view_lr, asinf(std::clamp(b.m[5], -1.f, 1.f)) * 57.29578f); } } // KZ_LATENCY: the camera each frame; how: 0 not turned, 1 turned here, 2 left as the body has it
 static bool vehicle_view(PPUContext& ctx, u8* base, u32 rep) {
-    if (ld32(P(rep)) != 0xF72DF0) return false; double kx, ky, asked_x, asked_y, mx, my; bool tank; const Way w = hand();
+    if (ld32(P(rep)) != 0xF72DF0) return false; double kx, ky, asked_x, asked_y, mx, my; bool tank; const Way w = hand_shown();
     { std::lock_guard g(late_lock); const u64 t = now_ms(); if (!vlate.on || t - vlate.time > 200 || t - late.time <= 200 || !game_listens()) return false; kx = vlate.kx; ky = vlate.ky; mx = vlate.mx; my = vlate.my; asked_x = vlate.yaw; asked_y = vlate.pitch; tank = vlate.tank; }
     const float a = ldf(rep + 0x68); stf(rep + 0x68, 1.f); { PPUContext c = ctx; orig_006977E0(c, base); } stf(rep + 0x68, a); const Basis now = basis(rep + 0xB0); // the newest state
     orig_006977E0(ctx, base); Basis b = basis(rep + 0xB0);                                                                                                                // the blend, which the engine would show
@@ -824,15 +838,17 @@ static HCURSOR make_cursor(int size) {
     cursor_pixels(size, (u32*)bits); const float k = 28.f / size;
     HBITMAP none = CreateBitmap(size, size, 1, 1, nullptr); ICONINFO ii{ FALSE, (DWORD)(2 / k), (DWORD)(2 / k), none, b }; HCURSOR r = (HCURSOR)CreateIconIndirect(&ii); if (const char* e = getenv("KZ_CURSOR_OUT")) if (FILE* f = fopen(e, "wb")) { fwrite(bits, 4, (size_t)size * size, f); fclose(f); } DeleteObject(none); DeleteObject(b); return r;
 }
-static void capture(HWND h, bool on) { if (on) { RECT r; GetClientRect(h, &r); MapWindowPoints(h, nullptr, (POINT*)&r, 2); ClipCursor(&r); } else if (captured) ClipCursor(nullptr); captured = on; }
+static std::atomic<HWND> reader_window{ nullptr }; static std::atomic<bool> in_front{ false }; static constexpr UINT WM_MOUSE_KEY = WM_APP + 20, WM_MOUSE_NOTCH = WM_APP + 21, WM_MOUSE_QUIET = WM_APP + 22;
+static void capture(HWND h, bool on) { if (on != captured) if (const HWND r = reader_window; r && mouse_reader == 2) { if (on) SetCursor(nullptr); PostMessageW(r, WM_MOUSE_QUIET, on, 0); } if (on) { RECT r; GetClientRect(h, &r); MapWindowPoints(h, nullptr, (POINT*)&r, 2); ClipCursor(&r); } else if (captured) ClipCursor(nullptr); captured = on; }
 // Raw input. Each report is a WM_INPUT message; a fast mouse sends 1000 to 8000 a second, and handled one message at a time they can fall
 // behind the hand: the view lags and then goes on turning after the mouse has stopped. So every WM_INPUT also takes all that waits
 // (GetRawInputBuffer), and how long reports waited is noted: over 30 ms, the log says so every 10 seconds.
+static void wheel_by(int delta);
 static void raw_event(const RAWINPUT& r) {
     if (r.header.dwType == RIM_TYPEMOUSE) {
         auto& q = r.data.mouse; if (!(q.usFlags & MOUSE_MOVE_ABSOLUTE)) mouse_event(q.lLastX, q.lLastY); else { static LONG x, y; static bool known; if (known) mouse_event((q.lLastX - x) / 16, (q.lLastY - y) / 16); x = q.lLastX; y = q.lLastY; known = true; } // absolute: remote desktops and tablets
         for (int i = 0; i < 5; i++) { if (q.usButtonFlags & (1 << i * 2)) key_event(KEY_MOUSE1 + i, true); if (q.usButtonFlags & (2 << i * 2)) key_event(KEY_MOUSE1 + i, false); }
-        if (q.usButtonFlags & RI_MOUSE_WHEEL) { static int rest; rest += (SHORT)q.usButtonData; for (; rest >= WHEEL_DELTA; rest -= WHEEL_DELTA) key_event(KEY_WHEEL_UP, true); for (; rest <= -WHEEL_DELTA; rest += WHEEL_DELTA) key_event(KEY_WHEEL_DOWN, true); }
+        if (q.usButtonFlags & RI_MOUSE_WHEEL) wheel_by((SHORT)q.usButtonData);
     } else if (r.header.dwType == RIM_TYPEKEYBOARD) {
         auto& q = r.data.keyboard; if (q.MakeCode == KEYBOARD_OVERRUN_MAKE_CODE || q.MakeCode > 0xFF || q.VKey == 0xFF || q.Flags & RI_KEY_E1) return; key_event(q.MakeCode | (q.Flags & RI_KEY_E0 ? 0x100 : 0), !(q.Flags & RI_KEY_BREAK)); // VKey FF: half of a longer sequence
     }
@@ -841,11 +857,32 @@ static void raw_waited(LONG posted) { // the message's time against now, both Ge
     static u64 since; static u32 reports, late; static LONG worst; const LONG wait = (LONG)GetTickCount() - posted; reports++; if (wait > 30) { late++; worst = std::max(worst, wait); }
     if (const u64 t = now_ms(); t - since >= 10000) { if (late) kz_log("input: %u of %u reports waited over 30 ms, up to %ld ms", late, reports, worst); since = t; reports = late = 0; worst = 0; }
 }
+static void wheel_by(int delta) { static int rest; rest += delta; for (; rest >= WHEEL_DELTA; rest -= WHEEL_DELTA) key_event(KEY_WHEEL_UP, true); for (; rest <= -WHEEL_DELTA; rest += WHEEL_DELTA) key_event(KEY_WHEEL_DOWN, true); }
+// KZ_MOUSE_READER=1: the mouse has a thread of its own, after MediEvil's reader and what MGS2 taught. A mouse with 8,000 reports a second woke the window's thread, which runs before all others, 8,000 times a second, and there frames then began three times as unevenly. This one wakes once a
+// millisecond at most, takes everything that waits at once and gives it one time. Buttons and wheel go to the window's thread, so that keys still come from one thread. =2: also no ordinary mouse messages while the game has the mouse (they woke that thread as often); the menus need them.
+static void reader_main(HWND game) {
+    SetThreadDescription(GetCurrentThread(), L"mouse"); SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL); // before the game's many busy workers, behind the threads that hand frames over
+    WNDCLASSW c{}; c.lpfnWndProc = DefWindowProcW; c.hInstance = GetModuleHandleW(nullptr); c.lpszClassName = L"kz2 mouse"; RegisterClassW(&c); const HWND own = CreateWindowExW(0, c.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, c.hInstance, nullptr);
+    auto ask = [&](bool quiet) { RAWINPUTDEVICE d{ 1, 2, (DWORD)(RIDEV_INPUTSINK | (quiet ? RIDEV_NOLEGACY : 0)), own }; if (own && RegisterRawInputDevices(&d, 1, sizeof d)) return true; kz_log("mouse: cannot register its reader (%lu)", GetLastError()); return false; };
+    if (!ask(false)) { RAWINPUTDEVICE d{ 1, 2, 0, game }; RegisterRawInputDevices(&d, 1, sizeof d); return; } reader_window = own; kz_log("mouse: a reader of its own (KZ_MOUSE_READER=%d)", mouse_reader); // else as before
+    static const bool sink = getenv("KZ_RAW_TEST") != nullptr; const HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS); constexpr DWORD WAKE = QS_RAWINPUT | QS_POSTMESSAGE | QS_SENDMESSAGE; u32 last = 0, reports = 0, wakes = 0, worst = 0; s64 before = 0; u64 said = now_ms(); alignas(8) static BYTE buf[65536];
+    for (;;) {
+        if (!last && !(HIWORD(GetQueueStatus(WAKE)) & (QS_RAWINPUT | QS_POSTMESSAGE))) MsgWaitForMultipleObjectsEx(0, nullptr, INFINITE, WAKE, 0); // GetQueueStatus marks what waits as seen, so this sleeps until something new comes; while the mouse moves it does not sleep here
+        wakes++; int dx = 0, dy = 0; u32 n = 0; const bool ours = in_front || sink;
+        for (;;) { UINT size = sizeof buf; const UINT k = GetRawInputBuffer((PRAWINPUT)buf, &size, sizeof(RAWINPUTHEADER)); if (!k || k == (UINT)-1) break; PRAWINPUT r = (PRAWINPUT)buf;
+            for (UINT i = 0; i < k; i++, r = (PRAWINPUT)(((ULONG_PTR)r + r->header.dwSize + 7) & ~(ULONG_PTR)7)) { if (r->header.dwType != RIM_TYPEMOUSE) continue; n++; auto& q = r->data.mouse; if (!(q.usFlags & MOUSE_MOVE_ABSOLUTE)) { dx += q.lLastX; dy += q.lLastY; } else { static LONG x, y; static bool known; if (known) { dx += (q.lLastX - x) / 16; dy += (q.lLastY - y) / 16; } x = q.lLastX; y = q.lLastY; known = true; }
+                if (!ours || !q.usButtonFlags) continue; for (int b = 0; b < 5; b++) { if (q.usButtonFlags & (1 << b * 2)) PostMessageW(game, WM_MOUSE_KEY, KEY_MOUSE1 + b, 1); if (q.usButtonFlags & (2 << b * 2)) PostMessageW(game, WM_MOUSE_KEY, KEY_MOUSE1 + b, 0); } if (q.usButtonFlags & RI_MOUSE_WHEEL) PostMessageW(game, WM_MOUSE_NOTCH, 0, (SHORT)q.usButtonData); } }
+        if (ours && (dx || dy)) mouse_event(dx, dy); LARGE_INTEGER t; QueryPerformanceCounter(&t); if (n && last) worst = std::max(worst, (u32)(qpc_ns(t.QuadPart - before) / 1000)); before = t.QuadPart; last = n; reports += n;
+        if (const u64 ms = now_ms(); ms - said >= 10000) { static u32 lines; if (reports > 1000 && lines++ < 200) kz_log("mouse: %u reports and %u looks in %.0f s, %u us between two at most while it moved", reports, wakes, (ms - said) / 1000., worst); said = ms; reports = wakes = worst = 0; }
+        for (MSG m; PeekMessageW(&m, nullptr, 0, WM_INPUT - 1, PM_REMOVE) || PeekMessageW(&m, nullptr, WM_INPUT + 1, 0xFFFFFFFF, PM_REMOVE);) { if (m.message == WM_QUIT) return; if (m.message == WM_MOUSE_QUIET) ask(m.wParam != 0); else DispatchMessageW(&m); }
+        if (timer) { LARGE_INTEGER due; due.QuadPart = -10000; SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE); WaitForSingleObject(timer, 5); } else Sleep(1);
+    }
+}
 static bool on_message(void* window, unsigned m, u64 w, s64 l, s64* result) {
     HWND h = (HWND)window;
     switch (m) {
     case WM_CREATE: {
-        const DWORD sink = getenv("KZ_RAW_TEST") ? RIDEV_INPUTSINK : 0; RAWINPUTDEVICE d[2] = { { 1, 2, sink, h }, { 1, 6, sink, h } }; if (!RegisterRawInputDevices(d, 2, sizeof d[0])) kz_log("mouse and keyboard: cannot register (%lu)", GetLastError()); SetTimer(h, 1, 15, nullptr); return false; }
+        const DWORD sink = getenv("KZ_RAW_TEST") ? RIDEV_INPUTSINK : 0; RAWINPUTDEVICE d[2] = { { 1, 6, sink, h }, { 1, 2, sink, h } }; if (mouse_reader) std::thread(reader_main, h).detach(); if (!RegisterRawInputDevices(d, mouse_reader ? 1 : 2, sizeof d[0])) kz_log("mouse and keyboard: cannot register (%lu)", GetLastError()); SetTimer(h, 1, 15, nullptr); return false; }
     case WM_INPUT: {
         raw_waited(GetMessageTime());
         RAWINPUT r; UINT n = sizeof r; if (GetRawInputData((HRAWINPUT)l, RID_INPUT, &r, &n, sizeof r.header) != (UINT)-1) raw_event(r); // a handle already read by GetRawInputBuffer gives -1
@@ -853,8 +890,11 @@ static bool on_message(void* window, unsigned m, u64 w, s64 l, s64* result) {
         for (int rounds = 0; rounds < 64; rounds++) { UINT size = sizeof buf; const UINT k = GetRawInputBuffer((PRAWINPUT)buf, &size, sizeof(RAWINPUTHEADER)); if (!k || k == (UINT)-1) break; PRAWINPUT q = (PRAWINPUT)buf; for (UINT i = 0; i < k; i++, q = (PRAWINPUT)(((ULONG_PTR)q + q->header.dwSize + 7) & ~(ULONG_PTR)7) /* NEXTRAWINPUTBLOCK */) raw_event(*q); }
         return false; }
     case WM_SIZE: { int size = std::min(std::max((int)HIWORD(l) * 34 / 1080, 28), 96); if (static int was; size != was && HIWORD(l)) { was = size; HCURSOR old = own_cursor; own_cursor = make_cursor(size); if (old) DestroyCursor(old); } return false; }
-    case WM_KILLFOCUS: release_all(); capture(h, false); return false;
-    case WM_TIMER: if (w == 1) { prompts_poll(); capture(h, GetForegroundWindow() == h && in_game()); *result = 0; return true; } return false;
+    case WM_MOUSE_KEY: key_event((int)w, l != 0); *result = 0; return true;
+    case WM_MOUSE_NOTCH: wheel_by((int)l); *result = 0; return true;
+    case WM_SETFOCUS: in_front = true; return false;
+    case WM_KILLFOCUS: in_front = false; release_all(); capture(h, false); return false;
+    case WM_TIMER: if (w == 1) { prompts_poll(); const bool front = GetForegroundWindow() == h; in_front = front; capture(h, front && in_game()); *result = 0; return true; } return false;
     case WM_MOUSEMOVE: { // where in the picture, which keeps its shape inside the window
         RECT r; GetClientRect(h, &r); const float ww = (float)r.right, wh = (float)r.bottom, shape = picture_shape(), pw = std::min(ww, wh * shape), k = std::min(pw / 1280, pw / shape / 720); /* the menus stand on a 16:9 page in the middle of the picture (ASPECT RATIO) */ if (k <= 0) return false; float x = ((short)LOWORD(l) - (ww - 1280 * k) / 2) / k, y = ((short)HIWORD(l) - (wh - 720 * k) / 2) / k; if (x != cursor_x || y != cursor_y) { cursor_x = x; cursor_y = y; cursor_moves++; } return false; }
     case WM_SETCURSOR: if (LOWORD(l) == HTCLIENT) { const bool show = menu_visible() && !in_game(); SetCursor(show ? own_cursor : nullptr); if (static const bool log = getenv("KZ_RAW_TEST") != nullptr; log) kz_log("cursor: %s", show ? own_cursor ? "own" : "missing" : "hidden"); *result = TRUE; return true; } return false;
@@ -908,11 +948,11 @@ static void script_main() {
     // "goto/x/y" walks there in a straight line, "face/x/y" only looks
     auto word = [](const std::string& w, Ev& e) { e.key = 0; e.dx = e.dy = 0; if (!w.compare(0, 7, "cursor/")) { char* p; float x = (float)strtod(w.c_str() + 7, &p), y = *p ? (float)strtod(p + 1, nullptr) : 0; if (x != cursor_x || y != cursor_y) { cursor_x = x; cursor_y = y; cursor_moves++; kbm_time = now_ms(); } return true; } if (!w.compare(0, 4, "gfx/")) { static std::string was; if (was != w) { was = w; char* p; int row = (int)strtol(w.c_str() + 4, &p, 10), n = *p ? atoi(p + 1) : 0; for (; n; n -= n > 0 ? 1 : -1) gfx_step(row, n); } return true; } if (!w.compare(0, 7, "trophy/")) { static std::string was; if (was != w) { was = w; trophy_test_unlock(atoi(w.c_str() + 7)); } return true; } if (!w.compare(0, 5, "give/")) { static std::string was; if (was != w) { was = w; give_name = w.substr(5); give_item = 1; } return true; } if (!w.compare(0, 5, "path/")) { if (way != w) { way = w; way_at = 5; } for (;;) { char* p; const char* q = way.c_str() + way_at; to_x = strtod(q, &p); if (*p != '/') break; to_y = strtod(p + 1, &p); go = face = true; if (std::hypot(to_x - me_x, to_y - me_y) > .6 || *p != '/') break; way_at = p + 1 - way.c_str(); } return true; } if (!w.compare(0, 5, "goto/") || !w.compare(0, 5, "face/")) { char* p; to_x = strtod(w.c_str() + 5, &p); to_y = *p ? strtod(p + 1, nullptr) : 0; go = w[0] == 'g'; face = true; return true; } if (!w.compare(0, 7, "circle/")) { char* p; const double r = strtod(w.c_str() + 7, &p), hz = *p ? strtod(p + 1, nullptr) : 1; e.round = r; e.hz = hz; return true; } if (!w.compare(0, 5, "look/")) { char* p; e.dx = strtod(w.c_str() + 5, &p); e.dy = *p ? strtod(p + 1, nullptr) : 0; return true; } e.key = key_from(w); return e.key > 0; };
     for (std::string t = s ? s : ""; !t.empty();) { size_t c = t.find(','); std::string e = t.substr(0, c); t = c == t.npos ? "" : t.substr(c + 1); size_t q = e.find(':'), h = e.find('~'); Ev v{ atof(e.c_str()), h == e.npos ? .1 : atof(e.c_str() + h + 1) }; if (q == e.npos || !word(e.substr(q + 1, h == e.npos ? h : h - q - 1), v)) kz_fatal(nullptr, "KZ_KBM: cannot read \"%s\"", e.c_str()); ev.push_back(v); }
-    const u64 t0 = GetTickCount64(); bool was[KEY_COUNT]{}; double rx = 0, ry = 0, last = 0; std::vector<Ev> file;
+    LARGE_INTEGER t0; QueryPerformanceCounter(&t0); bool was[KEY_COUNT]{}; double rx = 0, ry = 0, last = 0; std::vector<Ev> file;
     for (u64 n = 0;; n++) {
-        Sleep(2); prompts_poll(); double t = (GetTickCount64() - t0) / 1000.0; bool now[KEY_COUNT]{}; double dt = t - last; last = t; auto use = [&](const Ev& e) { if (e.key) now[e.key] = true; rx += e.dx * dt; ry += e.dy * dt; if (e.hz) { static double a; a += dt * e.hz * 6.2831853; const double v = e.round * e.hz * 6.2831853 * dt; rx -= sin(a) * v; ry += cos(a) * v; } }; // "circle/RADIUS/HZ": clockwise, so many times per second
-        if (live && n % 5 == 0) { file.clear(); go = face = replay = false; std::ifstream f(live); std::string w; while (f >> w) { Ev e{}; if (w == "quit") sysutil_request_exit(); else if (w == "spots") cover_spots(); else if (w == "route") replay = !route.at.empty(); else if (word(w, e)) file.push_back(e); } }
-        if (live && n % 500 == 0) kz_log("me %.2f %.2f %.2f looking %.0f", me_x.load(), me_y.load(), me_z.load(), me_dir.load());
+        sleep_us(1000); prompts_poll(); LARGE_INTEGER t1; QueryPerformanceCounter(&t1); double t = qpc_ns(t1.QuadPart - t0.QuadPart) / 1e9; bool now[KEY_COUNT]{}; double dt = t - last; last = t; auto use = [&](const Ev& e) { if (e.key) now[e.key] = true; rx += e.dx * dt; ry += e.dy * dt; if (e.hz) { static double a; a += dt * e.hz * 6.2831853; const double v = e.round * e.hz * 6.2831853 * dt; rx -= sin(a) * v; ry += cos(a) * v; } }; // "circle/RADIUS/HZ": clockwise, so many times per second
+        if (live && n % 10 == 0) { file.clear(); go = face = replay = false; std::ifstream f(live); std::string w; while (f >> w) { Ev e{}; if (w == "quit") sysutil_request_exit(); else if (w == "spots") cover_spots(); else if (w == "route") replay = !route.at.empty(); else if (word(w, e)) file.push_back(e); } }
+        if (live && n % 1000 == 0) kz_log("me %.2f %.2f %.2f looking %.0f", me_x.load(), me_y.load(), me_z.load(), me_dir.load());
         for (auto& e : ev) if (t >= e.at && t < e.at + e.hold) use(e); for (auto& e : file) use(e);
         if (replay) route.step(dt, now, rx, ry);
         if (face) { double x = to_x - me_x, y = to_y - me_y, d = atan2(x, y) * 57.29578 - me_dir; while (d > 180) d -= 360; while (d < -180) d += 360; rx += std::min(std::max(d * 4, -300.), 300.) * 10 / mouse_speed * dt * 20 / 2; if (go && fabs(d) < 20 && x * x + y * y > .3) now[bound[A_FORWARD]] = true; }

@@ -482,7 +482,7 @@ static void shown_main() { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY
     std::lock_guard g(shown_mutex); const bool seen = swap && wait_shown(vk.dev, swap, w.first, 100000000) == VK_SUCCESS; if (w.first <= present_id) shown_to = w.first; /* also if nothing came in a tenth of a second: a menu may lie over the game */ if (seen && pace_file && pace_shown) pace_row({ 4, w.second, gcm_time_ns(), 0, 0, 0, 0 }); } }
 static void pace_log_start() {
     const char* e = getenv("KZ_PACE_LOG"); if (!e || !(pace_file = fopen(e, "wb"))) return; static std::vector<char> room(256u << 20); setvbuf(pace_file, room.data(), _IOFBF, room.size());
-    kz_step_note = [](u64 us) { pace_row({ 3, 0, gcm_time_ns(), us, 0, 0, 0 }); };
+    kz_step_note = [](u64 us) { pace_row({ 3, 0, gcm_time_ns(), us, 0, 0, 0 }); }; kz_hand_note = [](u64 now, u64 cut, double x, u64 newest) { pace_row({ 10, 0, now, cut, (u64)(s64)std::llround(x * 1000), newest, 0 }); }; // 10: a: the hand is asked for, b: up to when it counts, c: how far to the right it had got by then, thousandths of a count, d: the newest report
 #ifndef _WIN32
     // 6: five times a second the graphics chip: a: the clock, b: its MHz, c: how busy, %, d: the power of the chip, mW, e: the processor's MHz (of its first core). 5: a setting has changed: b: which, c: to what
     std::thread([] {

@@ -18,6 +18,11 @@ constexpr Switch ALL[] = {
     { "KZ_TICK_SPREAD", "16" }, { "KZ_DECALS_FIRST", "1" }, { "KZ_PARTICLES_BEFORE", "2" }, { "KZ_PARTICLES_HALF", "1" }, { "KZ_PARTICLE_FEEDERS", "1" },
     // the renderer
     { "KZ_HZB", "1" }, { "KZ_QUEUE_STAGES", "1" }, { "KZ_INDEX_KEEP", "1" }, { "KZ_VERTEX_KEEP", "2" }, { "KZ_MEMORY_AHEAD", "1" },
+    // the mouse: a reader of its own, and one frame's time of its way in each picture
+#ifdef _WIN32
+    { "KZ_MOUSE_READER", "2" },
+#endif
+    { "KZ_MOUSE_CUT", "1" },
     // when a frame is handed over
     { "KZ_PRESENT_THREAD", "1" }, { "KZ_POST_AT_ONCE", "1" }, { "KZ_PRESENT_RESERVE", "auto" }, { "KZ_QUEUE_DRAIN", "1" },
 #ifdef _WIN32
