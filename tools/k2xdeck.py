@@ -49,12 +49,16 @@ def setup():
     print(ssh('ls -la %s %s/saves' % (THERE, THERE)))
 
 
+# What paces the frames is at AUTO in a run unless it is told otherwise. Everything not named here comes from the user's own settings on the Deck: on 2026-12-30 those had FRAME RESERVE 100 and LEAD 5, and a whole series was measured with them
+PACING = {'frames_ahead': '0', 'input_wait': '0', 'frame_reserve': '0', 'refresh_lead': '0', 'input_delay': '0'}
+
+
 def run(a):
     if ssh('pgrep -x K2XPC >/dev/null || pgrep -f "[S]teamLaunch AppId" >/dev/null; echo $?') == '0':
         sys.exit('a game runs on the Deck: left alone')
     number = shortcut()
     pairs = lambda t: dict(x.split('=', 1) for x in t.split(',') if x)
-    job = {'name': a.name, 'set': pairs(a.set), 'settings': pairs(a.settings), 'seconds': a.seconds, 'views': a.views.split(','), 'save': a.save, 'gpu': a.gpu, 'player': a.player, 'jobs': a.jobs, 'program': a.program, 'pin': a.pin, 'cores': [int(x) for x in a.cores.split(',') if x], 'nice': a.nice}
+    job = {'name': a.name, 'set': pairs(a.set), 'settings': dict(PACING, **pairs(a.settings)), 'seconds': a.seconds, 'views': a.views.split(','), 'save': a.save, 'gpu': a.gpu, 'player': a.player, 'jobs': a.jobs, 'program': a.program, 'pin': a.pin, 'cores': [int(x) for x in a.cores.split(',') if x], 'nice': a.nice}
     ssh('rm -f %s/out/%s.json' % (THERE, a.name))                 # an earlier run of that name is not this one's result
     ssh('cat > %s/next.json' % THERE, data=json.dumps(job))
     ssh(SESSION + 'timeout 15 steam steam://rungameid/%d >/dev/null 2>&1 < /dev/null' % number)

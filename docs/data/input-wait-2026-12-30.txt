@@ -1,0 +1,23 @@
+THE INPUT WAIT ON, OFF AND WITH 4 MS TO SPARE (2026-12-30, 17:33 to 18:15; a2bbcfe, INPUT WAIT in the menu; one run each unless said)
+Asked for by the user: "Add a setting for the input delay to the menu so I can test it myself when you're done", after "I think the scheme being used to wait for Inputs ia less than ideal".
+a1: INPUT WAIT AUTO, FRAMES AHEAD 1 (as it was). o1: OFF, 1. s1: 4 MS TO SPARE (2 at 237), 1. a2: AUTO, FRAMES AHEAD 2. FRAME RESERVE AUTO in all.
+
+THE PC (RTX 4090, 4K, MSAA 4x, 240 Hz, G-Sync, second level, the heavy view standing and turning, 15 s each). Pictures handed over more than 0.5 / 1 ms off the beat, 0.1 % low | from the read of the input to the screen, middle, standing / turning
+              60                                  120                                   CUSTOM 237, standing          turning                            the explosion at 237, firing after it
+  a1    0/0  0/0  59.9 (repeat) | 29.1 / 30.8     0/0  0/0  119 | 16.4 / 18.5           0/0  236 | 11.6               201/26  151 | 12.9                 8/2  199
+  o1    0/0  0/0  59.9          | 57.5 / 59.7     0/0  0/0  114 | 29.0 / 31.3           0/0  236 | 16.3               182/42  171 | 16.8                 0/0  213
+  s1    0/0  0/0  59.9 (twice)  | 32.8 / 34.3     0/0 12/0  111 | 20.0 / 22.0           0/0  236 | 13.0               244/23  172 | 13.7                 -
+  a2    0/0  0/0  59.6          | 45.8 / 47.4     0/0  0/0  119 | 25.0 / 26.8           0/0  236 | 19.9               205/19  180 | 20.6                 1/0  212
+- At 60 and 120 this PC is even with every one of them; the wait costs it nothing there. The first a1 at 60 had one frame of 46 ms and bad pictures after it; the repeat had none.
+- At 237 while turning all four miss, a1 with the lowest 0.1 % low. One run each: a hint, no more.
+- What the screen showed at 237 (standing): a new picture took more than one and a half steps in a1 2.6 %, s1 0.65 %, o1 10.4 %, a2 10.8 %, though all were handed over evenly. With MSAA 2x this afternoon (ra-c237) 0.0 %. Behind our hand-over: not looked into.
+- WORKED OUT WRONGLY BEFORE: "the wait off makes 43 ms at 60". It makes 58. Without the wait the game runs ahead until FRAMES AHEAD stops it, and one more frame stands in the queue. So OFF is later than 2 ahead with the wait (46), not as late as it.
+- 4 ms to spare cost 3.7 ms at 60 and 3.6 at 120, as meant.
+
+THE STEAM DECK (AUTO, 60 Hz, MSAA 2x, tearing off, everything else at AUTO; id-*; 20 s standing, 20 s turning, 37 s of the way to the canisters and the explosion, 10 s firing; one run each). Pictures that took more than one and a half refreshes on the screen, in that order | off by over 1 ms when handed over | what the game waits before it reads, middle
+  a1  wait AUTO, 1 ahead        0   8  10   0  = 18  |   5   6  36  24  |   8 to 11 ms
+  o1  wait OFF, 1 ahead         0  16   9   0  = 25  |   4  31  12   7  |   none
+  s1  4 ms to spare, 1 ahead    0   2   6   0  =  8  |   2  13  19  13  |   8.5 to 11 ms
+  a2  wait AUTO, 2 ahead        2   2   3   0  =  7  |  95  28  32  24  |   7 to 10 ms
+- 4 ms to spare misses as few as 2 ahead, for some 3 ms more delay instead of 17 (the delay not measured here; the flip came 4.5 ms before the beat instead of 1.8). OFF is no better than AUTO. Small counts of one run each: 8 and 7 against 18 is a hint, 18 against 25 none.
+THE SAME WITH FRAME RESERVE 100 % AND LEAD BEFORE REFRESH 5 ms (iw-*; by mistake: the runs take what is not named from the user's saved settings, those of 16:02): a1 58, o1 36, s1 51, a2 69, together 214 instead of 58. The picture is then handed over 1.5 ms before gamescope takes one, in the middle, instead of 7. So the two rows at AUTO are far better on the Deck than these. tools/k2xdeck.py now puts every pacing row at AUTO unless told otherwise.

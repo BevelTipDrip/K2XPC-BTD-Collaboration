@@ -35,3 +35,5 @@ changes from then on. After that the rate is SDL's, 89.887, for AUTO and for the
 
 Inferred, not tried: that the question fails because the screen is being set up anew at that moment.
 Not explained: why AUTO and 90 ran at 84 on a screen of 60 while UNCAPPED stayed at 60.
+
+MENDED THE SAME EVENING (9b6a9ce). The pretended screen (tools/linux/screen/run.sh), AUTO, the rate changed every 20 s, no answer for 0.3 s after each change: 3349dcb keeps to 89.887 from the fourth change on, 9b6a9ce is on the screen's rate within a second each time.
