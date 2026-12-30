@@ -62,8 +62,9 @@ https://github.com/BevelTipDrip/K2XPC-BTD-Collaboration
 It has a folder of its own and can stand beside an official K2XPC. To take your saves and settings along, copy the folder userdata from
 your K2XPC folder into this one before the first start. Keep the original: both write to their own copy from then on.
 
-What we suggest: PC SETTINGS, FRAME RATE at a fixed value your PC holds, and INPUT DELAY: REDUCED. UNCAPPED works as well, best with a
-limit from your graphics driver or RTSS a little below what your screen can show.
+What we suggest, under PC SETTINGS or OPTIONS, PC DISPLAY: with G-Sync or FreeSync, FRAME RATE: VRR, without another limiter such as
+RTSS. With an ordinary screen, a FRAME RATE your PC holds. FRAMES AHEAD and FRAME RESERVE at AUTO; with them you can trade delay for
+steadier frames.
 
 If something is wrong, it helps to know whether one of our changes does it. Open a command prompt in this folder and start it so:
   set KZ_DEFAULTS=0
