@@ -35,7 +35,7 @@ int trophy_count() { return 0; } bool trophy_complete(int) { return false; } std
 void timeline(const char*, u32, u32) {}
 void thread_critical() {}
 void sleep_us(u64 us) { std::this_thread::sleep_for(std::chrono::microseconds(us)); }
-bool shadow_steady() { return false; } unsigned frames_ahead() { const char* e = getenv("KZ_FRAMES_AHEAD"); return e ? (unsigned)atoi(e) : 1u; } int shadow_percent() { return 100; }
+double display_hz() { return 60; } bool shadow_steady() { return false; } unsigned frames_ahead() { const char* e = getenv("KZ_FRAMES_AHEAD"); return e ? (unsigned)atoi(e) : 1u; } int shadow_percent() { return 100; }
 int pad_prompts() { return 0; }
 u64 gcm_flips() { return 0; }
 void display_window(void*) {}
