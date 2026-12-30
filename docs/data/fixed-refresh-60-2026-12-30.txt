@@ -34,3 +34,14 @@ WHAT THE USER SAW THERE: "I saw visible flicker in those runs, and the spike was
 - FLICKER: the monitor refreshes twice for each picture (8.3 ms apart) and goes over to once (16.7 ms) and back: eight switches in the 200 s, once for 14.6 s, 8 % of the time. At the switch the refreshes are uneven for some pictures (17.1, 17.9, 15.2, 18.2, 15.2 ms). SIX OF THE EIGHT CAME WHILE OUR PICTURES WERE EVEN TO 0.01 ms, two with
   a spike (17.39 and 18.06 ms). So 60 a second stands where the driver doubles pictures or not [inferred], and it goes to and fro there whatever we do. Upstream's version was worse in this (input-latency-2026-12-29.txt).
 - To try, without a change: FRAME RESERVE 25 % for the spikes; CUSTOM a little below and above 60 (57, 65) for the switching; a fixed refresh had neither.
+
+WHAT STOPS IT, WITHOUT A CHANGE (14:22 to 14:31; G-Sync, 240 Hz, as gs-60; 45 s standing in the smoky view and 45 s turning, one run each; k2xflicker.py). The user before: "I'd rather no intentionally show the same frame twice, especially when we have enough headroom."
+                                      pictures off the beat by over 0.25 / 0.5 / 1 ms     switches of the monitor     refreshes          from the input to the screen, middle
+  60, reserve AUTO (gs-60, 200 s)     18 / 8 / 2 of 11,877                                8                           102 to 120 a s     35.8 / 36.7 ms
+  60, FRAME RESERVE 25 % (gt-60r)     0 / 0 / 0 of 5,334                                  0                           120, two each      38.0 / 39.6
+  CUSTOM 57 (gt-c57)                  3 / 1 / 0 of 5,072                                  0                           114, two each      36.4 / 38.0
+  CUSTOM 65 (gt-c65)                  2 / 1 / 0 of 5,782                                  0                           65, one each       32.6 / 34.4
+- At 60 with AUTO some 3.6 switches were to be expected in 90 s, so none is a good sign and no proof: one longer run before it is relied on.
+- With 25 % the refreshes themselves are steadier, also where the calls were even before: 13 of 10,669 outside 8.0 to 8.6 ms, with AUTO some 500 of 10,860 in the two views. A picture handed over 0.1 to 0.5 ms after the card is done has nothing in hand on its way either [inferred].
+- It costs 2 to 3 ms with G-Sync. On a fixed screen it should cost nothing: a picture stands 11 ms in front of its refresh there [inferred].
+- PROPOSED: AUTO at a rate of the game's own: 25 % of a step, at most 4 ms, at least the 1 ms of now.
