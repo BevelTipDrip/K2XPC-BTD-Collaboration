@@ -105,7 +105,7 @@ static std::atomic<u32> leave_ea{ 0 }; static std::atomic<s64> leave_taken{ 0 };
 static std::atomic<double> beat_was{ 0 }, beat_next{ 0 }, beat_step{ 0 };        // the last blank, the next and a whole step, all of the performance counter; step 0: another FRAME RATE
 static double beat_ahead(double was, double next, double step) { const double taken = (double)leave_taken.load(std::memory_order_relaxed); static const double f = [] { LARGE_INTEGER q; QueryPerformanceFrequency(&q); return (double)q.QuadPart; }(); return taken > was + .0003 * f ? std::max(next, taken + LEAVE_CATCH_UP * step) : next; } // when the next leave is due: later where the last one was taken late
 static double qpc_ms() { static const double f = [] { LARGE_INTEGER q; QueryPerformanceFrequency(&q); return 1000.0 / q.QuadPart; }(); LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart * f; }
-static bool jit_on() { static const bool off = [] { const char* e = getenv("KZ_JIT"); return e && *e == '0'; }(); return !off && port_settings().direct_input && game_fps() != -1; }
+static bool jit_on() { static const bool off = [] { const char* e = getenv("KZ_JIT"); return e && *e == '0'; }(); return !off && input_spare() >= 0 && port_settings().direct_input && game_fps() != -1; }
 static bool jit_log() { static const bool log = getenv("KZ_JIT_LOG") != nullptr; return log; }
 static void jit_blank() { // a blank on which the engine lets the newest frame go: called just before it does. The time and the leave change together, under the lock: the camera is often reached within a millisecond of a blank, and with one of them old
     // and the other new it did not wait at all, or a blank too long
@@ -119,7 +119,7 @@ void input_soon() { // the main thread, before a camera reads the input: once pe
     static u64 done = ~0ull; const u64 k = game_flip_n; if (k == done) return; done = k; double until = 0;
     if (jit_on()) { std::lock_guard g(jit_lock); const double now = qpc_ms();
         if (period > 0 && works >= 10 && now - last_release < 4 * period) {
-            double w[30]; const u32 m = std::min<u32>(works, 30); std::copy(work, work + m, w); std::sort(w, w + m); const double need = w[m * 95 / 100] + margin;
+            double w[30]; const u32 m = std::min<u32>(works, 30); std::copy(work, work + m, w); std::sort(w, w + m); const double need = w[m * 95 / 100] + std::max(margin, input_spare()); /* INPUT WAIT */
             double blank = last_release + period, step = period; if (const double s = beat_step.load(std::memory_order_acquire); s > 0) { static const double ms = [] { LARGE_INTEGER q; QueryPerformanceFrequency(&q); return 1000. / q.QuadPart; }(); const double was = beat_was.load(std::memory_order_relaxed); step = s * ms; blank = beat_ahead(was, beat_next.load(std::memory_order_relaxed), s) * ms; if (drain && last_release < was * ms) blank = was * ms; /* that one is due and has not let a frame go yet */ } // CUSTOM: the leave that is really next. By the mean time between them a late one made the wait longer, the next later still, and so on: 45 frames a second at 60 on the Steam Deck
             while (blank < now - (drain ? step / 2 : 0)) blank += step; // the next blank that lets a frame go. Due and not come yet is still the next: it takes the frame that waits
             if (drain) { // how many blanks belong to frames made before this one

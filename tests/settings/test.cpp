@@ -24,5 +24,7 @@ int main() {
  test_hz = 240; { for (int n = 0; n < 40 && gfx_now(GFX_RESERVE) != 0; n++) gfx_step(GFX_RESERVE, 1); const struct { int fps; const char* text; } A[] = { { 60, "(4.0 MS)" }, { 120, "(2.1 MS)" }, { 30, "(4.0 MS)" }, { 0, "(1.0 MS)" }, { -1, "(OFF)" }, { FPS_VRR, "(OFF)" } };
       for (auto& a : A) { for (int n = 0; n < 40 && gfx_now(GFX_FPS) != a.fps; n++) gfx_step(GFX_FPS, 1); const std::string t = gfx_value(GFX_RESERVE); is(t.find(a.text) != t.npos, "FRAME RESERVE AUTO says its length"); if (t.find(a.text) == t.npos) printf("  at %d: %s\n", a.fps, t.c_str()); } }
     is(reserve_auto(1e9 / 237, 1e6) > 1.05e6 && reserve_auto(1e9 / 237, 1e6) < 1.06e6 && reserve_auto(2e6, 1e6) == 1e6 && reserve_auto(1e9 / 60, 5e6) == 5e6, "the length of AUTO");
+    { std::string o; const int v[] = { 0, 2, 4, 6, 8, 10, -1 }; for (int x : v) { is(gfx_now(GFX_WAIT) == x && input_spare() == x, "INPUT WAIT goes through its values"); o += (o.empty() ? "" : " | ") + gfx_value(GFX_WAIT); gfx_step(GFX_WAIT, 1); } printf("INPUT WAIT: %s\n", o.c_str()); is(o == "AUTO | 2 MS TO SPARE | 4 MS TO SPARE | 6 MS TO SPARE | 8 MS TO SPARE | 10 MS TO SPARE | OFF" && gfx_now(GFX_WAIT) == 0, "INPUT WAIT's texts, and round again");
+      gfx_step(GFX_WAIT, 1); gfx_step(GFX_WAIT, 1); std::ifstream i(f); std::stringstream t; t << i.rdbuf(); is(t.str().find("input_wait 4\n") != t.str().npos, "INPUT WAIT is saved"); port_settings_load(); is(input_spare() == 4, "and loaded"); }
     printf("settings: %d checks, %d wrong\n", checks, wrong); return wrong != 0;
 }
