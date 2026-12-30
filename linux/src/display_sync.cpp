@@ -1,6 +1,7 @@
 // The display's refresh rate and size, from SDL, and its refreshes themselves, from the kernel. See runtime/src/display_sync.h and docs/PC_SETTINGS.md, "The frame rate".
 #include "../../runtime/src/display_sync.h"
 #include "../../runtime/src/runtime.h"
+#include "../../runtime/src/port_settings.h"
 #include "sdl_start.h"
 #include <atomic>
 #include <cstdio>
@@ -73,7 +74,7 @@ void choose() { // where the blanks should be, from the last frames
     double v[64]; u32 n; { std::lock_guard g(done_lock); if (dones < looked + 24) return; looked = dones; n = std::min(dones, 64u); std::copy(done, done + n, v); } if (n < 24) return;
     for (u32 i = 0; i < n; i++) v[i] -= std::floor(v[i] / period) * period; std::sort(v, v + n);
     const u32 k = (n * 9 + 9) / 10; double least = period, end = 0; for (u32 i = 0; i < n; i++) { const u32 j = i + k - 1; const double a = v[i], b = v[j % n] + (j >= n ? period : 0); if (b - a < least) { least = b - a; end = b; } } // nine frames of ten are finished within `least`, the last of them at `end`
-    static const double arrive = [] { const char* e = getenv("KZ_ARRIVE"); return e ? atof(e) / 1000 : 0.0; }(); /* KZ_ARRIVE=ms: so long before the refresh nine frames of ten are to be done. Seen in a trace of the Steam Deck (2026-12-29): gamescope chooses the picture 2 to 5 ms before the refresh and takes note of a frame up to 4 ms after our call: at 6 to 7 ms ten of seventeen repeated pictures were frames that came too late */
+    static const double given = [] { const char* e = getenv("KZ_ARRIVE"); return !e ? 0.0 : *e == 'a' ? -1.0 : atof(e) / 1000; }(); const double frame = (double)kz_beat_blank.load(std::memory_order_relaxed) * kz_beat_count.load(std::memory_order_relaxed), arrive = given >= 0 ? given : (refresh_lead() + reserve_ns(frame > 0 ? frame : period * 1e9, 5e6)) / 1e9; /* "auto": LEAD BEFORE REFRESH and FRAME RESERVE, 9 + 5 ms unless chosen. KZ_ARRIVE=ms: so long before the refresh nine frames of ten are to be done. Seen in a trace of the Steam Deck (2026-12-29): gamescope chooses the picture 2 to 5 ms before the refresh and takes note of a frame up to 4 ms after our call: at 6 to 7 ms ten of seventeen repeated pictures were frames that came too late */
     const double gap = period - least; if (gap < period * .25 && arrive <= 0) return;                   // finished at any time: no place is much better
     const double taken = arrive > 0 ? arrive /* longer than a refresh at 90 Hz: then before the one before */ : std::min(.004, period * .25), room = arrive > 0 ? 0 : std::clamp(gap * .4, 0.0005, 0.005);  // how long before a refresh the compositor takes the picture; how long before that the frames should be there
     double s = period - taken - room - end; s -= std::floor(s / period) * period; double d = s - shift; d -= std::round(d / period) * period; if (!shifted || std::fabs(d) > .0007) { shift = s; if (static const bool log = getenv("KZ_PRESENT_LOG") != nullptr; log) kz_log("display: frames finish within %.2f ms, the blanks go %.2f ms after a refresh", least * 1000, s * 1000); } shifted = true;

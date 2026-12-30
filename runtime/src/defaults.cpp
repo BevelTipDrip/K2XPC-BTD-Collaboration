@@ -19,11 +19,11 @@ constexpr Switch ALL[] = {
     // the renderer
     { "KZ_HZB", "1" }, { "KZ_QUEUE_STAGES", "1" }, { "KZ_INDEX_KEEP", "1" }, { "KZ_VERTEX_KEEP", "2" }, { "KZ_MEMORY_AHEAD", "1" },
     // when a frame is handed over
-    { "KZ_PRESENT_THREAD", "1" }, { "KZ_POST_AT_ONCE", "1" }, { "KZ_PRESENT_RESERVE", "0" }, { "KZ_QUEUE_DRAIN", "1" },
+    { "KZ_PRESENT_THREAD", "1" }, { "KZ_POST_AT_ONCE", "1" }, { "KZ_PRESENT_RESERVE", "auto" }, { "KZ_QUEUE_DRAIN", "1" },
 #ifdef _WIN32
     { "KZ_BEAT", "2" }, { "KZ_VERTEX_VRAM", "1" }, { "KZ_FRAMES_AHEAD", "auto" },
 #else
-    { "KZ_BEAT", "3" }, { "KZ_LEAD", "9" }, { "KZ_ARRIVE", "14" }, { "KZ_LEAVE_OUT", "2" },
+    { "KZ_BEAT", "3" }, { "KZ_LEAD", "auto" }, { "KZ_ARRIVE", "auto" }, { "KZ_LEAVE_OUT", "2" },
 #endif
 };
 constexpr size_t COUNT = sizeof ALL / sizeof *ALL; constinit bool given[COUNT]{}; constinit bool none = false;
