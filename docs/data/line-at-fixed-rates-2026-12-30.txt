@@ -1,0 +1,20 @@
+WHY A FRAME STANDS IN THE LINE AGAIN AT OUR FIXED RATES (2026-12-30, 03:40 to 03:46; e96a0ee, play-release, nothing changed in it; this PC, 4K, MSAA 2, second level; one run each, everything at AUTO unless said; KZ_LATENCY, KZ_PRESENT_LOG, KZ_JIT_LOG; qi-60 with KZ_TIMELINE over 70 frames).
+                                 from the game's flip to the queue's, middle     from the input to the screen, middle: pan / smoky view
+  60                             18.6 ms, 95 % of the frames over a step          51.7 / 49.5 ms      let out 20 times (then the log stops counting)
+  60, FRAMES AHEAD 0             19.1     91 %                                    51.8 / 48.5         20 times: 0 does not help
+  60, KZ_QUEUE_DRAIN=0           18.4    100 %                                    55.5 / 48.6         never
+  120                             9.7     95 %                                    27.6 / 27.5         20 times
+No picture handed over late in any of them. From ca-g60 and ca-c60: the wait is in front of the queue thread, so in front of the card and of Windows; the present call takes 0.11 ms.
+
+BEAT BY BEAT (qi-60; after each beat: when the game asked for its flip, when the main thread came to its camera and how long it waited):
+  a frame stands        asks at +15.8   camera at +2.0 to +5.0, waits until +15.4                      (hundreds of frames alike)
+  it is let out         asks at -       camera at +5.0, waits 27.1 ms, over one beat
+  empty                 asks at +16.3   -
+  empty                 asks at +15.9   camera at +1.5, waits until +15.4
+  empty                 asks at +15.9   camera at +0.3, waits until +15.4
+  it comes back         asks at +0.3 AND at +16.0: the camera was reached just BEFORE the beat
+The game asks for its flip some 0.8 ms before the beat that lets the frame go, and with an empty line it is at its next camera 0.5 to 3 ms later: now and then before that beat. input_soon takes the next beat for the new frame's own, though the frame before still waits for it. There is nothing to wait for then, the frame is made at once, comes 0.3 ms after the beat, and the one after it is in time for the next: two for one beat.
+On the 29th the same thing let the frame out for good (33.6 ms). Since then the main thread is quicker in front of the camera [inferred: not measured on both].
+
+WHAT WOULD PUT IT RIGHT (not built): the wait asks whether the frame before has been let go (its flip is later than the last beat); if not, the next beat is that frame's and its own the one after. In a model with these times (tools/k2xlinesim.py): as it is, a frame stands in 87 % of the frames and comes back all the time; with the question never.
+THE PRICE: a frame in the line is also one in hand, when the main thread is late. Without it on the 29th: no frame over one and a half steps in 20 s at 60 and at 120.
