@@ -92,10 +92,10 @@ static int game_fps() {
 // before the camera reads the input (input_soon, from the camera hooks in kbm.cpp) until that blank, less the time from the camera to the game's flip that nearly all of the last frames kept to
 // (95%), less a margin that grows when frames come after their blank. The frame leaves at the same blank as before, with newer input in it. ORIGINAL, UNCAPPED and KZ_JIT=0: no wait. KZ_JIT_LOG: each frame.
 static std::atomic<u64> game_flip_n{ 0 }; static std::mutex jit_lock; // under it:
-// KZ_QUEUE_DRAIN=1: no frame waits in the line for good. Each blank lets one frame go, and the game makes one a blank: a frame that once came to stand in the line (after a hitch, mostly while a level loads) stands there for the rest of the
-// session, and every picture is a whole frame older than it need be (16.7 ms at 60). So when one has stood there before each of the last 60 frames, the game waits one blank longer, once: the line is empty then, and stays so. One picture is
-// shown twice for it. queue_flip_n: flips that the queue has reached.
-static std::atomic<u64> queue_flip_n{ 0 }; static u32 stood, drained; static bool one_longer; static const bool drain = [] { const char* e = getenv("KZ_QUEUE_DRAIN"); return e && *e == '1'; }();
+// KZ_QUEUE_DRAIN=1: each frame that the game has asked for and that no blank has let go yet has a blank of its own first, and only then comes the new frame's; FRAMES AHEAD 2 keeps one of them in hand. Without, the next blank is taken for the new
+// frame's own whatever waits: after a hitch (mostly while a level loads) a frame then stands in the line for the rest of the session, and every picture is a whole frame older than it need be. Letting it out by one longer wait did not last: with
+// nothing in the line a fast computer is at its next camera before the blank that lets the frame before go, did not wait at all, and made two frames for one blank (kb, queue-drain). queue_flip_n: flips that the queue has reached.
+static std::atomic<u64> queue_flip_n{ 0 }; static u64 let_go; static bool leave_in_hand; /* under jit_lock: frames that have been let go; a blank came while none waited, so the next goes at once */ static const bool drain = [] { const char* e = getenv("KZ_QUEUE_DRAIN"); return e && *e == '1'; }();
 static double last_game_flip = 0, last_release = 0, period = 0, camera_at = 0, margin = .6, work[30]; static u32 works, lates, frames;
 static std::atomic<u32> leave_ea{ 0 }; static std::atomic<s64> leave_taken{ 0 }; // FRAME RATE: CUSTOM (below): the engine's label that lets a frame go; when the queue thread last got past it (performance counter)
 static std::atomic<double> beat_was{ 0 }, beat_next{ 0 }, beat_step{ 0 };        // the last blank, the next and a whole step, all of the performance counter; step 0: another FRAME RATE
@@ -104,12 +104,12 @@ static double qpc_ms() { static const double f = [] { LARGE_INTEGER q; QueryPerf
 static bool jit_on() { static const bool off = [] { const char* e = getenv("KZ_JIT"); return e && *e == '0'; }(); return !off && port_settings().direct_input && game_fps() != -1; }
 static bool jit_log() { static const bool log = getenv("KZ_JIT_LOG") != nullptr; return log; }
 static void jit_blank() { // a blank on which the engine lets the newest frame go
-    std::lock_guard g(jit_lock); const double now = qpc_ms(); if (last_release > 0) { const double gap = now - last_release; if (gap > 3 && gap < 60) period = period > 0 ? period * .9 + gap * .1 : gap; } last_release = now;
+    std::lock_guard g(jit_lock); let_go = std::max<u64>(let_go, queue_flip_n); if (game_flip_n > let_go) let_go++; else leave_in_hand = true; const double now = qpc_ms(); if (last_release > 0) { const double gap = now - last_release; if (gap > 3 && gap < 60) period = period > 0 ? period * .9 + gap * .1 : gap; } last_release = now;
     if (camera_at == 0) return; const bool late = last_game_flip < camera_at; // this frame's flip had not come yet
     lates += late; if (++frames == 60) { margin = lates > 3 ? std::min(margin + .3, 3.0) : lates == 0 ? std::max(margin - .05, .4) : margin; lates = frames = 0; } // more margin when more than 5% come late
     if (jit_log()) kz_log("jit: %s %.2f ms before the blank, margin %.2f ms", late ? "late, camera" : "flip", now - (late ? camera_at : last_game_flip), margin); camera_at = 0;
 }
-static void jit_game_flip() { std::lock_guard g(jit_lock); const double now = qpc_ms(); last_game_flip = now; game_flip_n++; if (camera_at > 0 && now - camera_at < 30) work[works++ % 30] = now - camera_at; }
+static void jit_game_flip() { std::lock_guard g(jit_lock); const double now = qpc_ms(); last_game_flip = now; game_flip_n++; if (leave_in_hand) { leave_in_hand = false; let_go++; } if (camera_at > 0 && now - camera_at < 30) work[works++ % 30] = now - camera_at; }
 void input_soon() { // the main thread, before a camera reads the input: once per frame
     static u64 done = ~0ull; const u64 k = game_flip_n; if (k == done) return; done = k; double until = 0;
     if (jit_on()) { std::lock_guard g(jit_lock); const double now = qpc_ms();
@@ -117,15 +117,14 @@ void input_soon() { // the main thread, before a camera reads the input: once pe
             double w[30]; const u32 m = std::min<u32>(works, 30); std::copy(work, work + m, w); std::sort(w, w + m); const double need = w[m * 95 / 100] + margin;
             double blank = last_release + period, step = period; if (const double s = beat_step.load(std::memory_order_acquire); s > 0) { static const double ms = [] { LARGE_INTEGER q; QueryPerformanceFrequency(&q); return 1000. / q.QuadPart; }(); step = s * ms; blank = beat_ahead(beat_was.load(std::memory_order_relaxed), beat_next.load(std::memory_order_relaxed), s) * ms; } // CUSTOM: the leave that is really next. By the mean time between them a late one made the wait longer, the next later still, and so on: 45 frames a second at 60 on the Steam Deck
             while (blank < now) blank += step; // the next blank that lets a frame go
-            if (one_longer) { one_longer = false; blank += period; }
+            if (drain) { // how many blanks belong to frames made before this one
+                const u64 gone = std::max<u64>(let_go, queue_flip_n), waits = k > gone ? std::min<u64>(k - gone, 3) : 0; const int hold = (int)std::max(frames_ahead(), 1u) - 1; blank += ((int)waits - hold) * step;
+                if (static u32 told = 0; (int)waits > hold && last_game_flip < last_release && told < 20) { told++; kz_log("jit: %u frame(s) stood in the line: the next waits for them", (u32)waits - hold); } }
             if (blank - need > now + .2) until = blank - need; // however long: with a limit on the wait (it was .8 of a frame) single frames of a fast computer did not wait at all, and showed the view a frame too old (issue 123)
         } }
     if (until > 0) { const double d = until - qpc_ms(); timeline("input wait", (u32)(d * 1000)); thread_local const HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
         if (timer && d > .8) { LARGE_INTEGER due; due.QuadPart = -(LONGLONG)((d - .5) * 10000); if (SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer, 50); }
         while (qpc_ms() < until) YieldProcessor(); if (jit_log()) kz_log("jit: input %.2f ms later", d); }
-    if (drain && until > 0) { // counted here: before the wait the frame just made has not been let go yet, also when all is well
-        const u64 waits = k - std::min<u64>(queue_flip_n, k); stood = waits > (u64)std::max(frames_ahead(), 1u) - 1 ? stood + 1 : 0;
-        if (stood >= 60) { stood = 0; one_longer = true; if (++drained <= 20) kz_log("jit: %llu frame(s) stood in the line for 60 frames: one blank longer, once", (unsigned long long)waits); } }
     std::lock_guard g(jit_lock); camera_at = qpc_ms();
 }
 
