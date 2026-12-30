@@ -38,6 +38,8 @@ docs:
 - 7 on this PC: done, the zip unpacked once more. On the Deck: an empty folder (`~/K2XPC-BTD-reltest`, `k2xdeck.py run NAME --program rel`), game code and 4,698 shaders built by the AppImage itself in 6 min 26 s, then the canisters' route and shooting, no error (rel-1, rel-2). The launcher's page on the Deck: seen in a picture (`gamescopectl screenshot FILE` with GAMESCOPE_WAYLAND_DISPLAY=gamescope-0), "Ready to play", started through the Steam shortcut. The user's own app there is this version now ("You can replace my version on the deck with the new one"); saves, settings and the old game code are in `~/K2XPC-BTD-backup-2026-12-29`, the old app beside it as `.previous`.
   A build started over SSH dies with the connection: `systemd-run --user`.
 - **FRAMES AHEAD in the menu** (fe253ac, PC DISPLAY: AUTO, 0, 1, 2), asked for by the user before the release; seen in the game, changed while it ran. Suites on the branch (5f5061e): text, controllers, renderer in nine variants, all passed; the SPURS suite, which runs the game's code, not yet.
+- **FRAME RESERVE and LEAD BEFORE REFRESH in the menu** (854ec61, [[present-thread]]): built for both systems, suites without the game passed (text, controllers, renderer in nine variants). To try in the game before the release: every step on the PC at UNCAPPED behind RTSS and at 120, with and without the canisters' explosion; on the Deck at 60 and 90 Hz.
+  To play it on this PC: `k2xplay.py --release` (package play-release, with the recorder; no switches, the menu decides).
 - **Open:** where testers report: the fork has Issues switched off. The tag is `btd-0.1.0`; the launcher looks for tags that begin so.
 
 ## Ruled out

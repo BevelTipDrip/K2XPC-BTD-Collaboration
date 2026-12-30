@@ -57,6 +57,16 @@ While the limiter holds (4 calls in a row over 0.5 ms) the game's clocks go by t
 - [[post-at-once]]: with it all of a frame but its last batch is done while the limiter sleeps.
 - [[frames-ahead]]: each adds a frame of delay.
 
+## In the menu (854ec61, release/btd-0.1, 2026-12-29; NOT yet tried in the game)
+
+The user: "I think it's worth adding both to the game options. Reserve can be either 25, 50, 75, or 100% of the refresh rate, and fixed time can either be auto, or adjusted in 1ms increments."
+
+- **FRAME RESERVE** (AUTO, OFF, 25, 50, 75, 100 % of a frame's time). Behind a limiter outside: the recorder gets its next image that much before the call in progress returns (`place_free`). At a rate of the game's own on Windows: the beat's margin. On Linux: how long before the call the frames are done (`choose`).
+  AUTO: none at UNCAPPED, 1 ms on Windows, 5 ms on Linux. `KZ_PRESENT_RESERVE` = 0, 1 (a frame) or per cent overrides it, `auto` leaves it to the menu; not set (development): a frame, as before.
+- **LEAD BEFORE REFRESH** (Linux: AUTO 9 ms, 1 to 20). A length of its own, not one of the refresh: the compositor needs it in ms. No such row on Windows: with a variable refresh there is no moment to lead.
+- **Found on the way, in a simulation** (`tools/linux/deck/read/simreserve.py`): a frame could belong to a refresh it is always a little too late for, up to 0.6 of one, and then went at once at any place: after a stutter with 50 and 75 %, and **at 90 Hz with 9 + 5 ms from the start**. `line_right` puts it one refresh later for good. 1,296 combinations of 45 to
+  120 Hz, reserve, lead and stutters: all at the wait that was asked for. The user had asked about 90 Hz the same evening; measured on the Deck it still is not.
+
 ## Evidence
 
 [Data](../../docs/data/present-thread-2026-12-28.txt). In `work` and in the play command since 2026-12-28. The user had played both forms: "both run quite good, the "middle" one [none in reserve] was smooth when I was actually in-game, with only a small blip here or there."
