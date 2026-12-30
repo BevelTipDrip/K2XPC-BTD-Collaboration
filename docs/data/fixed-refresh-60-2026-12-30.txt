@@ -25,6 +25,12 @@ THE SAME WITH G-SYNC AT 240 HZ (gs-60, 14:04 to 14:09; the user had switched bac
   turning 59.9  59.9 / 59.2  18.1                 0                                   36.7 / 45.1
   light   59.9  59.9 / 59.9  16.7                 0                                   33.8 / 42.0
   a pan   59.9  59.9 / 58.5  17.5                 0                                   35.1 / 43.4
-- No late picture in some 12,000: the one of the night (qn-60) did not come again. 5 to 6 ms quicker than on the fixed 60 Hz screen, where a finished picture stands 11 ms in front of the refresh.
+- No picture more than 20.8 ms after the last (1.25 steps: the threshold of the table) in some 12,000: the one of the night (qn-60) did not come again. BUT SEE BELOW: smaller spikes and flicker were there, and the user saw both. 5 to 6 ms quicker than on the fixed 60 Hz screen, where a finished picture stands 11 ms in front of the refresh.
 - The card began more than 2 ms late 25 times in 14,742 starts (menus and loading in it), on the fixed screen 15 in 14,770 (card-starts-late).
 - After the level had loaded the presenting thread kept pictures back by 38 ms and took some twenty seconds to come down to 3.
+
+WHAT THE USER SAW THERE: "I saw visible flicker in those runs, and the spike was visible on the frametime graph". Both are in the recording (tools/k2xoffbeat.py, k2xflicker.py, k2xswitches.py):
+- Off the beat by over 0.5 ms: 8 pictures of 11,877, by over 1 ms 2 (18.06 ms, then 15.34). In four of the seven looked at the card worked 1.2 to 1.5 ms longer than usual on that frame, in none it began late; the presenting thread hands a picture over 0.1 to 0.5 ms after the card is done, so there is nothing in hand for it (AUTO: 1 ms).
+- FLICKER: the monitor refreshes twice for each picture (8.3 ms apart) and goes over to once (16.7 ms) and back: eight switches in the 200 s, once for 14.6 s, 8 % of the time. At the switch the refreshes are uneven for some pictures (17.1, 17.9, 15.2, 18.2, 15.2 ms). SIX OF THE EIGHT CAME WHILE OUR PICTURES WERE EVEN TO 0.01 ms, two with
+  a spike (17.39 and 18.06 ms). So 60 a second stands where the driver doubles pictures or not [inferred], and it goes to and fro there whatever we do. Upstream's version was worse in this (input-latency-2026-12-29.txt).
+- To try, without a change: FRAME RESERVE 25 % for the spikes; CUSTOM a little below and above 60 (57, 65) for the switching; a fixed refresh had neither.
