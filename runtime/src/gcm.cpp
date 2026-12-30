@@ -125,10 +125,11 @@ void input_soon() { // the main thread, before a camera reads the input: once pe
     std::lock_guard g(jit_lock); camera_at = qpc_ms();
 }
 
-// ---- FRAME RATE: CUSTOM: a beat that a late frame moves, the same on every system
+// ---- FRAME RATE: CUSTOM: a beat that gives way to a late frame, the same on every system
 // The engine's blank writes 1 into a label, the queue thread waits for it before the next frame and takes it back: one leave at a time. At the other rates the blanks stand on a grid whatever happens: a frame that takes the leave late goes at
-// once, the next has its leave a whole step after the last blank, so sooner after this one, and where the game does not reach the rate the leaves drift past its frames. Here the next blank comes a whole step after the leave was taken: never two
-// frames closer than the rate allows (what a screen with G-Sync or FreeSync needs), and a game that is slower than the rate goes as it can. The input is still read just in time (input_soon), which it is not at UNCAPPED and VRR.
+// once, the next has its leave a whole step after the last blank, so sooner after this one, and where the game does not reach the rate the leaves drift past its frames. Here the next blank comes 0.99 of a step after the leave was taken, and so on until the
+// grid is caught up with (CATCH_UP; more than a step behind: a new grid): hardly closer than the rate allows (what a screen with G-Sync or FreeSync needs), the rate is kept all the same, and a game that is slower than it goes as it can.
+// Moved for good, each frame a little late cost its time: 58.8 frames a second on the Steam Deck at 60 (kb, custom-cap). The input is still read just in time (input_soon), which it is not at UNCAPPED and VRR.
 static std::atomic<u32> leave_ea{ 0 }; static std::atomic<s64> leave_taken{ 0 }; // the engine's label; when the queue thread last got past it (performance counter)
 static PPU_FUNC(interrupt_main) {
     for (u64 seen = vblanks;;) {
@@ -158,9 +159,9 @@ static void vblank_main() {
         if (static u64 asked = 0; port_settings().fps != FPS_VRR) { kz_vrr_ns.store(0, std::memory_order_relaxed); asked = 0; } else if (const u64 ms = GetTickCount64(); ms - asked > 1000) { asked = ms; const double rate = follow ? display_hz() : 60; if (rate > 40) kz_vrr_ns.store((u32)(1e9 / vrr_rate(rate)), std::memory_order_relaxed); } // once a second, here: Windows is slow to answer while a fast mouse moves
         int every = 0; if (sync) { const double q = hz / want; const int r = (int)std::lround(q); if (r >= 1 && std::fabs(q - r) < 0.006 * r) every = r; }
         if (every) { bool ok = true; for (int i = 0; i < every && ok; i++) ok = display_wait(); if (ok) { if (!following) kz_log("display: frames follow the monitor, one engine blank every %d refreshes", every); following = true; QueryPerformanceCounter(&t); next = (double)t.QuadPart; beat(next, every * f.QuadPart / hz, counts_two(fps) ? 2 : 1); vblanks++; vblanks.notify_all(); SetEvent(vblank_event); continue; } }
-        kz_beat_moves.store(moves, std::memory_order_relaxed); if (moves) kz_refresh_ns.store(0, std::memory_order_relaxed); /* Linux: nor does the thread that presents keep to the refreshes of the screen (display_follow tells them again at another rate) */ if (static double told = 0; moves && told != want) { told = want; kz_log("display: frames keep to a beat of %.3f Hz, and a late one moves it", want); }
+        kz_beat_moves.store(moves, std::memory_order_relaxed); if (moves) kz_refresh_ns.store(0, std::memory_order_relaxed); /* Linux: nor does the thread that presents keep to the refreshes of the screen (display_follow tells them again at another rate) */ if (static double told = 0; moves && told != want) { told = want; kz_log("display: frames keep to a beat of %.3f Hz, and it gives way to a late one", want); }
         if (following) kz_log("display: frames keep to a timer at %.2f Hz", fps <= 0 ? want : want * 1000.0 / 1001.0); following = false;
-        const double was = next; next += fps <= 0 ? f.QuadPart / want : ntsc * 60.0 / want; const double step = next - was;
+        const double was = next; next += fps <= 0 ? f.QuadPart / want : ntsc * 60.0 / want; const double step = next - was; static double grid = 0; if (moves) { if (std::fabs(was - grid) > step) grid = was; grid += step; next = std::max(grid, was + CATCH_UP * step); }
 #ifndef _WIN32
         { bool one = false; double due = 0; const bool on = follow && !uncapped && !moves && display_next(was / f.QuadPart, want, fps == 30 || fps == 45 ? fps : want, due, one); if (on) next = due * f.QuadPart; one_blank = one; // Linux: the timer keeps to the screen's refreshes
           static int told = -1; const int state = on ? (one ? 2 : 1) : 0; if (state != told && (state || told > 0)) kz_log("display: %s", on ? (one ? "frames follow the screen, one engine blank a frame" : "frames follow the screen") : "frames keep to a timer"); told = state; }
@@ -171,7 +172,7 @@ static void vblank_main() {
         constexpr double SPUN = 0.15; // Linux: a few hundredths of a millisecond late (sharp_timers in linux/src/winlite.cpp)
 #endif
         for (bool slept = false;;) {
-            QueryPerformanceCounter(&t); if (moves) if (const double taken = (double)leave_taken.load(std::memory_order_relaxed); taken > was + .0003 * f.QuadPart && taken + step > next) { next = taken + step; slept = false; } // the leave of the last blank was taken late
+            QueryPerformanceCounter(&t); if (moves) if (const double taken = (double)leave_taken.load(std::memory_order_relaxed); taken > was + .0003 * f.QuadPart && taken + CATCH_UP * step > next) { next = taken + CATCH_UP * step; slept = false; } // the leave of the last blank was taken late
             const double ms = (next - t.QuadPart) * 1000.0 / f.QuadPart; if (ms <= 0) break;
             if (uncapped) { if (timer) { LARGE_INTEGER due; due.QuadPart = -(LONGLONG)(ms * 10000); if (SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer, INFINITE); } else Sleep(1); break; } // a few hundred us late do not matter here
             if (ms > SPUN + 0.1 && !slept && timer) { LARGE_INTEGER due; due.QuadPart = -(LONGLONG)((ms - SPUN) * 10000); if (SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer, INFINITE); slept = true; } else YieldProcessor();
