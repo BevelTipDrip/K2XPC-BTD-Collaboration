@@ -97,6 +97,9 @@ static std::atomic<u64> game_flip_n{ 0 }; static std::mutex jit_lock; // under i
 // shown twice for it. queue_flip_n: flips that the queue has reached.
 static std::atomic<u64> queue_flip_n{ 0 }; static u32 stood, drained; static bool one_longer; static const bool drain = [] { const char* e = getenv("KZ_QUEUE_DRAIN"); return e && *e == '1'; }();
 static double last_game_flip = 0, last_release = 0, period = 0, camera_at = 0, margin = .6, work[30]; static u32 works, lates, frames;
+static std::atomic<u32> leave_ea{ 0 }; static std::atomic<s64> leave_taken{ 0 }; // FRAME RATE: CUSTOM (below): the engine's label that lets a frame go; when the queue thread last got past it (performance counter)
+static std::atomic<double> beat_was{ 0 }, beat_next{ 0 }, beat_step{ 0 };        // the last blank, the next and a whole step, all of the performance counter; step 0: another FRAME RATE
+static double beat_ahead(double was, double next, double step) { const double taken = (double)leave_taken.load(std::memory_order_relaxed); static const double f = [] { LARGE_INTEGER q; QueryPerformanceFrequency(&q); return (double)q.QuadPart; }(); return taken > was + .0003 * f ? std::max(next, taken + LEAVE_CATCH_UP * step) : next; } // when the next leave is due: later where the last one was taken late
 static double qpc_ms() { static const double f = [] { LARGE_INTEGER q; QueryPerformanceFrequency(&q); return 1000.0 / q.QuadPart; }(); LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart * f; }
 static bool jit_on() { static const bool off = [] { const char* e = getenv("KZ_JIT"); return e && *e == '0'; }(); return !off && port_settings().direct_input && game_fps() != -1; }
 static bool jit_log() { static const bool log = getenv("KZ_JIT_LOG") != nullptr; return log; }
@@ -112,7 +115,8 @@ void input_soon() { // the main thread, before a camera reads the input: once pe
     if (jit_on()) { std::lock_guard g(jit_lock); const double now = qpc_ms();
         if (period > 0 && works >= 10 && now - last_release < 4 * period) {
             double w[30]; const u32 m = std::min<u32>(works, 30); std::copy(work, work + m, w); std::sort(w, w + m); const double need = w[m * 95 / 100] + margin;
-            double blank = last_release + period; while (blank < now) blank += period; // the next blank that lets a frame go
+            double blank = last_release + period, step = period; if (const double s = beat_step.load(std::memory_order_acquire); s > 0) { static const double ms = [] { LARGE_INTEGER q; QueryPerformanceFrequency(&q); return 1000. / q.QuadPart; }(); step = s * ms; blank = beat_ahead(beat_was.load(std::memory_order_relaxed), beat_next.load(std::memory_order_relaxed), s) * ms; } // CUSTOM: the leave that is really next. By the mean time between them a late one made the wait longer, the next later still, and so on: 45 frames a second at 60 on the Steam Deck
+            while (blank < now) blank += step; // the next blank that lets a frame go
             if (one_longer) { one_longer = false; blank += period; }
             if (blank - need > now + .2) until = blank - need; // however long: with a limit on the wait (it was .8 of a frame) single frames of a fast computer did not wait at all, and showed the view a frame too old (issue 123)
         } }
@@ -127,10 +131,9 @@ void input_soon() { // the main thread, before a camera reads the input: once pe
 
 // ---- FRAME RATE: CUSTOM: a beat that gives way to a late frame, the same on every system
 // The engine's blank writes 1 into a label, the queue thread waits for it before the next frame and takes it back: one leave at a time. At the other rates the blanks stand on a grid whatever happens: a frame that takes the leave late goes at
-// once, the next has its leave a whole step after the last blank, so sooner after this one, and where the game does not reach the rate the leaves drift past its frames. Here the next blank comes 0.99 of a step after the leave was taken, and so on until the
-// grid is caught up with (CATCH_UP; more than a step behind: a new grid): hardly closer than the rate allows (what a screen with G-Sync or FreeSync needs), the rate is kept all the same, and a game that is slower than it goes as it can.
+// once, the next has its leave a whole step after the last blank, so sooner after this one, and where the game does not reach the rate the leaves drift past its frames. Here the next blank comes nearly a step after the leave was taken (LEAVE_CATCH_UP), and so on until
+// the grid is caught up with (more than a step behind: a new grid), and the presenting thread keeps the pictures apart (CATCH_UP): hardly closer than the rate allows (what a screen with G-Sync or FreeSync needs), the rate is kept all the same, and a game that is slower than it goes as it can.
 // Moved for good, each frame a little late cost its time: 58.8 frames a second on the Steam Deck at 60 (kb, custom-cap). The input is still read just in time (input_soon), which it is not at UNCAPPED and VRR.
-static std::atomic<u32> leave_ea{ 0 }; static std::atomic<s64> leave_taken{ 0 }; // the engine's label; when the queue thread last got past it (performance counter)
 static PPU_FUNC(interrupt_main) {
     for (u64 seen = vblanks;;) {
         if (u64 s = vblank_skip.exchange(0); s > seen) seen = s;
@@ -161,7 +164,7 @@ static void vblank_main() {
         if (every) { bool ok = true; for (int i = 0; i < every && ok; i++) ok = display_wait(); if (ok) { if (!following) kz_log("display: frames follow the monitor, one engine blank every %d refreshes", every); following = true; QueryPerformanceCounter(&t); next = (double)t.QuadPart; beat(next, every * f.QuadPart / hz, counts_two(fps) ? 2 : 1); vblanks++; vblanks.notify_all(); SetEvent(vblank_event); continue; } }
         kz_beat_moves.store(moves, std::memory_order_relaxed); if (moves) kz_refresh_ns.store(0, std::memory_order_relaxed); /* Linux: nor does the thread that presents keep to the refreshes of the screen (display_follow tells them again at another rate) */ if (static double told = 0; moves && told != want) { told = want; kz_log("display: frames keep to a beat of %.3f Hz, and it gives way to a late one", want); }
         if (following) kz_log("display: frames keep to a timer at %.2f Hz", fps <= 0 ? want : want * 1000.0 / 1001.0); following = false;
-        const double was = next; next += fps <= 0 ? f.QuadPart / want : ntsc * 60.0 / want; const double step = next - was; static double grid = 0; if (moves) { if (std::fabs(was - grid) > step) grid = was; grid += step; next = std::max(grid, was + CATCH_UP * step); }
+        const double was = next; next += fps <= 0 ? f.QuadPart / want : ntsc * 60.0 / want; const double step = next - was; static double grid = 0; if (moves) { if (std::fabs(was - grid) > step) grid = was; grid += step; next = std::max(grid, was + LEAVE_CATCH_UP * step); beat_was.store(was, std::memory_order_relaxed); beat_next.store(next, std::memory_order_relaxed); } beat_step.store(moves ? step : 0, std::memory_order_release);
 #ifndef _WIN32
         { bool one = false; double due = 0; const bool on = follow && !uncapped && !moves && display_next(was / f.QuadPart, want, fps == 30 || fps == 45 ? fps : want, due, one); if (on) next = due * f.QuadPart; one_blank = one; // Linux: the timer keeps to the screen's refreshes
           static int told = -1; const int state = on ? (one ? 2 : 1) : 0; if (state != told && (state || told > 0)) kz_log("display: %s", on ? (one ? "frames follow the screen, one engine blank a frame" : "frames follow the screen") : "frames keep to a timer"); told = state; }
@@ -172,7 +175,7 @@ static void vblank_main() {
         constexpr double SPUN = 0.15; // Linux: a few hundredths of a millisecond late (sharp_timers in linux/src/winlite.cpp)
 #endif
         for (bool slept = false;;) {
-            QueryPerformanceCounter(&t); if (moves) if (const double taken = (double)leave_taken.load(std::memory_order_relaxed); taken > was + .0003 * f.QuadPart && taken + CATCH_UP * step > next) { next = taken + CATCH_UP * step; slept = false; } // the leave of the last blank was taken late
+            QueryPerformanceCounter(&t); if (moves) if (const double due = beat_ahead(was, next, step); due > next) { next = due; slept = false; } // the leave of the last blank was taken late
             const double ms = (next - t.QuadPart) * 1000.0 / f.QuadPart; if (ms <= 0) break;
             if (uncapped) { if (timer) { LARGE_INTEGER due; due.QuadPart = -(LONGLONG)(ms * 10000); if (SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer, INFINITE); } else Sleep(1); break; } // a few hundred us late do not matter here
             if (ms > SPUN + 0.1 && !slept && timer) { LARGE_INTEGER due; due.QuadPart = -(LONGLONG)((ms - SPUN) * 10000); if (SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer, INFINITE); slept = true; } else YieldProcessor();
