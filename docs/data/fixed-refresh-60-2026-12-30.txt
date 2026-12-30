@@ -13,3 +13,8 @@ Windows says 59.997 Hz. "a fixed refresh: frames follow it", one engine blank a 
 - After the level has loaded the presenting thread keeps pictures back by 25 ms, and comes down to 4 in some fourteen seconds: as known (line-at-fixed-rates-2026-12-30.txt).
 - The one late picture of qn-60 (G-Sync, 240 Hz; 19.7 ms in front of the queue) did not come again. Whether it has to do with the variable refresh, or with what else ran on the PC (a copy to the Deck shortly before), is open.
 - Eleven ms before the refresh is more than it takes: a later beat would save some of it, as LEAD BEFORE REFRESH does on Linux. Not looked into.
+
+THE USER'S SESSION THERE (sixty-20261230-132919, 13:29 to 13:31; fixed 60, FRAMES AHEAD 1, reserve OFF, MSAA 4, their own settings; the canisters' save; 59.997 Hz, G-Sync off). "I saw one small spike on the frametime graph around 1:30"
+- From 45 s to the end: 60.02 a second, 1 % / 0.1 % low 60.0 / 59.7, longest 18.15 ms. One picture off by more than 0.2 ms: at 85.2 s, 18.15 ms and then 15.19. F8 was pressed at 92 s.
+- Its cause, from F8's recording: the game and the queue were in time. The first of the frame's batches began on the card 2.87 ms after it was sent; usual 0.32, at most 0.40 in the 120 pictures around it. The card then worked as long as always (6.3 ms, usual 6.1). So the card was
+  late to begin: something else had it for 2.5 ms, or it had gone to sleep (it works 6 of 16.7 ms). Which of the two this recording cannot tell; WPR JitterGpu could (skill gpu-profiling). The picture was still some 9 ms in front of the refresh [inferred: no refreshes were recorded in this session].
