@@ -1,0 +1,23 @@
+FRAMES AHEAD 0, 1 AND 2 (2026-12-29, 19:28 to 19:49; this PC, play-native 17cd640, everything native, no frame in reserve, KZ_BEAT=2; 240 Hz G-Sync, RTSS at 237; one run each; k2xauto.py, k2xlatency.py)
+0: KZ_EARLY_LABEL=0: the engine's label of a finished frame waits until the card is done with it. 1: until the frame's commands are gone through, and the card is done with the one before. 2: one more.
+
+SECOND LEVEL, 12 s a view, 4K, detail 250 %. From the input to the screen, ms: middle / worst 5 % / 1 %; the screen's frames 1 % / 0.1 % low; what moves is shown wrong by over 1 ms, % of the frames
+                                 0                                      1                                      2
+UNCAPPED, MSAA 2     flicks      13.1 / 15.2 / 15.4   228 / 223  23 %   15.0 / 18.2 / 19.0   227 / 206  90 %   17.3 / 19.4 / 19.7   229 / 218  24 %
+(237 a second)       standing    13.2 / 15.3 / 15.5   227 / 214  22 %   14.6 / 18.1 / 18.8   218 / 198  99 %   17.4 / 19.5 / 19.7   229 / 222  22 %
+UNCAPPED, MSAA 8     flicks      17.5 / 20.4 / 20.8   162 / 157  34 %   19.4 / 24.4 / 25.7   161 / 154 100 %   22.9 / 25.9 / 26.6   163 / 158  42 %
+(the card is full)   standing    21.4 / 24.9 / 25.3   135 / 132  34 %   23.0 / 29.2 / 30.6   130 / 127 100 %   29.1 / 32.5 / 32.9   134 / 131  37 %
+   frames a second                  168.3, 139.4                           168.2, 136.0                           168.9, 137.7
+FRAME RATE 120       flicks      18.6 / 22.5 / 28.9   115 / 114  0.2 %  18.8 / 26.1 / 30.0   115 / 114  0.4 %  26.7 / 30.5 / 30.8   114 / 113  0.0 %
+                     standing    25.5 / 30.3 / 30.8   113 / 111  2.8 %  25.8 / 30.2 / 30.7   112 / 110  3.3 %  26.7 / 30.5 / 30.9   113 / 111  0.0 %
+- 1 at UNCAPPED is the worst of the three: the screen is even, but the game's steps are not.
+- 0 cost no frames, not even with a full card: the main thread waits for the frame before, not for its own.
+- At 120, standing in the heavier view, all three are a frame older than in the flicks (read to screen 22.4 ms, not 14.2): not looked into.
+
+THE CANISTERS' EXPLOSION, UNCAPPED (k2xblast.py: it was in all four; jobs recorded in all): the 2.5 to 3.5 s around it, 1 % / 0.1 % low, longest ms, frames over 1.5 periods
+                      the game's own frames        the present calls        on the screen
+eight cores   0       144 / 113   9.5  16          233 / 197   5.1          220 / 201   5.2  0
+              2       166 / 120   9.0   5          235 / 228   4.7          224 / 217   4.7  0
+six (FFF)     0       146 / 101  10.2  30          214 / 164   6.3          213 / 159   6.7  1
+              2       163 / 115   8.8   6          212 / 198   5.1          202 / 184   5.6  0
+- What 0 costs: the frame in hand when there is more to do. Little here with eight cores, more with six. The input's delay as above: 13.1 to 13.3 against 17.2 to 17.4 ms.

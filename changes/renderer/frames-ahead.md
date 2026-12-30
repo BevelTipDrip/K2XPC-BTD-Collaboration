@@ -46,6 +46,7 @@ The user's aim, from MediEvil: "things are set up to let the CPU run ahead, to t
 - After the wait at 53F334 the engine only counts the frame up (+376 of the scene) and writes the next label: nothing that needs the old commands gone. The 256 KB blocks of frame memory come back by labels of their own
   (E0010480).
 - Bounded still: with a limiter the main thread now stands at 47A68, the engine's wait for the flip of the frame before.
+- 0: `early_label` never gives the label early: as before upstream had it. The engine itself still starts a frame while the card works on the one before; waiting for its own frame it does not do.
 - 3 and 4 lower only the runtime's condition further; the engine's wait goes one back, not more. Not tried.
 
 ## Interactions
@@ -57,6 +58,10 @@ The user's aim, from MediEvil: "things are set up to let the CPU run ahead, to t
 - Hooks sub_48AE8: the game code is built anew.
 
 ## Evidence
+
+- **0, 1 and 2 side by side (2026-12-29, [data](../../docs/data/frames-ahead-0-1-2-2026-12-29.txt)).** Behind RTSS at 237, from the input to the screen 13.1, 14.6 to 15.0 and 17.3 ms; what moves shown wrong by over 1 ms in 22, 90 to 99 and 23 % of the frames. 0 costs no frame rate, not even with a full card. Through an explosion it has nothing in hand: 0.1 % low on the
+  screen 201 against 217, on six cores 159 against 184. At 120: 18.6, 18.8, 26.7 ms.
+- **In the menu since then** (FRAMES AHEAD: AUTO, 0, 1, 2; release/btd-0.1), at once and without a new start. The user: "We should probably makes this user selectable as 1, or 2 frames. Does 0 frames technically work? What's the penalty?"
 
 - **`auto` (db5b7cb, 2026-12-29; in releases for Windows): 2 at UNCAPPED, 1 at a rate of the game's own.** Behind RTSS at 237, 1 % / 0.1 % low of the game's own frames in three views: one ahead 107 to 114 / 101 to 103, two ahead 185 to 207 / 173 to 192
   (`KZ_PRESENT_RESERVE` 0 or 1 makes no difference). The monitor's refreshes were even in both (222 to 230). So frame times taken in the game and on the screen can tell different stories: with one ahead the screen is even and what is on it moves unevenly.
