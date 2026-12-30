@@ -88,7 +88,7 @@ Looking around is never touched: sideways the view stays as it is drawn, up and 
 | UNLOCK ALL LEVELS | 84040, "is everything unlocked", says yes |
 | UNLOCK ELITE DIFFICULTY | `campaigndifficultyselect.jsp` asked the same question; it now asks `PORTY`, so that levels and Elite are separate |
 
-**Not in online play.** From the sign-in at a server to the sign-out, and in every match with other players, the first four do nothing, whatever is set, and CHEATS is grey in the pause menu (`net_online` in net.cpp). The settings stay and count again in the campaign and in SKIRMISH.
+**Not in online play.** From the sign-in at a server to the sign-out, and in every match with other players, the first four do nothing, whatever is set, and CHEATS is grey in the pause menu (`net_online` in net.cpp). The settings stay and count again in the campaign and in SKIRMISH. AIM ASSIST and GYRO AIMING are off there too (ONLINE.md).
 
 **Two campaigns.** With either UNLOCK on, saves go to `<name>-CHEATS` (`cheats_save_dir`), which begins as a copy of the player's. The switch happens in the main menu once the game is not saving (`PORTA`, polled by the page): the campaign part of PROFILE.DAT (B98 to 5B0D and bit 0 of 5B0E) is read from the other folder, settings stay, CONTINUE is looked up again (`MC()`), and the game saves. With both off the player's own campaign is back, byte for byte; the other one is kept for the next time. Without a save of one's own yet, the campaign is how the profile was before the first save was read. A save that does not fit is left alone and named in the log.
 

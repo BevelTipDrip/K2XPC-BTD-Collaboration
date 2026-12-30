@@ -4,6 +4,7 @@
 #include "gpu/icons.h"
 #include "hands.h"
 #include "hle.h"
+#include "net.h"
 #include "pad.h"
 #include "pad_map.h"
 #include "pad_share.h"
@@ -267,7 +268,7 @@ static Way response_to(float x, float y) { // the stick's place, -1 to 1 each, t
 bool pad_host_state(PadState& p); // input.cpp
 static std::atomic<u64> ride_tick; // when a vehicle or a mounted gun last asked for the turning
 static bool gyro_steers(bool& ride) { // with a controller in use; on foot in WHILE AIMING only through a weapon's sights, in vehicles and at mounted guns always: their guns are always aimed
-    const int how = gfx_now(GFX_GYRO); if (!how || gfx_now(GFX_INPUT) != 0 || kbm_active() || movie_paused()) return false; const u64 t = now_ms(), s = soldier_tick, v = ride_tick; ride = v > s; return t - std::max(s, v) <= 250 && (ride || how == 2 || aim_sight); }
+    const int how = gyro_now(); if (!how || gfx_now(GFX_INPUT) != 0 || kbm_active() || movie_paused()) return false; const u64 t = now_ms(), s = soldier_tick, v = ride_tick; ride = v > s; return t - std::max(s, v) <= 250 && (ride || how == 2 || aim_sight); }
 struct NoRise { // LINEAR and DYNAMIC: the engine's limit on how fast the turning may rise (2EEEE0; the curve at +18 of the help's settings, which it does without when there is none) is left out for the length of a call. The pull towards targets, in the same help, stays
     u32 at = 0, was = 0; explicit NoRise(u32 help) { if (!pad_curve() || kbm_active() || !mapped(help)) return; const u32 set = ld32(P(help + 8)); if (!mapped(set)) return; at = set + 0x18; was = ld32(P(at)); st32(P(at), 0); } ~NoRise() { if (at) st32(P(at), was); } NoRise(const NoRise&) = delete;
 };
@@ -717,9 +718,11 @@ static void controls_load() {
     if (!bound[A_PAUSE]) bound[A_PAUSE] = kbm_actions[A_PAUSE].key;
 }
 const char* kbm_row_label(int r) { return r == ROW_INVERT ? "INVERT MOUSE" : r == ROW_ASSIST ? "AIM ASSIST" : r == ROW_AIM ? "AIM" : r == ROW_SPRINT ? "SPRINT" : r == ROW_CROUCH ? "CROUCH" : r == ROW_RESET ? "SET TO DEFAULT" : kbm_actions[r - ROW_ACTIONS].label; }
-std::string kbm_row_value(int r) { if (r == ROW_INVERT) return tr(invert_y ? "ON" : "OFF"); if (r == ROW_ASSIST) return tr(aim_assist ? "ON" : "OFF"); if (r == ROW_AIM) return tr(toggle_aim ? "TOGGLE" : "HOLD"); if (r == ROW_SPRINT) return tr(toggle_sprint ? "TOGGLE" : "HOLD"); if (r == ROW_CROUCH) return tr(toggle_crouch ? "TOGGLE" : "HOLD"); if (r == ROW_RESET) return " "; return waiting == r ? std::string(tr("PRESS A KEY")) : kbm_key_name(bound[r - ROW_ACTIONS]); }
+bool aim_assist_now() { return aim_assist && !net_online(); }
+int gyro_now() { const int how = gfx_now(GFX_GYRO); return how && net_online() ? 0 : how; }
+std::string kbm_row_value(int r) { if (r == ROW_INVERT) return tr(invert_y ? "ON" : "OFF"); if (r == ROW_ASSIST) return tr(aim_assist_now() ? "ON" : "OFF"); if (r == ROW_AIM) return tr(toggle_aim ? "TOGGLE" : "HOLD"); if (r == ROW_SPRINT) return tr(toggle_sprint ? "TOGGLE" : "HOLD"); if (r == ROW_CROUCH) return tr(toggle_crouch ? "TOGGLE" : "HOLD"); if (r == ROW_RESET) return " "; return waiting == r ? std::string(tr("PRESS A KEY")) : kbm_key_name(bound[r - ROW_ACTIONS]); }
 void kbm_row_press(int r) {
-    if (r < 0 || r >= ROW_COUNT) return; if (r == ROW_INVERT) invert_y = !invert_y; else if (r == ROW_ASSIST) aim_assist = !aim_assist; else if (r == ROW_AIM) toggle_aim = !toggle_aim; else if (r == ROW_SPRINT) toggle_sprint = !toggle_sprint; else if (r == ROW_CROUCH) toggle_crouch = !toggle_crouch; else if (r == ROW_RESET) controls_default(); else { waiting = r; rows_changed = true; return; } rows_changed = true; controls_save();
+    if (r < 0 || r >= ROW_COUNT) return; if (r == ROW_INVERT) invert_y = !invert_y; else if (r == ROW_ASSIST) { if (net_online()) return; aim_assist = !aim_assist; } else if (r == ROW_AIM) toggle_aim = !toggle_aim; else if (r == ROW_SPRINT) toggle_sprint = !toggle_sprint; else if (r == ROW_CROUCH) toggle_crouch = !toggle_crouch; else if (r == ROW_RESET) controls_default(); else { waiting = r; rows_changed = true; return; } rows_changed = true; controls_save();
 }
 static void key_chosen(int k) { // Esc keeps what it was, Delete leaves the action without a key. A key does one thing on foot and one in vehicles, so another action loses it.
     const int a = waiting.exchange(-1) - ROW_ACTIONS; rows_changed = true; if (a < 0 || (k == 0x01 && a != A_PAUSE) || k == 0x43 || k == 0x57 || k == 0x15B || k == 0x15C) return; // F9, F11 and the Windows keys are taken
@@ -928,12 +931,12 @@ static void stick_main() {
         const float zoom = stick_zoom; wants(want, { stick_sign_x * zoom * stick_vx / deg, (invert_y ? 1 : -1) * stick_sign_y * zoom * stick_vy / deg }); // the inverse of what HOOK(00081F10) does with counts
     }
 }
-// ---- aim assist: none with the mouse, unless AIM ASSIST is on (then as below for a controller, except +30C and +104: those would smooth the mouse as well). Besides the pull and the slowing of the view near a target (+30C of the soldier, +104 of a mounted gun, above) the engine bends the shots: where the player's controls work out the point
+// ---- aim assist: none with the mouse, unless AIM ASSIST is on, and never online (then as below for a controller, except +30C and +104: those would smooth the mouse as well). Besides the pull and the slowing of the view near a target (+30C of the soldier, +104 of a mounted gun, above) the engine bends the shots: where the player's controls work out the point
 // that is aimed at, 2F8360 looks for a target in a shape around the crosshair, the larger the weapon's (resource +E0), takes that one's middle and adds how far it will have moved when the shot arrives. The weapon has a part that
 // answers for it, a table of its own: +C the shape, +1C the time of flight. For the length of the player's aiming that part gets a copy of its table in which both are nothing, and the engine takes the way it has for "no shape":
 // straight ahead, and only what is really under the crosshair counts (it still turns red). Soldiers of the game aim elsewhere: all five places belong to the player's own controls. A controller keeps all of it.
 static u32 aim_none; // two descriptors {code, toc}: "no shape", "no time"
-static bool aim_free() { static const bool keep = getenv("KZ_AIM_ASSIST") != nullptr; /* tests: as on the console */ return kbm_active() && !aim_assist && !keep; }
+static bool aim_free() { static const bool keep = getenv("KZ_AIM_ASSIST") != nullptr; /* tests: as on the console */ return kbm_active() && !aim_assist_now() && (!keep || net_online()); }
 static void no_shape(PPUContext& ctx, u8*) { ctx.r[3] = 0; }
 static void no_time(PPUContext& ctx, u8*) { ctx.f[1].d = 0; }
 struct AimFree { // parts of up to two weapons

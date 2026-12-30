@@ -288,6 +288,8 @@ Ports are the server's: universe 10071, sign-in 10075, lobby 10078, matches 1007
   read address 0 and closed. `game_fixes.cpp` (0x4B1118) leaves that step out when there is no party. Seen once in play; checked by calling the function without a party.
 - The page CHEATS (PC_SETTINGS.md) has no effect online: `net_online` in `net.cpp` says whether the game is signed in at a server or in a match
   with others. The campaign and SKIRMISH keep the cheats.
+- AIM ASSIST (keyboard and mouse) and GYRO AIMING are off online by the same test (`aim_assist_now`, `gyro_now` in `kbm.cpp`), on Windows, Linux and the Deck.
+  Their rows say OFF there and do not change; what the player has set stays for the campaign and SKIRMISH. A controller keeps the aim assist of the PS3 game.
 
 ## Friends
 The game has a list of friends of its own: WARZONE, JOIN GAME, tab JOIN FRIEND. It shows the friends who are in a match, and CROSS joins them. On the console
