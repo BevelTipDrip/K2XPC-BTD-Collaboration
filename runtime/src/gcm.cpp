@@ -94,8 +94,12 @@ static int game_fps() {
 static std::atomic<u64> game_flip_n{ 0 }; static std::mutex jit_lock; // under it:
 // KZ_QUEUE_DRAIN=1: each frame that the game has asked for and that no blank has let go yet has a blank of its own first, and only then comes the new frame's; FRAMES AHEAD 2 keeps one of them in hand. Without, the next blank is taken for the new
 // frame's own whatever waits: after a hitch (mostly while a level loads) a frame then stands in the line for the rest of the session, and every picture is a whole frame older than it need be. Letting it out by one longer wait did not last: with
-// nothing in the line a fast computer is at its next camera before the blank that lets the frame before go, did not wait at all, and made two frames for one blank (kb, queue-drain). queue_flip_n: flips that the queue has reached.
-static std::atomic<u64> queue_flip_n{ 0 }; static u64 let_go; static bool leave_in_hand; /* under jit_lock: frames that have been let go; a blank came while none waited, so the next goes at once */ static const bool drain = [] { const char* e = getenv("KZ_QUEUE_DRAIN"); return e && *e == '1'; }();
+// nothing in the line a fast computer is at its next camera before the blank that lets the frame before go, did not wait at all, and made two frames for one blank (kb, queue-drain).
+// leaves: twice the number of frames that have got past the label which lets a frame go, and 1 if a blank has written it since: a leave in hand. Counted where the commands are read, one label and one flip a frame. Counting blanks and flips instead went
+// wrong for good after a hitch: two blanks while the queue is behind are one leave, not two.
+static std::atomic<u64> leaves{ 0 }; static u64 read_flips; // read_flips: only the thread that reads the commands
+static void read_a_flip() { read_flips++; u64 s = leaves.load(std::memory_order_relaxed); while (s >> 1 != read_flips && !leaves.compare_exchange_weak(s, read_flips << 1 | (s & 1))) {} } // unchanged where the frame had its label before
+static const bool drain = [] { const char* e = getenv("KZ_QUEUE_DRAIN"); return e && *e == '1'; }();
 static double last_game_flip = 0, last_release = 0, period = 0, camera_at = 0, margin = .6, work[30]; static u32 works, lates, frames;
 static std::atomic<u32> leave_ea{ 0 }; static std::atomic<s64> leave_taken{ 0 }; // FRAME RATE: CUSTOM (below): the engine's label that lets a frame go; when the queue thread last got past it (performance counter)
 static std::atomic<double> beat_was{ 0 }, beat_next{ 0 }, beat_step{ 0 };        // the last blank, the next and a whole step, all of the performance counter; step 0: another FRAME RATE
@@ -104,12 +108,12 @@ static double qpc_ms() { static const double f = [] { LARGE_INTEGER q; QueryPerf
 static bool jit_on() { static const bool off = [] { const char* e = getenv("KZ_JIT"); return e && *e == '0'; }(); return !off && port_settings().direct_input && game_fps() != -1; }
 static bool jit_log() { static const bool log = getenv("KZ_JIT_LOG") != nullptr; return log; }
 static void jit_blank() { // a blank on which the engine lets the newest frame go
-    std::lock_guard g(jit_lock); let_go = std::max<u64>(let_go, queue_flip_n); if (game_flip_n > let_go) let_go++; else leave_in_hand = true; const double now = qpc_ms(); if (last_release > 0) { const double gap = now - last_release; if (gap > 3 && gap < 60) period = period > 0 ? period * .9 + gap * .1 : gap; } last_release = now;
+    std::lock_guard g(jit_lock); const double now = qpc_ms(); if (last_release > 0) { const double gap = now - last_release; if (gap > 3 && gap < 60) period = period > 0 ? period * .9 + gap * .1 : gap; } last_release = now;
     if (camera_at == 0) return; const bool late = last_game_flip < camera_at; // this frame's flip had not come yet
     lates += late; if (++frames == 60) { margin = lates > 3 ? std::min(margin + .3, 3.0) : lates == 0 ? std::max(margin - .05, .4) : margin; lates = frames = 0; } // more margin when more than 5% come late
     if (jit_log()) kz_log("jit: %s %.2f ms before the blank, margin %.2f ms", late ? "late, camera" : "flip", now - (late ? camera_at : last_game_flip), margin); camera_at = 0;
 }
-static void jit_game_flip() { std::lock_guard g(jit_lock); const double now = qpc_ms(); last_game_flip = now; game_flip_n++; if (leave_in_hand) { leave_in_hand = false; let_go++; } if (camera_at > 0 && now - camera_at < 30) work[works++ % 30] = now - camera_at; }
+static void jit_game_flip() { std::lock_guard g(jit_lock); const double now = qpc_ms(); last_game_flip = now; game_flip_n++; if (camera_at > 0 && now - camera_at < 30) work[works++ % 30] = now - camera_at; }
 void input_soon() { // the main thread, before a camera reads the input: once per frame
     static u64 done = ~0ull; const u64 k = game_flip_n; if (k == done) return; done = k; double until = 0;
     if (jit_on()) { std::lock_guard g(jit_lock); const double now = qpc_ms();
@@ -118,7 +122,7 @@ void input_soon() { // the main thread, before a camera reads the input: once pe
             double blank = last_release + period, step = period; if (const double s = beat_step.load(std::memory_order_acquire); s > 0) { static const double ms = [] { LARGE_INTEGER q; QueryPerformanceFrequency(&q); return 1000. / q.QuadPart; }(); step = s * ms; blank = beat_ahead(beat_was.load(std::memory_order_relaxed), beat_next.load(std::memory_order_relaxed), s) * ms; } // CUSTOM: the leave that is really next. By the mean time between them a late one made the wait longer, the next later still, and so on: 45 frames a second at 60 on the Steam Deck
             while (blank < now) blank += step; // the next blank that lets a frame go
             if (drain) { // how many blanks belong to frames made before this one
-                const u64 gone = std::max<u64>(let_go, queue_flip_n), waits = k > gone ? std::min<u64>(k - gone, 3) : 0; const int hold = (int)std::max(frames_ahead(), 1u) - 1; blank += ((int)waits - hold) * step;
+                const u64 s = leaves.load(std::memory_order_acquire), gone = (s >> 1) + (s & 1), waits = k > gone ? std::min<u64>(k - gone, 3) : 0; const int hold = (int)std::max(frames_ahead(), 1u) - 1; blank += ((int)waits - hold) * step;
                 if (static u32 told = 0; (int)waits > hold && last_game_flip < last_release && told < 20) { told++; kz_log("jit: %u frame(s) stood in the line: the next waits for them", (u32)waits - hold); } }
             if (blank - need > now + .2) until = blank - need; // however long: with a limit on the wait (it was .8 of a frame) single frames of a fast computer did not wait at all, and showed the view a frame too old (issue 123)
         } }
@@ -143,7 +147,7 @@ static PPU_FUNC(interrupt_main) {
         // The engine shows a new frame at every second vertical blank: its handler (v1.00: 0x48F40) counts 0xED18CC down from 2 and lets the next frame go at 0.
         // 30 and 45 fps keep that (blanks at 60 and 90 Hz); otherwise every blank is the last one, and the blanks come as often as the frames should (vblank_main).
         for (u64 now = vblanks; seen < now; seen++) { if (h_vblank == 0xE78C70 && !counts_two(game_fps())) st32(P(0xED18CC), 1);
-            const bool lets_go = h_vblank == 0xE78C70 && ld32(P(0xED18CC)) == 1; if (lets_go) { const u32 which = ld32(P(0xED18D0)); timeline("lets a frame go", which); leave_ea.store(which == 0x7FFFFFFF ? 0 : ld32(P(0xFE1180 + 20)) + which * ld32(P(0xFE1180 + 24)), std::memory_order_relaxed); } call1(ctx, h_vblank, 1); if (lets_go) jit_blank(); }
+            const bool lets_go = h_vblank == 0xE78C70 && ld32(P(0xED18CC)) == 1; if (lets_go) { const u32 which = ld32(P(0xED18D0)); timeline("lets a frame go", which); leave_ea.store(which == 0x7FFFFFFF ? 0 : ld32(P(0xFE1180 + 20)) + which * ld32(P(0xFE1180 + 24)), std::memory_order_relaxed); leaves.fetch_or(1); } call1(ctx, h_vblank, 1); if (lets_go) jit_blank(); }
     }
 }
 // The engine's vertical blank: 59.94 Hz (the console's) for 30 and 60 frames a second, 89.91 Hz for 45 and 90, 74.93 for 75, 119.88 Hz for 120, the monitor's refresh for DISPLAY (0), half of it for HALF DISPLAY (-2).
@@ -216,7 +220,6 @@ static void store_label(u32 ea, u32 v) { std::atomic_ref<u32>(*(u32*)P(ea)).stor
 static void release(u32 ea, u32 v) { if (!rsx_release(ea, v)) store_label(ea, v); }
 static std::atomic<u32> flip_now{ 0 };                                  // cellGcmSetFlipImmediate: buffer + 1, shown by the queue thread without waiting for queued commands
 static void do_flip(u32 id) {
-    queue_flip_n++;
     if (static const bool lat = getenv("KZ_LATENCY") || getenv("KZ_PRESENT_LOG"); lat) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("lat flip %lld", q.QuadPart); }
     timeline("flip", id); if (flip_mode == 1) { u64 v = vblanks; vblanks.wait(v); }
     rsx_flip(bufs[id & 7].offset, bufs[id & 7].pitch, bufs[id & 7].w, bufs[id & 7].h);
@@ -317,7 +320,7 @@ static void method(u32 m, u32 v) {
     case 0x006C: stage_release(label_ea(sem_dma, sem_off), v); return;
     case 0x1D70: stage_release(label_ea(0x66616661, sem_off4097), (v & 0xFF00FF00) | (v >> 16 & 0xFF) | (v & 0xFF) << 16); return;
     case 0x1D74: stage_release(label_ea(0x66616661, sem_off4097), v); return;
-    case M_FLIP: { items->item(Q_FLIP, v); const u32 ea = LABELS + 0x10; written_label[ea >> 4 & 63] = { ea, items->at }; items->publish(); return; }
+    case M_FLIP: { read_a_flip(); items->item(Q_FLIP, v); const u32 ea = LABELS + 0x10; written_label[ea >> 4 & 63] = { ea, items->at }; items->publish(); return; }
     case 0xEB00: case M_USER: items->item(Q_USER, v); items->publish(); return;
     }
     switch (m) {
@@ -329,12 +332,12 @@ static void method(u32 m, u32 v) {
         const bool leave = ea == leave_ea.load(std::memory_order_relaxed) && v == 1, must_wait = w.load() != bs(v); const u64 asked = must_wait && audit::on ? audit::now() : 0; if (must_wait) timeline("wait label", ea, v);
         if (stages) items->waiting.store(true, std::memory_order_release);
         u64 since = 0; for (u32 i = 0; w.load(std::memory_order_acquire) != bs(v); i++) { poll_aside(); if (!stages && (i >= 4000 || (i >= 256 && pause_work(i)))) idle_tick(); queue_pause(i, since); if (static u64 told; i > 8000 && since != told && gcm_time_ns() - since > 10000000000ull) { told = since; kz_log("gpu: still waiting for label %08X to become %X (now %X)", ea, v, bs(w.load())); } }
-        if (leave) { LARGE_INTEGER t; QueryPerformanceCounter(&t); leave_taken.store(t.QuadPart, std::memory_order_relaxed); } if (asked) audit::put(audit::QUEUE_LABEL, asked, audit::now(), ea, v); timeline("label held", ea, v); if (stages) { items->waiting.store(false, std::memory_order_release); items->item(Q_TICK, RSX_ACQUIRED); } else rsx_tick(RSX_ACQUIRED); return; }
+        if (leave) { LARGE_INTEGER t; QueryPerformanceCounter(&t); leave_taken.store(t.QuadPart, std::memory_order_relaxed); leaves.store((read_flips + 1) << 1, std::memory_order_release); } if (asked) audit::put(audit::QUEUE_LABEL, asked, audit::now(), ea, v); timeline("label held", ea, v); if (stages) { items->waiting.store(false, std::memory_order_release); items->item(Q_TICK, RSX_ACQUIRED); } else rsx_tick(RSX_ACQUIRED); return; }
     case 0x006C: timeline("release 6C", sem_off, v); release(label_ea(sem_dma, sem_off), v); return;
     case 0x1D6C: sem_off4097 = v; return;
     case 0x1D70: release(label_ea(0x66616661, sem_off4097), (v & 0xFF00FF00) | (v >> 16 & 0xFF) | (v & 0xFF) << 16); return; // colour pipe swaps red and blue
     case 0x1D74: timeline("release", sem_off4097, v); release(label_ea(0x66616661, sem_off4097), v); return;
-    case M_FLIP: do_flip(v); aside_stats(); return;
+    case M_FLIP: if (!aside_held) read_a_flip(); do_flip(v); aside_stats(); return; // held: counted when it was set aside
     case 0xEB00: // cellGcmSetUserCommand, which the engine has inlined: calls the user handler with the value
     case M_USER: timeline("user command", v); { static const bool now = getenv("KZ_SIGNAL_NOW"); if (now || !rsx_release(RSX_USER_SIGNAL, v)) user_signal(v); } return; // the handler starts jobs that read what was drawn: never before it has arrived
     }
@@ -362,7 +365,7 @@ static bool set_aside(u32& get, u32& ret, u32 put) { // at a wait for a job: tru
             u32 m = c & 0xFFFC; bool inc = !(c & 0x40000000); if (n && m == M_FLIP) {
                 std::vector<u32> here; for (size_t i = 0; i < aside.mv.size(); i += 2) if (u32 x = aside.mv[i]; x != 0x60 && x != 0x64 && x != 0x68) { here.push_back(x); here.push_back(aside.mv[i + 1]); }
                 if (!rsx_aside_begin(here.data(), (u32)here.size() / 2)) return no(4);
-                aside.mv.push_back(M_FLIP); aside.mv.push_back(ld32(P(gcm_io_to_ea(p + 4)))); aside.on = aside_held = true; aside.at = get; aside.packets += k; aside_n++; aside.dma = sem_dma; aside.off = sem_off; aside.off4097 = sem_off4097; sem_dma = dma; sem_off = off; get = p + 4 + n * 4; ret = r; timeline("set aside", aside.at, get); return true; }
+                aside.mv.push_back(M_FLIP); aside.mv.push_back(ld32(P(gcm_io_to_ea(p + 4)))); aside.on = aside_held = true; read_a_flip(); aside.at = get; aside.packets += k; aside_n++; aside.dma = sem_dma; aside.off = sem_off; aside.off4097 = sem_off4097; sem_dma = dma; sem_off = off; get = p + 4 + n * 4; ret = r; timeline("set aside", aside.at, get); return true; }
             for (u32 i = 0; i < n; i++) {
                 u32 x = inc ? m + i * 4 : m, v = ld32(P(gcm_io_to_ea(p + 4 + i * 4))); if (x == 0x60) dma = v; else if (x == 0x64) off = v; // what only draws, or waits
                 else if (x != 0x68 && (x < 0x100 || x >= 0x2000 || x == 0x1800 || x == 0x1E98 || (x >= 0x1D6C && x <= 0x1D74))) return no(5); aside.mv.push_back(x); aside.mv.push_back(v);
