@@ -2,7 +2,7 @@
 id: mouse-window
 kind: issue
 title: "Pans judder on even pictures: the mouse is read at uneven moments"
-state: open
+state: in progress
 priority: high
 opened: 2026-12-29
 updated: 2026-12-29
@@ -29,6 +29,8 @@ docs:
 - Controllers the same: the stick's way is asked for at the same moment.
 
 **Built** (d2521c7, release/btd-0.1; [[mouse-cut]]): 1 and 2 below. By script with 1,000 reports a second (the user's wish: "Try testing it with a script that runs at 1000hz first"): off by over 1 ms 22.9 to 0.1 %. To try with the user's own hand, RTSS or another limiter on (without one there is no pace and no cut): about 20 s of a steady pan with it and without (`k2xplay.py --release`, and `--also KZ_MOUSE_CUT=0,KZ_MOUSE_READER=0`), the same place and settings; then `k2xhand.py`.
+
+**2026-12-30: the user is content with it** (VRR 237, 2 ahead, no reserve). Left: 4 below, the gyroscope, the Deck.
 
 ## To do, in this order
 

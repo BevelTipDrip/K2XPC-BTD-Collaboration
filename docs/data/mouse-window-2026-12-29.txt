@@ -64,3 +64,12 @@ break on vrr, and uncapped+RTSS doesn't work."
   the user's picture of RTSS's graph.
 - FRAME RATE: VRR (f00bb63): a least time between two pictures, 237 at 240 Hz, no grid. A model (a frame needs 4.3 ms, every 15th 0.8 more): 1 % low 192, a grid of 240 120. Not yet tried in the game.
 - The reserve was empty before 5,500 to 5,900 of 6,000 pictures at 0 ahead: where the game does not reach the limit it cannot fill.
+
+THE USER WITH BOTH CHANGES (release-20261230-005638, f00bb63; 00:57 to 01:11; MSAA 4, detail 250 %, shadow distance 200; the user: RTSS's cap off). "that looks like it worked. I turned off the RTSS cap, everything felt pretty great to me."
+FRAME RATE at MONITOR for the first 49 s, then VRR 237; FRAMES AHEAD 2 but for 84 to 95 s, FRAME RESERVE 100 % until 88 s, OFF from 93 s to the end (what AUTO is at VRR). Play only, the rest was the pause menu:
+  s          calls a second, 1 % / 0.1 % low, longest      the cut on, mouse moving     calls closer than 4.14 ms
+  97-166     234.6   215 / 206   23.8 ms                   99 %                         none
+  751-784    236.9   231 / 226    4.6                     100                           none
+  817-874    231.6   205 / 188   23.7                      99                           none
+  882-908    229.5   204 / 196    5.6                     100                           none
+(The night before, UNCAPPED behind RTSS, 2 ahead, OFF: 216, 180 / 169, the cut on in 33 %. Places not controlled.)

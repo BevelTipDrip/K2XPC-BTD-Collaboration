@@ -40,7 +40,7 @@ docs:
 - **FRAMES AHEAD in the menu** (fe253ac, PC DISPLAY: AUTO, 0, 1, 2), asked for by the user before the release; seen in the game, changed while it ran. Suites on the branch (5f5061e): text, controllers, renderer in nine variants, all passed; the SPURS suite, which runs the game's code, not yet.
 - **FRAME RESERVE and LEAD BEFORE REFRESH in the menu** (854ec61, [[present-thread]]): built for both systems, suites without the game passed (text, controllers, renderer in nine variants). To try in the game before the release: every step on the PC at UNCAPPED behind RTSS and at 120, with and without the canisters' explosion; on the Deck at 60 and 90 Hz.
   To play it on this PC: `k2xplay.py --release` (package play-release, with the recorder; no switches, the menu decides).
-- **After the user's session of the 29th at night** ([[mouse-cut]], [[present-thread]]): a pace that holds behind RTSS (ebe808f), FRAME RATE: VRR (f00bb63). The packages in `captures/release` are older (d390a63): build them anew when both have run.
+- **After the user's session of the 29th at night** ([[mouse-cut]], [[present-thread]]): a pace that holds behind RTSS (ebe808f), FRAME RATE: VRR (f00bb63). Both played by the user on the 30th: "everything felt pretty great to me". Packages built anew after it. Not yet on the Deck: all since db5b7cb.
 - **Open:** where testers report: the fork has Issues switched off. The tag is `btd-0.1.0`; the launcher looks for tags that begin so.
 
 ## Ruled out
