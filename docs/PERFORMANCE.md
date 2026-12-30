@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**51 changes in use**, 25 built but not used, 8 tried and dropped, 8 for measuring. Last card changed: 2026-12-30.
+**51 changes in use**, 26 built but not used, 8 tried and dropped, 8 for measuring. Last card changed: 2026-12-30.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -219,6 +219,7 @@ These work, but are not in the set we use, because the gain was too small or was
 | [forward-native](../changes/spurs/forward-native.md) | The list of transparent things to draw, made on the game's memory instead of copies. | 447 → 67 us a run (on tape) |
 | [game-arch](../changes/launcher/game-arch.md) | Build the game code for processors with AVX-512. | none in the frames, though some programs need up to 45 % fewer cycles: no frame waits for them |
 | [geometry-native](../changes/spurs/geometry-native.md) | The list of what to draw was made from 4 MB of data that was copied in and 2 MB copied out again, each frame. Now it is C++ that reads and writes where the data lies. | 3.3 → 0.4 ms a run (on tape) |
+| [input-wait](../changes/runtime/input-wait.md) | At a frame rate cap the game waits as long as it can before it reads the mouse, so that the picture shows a younger movement. That leaves almost no time for anything unforeseen. The player can now choose how much is kept, or have no wait at all. | Steam Deck, 87 s: 8 missed refreshes with 4 ms to spare, 18 as it was; on the PC at 60 and 120 none either way |
 | [kdtree-native](../changes/spurs/kdtree-native.md) | Sounds, soldiers and falling things ask with rays, too, what is in their way. Answered on the game's memory, without copies; the search tree over the world is built so, too. | 199 → 47 us a run (on tape); PC, just after an explosion: 1 % low 219 → 256 fps |
 | [memory-ahead](../changes/renderer/memory-ahead.md) | Whenever something new came into view, the port asked the driver for more memory in the middle of a frame, which takes the Steam Deck half a frame. Now it asks before it needs it. | Steam Deck: the missed refresh at every new 64 MB of textures is gone (7 to 10 ms each) |
 | [mouse-cut](../changes/runtime/mouse-cut.md) | Pans juddered on even pictures, because each showed whatever mouse movement had arrived when the game asked. Now every picture gets the movement of exactly one frame's time. | a steady pan at 237: pictures off by over 1 ms of movement 22.9 % → 0.1 %, worst 1 % 5.5 → 1.2 pixels; the hand 1.3 ms older, 3.2 where the card is full |
