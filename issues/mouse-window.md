@@ -29,8 +29,9 @@ docs:
 
 ## To do, in this order
 
-1. **Take the sample at the start of the frame**, before the tick's pieces (`sub_002578D0`, tick.cpp), for the tick and `late_turn` alike, wherever `input_soon` did not wait for this frame (behind RTSS it practically does not at MONITOR either, so not by `jit_on()`). 0.1 to 0.3 ms older, 1.7 in the tick's frame.
-2. **Cut at the game's even clock:** reports with their time, the way worked out for the moment the clock stands at. Also for 1 ahead and a full card. Some 2 ms older.
+1. **A reader of its own for the mouse** as in MediEvil: message-only window, normal priority, at most one wake-up a millisecond, all reports in one batch, each batch's time and running totals in a ring. Ordinary mouse messages off while playing (menus need them).
+2. **Cut at an even time:** each frame gets the way between two moments one frame's pace apart, while the pictures come at a pace (`kz_pace_us`), by proportion inside a batch; else all that has arrived, as now. The tick takes the same cut. Calculated for a pan of 90 degrees a second: worst 1 % of the pictures 0.4 to 0.5 pixels off, 5.2 (8,000 Hz) and 6.7 (1,000 Hz) as it is; some 1 ms older.
+   Not the sample at the frame's start alone, which came first here: with 1,000 Hz 2.3 pixels stay, as 4 or 5 reports fall into a frame (the user: "mouse inputs are batched between each reading of the input, wouldn't you still potentially have a big variance in input windows?"), and on slow processors the tick's time is added.
 3. AUTO at UNCAPPED: 0 ahead with the whole reserve, not 2 without: about the same delay (13.1 + 3.8 against 17.3 ms, the first is a sum, not measured). First the explosion.
 4. 1 at UNCAPPED: out of the menu, or the label made regular.
 
@@ -38,10 +39,18 @@ To compare on equal terms (UNCAPPED, RTSS 237, one level of detail, a steady pan
 
 How to tell: the sample's time as a mark for k2xlatency.py; and a pan at constant speed, the view's step per picture against the picture's time. The scripted mouse goes in lumps of 15 ms (kbm.cpp:909): to be put right first.
 
+## What the user's other ports know (read 2026-12-29, after the user: "It's worth checking the MediEvil documentation on mouse input, because we dealt with to his before.")
+
+- **MediEvil, study-delta-time-alternation:** "cut the movement at evenly spaced times using the 1 ms batch timestamps, splitting the straddling batch (<= ~1 ms latency)"; smoothing windows cost 30 to 50 % of the window. Not built there; the game's time step is evened (dt-bank), as here.
+- **MGS2, mouse-input 3.6: built and measured.** Every report with its time and the totals after it, 16,384 of them; the look takes the totals of the moment the last Present returned, between two reports by proportion where they are 2 ms apart or less. A sample 7 to 10 ms late no longer moved the picture; the counts a frame 7 to 9 instead of 4 to 12.
+- **MGS2 3.11, an 8,000 Hz mouse:** a wake-up for each report at the highest priority made frame starts about three times as uneven, and calls into Windows' window part (keys, window size, input) on the render thread took 20 to 30 times as long. Put right by a reader of its own: normal priority, one wake-up a millisecond at most, everything waiting in one
+  `GetRawInputBuffer`, and none of those calls in a frame. MediEvil has the same reader.
+- **K2XPC does what was wrong there:** `WM_INPUT` on the window's thread at `THREAD_PRIORITY_HIGHEST` (vk.cpp, window_main), a wake-up for each report, and Windows' ordinary mouse messages beside it (no `RIDEV_NOLEGACY`). **The user's mouse sends 8,000 a second.** No test by script ever had a real mouse moving, so what that costs is not known.
+
 ## Ruled out
 
 - Reading again before the draw lists: still "now", and visibility, the hidden objects and the weapon have the first camera.
-- MediEvil has no answer to take over: its mouse is read once a frame, unstamped; its work item on pans is open.
+- (An agent had written here that MediEvil has no answer to take over. Wrong: see "What the user's other ports know".)
 
 ## Evidence
 
