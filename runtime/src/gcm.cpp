@@ -162,7 +162,11 @@ static void vblank_main() {
     const HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
     LARGE_INTEGER f, t; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t); const double ntsc = f.QuadPart * 1001.0 / 60000.0; double next = (double)t.QuadPart; bool following = false;
     for (;;) {
-        const int fps = game_fps(); const bool uncapped = fps == -1, moves = fps == FPS_CUSTOM; bool sync = false; const double hz = follow && !uncapped && !moves ? display_follow(&sync) : 0, want = uncapped ? 1000 : fps == FPS_CUSTOM ? custom_fps() : fps == 0 ? (hz ? hz : 60) : fps < 0 ? (hz ? hz / 2 : 30) : fps == 45 ? 90 : fps <= 60 ? 60 : fps; // blanks a second (the engine counts two of them at 30 and 45)
+        const int fps = game_fps(); const bool uncapped = fps == -1, moves = fps == FPS_CUSTOM; bool sync = false; double hz = follow && !uncapped && !moves ? display_follow(&sync) : 0;
+#ifndef _WIN32
+        if (follow && (uncapped || moves)) { bool no; display_follow(&no); } // nothing is followed, but the menu's name for AUTO keeps to the screen (display_hz)
+#endif
+        const double want = uncapped ? 1000 : fps == FPS_CUSTOM ? custom_fps() : fps == 0 ? (hz ? hz : 60) : fps < 0 ? (hz ? hz / 2 : 30) : fps == 45 ? 90 : fps <= 60 ? 60 : fps; // blanks a second (the engine counts two of them at 30 and 45)
         if (static u64 asked = 0; port_settings().fps != FPS_VRR) { kz_vrr_ns.store(0, std::memory_order_relaxed); asked = 0; } else if (const u64 ms = GetTickCount64(); ms - asked > 1000) { asked = ms; const double rate = follow ? display_hz() : 60; if (rate > 40) kz_vrr_ns.store((u32)(1e9 / vrr_rate(rate)), std::memory_order_relaxed); } // once a second, here: Windows is slow to answer while a fast mouse moves
         int every = 0; if (sync) { const double q = hz / want; const int r = (int)std::lround(q); if (r >= 1 && std::fabs(q - r) < 0.006 * r) every = r; }
         if (every) { bool ok = true; for (int i = 0; i < every && ok; i++) ok = display_wait(); if (ok) { if (!following) kz_log("display: frames follow the monitor, one engine blank every %d refreshes", every); following = true; QueryPerformanceCounter(&t); next = (double)t.QuadPart; beat(next, every * f.QuadPart / hz, counts_two(fps) ? 2 : 1); vblanks++; vblanks.notify_all(); SetEvent(vblank_event); continue; } }

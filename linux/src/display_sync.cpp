@@ -32,7 +32,9 @@ void display_size(int& w, int& h) {
     static const u64 told = [] { int a = 0, b = 0; const char* e = getenv("KZ_SCREEN"); return e && sscanf(e, "%dx%d", &a, &b) == 2 ? (u64)a << 32 | (u32)b : 0; }(); // tests: as if the screen were WxH
     if (!told) look(); const u64 s = told ? told : size.load(); w = (int)(s >> 32); h = (int)(u32)s;
 }
-double display_hz() { look(); return refresh; }
+// What the menu calls the screen's rate: the kernel's where it is known, as the frames follow it. SDL's alone stays what it was when the game started: on the Steam Deck 89.887, whatever the Deck's menu sets
+static std::atomic<double> real_hz{ 0 };
+double display_hz() { look(); const double k = real_hz; return k ? k : refresh.load(); }
 bool display_wait() { return false; }
 
 // ---- Following the screen. The kernel tells when a screen last began a refresh (DRM_IOCTL_WAIT_VBLANK, asked for "none further": it answers at once, to the microsecond), whatever compositor
@@ -55,14 +57,14 @@ bool blank(double& t, u32& seq) { // when the last refresh began, in seconds of 
     if (pretend) { timespec c; clock_gettime(CLOCK_MONOTONIC, &c); const double hz = std::fabs(pretend), now = c.tv_sec + c.tv_nsec / 1e9, n = std::floor(now * hz); t = n / hz; seq = (u32)(u64)n; if (pretend < 0) t += (double)((u64)n * 7919 % 97) / 97 * .4 / hz - .4 / hz; return true; }
     drm_wait_vblank v{}; v.request.type = (drm_vblank_seq_type)(_DRM_VBLANK_RELATIVE | (at.index == 1 ? _DRM_VBLANK_SECONDARY : at.index << _DRM_VBLANK_HIGH_CRTC_SHIFT)); v.request.sequence = 0;
     if (call(fd, DRM_IOCTL_WAIT_VBLANK, &v)) return false; t = v.reply.tval_sec + v.reply.tval_usec / 1e6; seq = v.reply.sequence; return t > 0; }
-void shut() { if (fd >= 0) close(fd); fd = -1; known = false; real = 0; kz_refresh_ns = 0; }
+void shut() { if (fd >= 0) close(fd); fd = -1; known = false; real = 0; real_hz = 0; kz_refresh_ns = 0; }
 bool find() { // the screen the window is on: the only one that is lit, or the one with the size and refresh SDL tells
     shut(); variable = false; odd = seen = 0; shifted = false; std::vector<Pipe> all;
     for (int n = 0; n < 8; n++) { const int f = card(n); if (f < 0) continue; u32 ids[32]; drm_mode_card_res r{}; r.crtc_id_ptr = (uintptr_t)ids; r.count_crtcs = 32;
         if (!call(f, DRM_IOCTL_MODE_GETRESOURCES, &r)) for (u32 i = 0; i < std::min(r.count_crtcs, 32u); i++) { Pipe p{ n, (int)i }; if (mode_of(f, ids[i], p)) all.push_back(p); } close(f); }
     if (all.empty()) return false; const double hz = refresh; const u64 s = size; const u32 w = (u32)(s >> 32), h = (u32)s; const Pipe* best = nullptr; double worst = 1e9;
     for (auto& p : all) { const bool same = (p.w == w && p.h == h) || (p.w == h && p.h == w); const double off = std::fabs(p.hz - hz) + (same ? 0 : 1); if (all.size() > 1 && std::fabs(p.hz - hz) > 0.6) continue; if (off < worst) { worst = off; best = &p; } }
-    if (!best) return false; at = *best; fd = card(at.card); double t; u32 q; if (fd < 0 || !blank(t, q)) { shut(); return false; } period = 1 / at.hz; real = at.hz; return true;
+    if (!best) return false; at = *best; fd = card(at.card); double t; u32 q; if (fd < 0 || !blank(t, q)) { shut(); return false; } period = 1 / at.hz; real = at.hz; real_hz = at.hz; return true;
 }
 bool look_now(double now) { // the newest refresh and the time between two
     double t; u32 q; if (!blank(t, q)) { shut(); return false; }
