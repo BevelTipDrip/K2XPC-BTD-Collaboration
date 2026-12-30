@@ -29,10 +29,12 @@ docs:
 
 ## To do, in this order
 
-1. **Take the sample at the start of the frame**, before the tick's pieces (`sub_002578D0`, tick.cpp), for the tick and `late_turn` alike, where `input_soon` does not wait. 0.1 to 0.3 ms older, 1.7 in the tick's frame.
+1. **Take the sample at the start of the frame**, before the tick's pieces (`sub_002578D0`, tick.cpp), for the tick and `late_turn` alike, wherever `input_soon` did not wait for this frame (behind RTSS it practically does not at MONITOR either, so not by `jit_on()`). 0.1 to 0.3 ms older, 1.7 in the tick's frame.
 2. **Cut at the game's even clock:** reports with their time, the way worked out for the moment the clock stands at. Also for 1 ahead and a full card. Some 2 ms older.
 3. AUTO at UNCAPPED: 0 ahead with the whole reserve, not 2 without: about the same delay (13.1 + 3.8 against 17.3 ms, the first is a sum, not measured). First the explosion.
 4. 1 at UNCAPPED: out of the menu, or the label made regular.
+
+To compare on equal terms (UNCAPPED, RTSS 237, one level of detail, a steady pan, with the marks of the reading): 0 and 2 ahead, each with the reserve OFF and at 100 %. No recording has readings with a reserve yet.
 
 How to tell: the sample's time as a mark for k2xlatency.py; and a pan at constant speed, the view's step per picture against the picture's time. The scripted mouse goes in lumps of 15 ms (kbm.cpp:909): to be put right first.
 

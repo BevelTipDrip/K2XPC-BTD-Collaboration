@@ -16,3 +16,18 @@ THE USER'S SESSION (release-20261229-204524, 37 minutes; places not controlled):
   2      100 %      30         7.1 /   1.1
   At MONITOR with 2 ahead and 100 %: 0.4 % at a detail of 150 %, 37.5 % at 200 %.
 Scripts: <workspace>/captures/research/mouse.
+
+ADDENDUM: THE SESSION BY STRETCH (start: measured, frame starts against the present calls; reading: a MODEL, the starts plus how long after the start the reading comes by the tick's phase in the fa-un runs, plus input_soon as written; it gives 16 to 19 % where the marked runs had 22 to 24)
+  s, setting                                             start off by >0.5 ms   reading off by >1 ms (model)
+  358-398    MONITOR, 2 ahead, OFF, RTSS free             41 %                  27 %
+  815-855    MONITOR, 0, OFF, RTSS free                    0.2                  17
+  985-1035   MONITOR, 2, 100 %, detail 200 %              27                    22
+  1160-1230  the same, detail 150 %                        0.3                  17
+  1286-1302  MONITOR, 1, OFF (8 s)                        69                    69
+  1340-1375  UNCAPPED, 2, OFF                             10                    19
+  1515-1578  UNCAPPED, 1, OFF                            100                    98
+  1617-1654  UNCAPPED, 2, 100 %                            8                    17
+  1663-1745  UNCAPPED, 0, 100 %                            0.1                  17
+- The tick itself, from the waits of the last minutes: begins at the frame's start and ends 1.2 to 1.9 ms later in the middle, worst 5 % 1.6 to 2.9. The camera reads after it, in every setting.
+- MONITOR (240) with RTSS at 237: a frame's commands wait a drifting 0 to 4.2 ms for their blank (inferred): delay, not unevenness. input_soon's margin climbs to its 3 ms and it practically no longer waits. No beat of 3 a second in the starts at 0 and 2 ahead.
+- The reserve: still no real gain in the starts found; 0 ahead without it behind RTSS lasted 4 s only. Most play at 2 ahead was at a detail of 200 to 250 %, most at 0 with 100 % at 150 %: the two were not compared on equal terms.
