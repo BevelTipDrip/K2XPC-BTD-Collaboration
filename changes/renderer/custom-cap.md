@@ -31,6 +31,7 @@ tests:
   - tests/settings
 docs:
   - data/custom-cap-2026-12-30.txt
+  - data/fixed-refresh-60-2026-12-30.txt
 issues:
   - "[[first-release]]"
 depends_on:
@@ -67,6 +68,7 @@ The user, 2026-12-30: "It might be wise to let players set arbitrary FPS caps, i
 - **Steam Deck at 60** (e96a0ee): 60.0 a second, 1 % low 58.6 still and 58.1 turning, none and 0.1 % of the pictures off by over 2 ms: as even as AUTO and the fixed 60. On its own screen 5.2 and 1.9 % repeat all the same, since nothing ties the two clocks together: that is what AUTO is for (0.1 and 0.0 %).
 - A model against the grid of our fixed rates (`tools/k2xcapsim.py`): the same where the cap is held; 1 % low 155 to 190 where the card is a little too slow for 237, 128 to 150 where the processor is.
 - **PC**, everything at AUTO, one run each, a pan and the smoky view: at 237 the 1 % / 0.1 % low 234 to 235 / 205 to 214, longest 5.1 ms, where VRR has 237 / 233 to 236 and 4.4; from the input to the screen 17.8 to 19.4 ms against 21.7 to 24.1 (1 frame ahead against 2). At 60 as even as the fixed 60, longest 16.7 ms against 17.8. Where 237 is too heavy (MSAA 8) no clear difference to VRR: the smoke differs from run to run by more.
+- **A screen with a fixed 60 Hz** (the desktop, G-Sync off): the fixed 60 and CUSTOM 60 and 59.997 gave each refresh exactly one picture, 11,889 of 11,889 at the fixed 60. CUSTOM 59.997 slides by 1 ms in 20 s though Windows names just that rate: on such a screen the rates that follow it are the exact ones.
 - The finished packages: Windows at 143.856, 143.8 to 143.9 throughout, longest frame 7.9 ms; the Steam Deck once at AUTO; no error. Not tried: the launcher's text box, the page of the Linux launcher.
 
 ## History and pitfalls

@@ -19,6 +19,7 @@ settings:
 tests: []
 docs:
   - data/line-at-fixed-rates-2026-12-30.txt
+  - data/fixed-refresh-60-2026-12-30.txt
 issues:
   - "[[input-latency]]"
 depends_on: []
