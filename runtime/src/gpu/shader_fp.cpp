@@ -8,6 +8,7 @@
 #include "spirv.h"
 #include <algorithm>
 #include <cstdio>
+#include <cmath>
 using spvb::Id; using spvb::Words;
 
 namespace rsx {
@@ -76,7 +77,7 @@ struct Fp : spvb::Builder {
     Id tex_var[16]{}, tex_type[16]{};
     std::vector<u32> unnorm;
 
-    Fp(const u8* c, const FpInfo& i, const std::vector<u16>& b, const FpOptions& o) : code(c), info(i), buf(b), opt(o) { zero = f(0); one = f(1); }
+    Fp(const u8* c, const FpInfo& i, const std::vector<u16>& b, const FpOptions& o) : code(c), info(i), buf(b), opt(o) { zero = f(0); one = f(1); memset(tag, -1, sizeof tag); }
 
     // ---- constants are worked out here, not by the driver. A driver's compiler (AMD 26.12.1 on an RX 6700 XT) evaluated packHalf2x16 of two constants with the first
     // one lost: a material's constant colour (0.366, 0.345, 0.304) came out as (0, 0.345, 0), green. What is not constant it packs correctly, like every other driver.
@@ -288,6 +289,36 @@ struct Fp : spvb::Builder {
         Id v[2][2]; for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) v[y][x] = op(spv::OpImageFetch, v_f[4], { im, op(spv::OpCompositeConstruct, iv2, { op(spv::OpShiftRightArithmetic, t_i32, { at[0][x], i_(1) }), at[1][y] }), spv::ImageOperandsSampleMask, op(spv::OpISub, t_i32, { i_(1), op(spv::OpBitwiseAnd, t_i32, { at[0][x], i_(1) }) }) });
         auto mix = [&](Id a, Id b, Id k) { return ext(GLSLstd450FMix, t_f32, { a, b, k }); }; for (int c = 0; c < 4; c++) { Id e[2][2]; for (int k = 0; k < 4; k++) e[k >> 1][k & 1] = extract(t_f32, v[k >> 1][k & 1], c); out[c] = mix(mix(e[0][0], e[0][1], part[0]), mix(e[1][0], e[1][1], part[0]), part[1]); }
     }
+    // ---- SOFT SHADOWS: a program of the sun adds up samples of its map around the place of a pixel, each offset a constant of its own (sun_programs in pipeline.cpp), for two places: the two samples of the pixel. Here the first sample of
+    // each of the two sums is worked out as a whole, and the others are the same value, so the program's mean is that value and all else in it stays as it is.
+    s8 tag[64][4]; Id soft_value[2]{};
+    void tags(const Inst& i, u32 quad) { // which of the offsets a register's coordinates have had last
+        if (i.op >= 0x40 || is_tex(i.op) || i.op == KIL || i.no_dst() || i.half()) return; int t = -1;
+        for (int k = 0; k < i.nsrc; k++) if (i.s[k].type == 2) { for (int j = 0; j < 12; j++) if (opt.sun_taps[j] && opt.sun_taps[j] == quad + 1) t = j; }
+        if (t < 0) for (int k = 0; k < i.nsrc; k++) if (i.s[k].type == 0 && !i.s[k].half) for (int c = 0; c < 3; c++) t = std::max<int>(t, tag[i.s[k].reg][i.s[k].swz[c]]);
+        for (int c = 0; c < 4; c++) if (i.mask(c)) tag[i.dst()][c] = (s8)t;
+    }
+    Id soft_shadow(u32 t, Id p0, Id p1, Id ref, int first, int which) {
+        constexpr float SUN = .0093f, MOST = .05f, BIAS = .012f; constexpr int LOOK = 8, TAKE = 12; // the sun's width as an angle, which is the true one; the widest radius on the ground, metres (at .1 the shadow of a thin cable is gone); looks for what stands before the light, and samples
+        auto slot = [&](u16 q) { return (u32)(std::lower_bound(buf.begin(), buf.end(), q) - buf.begin()); }; auto sub = [&](Id a, Id b) { return op(spv::OpFSub, t_f32, { a, b }); }; auto div = [&](Id a, Id b) { return op(spv::OpFDiv, t_f32, { a, b }); };
+        auto length = [&](int c) { Id s = 0; for (int k = 0; k < 3; k++) { Id m = uni_const(slot(opt.sun_m[k]), c); s = s ? add(s, mul(m, m)) : mul(m, m); } return ext(GLSLstd450Sqrt, t_f32, { s }); };
+        const Id wide = length(0), deep = length(2); // of the map's width and depth, for a metre
+        const u32 tap = slot(opt.sun_taps[first]); const Id at[2] = { sub(p0, uni_const(tap, 0)), sub(p1, uni_const(tap, 1)) };
+        // The plane of the ground around the pixel, from its neighbours on the screen: how much deeper the light's way is to a place beside it
+        auto dx = [&](Id v) { return op(spv::OpDPdx, t_f32, { v }); }; auto dy = [&](Id v) { return op(spv::OpDPdy, t_f32, { v }); }; const Id ux = dx(at[0]), uy = dy(at[0]), vx = dx(at[1]), vy = dy(at[1]), zx = dx(ref), zy = dy(ref), det = sub(mul(ux, vy), mul(uy, vx));
+        const Id none = op(spv::OpFOrdLessThan, t_bool, { ext(GLSLstd450FAbs, t_f32, { det }), f(1e-16f) }), steep = mul(div(deep, wide), f(3)); auto slope = [&](Id n) { Id s = op(spv::OpSelect, t_f32, { none, zero, div(n, op(spv::OpSelect, t_f32, { none, one, det })) }); return ext(GLSLstd450NClamp, t_f32, { s, op(spv::OpFNegate, t_f32, { steep }), steep }); };
+        const Id gu = slope(sub(mul(zx, vy), mul(zy, vx))), gv = slope(sub(mul(ux, zy), mul(uy, zx))), base = sub(ref, mul(deep, f(BIAS)));
+        Id turn = ext(GLSLstd450Fract, t_f32, { add(mul(f(52.9829189f), ext(GLSLstd450Fract, t_f32, { add(mul(coord(0), f(.06711056f)), mul(coord(1), f(.00583715f))) })), f(which * .5f)) }); turn = mul(turn, f(6.2831853f)); const Id co = ext(GLSLstd450Cos, t_f32, { turn }), si = ext(GLSLstd450Sin, t_f32, { turn });
+        auto place = [&](int k, int n, Id radius, Id& u, Id& v, Id& z) { const float r = std::sqrt((k + .5f) / n), a = k * 2.3999632f, x = r * std::cos(a), y = r * std::sin(a); const Id ox = mul(radius, sub(mul(co, f(x)), mul(si, f(y)))), oy = mul(radius, add(mul(si, f(x)), mul(co, f(y)))); u = add(at[0], ox); v = add(at[1], oy); z = add(base, add(mul(gu, ox), mul(gv, oy))); };
+        cap(spv::CapabilityImageQuery); const Id iv2 = uniq(spv::OpTypeVector, { t_i32, 2 }), img = uniq(spv::OpTypeImage, { t_f32, (u32)spv::Dim2D, 1, 0, 0, 1, spv::ImageFormatUnknown }), im = op(spv::OpImage, img, { sampler(t) }), size = op(spv::OpImageQuerySizeLod, iv2, { im, i_(0) }), side = extract(t_i32, size, 0), sidef = op(spv::OpConvertSToF, t_f32, { side }), last = op(spv::OpISub, t_i32, { side, i_(1) });
+        Id sum = zero, hits = zero; const Id reach = mul(wide, f(MOST));
+        for (int k = 0; k < LOOK; k++) { Id u, v, z; place(k, LOOK, reach, u, v, z); auto texel = [&](Id x) { return ext(GLSLstd450SClamp, t_i32, { op(spv::OpConvertFToS, t_i32, { mul(x, sidef) }), i_(0), last }); };
+            const Id d = extract(t_f32, op(spv::OpImageFetch, v_f[4], { im, op(spv::OpCompositeConstruct, iv2, { texel(u), texel(v) }), spv::ImageOperandsLodMask, i_(0) }), 0), hit = op(spv::OpFOrdLessThan, t_bool, { d, z }); sum = add(sum, op(spv::OpSelect, t_f32, { hit, sub(z, d), zero })); hits = add(hits, op(spv::OpSelect, t_f32, { hit, one, zero })); }
+        const Id result = local_var(t_f32, one), some = op(spv::OpFOrdGreaterThan, t_bool, { hits, zero }), then = id(), after = id(); store(result, one); stmt(spv::OpSelectionMerge, { after, 0 }); stmt(spv::OpBranchConditional, { some, then, after }); label(then);
+        const Id far = div(div(sum, hits), deep), least = div(one, sidef), radius = ext(GLSLstd450NClamp, t_f32, { mul(mul(far, f(SUN * .5f)), wide), least, reach }); Id light = zero;
+        for (int k = 0; k < TAKE; k++) { Id u, v, z; place(k, TAKE, radius, u, v, z); light = add(light, op(spv::OpImageSampleDrefExplicitLod, t_f32, { sampler(t), vec({ u, v }), clampf(z, 0, 1), spv::ImageOperandsLodMask, zero })); }
+        store(result, mul(light, f(1.f / TAKE))); stmt(spv::OpBranch, { after }); label(after); return load(t_f32, result);
+    }
     template <class S> void sample(const Inst& i, u32 quad, S& src, Id out[4]) { // src(k, c): component c of operand k
         u32 t = i.tex(), kind = opt.tex[t] & 7, n = kind == TK_1D ? 1 : kind == TK_3D || kind == TK_CUBE ? 3 : 2; Id p[3]{};
         Id w = i.op == TXP ? recip(src(0, 3)) : 0;
@@ -304,6 +335,9 @@ struct Fp : spvb::Builder {
         if (kind == TK_SHADOW) {
             Id ref = src(0, 2); if (w) ref = mul(ref, w);
             ref = clampf(ref, 0, 1);
+            if (opt.soft && i.op == TEX && i.s[0].type == 0 && !i.s[0].half) if (const int j = tag[i.s[0].reg][i.s[0].swz[0]]; j >= 0) {
+                int n = 0; while (n < 12 && opt.sun_taps[n]) n++; const int w = j >= n / 2; Id& q = soft_value[w]; if (!q && j == w * (n / 2)) q = soft_shadow(t, p[0], p[1], ref, j, w);
+                if (q) { for (int c = 0; c < 4; c++) out[c] = q; return; } }
             if (i.op == TEX || i.op == TXP) v = op(spv::OpImageSampleDrefImplicitLod, t_f32, { sampler(t), co, ref });
             else if (i.op == TXL) { Id lod = src(1, 0); v = op(spv::OpImageSampleDrefExplicitLod, t_f32, { sampler(t), co, ref, spv::ImageOperandsLodMask, lod }); }
             else fail("depth comparison with opcode", i.op, quad);
@@ -325,6 +359,7 @@ struct Fp : spvb::Builder {
 
 void Fp::exec(const Inst& i, u32 quad) {
     if (i.indexed()) fail("indexed input, word", i.w[3], quad);
+    if (opt.soft) tags(i, quad);
     u32 o = i.op; bool always = i.cc() == 7; Id cache[3][4]{};
     auto src = [&](int k, int c) -> Id { // component c of operand k, after its swizzle and modifiers
         if (cache[k][c]) return cache[k][c];

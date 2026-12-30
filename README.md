@@ -16,7 +16,7 @@ The whole campaign has been played through on K2XPC, from the first mission to t
 > K2XPC contains nothing of the game: no code, no data, no pictures, no sound. You need your own copy of Killzone 2 and its
 > updates. K2XPC never decrypts anything.
 
-**[Download K2XPC 1.1.8](../../releases/latest)** · **[How to set it up (video)](https://youtu.be/cZdSGMUft-o)** · **[Showcase (video)](https://www.youtube.com/watch?v=HRAVSuuN7tU)**
+**[Download K2XPC 1.1.9](../../releases/latest)** · **[How to set it up (video)](https://youtu.be/cZdSGMUft-o)** · **[Showcase (video)](https://www.youtube.com/watch?v=HRAVSuuN7tU)**
 
 ---
 
@@ -114,10 +114,12 @@ K2XPC was optimised from the ground up. Corinth Sands, the heaviest stretch of t
 - Cutscene frame rate: original (30 fps, as on the console) or unlocked to your frame rate.
 - MSAA: original, off, 2x, 4x or 8x.
 - Post-processing resolution from the original 640x360 up to full resolution, and a switch for each effect.
-- Shadow quality: automatic, the original 1024, 2048, 3072 or 4096.
+- Shadow quality: automatic, the original 1024, 2048, 3072, 4096, or 4096 SOFT, where shadows are sharp at the feet and get
+  softer farther away, as in real sunlight.
 - Shadow distance: 50 % to 300 % of the original distance.
 - Steady shadows: shadow edges near you no longer shift as you walk towards them (off by default).
 - Level of detail: 50 % to 300 % of the original distances. It changes the scenery only, not soldiers.
+- Character detail: 100 % to 300 %, soldiers keep their detailed models farther away.
 - Saturation: 0 % to 200 %, 100 % is the original picture.
 - HDR for HDR screens, with its own brightness and highlights. Off by default.
 - Field of view, weapon field of view and aiming field of view.
@@ -129,7 +131,7 @@ K2XPC was optimised from the ground up. Corinth Sands, the heaviest stretch of t
   aiming and vehicle sensitivity with exact values, invert, hold or toggle for aim, sprint and crouch, sniper zoom on the wheel,
   a weapon wheel on held Q, and the game's valve and charge sections played with the mouse. Prompts show your keys.
 - **Controllers**: Xbox controllers with Xbox button prompts, the DualShock 4 with its motion sensors (as on the PS3), the
-  DualSense, and the PS3 controller over USB after a one-time setup in the launcher. Vibration on or off.
+  DualSense, and the PS3 controller over USB after a one-time setup in the launcher. Vibration on or off, with its own strength.
 - **Custom controls**: 31 actions on the buttons you want, on foot and in vehicles, a MODERN preset and five of your own, several actions
   on one button, hold or toggle for aim, sprint and crouch, sensitivity for look, aim, vertical and vehicles, invert and swapped sticks.
   Prompts show your buttons. Off by default.
@@ -137,6 +139,8 @@ K2XPC was optimised from the ground up. Corinth Sands, the heaviest stretch of t
 - **Gyro aiming**: with the Steam Deck, the DualShock 4 and the DualSense, on foot, in vehicles and at mounted guns. Off, while
   aiming or always, with its own sensitivity, in PLAYER SPACE or WORLD SPACE.
 - **Dead zones** for the left and right stick.
+- **Aiming matches the zoom**: the mouse, and a controller with CUSTOM CONTROLS, slows down by as much as the sight enlarges the
+  picture, so aiming feels the same with every weapon.
 - **Steady aim**: your view stays where you point it when you aim down sights, with the mouse and with a controller.
 - **Reduced input delay**: an option that cuts controller latency from about 70 ms to about 19 ms.
 
@@ -145,6 +149,13 @@ K2XPC was optimised from the ground up. Corinth Sands, the heaviest stretch of t
 Skirmish has the match options of multiplayer's Create Match: up to 16 bots, which game types are played with their time and score
 limits, friendly fire, enemies on radar, bot faction, faction balancing, badge combinations, and 12 weapons
 and the six badges to switch on or off, for a match with only Scouts, for example.
+
+With RANKS AND UNLOCKS, matches against bots earn multiplayer points, ranks, unlocks and the multiplayer trophies. Off by default.
+
+## Accessibility
+
+- **Head bob**: on as in the original, or off, which holds the view still while you walk, run and reload.
+- **Vibration strength**: 0 % to 100 %.
 
 ## Cheats
 
@@ -255,7 +266,7 @@ What K2XPC can't do, or hasn't been tested with. Some of this may change, but no
 
 ## Setup on Windows
 
-1. Download **K2XPC 1.1.8** from [Releases](../../releases/latest) and unzip it somewhere you can write to (not Program Files).
+1. Download **K2XPC 1.1.9** from [Releases](../../releases/latest) and unzip it somewhere you can write to (not Program Files).
 2. Put the game, update 1.29 and update 1.28's data in the folder **UPDATE AND GAME DATA HERE**, in folders of any name.
    A decrypted .iso of the disc can go in as it is. The text file in that folder shows an example. Your decrypted DLC files can go in there too.
 3. Start **K2XPC.exe**. It checks the folder, then **BUILD GAME CODE** builds the game for your PC, once.
@@ -284,7 +295,7 @@ SteamOS's own service, gives the clock back when you stop playing, and can be sw
 
 ## Source code
 
-The source of K2XPC is in this repository, and comes with each release (*K2XPC-source-1.1.8.zip*). It is built locally with
+The source of K2XPC is in this repository, and comes with each release (*K2XPC-source-1.1.9.zip*). It is built locally with
 CMake, Ninja and clang-cl; see [docs/BUILD.md](docs/BUILD.md), and [docs/STEAMDECK.md](docs/STEAMDECK.md) for Linux. The game itself is never part of it.
 
 ---

@@ -13,7 +13,7 @@
 #include "cheats.h"
 void skirmish_init(); // skirmish.cpp
 void spawn_guard_init(); // spawn_guard.cpp
-void shadow_range_init(); // shadow_range.cpp
+void shadow_range_init(); void soldier_detail_init(); void head_bob_init(); // shadow_range.cpp, soldier_detail.cpp, head_bob.cpp
 void pace_install(); // pacing.cpp
 #include "port_menu.h"
 #include "port_settings.h"
@@ -149,7 +149,7 @@ static int run(int argc, char** argv) {
     fs_init(eboot_path.c_str(), user_path.c_str());
     if (const std::string why = archive_problem(fs_disc_root() / "PS3_GAME/USRDIR/data_ps3.psarc"); !why.empty()) kz_fatal(nullptr, "%s", why.c_str()); // started past the launcher
     if (const char* e = getenv("KZ_PROGRAMS"); !packs_prepared(e ? e : "gamedata/shaders/programs.bin", fs_packs())) { rsx::programs_incomplete = true; kz_log("map packs: their shaders are not prepared, so they are translated while playing"); }
-    port_settings_load(); port_menu_init(); cheats_init(); skirmish_init(); spawn_guard_init(); shadow_range_init(); pace_install(); kbm_init(); movie_pause_start();
+    port_settings_load(); port_menu_init(); cheats_init(); skirmish_init(); spawn_guard_init(); shadow_range_init(); soldier_detail_init(); head_bob_init(); pace_install(); kbm_init(); movie_pause_start();
 
     // process arguments, laid out on the main stack
     GuestThread* t = thread_new((u32)entry, 0, 1001, 0x100000, "main", false);

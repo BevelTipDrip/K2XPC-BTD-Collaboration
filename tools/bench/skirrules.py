@@ -6,6 +6,8 @@ os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..'))
 name=sys.argv[1]; r='build/runs/'+name; shutil.rmtree(r,ignore_errors=True); os.makedirs(r+'/shots'); os.makedirs(r+'/userdata'); shutil.copytree(os.environ.get('SAVE','build/runs/usr/userdata')+'/dev_hdd0',r+'/userdata/dev_hdd0')
 if os.environ.get('RULES'): open(r+'/userdata/skirmish.txt','w').write(os.environ['RULES'].replace(';','\n')+'\n')
 if os.environ.get('SETTINGS'): open(r+'/userdata/port_settings.txt','w').write(os.environ['SETTINGS'].replace(';','\n')+'\n')
+if os.environ.get('PADFILE'): open(r+'/userdata/controller.txt','w').write(os.environ['PADFILE'].replace(';','\n')+'\n') # CUSTOM CONTROLS
+if os.environ.get('CONTROLS'): open(r+'/userdata/controls.txt','w').write(os.environ['CONTROLS'].replace(';','\n')+'\n')
 env=dict(os.environ,KZ_GPU_CACHE='build/cache_svc',KZ_HEIGHT=os.environ.get('H','720'),KZ_FPS=os.environ.get('FPS','60'),KZ_NO_WINDOW='1',KZ_MUTE='1',KZ_KBM_LIVE=r+'/kbm.txt',KZ_KBM_LOG='1',KZ_LOG_TIME='1',KZ_LUA_LOG='1',KZ_SHOT='6',KZ_SHOT_DIR=r+'/shots')
 for a in sys.argv[2:]: k,v=a.split('=',1); env[k]=v
 if os.environ.get('NOFIX'): env.pop('KZ_FPS'); env.pop('KZ_HEIGHT') # nothing from outside: the port's own first start, and settings are saved

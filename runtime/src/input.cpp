@@ -54,7 +54,7 @@ static bool xinput_read(int user, PadState& p) {
     if ((p.d2 & 12) == 12) pad_tilt(p, g.sThumbLX / 32768.0f);
     return true;
 }
-static bool xinput_rumble(int user, u8 small, u8 large) { XINPUT_VIBRATION v{ (WORD)(large * 257), (WORD)(small ? 65535 : 0) }; return XInputSetState(user, &v) == ERROR_SUCCESS; }
+static bool xinput_rumble(int user, u8 small, u8 large) { XINPUT_VIBRATION v{ (WORD)(large * 257), (WORD)(small * 257) }; return XInputSetState(user, &v) == ERROR_SUCCESS; }
 bool steam_hid_live(); bool xinput_there() { return xinput_at(0) >= 0; }
 static int xinput_kind(int) { return steam_hid_live() ? 3 : 2; } // a Steam Controller, which Steam passes on as an Xbox one, has the Deck's buttons
 #else // linux/src/pads.cpp
@@ -137,13 +137,14 @@ HLE(cellPadGetData) { // (port, {s32 length, u16 button[64]}*)
     b[20] = s.sx; b[21] = s.sy; b[22] = s.sz; b[23] = s.sg;
     st32(P(o), 24); for (int i = 0; i < 24; i++) st16(P(o + 4 + i * 2), b[i]); RET(OK);
 }
-// VIBRATION OFF (PC SETTINGS > CONTROLLER): the motors stay still; the game is told it worked.
+// VIBRATION OFF (PC SETTINGS > CONTROLLER): the motors stay still; the game is told it worked. VIBRATION STRENGTH (ACCESSIBILITY): both motors get that share. The game only switches the small one on and off, the controllers take a strength for it (a PS3 controller does not: on from half the strength on).
 void pad_rumble_stop() { for (int i = 0; i < 4; i++) { ds4_rumble(i, 0, 0); xinput_rumble(i, 0, 0); } }
 HLE(cellPadSetActDirect) { // (port, {u8 small motor on/off, u8 large motor 0..255}*)
-    if (!pad_on) RET(PAD_UNINIT); u32 port = A32(0); if (port > 6) RET(PAD_PARAM); u8* p = P(A(1)); int n = dualshocks(); u8 off[2] = { 0, 0 }; if (!port_settings().vibration) p = off;
-    if ((int)port < n) { ds4_rumble((int)port, p[0], p[1]); RET(OK); }
+    if (!pad_on) RET(PAD_UNINIT); u32 port = A32(0); if (port > 6) RET(PAD_PARAM); u8* p = P(A(1)); int n = dualshocks(); const int part = vibration_percent(); const u8 m[2] = { (u8)(p[0] ? 255 * part / 100 : 0), (u8)((p[1] * part + 99) / 100) }; // what was asked for at all stays more than nothing
+    if (static const bool log = getenv("KZ_RUMBLE_LOG") != nullptr; log) kz_log("rumble: %u %u at %d%%: %u %u", p[0], p[1], part, m[0], m[1]);
+    if ((int)port < n) { ds4_rumble((int)port, m[0], m[1]); RET(OK); }
     int u = xinput_at((int)port - n); if (u < 0) RET(PAD_NODEV);
-    RET(xinput_rumble(u, p[0], p[1]) ? OK : PAD_NODEV);
+    RET(xinput_rumble(u, m[0], m[1]) ? OK : PAD_NODEV);
 }
 HLE(cellKbInit) { RET(OK); }
 HLE(cellKbEnd) { RET(OK); }

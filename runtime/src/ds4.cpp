@@ -97,18 +97,18 @@ static uint32_t crc32(const uint8_t* p, size_t n, uint32_t c) { for (; n--; p++)
 static bool send_rumble(Dev& d, uint8_t small, uint8_t large) {
     uint8_t b[78] = {}; DWORD n, len; uint8_t* p = b;
     if (d.bt) { b[0] = 0x11; b[1] = 0xC0; b[3] = 0x03; p = b + 2; len = 78; } else { b[0] = 0x05; b[1] = 0x03; len = 32; }
-    p[4] = small ? 255 : 0; p[5] = large; p[6] = 40; p[7] = 8; p[8] = 0;       // motors, then a dim orange light bar
+    p[4] = small; p[5] = large; p[6] = 40; p[7] = 8; p[8] = 0;       // motors, then a dim orange light bar
     if (d.bt) { uint8_t seed = 0xA2; uint32_t c = ~crc32(b, 74, crc32(&seed, 1, ~0u)); memcpy(b + 74, &c, 4); }
     return transfer(d.h, true, b, len, n, 200);
 }
-// DualSense output: report 0x02 over USB, 0x31 over Bluetooth (with a sequence number, a tag and a CRC). Its motors take the PS3's two as they are: the right one (fine) on or off,
-// the left one (strong) by strength, through the compatible vibration, not the haptics. The light bar is dim orange like the PS4 controller's, the first player light is on.
+// DualSense output: report 0x02 over USB, 0x31 over Bluetooth (with a sequence number, a tag and a CRC). Its motors take the PS3's two as they are: the right one (fine) and
+// the left one (strong), both by strength, through the compatible vibration, not the haptics. The light bar is dim orange like the PS4 controller's, the first player light is on.
 static bool send_ds5(Dev& d, uint8_t small, uint8_t large) {
     uint8_t b[78] = {}; DWORD n, len; uint8_t* p;
     if (d.bt) { b[0] = 0x31; b[1] = (uint8_t)(d.seq++ << 4); b[2] = 0x10; p = b + 3; len = 78; } else { b[0] = 0x02; p = b + 1; len = d.out_len ? d.out_len : 48; }
     p[0] = 0x03;                                     // compatible vibration, motors instead of haptics
     p[1] = 0x04 | 0x10;                              // the light bar and the player lights are set here
-    p[2] = small ? 255 : 0; p[3] = large;
+    p[2] = small; p[3] = large;
     if (!d.lit) { p[38] = 0x02; p[41] = 0x02; }      // once: end the light bar's start-up glow, so that the colour below shows
     p[43] = 0x04;                                    // player light: the middle one, player 1
     p[44] = 40; p[45] = 8; p[46] = 0;

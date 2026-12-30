@@ -9,7 +9,12 @@
 // the kind of network is another one, and the engine's own code obeys the rules. Not for the player's own equipment: with the rules it would lock weapons by rank as well, so his choice is gone over before he gets it.
 #include "runtime.h"
 #include "services.h"
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
 #include <cstdlib>
+#include <fstream>
+#include <string>
 #include <vector>
 constexpr u32 GAME = 0x11B0540, BADGES = 0x11F14C0, OFFLINE_BOTS = 5, ONLINE = 4; // GAME: +572 what holds the rules, +576 the player's profile, +592 the network
 constexpr u32 FIGHTER = 0xA3118, ASKS[] = { 0xA67700 /* IsWeaponDisabled */, 0xA67624 /* IsAbilityDisabled */, 0xA675E4 /* IsBadgeDisabled */, 0x9E158 /* IsBadgeCombosDisabled */ };
@@ -41,6 +46,50 @@ struct Armoury { std::vector<u32> all; std::vector<u32> of(u32 list, u32 badge, 
     bool on(u32 w) const { const u32 r = rules(); for (size_t i = 0; r && i < all.size(); i++) if (all[i] == w) return P(r + 66 + (u32)i)[0] != 0; return true; } };
 static bool weapons_out(u32 list) { Armoury a; a.of(list, 0, 0); for (u32 w : a.all) if (!a.on(w)) return true; return false; }
 
+// RANKS AND UNLOCKS (GitHub issue 144), a row of the setup page, off unless asked for: the ranks, ribbons, medals and unlocks of the online game, and its trophies. All of it is in the engine and only asks for a server or leaves the offline
+// match out (7D678). With the option on
+// - the three questions "is it locked" and the player's equipment count as online: weapons and badges ask for the rank and the ribbons in the player's profile, where the online game keeps them too;
+// - a finished match is booked by the way the engine has for a player who is not signed in (2E0AA8): ribbons from the match's numbers, points with the bonus of the winners, wins, the trophies for wins. Then the game's own pages show it (edit_match_end);
+// - the trophies of the map packs, given for the numbers of one round, are looked for once a second; the medals' after every match.
+// Weekly honor rank (four trophies) came from the server's comparison with other players. Here it is our own rule: the points of one calendar week, kept in userdata/skirmish_week.txt.
+int skirmish_rule(const char* id); // port_menu.cpp
+static bool ranks() { return skirmish_rule("ranks") != 0 && offline_bots(); }
+static bool on_field; // the player took part since the last booking
+static constexpr u32 LOCKS[] = { 0xA67720 /* IsWeaponLocked */, 0xA67740 /* IsAbilityLocked */, 0xA67844 /* IsAbilityComboLocked */ };
+static PPUFunc* lock_orig[3]; template <int I> static void lock(PPUContext& ctx, u8* base) { AsOnline rule(ranks()); lock_orig[I](ctx, base); }
+static constexpr u32 PROFILE = GAME + 0x240, TROPHIES = GAME + 0x24C, SCORE = 0xA54, WEEK_POINTS[4] = { 500, 1000, 1750, 2500 };
+static u32 me() { const u32 world = ld32(P(WORLD)), who = ok(world) ? ld32(P(world + 0x80)) : 0; return ok(who) ? who : 0; } // his numbers are at +AC
+static void trophy(Calls& call, const char* name) { static const u32 at = svc_alloc(64, 16); snprintf((char*)P(at), 64, "%s", name); const u32 s = call.frame + 112; call(0x18708, s, at); call(0x9B450, ld32(P(TROPHIES)), s); call(0x10BC8, s); } // the engine leaves one that is there already alone
+static u32 week_now() { SYSTEMTIME t; GetLocalTime(&t); FILETIME f; SystemTimeToFileTime(&t, &f); const u64 days = ((u64)f.dwHighDateTime << 32 | f.dwLowDateTime) / 864000000000ull; return (u32)(days / 7); } // 1 January 1601 was a Monday
+static void week(Calls& call, u32 points) {
+    const auto file = fs_user_root() / "skirmish_week.txt"; u32 w = 0, sum = 0; { std::ifstream f(file); f >> w >> sum; } const u32 now = week_now(); if (w != now) sum = 0; sum += points; { std::ofstream f(file, std::ios::trunc); f << now << " " << sum << "\n"; }
+    u32 rank = 0; while (rank < 4 && sum >= WEEK_POINTS[rank]) rank++; const u32 p = ld32(P(PROFILE)); call(0xA61934, p, rank); if (rank > call(0xA61974, p)) call(0xA61958, p, rank);
+    for (u32 i = 1; i <= rank; i++) trophy(call, ("OnlineHonorRank" + std::to_string(i)).c_str()); kz_log("skirmish: %u points this week, honor rank %u", sum, rank);
+}
+bool skirmish_booked(PPUContext& ctx, u8* base) { // the match is over, or the player leaves it; false: nothing to show
+    if (!on_field || !ranks()) return false; const u32 who = me(), p = ld32(P(PROFILE)); if (!who || !ok(ld32(P(who + 0xAC))) || !ok(p)) return false; on_field = false;
+    const PPUContext keep = ctx; { Calls call(ctx, base); const u32 proc = call(0x2BD520); if (ok(proc)) {
+        const u32 table = ld32(P(proc + 0xB4)); if (!table) st32(P(proc + 0xB4), call(0x2C7E78)); // the ranks and their points; only a start with a server hands them to it
+        if (ok(ld32(P(proc + 0xB4)))) {
+            for (u32 i = 0; i < 24; i++) st32(P(proc + 0x54 + i * 4), 0); st32(P(proc + 0xBC), 0); const u32 before = ld32(P(p + SCORE)), wins = ld32(P(p + 0xACC)); st32(P(who + 0xE4), before); /* what it compares with for "a new rank": else the page of new ranks may come with none, and stay */ call(0x2E0AA8, proc, 0);
+            std::string got; for (u32 i = 0; i < 24; i++) if (const u32 n = ld32(P(proc + 0x54 + i * 4)); n) got += " " + std::to_string(i) + ":" + std::to_string(ld32(P(p + 0xA6C + i * 4)));
+            const u32 after = ld32(P(p + SCORE)); kz_log("skirmish: the match is booked: %u points, %u in all, %u wins (%+d), new rank %u, ribbons%s", after - before, after, ld32(P(p + 0xACC)), (int)(ld32(P(p + 0xACC)) - wins), ld32(P(proc + 0xBC)), got.empty() ? " none" : got.c_str());
+            call(0x9C258); week(call, (s32)(after - before) > 0 ? after - before : 0); }
+        else kz_log("skirmish: the ranks are not there, the match is not booked");
+        if (!table) st32(P(proc + 0xB4), 0); } }
+    ctx = keep; return true;
+}
+static void round_trophies(PPUContext& ctx, u8* base) { // the engine looks when one of the numbers changes, but not offline
+    static u64 last; const u64 now = GetTickCount64(); if (now - last < 1000) return; last = now; if (!ranks()) return; const u32 who = me(), info = who ? ld32(P(who + 0xAC)) : 0, level = ld32(P(ld32(P(WORLD)) + 0x210)), sys = ld32(P(TROPHIES)); if (!ok(info) || !ok(level) || !ok(sys)) return;
+#ifndef K2XPC_GUI
+    if (static const char* const test = getenv("KZ_RANK_TEST"); test) for (const char* t = test; *t;) { char* e; const u32 id = strtoul(t, &e, 0); if (*e != '=') break; const u32 v = strtoul(e + 1, &e, 0); const u32 p = ld32(P(PROFILE)); if (id < 64) st32(P(info + 0x4C + id * 4), v); else if (static u32 done; id >= 100 ? id < 124 && !(done >> (id - 100) & 1) : id == 99 && !(done >> 31)) done |= id == 99 ? 1u << 31 : 1u << (id - 100), st32(P(p + (id == 99 ? SCORE : 0xA6C + (id - 100) * 4)), v); t = *e ? e + 1 : e; } // tests: "8=12,5=1" are twelve kills and a match won; 99 the points and 100 on the ribbons of the career so far
+#endif
+    AsOnline rule; Calls call(ctx, base); for (u32 n : { 0x1C, 0x22, 0x23, 0x25, 0x26, 0x27 }) call(0x9C438, who, n); call(0x9C928, who);
+    const u32 map = ld32(P(level + 0x4C)), want = ld32(P(sys + 0x48)); if ((map != 5 && map != 6) || !ok(want)) return; static const u32 at = svc_alloc(64, 16); snprintf((char*)P(at), 64, "%s", map == 5 ? "HGH_VC1_FlameThrower" : "HGH_Boltgun");
+    const u32 s = call.frame + 112; call(0x18708, s, at); const s32 kills = (s32)(call(0x9CAA8, info, 0, s) - call(0x9CAA8, info, 4, s)); call(0x10BC8, s); const u32 t = want + (map == 5 ? 0xE8 : 0xF8);
+    if (kills >= (s32)ld32(P(t))) trophy(call, map == 5 ? "DLCMap5FlamethrowerKills1" : "DLCMap6BoltgunKills1"); if (kills >= (s32)ld32(P(t + 4))) trophy(call, map == 5 ? "DLCMap5FlamethrowerKills2" : "DLCMap6BoltgunKills2");
+}
+
 // A fighter enters the field: +180 / +184 are his badges, +188 / +192 the numbers of his two weapons; the player's come from his profile (+364 ..), which gets back what it had.
 static PPUFunc* fighter_orig;
 static void fighter(PPUContext& ctx, u8* base) {
@@ -57,7 +106,7 @@ static void fighter(PPUContext& ctx, u8* base) {
     if (!ability(got[1], 2)) got[1] = 0;
     Armoury a; for (u32 i = 0; i < 2; i++) { const auto w = a.of(list, got[0], i + 1); if (w.empty() || got[2 + i] >= w.size() || a.on(w[got[2 + i]])) continue; u32 k = 0; while (k < w.size() && !a.on(w[k])) k++; got[2 + i] = k < w.size() ? k : ~0u; }
     for (u32 i = 0; i < 4; i++) if (got[i] != had[i]) st32(P(mine + i * 4), got[i]);
-    fighter_orig(ctx, base);
+    on_field = true; { AsOnline rule(ranks()); fighter_orig(ctx, base); }
     for (u32 i = 0; i < 4; i++) if (got[i] != had[i]) st32(P(mine + i * 4), had[i]);
 #ifndef K2XPC_GUI
     kz_log("skirmish: the player enters with badges %d %d, weapons %d %d (chosen: %d %d, %d %d)", got[0], got[1], got[2], got[3], had[0], had[1], had[2], had[3]);
@@ -95,8 +144,8 @@ static void ticked(PPUContext& ctx, u8* base, u32 self, PPUFunc* orig) {
     }
     ctx.r[1] = sp; ctx.lr = lr;
 }
-static void tick(PPUContext& ctx, u8* base) { ticked(ctx, base, (u32)ctx.r[3], tick_orig); bots_badges(ctx, base); }
-static void tick_2(PPUContext& ctx, u8* base) { ticked(ctx, base, (u32)ctx.r[3] - 4, tick_2_orig); bots_badges(ctx, base); }
+static void tick(PPUContext& ctx, u8* base) { ticked(ctx, base, (u32)ctx.r[3], tick_orig); bots_badges(ctx, base); round_trophies(ctx, base); }
+static void tick_2(PPUContext& ctx, u8* base) { ticked(ctx, base, (u32)ctx.r[3] - 4, tick_2_orig); bots_badges(ctx, base); round_trophies(ctx, base); }
 void skirmish_init() {
     if (ld32(P(TICK)) != 0xF821FF71 || ld32(P(TICK_2)) != 0xF821FF71 || !code(TICK) || !code(TICK_2)) { kz_log("skirmish: %06X is not what it should be: 15 bots at most", TICK); return; }
     if (ld32(P(FIGHTER)) == 0xF821FEC1 && code(FIGHTER)) { fighter_orig = code(FIGHTER); code(FIGHTER) = fighter; PPUFunc* const with[4] = { ask<0>, ask<1>, ask<2>, ask<3> }; for (int i = 0; i < 4; i++) {
@@ -104,5 +153,6 @@ void skirmish_init() {
         if (getenv("KZ_SKIRMISH_PAGE_FREE")) break; // tests: the page lets one choose anything, the spawn has to sort it out
 #endif
         ask_orig[i] = code(ASKS[i]); code(ASKS[i]) = with[i]; } } else kz_log("skirmish: %06X is not what it should be: the match's weapons and badges stay", FIGHTER);
+    PPUFunc* const locks[3] = { lock<0>, lock<1>, lock<2> }; for (int i = 0; i < 3; i++) if (code(LOCKS[i])) { lock_orig[i] = code(LOCKS[i]); code(LOCKS[i]) = locks[i]; } else kz_log("skirmish: %06X is not there, RANKS AND UNLOCKS locks nothing", LOCKS[i]);
     tick_orig = code(TICK); code(TICK) = tick; tick_2_orig = code(TICK_2); code(TICK_2) = tick_2;
 }

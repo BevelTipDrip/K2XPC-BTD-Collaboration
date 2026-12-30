@@ -26,7 +26,7 @@ bool ds5_decode(const uint8_t* report, size_t n, const Ds4Calib& c, PadState& ou
 void ds4_start();                                    // begins looking for PS3, PS4 and PS5 controllers; they may come and go
 int ds4_count();
 bool ds4_get(int index, PadState& out);              // index counts connected controllers
-void ds4_rumble(int index, uint8_t small_on, uint8_t large);
+void ds4_rumble(int index, uint8_t small, uint8_t large);
 const char* ds4_kind(int index);                     // "PS3", "PS4" or "PS5", nullptr when there is no such controller
 
 // Tilt for pads without sensors: turn is -1 (90 degrees anticlockwise) to 1 (90 degrees clockwise).

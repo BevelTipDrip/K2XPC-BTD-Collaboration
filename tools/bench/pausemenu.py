@@ -43,7 +43,7 @@ pgo=env.get('KZ_PGO_OUT')
 if pgo: [os.path.exists(pgo+x) and os.remove(pgo+x) for x in('','.start','.stop')]; open(pgo+'.start','w').close() # counts for profile-guided optimisation (pgo.sh)
 time.sleep(1); tap('escape',1.2)
 from PIL import Image
-P=[]; last='.'
+N0=int(os.environ.get("FROM","0")); P=[]; last='.'
 def pic():
     f=sorted(glob.glob(r+'/shots/[0-9]*.bmp')); P.append(Image.open(f[-2]).convert('RGB').resize((640,360))); [os.remove(x) for x in f[:-8]]
 pic()
@@ -54,7 +54,7 @@ for st in os.environ['STEPS'].split():
     else: put(w); time.sleep(.12); put('')
     time.sleep(float(a or .5)); pic()
     if ',' in w: m=re.findall(r'menu: chosen (\d+) ms',text()); print(w,m[-1]+' ms' if len(m)>n else 'nothing chosen')
-o=Image.new('RGB',(640*3,360*-(-len(P)//3)))
+P=P[N0:]; o=Image.new('RGB',(640*3,360*-(-len(P)//3)))
 for i,x in enumerate(P): o.paste(x,(640*(i%3),360*(i//3)))
 o.save('build/runs/%s.png'%name)
 put('quit')

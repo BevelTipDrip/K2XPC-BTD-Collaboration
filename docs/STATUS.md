@@ -1,11 +1,38 @@
 # Status (2026-12-14)
 
+## HEAD BOB OFF broke looking around: fixed 30 December 2026 (installed on the PC and the Deck the same day, 13:58; released in 1.1.9; before it: build/snapshots/install-before-bob-turn-fix)
+- Confirmed by the user the same day. HEAD BOB stays ON by default: "a key part of game" (user).
+- The user: "breaks moving camera". With OFF the view swung up to 4 degrees behind the mouse while turning on the spot, 7 while walking, and drifted on after stopping; the hardest flicks up and down were 3 degrees off. Cause and fix: PC_SETTINGS.md, "ACCESSIBILITY". Only head_bob.cpp and kbm.cpp (no new hook in the game code). Builds and sources: build/snapshots/bob-turn-fix, build/release/next.
+- **Measured**: turning, looking up and down, both together, hard flicks, right stick and gyro, 30, 60, 120 and 240 fps, INPUT DELAY both ways: nothing is taken out while standing, as with ON. Walking and reloading stay as still as before, recoil stays. Deck at 30 fps: even turning.
+- **Not tested**: a whole playthrough, vehicles and valves (off there by design), a real gyro.
+
+## ACCESSIBILITY: HEAD BOB and VIBRATION STRENGTH, 30 December 2026 (installed on the PC and the Deck the same day, released in 1.1.9; before it: build/snapshots/install-before-accessibility)
+- New page in PC SETTINGS and both pause menus, 16 languages, everything as on the console at first. How it works: PC_SETTINGS.md, "ACCESSIBILITY". K2XPC.exe / the AppImage only, the game code is not built again. Builds and sources: build/snapshots/accessibility; sources before: before-accessibility.
+- **Measured** in Corinth Sands (drawn view against the logic's): walking up to 9.4 cm before, 0 with OFF; strafing 1.6 degrees of roll, 0; reloading 5.6 degrees, 0.1; jumps are only shortened by 15 cm. A grenade shakes the picture as before (14 px of 640 with either). Mouse, controller, INPUT DELAY ORIGINAL, crouching, sights, deaths, three more missions, a Skirmish match, the Deck at 30 fps.
+- Vibration: a grenade's 254 becomes 127 at 50 %, 13 at 5 %, 0 at OFF, in the numbers sent to the controller. Pad suite 0 wrong, text suite 0 wrong.
+- **Found on the way**: the main menu's list had one place too few (PC_SETTINGS.md); fixed before anything was installed.
+- **Not tested**: vibration felt in the hand on any controller; head bob in vehicles, the exo suit and at valves (it is off there by design); a whole playthrough.
+
+## 4096 SOFT and CHARACTER DETAIL, 30 December 2026 (issues 174 and 173; installed on the PC and the Deck the same day, released in 1.1.9)
+- SHADOW QUALITY has a value above 4096: 4096 SOFT. RENDERER.md, last section. CHARACTER DETAIL, 100 to 300 %, is a new row of GRAPHICS, which has 14 rows now and scrolls. PC_SETTINGS.md. Both off on a first start (AUTO, 100 %).
+- `replace.cpp` also takes functions that begin with "mov register, number": the Deck's build of 4654A0 does, and CHARACTER DETAIL did nothing there before. K2XPC.exe / the AppImage only: a game module built on 22 December works with it.
+- Tested: 16 languages, the page in the pause menu, the package's exe with an older game module, Corinth Sands and two more missions, Deck in a hidden window. Not tested: Skirmish with the options, AMD on Windows, Intel, a whole playthrough.
+
+## SCALE AIM WITH ZOOM and RANKS AND UNLOCKS (issues 170 and 144), 30 December 2026 (installed on the PC and the Deck the same day, released in 1.1.9; the zoom always on since, installed on both that day too; before it: build/snapshots/install-before-zoom-always)
+
+Both in K2XPC.exe only; RANKS AND UNLOCKS is OFF at first: the game code is not built again. Backup: build/snapshots/before-zoom-ranks (sources), install-before-zoom-ranks (the PC's K2XPC.exe and the Deck's AppImage). The new program and AppImage: build/release/next.
+
+- **SCALE AIM WITH ZOOM**: first an option for the mouse; later that day the user wanted it always on, without a row, and for CUSTOM CONTROLS as well (INPUT.md, "Aiming goes with the zoom"). Backup of the option: build/snapshots/before-zoom-always. Measured on the PC with mouse, stick and gyro, both INPUT DELAY modes; on the Deck with the stick.
+- **RANKS AND UNLOCKS** on Skirmish's setup page: PC_SETTINGS.md. Seen in the game: rank page, new ranks, ribbons, medals, locks for a new player and fewer at a higher rank, two matches in one session, quitting in the middle, a class picked with the option OFF and locked with it ON, saving; trophies 42 to 46, 48, 50, 70 to 75, 79, 83. OFF with the same numbers: no points, no trophies, the old page. The Deck: one match, the same.
+- **Not tried**: trophies for the flamethrower and the Boltgun (76, 77, 80, 81), for five missions won on the two maps (78, 82), 50 wins (51) and 47; the numbers of the matches were test numbers, not hours of real play.
+- Text suite: 0 wrong, 16 languages.
+
 ## A package without Python and scripts (issue 168), 30 December 2026 (installed on the PC and the Deck the same day, released in 1.1.8)
 
 As in K3XPC 1.0.9. K2XPC.exe itself does what the Python scripts did; how, and what happens on an update, is in K2XPC.md, "No Python and no scripts". Backup: build/snapshots/before-no-python (sources), install-before-no-python (the PC's install and the Deck's AppImage).
 
 - **The game that comes out is the same.** Built once with 1.1.7 as released and once with this version, on this PC: 555 of 555 compiled files the same, k2xpc_game.dll the same but for the link time in its header, program pack and pipeline list the same. Shader collection compared with Europe's and the USA's disc, with and without patches, with three map packs, a damaged pack, and four kinds of pipeline list that were there before.
-- **Installed games are kept**: a copy of the install on this PC with the new files over it started ready, without a build, and Python was gone. Also tried: an update cut short, changed scripts (builds again), a foreign file in Python's folder (stays), CLEAR SHADER CACHE and PREPARE SHADERS, CANCEL, missing and wrong files. 1.1.7's own updater was not run with it: it only installs what is published.
+- **Installed games are kept**: a copy of the install on this PC with the new files over it started ready, without a build, and Python was gone. Also tried: an update cut short, changed scripts (builds again), a foreign file in Python's folder (stays), CLEAR SHADER CACHE and PREPARE SHADERS, CANCEL, missing and wrong files. 1.1.7's own updater was tried with the published 1.1.8 the same day: the game and the save stayed, Python went. Two hours after the release Defender took the public zip away in browsers all the same (Trojan:Script/Wacatac.H!ml): only that one file by its checksum, the same files packed again pass. It was replaced by such a zip the same day; the launcher's own update was never affected, it does not write the zip to the disk.
 - **Speed**: Corinth Sands, 720p, no limit, by turns: 1.1.7 239.9 and 242.9 fps, this 245.2 and 242.7.
 - **On the Deck** the packed AppImage gives the same SPU files and shaders as Windows, accepts the game built by the version before, and plays the campaign at 60 fps. A full build there takes 6 minutes. Its k2xpc_game.so differs from an older one in the place of two blocks only: spursjob_02.cpp and wws24_03.cpp have the same size, so the order of the folder decides which is linked first (the same in 1.1.7); all 53,014 functions have the same names and sizes.
 - Suites text, unpack, services, spurs, rsx, post, ppu, pad: 0 wrong.

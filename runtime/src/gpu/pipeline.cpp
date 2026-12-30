@@ -198,7 +198,7 @@ struct Stages { // the parts that engine and helper pipelines share
 static std::array<std::vector<u32>, 2> translate(const PipeKey& k) { // throws Unhandled
     VProg* v = vprog_by_id(k.vprog); FProg* p = fprog_by_id(k.fprog);
     VpOptions vo; memcpy(vo.attr, k.attr, sizeof k.attr); vo.reads = k.reads; vo.points = k.points;
-    FpOptions fo; fo.real_half = vk.real_half; fo.depth32 = vk.depth24 == VK_FORMAT_D32_SFLOAT_S8_UINT; fo.control = k.control; memcpy(fo.tex, k.tex, 16); fo.alpha_func = k.alpha_func; fo.srgb = k.srgb; fo.stipple = k.stipple; fo.point_sprite = k.sprite; fo.centroid = k.centroid; fo.samples = k.samples; fo.outputs = 0; for (int i = 0; i < 4; i++) if (k.color[i]) fo.outputs |= 1 << i;
+    FpOptions fo; fo.real_half = vk.real_half; fo.depth32 = vk.depth24 == VK_FORMAT_D32_SFLOAT_S8_UINT; fo.control = k.control; memcpy(fo.tex, k.tex, 16); fo.alpha_func = k.alpha_func; fo.srgb = k.srgb; fo.stipple = k.stipple & 1; if (p->sun && k.stipple & KEY_SOFT) { fo.soft = 1; memcpy(fo.sun_m, p->sun->m, 6); memcpy(fo.sun_taps, p->sun->taps, 24); } fo.point_sprite = k.sprite; fo.centroid = k.centroid; fo.samples = k.samples; fo.outputs = 0; for (int i = 0; i < 4; i++) if (k.color[i]) fo.outputs |= 1 << i;
     return { vp_translate(v->code.data(), v->info, vo), fp_translate(p->code.data(), p->info, p->buffered, fo) };
 }
 static VkPipeline build(const PipeKey& k) {
@@ -249,11 +249,12 @@ static constexpr u32 RECORD_OLD = 0x314B505A, RECORD = 0x324B505A;         // th
 static u32 checksum(const u8* p, size_t n) { u32 h = 0x811C9DC5; for (size_t i = 0; i < n; i++) h = (h ^ p[i]) * 0x01000193; return h; }
 // The list on disk knows the engine's two samples only, whatever MSAA the player uses: the rest follows from that (sampled).
 static PipeKey plain(PipeKey k) {
-    if (k.samples & SAMPLES_RAISED) { k.sample_mask = (u16)((k.sample_mask & raised_mask(1, k.samples & SAMPLES_COUNT) ? 1 : 0) | (k.sample_mask & raised_mask(2, k.samples & SAMPLES_COUNT) ? 2 : 0)); k.samples = 2; } k.samples &= SAMPLES_COUNT;
+    if (k.samples & SAMPLES_RAISED) { k.sample_mask = (u16)((k.sample_mask & raised_mask(1, k.samples & SAMPLES_COUNT) ? 1 : 0) | (k.sample_mask & raised_mask(2, k.samples & SAMPLES_COUNT) ? 2 : 0)); k.samples = 2; } k.samples &= SAMPLES_COUNT; k.stipple &= 1; // (the list never says SOFT)
     // A texture whose two samples are averaged as they are read (surface_textures) is new since 1.1.1: the list keeps the form with the resolved one, from which this one follows at each start (more, below). Versions
     // before that crash in the driver on a list that has it, and players do go back to an older version.
     for (u8& t : k.tex) if ((t & 7) == TK_QUINCUNX) t &= ~(TK_BOX | TK_SAMPLES); else if ((t & (7 | TK_BOX | TK_MS)) == (TK_2D | TK_BOX | TK_MS)) t &= ~(TK_BOX | TK_MS); return k; }
-static PipeKey raised(PipeKey k, u32 n, u32 resolve) { // the same draw with other MSAA
+static PipeKey raised(PipeKey k, u32 n, u32 resolve, bool soft) { // the same draw with other MSAA, and SHADOW QUALITY SOFT
+    if (soft && fprogs[k.fprog].sun) k.stipple |= KEY_SOFT;
     if (n != 2 && k.samples == 2) { k.samples = (u8)(n | SAMPLES_RAISED); k.sample_mask = raised_mask(k.sample_mask, n); }
     for (u8& t : k.tex) { if (n != 2 && (t & (7 | TK_BOX | TK_MS)) == (TK_2D | TK_BOX | TK_MS)) t &= ~(TK_BOX | TK_MS); if (n == 1) t &= ~(TK_MS | TK_MSD); /* such images are read as texels */ if (n > 2 && t & (TK_MS | TK_MSD)) k.samples |= SAMPLES_MORE; if ((t & 7) == TK_QUINCUNX && resolve) t |= resolve == 1 ? TK_BOX : TK_BOX | TK_SAMPLES; } return k; }
 // The list is the same for every card: the engine's depth is written as D24S8. Cards without that format (AMD) draw with D32S8, and a pipeline made for the other one is of no use to them:
@@ -285,10 +286,10 @@ VkPipeline pipeline_wait(Pipeline* p) { // called by the recorder: the draw cann
     if (j->state.compare_exchange_strong(z, 1)) { wanted_now = true; run(j); wanted_now = false; } else { std::unique_lock g(job_mutex); job_done.wait(g, [&] { return j->state == 2; }); }
     QueryPerformanceCounter(&e); stat_pipeline_stalls++; stat_pipeline_stall_us += (e.QuadPart - s.QuadPart) * 1000000 / f.QuadPart; return p->p;
 }
-void pipelines_for(u32 n, u32 resolve) {
-    if (n == 2 && !resolve) return; std::vector<PipeKey> l; u32 c = 0; auto add = [&](const PipeKey& k) { if (const PipeKey q = plain(k); !memcmp(&q, &k, sizeof k)) if (const PipeKey r = raised(k, n, resolve); memcmp(&r, &k, sizeof k) && !pipes.count(r)) l.push_back(r); };
+void pipelines_for(u32 n, u32 resolve, bool soft) {
+    if (n == 2 && !resolve && !soft) return; std::vector<PipeKey> l; u32 c = 0; auto add = [&](const PipeKey& k) { if (const PipeKey q = plain(k); !memcmp(&q, &k, sizeof k)) if (const PipeKey r = raised(k, n, resolve, soft); memcmp(&r, &k, sizeof k) && !pipes.count(r)) l.push_back(r); };
     for (auto& [k, p] : pipes) add(k); for (auto& [k, p] : parked) add(k);
-    for (auto& k : l) if (!pipes.count(k)) { enqueue(k, false); c++; } if (c) kz_log("gpu: preparing %u pipelines for the new antialiasing", c);
+    for (auto& k : l) if (!pipes.count(k)) { enqueue(k, false); c++; } if (c) kz_log("gpu: preparing %u pipelines for the antialiasing and shadows chosen", c);
 }
 u32 pipeline_pending() { return pending; }
 void pipeline_save() { std::lock_guard g(save_mutex); if (cache) save_cache(); }
