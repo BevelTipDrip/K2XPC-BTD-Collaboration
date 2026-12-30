@@ -3,7 +3,7 @@
 The live work items, one record each in `issues/`. Order: the user's (`order`), then priority, then the
 newest update. Change a record, not this page.
 
-27 record(s): 6 in progress, 20 open, 0 queued, 0 parked, 1 done, 0 dropped.
+28 record(s): 6 in progress, 21 open, 0 queued, 0 parked, 1 done, 0 dropped.
 
 ## In progress (6)
 
@@ -14,7 +14,7 @@ newest update. Change a record, not this page.
 - [build-setup](../issues/build-setup.md) [high]: Build and run K2XPC on this PC: toolchain, game files, folder layout, first runs (updated 2026-12-22)
 - [medievil-tooling](../issues/medievil-tooling.md): MediEvil's skills and capture tools working on K2XPC (updated 2026-12-22)
 
-## Open (20)
+## Open (21)
 
 - [input-latency](../issues/input-latency.md) [high]: From the hand to the screen: how late a turn is seen, the author's build against ours, and what of it we can win back (updated 2026-12-29)
 - [even-pace](../issues/even-pace.md) [high]: Even frames on the screen: when each is shown, what the driver does with it, and the game's own steps of time (updated 2026-12-28)
@@ -27,6 +27,7 @@ newest update. Change a record, not this page.
 - [hidden-objects](../issues/hidden-objects.md) [high]: Up to 93 % of the solid scene is drawn behind something else: the game hides nothing by what stands in front (updated 2026-12-25)
 - [main-thread-waits](../issues/main-thread-waits.md) [high]: The main thread waits: for the particle update in every frame, and in the 15 Hz logic tick (updated 2026-12-25)
 - [cpu-one-frame-ahead](../issues/cpu-one-frame-ahead.md) [high]: The main thread begins its next frame while the draw-list tasks of this one still run: main thread, tasks and card side by side (updated 2026-12-24)
+- [gpu-underused](../issues/gpu-underused.md) [medium]: The card is busy but under-used: 98 % usage at as little as 350 W (updated 2026-12-30)
 - [upstream-contributions](../issues/upstream-contributions.md): How changes go to upstream K2XPC: licence, rules, form, whose words (updated 2026-12-29)
 - [giant-ticks](../issues/giant-ticks.md): In a fight, single logic ticks compute for 10 to 17 ms and make one frame of 15 to 20 ms each (updated 2026-12-27)
 - [occlusion-query-latency](../issues/occlusion-query-latency.md): The engine waits for occlusion results (pixel counts) from the GPU: hide the latency, or replace the queries (updated 2026-12-27)

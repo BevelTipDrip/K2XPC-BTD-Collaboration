@@ -47,4 +47,6 @@ shown twice for it.
 
 ## History and pitfalls
 
+- **2026-12-30: does not work at the fixed 60 in the release branch** (e96a0ee, PC): it lets a frame out twenty times in twenty seconds and one stands there again each time; 19 to 21 ms from the game's flip to the queue's, 48.6 to 54.1 from the input to the screen, where 33.6 was measured on the 29th. At CUSTOM 60 it does work (3 ms). Cause open.
+
 - 2026-12-29: the first try counted at the beginning of the wait and stuttered once a second (ld-60: 0.1 % low 29).

@@ -20,3 +20,19 @@ MODEL (tools/k2xcapsim.py: the main thread with its wait for the input, the vert
   237, the card a little too slow (4.6)    217.4  154.8 / 148.7  7.1       217.4  189.5 / 182.3  5.6
   237, the processor too slow              188.4  128.4 / 94.9  10.9       188.4  149.9 / 141.6  7.4
 The model did not show the 45 frames a second of e1dfe73, only that version's slipping with very uneven frames.
+
+THE PC (e96a0ee, play-release; 3840x2160, heavy-level2; a steady pan of 1,000 reports a second, then the smoky view, 10 s each, one run each; no limiter from outside; monitor 239.991 Hz). The pictures handed over: a second, 1 % / 0.1 % low, longest ms, off the middle by over 0.5 ms | from the input to the screen, middle / worst 1 %, ms
+Everything at AUTO, MSAA 2 (the card has room: 2.9 ms a frame at 237)
+  VRR 237 (2 frames ahead)     pan    237.0  237.0 / 232.6   4.4   0.0 % | 21.7 / 25.7       smoky  237.0  237.0 / 236.0   4.3   0.0 % | 24.1 / 29.5
+  CUSTOM 237 (1 ahead)         pan    237.0  233.7 / 205.4   5.1   0.2   | 17.8 / 23.8       smoky  237.1  234.5 / 213.5   5.0   0.1   | 19.4 / 26.2
+  the fixed 60 (1 ahead)       pan     60.0   60.0 / 57.6   17.8   0.3   | 54.1 / 65.4       smoky   60.0   60.0 / 58.7   17.1   0.0   | 48.6 / 57.2
+  CUSTOM 60 (1 ahead)          pan     60.0   60.0 / 60.0   16.7   0.0   | 47.5 / 60.7       smoky   60.0   60.0 / 59.9   16.7   0.0   | 33.4 / 48.6
+As the user has it: MSAA 4, shadows 4096, distance 200, 2 frames ahead, reserve OFF, in all of these
+  VRR 237                      pan    224.8  194.4 / 184.4   6.1                             smoky  237.0  237.0 / 232.6   4.4    the card 3.5 ms a frame
+  CUSTOM 237                   pan    225.1  193.4 / 185.9   5.4                             smoky  225.1  202.8 / 197.5   5.2    4.1 ms: the smoke is not the same in each run
+  the same with MSAA 8, too heavy: VRR         145.4  116.3 / 110.4   9.3                           138.4  128.6 / 122.1   8.4    6.8 ms
+                                   CUSTOM      148.9  112.8 / 107.7   9.7                           155.4  144.7 / 136.4   7.5    6.2 ms
+  the fixed 60                         60.0   59.9 / 58.9  17.1                                     60.0   60.0 / 58.9  17.4
+  CUSTOM 60                            60.0   59.4 / 57.3  17.5                                     60.0   60.0 / 59.8  16.8
+THE RELEASE'S WINDOWS PACKAGE (players' build), CUSTOM 143.856: 143.8 to 143.9 in every stretch, longest 7.9 ms, 24 of 6,000 pictures late for the beat, no error.
+A FRAME STANDS IN THE LINE at the fixed 60 (tools: "lat setflip" to "lat flip"): 19 to 21 ms from the game's flip to the queue's from the start of the level to the end, 3 at CUSTOM 60 once it was let out. KZ_QUEUE_DRAIN tries again and again and does not get rid of it at the fixed rate (queue-drain said 33.6 ms from the input to the screen for that; here 48.6 to 54.1).
