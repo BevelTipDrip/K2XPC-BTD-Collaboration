@@ -46,7 +46,7 @@ namespace {
 
 const double pretend = [] { const char* e = getenv("KZ_PRETEND_HZ"); return e ? atof(e) : 0.0; }(); // tests: a screen of that refresh; negative: a variable one
 struct Pipe { int card, index; u32 crtc; double hz; u32 w, h; };
-int fd = -1; Pipe at; bool variable; u32 calls; double period, last_blank; u32 last_seq; bool known; u32 odd, seen; double real; // the vertical blank thread's own
+int fd = -1; Pipe at; bool variable; u32 calls; double period, last_blank; u32 last_seq; bool known; u32 odd, seen; double real; bool lost; // the vertical blank thread's own. lost: the screen was followed and stopped answering
 std::mutex done_lock; double done[64]; u32 dones; double tick; // under it: when frames were finished, against the blank before them
 double shift; bool shifted; u32 looked;                         // where the engine's blanks are to be, after a refresh
 int call(int f, unsigned long what, void* a) { int r; do r = ioctl(f, what, a); while (r == -1 && (errno == EINTR || errno == EAGAIN)); return r; }
@@ -57,17 +57,17 @@ bool blank(double& t, u32& seq) { // when the last refresh began, in seconds of 
     if (pretend) { timespec c; clock_gettime(CLOCK_MONOTONIC, &c); const double hz = std::fabs(pretend), now = c.tv_sec + c.tv_nsec / 1e9, n = std::floor(now * hz); t = n / hz; seq = (u32)(u64)n; if (pretend < 0) t += (double)((u64)n * 7919 % 97) / 97 * .4 / hz - .4 / hz; return true; }
     drm_wait_vblank v{}; v.request.type = (drm_vblank_seq_type)(_DRM_VBLANK_RELATIVE | (at.index == 1 ? _DRM_VBLANK_SECONDARY : at.index << _DRM_VBLANK_HIGH_CRTC_SHIFT)); v.request.sequence = 0;
     if (call(fd, DRM_IOCTL_WAIT_VBLANK, &v)) return false; t = v.reply.tval_sec + v.reply.tval_usec / 1e6; seq = v.reply.sequence; return t > 0; }
-void shut() { if (fd >= 0) close(fd); fd = -1; known = false; real = 0; real_hz = 0; kz_refresh_ns = 0; }
-bool find() { // the screen the window is on: the only one that is lit, or the one with the size and refresh SDL tells
+void shut() { if (fd >= 0) close(fd); fd = -1; known = false; kz_refresh_ns = 0; } // the rate stays the last one known until the screen is found again: SDL's may be another (89.887 on the Steam Deck, always)
+bool find(int only = -1) { // the screen the window is on: the only one that is lit, or the one with the size and refresh SDL tells. only: of this card, which is awake
     shut(); variable = false; odd = seen = 0; shifted = false; std::vector<Pipe> all;
-    for (int n = 0; n < 8; n++) { const int f = card(n); if (f < 0) continue; u32 ids[32]; drm_mode_card_res r{}; r.crtc_id_ptr = (uintptr_t)ids; r.count_crtcs = 32;
+    for (int n = 0; n < 8; n++) { if (only >= 0 && n != only) continue; const int f = card(n); if (f < 0) continue; u32 ids[32]; drm_mode_card_res r{}; r.crtc_id_ptr = (uintptr_t)ids; r.count_crtcs = 32;
         if (!call(f, DRM_IOCTL_MODE_GETRESOURCES, &r)) for (u32 i = 0; i < std::min(r.count_crtcs, 32u); i++) { Pipe p{ n, (int)i }; if (mode_of(f, ids[i], p)) all.push_back(p); } close(f); }
     if (all.empty()) return false; const double hz = refresh; const u64 s = size; const u32 w = (u32)(s >> 32), h = (u32)s; const Pipe* best = nullptr; double worst = 1e9;
     for (auto& p : all) { const bool same = (p.w == w && p.h == h) || (p.w == h && p.h == w); const double off = std::fabs(p.hz - hz) + (same ? 0 : 1); if (all.size() > 1 && std::fabs(p.hz - hz) > 0.6) continue; if (off < worst) { worst = off; best = &p; } }
-    if (!best) return false; at = *best; fd = card(at.card); double t; u32 q; if (fd < 0 || !blank(t, q)) { shut(); return false; } period = 1 / at.hz; real = at.hz; real_hz = at.hz; return true;
+    if (!best) return false; at = *best; fd = card(at.card); double t; u32 q; if (fd < 0 || !blank(t, q)) { shut(); return false; } period = 1 / at.hz; real = at.hz; real_hz = at.hz; lost = false; return true;
 }
-bool look_now(double now) { // the newest refresh and the time between two
-    double t; u32 q; if (!blank(t, q)) { shut(); return false; }
+bool look_now(double now) { // the newest refresh and the time between two. While a screen's rate is changed it does not answer: that is no reason to give it up (display_follow)
+    double t; u32 q; if (!blank(t, q)) { shut(); lost = true; return false; }
     if (known && q != last_seq) { const double d = t - last_blank, n = std::round(d * at.hz); if (n >= 1 && n < 200) { const double p = d / n; const bool even = std::fabs(p * at.hz - 1) < 0.004 && (u32)n == q - last_seq; seen++; odd += !even; if (even) period += (p - period) * (n > 8 ? .1 : .02); }
         if (seen == 128) { const bool v = odd > 24; if (v != variable) { variable = v; kz_log("display: %s", v ? "its refresh is variable: frames keep to an even timer" : "its refresh is fixed again: frames follow it"); } seen = odd = 0; } }
     last_blank = t; last_seq = q; known = true; kz_refresh_ns.store(variable ? 0 : (u32)(period * 1e9), std::memory_order_relaxed); kz_refresh_at.store((u64)(t * 1e9), std::memory_order_release); return now - t < 1; // a screen that is off does not refresh
@@ -86,10 +86,10 @@ void display_frame_done(double t) { std::lock_guard g(done_lock); if (tick > 0 &
 double display_follow(bool* sync) {
     *sync = false; look(); static const int way = [] { const char* e = getenv("KZ_DISPLAY_SYNC"); return e ? atoi(e) : 1; }(); if (!way) return refresh;
     if ((calls++ & 63) == 0) { Pipe p = at; // the mode may have changed, or the window moved
-        static double told = 0; static u64 was = 0; static u32 idle = 0; const bool moved = told != refresh || was != size;
-        const bool changed = fd >= 0 && (!mode_of(fd, at.crtc, p) || std::fabs(p.hz - at.hz) > .001); if (fd >= 0 && (moved || changed)) shut();
-        if (moved || changed) idle = 0; // a new rate is looked up at once, however often it changes: the Steam Deck's menu sets it from 45 to 90 Hz, and SDL goes on telling the same
-        if (fd < 0 && idle < 32 && idle++ % 8 == 0) { /* four times: opening a card wakes a laptop's second one */ told = refresh; was = size; static std::string said; char b[160]; if (find()) snprintf(b, sizeof b, "display: screen %d of card%d, %u x %u, refreshes at %.3f Hz: frames follow it where the rates fit", at.index, at.card, at.w, at.h, at.hz); else snprintf(b, sizeof b, "display: its refreshes cannot be followed here; frames keep to a timer"); if (said != b) { said = b; kz_log("%s", b); } } }
+        static double told = 0; static u64 was = 0; static u32 idle = 0; static bool missed = false; const bool moved = told != refresh || was != size; if (moved) real = 0, real_hz = 0; // another display, or one that SDL knows the rate of
+        const bool changed = fd >= 0 && (!mode_of(fd, at.crtc, p) || std::fabs(p.hz - at.hz) > .001); if (fd >= 0 && (moved || changed)) shut(), lost |= changed;
+        if (moved || changed || (lost && !missed)) idle = 0; missed = lost; // a new rate is looked up at once, however often it changes: the Steam Deck's menu sets it from 45 to 90 Hz, and SDL goes on telling the same
+        const bool all = fd < 0 && idle < 32 && idle++ % 8 == 0; /* four times: opening a card wakes a laptop's second one */ if (all || (fd < 0 && lost)) { /* the card the lost screen is on is awake: that one is asked each time, for as long as it takes */ told = refresh; was = size; static std::string said; char b[160]; if (find(all ? -1 : at.card)) snprintf(b, sizeof b, "display: screen %d of card%d, %u x %u, refreshes at %.3f Hz: frames follow it where the rates fit", at.index, at.card, at.w, at.h, at.hz); else snprintf(b, sizeof b, lost ? "display: the screen does not tell its refreshes now; it is asked again" : "display: its refreshes cannot be followed here; frames keep to a timer"); if (said != b) { said = b; kz_log("%s", b); } } }
     return real ? real : refresh.load();
 }
 bool display_next(double last, double blanks, double frames, double& next, bool& one) {
