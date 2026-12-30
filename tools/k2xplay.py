@@ -35,6 +35,7 @@ NATIVE = ('KZ_ANIM_NATIVE=1,KZ_REVERB_NATIVE=1,KZ_SYNTH_NATIVE=1,KZ_UPDATE_NATIV
           'KZ_RAYCAST_NATIVE=1,KZ_KDTREE_NATIVE=1,KZ_COLLIDE_WHOLE=1,KZ_INTEGRATE_NATIVE=1,KZ_MEMORY_AHEAD=1,KZ_VISIBILITY_NATIVE=1,KZ_QUEUE_DRAIN=1')     # the SPU programs written anew, as on the Deck: branch setup/all-native (docs/setup-all-native.md)
 ap.add_argument('--native', action='store_true', help='everything of ours, with the SPU programs written anew: package play-native, branch setup/all-native')
 ap.add_argument('--release', action='store_true', help='our release with the recorder still in it (package play-release, branch release/btd-0.1): its own defaults, and FRAMES AHEAD, FRAME RESERVE and the rest as chosen in the game\'s menu')
+ap.add_argument('--cap', default='', help='the number of FRAME RATE: CUSTOM, as CUSTOM CAP in the launcher sets it: 30 to 1000, such as 59.997. In the game choose CUSTOM then')
 ap.add_argument('--package', default='work')
 ap.add_argument('--set', default=ALL)
 ap.add_argument('--also', default='')
@@ -128,6 +129,16 @@ if a.save:
     shutil.copytree(spot, os.path.join(here, 'dev_hdd0'))
     user = here
     print('Starts from the save "%s", on a copy; what this session saves is thrown away.' % a.save)
+if a.cap:                                       # this script goes past the launcher: its CUSTOM CAP, written as there
+    cap = round(float(a.cap.replace(',', '.')) * 1000)
+    if not 30000 <= cap <= 1000000:
+        sys.exit('--cap: a number from 30 to 1000')
+    f = os.path.join(user, 'port_settings.txt')
+    rest = [l for l in open(f, encoding='utf-8').read().splitlines() if not l.startswith('custom_fps ')] if os.path.isfile(f) else []
+    with open(f + '.tmp', 'w', encoding='utf-8', newline='\n') as o:
+        o.write('\n'.join(rest + ['custom_fps %d' % cap]) + '\n')
+    os.replace(f + '.tmp', f)
+    print('CUSTOM is %g frames a second now: choose FRAME RATE: CUSTOM in the game.' % (cap / 1000))
 flips = []
 A.listen(flips)
 time.sleep(0.2)
