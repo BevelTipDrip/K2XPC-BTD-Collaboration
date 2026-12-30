@@ -18,3 +18,21 @@ On the 29th the same thing let the frame out for good (33.6 ms). Since then the 
 
 WHAT WOULD PUT IT RIGHT (not built): the wait asks whether the frame before has been let go (its flip is later than the last beat); if not, the next beat is that frame's and its own the one after. In a model with these times (tools/k2xlinesim.py): as it is, a frame stands in 87 % of the frames and comes back all the time; with the question never.
 THE PRICE: a frame in the line is also one in hand, when the main thread is late. Without it on the 29th: no frame over one and a half steps in 20 s at 60 and at 120.
+
+NOTE: the NVIDIA overlay was on during all desktop runs of the 30th until about 04:00 (the user, who then turned it off): cc-, ca-, qi- and the first qn- runs are not to be used as benchmarks. Those below are without it. The Steam Deck is not concerned.
+
+PUT RIGHT (KZ_QUEUE_DRAIN=1, release/btd-0.1; the user, 2026-12-30: "Yes, the trade off seems worth it"), in three steps, each measured in all five settings:
+  6cf601e  the wait counts the frames that have not been let go, by blanks and flips      good at 60; at 120, CUSTOM and 2 ahead a frame stood again: two blanks while the queue is behind are one leave, and the count was off for good
+  1704950  counted where the commands are read                                            no frame stands, but up to 178 beats of 1,500 skipped and as many frames made in pairs
+  4f767e8  the time of a blank and its leave change together                              0 pairs, 1 skipped beat in 1,500 (at the end of the run) in every setting
+4f767e8, desktop, 4K, MSAA 2, everything at AUTO but FRAMES AHEAD where said, one run each. The game's flip to the queue's, ms | from the input to the screen, middle: pan / smoky view | pictures handed over: 1 % / 0.1 % low, longest
+  60, KZ_QUEUE_DRAIN=0         18.2 | 51.6 / 50.9 | 59.9 / 57.4   17.4
+  60                            2.8 | 34.7 / 50.0 | 59.9 / 38.9   33.4    one frame came late in the smoky view: see below
+  120                           1.4 | 19.7 / 19.7 | 119.8 / 119.5  8.4
+  CUSTOM 60                     1.4 | 34.7 / 34.1 | 60.0 / 59.9   16.7
+  CUSTOM 237                    0.8 | 13.7 / 12.1 | 233.5 / 213.1  6.0
+  60, FRAMES AHEAD 2           19.5 | 57.1 / 51.8 | 59.7 / 58.8   17.1    exactly one frame in hand, on purpose
+Steam Deck at AUTO, 60 Hz: pictures over one and a half steps apart, handed over | on the screen: still 20 s 3 | 5, turning 20 s 0 | 0, explosion 37 s 2 | 3. With 1704950: 0 | 0, 0 | 0, again 0 | 2, 0 | 1, explosion 1 | 3; with one frame in hand 0 | 5, 0 | 1, again 0 | 3, 0 | 2, explosion 0 | 2: a frame in hand does not help there.
+
+STILL OPEN: THE PRESENTING THREAD KEEPS PICTURES BACK AFTER A HITCH. When a picture comes late by more than 0.6 of a step, its beat moves by a whole step (beat_for), and comes back by 0.03 ms a frame at most (beat_steer): some 2 ms a second. At 60 the pictures then wait up to 20 ms, for seven to ten seconds: the smoky view of the 60 above. In a
+model (not built) 2 % of a step a frame instead: 1.0 s at 60, 0.5 at 120, the steps from picture to picture 16.33 to 16.67 ms meanwhile.

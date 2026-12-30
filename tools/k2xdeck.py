@@ -55,6 +55,7 @@ def run(a):
     number = shortcut()
     pairs = lambda t: dict(x.split('=', 1) for x in t.split(',') if x)
     job = {'name': a.name, 'set': pairs(a.set), 'settings': pairs(a.settings), 'seconds': a.seconds, 'views': a.views.split(','), 'save': a.save, 'gpu': a.gpu, 'player': a.player, 'jobs': a.jobs, 'program': a.program, 'pin': a.pin, 'cores': [int(x) for x in a.cores.split(',') if x], 'nice': a.nice}
+    ssh('rm -f %s/out/%s.json' % (THERE, a.name))                 # an earlier run of that name is not this one's result
     ssh('cat > %s/next.json' % THERE, data=json.dumps(job))
     ssh(SESSION + 'timeout 15 steam steam://rungameid/%d >/dev/null 2>&1 < /dev/null' % number)
     limit, t0, seen = 300 + (a.seconds + 5) * len(job['views']), time.time(), False

@@ -1,21 +1,36 @@
-# The input wait and the frame that stands in the line: the rule as it is, and with one more question (has the frame before been let go yet?). A model, with the times of run qi-60; not the game
+"""The wait before the camera reads the input (input_soon) and the frames that wait for their beat, at a fixed rate (kb, queue-drain). old: the next beat is taken for the new frame's own; new: each frame that still waits has a beat of its own first,
+and FRAMES AHEAD 2 keeps one in hand. A model with the times of run qi-60 (2026-12-30), hitches among them; not the game."""
 import numpy as np
-def run(P,asks,need=1.27,work=.5,quick=(.5,3.2),n=20000,drain=True):
-    rng=np.random.default_rng(3); out=[]
-    line=1; t=0.; stood=0; longer=False; flips=[-.77]; let=[]; k=0; waits=0; n_line=0; relapses=0; was=1; delay=[]
-    flip=-.77; released=-P      # flips the game has asked for; blank j is at j*P and lets the oldest waiting frame go
-    asked=[-.77-P,-.77]; gone=0; first=-1   # frame i is let go at the first blank after it was asked for and after the one before it
-    prev_go=0.; before=-P
+def run(P, rule, ahead=1, need=1.27, work=.5, sd=.05, quick=(.5, 3.2), hitch=0., spike=0., n=20000):
+    rng = np.random.default_rng(3); blank = 0.; asked = 0; let = 0; credit = False; flip = -.77; lets = []; stood = 0; longer = False; cams = []; flips = []
+    hold = max(ahead, 1) - 1; T = 0.                                  # T: the last beat that has passed; frames asked for: `asked`, let go: `let`
+    def beats(t):                                                     # let the beats up to t pass
+        nonlocal T, let, credit
+        while T + P <= t:
+            T += P
+            if asked > let: let += 1; lets.append(T)
+            else: credit = True
+    def ask(t):
+        nonlocal asked, let, credit
+        beats(t); asked += 1
+        if credit: credit = False; let += 1; lets.append(t)            # a leave in hand: it goes at once
+    ask(flip)
     for i in range(n):
-        c=max(flip+rng.uniform(*quick),before+rng.uniform(2,4.5))          # the game goes on when the queue is through with the frame before the last (as recorded: 2 to 5 ms after its beat)
-        last_blank=np.floor(c/P)*P; b=last_blank+P
-        if asks and flip>last_blank: b+=P           # the frame before has not been let go: the next beat is its own
-        if longer: b+=P; longer=False
-        cam=max(c,b-need) if b-need>c+.2 else c
-        flip=cam+work+rng.normal(0,.05)
-        go=max(np.ceil(flip/P)*P,prev_go+P); before=prev_go; prev_go=go; w=go-flip; standing=w>P*.9; n_line+=standing; relapses+=standing and not was; was=standing; delay.append(go-cam)
-        stood=stood+1 if standing else 0
-        if drain and stood>=60: longer=True; stood=0
-    return 'a frame stands in the line in %5.1f %% of the frames, came back %4d times; input to the start of drawing %5.1f ms (middle)'%(100*n_line/n,relapses,np.median(delay))
-for P,name in ((16.667,'60'),(8.333,'120'),(11.111,'90')):
-    print(name,'as it is     ',run(P,False)); print(name,'with the question',run(P,True))
+        c = flip + rng.uniform(*quick) + (hitch if rng.random() < .002 else 0)
+        need_go = asked - 1 - hold if hold else asked - 1               # the game's own brake: it goes on when the frame before the last is through the queue
+        while len(lets) < max(need_go, 0): beats(T + P)
+        if need_go > 0: c = max(c, lets[need_go - 1] + rng.uniform(2, 4.5))
+        beats(c); b = T + P; waiting = asked - let
+        if rule == 'new': b += (waiting - hold) * P
+        elif longer: b += P; longer = False
+        cam = b - need if b - need > c + .2 else c
+        beats(cam); stood = stood + 1 if asked - let > 0 else 0      # counted at the end of the wait, as KZ_QUEUE_DRAIN does
+        if rule == 'old' and hold == 0 and stood >= 60: longer = True; stood = 0
+        flip = cam + max(.1, work + rng.normal(0, sd)) + (spike if rng.random() < .01 else 0); ask(flip); cams.append(cam); flips.append(flip)
+    while len(lets) < asked: beats(T + P)
+    shown = np.array(lets[1:n + 1]); delay = shown - np.array(cams); line = shown - np.array(flips) > P * .95
+    d = np.diff(shown[50:]); return 'a frame in the line %5.1f %% of the time | camera to its beat, middle %5.1f ms | leaves over 1.4 steps apart %5.2f %%' % (100 * np.mean(line), np.median(delay), 100 * (d > 1.4 * P).mean())
+if __name__ == '__main__':
+    for P, name in ((16.667, '60'), (8.333, '120')):
+        for what, kw in (('calm', {}), ('hitches of 40 ms', {'hitch': 40.}), ('work 6 ms longer in 1 of 100', {'spike': 6.})):
+            for rule, a in (('old', 1), ('new', 1), ('old', 2), ('new', 2)): print('%-4s %-29s %s, %d ahead: %s' % (name, what, rule, a, run(P, rule, a, **kw)))
