@@ -79,18 +79,18 @@ static void save() {
 }
 int gfx_now(int r) { return settings[r].now; }
 static std::string reserve_text(int v) { // with its length where a frame's time is known
-    const int f = settings[GFX_FPS].now; const double hz = f == FPS_VRR ? vrr_rate(display_hz()) : f == 0 || f == -2 ? display_hz() / (f ? 2 : 1) : f, T = f == -1 ? kz_pace_us.load() / 1000. : hz > 1 ? 1000 / hz : 0; if (v < 0) return tr("OFF");
+    const int f = settings[GFX_FPS].now; const bool free = f == -1 || f == FPS_VRR; const double hz = f == 0 || f == -2 ? display_hz() / (f ? 2 : 1) : f, T = free ? kz_pace_us.load() / 1000. : hz > 1 ? 1000 / hz : 0; if (v < 0) return tr("OFF");
 #ifdef _WIN32
-    if (!v) return std::string(tr("AUTO")) + " (" + (f == -1 ? std::string(tr("OFF")) : "1 MS") + ")";
+    if (!v) return std::string(tr("AUTO")) + " (" + (free ? std::string(tr("OFF")) : "1 MS") + ")";
 #else
-    if (!v) return std::string(tr("AUTO")) + " (" + (f == -1 ? std::string(tr("OFF")) : "5 MS") + ")";
+    if (!v) return std::string(tr("AUTO")) + " (" + (free ? std::string(tr("OFF")) : "5 MS") + ")";
 #endif
     char b[32]; snprintf(b, sizeof b, T > 0 ? "%d%% (%.1f MS)" : "%d%%", v, T * v / 100); return b; }
 // FRAMES AHEAD. 0: the game waits until the card is done with the frame before; the youngest picture, and no frame in hand when it has more to do than usual. 2: a frame in hand, for a frame of delay. 1: it waits only until the
 // commands of the frame before are gone through; at a FRAME RATE of its own that is as good as 0, at UNCAPPED its steps come 3 and 9 ms apart, and what moves does so unevenly on an even picture. AUTO: 1, but with KZ_FRAMES_AHEAD=auto
 // (our releases for Windows) 2 at UNCAPPED. Measured: kb, frames-ahead
 static const int ahead_given = [] { const char* e = getenv("KZ_FRAMES_AHEAD"); return !e ? -1 : *e == 'a' ? -2 : std::clamp(atoi(e), 0, 4); }();
-static unsigned frames_auto() { return ahead_given == -2 && settings[GFX_FPS].now == -1 ? 2 : 1; }
+static unsigned frames_auto() { const int f = settings[GFX_FPS].now; return ahead_given == -2 && (f == -1 || f == FPS_VRR) ? 2 : 1; }
 unsigned frames_ahead() { if (ahead_given >= 0) return (unsigned)ahead_given; const int v = settings[GFX_AHEAD].now; return !v ? frames_auto() : v < 0 ? 0u : (unsigned)v; }
  bool shadow_steady() { return settings[GFX_SHADOW_STEADY].now != 0; }
 const char* gfx_label(int r) { return r >= 0 && r < GFX_ROWS ? settings[r].label : " "; }

@@ -26,7 +26,7 @@ their numbers counted over all lists. The pause menu's OPTIONS had places for si
 
 ## FRAME RATE: VRR
 
-For screens with a variable refresh (G-Sync, FreeSync), on Windows (`fps -3`): a little below the most the screen can do, 237 at 240 Hz, 162 at 165, 142 at 144, by our own limiter. MONITOR asks for exactly the screen's rate: there such a screen falls back to fixed refreshes, and a picture that comes late waits for the next one (a session on a 240 Hz screen: gaps of up to 6.5 ms, 78 % of the refreshes in whole steps). Not together with another limiter at about the same rate (RTSS): two clocks drift against each other. It only helps while the game reaches that rate.
+For screens with a variable refresh (G-Sync, FreeSync), on Windows (`fps -3`): a little below the most the screen can do, 237 at 240 Hz, 162 at 165, 142 at 144, by a limiter of our own that only keeps pictures apart, as RTSS does: one that is late is shown at once, and the next a whole step after it. The other rates give the game an even beat, and a picture that misses it waits for the next, which is right for a fixed refresh only. MONITOR asks for exactly the screen's rate: there such a screen falls back to fixed refreshes, and a picture that comes late waits for the next one (a session on a 240 Hz screen: gaps of up to 6.5 ms, 78 % of the refreshes in whole steps). Not together with another limiter at about the same rate (RTSS): two clocks drift against each other. Where the game does not reach the rate, pictures come as they are done.
 
 ## FRAMES AHEAD
 
