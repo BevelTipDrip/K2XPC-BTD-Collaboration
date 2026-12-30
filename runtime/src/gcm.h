@@ -21,9 +21,7 @@ void rsx_flip(u32 offset, u32 pitch, u32 width, u32 height);
 void rsx_tick(int why);                // see rsx_backend.h: the queue idles, has new commands, or passed a semaphore
 // KZ_TIMELINE=flip: logs what the graphics queue waited for during the 6 frames after that flip. Values are shown as they are.
 void timeline(const char* what, u32 a = 0, u32 b = 0);
-// How many frames the game may be ahead of the card: KZ_FRAMES_AHEAD, 1 unless set, up to 4 (gpu/state.cpp, "Frames do not pile up"; gcm.cpp, sub_48AE8)
-inline u32 frames_ahead() { // KZ_FRAMES_AHEAD; "auto": 2 at UNCAPPED, where nothing but the card or a limiter outside gives a beat and with 1 the game's own steps come 3 and 9 ms apart; 1 at a rate of its own, with a frame less of delay
-    static const u32 n = [] { const char* e = getenv("KZ_FRAMES_AHEAD"); if (e && *e == 'a') return 0u; const int v = e ? atoi(e) : 1; return (u32)(v < 1 ? 1 : v > 4 ? 4 : v); }(); return n ? n : port_settings().fps == -1 ? 2u : 1u; }
+// How many frames the game may be ahead of the card: frames_ahead(), port_settings.h (gpu/state.cpp, "Frames do not pile up"; gcm.cpp, sub_48AE8)
 bool rsx_report_due(u32 ea);                       // gpu/state.cpp: is the pixel count of the report at this address still to come?
 void rsx_report_wait(u32 ea);                       // gpu/state.cpp: until the pixel count of the report at this address has arrived
 inline std::atomic<bool> gcm_job_wait;   // the queue waits for commands that a job has to write
