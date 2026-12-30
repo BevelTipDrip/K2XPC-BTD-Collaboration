@@ -73,3 +73,5 @@ FRAME RATE at MONITOR for the first 49 s, then VRR 237; FRAMES AHEAD 2 but for 8
   817-874    231.6   205 / 188   23.7                      99                           none
   882-908    229.5   204 / 196    5.6                     100                           none
 (The night before, UNCAPPED behind RTSS, 2 ahead, OFF: 216, 180 / 169, the cut on in 33 %. Places not controlled.)
+Single long frames in it (> 12 ms, in play; the calls' clock laid on the log's by the frame numbers): 23.8 ms 3.9 s before "write CHECKPNT.DAT" at 138.0 s, 23.7 ms 2.1 s before the one at 838.6 s; the others at pauses. As in deck-pacing-2026-12-28.txt: near the saves, cause open; at 134.0 s the game also opened three patch files.
+GPU time a frame there (MSAA 4): 3.1 to 3.9 ms at 751 to 784 s (lows 231 / 226), 3.9 to 4.1 at 882 to 908 s (204 / 196); a frame at 237 has 4.22. So in the last stretch the card was near its limit [inferred].
