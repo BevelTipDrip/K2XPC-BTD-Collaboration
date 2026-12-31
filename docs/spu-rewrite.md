@@ -30,6 +30,9 @@ right with yours.
 `runtime/src/native.h`, "A whole job, done natively": `bool f(native::Job& j)` and one line that names program, entry, switch. It reads the game's memory where it lies (`j.in(ea)`), writes there (`j.out(ea, size)`, then `j.wrote(ea, size)`), and
 asks the job manager for what the program asks it (`j.manager(slot, {..})`). A kind of job it does not know: return false **before anything is written or asked**, and the translated program does it. So one can begin with the most common kind.
 
+**Small jobs that come in numbers:** the way from one to the next through the job manager costs more than they do (Deck: some 10 us). `j.next(wanted, what)` takes the next one off the list, if it is one of the same kind ([skin-groups](../changes/spurs/skin-groups.md)); where
+a program of ours makes the jobs, let it put several into one ([particle-groups](../changes/spurs/particle-groups.md)). A job must never wait for something that another job in the list is to make.
+
 `j.context` is the job's context in the local store as the job manager laid it out. What it has already loaded for the job (parameters, small inputs) is there too: use it from there; where the large inputs come from in memory stands in the job's
 descriptor or its DMA lists.
 

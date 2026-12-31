@@ -50,6 +50,7 @@ moves, one for every 256 vertices. Out: 32 bytes: position, the way moved since 
 
 ## Interactions
 
+- With [[skin-groups]] the job is whole and native, and what is here (`SkinJob`) is not used.
 - Any upstream change to how a job is entered (`offset == 0x30`) or to spu_extern_branch switches it off without a word: look for the log line `KZ_SKIN=1`.
 
 ## Evidence

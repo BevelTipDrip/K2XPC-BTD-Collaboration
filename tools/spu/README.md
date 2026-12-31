@@ -11,6 +11,7 @@ they put out does: never into git.
 | `fuzz-lists/` | recorded runs of the geometry lists (elf08) changed in 25 ways: `fuzz.py on` puts it into a checkout's `job_tapes.cpp`, `off` takes it out; `fz.sh ROUNDS` |
 | `feeder/` | wws03: changed jobs (`fuzz.inc`, `fuzz.sh`), and `stress.inc`: two managers and three workers on the same lists, a million jobs, none may be lost or doubled |
 | `groups/` | [particle-groups](../../changes/spurs/particle-groups.md): the manager and the update with sixteen systems in a job against one job each (`groups.sh TIMES`, 10 s): the same parts, the same memory |
+| `neighbours/` | [skin-groups](../../changes/spurs/skin-groups.md): six workers, a job manager and a main thread on one list, each job once; skinning jobs in one run against one after another (`neighbours.sh ROUNDS`, 15 s) |
 | `vertices/` | wws01: changed jobs (`go.sh TIMES SEED`), eight threads on one job (`st.sh`), time by kind (`kinds_time.py`) |
 | `soundcheck.py` | compares recordings of the game's sound: loudness, bands, clicks, gaps |
 | `spui/` | an interpreter for SPU code that plays tapes (counts, traces), with a disassembler and a small decompiler |

@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-110 card(s).
+111 card(s).
 
 ## runtime
 
@@ -81,6 +81,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [shadow-parts](spurs/shadow-parts.md) | active | off | candidate | KZ_SHADOW_PARTS: the sun's shadow maps are written by two or three tasks |
 | [shadow-small](spurs/shadow-small.md) | active | off | no | KZ_SHADOW_SMALL: how small a thing may look and still throw a shadow |
 | [shadows-native](spurs/shadows-native.md) | active | off | candidate | KZ_SHADOWS_NATIVE: the draw lists of the shadow maps (elf06) as a whole in C++ |
+| [skin-groups](spurs/skin-groups.md) | active | off | no | KZ_SKIN_GROUPS: skinning as whole native jobs that take the next ones from the list themselves |
 | [skin-native](spurs/skin-native.md) | active | off | submitted | KZ_SKIN=1: the engine's skinning (wws23) done by code of ours on the same worker, three times as fast |
 | [spu-clear](spurs/spu-clear.md) | active | on | submitted | spurecomp: the loop that clears a job program's variables is done at once |
 | [synth-native](spurs/synth-native.md) | active | off | candidate | KZ_SYNTH_NATIVE: the synthesiser of the sound (elf19) as a whole job in C++ |
