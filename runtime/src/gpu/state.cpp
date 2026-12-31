@@ -260,6 +260,9 @@ static void region(const Targets& t, bool viewport, VkRect2D& r) { // scissor in
 // ---- clears
 static u64 total_draws; // draws of the frames before this one
 static bool aside_mind(bool clears);
+// KZ_SCENE_NEW=1: a new scene (its depth and stencil cleared whole, then the first draw into its four pictures) covers all of them. The finished picture of the frame before and the small ones of its effects lie in the same memory, and used to be
+// turned into samples for it first. Not now: where nothing is drawn, what stands there is the scene of the frame before. 2: a check: the four begin in magenta, and whatever the engine does not cover shows.
+static Surface* scene_new; static int scene_way() { static const int way = [] { const char* e = getenv("KZ_SCENE_NEW"); return e ? atoi(e) : 0; }(); return way; }
 static void clear(u32 mask) {
     aside_mind(true);
     if (!unexpected.empty()) kz_fatal(nullptr, "gpu: %s = %08X is not implemented (method %04X)", what_is(unexpected[0] * 4), reg[unexpected[0]], unexpected[0] * 4);
@@ -269,6 +272,7 @@ static void clear(u32 mask) {
     bool full = predicate < 0 && area.offset.x == 0 && area.offset.y == 0 && area.extent.width == t.pw && area.extent.height == t.ph;
     for (int i = 0; i < 4; i++) if (Surface* s = t.color[i]) { SurfaceFormat f = surface_format(R(RT_FORMAT) & 31); surface_prepare(s, full && (cm == 15 || (f.no_alpha && (cm & 7) == 7)) && s->w == t.w * t.ss && s->h == t.h * t.ss); }
     if (t.depth) surface_prepare(t.depth, full && z && (st || zf == 1) && t.depth->w == t.w * t.ss && t.depth->h == t.h * t.ss);
+    if (full && z && st && t.depth && t.depth->samples() == 2) scene_new = t.depth;
     if (static const bool logged = getenv("KZ_DRAW_LOG") != nullptr; logged) kz_log("clear after draw %llu: mask %02X, colour %08X %08X %08X %08X depth %08X, %ux%u, area %d,%d %ux%u, colour %08X", (unsigned long long)(total_draws + frame_stats.draws), mask, t.color[0] ? t.color[0]->ea : 0, t.color[1] ? t.color[1]->ea : 0, t.color[2] ? t.color[2]->ea : 0, t.color[3] ? t.color[3]->ea : 0, t.depth ? t.depth->ea : 0, t.w, t.h, area.offset.x, area.offset.y, area.extent.width, area.extent.height, R(CLEAR_COLOR));
     pass_begin(t); query_end(); u32 c = R(CLEAR_COLOR), d = R(CLEAR_DEPTH); float col[4] = { (c >> 16 & 255) / 255.f, (c >> 8 & 255) / 255.f, (c & 255) / 255.f, (c >> 24) / 255.f };
     u32 cf = R(RT_FORMAT) & 31; if (cm && cf == 3) { col[0] = (c >> 11 & 31) / 31.f; col[1] = (c >> 5 & 63) / 63.f; col[2] = (c & 31) / 31.f; } else if (cm && (cf == 14 || cf == 15 || cf == 16)) std::swap(col[0], col[2]); else if (cm && (cf == 11 || cf == 12 || cf == 13) && c) kz_fatal(nullptr, "gpu: clear of a floating-point surface with %08X", c);
@@ -546,7 +550,9 @@ static void draw_now() {
     PipeKey k; memset(&k, 0, sizeof k); k.vprog = vprog->id; k.fprog = fprog->id; u32 slots = 0; static const bool every = [] { const char* e = getenv("KZ_FP_EVERY_OUTPUT"); return !e || *e != '0'; }(); for (int i = 0; i < target_count(); i++) if (write_mask(i) && (every || fi.out_mask >> i & 1)) slots |= 1u << i; // RSX writes an enabled target's output register even when the program leaves it alone (docs/RENDERER.md)
     bool z_test = R(DEPTH_TEST) & 1, z_write = z_test && R(DEPTH_WRITE) & 1, st_test = R(STENCIL_TEST) & 1, bounds = R(BOUNDS_TEST) & 1; u32 zfmt = R(RT_FORMAT) >> 5 & 7; if (zfmt == 1) st_test = false;
     Targets t = targets(slots, z_test || st_test || bounds); t.writes_depth = z_write; DrawCmd dc{}; region(t, true, dc.s.scissor); if (!dc.s.scissor.extent.width) return;
-    graded = grading_source(t, dc.s.scissor); for (Surface* s : t.color) if (s) surface_prepare(s, graded != nullptr); if (t.depth) surface_prepare(t.depth, false);
+    graded = grading_source(t, dc.s.scissor); const bool begins = scene_new && t.depth == scene_new && t.color[0] && t.color[1] && t.color[2] && t.color[3] && scene_way(); if (begins) scene_new = nullptr;
+    for (Surface* s : t.color) if (s) surface_prepare(s, graded || (begins && s->stamp && s->samples() == 2)); if (t.depth) surface_prepare(t.depth, false); // stamp: it was drawn to before, so there is a scene in it
+    if (begins && scene_way() == 2) for (Surface* s : t.color) { pass_end(); image_use(s->native, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, true); cmd_fn([i = s->native->i](VkCommandBuffer cb) { const VkClearColorValue v{ { 1, 0, 1, 1 } }; const VkImageSubresourceRange q{ VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 }; vkCmdClearColorImage(cb, i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &v, 1, &q); }); }
     if (rsx_depth_ready) { if (t.depth && z_write && t.w == 1280 && std::popcount(slots) >= 3) { solid_depth = t.depth; solid_color = t.color[0]; } else if (solid_depth && t.color[0] != solid_color) { if (!farthest_made && predicate < 0) farthest_make(solid_depth->native); solid_depth = nullptr; } }
 
     lap(2);
