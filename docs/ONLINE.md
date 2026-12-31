@@ -111,7 +111,7 @@ Nobody has to point their copy at a server. WARZONE is over the player's own ser
 
 - **Which servers** (`server_browse.h`). The player's own, and those in `online/server.txt`: links of open servers, one in each line, the most important first, at most 16. With online play on, the launcher and the game read the file at
   each start, every ten minutes while they run, and keep it as `userdata/servers_public.txt` for when it cannot be reached. At a start the servers of that copy are asked at once, while the new list is on its way. A new list takes its place even when it is empty; one that could not be read changes nothing.
-  `main` after a link is where WARZONE begins (MAIN SERVER): a mark in this file, never in what a server says.
+  `main` after a link is where WARZONE begins (MAIN SERVER): a mark in this file, never in what a server says. No server has it now, and then the launcher and the game speak of none.
 - **The order** (`browse_before`), in the launcher as in OPTIONS, CHANGE SERVER: those that answer, then where more people are, then the shorter delay. The delay is how long the server's port took to answer the TCP connection of such a request, the shortest
   of the last four (`tunnel_delay`); a server without a tunnel is on this PC or in the home network and has none. It is the way to the server. A match runs over its server, so the way of its host comes on top.
 - **Left out by the player** (HIDE in the launcher, `userdata/servers_hidden.txt`, a server's key in each line): it is asked once at each start, for its name, its matches are not shown and WARZONE does not begin there. SHOW, or joining it with its link, takes it back.
@@ -126,7 +126,7 @@ Nobody has to point their copy at a server. WARZONE is over the player's own ser
   address. When somebody comes or waits as well, the launcher makes a sound and its button in the taskbar blinks. Times and numbers are all that is kept (`data/company.json` at the server, `Company.cs`).
 - Each server is asked on a thread of its own while online play is on (when the launcher opens and every minute while its first page is shown) or ONLINE is open, when WARZONE is chosen and when JOIN GAME searches. The search waits up to 2.5 seconds for answers that are still to come. One that is off holds up nothing.
 - **Where WARZONE begins** (`choose` in `warzone.cpp`): at the server on this PC or one entered by hand, if that is what the launcher started with; else at the one chosen in the launcher or joined last (`use`), if it answers;
-  else where the most people are; else at any that answers. One that turns out to be gone, or does not let the player in, is passed over for the next. So is one that does not let the player in within 20 seconds of being chosen (`kTripMost`); if the player chose it, a message says that it does not answer. Only when none is left a message says so: the game waits up to 9 seconds for that,
+  else at the main server, if one is marked; else where the most people are; else at any that answers. One that turns out to be gone, or does not let the player in, is passed over for the next. So is one that does not let the player in within 20 seconds of being chosen (`kTripMost`); if the player chose it, a message says that it does not answer. Only when none is left a message says so: the game waits up to 9 seconds for that,
   as a server that was off may be back. The game is told the server before it signs in, so its own page with the servers does not open.
 - **JOIN GAME** (`edit_others` in `port_menu.cpp`) puts the rows of all servers in one order (`rank_of`): more people first, then the shorter delay, full matches last. `search_filters` gives the filters of the page to `match_fits`, so they count for all. Beside the list,
   the place where the closed servers had their region says on which server the chosen match is and how far that is, `NAME  -  45 MS` (in Japanese, Korean and Chinese it is a column). Behind the size stands how many bots the match has, `1/32  BOTS: 6`: the server counts only
@@ -161,7 +161,7 @@ the player's file (`sub_004B1EC8` in `net.cpp`), so no server is asked and none 
 
 - The address in the list is `s<id>.k2xpc.scee.com`. When the game goes there (`sub_004B1FA0`), K2XPC takes that server's address and root certificate. The game's
   sockets reach only the server chosen, until another is chosen.
-- `use` in the file names the server to begin at. When it is empty, or that server is off or does not let the player in, it is the main server, and if that is off too, where most people are (see "All servers at once").
+- `use` in the file names the server to begin at. When it is empty, or that server is off or does not let the player in, it is the main server, if one is marked, and else or if that is off too, where most people are (see "All servers at once").
 - `id` is the start of the SHA-256 of the root certificate, so a server that changes its certificate is another server.
 - Names and rules are text of other people: length, control characters and letters that turn the line around are checked, and `<` and `>` do not reach the page.
 - A server outside the local network is used only with an encrypted connection (`tunnel`).

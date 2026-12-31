@@ -100,7 +100,7 @@ struct Ui {
     HWND hwnd = nullptr; Com<ID2D1Factory> d2d; Com<ID2D1RenderTarget> rt; Com<ID2D1HwndRenderTarget> hrt; Com<IWICBitmap> offscreen; Com<IDWriteFactory> dw; Com<IWICImagingFactory> wic; // offscreen: KZ_LAUNCHER_SHOTS, for tests
     Com<IDWriteTextFormat> f_brand, f_sub, f_title, f_label, f_value, f_button, f_small, f_clock;
     Com<ID2D1Bitmap> icon, pic; fs::path art_from;
-    std::vector<Button> buttons; int focus = 0; float scale = 1, ox = 0, oy = 0; double t0 = 0; bool quit = false, updated = false, asked = false; LaunchChoice choice;
+    std::vector<Button> buttons; int focus = 0; float scale = 1, ox = 0, oy = 0; double t0 = 0; bool quit = false, updated = false, asked = false; LaunchChoice choice; bool touched = false; std::wstring title_was; // touched: the player has moved on this page of ONLINE; until then its first button is the chosen one, also when another takes that place
     // What costs is drawn once and kept: the field, and the page with its texts, on layers of the window's size. A frame is then the field, the ribbons (one small picture), the chosen button's light and
     // the page. The page is drawn again when what it says changes (page_key), and once a second. Before (1.0.4) everything was drawn at every refresh of the monitor: 24 shapes and each text four times (GitHub issues 51 and 53).
     Com<ID2D1BitmapRenderTarget> field, page_layer; Com<ID2D1Bitmap> ribbon_picture; bool by_pad = false; LPARAM mouse_last = -1; /* a controller was used last: its buttons are named */ std::wstring drawn_key; double drawn_at = -9, painted = -9; bool active = true, shown = true;
@@ -191,7 +191,8 @@ struct Ui {
 
     void rebuild_buttons(Status s) {
         if (updater.busy()) { buttons.clear(); if (updater.state == UpdateState::downloading) buttons.push_back({ L"CANCEL", [] { updater.cancel = true; } }); focus = 0; return; } // nothing else while files are being replaced
-        const std::wstring keep = focus >= 0 && focus < (int)buttons.size() ? buttons[focus].label : L""; buttons.clear();
+        if (const std::wstring t = online::open() ? online::title() : L""; t != title_was) { title_was = t; touched = false; }
+        const std::wstring keep = focus >= 0 && focus < (int)buttons.size() && (touched || !online::open()) ? buttons[focus].label : L""; buttons.clear();
         auto add = [&](const std::wstring& l, std::function<void()> f) { buttons.push_back({ l, std::move(f) }); };
         if (const int at = online::buttons(add, keep); at != -1) { focus = at; return; } // -2: none of them, a key of the drawn keyboard is chosen
         auto threads = [&] { const size_t at = buttons.size(); add(threads_label(), [this, at] { next_threads(); save_folder(); if (at < buttons.size()) buttons[at].label = threads_label(); }); };
@@ -214,7 +215,7 @@ struct Ui {
         focus = 0;                                                   // a new state: its main action first
     }
     void online_attach() {
-        online::attach({ hwnd, [this](const wchar_t* choose) { Status s; { std::lock_guard g(info_lock); s = info.status; } rebuild_buttons(s); for (size_t k = 0; k < buttons.size(); k++) if (buttons[k].label == choose) focus = (int)k; },
+        online::attach({ hwnd, [this](const wchar_t* choose) { Status s; { std::lock_guard g(info_lock); s = info.status; } rebuild_buttons(s); for (size_t k = 0; k < buttons.size(); k++) if (buttons[k].label == choose) { focus = (int)k; touched = true; } },
             [this] { std::lock_guard g(info_lock); choice = ready_choice(); quit = true; }, [] { save_folder(); }, [] { std::lock_guard g(info_lock); return info.status == Status::ready; } });
     }
     void back() { // ESC and B
@@ -357,8 +358,8 @@ struct Ui {
         e->Initialize(st, WICBitmapEncoderNoCache); e->CreateNewFrame(fr.put(), nullptr); fr->Initialize(nullptr); fr->WriteSource(offscreen, nullptr); fr->Commit(); e->Commit();
     }
     void activate() { if (focus >= 0 && focus < (int)buttons.size()) { auto f = buttons[focus].act; f(); } }
-    void go(int dx, int dy) { if (online::steer(dx, dy)) { if (entry::keys_chosen()) focus = -1; } else if (focus < 0) focus = 0; else move(dx + dy); }
-    void move(int d) { if (!buttons.empty()) focus = focus < 0 ? (d > 0 ? 0 : (int)buttons.size() - 1) : (focus + d + (int)buttons.size()) % (int)buttons.size(); }
+    void go(int dx, int dy) { touched = true; if (online::steer(dx, dy)) { if (entry::keys_chosen()) focus = -1; } else if (focus < 0) focus = 0; else move(dx + dy); }
+    void move(int d) { touched = true; if (!buttons.empty()) focus = focus < 0 ? (d > 0 ? 0 : (int)buttons.size() - 1) : (focus + d + (int)buttons.size()) % (int)buttons.size(); }
     D2D1_POINT_2F page(LPARAM lp) { const float dpi = (float)GetDpiForWindow(hwnd) / 96.f; return { (GET_X_LPARAM(lp) / dpi - ox) / scale, (GET_Y_LPARAM(lp) / dpi - oy) / scale }; }
     std::wstring pressed; // the button the mouse went down on
     int hit(D2D1_POINT_2F p) { for (size_t k = 0; k < buttons.size(); k++) { auto& r = buttons[k].r; if (p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom) return (int)k; } return -1; }
@@ -381,8 +382,8 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_SIZE: if (ui) { ui->shown = w != SIZE_MINIMIZED; if (ui->hrt && ui->shown) { ui->hrt->Resize(D2D1::SizeU(LOWORD(l), HIWORD(l))); ui->drop_layers(); } } return 0;
     case WM_PAINT: ValidateRect(h, nullptr); if (ui) ui->drawn_key.clear(); return 0;
     case WM_DPICHANGED: { const RECT* r = (const RECT*)l; SetWindowPos(h, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE); if (ui && ui->hrt) { ui->hrt->SetDpi((float)HIWORD(w), (float)HIWORD(w)); ui->drop_layers(); } return 0; }
-    case WM_MOUSEMOVE: if (ui) { if (l != ui->mouse_last) { if (ui->mouse_last != -1) ui->by_pad = false; ui->mouse_last = l; } // Windows also sends it when nothing moved
-        const int k = ui->hit(ui->page(l)); if (k >= 0) ui->focus = k; } return 0;
+    case WM_MOUSEMOVE: if (ui) { bool moved = false; if (l != ui->mouse_last) { if (ui->mouse_last != -1) { ui->by_pad = false; moved = true; } ui->mouse_last = l; } // Windows also sends it when nothing moved
+        const int k = ui->hit(ui->page(l)); if (k >= 0) { ui->focus = k; ui->touched |= moved; } } return 0;
     case WM_DROPFILES: { wchar_t f[1024] = L""; if (DragQueryFileW((HDROP)w, 0, f, 1024)) online::drop(f); DragFinish((HDROP)w); return 0; }
     case WM_CHAR: if (w == 0x16 && online::open() && online::paste()) return 0; if (entry::on()) entry::letter((wchar_t)w); return 0;
     case WM_LBUTTONDOWN: if (ui) { const D2D1_POINT_2F p = ui->page(l); if (online::click(p.x, p.y, true) && entry::on()) ui->focus = -1; const int k = ui->hit(p); ui->pressed = k >= 0 ? ui->buttons[k].label : L""; } return 0;

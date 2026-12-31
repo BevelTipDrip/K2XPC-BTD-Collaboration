@@ -191,7 +191,7 @@ NET(gethostbyname) { // struct hostent with 32-bit pointers: {name, aliases, s32
 // ---- sockets. The console's are BSD's: sockaddr_in is {u8 length, u8 family, u16 port, u32 address, 8 zero bytes}, the error numbers are BSD's, and
 // 0x1100 of the socket options makes one non-blocking. Windows' errors are BSD's plus 10000.
 enum : u32 { E_BADF = 9, E_ACCES = 13, E_INVAL = 22, E_AGAIN = 35, E_INPROGRESS = 36, E_NOPROTOOPT = 42, E_NETUNREACH = 51, E_CONNRESET = 54, E_TIMEDOUT = 60 };
-struct Sock { SOCKET s = INVALID_SOCKET; int type = 0; bool nb = false, connecting = false, asked = false, heard = false; u64 to = 0; }; // asked, heard: a connection that has sent, received something; to: what a TCP connection was asked for (silent_key)
+namespace { struct Sock { SOCKET s = INVALID_SOCKET; int type = 0; bool nb = false, connecting = false, asked = false, heard = false; u64 to = 0; }; } // offline.cpp has a Sock of its own. asked, heard: a connection that has sent, received something; to: what a TCP connection was asked for (silent_key)
 static std::mutex lock; static std::map<u32, Sock> socks;
 static bool find(u32 id, Sock& out) { std::lock_guard g(lock); auto i = socks.find(id); if (i == socks.end()) return false; out = i->second; return true; }
 static void set_connecting(u32 id, bool v) { std::lock_guard g(lock); if (auto i = socks.find(id); i != socks.end()) i->second.connecting = v; }
