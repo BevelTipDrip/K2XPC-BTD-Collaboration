@@ -6,10 +6,10 @@
 # (the version of Visual Studio's, so that the game code compiles as in development) and Python's 3.12.10 embeddable package.
 cd "$(dirname "$0")/../.."; B=${1:-build/pkg}; O=${2:-build/package/K2XPC}
 . ./env.sh; [ -f "$B/build.ninja" ] || cmake -S . -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang-cl -DK2XPC_PACKAGE=ON -DKZ_PLAYER=ON -DKZ_PGO_RT=use > /dev/null || exit 1
-ninja -C "$B" kz2 k2xpc_skip | grep -E "error|FAILED" && exit 1
+ninja -C "$B" kz2 | grep -E "error|FAILED" && exit 1
 TC=build/toolchain; [ -x "$TC/llvm/bin/clang-cl.exe" ] && [ -x "$TC/python/python.exe" ] || { echo "build/toolchain is missing: run tools/package/get_toolchain.sh"; exit 1; }
 rm -rf "$O"; mkdir -p "$O/sdk/include/kz" "$O/sdk/game" "$O/sdk/lib" "$O/sdk/shaders" "$O/tools/spurecomp" "$O/tools/shaders" "$O/tools/psarc" "$O/tools/versions" "$O/toolchain/llvm/bin" "$O/toolchain/llvm/lib/clang" "$O/game"
-cp "$B/K2XPC.exe" "$B/K2XPC Skip Launcher.exe" "$O/"
+cp "$B/K2XPC.exe" "$O/"
 D="$O/UPDATE AND GAME DATA HERE"; mkdir -p "$D"   # where the player puts the game; the launcher writes the same note when it is missing (kDataFolderNote in launcher.cpp)
 sed 's/$/\r/' > "$D/READ ME - WHAT GOES HERE.txt" <<'EOT'
 Put your own copy of Killzone 2 in this folder, in folders of any name:
@@ -95,8 +95,8 @@ Put this folder somewhere you can write to (not Program Files).
    older processors. Each thread can need 1.5 GB of memory, so choose fewer if the PC runs short.
 4. PLAY.
 
-K2XPC Skip Launcher.exe starts the game straight away, without the launcher, once everything above is done. If something is
-missing it opens the launcher instead. Keep it in this folder; a shortcut to it can go anywhere.
+DESKTOP SHORTCUT in the launcher puts a shortcut on your desktop that starts the game straight away, without the launcher. If
+something is missing it opens the launcher instead. Versions up to 0.1.1 had K2XPC Skip Launcher.exe for this; you can delete it.
 
 Updates: when it opens, the launcher asks GitHub whether there is a newer K2XPC. If there is, UPDATE TO ... appears at the top: press it and
 K2XPC downloads it, installs it, starts again and shows "what changed.txt". Your saves, settings and game files stay as they are. To switch

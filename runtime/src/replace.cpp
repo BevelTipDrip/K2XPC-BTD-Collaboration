@@ -12,7 +12,7 @@
 typedef uint8_t u8; typedef uint32_t u32; typedef uint64_t u64; typedef int32_t s32;
 
 // The length of the instructions at p that fill at least n bytes, or 0. Only what a function begins with and what does not depend on where it stands: pushes and
-// "sub rsp" (nothing a jump inside the function comes back to, either). Small functions begin with reading the game's registers from the context, their first argument: that is before all
+// "sub rsp" (nothing a jump inside the function comes back to, either). Small functions begin with a number or with reading the game's registers from the context, their first argument: that is before all
 // of the function's own places, too.
 static u32 beginning(const u8* p, u32 n) {
 #ifdef _WIN32
@@ -28,6 +28,7 @@ static u32 beginning(const u8* p, u32 n) {
         else if (p[i] == 0x41 && p[i + 1] >= 0x50 && p[i + 1] <= 0x57) i += 2;
         else if (p[i] == 0x48 && p[i + 1] == 0x83 && p[i + 2] == 0xEC) i += 4;
         else if (p[i] == 0x48 && p[i + 1] == 0x81 && p[i + 2] == 0xEC) i += 7;
+        else if (p[i] >= 0xB8 && p[i] <= 0xBF) i += 5;   // mov register, number
         else return 0;
     }
     return i;

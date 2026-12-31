@@ -41,7 +41,7 @@ static void scan() { // they may come and go
     SDL_free(ids);
 }
 static void rumble(Pad& p, uint64_t now) { // SDL's runs out by itself; one that goes on is asked for again
-    const bool on = p.small || p.large; if (!p.changed && !(on && now - p.sent > 2000)) return; p.changed = false; p.sent = now; SDL_RumbleGamepad(p.g, (Uint16)(p.large * 257), (Uint16)(p.small ? 65535 : 0), on ? 5000 : 0);
+    const bool on = p.small || p.large; if (!p.changed && !(on && now - p.sent > 2000)) return; p.changed = false; p.sent = now; SDL_RumbleGamepad(p.g, (Uint16)(p.large * 257), (Uint16)(p.small * 257), on ? 5000 : 0);
 }
 static void pads_main() {
     SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_HIGH); if (!sdl_start(SDL_INIT_GAMEPAD)) { kz_log("controllers: SDL cannot start (%s)", SDL_GetError()); return; } SDL_SetGamepadEventsEnabled(false); SDL_SetJoystickEventsEnabled(false);

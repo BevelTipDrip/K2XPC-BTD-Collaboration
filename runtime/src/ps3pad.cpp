@@ -43,8 +43,8 @@ void YawZero::add(int v) {
 }
 // The command that makes it send, and the motors and lights (output report 01, without its number)
 const uint8_t DS3_START[4] = { 0x42, 0x0C, 0, 0 };
-void ds3_output(uint8_t out[48], uint8_t small_on, uint8_t large) {
-    memset(out, 0, 48); out[1] = out[3] = 0xFE; out[2] = small_on ? 1 : 0; out[4] = large; out[9] = 0x02; // five seconds at most: a game that stopped leaves no motor running; player light 1
+void ds3_output(uint8_t out[48], uint8_t small, uint8_t large) {
+    memset(out, 0, 48); out[1] = out[3] = 0xFE; out[2] = small >= 127 ? 1 : 0; /* this one only knows on and off */ out[4] = large; out[9] = 0x02; // five seconds at most: a game that stopped leaves no motor running; player light 1
     for (int i = 0; i < 4; i++) { static const uint8_t led[5] = { 0xFF, 0x27, 0x10, 0x00, 0x32 }; memcpy(out + 10 + i * 5, led, 5); }
 }
 

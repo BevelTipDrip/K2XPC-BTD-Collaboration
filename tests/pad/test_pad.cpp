@@ -120,7 +120,7 @@ int main(int argc, char** argv) {
         q[3] = 1; q[18] = 90; ds3_decode(q, 49, 490, v); CHECK(v.l2 == 90 && v.r2 == 0); q[3] = 0; ds3_decode(q, 49, 490, v); CHECK(v.l2 == 0); // a touch below the button's threshold counts for nothing
         CHECK(!ds3_decode(q, 48, 490, v)); q[0] = 0; CHECK(!ds3_decode(q, 49, 490, v));
         YawZero z; for (int i = 0; i < 49; i++) z.add(490 + i % 3); CHECK(!z.known); z.add(490); CHECK(z.known && z.zero > 490 && z.zero < 492); for (int i = 0; i < 50; i++) z.add(490 + i * 4); CHECK(z.zero < 492); // turning does not move the zero
-        uint8_t o[48]; ds3_output(o, 1, 200); CHECK(o[2] == 1 && o[4] == 200 && o[1] == 0xFE && o[9] == 2); ds3_output(o, 0, 0); CHECK(!o[2] && !o[4]);
+        uint8_t o[48]; ds3_output(o, 255, 200); CHECK(o[2] == 1 && o[4] == 200 && o[1] == 0xFE && o[9] == 2); ds3_output(o, 0, 0); CHECK(!o[2] && !o[4]); ds3_output(o, 127, 100); CHECK(o[2] == 1 && o[4] == 100); ds3_output(o, 100, 78); CHECK(!o[2] && o[4] == 78); // the small motor knows on and off only: on from half the strength on
     }
     { // DualSense: the same meaning at its own places
         uint8_t q[78] = { 1, 128, 128, 128, 128, 0, 0, 0, 8 }; Ds4Calib k; PadState v;

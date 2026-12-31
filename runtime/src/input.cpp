@@ -4,6 +4,7 @@
 #include "port_settings.h"
 #include "kbm.h"
 #include "gyro.h"
+#include "stick_use.h"
 #include "stick_zone.h"
 #include "pad.h"
 #include "pad_map.h"
@@ -31,17 +32,18 @@ static constexpr u32 PAD_UNINIT = 0x80121103, PAD_PARAM = 0x80121104, PAD_NODEV 
 
 #ifdef _WIN32
 // port -> XInput user index, or -1. Absent users are re-checked once a second, because asking about them is slow.
+static bool xinput_state(DWORD i, XINPUT_STATE& s) { static LastGood<XINPUT_STATE> last[4]; static std::mutex m; const bool ok = XInputGetState(i, &s) == ERROR_SUCCESS; std::lock_guard g(m); return last[i].take(ok, s, (s64)GetTickCount64()); }
 static int xinput_at(int n) {
     static std::atomic<u64> next[4]; static std::atomic<bool> here[4]; u64 now = GetTickCount64();
     for (int i = 0; i < 4; i++) {
         if (!here[i] && now < next[i]) continue;
-        XINPUT_STATE s; here[i] = XInputGetState(i, &s) == ERROR_SUCCESS; if (!here[i]) { next[i] = now + 1000; continue; }
+        XINPUT_STATE s; const bool is = xinput_state(i, s); here[i] = is; if (!is) { next[i] = now + 1000; continue; }
         if (!n--) return i;
     }
     return -1;
 }
 static bool xinput_read(int user, PadState& p) {
-    XINPUT_STATE s; if (XInputGetState(user, &s) != ERROR_SUCCESS) return false;
+    XINPUT_STATE s; if (!xinput_state(user, s)) return false;
     auto& g = s.Gamepad; auto on = [&](u32 m) { return (g.wButtons & m) != 0; };
     p.d1 = (u8)(on(XINPUT_GAMEPAD_BACK) | on(XINPUT_GAMEPAD_LEFT_THUMB) << 1 | on(XINPUT_GAMEPAD_RIGHT_THUMB) << 2 | on(XINPUT_GAMEPAD_START) << 3 |
         on(XINPUT_GAMEPAD_DPAD_UP) << 4 | on(XINPUT_GAMEPAD_DPAD_RIGHT) << 5 | on(XINPUT_GAMEPAD_DPAD_DOWN) << 6 | on(XINPUT_GAMEPAD_DPAD_LEFT) << 7);
@@ -54,7 +56,7 @@ static bool xinput_read(int user, PadState& p) {
     if ((p.d2 & 12) == 12) pad_tilt(p, g.sThumbLX / 32768.0f);
     return true;
 }
-static bool xinput_rumble(int user, u8 small, u8 large) { XINPUT_VIBRATION v{ (WORD)(large * 257), (WORD)(small ? 65535 : 0) }; return XInputSetState(user, &v) == ERROR_SUCCESS; }
+static bool xinput_rumble(int user, u8 small, u8 large) { XINPUT_VIBRATION v{ (WORD)(large * 257), (WORD)(small * 257) }; return XInputSetState(user, &v) == ERROR_SUCCESS; }
 bool steam_hid_live(); bool xinput_there() { return xinput_at(0) >= 0; }
 static int xinput_kind(int) { return steam_hid_live() ? 3 : 2; } // a Steam Controller, which Steam passes on as an Xbox one, has the Deck's buttons
 #else // linux/src/pads.cpp
@@ -81,7 +83,7 @@ static bool script_read(PadState& p) {
 static bool live_read(PadState& p) {
     static const char* path = getenv("KZ_PAD_LIVE"); if (!path) return false; static std::mutex m; static u64 next; static PadState now; static float turn, spin[2], lean; std::lock_guard g(m);
     if (u64 t = GetTickCount64(); t >= next) {
-        next = t + 15; char w[256] = ""; if (FILE* f = fopen(path, "rb")) { size_t n = fread(w, 1, 255, f); w[n] = 0; fclose(f); } now = {}; turn = spin[0] = spin[1] = lean = 0;
+        next = t + 15; char w[256] = ""; FILE* f = fopen(path, "rb"); if (f) { size_t n = fread(w, 1, 255, f); w[n] = 0; fclose(f); now = {}; turn = spin[0] = spin[1] = lean = 0; } /* being replaced just now: as before */
         static const struct { const char* n; u8 d1, d2, lx, ly, rx, ry; } k[] = { {"select", 1}, {"l3", 2}, {"r3", 4}, {"start", 8}, {"up", 16}, {"right", 32}, {"down", 64}, {"left", 128}, {"l2", 0, 1}, {"r2", 0, 2}, {"l1", 0, 4}, {"r1", 0, 8}, {"triangle", 0, 16}, {"circle", 0, 32}, {"cross", 0, 64}, {"square", 0, 128}, {"l3", 2}, {"r3", 4},
             {"walk", 0, 0, 128, 1}, {"back", 0, 0, 128, 255}, {"stepl", 0, 0, 1, 128}, {"stepr", 0, 0, 255, 128}, {"lookl", 0, 0, 0, 0, 48, 128}, {"lookr", 0, 0, 0, 0, 208, 128}, {"looku", 0, 0, 0, 0, 128, 64}, {"lookd", 0, 0, 0, 0, 128, 192} };
         for (char* s = strtok(w, " \r\n"); s; s = strtok(nullptr, " \r\n")) { if (!strcmp(s, "quit")) sysutil_request_exit(); if (!strncmp(s, "rx/", 3)) now.rx = (u8)atoi(s + 3); if (!strncmp(s, "ry/", 3)) now.ry = (u8)atoi(s + 3); if (!strncmp(s, "lx/", 3)) now.lx = (u8)atoi(s + 3); if (!strncmp(s, "ly/", 3)) now.ly = (u8)atoi(s + 3); /* tests: the sticks at this value */ if (!strncmp(s, "gx/", 3)) spin[0] = (float)atof(s + 3); if (!strncmp(s, "gy/", 3)) spin[1] = (float)atof(s + 3); /* the controller itself turned right and up about its own axes, degrees a second */ if (!strncmp(s, "lean/", 5)) lean = (float)atof(s + 5) / 57.29578f; /* held with its right side so many degrees down */ if (!strcmp(s, "tiltr")) turn = .5f; if (!strcmp(s, "tiltl")) turn = -.5f; for (auto& b : k) if (!strcmp(s, b.n)) { now.d1 |= b.d1; now.d2 |= b.d2; if (b.lx && b.lx != 128) now.lx = b.lx == 1 ? 0 : b.lx; if (b.ly && b.ly != 128) now.ly = b.ly == 1 ? 0 : b.ly; if (b.rx && b.rx != 128) now.rx = b.rx; if (b.ry && b.ry != 128) now.ry = b.ry; } }
@@ -137,13 +139,14 @@ HLE(cellPadGetData) { // (port, {s32 length, u16 button[64]}*)
     b[20] = s.sx; b[21] = s.sy; b[22] = s.sz; b[23] = s.sg;
     st32(P(o), 24); for (int i = 0; i < 24; i++) st16(P(o + 4 + i * 2), b[i]); RET(OK);
 }
-// VIBRATION OFF (PC SETTINGS > CONTROLLER): the motors stay still; the game is told it worked.
+// VIBRATION OFF (PC SETTINGS > CONTROLLER): the motors stay still; the game is told it worked. VIBRATION STRENGTH (ACCESSIBILITY): both motors get that share. The game only switches the small one on and off, the controllers take a strength for it (a PS3 controller does not: on from half the strength on).
 void pad_rumble_stop() { for (int i = 0; i < 4; i++) { ds4_rumble(i, 0, 0); xinput_rumble(i, 0, 0); } }
 HLE(cellPadSetActDirect) { // (port, {u8 small motor on/off, u8 large motor 0..255}*)
-    if (!pad_on) RET(PAD_UNINIT); u32 port = A32(0); if (port > 6) RET(PAD_PARAM); u8* p = P(A(1)); int n = dualshocks(); u8 off[2] = { 0, 0 }; if (!port_settings().vibration) p = off;
-    if ((int)port < n) { ds4_rumble((int)port, p[0], p[1]); RET(OK); }
+    if (!pad_on) RET(PAD_UNINIT); u32 port = A32(0); if (port > 6) RET(PAD_PARAM); u8* p = P(A(1)); int n = dualshocks(); const int part = vibration_percent(); const u8 m[2] = { (u8)(p[0] ? 255 * part / 100 : 0), (u8)((p[1] * part + 99) / 100) }; // what was asked for at all stays more than nothing
+    if (static const bool log = getenv("KZ_RUMBLE_LOG") != nullptr; log) kz_log("rumble: %u %u at %d%%: %u %u", p[0], p[1], part, m[0], m[1]);
+    if ((int)port < n) { ds4_rumble((int)port, m[0], m[1]); RET(OK); }
     int u = xinput_at((int)port - n); if (u < 0) RET(PAD_NODEV);
-    RET(xinput_rumble(u, p[0], p[1]) ? OK : PAD_NODEV);
+    RET(xinput_rumble(u, m[0], m[1]) ? OK : PAD_NODEV);
 }
 HLE(cellKbInit) { RET(OK); }
 HLE(cellKbEnd) { RET(OK); }
