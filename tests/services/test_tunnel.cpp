@@ -72,6 +72,7 @@ static void against(const std::string& address, const std::string& text) {
     { const SOCKET x = ::socket(AF_INET, SOCK_DGRAM, 0); ::setsockopt(x, SOL_SOCKET, SO_RCVTIMEO, (char*)&(ms = 300), 4); ::sendto(x, "hello", 5, 0, (sockaddr*)&to[0][0], sizeof to[0][0]); CHECK(::recv(x, b.data(), 100, 0) < 0, "a socket that is not the game's"); closesocket(x); } for (SOCKET x : u) closesocket(x);
 }
 // Between the client and the gateway: can cut all connections, stay shut, and lose datagrams.
+namespace { // tunnel.cpp has a Relay of its own
 struct Relay {
     SOCKET tcp, udp; sockaddr_in to{}; uint16_t port = 0; std::atomic<bool> shut{ false }, over{ false }; std::atomic<int> lose{ 0 }, made{ 0 }; std::mutex m; std::vector<SOCKET> open; std::list<std::thread> threads; // a list: the first one adds to it
     Relay(const std::string& address, uint16_t gate) {
@@ -88,6 +89,7 @@ struct Relay {
     void cut() { std::lock_guard g(m); for (SOCKET s : open) ::shutdown(s, SD_BOTH); }
     ~Relay() { over = true; closesocket(tcp); cut(); for (auto& x : threads) x.join(); for (SOCKET s : open) closesocket(s); closesocket(udp); }
 };
+}
 static void cut_off(const std::string& address, const std::string& text) {
     std::string hash, w; uint16_t gate; tunnel_text(text, hash, gate); Relay r(address, gate); Tunnel* t = tunnel_to("127.0.0.1", hash + ":" + std::to_string(r.port), w); CHECK(r.port && t, "%s", w.c_str()); if (!r.port || !t) return; tunnel_as(t, own_key, own_server);
     const SOCKET u = ::socket(AF_INET, SOCK_DGRAM, 0); sockaddr_in to{}; DWORD ms = 20; ::setsockopt(u, SOL_SOCKET, SO_RCVTIMEO, (char*)&ms, 4); CHECK(tunnel_udp(t, u, 50000, &to)); int number = 0;
