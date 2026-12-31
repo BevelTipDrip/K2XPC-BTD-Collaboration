@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**52 changes in use**, 28 built but not used, 8 tried and dropped, 8 for measuring. Last card changed: 2026-12-30.
+**53 changes in use**, 28 built but not used, 8 tried and dropped, 8 for measuring. Last card changed: 2026-12-31.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -181,6 +181,7 @@ translated code still does. C++ can read the game's memory where it is, and use 
 | [regflow-interrupts](../changes/spurs/regflow-interrupts.md) | The engine's SPU programs switch interrupts off and on around each transfer. Every time, up to 120 registers were stored for a handler that hardly ever runs. | the particles' update 13 to 16 % less time, their feeder 31 %; all SPU work 3 % less standing, 6 % in motion; six cores 1 % low some 4 fps higher | always on |
 | [regflow-tail-calls](../changes/spurs/regflow-tail-calls.md) | The physics stored all 128 registers of an SPU at every call and read dozens back. The translator could avoid that already, but one kind of jump had switched it off. | elf01 21 % less time (265 → 210 ms in an explosion), the wait for a physics step 1.24 → 1.05 ms; six cores: nothing measurable on top | always on |
 | [screen-rate](../changes/runtime/screen-rate.md) | On the Steam Deck the screen's rate is a slider. When it is not exactly the game's 60, or has been changed four times, game and screen drift against each other, and the picture turns uneven for a while, again and again. Now the game goes along with the screen. | on a pretended screen 60.003 a second instead of 59.940 after the fourth change; on the Deck with one change no different from before | always on |
+| [upstream-features](../changes/runtime/upstream-features.md) | Features of the original project, taken over into ours: the mouse in vehicles and at mounted guns, aiming that goes with the zoom, no head bob, vibration strength, finer soldiers, ranks in Skirmish. | features, not speed | always on |
 <!-- end -->
 
 ### Building the game code

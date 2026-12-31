@@ -18,6 +18,8 @@ docs:
 ---
 ## Now (2026-12-29)
 
+**2026-12-31, 02:31: 0.1.1 is OUT** (tag btd-0.1.1, 9d152f3; the user: "Yes, you can publish 0.1.1"). The packages started once each, the Deck's through the cut scene that crashed. The launcher of 0.1.0 found it, downloaded and installed it, and the settings stayed (tried off screen in a copy).
+
 **2026-12-30, 20:49: OUT.** https://github.com/BevelTipDrip/K2XPC-BTD-Collaboration/releases/tag/btd-0.1.0, a pre-release, with `K2XPC-BTD-0.1.0.zip`, `K2XPC-BTD-x86_64.AppImage` and `SHA256SUMS.txt`. The user: "Let's push out the release, we can keep working on pacing/performance improvements, but this is way way better than the upstream." Branch `release/btd-0.1` and tag `btd-0.1.0` at 1afa300; Issues of the fork switched on (testers report there).
 - Before it: suites passed (text, pad, mouse, renderer in nine variants, settings); both packages started once as they went out (rw-final on the PC, rl-final on the Deck through the canisters' explosion), no error; nothing private in the branch, the zip and the text.
 - Measured for the text that day: FULLSCREEN against BORDERLESS ([data](../docs/data/display-mode-2026-12-30.txt)). Upstream is at 1.2.0; the table compares with 1.1.6 and says so.

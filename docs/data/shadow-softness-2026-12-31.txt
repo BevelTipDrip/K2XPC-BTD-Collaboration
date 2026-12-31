@@ -1,0 +1,16 @@
+Why the sun's shadows look soft and grainy, also at SHADOW QUALITY 4096. 2026-12-31. Read in a program of the sun taken from a recording (level2.kzc, draws 432 and 940), then tried in the replay.
+
+What the program does. For each of the engine's two samples of a pixel it looks into the shadow map at two places and takes their mean; each look is one comparison with the card's 2x2 filter. The places are constants of the
+program, in parts of the map: four in all, from the pixel's own place, in texels of a map of 1024:
+  near and middle map   sample 1: (-1.24, 0.98) and (1.08, -0.56)    sample 2: (0.57, 1.12) and (-1.07, -0.98)
+  the third             half as far
+So at 1024 four looks 1 to 1.6 texels off the middle, each two texels wide, cover each other and give a soft edge. In a map of 4096 they are 4 to 6 texels apart, and each is still two wide: the edge stands there four times
+beside itself, each a quarter as dark. It is as wide as before, only in steps instead of smooth. More texels do not change that.
+
+Tried: the four places at a quarter of their distance (the recording's constants changed, KZ_SHADOWS=4096, 3840x2160): the picture differs along the edges of the shadows and in what the weapon and hands throw on themselves,
+nowhere else, and the edges are sharp and clean. (captures/pages/shadow-edges-2026-12-31.png, on this PC only: the game's picture.)
+
+Upstream's 4096 SOFT (1.1.9, 1.2.1) finds the same twelve programs of the sun and puts something else in the place of the sum: 8 looks for what stands before the light, then 12 compared ones within a width that grows with
+the distance to it. Sharp at the feet, soft farther away; +0.3 to 1 ms on an RTX 3080 by its own numbers.
+
+Two ways for us, not built: SHARP: the places go with the map (1024 / width), as many looks as now, so no cost to speak of [inferred]; what the weapon throws on itself has to be looked at (bias). SOFT: upstream's.
