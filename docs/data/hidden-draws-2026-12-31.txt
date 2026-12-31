@@ -1,0 +1,16 @@
+What the hidden draws are, where, and what covers them. The user, 2026-12-31: "For the invisible draws, are you able to see what they are and where? Can we Ee what they're occluded by in the data we have?" The capture of the bad direction at the
+bridge (bug_20261231_052209, LEVEL OF DETAIL 300), replayed at 1920x1080, one sample (tools/xray, branch test/xray). 1,339 solid draws, 499 hidden, 73,372 of 229,073 triangles. The picture is on this PC only.
+
+group (by place in the picture)     draws  triangles  distance  behind what one sees   a tight box would do: with today's margins, without the 5 m/s, with one cell only
+set into what covers them             109    5,527      93 m      less than 0.3 m         0    0    0     bolts, small parts on the building ahead
+towers behind the pistol and hands    108   18,611      32 m      31 m                   56   56   91     two structures of many pieces
+tanks and posts behind a ledge         92   16,683      99 m      7.5 m                  11   31   31     three tanks, whole
+building behind the wall, left edge    71   12,103      58 m      11 m                   36   44   44     27 of them touch the edge of the picture
+behind the railing and the box         49    8,982      39 m      38 m                    8   24   34
+the rest                               70   11,466      56 m      2.8 m                   8   20   24
+all                                   499   73,372                                      119  175  224
+
+- Covered to 90 % or more by one single draw: 180; 50 to 90 %: 246; by many: 73. Whole objects (same constants for the vertex program) hidden: 413 draws, parts of objects that show elsewhere: 86.
+- "Tight box": round the pixels it would have, with its nearest depth, against the depth of this very frame in cells of 1/512. None of them was found in play, so the engine's own boxes are wider than what is in them [inferred], and the picture is 10 ms old.
+- Margins: one cell; what stands in front is taken to move at 5 m/s (KZ_HZB_MOVING), which is 11 cells at 1 m and 8 round the railing; round the weapon 4 more. And a box that reaches over an edge to which the view has just turned counts as seen.
+- First reading wrong: the sky had numbers of the frame before in it, and 195 draws seemed to lie behind the weapon. Cleared, 108.
