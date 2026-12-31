@@ -232,8 +232,13 @@ static void seen_flush() { // the solid scene is complete, or something else com
     }
     pass_end();
 }
+struct WhoUp { u32 s, n, how; }; static std::vector<WhoUp> who_now; static u64 who_c[6][8]; static std::unordered_map<u64, u32> who_seen; static u64 who_flip;
+void who_upload(u32 s, u32 n, u32 how) { who_now.push_back({ s, n, how }); }
+static void who_draw(u32 kind) { extern u64 stat_flips; if (who_flip != stat_flips) { who_flip = stat_flips; static const char* const N[6] = { "shadow maps", "depth alone", "solid", "over it", "whole pictures", "" };
+        for (u32 k = 0; k < 5; k++) if (who_c[k][0]) printf("WHO flip %llu %-14s draws %5llu | copied %4llu %6llu KB | of it the same range copied before in this frame %4llu %6llu KB | again in the batch %4llu | kept there %5llu %6llu KB\n", (unsigned long long)who_flip, N[k], who_c[k][0], who_c[k][1], who_c[k][2] / 1024, who_c[k][3], who_c[k][4] / 1024, who_c[k][5], who_c[k][6], who_c[k][7] / 1024); memset(who_c, 0, sizeof who_c); who_seen.clear(); }
+    auto& c = who_c[kind]; c[0]++; for (auto& w : who_now) { if (w.how == 0) { c[1]++; c[2] += w.n; if (who_seen[(u64)w.s << 32 | w.n]++) c[3]++, c[4] += w.n; } else if (w.how == 1) c[5]++; else c[6]++, c[7] += w.n; } who_now.clear(); }
 static void seen_draw(const Targets& t, u32 slots, bool z_write, bool blends, const DrawCmd& dc) { // after the draw itself
-    const bool solid = t.depth && z_write && std::popcount(slots) >= 3; const u32 kind = solid ? 2 : !t.depth ? 4 : slots ? 3 : t.w == 1280 ? 1 : 0; seen.kinds[kind]++; seen.corners[kind] += dc.count;
+    const bool solid = t.depth && z_write && std::popcount(slots) >= 3; const u32 kind = solid ? 2 : !t.depth ? 4 : slots ? 3 : t.w == 1280 ? 1 : 0; who_draw(kind); if (!seen_now) return; seen.kinds[kind]++; seen.corners[kind] += dc.count;
     if (solid && !blends) { seen_on = t; seen_list.push_back({ dc, dc.count }); }
 }
 extern u64 stat_flips; // pipeline.cpp
@@ -586,8 +591,8 @@ static void draw_now() {
         if (is_bare_blood() && at_block[0] == b && (R(VTXFMT) & 15) == VT_F && (R(VTXFMT) >> 4 & 15) >= 2 && bl[b].stride >= 8) { // a copy of our own, the outer ring moved
             static std::vector<u8> own; own.assign(guest(s), guest(s) + n); const u32 first = start[0] + ix.lo * bl[b].stride - s; widen_blood(own.data() + first, bl[b].stride, std::min(ix.hi - ix.lo + 1, (n - first - 8) / bl[b].stride + 1));
             RingPtr r = vring_alloc(n, s & 3); memcpy(r.p, own.data(), n); bl[b].off = r.off - s; continue; }
-        if (u32 place; mirror(s, n, place)) { bl[b].off = place; continue; }
-        bool there = false; Sent* const again = sent_find(s, n, there); if (there) { bl[b].off = again->off; audit::count(audit::VERTEX_AGAIN, n); continue; } if (audit::on) { audit::count(mirror_no, n); if (audit::hash_now.load(std::memory_order_relaxed)) { const bool same = audit::same((u64)s << 32 | n, guest(s), n); if (same) audit::count(audit::SAME_VERTEX, n); const u64 a0 = audit::now(); audit::put(audit::VERTICES, a0, a0, s, same, n); } } RingPtr r = vring_alloc(n, s & 3); if (n < 192) memcpy(r.p, guest(s), n); else chore({ [](const Chore& c) { memcpy(c.dst, c.src, c.n); }, r.p, guest(s), n }); bl[b].off = r.off - s; if (again) *again = { s, n, bl[b].off, chores_settled, cur->id }; }
+        if (u32 place; mirror(s, n, place)) { { extern void who_upload(u32, u32, u32); who_upload(s, n, 2); } bl[b].off = place; continue; }
+        bool there = false; Sent* const again = sent_find(s, n, there); if (there) { { extern void who_upload(u32, u32, u32); who_upload(s, n, 1); } bl[b].off = again->off; audit::count(audit::VERTEX_AGAIN, n); continue; } { extern void who_upload(u32, u32, u32); who_upload(s, n, 0); } if (audit::on) { audit::count(mirror_no, n); if (audit::hash_now.load(std::memory_order_relaxed)) { const bool same = audit::same((u64)s << 32 | n, guest(s), n); if (same) audit::count(audit::SAME_VERTEX, n); const u64 a0 = audit::now(); audit::put(audit::VERTICES, a0, a0, s, same, n); } } RingPtr r = vring_alloc(n, s & 3); if (n < 192) memcpy(r.p, guest(s), n); else chore({ [](const Chore& c) { memcpy(c.dst, c.src, c.n); }, r.p, guest(s), n }); bl[b].off = r.off - s; if (again) *again = { s, n, bl[b].off, chores_settled, cur->id }; }
     u32 imm_off = 0; if (imm) { RingPtr r = vring_alloc(imm * 256, 0); memcpy(r.p, immediate.data(), (size_t)imm * 256); imm_off = r.off; } else if (use_inline) { RingPtr r = vring_alloc((u32)inline_words.size() * 4, 0); memcpy(r.p, inline_words.data(), inline_words.size() * 4); imm_off = r.off; }
 
     // ASPECT RATIO (flat_draw above)
@@ -677,7 +682,7 @@ static void draw_now() {
     if (cur->query_count >= QUERIES_PER_BATCH) kz_fatal(nullptr, "gpu: more than %u pixel counts in one batch", QUERIES_PER_BATCH);
     if (seen_now && !seen_list.empty() && t.color[0] != seen_on.color[0]) [[unlikely]] seen_flush();
     pass_begin(t); count_pixels(); cur->cmds.push_back({ Cmd::DRAW, (u32)cur->draws.size() }); cur->draws.push_back(dc); pass_drawn(t, slots, z_write || (st_test && (s.st_write_mask[0] | s.st_write_mask[1])), s.scissor, !z_write); lap(5);
-    if (seen_now) [[unlikely]] seen_draw(t, slots, z_write, (k.blend[0] | k.blend[1] | k.blend[2] | k.blend[3]) & 1, dc);
+    seen_draw(t, slots, z_write, (k.blend[0] | k.blend[1] | k.blend[2] | k.blend[3]) & 1, dc);
     // The GPU works on a frame while the rest of it is still being read: the engine's post effects wait for its first pictures.
     // KZ_PIECE=draws: with KZ_POST_AT_ONCE they do not, and the card has the frame before to work on. Each new batch cuts the open pass in two: the scene went to the card in eleven pieces, and that took 8 % of its time (kb, fewer-batches)
     static const u32 piece = [] { const char* e = getenv("KZ_PIECE"); return e ? (u32)atoi(e) : 100u; }(); if (cur->draws.size() >= piece && predicate < 0) batch_submit();
