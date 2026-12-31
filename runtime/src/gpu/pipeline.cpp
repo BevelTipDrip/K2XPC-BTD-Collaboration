@@ -55,7 +55,7 @@ static u64 structure_hash(const u8* code, const FpInfo& i, bool wide, std::vecto
 // as far as they are fine enough for it: the samples never stand closer than as many texels as on the console, so SHADOW QUALITY decides how much is left of the jump, and with the console's 1024 nothing changes.
 // SHADOW DISTANCE above 100 % makes every map cover that much more ground (shadow_range.cpp); the blur is made narrower by as much, by the same rule, so that shadows close by look as they did.
 // The programs that draw the sun with a shadow, all of the game's: how long each is, and at which quads stand its matrix from the eye to the map and the offsets of its samples, each from the one before.
-struct SunProgram { u16 size, m[4], taps[12]; };
+struct SunProgram { u16 size, m[4], taps[12], depth = 0; }; // depth: only a lamp has it
 static const SunProgram sun_programs[] = {
     { 1600, { 36, 34, 38, 45 }, { 49, 70 } },
     { 1936, { 44, 42, 46, 48 }, { 61, 67 } },
@@ -69,16 +69,43 @@ static const SunProgram sun_programs[] = {
     { 2640, { 31, 29, 33, 35 }, { 37, 40, 44, 48, 52, 80, 86, 90, 94, 98 } },
     { 2304, { 25, 23, 27, 29 }, { 69, 72, 76, 80, 103, 111, 31, 34, 41, 45, 49, 53 } },
     { 2608, { 27, 25, 29, 31 }, { 74, 77, 84, 88, 92, 96, 33, 38, 42, 46, 50, 57 } },
+    // The same for the lamps that throw shadows, all of the game's (issue 180). Their maps have a perspective and hold the way from the lamp evenly; the last number is where the scale and the start of that stand. m[3] is what is added for depth and w.
+    { 2160, { 32, 27, 25, 36 }, { 45, 55, 101, 120 }, 39 },
+    { 2288, { 40, 29, 27, 44 }, { 73, 77, 81, 119, 124, 128 }, 49 },
+    { 2448, { 30, 28, 26, 34 }, { 51, 76, 80, 84, 100, 104, 108, 111 }, 42 },
+    { 2544, { 64, 62, 60, 68 }, { 89, 125 }, 76 },
+    { 2592, { 32, 30, 28, 36 }, { 57, 75, 79, 83, 87, 103, 107, 111, 115, 117 }, 41 },
+    { 2688, { 32, 27, 25, 39 }, { 47, 75, 79, 83, 87, 91, 108, 112, 116, 120, 124, 128 }, 45 },
+    { 2736, { 84, 82, 80, 88 }, { 96, 103, 121, 125 }, 92 },
+    { 2784, { 39, 37, 35, 43 }, { 121, 127, 133, 138 }, 94 },
+    { 2832, { 85, 83, 81, 89 }, { 94, 97, 100, 124, 130, 134 }, 92 },
+    { 2896, { 71, 69, 67, 80 }, { 87, 109 }, 82 },
+    { 2960, { 73, 71, 64, 77 }, { 92, 102, 106, 109, 125, 129, 133, 137 }, 80 },
+    { 3024, { 47, 45, 43, 53 }, { 105, 128, 135, 143, 149, 158 }, 58 },
+    { 3072, { 24, 22, 19, 28 }, { 38, 42, 90, 113 }, 31 },
+    { 3136, { 84, 82, 80, 88 }, { 95, 106, 110, 113, 118, 134, 138, 142, 146, 148 }, 91 },
+    { 3152, { 42, 40, 38, 46 }, { 51, 56, 66, 71, 141, 148, 157, 168 }, 49 },
+    { 3264, { 23, 21, 19, 27 }, { 32, 35, 45, 98, 105, 110 }, 30 },
+    { 3280, { 42, 40, 38, 46 }, { 68, 73, 85, 90, 95, 124, 132, 137, 142, 169 }, 49 },
+    { 3280, { 62, 60, 54, 70 }, { 78, 89, 93, 97, 101, 105, 137, 141, 145, 149, 153, 158 }, 73 },
+    { 3408, { 43, 41, 39, 50 }, { 55, 59, 75, 84, 111, 119, 124, 150 }, 53 },
+    { 3456, { 34, 32, 30, 44 }, { 49, 56, 61, 66, 71, 76, 110, 126, 144, 149, 154, 167 }, 47 },
+    { 3520, { 41, 39, 37, 45 }, { 50, 64, 74, 82, 89, 107, 112, 120, 125, 128 }, 47 },
+    { 3760, { 44, 42, 38, 48 }, { 53, 58, 63, 68, 73, 83, 110, 119, 126, 131, 136, 141 }, 51 },
 };
 static const SunProgram* sun_program(const FpInfo& i, const std::vector<u16>& buffered) {
     for (auto& s : sun_programs) if (i.size == s.size) { auto has = [&](u16 q) { return !q || std::binary_search(buffered.begin(), buffered.end(), q); }; if (std::all_of(s.m, s.m + 4, has) && std::all_of(s.taps, s.taps + 12, has)) return &s; } return nullptr;
 }
-static void sun_blur(const FProg& p, u8* consts, bool steady, float wider) {
-    auto quad = [&](u16 q) { return (float*)(consts + 16 * (std::lower_bound(p.buffered.begin(), p.buffered.end(), q) - p.buffered.begin())); }; const SunProgram& s = *p.sun;
+// SHADOW EDGES: SHARP. A program looks into its map at four to twelve places, a few texels of the console's 1024 apart, each look two texels wide: together one soft edge. In a finer map each look is as many times narrower and the places
+// are not nearer to each other, so the edge stood there several times beside itself, faint each time, and no softer or sharper than before: SHADOW QUALITY showed little. SHARP has them as many texels apart as on the console, whatever the
+// map has; the sun's and the lamps'.
+static void sun_blur(const FProg& p, u8* consts, bool steady, bool sharp, float wider) {
+    auto quad = [&](u16 q) { return (float*)(consts + 16 * (std::lower_bound(p.buffered.begin(), p.buffered.end(), q) - p.buffered.begin())); }; const SunProgram& s = *p.sun; const float fine = shadow_scale ? (float)shadow_scale : std::max(1.f, res_factor());
+    if (sharp || s.depth) { if (sharp && fine > 1) for (u16 q : s.taps) if (q) { float* o = quad(q); for (int i = 0; i < 3; i++) o[i] /= fine; } return; }
     const float a = quad(s.m[0])[0], b = quad(s.m[1])[0], c = quad(s.m[2])[0], per = std::sqrt(a * a + b * b + c * c), *t = quad(s.taps[0]), soft = std::hypot(t[0], t[1]) / per; if (!(soft > 0 && soft < 1e3f)) return; // of the map's width a metre has; metres on the ground
     // The nearest map is drawn last, so what it has is known from the picture before
     extern u64 stat_flips; static u64 flip; static float least = 1e9f, nearest = 1e9f; if (flip != stat_flips) { flip = stat_flips; nearest = least; least = 1e9f; } least = std::min(least, soft);
-    const float fine = shadow_scale ? (float)shadow_scale : std::max(1.f, res_factor()); if (fine <= 1) return;
+    if (fine <= 1) return;
     const float by = std::max((steady ? std::min(nearest / soft, 1.f) : 1.f) / wider, 1 / fine); if (by >= 1) return; for (u16 q : s.taps) if (q) { float* o = quad(q); for (int i = 0; i < 3; i++) o[i] *= by; }
 }
 static FProg* fprog_add(const u8* code, FpInfo info, std::vector<u16> buffered, bool wide, bool known, u64 structure) {
@@ -166,8 +193,9 @@ FProg* fprog_get(u32 ea, u32 control, const u8** code) {
 }
 void fprog_constants(const FProg& p, const u8* code, u8* out) {
     const __m128i order = _mm_setr_epi8(1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14); // big-endian halves, low half first
+    const int reach = p.sun ? shadow_percent() : 100; const bool moved = p.sun && (shadow_sharp() || (!p.sun->depth && (shadow_steady() || reach > 100))); static thread_local std::vector<u8> side; u8* const to = out; if (moved) side.resize(p.buffered.size() * 16), out = side.data(); // out may be memory of the card: never read there
     for (u16 q : p.buffered) { _mm_storeu_si128((__m128i*)out, _mm_shuffle_epi8(_mm_loadu_si128((const __m128i*)(code + q * 16)), order)); out += 16; }
-    if (p.sun) if (const int reach = shadow_percent(); shadow_steady() || reach > 100) sun_blur(p, out - p.buffered.size() * 16, shadow_steady(), std::max(reach, 100) / 100.f);
+    if (moved) { sun_blur(p, side.data(), shadow_steady(), shadow_sharp(), std::max(reach, 100) / 100.f); memcpy(to, side.data(), side.size()); }
 }
 
 // ---- pipelines
