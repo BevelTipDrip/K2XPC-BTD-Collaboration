@@ -136,7 +136,7 @@ V beyond(V both, V power) {
 }
 void gains(Work& w, const Known& k, u32 slot, bool first, float slowly, const float* same) {
     // the bands' loudness in left, right and both
-    { V sum[3]; for (u32 b = 0; b < BANDS; b++) { V a = _mm_setzero_ps(); for (u32 i = w.edge[b]; i < w.edge[b + 1]; i++) { const V x = _mm_setr_ps(w.im[0][i], w.im[1][i], w.im[2][i], 0), y = _mm_setr_ps(w.re[0][i], w.re[1][i], w.re[2][i], 0); a = _mm_fmadd_ps(y, y, _mm_fmadd_ps(x, x, a)); } const u32 n = w.edge[b + 1] - w.edge[b]; const W m = over(_mm256_castps128_ps256(a), all((float)n)); alignas(32) float v[8]; _mm256_store_ps(v, m); for (u32 c = 0; c < 3; c++) w.loud[c][b] = v[c]; } (void)sum; }
+    for (u32 b = 0; b < BANDS; b++) { V a = _mm_setzero_ps(); for (u32 i = w.edge[b]; i < w.edge[b + 1]; i++) { const V x = _mm_setr_ps(w.im[0][i], w.im[1][i], w.im[2][i], 0), y = _mm_setr_ps(w.re[0][i], w.re[1][i], w.re[2][i], 0); a = _mm_fmadd_ps(y, y, _mm_fmadd_ps(x, x, a)); } const u32 n = w.edge[b + 1] - w.edge[b]; const W m = over(_mm256_castps128_ps256(a), all((float)n)); alignas(32) float v[8]; _mm256_store_ps(v, m); for (u32 c = 0; c < 3; c++) w.loud[c][b] = v[c]; }
     alignas(32) float sum[24] = {};
     for (u32 c = 0; c < CH; c++) for (u32 b = 0; b < BANDS; b++) { // what is written
         const u32 code = !c ? 0 : c == 3 && b ? 17 : (u32)w.codes.now[slot][c - 1][b]; float v = c ? w.levels[code] : 0.f; if (same[b] > 0.8f) v = fused(1.f - slowly, w.level[c][b], slowly * v); w.level[c][b] = v + 0.f; const int at = (int)std::floor(v + .5f); const float g = c && code > 16 ? 0.f : w.table[at + 24]; w.gain[c][b] = g; sum[b] = fused(g, g, sum[b]); }

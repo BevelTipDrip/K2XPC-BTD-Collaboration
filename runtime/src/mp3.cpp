@@ -24,7 +24,7 @@ void cut() { __asm__ volatile("" ::: "memory"); _mm_setcsr(kz::kSpuMxcsr); __asm
 
 // ---- what does not change from job to job, made once from the program's tables (44100 Hz)
 struct Known {
-    alignas(64) float window[512], block[4][36], power43[256], step[128]; u32 wide[23], narrow[14], more[22], sizes[2][16]; double turn[4]; u16 first[34], codes[9000]; u8 extra[34]; u32 used = 0; float ms;                       // ms: how long a frame is
+    alignas(64) float window[512], block[4][36], power43[256], step[128]; u32 wide[23 + 14], * const narrow = wide + 23, more[22], sizes[2][16]; double turn[4]; u16 first[34], codes[9000]; u8 extra[34]; u32 used = 0; float ms;                       // ms: how long a frame is
     static constexpr u16 LINK = 0x8000, NONE = 0xFFFF;
     // The trees of codes: the program takes four bits at a time; here eight, then four. An entry: how long the code is, and its value (8 bits); or where the next four go
     void fill(const u8* all, const u8* node, u32 at, u32 bits, u32 deep) {
@@ -34,8 +34,8 @@ struct Known {
         }
     }
     explicit Known(const u8* ls) {
-        float one = 1.f; __asm__("" : "+x"(one)); const auto numbers = [&](u32* to, u32 at, u32 n) { for (u32 i = 0; i < n; i++) to[i] = word(ls + at + i * 4); }; ms = _mm256_cvtss_f32(over(all(one * 1152000.f), all(one * 44100.f))); numbers(wide, 0x1C2BC, 23); numbers(narrow, 0x1C318, 14); numbers(more, 0x1C940, 22); numbers(sizes[0], 0x1C9A0, 32);
-        for (u32 i = 0; i < 512; i++) window[i] = i % 64 == 16 ? 0.f : num(ls + 0x1CEC0 + i * 4); for (u32 i = 0; i < 144; i++) block[0][i] = num(ls + 0x1C680 + i * 4); // (16: the program puts a 0 into its samples for the time)
+        float one = 1.f; __asm__("" : "+x"(one)); const auto numbers = [&](u32* to, u32 at, u32 n) { for (u32 i = 0; i < n; i++) to[i] = word(ls + at + i * 4); }; ms = _mm256_cvtss_f32(over(all(one * 1152000.f), all(one * 44100.f))); numbers(wide, 0x1C2BC, 37); numbers(more, 0x1C940, 22); numbers(sizes[0], 0x1C9A0, 32);
+        for (u32 i = 0; i < 512; i++) window[i] = i % 64 == 16 ? 0.f : num(ls + 0x1CEC0 + i * 4); for (u32 i = 0; i < 144; i++) block[i / 36][i % 36] = num(ls + 0x1C680 + i * 4); // (16: the program puts a 0 into its samples for the time)
         power43[0] = 0; for (u32 i = 1; i < 256; i++) power43[i] = power(one * (float)i, bits(0x3FAAAAAA)); for (u32 i = 0; i < 128; i++) step[i] = power(one * 2.f, fused((float)i, -.25f * one, 15.f)); for (u32 i = 0; i < 4; i++) turn[i] = std::bit_cast<double>((u64)word(ls + 0x1C640 + i * 16) << 32 | word(ls + 0x1C644 + i * 16));
         memset(codes, 0, sizeof codes); for (u32 t = 0; t < 34; t++) { const u32 root = word(ls + 0x168A4 + t * 8); extra[t] = (u8)word(ls + 0x168A0 + t * 8); first[t] = NONE; if (!root) continue; for (u32 q = 0; q < t; q++) if (word(ls + 0x168A4 + q * 8) == root) first[t] = first[q]; if (first[t] == NONE) { first[t] = (u16)used; used += 256; fill(ls + root, ls + root, first[t], 8, 0); } }
     }
@@ -53,9 +53,9 @@ struct Work {
     u32* part(u32 c, u32 g) { return side + 2 + c * GRAIN + 4 + g * PART; }
 };
 
-// Codes of a granule to numbers ^ 4/3 with their signs. False: damaged
+// Codes of a granule to numbers ^ 4/3 with their signs. False: damaged. (A second region that ends after the last band: the program looks on into the table of short blocks, which lies behind that of the long ones)
 bool numbers(Work& w, const Known& k, Bits& b, u32* q, Reader& r, bool brief) {
-    const u32 start = b.at, end = start + q[LEN], big = q[BIG] * 2, ends[3] = { std::min(big, brief ? 3 * k.narrow[(q[FIRST] + 1) / 3] : k.wide[q[FIRST] + 1]), std::min(big, brief ? LINES : k.wide[std::min(q[FIRST] + q[SECOND] + 2, 22u)]), big }; (void)start; float* const x = w.x; u32 i = 0;
+    const u32 start = b.at, end = start + q[LEN], big = q[BIG] * 2, ends[3] = { std::min(big, brief ? 3 * k.narrow[(q[FIRST] + 1) / 3] : k.wide[q[FIRST] + 1]), std::min(big, brief ? LINES : k.wide[q[FIRST] + q[SECOND] + 2]), big }; float* const x = w.x; u32 i = 0;
     for (u32 z = 0; z < 3; z++) {
         const u32 t = q[TABLE + z], first = k.first[t], more = k.extra[t]; if (first == Known::NONE) { for (; i < ends[z]; i++) x[i] = 0; continue; } r.extra = more;
         for (; i < ends[z]; i += 2) {
@@ -100,8 +100,8 @@ __forceinline void nine(const W* a, float (*o)[8]) { // of every other one. The 
     put(5, _mm256_add_ps(_mm256_fnmadd_ps(a4, c(0.939692616f), _mm256_fnmadd_ps(a2, c(0.173648164f), a0)), _mm256_fmadd_ps(a6, h, _mm256_mul_ps(a8, c(0.766044438f))))); put(6, _mm256_fmadd_ps(a7, c(0.98480773f), _mm256_fnmadd_ps(a5, c(0.342020124f), _mm256_fmsub_ps(a1, c(0.642787576f), a33))));
     put(7, _mm256_fnmadd_ps(a8, c(0.939692616f), _mm256_add_ps(_mm256_fnmadd_ps(a2, c(0.766044438f), a0), _mm256_fmadd_ps(a4, c(0.173648164f), a63)))); put(8, _mm256_fnmadd_ps(a7, c(0.642787576f), _mm256_fmadd_ps(a5, c(0.98480773f), _mm256_fmsub_ps(a1, c(0.342020124f), a33))));
 }
-void in_time(Work& w, const Known& k, const float* x, float (*kept)[BANDS], float (*to)[BANDS], u32 kind, u32 bands) {
-    const u32 groups = (bands + 7) / 8; const W odd = _mm256_castsi256_ps(_mm256_setr_epi32(0, INT32_MIN, 0, INT32_MIN, 0, INT32_MIN, 0, INT32_MIN)); const auto out = [&](u32 i, u32 at, W v) { _mm256_store_ps(to[i] + at, i & 1 ? _mm256_xor_ps(v, odd) : v); }; // (every other band stands on its head)
+void in_time(Work& w, const Known& k, float* x, float (*kept)[BANDS], float (*to)[BANDS], u32 kind, u32 bands) {
+    const u32 groups = (bands + 7) / 8; for (u32 i = bands * STEPS; i < groups * 8 * STEPS; i++) x[i] = 0; const W odd = _mm256_castsi256_ps(_mm256_setr_epi32(0, INT32_MIN, 0, INT32_MIN, 0, INT32_MIN, 0, INT32_MIN)); const auto out = [&](u32 i, u32 at, W v) { _mm256_store_ps(to[i] + at, i & 1 ? _mm256_xor_ps(v, odd) : v); }; // (every other band stands on its head. Above `bands` the program looks at nothing, also where something stands: middle and side of a long and a short block)
     alignas(32) W r[4][18]; for (u32 g = 0; g < groups; g++) for (u32 h = 0; h < 3; h++) { W t[8]; const u32 at = h == 2 ? 10 : h * 8; for (u32 b = 0; b < 8; b++) t[b] = _mm256_loadu_ps(x + (g * 8 + b) * STEPS + at); turned(t); for (u32 i = h == 2 ? 6 : 0; i < 8; i++) r[g][at + i] = t[i]; }
     if (kind != 2) {
         for (u32 g = 0; g < groups; g++) { W* const a = r[g]; const W last = a[17]; for (u32 i = 17; i--;) a[i] = _mm256_sub_ps(a[i], a[i + 1]); a[17] = last; for (u32 i = 15; i < 17; i -= 2) a[i] = _mm256_sub_ps(a[i], a[i + 2]); a[0] = _mm256_mul_ps(a[0], all(.5f)); a[1] = _mm256_mul_ps(a[1], all(.5f)); nine(a, w.half[g]); nine(a + 1, w.half[g] + 9); }
@@ -117,7 +117,8 @@ void in_time(Work& w, const Known& k, const float* x, float (*kept)[BANDS], floa
             const auto b = [&](u32 n) { return _mm256_cvtps_pd(_mm_load_ps(w.half[g][c + n * 3] + h * 4)); }; const auto sub = [](D4 a, D4 b) { return _mm256_sub_pd(a, b); }; const auto add = [](D4 a, D4 b) { return _mm256_add_pd(a, b); }; const auto mul = [](D4 a, D4 b) { return _mm256_mul_pd(a, b); };
             const D4 t1 = b(5), t2 = sub(b(4), t1), t4 = sub(b(3), t2), t6 = sub(b(2), t4), t7 = sub(t4, t1), t8 = sub(b(1), t6), t9 = mul(t7, K0), t10 = mul(t6, K0), t11 = sub(t8, t7), t12 = sub(b(0), t8), t13 = add(t1, t11), t14 = add(t2, t12), t15 = add(t12, mul(t2, m2)), t16 = add(t10, t14), t17 = mul(add(t11, mul(t1, m2)), K1), t18 = sub(t14, t10), t19 = mul(add(t9, t13), K2), t20 = mul(sub(t13, t9), K3);
             float* const o = w.turned_[g][c * 6]; const auto put = [&](u32 n, D4 v) { _mm_store_ps(o + n * 8 + h * 4, _mm256_cvtpd_ps(v)); }; put(0, sub(t18, t20)); put(1, sub(t15, t17)); put(2, sub(t16, t19)); put(3, add(t18, t20)); put(4, add(t15, t17)); put(5, add(t16, t19)); // for samples 0 5, 1 4, 2 3, 6 11, 7 10, 8 9
-        } cut(); static const u8 from[12] = { 0, 1, 2, 2, 1, 0, 3, 4, 5, 5, 4, 3 }; const float* const win = k.block[2];
+        }
+        cut(); static const u8 from[12] = { 0, 1, 2, 2, 1, 0, 3, 4, 5, 5, 4, 3 }; const float* const win = k.block[2];
         for (u32 g = 0; g < groups; g++) { W t[36]; for (W& v : t) v = _mm256_setzero_ps(); for (u32 c = 0; c < 3; c++) for (u32 i = 0; i < 12; i++) { W& v = t[6 + c * 6 + i]; v = _mm256_fmadd_ps(_mm256_load_ps(w.turned_[g][c * 6 + from[i]]), all(win[i]), v); } for (u32 i = 0; i < 18; i++) { float* const a = kept[i] + g * 8; out(i, g * 8, _mm256_add_ps(t[i], _mm256_load_ps(a))); _mm256_store_ps(a, t[18 + i]); } }
     }
     for (u32 g = groups; g < 4; g++) for (u32 i = 0; i < 18; i++) { out(i, g * 8, _mm256_load_ps(kept[i] + g * 8)); _mm256_store_ps(kept[i] + g * 8, _mm256_setzero_ps()); }
