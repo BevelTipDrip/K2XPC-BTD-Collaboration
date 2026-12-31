@@ -25,7 +25,7 @@ if job.any():
     for x, y in zip(jb['name'], w):
         c = tot.setdefault(int(x), [0, 0.0]); c[0] += 1; c[1] += y
     print('jobs in %d frames, work a frame: %.2f ms in all' % (n, sum(c[1] for c in tot.values()) / n))
-    for x, c in sorted(tot.items(), key=lambda q: -q[1][1])[:14]:
+    for x, c in sorted(tot.items(), key=lambda q: -q[1][1])[:int(sys.argv[4]) if len(sys.argv) > 4 else 14]:
         print('   %-26s %6.2f ms  %7.1f runs, %.3f ms each' % (names[x][:26] if x < len(names) else x, c[1] / n, c[0] / n, c[1] / c[0]))
 w = e['kind'] == K['MAIN_WAIT']; N = len(np.unique(e['frame'])); where = {}
 for x, y in zip(e['a'][w], ms[w]):

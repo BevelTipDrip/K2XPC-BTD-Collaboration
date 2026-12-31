@@ -18,7 +18,7 @@ docs:
 
 **Recorded by the user the same night, and there it was even: 99 % of the frames up to 18.5 to 19.6 ms** ([data](../docs/data/deck-battle-2026-12-31.txt)). The user: "it was more stable than expected. [...] I think that changing the various pacing setting in-game, or changing the decks menu cap can result in then getting stuck in a suboptimal state". The logs fit that (352 and 179 of 6,000 frames too late against 5), but the same changes by script did not bring it about, and it is not the build. Next: the user makes the changes through the menus, then plays the battle with the recording on (`captures/saves/deck-battle` is the save before it); compare the performance profiles of the two apps in Steam.
 **The game crashed in the cut scene after it**: our fault, mended, [[particles-before]].
-**What the processor does there:** skinning 5.2, particles 4.0, visibility 3.7, ray casts 3.5 of 31 ms of work a frame.
+**What the processor does there:** skinning 5.2, particles 4.0, visibility 3.7, ray casts 3.5 of 31 ms of work a frame: all of these are native already. Only translated is 6.1 ms, and 3.9 of that is sound (mixing wws27, MP3 elf21 and elf22): the next to rewrite.
 
 Before that: a recording by the user was needed, in the battle itself, with "K2XPC BTD test" (since that day the players' version plus the recording, nothing fixed: `tools/linux/deck/AppRun-test`; it keeps the last 900 MB of waits and jobs, some 3 to 4 minutes, and writes them when the game is left). Then `tools/k2xjobs.py`, `tools/linux/deck/read/longones.py` and `programs.py`.
 
