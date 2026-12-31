@@ -155,6 +155,18 @@ VkImageView image_view(Image* i, VkImageViewType type, VkFormat fmt, VkImageAspe
 static Batch batches[BATCHES]; static u64 next_id = 1, finished = 0; static u64 ring_head, ring_tail, vring_head, vring_tail; static Buffer vstage;
 static bool vertex_direct;                                             // KZ_VERTEX_VRAM: vstage is no buffer of its own but the ring part of vmem, mapped; nothing to copy
 static std::deque<Batch*> work; static std::mutex work_mutex; static std::condition_variable work_cv, sent_cv; static std::thread recorder; static bool quit;
+// KZ_CARD_WATCH=1: which batches is the card done with? The queue thread asked for the fence every 16 draws, at each label and each tick, some 200 times a frame, and NVIDIA's driver for Windows asks the system each time: 0.2 ms a frame. Now a thread
+// waits for the fences, one after the other, and writes down how far the card is; asking is a look at memory. Nobody else may take a batch back before that thread has let go of its fence (batch_wait waits for it as well).
+static const bool watched = [] { const char* e = getenv("KZ_CARD_WATCH"); return e && *e == '1'; }(); static std::atomic<u64> sent_id{ 0 }, done_id{ 0 }; static std::atomic<u32> waiting{ 0 };
+static void card_watch() {
+    SetThreadDescription(GetCurrentThread(), L"card watch"); SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+    for (u64 id = 1;; id++) {
+        for (u64 s; (s = sent_id.load(std::memory_order_acquire)) < id;) sent_id.wait(s, std::memory_order_acquire); u32 seconds = 0;
+        for (VkResult r; (r = vkWaitForFences(vk.dev, 1, &batches[id % BATCHES].fence, VK_TRUE, 1000000000)) != VK_SUCCESS;) { seconds = waiting.load() ? seconds + 1 : 0; if (r != VK_TIMEOUT || seconds >= 10) kz_fatal(nullptr, "vulkan: the GPU did not finish batch %llu (%d)", (unsigned long long)id, r); }
+        done_id.store(id, std::memory_order_release); done_id.notify_all();
+    }
+}
+static void card_sent(u64 id) { if (!watched) return; static const bool started = (std::thread(card_watch).detach(), true); (void)started; sent_id.store(id, std::memory_order_release); sent_id.notify_one(); } // the recorder, after each submit
 u64 batch_finished() { return finished; }
 bool batch_busy() { return finished + 1 < cur->id; }
 static void batch_open() { // next_id - 1 is the newest batch
@@ -245,7 +257,8 @@ void batch_wait(u64 id, const char* who) {
     while (finished < id) {
         Batch& b = batches[(finished + 1) % BATCHES];
         { std::unique_lock g(work_mutex); sent_cv.wait(g, [&] { return b.submitted.load(); }); }
-        if (vkGetFenceStatus(vk.dev, b.fence) != VK_SUCCESS) {
+        if (watched) { if (u64 d = done_id.load(std::memory_order_acquire); d < b.id) { const u64 t0 = gcm_time_ns(); waiting++; for (; d < b.id; d = done_id.load(std::memory_order_acquire)) done_id.wait(d, std::memory_order_acquire); waiting--; stat_waits++; stat_wait_us += (gcm_time_ns() - t0) / 1000; } }
+        else if (vkGetFenceStatus(vk.dev, b.fence) != VK_SUCCESS) {
             LARGE_INTEGER f, s, e; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&s); VkResult r = vkWaitForFences(vk.dev, 1, &b.fence, VK_TRUE, 10000000000ull);
             if (r != VK_SUCCESS) kz_fatal(nullptr, "vulkan: the GPU did not finish batch %llu (%d)", b.id, r);
             QueryPerformanceCounter(&e); stat_waits++; stat_wait_us += (e.QuadPart - s.QuadPart) * 1000000 / f.QuadPart;
@@ -263,7 +276,7 @@ static bool may_be_done(const Batch& b) {
     u64 t; return vkGetQueryPoolResults(vk.dev, b.times, 1, 1, sizeof t, &t, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS;
 #endif
 }
-void batch_poll() { while (finished + 1 < cur->id) { Batch& b = batches[(finished + 1) % BATCHES]; if (!b.submitted.load() || !may_be_done(b) || vkGetFenceStatus(vk.dev, b.fence) != VK_SUCCESS) return; retire(b); } }
+void batch_poll() { if (watched) { while (finished + 1 < cur->id && done_id.load(std::memory_order_acquire) > finished) retire(batches[(finished + 1) % BATCHES]); return; } while (finished + 1 < cur->id) { Batch& b = batches[(finished + 1) % BATCHES]; if (!b.submitted.load() || !may_be_done(b) || vkGetFenceStatus(vk.dev, b.fence) != VK_SUCCESS) return; retire(b); } }
 // One batch more than it seems to need: a draw that is being put together may still carry the object into the next batch, if making room
 // for its data submits the current one.
 void release_later(std::function<void()> f) { cur->done.push_back([f = std::move(f)] { cur->done.push_back(f); }); }
@@ -807,7 +820,7 @@ static void recorder_main() {
     SetThreadDescription(GetCurrentThread(), L"gpu recorder"); thread_critical();
     for (;;) {
         Batch* b; { std::unique_lock g(work_mutex); work_cv.wait(g, [] { return quit || !work.empty(); }); if (work.empty()) return; b = work.front(); work.pop_front(); }
-        timeline("record", (u32)b->draws.size(), (u32)b->id); { audit::Span s(audit::RECORD, (u32)b->id, (u32)b->draws.size()); record(*b); } timeline("submitted", (u32)b->passes.size(), (u32)b->id); { std::lock_guard g(work_mutex); b->submitted = true; } sent_cv.notify_all();
+        timeline("record", (u32)b->draws.size(), (u32)b->id); { audit::Span s(audit::RECORD, (u32)b->id, (u32)b->draws.size()); record(*b); } timeline("submitted", (u32)b->passes.size(), (u32)b->id); { std::lock_guard g(work_mutex); b->submitted = true; } sent_cv.notify_all(); card_sent(b->id);
     }
 }
 
