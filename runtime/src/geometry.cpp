@@ -62,10 +62,7 @@ u32 Geometry::sort(u32 list, u32 n) { // from the front to the back within each 
 void Geometry::finish(u32 sp) {
     const u8* a = P + 0xAD0; if (w(a + 0xC)) {
         const u8* s = after; const u32 to = w(a + 0x10); auto store = [&](u32 ea, u32 v) { st32(g_mem + ea, v); wrote(ea, 4); }; const u32 one = w(s + 0x10), two = w(s + 0xC); store(to + 0xA0C, one); store(to + 0xA10, two);
-        static const kz::SpuProgram* const p = [] { using namespace kz; for (u32 i = 0; i < kSpuProgramCount; i++) if (!strcmp(kSpuPrograms[i]->name, "elf08")) return kSpuPrograms[i]; return (const kz::SpuProgram*)nullptr; }();
-        auto& c = t.c; const u32 place = sp - 0x100, frame_ = sp - 0x200; u32 r; do { // AGAIN: 128 tasks
-            for (auto& v : c.r) v = _mm_setzero_si128(); c.r[0] = kz::spu_pref(Job::HERE); c.r[1] = kz::spu_pref(frame_); c.r[3] = _mm_set_epi32(0, (int)w(a + 0x18), 0, 0); c.r[4] = kz::spu_pref(place); c.r[5] = _mm_set_epi32(0, (int)w(a + 0x20), 0, 0); c.r[9] = _mm_set_epi32((int)to, (int)w(a + 0x14), (int)w(a + 0x24), (int)w(a + 0x1C));
-            kz::spu_run(c, *p, p->link_base, 0x11C50, Job::HERE); r = kz::spu_word0(c.r[3]); } while (r == 0x80410901);
+        start_task("elf08", 0x11C50, sp, w(a + 0x18), w(a + 0x20), to, w(a + 0x14), w(a + 0x24), w(a + 0x1C));
     }
     count(w(P + 0xAD8), -1); count(w(P + 0x308), -1);
 }
