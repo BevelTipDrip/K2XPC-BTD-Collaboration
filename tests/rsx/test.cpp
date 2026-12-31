@@ -5,6 +5,8 @@
 #endif
 #include "rig.h"
 #include "../../runtime/src/gpu/vk.h"
+#include "../../runtime/src/gpu/skinning.h"
+#include <array>
 #include <atomic>
 #include <algorithm>
 #include <chrono>
@@ -240,6 +242,26 @@ static void farthest() { // KZ_HZB's picture: a wall at .3 over the left half wi
         u32 wrong = 0; for (u32 y = 0; y < FAR_H; y++) for (u32 x = 0; x < FAR_W; x++) { const u32 x0 = x * 1280 / FAR_W, x1 = ((x + 1) * 1280 + FAR_W - 1) / FAR_W; const float want = x < FAR_W / 2 ? (x0 <= 301 && x1 > 301 ? 1 : .3f) : y < FAR_H / 2 ? .6f : 1; wrong += std::fabs(got[y * FAR_W + x] - want) > 1e-4f; } check(!wrong, "farthest depths, %u samples: %u cells wrong", aa ? 2 : 1, wrong); rsx_depth_ready = nullptr;
     }
 }
+static void skinned_by_card() { // KZ_SKIN_CARD: what a job hands over (skin.cpp), drawn; without the switch there is nothing to look at
+    if (!skin_card.map) return; const u32 S = 0x30000000, io = 64u << 20; static bool once; if (!once) { mem_commit(S, 1 << 20); host_io[64] = 0x300; once = true; } (void)io; std::mt19937 rnd(5); auto any = [&](float a, float b) { return std::uniform_real_distribution<float>(a, b)(rnd); };
+    Rt r; use_rt(r); load(constant_color(1, 1, 1, 1)); use_pass_vp({ { 0, 0 } });
+    auto vertex = [&](u32 at, float x, float y, float z, u32 b0, u32 b1, u32 b2, u32 w0, u32 w1, u32 n) { const float v[3] = { x, y, z }; for (u32 k = 0; k < 3; k++) st16(g_mem + at + k * 2, (u16)(s16)std::lround(v[k] * 1000)); const u8 q[8] = { (u8)w0, (u8)w1, (u8)rnd(), (u8)rnd(), (u8)rnd(), (u8)b0, (u8)b1, (u8)b2 }; for (u32 k = 6; k < n; k++) g_mem[at + k] = k < 14 ? q[k - 6] : (u8)rnd(); };
+    auto job = [&](u32 src, u32 dst, u32 type, u32 count, const std::vector<std::array<float, 24>>& bones) { SkinMesh m; for (u32 k = 0; k < 4; k++) m.scale[k] = .001f, m.offset[k] = 0; m.src = src; m.dst = dst; m.type = type; m.count = count; m.bones = (u32)bones.size(); m.rows = skin_card.room(m.bones * SkinCard::BONE); memcpy(skin_card.map + m.rows % skin_card.size, bones.data(), m.bones * 96);
+        if (skin_card.mode == 2) skin_plain(m, g_mem + dst); skin_card.hand(m, g_mem); return m; };
+    auto shift = [](float x) { std::array<float, 24> a{}; for (u32 k = 0; k < 2; k++) for (u32 q = 0; q < 3; q++) a[k * 12 + q * 5] = 1; a[3] = x; return a; };
+    auto quad = [&](u32 ea) { M(VTXBUF, (ea - IO) | 0x80000000); M(VTXFMT, 2 | 3 << 4 | 32 << 8); M(BEGIN_END, 8); M(VERTEX_BATCH, 3 << 24); M(BEGIN_END, 0); };
+    auto halves = [&](const char* what, bool left, bool right) { const u32 a = px(A, 256, 10, 30), b = px(A, 256, 50, 30); check(a == (left ? ~0u : 0u) && b == (right ? ~0u : 0u), "%s: %08X %08X", what, a, b); };
+    const u32 D = IO + 0x1D0000; for (u32 src : { S + 0x60000, S + 0x61FF6, IO + 0x1C8002 }) { // kept in the vertex memory, across two of its pages, and copied
+        guest_write(src, 64); for (u32 i = 0; i < 4; i++) vertex(src + i * 14, i == 1 || i == 2 ? 0.f : -1.f, i < 2 ? 1.f : -1.f, 0, 1, 0, 0, 255, 0, 14);
+        guest_write(D, 256); job(src, D, 0, 4, { shift(9), shift(0) }); clear_all(); quad(D); halves("a mesh", true, false); clear_all(); quad(D); quad(D); halves("again, in a batch and in the next", true, false);
+        job(src, D, 0, 4, { shift(9), shift(1) }); clear_all(); quad(D); halves("a new job in the same place", false, true);
+        for (u32 i = 0; i < 4; i++) { put_f32(D + i * 32, i == 1 || i == 2 ? 0.f : -1.f); put_f32(D + i * 32 + 4, i < 2 ? 1.f : -1.f); put_f32(D + i * 32 + 8, 0); } clear_all(); quad(D); halves("other vertices in its place", true, false); }
+    for (u32 type = 0; type < 2; type++) for (u32 far_away = 0; far_away < 2; far_away++) { // any vertices: on the card as on the processor
+        const u32 n = 1000, src = S + 0x70000 + type * 0x8000 + 2, step = type ? 20 : 14; std::vector<std::array<float, 24>> b(60); for (auto& m : b) { const float a = any(-3, 3), c = any(-3, 3), x = std::cos(a), y = std::sin(a), z = std::cos(c), w = std::sin(c); const float t[9] = { x * z, -y, x * w, y * z, x, y * w, -w, 0, z }; for (u32 q = 0; q < 3; q++) { for (u32 k = 0; k < 3; k++) m[q * 4 + k] = m[12 + q * 4 + k] = t[q * 3 + k]; m[q * 4 + 3] = any(-1, 1) + far_away * 40; m[15 + q * 4] = m[q * 4 + 3] + any(-.2f, .2f); } }
+        for (u32 i = 0; i < n; i++) { const u32 w = rnd() % 256; vertex(src + i * step, any(-2, 2), any(-2, 2), any(-2, 2), rnd() % 60, rnd() % 60, rnd() % 60, w, rnd() % (256 - w), step); }
+        guest_write(D, n * 32); const SkinMesh m = job(src, D, type, n, b); clear_all(); quad(D); bool out = false; std::vector<u8> own(n * 32); skin_plain(m, own.data()); const SkinEntry* e = skin_find(D, D + n * 32, out); check(e && !out, "the mesh is not known"); const u8* made = e ? vertex_mapped(e->off + D) : nullptr; backend_wait();
+        if (made) { const u64 was = skin_differences(); skin_compare(made, own.data(), n, type); check(skin_differences() == was, "%llu of %u vertices differ from the processor's (type %u)", skin_differences() - was, n, type); } }
+}
 static void program_places() { // twelve programs of different lengths, each at its own address, in turn: with KZ_PROGRAM_TABLE=8 every one takes the place of another. The last constant is the colour
     Rt r; use_rt(r); clear_all(); use_pass_vp({ { 0, 0 } }); u32 ea[12], wrong = 0; auto level = [](u32 i, u32 c) { return (float)((i * 5 + c * 7) % 16) / 15; };
     for (u32 i = 0; i < 12; i++) { FProgram p; for (u32 k = 0; k <= i; k++) p.op({ .op = 1, .a = fk(), .k = { level(k, 0), level(k, 1), level(k, 2), 1 } }); p.end(); ea[i] = next_fp; load(p); }
@@ -359,7 +381,7 @@ int main(int argc, char** argv) {
     }
     if (mode == "programs") { int bad = program_tests(argc > 2 ? argv[2] : "gamedata/shaders/programs.bin", argc > 3 && argv[3][0] != '-' ? atoi(argv[3]) : ~0u); backend_wait(); vk_shutdown(); printf("%u validation errors\n", vk_errors.load()); return bad || vk_errors; }
     if (mode == "bench") { bench(); vk_shutdown(); return 0; }
-    static const std::pair<const char*, void (*)()> all[] = { { "clears", clears }, { "depth bytes", depth_bytes }, { "interpolation", interpolation }, { "kept vertices", kept_vertices }, { "kept lists", kept_lists }, { "vertex formats", vertex_formats }, { "bad addresses", bad_addresses }, { "primitives", primitives }, { "blending", blending }, { "stencil", stencil }, { "depth state", depth_state }, { "textures", textures }, { "constants", constants }, { "program places", program_places }, { "draws seen", draws_seen }, { "farthest depths", farthest }, { "operand limits", operand_limits }, { "targets", targets_ }, { "antialiasing", antialiasing }, { "surfaces", surfaces }, { "shared memory", shared_memory }, { "transfers", transfers } };
+    static const std::pair<const char*, void (*)()> all[] = { { "clears", clears }, { "depth bytes", depth_bytes }, { "interpolation", interpolation }, { "kept vertices", kept_vertices }, { "kept lists", kept_lists }, { "skinned by the card", skinned_by_card }, { "vertex formats", vertex_formats }, { "bad addresses", bad_addresses }, { "primitives", primitives }, { "blending", blending }, { "stencil", stencil }, { "depth state", depth_state }, { "textures", textures }, { "constants", constants }, { "program places", program_places }, { "draws seen", draws_seen }, { "farthest depths", farthest }, { "operand limits", operand_limits }, { "targets", targets_ }, { "antialiasing", antialiasing }, { "surfaces", surfaces }, { "shared memory", shared_memory }, { "transfers", transfers } };
     for (auto [n, f] : all) { scene = n; u32 c = checks, b = failures; reset_state(); f(); printf("%-16s %3u checks, %u failed\n", n, checks - c, failures - b); }
     if (stat_same_wrong) { failures++; printf("KZ_DRAW_SAME: %llu times something was not as in the draw before\n", (unsigned long long)stat_same_wrong); }
     backend_wait(); vk_shutdown(); printf("%u checks, %u failures, %u validation errors\n", checks, failures, vk_errors.load());

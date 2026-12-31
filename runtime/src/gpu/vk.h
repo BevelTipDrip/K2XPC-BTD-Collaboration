@@ -99,9 +99,10 @@ using Fn = std::function<void(VkCommandBuffer)>;
 
 struct Upload { VkImage i; VkImageAspectFlags aspect; VkImageLayout from, to; bool waits; std::vector<VkBufferImageCopy> regions; VkBufferImageCopy one{}; }; // one: instead of regions, if those are empty. // waits: an earlier batch may still read the image
 struct SmallUpload { VkImage i; u32 layer, off, bytes; u16 w, h; };          // one small texture, tightly packed at off in the ring
+struct SkinRun { u32 src, dst, count, type; u64 rows; float scale[4], offset[4]; }; // KZ_SKIN_CARD: vertices that the card works out before the draws; src and dst: bytes in the vertex memory
 struct Batch {
     u64 id = 0; VkCommandPool pool = VK_NULL_HANDLE; VkCommandBuffer pre_cb, cb; VkFence fence = VK_NULL_HANDLE; std::atomic<bool> submitted{ false };
-    std::vector<Cmd> cmds; std::vector<DrawCmd> draws; std::vector<PassBegin> passes; std::vector<Fn> fns, pre; std::vector<Upload> uploads; std::vector<SmallUpload> pieces; std::vector<VkImage> pieces_new; bool pre_waits = false; /* pre overwrites vertices that an earlier batch may still read */
+    std::vector<Cmd> cmds; std::vector<DrawCmd> draws; std::vector<PassBegin> passes; std::vector<Fn> fns, pre; std::vector<Upload> uploads; std::vector<SmallUpload> pieces; std::vector<VkImage> pieces_new; std::vector<SkinRun> skins; bool pre_waits = false; /* pre overwrites vertices that an earlier batch may still read */
     VkQueryPool queries = VK_NULL_HANDLE, times = VK_NULL_HANDLE; u64 sent_ns = 0; u32 query_count = 0; std::vector<u64> marks; std::vector<std::pair<const char*, u32>> fn_names; /* what each time stamp behind the first two ends */
     Present present;
     std::vector<std::function<void()>> done;                           // run on the front end once the GPU has finished the batch
@@ -137,6 +138,7 @@ RingPtr ring_alloc(u32 size, u32 align);
 // is written through host memory and copied before the batch's own draws.
 extern Buffer vmem; extern VkDeviceSize vmem_ring_base;
 constexpr u32 VMEM_MAIN_EA = 0x30000000, VMEM_MAIN_SIZE = 0x10000000; extern VkDeviceSize vmem_main_base; // KZ_VERTEX_KEEP: behind the ring a mirror of this range as well; 0: there is none
+const u8* vertex_mapped(u32 off);                                       // the vertex memory as the processor sees it, or null (KZ_SKIN_CARD=2)
 RingPtr vring_alloc(u32 size, u32 phase);                              // off is relative to vmem; off % 4 == phase
 
 // Layout transitions, with a full dependency on earlier writes. Must be called outside a render pass.

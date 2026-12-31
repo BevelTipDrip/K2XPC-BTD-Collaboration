@@ -17,6 +17,7 @@
 #include <unistd.h>
 #endif
 #include "vk.h"
+#include "skinning.h"
 #include "indices.h"
 #include <cmath>
 #include "../gcm.h"
@@ -171,7 +172,7 @@ u64 batch_finished() { return finished; }
 bool batch_busy() { return finished + 1 < cur->id; }
 static void batch_open() { // next_id - 1 is the newest batch
     Batch& b = batches[next_id % BATCHES]; if (next_id > BATCHES) batch_wait(next_id - BATCHES);
-    b.id = next_id++; b.cmds.clear(); b.draws.clear(); b.passes.clear(); b.fns.clear(); b.pre.clear(); b.uploads.clear(); b.pieces.clear(); b.pieces_new.clear(); b.chores.clear(); b.chores_taken = b.chores_done = 0; b.pre_waits = false; b.query_count = 0; b.present = {}; b.submitted = false; b.ring_end = ring_head; b.vring_begin = b.vring_end = vring_head; cur = &b;
+    b.id = next_id++; b.cmds.clear(); b.draws.clear(); b.passes.clear(); b.fns.clear(); b.pre.clear(); b.uploads.clear(); b.pieces.clear(); b.pieces_new.clear(); b.skins.clear(); b.chores.clear(); b.chores_taken = b.chores_done = 0; b.pre_waits = false; b.query_count = 0; b.present = {}; b.submitted = false; b.ring_end = ring_head; b.vring_begin = b.vring_end = vring_head; cur = &b;
 }
 // ---- copies that are put off
 static u64 settled;                                                    // all chores of the batches up to this one are done
@@ -297,6 +298,7 @@ void ring_room(u64 bytes, u64 vertex_bytes) {
 }
 u64 stat_ring_bytes, stat_vring_bytes; // everything written for the GPU through host memory: the ring (read in place or copied) and the vertex ring
 RingPtr ring_alloc(u32 size, u32 align) { stat_ring_bytes += size; return take(ring, RING_SIZE, ring_head, ring_tail, size, align, 0); }
+const u8* vertex_mapped(u32 off) { return vertex_direct ? vmem.mem.map + off : nullptr; }
 RingPtr vring_alloc(u32 size, u32 phase) { stat_vring_bytes += size; RingPtr r = take(vstage, VRING_SIZE, vring_head, vring_tail, size, 4, phase); r.off += (u32)vmem_ring_base; return r; }
 
 struct Use { VkPipelineStageFlags stage; VkAccessFlags read, write; };
@@ -755,9 +757,12 @@ static void record(Batch& b) {
         VkMemoryBarrier m{ VK_STRUCTURE_TYPE_MEMORY_BARRIER }; m.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; m.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
         if (b.pre_waits) vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &m, 0, nullptr, 0, nullptr);
         for (auto& f : b.pre) f(cb);
-        if (!vertex_direct) for (u64 at = b.vring_begin; at < b.vring_end;) { u64 o = at % VRING_SIZE, n = std::min(b.vring_end - at, VRING_SIZE - o); VkBufferCopy c{ o, vmem_ring_base + o, n }; vkCmdCopyBuffer(cb, vstage.b, vmem.b, 1, &c); at += n; }
+        if (!vertex_direct) { size_t k = 0; for (u64 at = b.vring_begin; at < b.vring_end;) { // not the places where the card puts its own (KZ_SKIN_CARD), which lie in the order they were asked for
+            const u64 o = at % VRING_SIZE, n = std::min(b.vring_end - at, VRING_SIZE - o); u64 from = o; auto copy = [&](u64 to) { if (to > from) { VkBufferCopy c{ from, vmem_ring_base + from, to - from }; vkCmdCopyBuffer(cb, vstage.b, vmem.b, 1, &c); } };
+            for (; k < b.skins.size(); k++) { const u64 a = b.skins[k].dst - vmem_ring_base; if (a < from || a >= o + n) break; copy(a); from = a + b.skins[k].count * 32ull; } copy(o + n); at += n; } }
         m.dstAccessMask = VK_ACCESS_SHADER_READ_BIT; vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, 0, 1, &m, 0, nullptr, 0, nullptr);
     }
+    skin_record(cb, b);
     if (calibrated && !marks_on) vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, b.times, 2); if (b.pre_waits) audit::count(audit::PRE_WAITS); if (audit::on) for (auto& u : b.uploads) if (u.waits) audit::count(audit::UPLOAD_WAITS);
     VKC(vkEndCommandBuffer(cb)); cb = b.cb; VKC(vkBeginCommandBuffer(cb, &bi)); record_draws(cb, b);
     VkSubmitInfo si{ VK_STRUCTURE_TYPE_SUBMIT_INFO }; VkCommandBuffer cbs[2] = { b.pre_cb, b.cb }; si.commandBufferCount = 2; si.pCommandBuffers = cbs; u32 image = ~0u; VkSemaphore acquire = VK_NULL_HANDLE; static u32 acquire_at, frame; u64 held = 0;
@@ -947,7 +952,7 @@ void vk_init(const InitOptions& o) {
     if (env_on("KZ_VERTEX_VRAM") && buffer_create_bar(vmem, vmem_size, vmem_use, "vertex memory, its ring written in place (KZ_VERTEX_VRAM)")) {
         vertex_direct = true; vstage = vmem; vstage.mem.map = vmem.mem.map + vmem_ring_base; vstage.size = VRING_SIZE; } // take() writes at map + offset: the ring part of vmem
     else { vstage = buffer_create(VRING_SIZE, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true); vmem = buffer_create(vmem_size, vmem_use, false); }
-    indices_init();
+    indices_init(); skin_start(vmem.b, vmem_size);
 
     auto layout = [](std::vector<VkDescriptorSetLayoutBinding> b) { VkDescriptorSetLayoutCreateInfo ci{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO }; ci.bindingCount = (u32)b.size(); ci.pBindings = b.data(); VkDescriptorSetLayout l; VKC(vkCreateDescriptorSetLayout(vk.dev, &ci, nullptr, &l)); return l; };
     set_state = layout({ { B_VERTEX, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT }, { B_VS, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT }, { B_FS, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_FRAGMENT_BIT } });
