@@ -29,3 +29,16 @@ STEAM DECK (1a65e01, recording build; MSAA 2X; every job recorded; the same prog
 The calls to show a picture: 79.8 to 80.0 a second, p5 to p95 11.1 to 14.0 ms. When the reader is through with a frame's commands goes to and fro between 4 and 24 ms at 80 Hz (at 60: 15.4 to 17.9): not seen on the screen. First taken for uneven frames: the
 FLIP rows of a .waits file are that moment, not the call.
 From the call to the screen: 32 ms (middle) in all of these, 7.0 in the afternoon's at 60 Hz with tearing allowed. Which of the three settings does that (80 Hz, no tearing, the limiter) is not known.
+
+CLOCKS AND THE WAY TO THE SCREEN AT 80 Hz (18:10 to 18:17; the same recording build; second level, standing | swinging, 15 s each, one run each; tearing off, limiter on; tools/linux/deck/read/clocks.py). The user's two explanations, tried:
+  graphics clock          processor     SPU work and managers   not a new picture    commands read to the call   call to the screen
+  automatic (kc-auto)     2,424 MHz     15.7 ms a frame         3 | 1                13.8 | 13.4 ms              31.1 | 31.3 ms
+  fixed 1200 (kc-1200)    2,424         16.0                    6 | 4                13.8 | 14.5                 32.0 | 32.6
+  fixed 1000 (kc-now)     2,425         15.9                    2 | 5                13.0 | 13.5                 31.8 | 32.3
+  fixed 1000, 2 frames ahead, lead 2 (kc-pace)  2,424 to 2,475   14.7   4 | 1        23.3 | 24.2                 32.0 | 32.5
+  for comparison 60 Hz, tearing on, automatic (gd-3)   2,424    17.7                 0 | 0                       11.6 | 12.2    7.0 | 7.0
+- The graphics clock makes no difference to the processor's here, nor to the work of a frame.
+- hd-0 to he-16 (17:49 to 17:56, above) ran with the processor at 3,405 to 3,491 MHz and 13.6 to 14.9 W: as with energy_performance_preference "performance" (deck-pacing-2026-12-28, mm-perf). At 18:05 it stood at balance_performance again. Who switched it is not
+  known. So their milliseconds are a fifth smaller than usual (12.8 against 15.9), and what skinning in groups saves is more at the usual clock, by about as much.
+- Two frames ahead and a lead of 2 ms make the way before the call 10 ms longer; the 32 ms after it stay. All other runs of the script have both at AUTO, not the user's settings.
+- After he-16 the test app's shell stayed open in Steam (15 minutes, no child process), and the next runs refused to start: closed by hand.
