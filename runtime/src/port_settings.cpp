@@ -109,9 +109,9 @@ static std::string reserve_text(int v) { // with its length where a frame's time
     char b[32]; snprintf(b, sizeof b, T > 0 ? "%d%% (%.1f MS)" : "%d%%", v, T * v / 100); return b; }
 // FRAMES AHEAD. 0: the game waits until the card is done with the frame before; the youngest picture, and no frame in hand when it has more to do than usual. 2: a frame in hand, for a frame of delay. 1: it waits only until the
 // commands of the frame before are gone through; at a FRAME RATE of its own that is as good as 0, at UNCAPPED its steps come 3 and 9 ms apart, and what moves does so unevenly on an even picture. AUTO: 1, but with KZ_FRAMES_AHEAD=auto
-// (our releases for Windows) 2 at UNCAPPED. Measured: kb, frames-ahead
+// (our releases for Windows) 2 at UNCAPPED, and on the Steam Deck while the card needs most of a frame's time (KZ_AHEAD_TIGHT). Measured: kb, frames-ahead, ahead-auto
 static const int ahead_given = [] { const char* e = getenv("KZ_FRAMES_AHEAD"); return !e ? -1 : *e == 'a' ? -2 : std::clamp(atoi(e), 0, 4); }();
-static unsigned frames_auto() { const int f = settings[GFX_FPS].now; return ahead_given == -2 && (f == -1 || f == FPS_VRR) ? 2 : 1; }
+static unsigned frames_auto() { const int f = settings[GFX_FPS].now; return (ahead_given == -2 && (f == -1 || f == FPS_VRR)) || kz_card_tight.load(std::memory_order_relaxed) ? 2 : 1; }
 unsigned frames_ahead() { if (ahead_given >= 0) return (unsigned)ahead_given; const int v = settings[GFX_AHEAD].now; return !v ? frames_auto() : v < 0 ? 0u : (unsigned)v; }
 unsigned shadow_soft() { return settings[GFX_SHADOW_EDGE].now ? (unsigned)settings[GFX_SHADOW_SOFT].now : 0; } bool shadow_steady() { return settings[GFX_SHADOW_STEADY].now != 0; } bool head_bob() { return settings[GFX_HEAD_BOB].now != 0; }
 int vibration_percent() { const int v = settings[GFX_STRENGTH].now; return settings[GFX_VIBRATION].now ? v ? v : 100 : 0; }

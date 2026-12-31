@@ -28,7 +28,7 @@ constexpr Switch ALL[] = {
 #ifdef _WIN32
     { "KZ_BEAT", "2" }, { "KZ_VERTEX_VRAM", "1" }, { "KZ_FRAMES_AHEAD", "auto" },
 #else
-    { "KZ_BEAT", "3" }, { "KZ_LEAD", "auto" }, { "KZ_ARRIVE", "auto" }, { "KZ_LEAVE_OUT", "2" },
+    { "KZ_BEAT", "3" }, { "KZ_LEAD", "auto" }, { "KZ_ARRIVE", "auto" }, { "KZ_LEAVE_OUT", "2" }, { "KZ_AHEAD_TIGHT", "70" },
 #endif
 };
 constexpr size_t COUNT = sizeof ALL / sizeof *ALL; constinit bool given[COUNT]{}; constinit bool none = false;
