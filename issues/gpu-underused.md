@@ -17,7 +17,8 @@ docs:
 
 **Looked into with Nsight the same evening, as the user asked** ("The real solution is to use profiling software to look at what the GPU does in a given frame"): [data](../docs/data/gpu-trace-2026-12-30.txt). The front end waits for a drain 74 % of the frame, 163 drains; the shader units are empty 38 % of it and at 30 % of their instructions. Three places to go for, none built:
 1. **The drains between the steps**: done, [[fewer-batches]] (feature/fewer-batches, 2026-12-30): 11 % less time for the card. Not the number of drains was it but the cuts every 100 draws.
-2. **The conversions of the AA picture** (0.68 ms, with the other conversions 1.03, 28 % of the card's work): read the samples where they are needed instead of a whole picture turned over first.
+2. **Conversions that could go**: done, [[less-converting]] (feature/less-converting, 2026-12-30): another 0.27 ms. In the heavy view, uncapped, 257 a second before both changes and 306 after. What is left are those of the light picture (C1E30000: twice whole into 7680x2160, once copied, once back, some 0.55 ms), which the engine's own passes ask for:
+   **The conversions of the AA picture** (0.68 ms, with the other conversions 1.03, 28 % of the card's work): read the samples where they are needed instead of a whole picture turned over first.
 3. **Our own depth picture for hiding things** (0.20 ms).
 The scene pass (0.58 ms) is only 27 % full with no unit near its limit: why is open.
 
