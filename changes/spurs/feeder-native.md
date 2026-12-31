@@ -42,7 +42,7 @@ wws02 job per part into the lists, and sends the engine's requests (box, moved o
 ## Interactions
 
 - [[particle-feeders]]: two at once, half of the list each (535 to 43 us each on tape). One native one takes about as long as each of two translated ones, so the second may not be worth its place any more: to be tried.
-- [[particle-update]]: the jobs it hands out. [[particles-before]]: what the draw lists see meanwhile. [[particles-half]]: vertex blocks of the port's own; only reads the description it is given; not on any tape.
+- [[particle-groups]]: sixteen parts to a job, and no jobs for light. [[particle-update]]: the jobs it hands out. [[particles-before]]: what the draw lists see meanwhile. [[particles-half]]: vertex blocks of the port's own; only reads the description it is given; not on any tape.
 - The transfer tags that the program takes and gives back in its loop (1,200 a run) are not asked for.
 
 ## Evidence

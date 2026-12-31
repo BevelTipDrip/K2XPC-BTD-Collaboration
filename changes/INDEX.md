@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-109 card(s).
+110 card(s).
 
 ## runtime
 
@@ -58,6 +58,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [mp3-native](spurs/mp3-native.md) | active | off | no | KZ_MP3_NATIVE: the MP3 decoders (elf21 stereo, elf22 surround) as whole jobs in C++ |
 | [native-functions](spurs/native-functions.md) | active | on | submitted | native.h: write a function of an SPU program in C++, and check it against the original in the game |
 | [particle-feeders](spurs/particle-feeders.md) | active | off | submitted | KZ_PARTICLE_FEEDERS: two programs hand out the particle update's jobs, each from its own part of the list |
+| [particle-groups](spurs/particle-groups.md) | active | off | no | KZ_PARTICLE_GROUPS: up to sixteen particle systems in one job, with their light and their vertices |
 | [particle-rays](spurs/particle-rays.md) | active | off | no | KZ_PARTICLE_RAYS=0: the particles' rays (wws04) hit nothing, without a look: a test of how much the frames wait for them |
 | [particle-update](spurs/particle-update.md) | active | off | candidate | KZ_UPDATE_NATIVE: the update of a particle system (wws02) as a whole job in C++, on the game's memory |
 | [particles-half](spurs/particles-half.md) | active | off | submitted | KZ_PARTICLES_HALF=1: the particles are worked out in every second frame, spread over two |

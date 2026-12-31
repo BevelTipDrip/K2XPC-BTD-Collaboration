@@ -259,6 +259,18 @@ def stacks(pid, to):
             pass
 
 
+ROUTES = {'blast': 'route-canisters', 'balcony': 'route-balcony', 'spikes': 'route-spikes'}      # the known good ones and the save each begins from: docs/test-scenes.md
+
+
+def right_route(views):  # before the game is started: the others there are recordings as they came, or steps on the way
+    for v in views:
+        if v.startswith('route/') and not os.environ.get('K2X_ANY_ROUTE'):       # K2X_ANY_ROUTE=1: a new one is tried
+            if v[6:] not in ROUTES:
+                raise SystemExit('%s is not a known good route (%s): docs/test-scenes.md' % (v, ', '.join(sorted(ROUTES))))
+            if os.environ.get('K2X_SAVE') != ROUTES[v[6:]]:
+                raise SystemExit('%s begins from the save %s, not %s' % (v, ROUTES[v[6:]], os.environ.get('K2X_SAVE')))
+
+
 def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0):
     busy = running()
     if busy:
@@ -271,6 +283,7 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
         sys.exit('the screen does not wake (locked?): not started')
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(WAITS, exist_ok=True)
+    right_route(views)
     user = fresh_userdata()
     live = os.path.join(OUT, 'keys.txt')
     open(live, 'w').close()

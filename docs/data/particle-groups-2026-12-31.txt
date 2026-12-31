@@ -1,0 +1,36 @@
+Particle systems in groups (KZ_PARTICLE_GROUPS), 2026-12-31. This PC, second level, the smoky view standing, cap at 60, MSAA 4x, every SPU job recorded (KZ_WAITS_JOBS), 480 frames each, one run each.
+Times without what is nested in a job; "managers" is the job managers' own time (MODULE without its jobs). ms a frame (runs a frame).
+
+                       wws03       wws02        wws01        wws05       wws04      all jobs         managers  together
+0 (off)              0.07 (1)   0.73 (320)   0.24 (116)   0.15 (80)   0.49 (11)   3.48 (631 runs)     1.61      5.10
+1 (groups, light)    0.08 (1)   0.62 (24)    0.23 (118)   0.00        0.55 (12)   3.22 (257)          0.79      4.00
+3 (and vertices)     0.07 (1)   0.70 (24)    0.00 (1)     0.00        0.53 (12)   3.05 (142)          0.53      3.58
+
+A session of 50 s: 65,536 such jobs with 15.2 systems each; 9,466 updates (under 1 %) and no light got a job of their own.
+
+An explosion (save route-canisters, route/blast, cap 120, the frames with more than 500 rays; one run each): the same rays (827 and 855 a frame), the cap of 120 kept in both.
+             all SPU jobs before / during      wws02 during        wws01 during       longest frame during
+  off              2.9 / 6.1 ms              0.79 (263 runs)     0.28 (102 runs)          10.0 ms
+  3                2.6 / 4.9 ms              0.70 (20)           none in the list         10.3 ms
+
+With the freeze mended (2026-12-31, 16:43 on): 2 alone twice through without a stop: 5.01 ms together (half of the vertices still go to wws01, as their light is not there yet); 3: 3.57.
+
+The bridge (route balcony, 48 s of the held view, 237 fps, the user's settings; the same program, the switch off and on): 11,375 pictures each.
+  off   1 % / 0.1 % low 237.0 / 235.4, longest 4.4 ms, none over 5 ms
+  3     237.0 / 236.9, longest 4.2 ms, none over 5 ms        so the bridge does not tell the two apart any more
+
+STEAM DECK (ff8d1db, recording build; MSAA 2X, 60, screen 60 Hz, automatic clocks; every job recorded; the same program with the switch off and on, one run each; ms a frame, runs a frame in brackets).
+  Second level, standing and swinging, the last frames of the run:
+             wws03     wws02         wws01        wws05        wws04       all jobs            managers  together   frames: 99 % / longest
+  off (gd-0)  0.47     2.96 (432)   0.95 (156)   0.60 (120)   1.32 (11)   15.57 (862 runs)      6.56      22.13      18.62 / 19.6
+  3 (gd-3)    0.47     3.05 (35)    0.04 (4)     0.00         1.88 (12)   14.80 (201)           2.87      17.67      18.13 / 19.2
+  The explosion (route-canisters, route/blast; 264 and 281 frames with 20 and more ray jobs a frame; it went off at 28 s in both):
+  off (ge-0)  0.54     3.38 (507)   1.07 (160)   0.54 (106)   6.34 (33)   21.62 (917)           6.67      28.29      19.19 / 21.6
+  3 (ge-3)    0.51     2.94 (36)    0.02 (3)     0.00         5.56 (33)   19.19 (186)           2.70      21.89      18.66 / 19.7
+  60 held in all four. The frames are those handed over, not those on the screen. Expected had been 2 to 2.5 ms.
+
+Without the game (tools/spu/groups): the manager's runs on tape, one job each against groups: the same parts and lights in the same order, all other memory the same: 136 taped and 1,097 changed runs, none different; 53 to 68 us against 33 to 34.
+Updates of a tape one after another against the same in one job: 75 groups of 12 to 16, all memory the same (but the job manager's own place in its list).
+
+The freeze: with 2 alone (light still a job of its own) the game stood still in three of three runs. Stacks: all six workers in the vertices of an update, waiting for the lock on a system's light; the jobs for that light were in the list, with
+nobody left to take them.

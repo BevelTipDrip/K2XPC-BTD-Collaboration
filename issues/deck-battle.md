@@ -18,7 +18,8 @@ docs:
 ## Now (2026-12-31, 16:00): a third less work for the SPU programs; the battle itself is still to be played
 
 [[skin-card]], [[mix-native]], [[mp3-native]], [[decals-native]], [[lights-list-native]], [[schedule-native]], [[list-start]]: in the second level 23.6 to 15.3 ms a frame before the last two ([data](../docs/data/skin-card-2026-12-31.txt), 5). Next: the user plays the tank battle with it.
-Left, and larger than any program: the time between the jobs (some 6 ms a frame, [[spu-work-on-the-gpu]]).
+Left, and larger than any program: the time between the jobs (some 6 ms a frame, [[spu-work-on-the-gpu]]). **Built for that the same evening: [[particle-groups]]**, the particles' some 770 jobs of an update in some 40. On the PC jobs and job
+managers together 5.1 to 3.6 ms a frame at 60; on the Deck 22.1 to 17.7 in the second level and 28.3 to 21.9 in an explosion. What is left between the jobs is 2.9 ms for some 200 runs. Next: the user plays the battle with it (the players' version on the Deck has it). Known good saves and routes for such runs: [test-scenes](../docs/test-scenes.md).
 
 ## Before (2026-12-31)
 
@@ -40,4 +41,5 @@ The user, 2026-12-31: "The CPU is now the limit in areas where FPS actually drop
 
 ## Timeline
 
+- 2026-12-31, 17:00: the particles' jobs in groups; in the test version on the PC and in the Deck's version.
 - 2026-12-31: opened; recorded; the crash after it found and mended; the bad state not reproduced.

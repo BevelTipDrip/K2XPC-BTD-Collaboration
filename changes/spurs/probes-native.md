@@ -41,7 +41,7 @@ elf07) call the same function for their own objects instead of queueing a job fo
 
 ## Interactions
 
-- 2 needs [[geometry-native]] (and [[forward-native]] for elf07's). wws03 still makes 139 jobs a run (nine colours for a particle system); doing those in [[feeder-native]] would also end wws01's wait for them: not built.
+- 2 needs [[geometry-native]] (and [[forward-native]] for elf07's). wws03 makes 139 jobs a run (nine colours for a particle system), unless [[particle-groups]] does them in the update.
 - Takes the place of [[light-probes]].
 
 ## Evidence
