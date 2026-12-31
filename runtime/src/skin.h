@@ -1,5 +1,6 @@
 // The engine's skinning (wws23, "Anim.Skinning"), done natively. KZ_SKIN=1. The job's own program still asks the job manager for its room and says at the end that it is done; at its last call before the work
 // (+0x44 of the job's context) the work is done here and the program is left with nothing to do.
+// KZ_SKIN_GROUPS=n: the whole job natively (native.h), and up to n of them that follow each other on the list in one go (kb, skin-groups). Then the above is not used.
 #pragma once
 #include "spu.h"
 

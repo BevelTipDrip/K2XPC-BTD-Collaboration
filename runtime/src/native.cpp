@@ -86,6 +86,15 @@ AddJob::AddJob(const Whole& w) { if (whole_count == ROOM) return; const char* e 
 u32 Job::manager(u32 slot, std::initializer_list<u32> args) {
     u32 k = 3; for (u32 a : args) c.r[k++] = spu_pref(a); c.r[0] = spu_pref(HERE); t.ext(t, ls32(context + slot) & kSpuLsMask & ~3u); return word(3);
 }
+u32 Job::next(bool (*wanted)(const u8*, u32, void*), void* what) { // docs/SPURS.md, WWS job manager: +3C the entries, {length of the commands, 1} and where they are; +70 how many the main thread has announced, +72 how many are taken
+    const u32 list = ls32(0x13F0); if (!list || list & 127 || ::ld32(g_mem + list + 8) != 3) return 0; auto& word = *(u32*)(g_mem + list + 0x70);
+    for (;;) { // until one is this worker's: several look at the same time, and who comes second looks at the one behind
+        u32 was = std::atomic_ref<u32>(word).load(std::memory_order_acquire); const u32 taken = _byteswap_ulong(was) & 0xFFFF; if (taken >= 0x4000) return 0; const u32 at = ::ld32(g_mem + list + 0x3C) + taken * 8; if (t.guard) t.guard(at, 8);
+        const u64 e = _byteswap_uint64(std::atomic_ref<u64>(*(u64*)(g_mem + at)).load(std::memory_order_acquire)); const u32 commands = (u32)e, size = (u32)(e >> 48); if (!commands || (e >> 32 & 0xFFFF) != 1 || size > 0xFFF) return 0;
+        if (t.guard) t.guard(commands, size); if (!wanted(g_mem + commands, size, what)) return 0; bool mine = false; // (the main thread announces in the same word, with a reservation of its own)
+        line_update(list, [&](u8*) { std::atomic_ref<u32> w(word); was = w.load(); while ((_byteswap_ulong(was) & 0xFFFF) == taken) if (w.compare_exchange_weak(was, _byteswap_ulong(_byteswap_ulong(was) + 1))) return mine = true; return false; }); if (mine) return commands;
+    }
+}
 bool takes(const SpuProgram& p) { for (u32 k = 0; k < whole_count; k++) if (whole_on[k] && !strcmp(p.name, wholes[k].program)) return true; return false; }
 bool image(const SpuProgram& p, u32& from, u32& to) { for (u32 k = 0; k < whole_count; k++) if (whole_on[k] && wholes[k].to != ~0u && !strcmp(p.name, wholes[k].program)) { from = wholes[k].from; to = wholes[k].to; return true; } return false; }
 bool job(SpuThread& t, const SpuProgram& p, u32 base, u32 target) {

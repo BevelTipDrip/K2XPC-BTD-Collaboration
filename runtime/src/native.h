@@ -61,6 +61,10 @@ struct Job : Call {
     void wrote(u32 ea, u32 size) { kz::spu_lines_written(ea, size); }
     static inline std::vector<std::pair<u32, u32>>* leftovers = nullptr; void unread(u32 ea, u32 size) { if (leftovers) leftovers->push_back({ ea, size }); } // here the program leaves what happened to lie in its local store, and nobody reads it: not compared (job_tapes.cpp)
     u32 manager(u32 slot, std::initializer_list<u32> args); // returns $3; what else it gives back is in the registers
+    // One more job for the same worker, without the way through the job manager: the next one on the list that this job came from, if wanted(its commands, their length, what) says so. It is this job's from then on: what it is to do, and to
+    // report, is all to be done here, so wanted has to look at everything that could be unknown. Only before manager(0x44), with which the job manager takes the next one itself. Returns where its commands are; 0: none, or not one of these.
+    // The list says how far each worker has come, and the main thread waits by that: this one's number stays at its first job until all are done, so nothing passes for finished too early.
+    u32 next(bool (*wanted)(const u8* commands, u32 size, void* what), void* what = nullptr);
 };
 struct Whole { const char* program; u32 entry; const char *setting, *name; bool (*run)(Job&);
     u32 from = 0, to = ~0u; // a task only: the part of its image that run reads in the local store (from == to: nothing). The rest is brought there, and the room behind it cleared, only for a run that is given back: some 220 KB for each run of a draw list. Default: all of it, as always

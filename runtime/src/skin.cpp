@@ -3,6 +3,7 @@
 // them first (faces: "morphs", for every 256 vertices a list of moves). A vertex goes with three bones. It comes out as 32 bytes: position, how far it has moved since the frame before, normal, and for some two
 // more directions packed into 11, 11 and 10 bits.
 #include "skin.h"
+#include "native.h"
 #include "audit.h"
 #include "skin_card.h"
 #include <algorithm>
@@ -10,11 +11,13 @@
 #include <cmath>
 #include <cstring>
 #include <immintrin.h>
+#include <memory>
 using kz::kSpuLsMask; using kz::kSpuLsSize;
 
 const int skin_mode = [] { const char* e = getenv("KZ_SKIN"); return e ? atoi(e) : 0; }();
 static std::atomic<u64> meshes, moved_meshes, two_dirs; // KZ_SKIN_CHECK
 static const bool check = [] { const char* e = getenv("KZ_SKIN_CHECK"); return e && *e == '1'; }();
+static const u32 groups = [] { const char* e = getenv("KZ_SKIN_GROUPS"); return e && !check ? (u32)std::clamp(atoi(e), 0, 64) : 0u; }();
 
 namespace {
 struct Matrix { __m256 a, b; };                    // columns 0 and 1, 2 and 3
@@ -71,9 +74,66 @@ void mesh_run(const Mesh& e, u8* out, const Matrix* now, const Matrix* old) {
         done += n; in += n * step; out += n * 32;
     }
 }
+// The list of meshes of a job, in l[0 to size). false: not one that is known, and why
+struct Odd { const char* what = nullptr; u32 v = 0; };
+bool meshes_of(const u8* l, u32 size, u32 list, Mesh (&all)[64], u32& n, Odd& odd) {
+    auto no = [&](const char* what, u32 v) { odd = { what, v }; return false; }; const auto w = [&](u32 at) { return ld32((u8*)l + at); }; n = 0; if (list & 15 || size < 32 || list > size - 32) return no("list", list);
+    if (const u32 first = w(list + 20)) for (u32 at = list + 20 + first;;) {
+        if (at & 15 || at > size || size - at < 64) return no("list", at); if (n == std::size(all)) return no("meshes", n);
+        const u8* p = l + at; Mesh& e = all[n++]; e.scale = big4(p); e.offset = big4(p + 16); e.dst = w(at + 36); e.type = w(at + 40); e.src = w(at + 44); e.count = w(at + 48); e.morphs = w(at + 52);
+        const u32 t = w(at + 56); e.table = t ? l + ((at + 56 + t) & kSpuLsMask) : nullptr;
+        if (e.type > 1) return no("type", e.type); if (e.morphs > 64 || (e.morphs && (!e.table || e.table + e.morphs * 16 > l + size))) return no("morphs", e.morphs); if (e.count > 0x20000 || (int)e.count < 0) return no("vertices", e.count);
+        const u32 next = w(at + 60); if (!next) break; at += 60 + next;
+    }
+    return true;
+}
+struct Bones { alignas(32) Matrix now[256], old[256]; const u8* of[3] = {}; u32 n = 0; u64 rows = 0; bool handed = false; }; // of: what they were made from. handed: they are in the card's memory, at rows
+void bones_of(Bones& b, const u8* now, const u8* old, const u8* pose, u32 n) { for (u32 i = 0; i < n; i++) { const Matrix c = matrix(pose + i * 64); b.old[i] = times(matrix(old + i * 64), c); b.now[i] = times(matrix(now + i * 64), c); } b.of[0] = now; b.of[1] = old; b.of[2] = pose; b.n = n; b.handed = false; }
+void meshes_done(const Mesh* all, u32 n, Bones& b) {
+    if (skin_card.map && n && b.n && (skin_card.mode != 3 || audit::now() / 2000000000 % 2)) { // KZ_SKIN_CARD: only what the card needs. Faces (moves) stay here
+        if (!b.handed) { b.handed = true; b.rows = skin_card.room(b.n * SkinCard::BONE); float* to = (float*)(skin_card.map + b.rows % skin_card.size); for (u32 i = 0; i < b.n; i++) for (const Matrix* m : { &b.now[i], &b.old[i] }) { __m128 x = col(*m, 0), y = col(*m, 1), z = col(*m, 2), w = col(*m, 3); _MM_TRANSPOSE4_PS(x, y, z, w); _mm_storeu_ps(to, x); _mm_storeu_ps(to + 4, y); _mm_storeu_ps(to + 8, z); to += 12; } }
+        for (u32 i = 0; i < n; i++) { const Mesh& e = all[i]; if (e.morphs || !e.count || skin_card.mode == 2) mesh_run(e, g_mem + e.dst, b.now, b.old); if (e.morphs || !e.count) continue;
+            SkinMesh m; _mm_storeu_ps(m.scale, e.scale); _mm_storeu_ps(m.offset, e.offset); m.dst = e.dst; m.src = e.src; m.type = e.type; m.count = e.count; m.bones = b.n; m.rows = b.rows; skin_card.hand(m, g_mem); }
+    } else for (u32 i = 0; i < n; i++) mesh_run(all[i], g_mem + all[i].dst, b.now, b.old);
 }
 
-SkinJob::SkinJob(SpuThread& s, const kz::SpuProgram& p, u32 offset) : s(s) { if (skin_mode && offset == 0x30 && !strcmp(p.name, "wws23")) { cx = kz::spu_word0(s.c.r[3]) & kSpuLsMask; if (cx & 15 || cx > kSpuLsSize - 0x80) cx = 0; } }
+// ---- KZ_SKIN_GROUPS: whole jobs. All is read where it lies, and as long as the next job on the list is one of these, too, it is done as well. Several in a row often belong to one body: its bones are worked out once.
+// A job is 128 bytes: commands for the job manager (its program, and what goes into rooms 1 to 4: the list, the matrices of now, of before and of the pose), behind them at +70 how many bones, where in room 1 its list begins, and the lock on
+// which the card waits: {the jump that holds it, how many are still at work, what takes its place}. All skinning of a frame has the same.
+constexpr u32 COMMANDS = 0x80, ARGUMENTS = 0x70;
+struct Next { u32 program; Mesh all[64]; u32 n; };
+u32 size_of(const u8* c, u32 at) { return (ld32((u8*)c + at) >> 18) * 16; }
+const u8* place_of(const u8* c, u32 room) { return g_mem + ld32((u8*)c + 0x34 + room * 8); }
+bool wanted(const u8* c, u32 size, void* what) {
+    static constexpr u32 SAME[32][2] = { { 0x200, ~0u }, { 0x10330100, ~0u }, { 0x220, ~0u }, { 0x100, 0xFFFF }, { 0x240, ~0u }, { 0x100, 0xFFFF }, { 0x260, ~0u }, { 0x100, 0xFFFF }, { 0x280, ~0u }, { 0x100, 0xFFFF }, { 0x2A0, ~0u }, { 0x100, 0xFFFF }, // rooms: which pages, and how large, is for the job manager
+        { 0xA400, 0x3FFFF }, { 0, 0 }, { 0xA420, 0x3FFFF }, { 0, 15 }, { 0xA440, 0x3FFFF }, { 0, 15 }, { 0xA460, 0x3FFFF }, { 0, 15 }, { 0x8480, 0x3FFFF }, { 0, 15 }, { 0x4A0, ~0u }, { 0, ~0u }, { 0x600, ~0u }, { 0x3F, ~0u }, { 0xA00, ~0u }, { 0, ~0u }, { 0, 0 }, { 0, 0 }, { 0, 3 }, { 0, 0 } };
+    Next& next = *(Next*)what; if (size != COMMANDS || ld32((u8*)c + 0x34) != next.program) return false; for (u32 k = 0; k < 32; k++) if ((ld32((u8*)c + k * 4) & SAME[k][1]) != SAME[k][0]) return false;
+    const u32 bones = ld32((u8*)c + ARGUMENTS), need = bones * 64; if (!bones || bones > 256 || !ld32((u8*)c + ARGUMENTS + 8) || size_of(c, 0x40) < need || size_of(c, 0x48) < need || size_of(c, 0x50) < need) return false;
+    Odd odd; return meshes_of(place_of(c, 1), size_of(c, 0x38), ld32((u8*)c + ARGUMENTS + 4), next.all, next.n, odd); // (if not, the job manager starts it, and it says why)
+}
+struct Locks { struct { u32 ea, n; } of[4]; u32 count = 0; // given back at the end, all of one lock at once
+    void add(u32 ea) { for (u32 i = 0; i < count; i++) if (of[i].ea == ea) { of[i].n++; return; } if (count == std::size(of)) all(); of[count++] = { ea, 1 }; }
+    void all() { for (u32 i = 0; i < count; i++) { const u32 ea = of[i].ea, n = of[i].n; u32 left = 0; line_update(ea + 4, [&](u8*) { std::atomic_ref<u32> w(*(u32*)(g_mem + ea + 4)); u32 was = w.load(); do left = _byteswap_ulong(was) - n; while (!w.compare_exchange_weak(was, _byteswap_ulong(left))); return true; }); if (left) continue; // the last one lets the card go on
+        alignas(64) u8 l[128]; native::Job::look(ea + 8, l); const u32 on = ld32(l + (ea + 8 & 127)); line_update(ea, [&](u8* q) { st32(q + (ea & 127), on); return true; }); } count = 0; } };
+bool whole(native::Job& j) {
+    const auto odd_one = [](const char* what, u32 v) { static std::atomic<u32> told{ 0 }; if (told++ < 10) kz_log("KZ_SKIN_GROUPS: a job is left to its program: %s %X", what, v); return false; };
+    const u8* a = j.at(j.ls32(j.context + 0x20)); const u32 bones = ld32((u8*)a), first = ld32((u8*)a + 4), lock = ld32((u8*)a + 8), set = 0xDF0 + (j.ls32(0x12E0) & 3) * 64; const auto entry = [&](u32 k) { return 0xEB0 + (j.ls32(set + k * 4) & 0xFF) * 8; }; const auto bytes = [&](u32 k) { return (j.ls32(entry(k)) & 0x3FFF00) >> 4; };
+    if (!bones || bones > 256 || !lock || lock & 3) return odd_one("bones", bones); for (u32 k = 2; k < 5; k++) if (bytes(k) < bones * 64) return odd_one("matrices", bytes(k));
+    static thread_local std::unique_ptr<Bones> own(new Bones); Bones& b = *own; Next next; Odd odd; next.program = j.ls32(entry(0) + 4) & ~15u; if (!meshes_of(j.input(j.buffer(1), bytes(1)), bytes(1), first, next.all, next.n, odd)) return odd_one(odd.what, odd.v);
+    const u32 mode = _mm_getcsr(); _mm_setcsr(kz::kSpuMxcsr); struct Back { u32 m; ~Back() { _mm_setcsr(m); } } back{ mode };
+    bones_of(b, j.input(j.buffer(2), bones * 64), j.input(j.buffer(3), bones * 64), j.input(j.buffer(4), bones * 64), bones); meshes_done(next.all, next.n, b); for (const u8*& p : b.of) if ((u64)(p - g_mem) >> 32) p = nullptr; // (what lies in the local store is another job's soon)
+    Locks locks; locks.add(lock); u32 jobs = 1, same = 0;
+    for (; jobs < groups; jobs++) {
+        const u32 ea = j.next(wanted, &next); if (!ea) break; const u8* c = j.in(ea); const u8 *now = place_of(c, 2), *old = place_of(c, 3), *pose = place_of(c, 4); const u32 n = ld32((u8*)c + ARGUMENTS);
+        if (b.n == n && b.of[0] == now && b.of[1] == old && b.of[2] == pose) same++; else bones_of(b, now, old, pose, n); meshes_done(next.all, next.n, b); locks.add(ld32((u8*)c + ARGUMENTS + 8));
+    }
+    j.manager(0x44, { j.context + 0x44, 0x44 }); locks.all();
+    static std::atomic<u64> runs, done, once; const u64 d = done += jobs, o = once += same, r = ++runs; if (r >= 1024 && !(r & r - 1)) kz_log("KZ_SKIN_GROUPS=%u: %llu runs with %.1f skinning jobs each; %.0f %% had the bones of the one before", groups, (unsigned long long)r, (double)d / r, 100. * o / d); return true;
+}
+const native::AddJob mine({ "wws23", 0x30, "KZ_SKIN_GROUPS", "skinning", whole });
+}
+
+SkinJob::SkinJob(SpuThread& s, const kz::SpuProgram& p, u32 offset) : s(s) { if (skin_mode && !groups && offset == 0x30 && !strcmp(p.name, "wws23")) { cx = kz::spu_word0(s.c.r[3]) & kSpuLsMask; if (cx & 15 || cx > kSpuLsSize - 0x80) cx = 0; } }
 
 void SkinJob::work() {
     static std::atomic<u32> odd{ 0 }; auto strange = [&](const char* what, u32 v) { if (odd++ < 10) kz_log("KZ_SKIN: a job is left to its program: %s %X", what, v); };
@@ -82,22 +142,11 @@ void SkinJob::work() {
     for (u32 k = 1; k < 6; k++) if (!room[k] && (k == 1 || bones)) return strange("no room", k);
     if (bones > 256 || list & 15 || list > kSpuLsSize - 64) return strange("bones", bones);
     if (room[2] + bones * 64 > kSpuLsSize || room[3] + bones * 64 > kSpuLsSize || room[4] + bones * 64 > kSpuLsSize) return strange("matrices", room[4]);
-    Mesh all[64]; u32 n = 0; if (const u32 first = ls32(s, list + 20)) for (u32 at = list + 20 + first;;) {
-        if (at & 15 || at > kSpuLsSize - 64) return strange("list", at); if (n == std::size(all)) return strange("meshes", n);
-        const u8* p = s.ls + at; Mesh& e = all[n++]; e.scale = big4(p); e.offset = big4(p + 16); e.dst = ls32(s, at + 36); e.type = ls32(s, at + 40); e.src = ls32(s, at + 44); e.count = ls32(s, at + 48); e.morphs = ls32(s, at + 52);
-        const u32 t = ls32(s, at + 56); e.table = t ? s.ls + ((at + 56 + t) & kSpuLsMask) : nullptr;
-        if (e.type > 1) return strange("type", e.type); if (e.morphs > 64 || (e.morphs && !e.table)) return strange("morphs", e.morphs); if (e.count > 0x20000 || (int)e.count < 0) return strange("vertices", e.count);
-        const u32 next = ls32(s, at + 60); if (!next) break; at += 60 + next;
-    }
-    alignas(32) Matrix now[256], old[256]; for (u32 i = 0; i < bones; i++) { const Matrix c = matrix(s.ls + room[4] + i * 64); old[i] = times(matrix(s.ls + room[3] + i * 64), c); now[i] = times(matrix(s.ls + room[2] + i * 64), c); }
+    Mesh all[64]; u32 n = 0; Odd bad; if (!meshes_of(s.ls, kSpuLsSize, list, all, n, bad)) return strange(bad.what, bad.v);
+    static thread_local std::unique_ptr<Bones> own(new Bones); Bones& b = *own; bones_of(b, s.ls + room[2], s.ls + room[3], s.ls + room[4], bones); const Matrix *now = b.now, *old = b.old;
     static bool said; if (!said) { said = true; kz_log("KZ_SKIN=%d%s", skin_mode, check ? ", checked" : ""); }
     if (check) { for (u32 i = 0; i < n; i++) { moved_meshes += all[i].morphs != 0; two_dirs += all[i].type; meshes++; } u32 size = 0; for (u32 i = 0; i < n; i++) size += all[i].count * 32; made.resize(size); u32 to = 0; for (u32 i = 0; i < n; i++) { mesh_run(all[i], made.data() + to, now, old); parts.push_back({ all[i].dst, all[i].count * 32 | all[i].type << 31 }); to += all[i].count * 32; } return; }
-    if (skin_card.map && n && bones && (skin_card.mode != 3 || audit::now() / 2000000000 % 2)) { // KZ_SKIN_CARD: only what the card needs. Faces (moves) stay here
-        const u64 at = skin_card.room(bones * SkinCard::BONE); float* to = (float*)(skin_card.map + at % skin_card.size); for (u32 i = 0; i < bones; i++) for (const Matrix* m : { &now[i], &old[i] }) { __m128 a = col(*m, 0), b = col(*m, 1), c = col(*m, 2), d = col(*m, 3); _MM_TRANSPOSE4_PS(a, b, c, d); _mm_storeu_ps(to, a); _mm_storeu_ps(to + 4, b); _mm_storeu_ps(to + 8, c); to += 12; }
-        for (u32 i = 0; i < n; i++) { const Mesh& e = all[i]; if (e.morphs || !e.count || skin_card.mode == 2) mesh_run(e, g_mem + e.dst, now, old); if (e.morphs || !e.count) continue;
-            SkinMesh m; _mm_storeu_ps(m.scale, e.scale); _mm_storeu_ps(m.offset, e.offset); m.dst = e.dst; m.src = e.src; m.type = e.type; m.count = e.count; m.bones = bones; m.rows = at; skin_card.hand(m, g_mem); }
-    } else
-    for (u32 i = 0; i < n; i++) mesh_run(all[i], g_mem + all[i].dst, now, old);
+    meshes_done(all, n, b);
     ls_w32(s, sp + 80, 0); ls_w32(s, list + 20, 0); // no bones, no meshes: only the end is left
 }
 
