@@ -724,7 +724,9 @@ void post_wait() { // the handler's thread, before the SPUs do a frame's effects
 static u64 stat_early_blocks; extern u64 stat_programs_kept, stat_programs_lost; // KZ_EARLY_BLOCKS; pipeline.cpp
 // KZ_COPIES_LATER=1: after a label the game may use the memory of the draws before it again, so the copies of vertices and textures that were put off were made here, by the thread that draws, 40 times a frame: 0.57 ms of it in a heavy view. But nearly all
 // labels are not stored now: they are held until the card is done, and by then the recorder has made the copies of its batch. So they are made here only for a label that is stored at once; for the others deliver() looks before it stores them.
-static const bool copies_later = [] { const char* e = getenv("KZ_COPIES_LATER"); return e && *e == '1'; }(); static u64 stat_settled_now;
+static const int copies_how = [] { const char* e = getenv("KZ_COPIES_LATER"); return e ? atoi(e) : 0; }(); static bool copies_now() { return copies_how == 1 || (copies_how == 3 && gcm_time_ns() / 2000000000 % 2); } // TEST: 3: by turns of two seconds, on in the odd ones
+#define copies_later copies_now()
+ static u64 stat_settled_now;
 static void settle_now() { const u64 from = audit::on ? audit::now() : 0; chores_settle(); stat_settled_now++; if (audit::on) audit::count(audit::SETTLE_NS, audit::now() - from); }
 static bool release(u32 ea, u32 v) { // true: the label is stored later, when the results before it exist
     if (!copies_later || ea == 0xE00104B0 || ea == RSX_USER_SIGNAL) settle_now(); // the end of a frame may be stored early (early_label), and the interrupt comes at once (signal_at_once)
