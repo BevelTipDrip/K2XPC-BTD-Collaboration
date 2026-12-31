@@ -14,3 +14,8 @@ all                                   499   73,372                              
 - "Tight box": round the pixels it would have, with its nearest depth, against the depth of this very frame in cells of 1/512. None of them was found in play, so the engine's own boxes are wider than what is in them [inferred], and the picture is 10 ms old.
 - Margins: one cell; what stands in front is taken to move at 5 m/s (KZ_HZB_MOVING), which is 11 cells at 1 m and 8 round the railing; round the weapon 4 more. And a box that reaches over an edge to which the view has just turned counts as seen.
 - First reading wrong: the sky had numbers of the frame before in it, and 195 draws seemed to lie behind the weapon. Cleared, 108.
+
+In the game (x-mv, 2026-12-31 11:55; test version 2f43fa4, held view at the bridge, 48 s, KZ_HZB_MOVING=-5: the margin for movement by turns of 2 s, the first 0.3 s of each turn left out; at the screen, 1 % / 0.1 % low):
+     5 m/s (as now)    184.7 / 170.1, longest 6.8, over 5 ms 235 of 4,684    3,765 draws, thread busy 4.25 ms
+     none              183.5 / 170.1, longest 6.2, over 5 ms 277 of 4,680    3,760 draws, 4.22 ms
+   Five draws fewer, not the 56 that the tight boxes promised: the margin costs nothing here and stays. The table above holds for boxes round the visible pixels, which the culling does not have; the boxes it gets are wider [inferred], and that, not the margin, is what lets these draws through.
