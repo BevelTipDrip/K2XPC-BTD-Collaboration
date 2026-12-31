@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**53 changes in use**, 29 built but not used, 8 tried and dropped, 8 for measuring. Last card changed: 2026-12-31.
+**53 changes in use**, 30 built but not used, 8 tried and dropped, 8 for measuring. Last card changed: 2026-12-31.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -232,6 +232,7 @@ These work, but are not in the set we use, because the gain was too small or was
 | [physics-first](../changes/spurs/physics-first.md) | In the physics step the main thread waits for Havok's jobs and ray casts while other jobs are ahead of them in line. Now they go first. | 3 fps when it was built; with everything else in it costs 11 to 15 fps of the 1 % low, so it is off again |
 | [physics-native](../changes/spurs/physics-native.md) | What falls, flies and collides is worked out by two programs that the main thread waits for. Their common part is done in C++ now; in an explosion the wait is shorter. | Steam Deck, an explosion: collisions 3.0 → 1.6 ms a frame; with all rays native, too, no missed refresh |
 | [plain-jump](../changes/runtime/plain-jump.md) | Switching from one game object to the next unwound the whole stack. Now it only sets the registers. | 0.1 ms of a logic tick at most |
+| [probe-homes](../changes/renderer/probe-homes.md) | Each movement of the view changes the light probe of every object. Each new probe got a new place on the card, and every draw with it a new table of its textures. Now they take turns in fixed places, and the tables stay right. | 0.17 ms a frame of the drawing thread while the view turns (second level), 0.49 with every probe new |
 | [probes-native](../changes/spurs/probes-native.md) | Some 540 tiny jobs a frame work out how light falls on objects; starting them costs about as much as the work. | 1.7 → 0.25 ms a frame, 511 → 112 jobs |
 | [queue-drain](../changes/runtime/queue-drain.md) | At a fixed frame rate one finished frame stayed in the line for good, and every picture came a whole frame late. Now each frame waits for the beat that is really its own. | from the hand to the screen, PC: 51 → 35 ms at 60, 28 → 20 at 120; CUSTOM 237 about 18 → 13 |
 | [raycast-native](../changes/spurs/raycast-native.md) | Every spark asks with a ray what it would hit. The whole job is done on the game's memory, without copies. | 82 → 18 us a job; on the Steam Deck an explosion at 60 fps: 50 missed refreshes → 2 |
