@@ -1,0 +1,25 @@
+WHERE THE CARD'S DRAINS COME FROM, AND WHAT THEY COST (2026-12-30, 21:13 to 21:24; Nsight GPU Trace, five frames each; the heavy view of the second level, standing, UNCAPPED, FULLSCREEN, 4K, MSAA 4x, shadows 4096, SHADOW DISTANCE 200, LEVEL OF DETAIL 250; clocks as they are; test/drains 7974552, KZ_LABELS=1)
+                                                          frame, ms    drains   front end waits   shader units empty   instructions
+  dr-0    as it is                                          4.00        250          85 %               39 %              28 %
+  dr-1    no time stamps in a batch (KZ_LEAN=1)             3.97        253          84                 38                29
+  dr-3    and no empty command buffer (3)                   3.93        240          86                 37                29
+  dr-b    KZ_BATCH=100000                                   4.07        256          82                 39                28
+  dr-4    a pass says once what it waits for (4)            3.96        171          76                 37                29
+  dr-8    a pass does not say it at all (8)                 4.00        130          75                 37                29
+  dr-p    no new batch every 100 draws (KZ_PIECE=100000)    3.69        234          74                 33                31
+  dr-all  KZ_LEAN=11, KZ_PIECE=100000                       3.55        113          69                 30                32
+- The user, while it ran: "I think our scheme that lets the CPU run slightly ahead removes the need for the batches, right?" It does: the 100 draws are upstream's, from 1.0, so that "the GPU works on a frame while the rest of it is still being read: the engine's post effects wait for its first pictures". That wait is gone since [[post-at-once]].
+- Each new batch cuts a pass in two: the scene (four targets, MSAA 4x) went to the card in 10.8 pieces, 3.0 without the rule. The saved time lies between the steps, not in them.
+- Two dependencies in every render pass (pipeline.cpp, render_pass; upstream's, 1.0), one before and one behind: between two passes the same is said twice. They are 120 of the 250 drains, and hardly any time as long as the batches are there; 4 % once they are not.
+- WRONG FIRST: some 4 drains a batch suggested the batch's own time stamps. They cost nothing.
+- KZ_LEAN 8 is for measuring only: Vulkan asks for a dependency where a pass writes what the one before wrote.
+
+WITHOUT THE PROFILER (21:24 to 21:42; pc-*: test/drains with switches; fw-*: feature/fewer-batches a333384, KZ_PIECE=100000 and KZ_PASS_ONCE=1 against 100 and 0; FULLSCREEN, 4K, MSAA 4x; one run each)
+                                               before                                        after
+  uncapped, standing (pc-0, pc-s)              260 a second, 252 / 242, 395 W                287, 274 / 255, 429 W         all of KZ_LEAN 7
+  uncapped, standing (fw-u0, fw-u1)            257, 251 / 240, 393 W                         283, 266 / 261, 416 W
+            turning                            267, 206 / 182                                285, 229 / 211
+  60, standing | turning (fw-c0, fw-c1)        read to screen 27.9 | 29.0 ms                 27.9 | 29.9 ms                as even
+  VRR 237, the way to the burning building     236.3, 223 / 217, busy 92 %                   237.0, 237 / 237, busy 86 %   (fw-r0, fw-r1)
+            firing there                       234.3, 219 / 210                              237.0, 237 / 237
+THE STEAM DECK (dp-*, b54631f with KZ_PIECE=100000 against 100; AUTO, 60 Hz, MSAA 2x): on the screen off by over 0.5 ms standing 36 and 6, turning 30 and 4, the way to the canisters 39 and 4, firing 31 and 2; missed refreshes 0 0 5 0 and 0 0 1 0; the card 6.9 to 7.0 and 6.8 ms a frame.

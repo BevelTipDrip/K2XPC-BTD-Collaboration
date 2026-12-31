@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**51 changes in use**, 26 built but not used, 8 tried and dropped, 8 for measuring. Last card changed: 2026-12-30.
+**51 changes in use**, 27 built but not used, 8 tried and dropped, 8 for measuring. Last card changed: 2026-12-30.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -216,6 +216,7 @@ These work, but are not in the set we use, because the gain was too small or was
 | [animation-native](../changes/spurs/animation-native.md) | The jobs that work out every figure's pose copied their data in and out and ran as translated SPU code. Now they are written in C++ and work where the data lies. | 63 → 11 us a job |
 | [early-block-labels](../changes/renderer/early-block-labels.md) | Give frame memory back to the game a little sooner. | 1 % low moving 205 → 213, shooting 179 → 196 fps; not played with, as a draw could be lost |
 | [feeder-native](../changes/spurs/feeder-native.md) | One job hands out the 400 to 600 small jobs of each particle update, and every frame waits for it. It copied 4 MB in 10,000 pieces for that. | 880 → 107 us a run (on tape) |
+| [fewer-batches](../changes/renderer/fewer-batches.md) | The game's commands went to the graphics card in some thirty small parcels a frame, and at each border the card ran empty. Now they go in a few large ones, and the card has something to do all the time. | 4K, MSAA 4x, heavy view, uncapped: 260 to 287 frames a second, 0.1 % low 242 to 255; the card draws 429 W instead of 395 |
 | [forward-native](../changes/spurs/forward-native.md) | The list of transparent things to draw, made on the game's memory instead of copies. | 447 → 67 us a run (on tape) |
 | [game-arch](../changes/launcher/game-arch.md) | Build the game code for processors with AVX-512. | none in the frames, though some programs need up to 45 % fewer cycles: no frame waits for them |
 | [geometry-native](../changes/spurs/geometry-native.md) | The list of what to draw was made from 4 MB of data that was copied in and 2 MB copied out again, each frame. Now it is C++ that reads and writes where the data lies. | 3.3 → 0.4 ms a run (on tape) |

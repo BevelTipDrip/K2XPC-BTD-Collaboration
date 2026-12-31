@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-93 card(s).
+94 card(s).
 
 ## runtime
 
@@ -92,6 +92,7 @@ _the RSX command stream to Vulkan: shaders, surfaces, textures, pipelines, MSAA,
 | [custom-cap](renderer/custom-cap.md) | active | on | candidate | FRAME RATE: CUSTOM: any cap to a thousandth, on a beat that gives way to a late frame |
 | [early-block-labels](renderer/early-block-labels.md) | active | off | no | KZ_EARLY_BLOCKS: the label that gives a 256 KB block of frame memory back (E0010480) is stored when the queue reaches it, not behind pixel counts |
 | [f9-recorder](renderer/f9-recorder.md) | active | on | submitted | The F9 recorder takes the registers from the renderer when a recording starts, instead of following every command |
+| [fewer-batches](renderer/fewer-batches.md) | active | off | candidate | Fewer batches: a frame is no longer cut every 100 draws, and a pass says once what it waits for |
 | [frames-ahead](renderer/frames-ahead.md) | active | off | submitted | KZ_FRAMES_AHEAD=2: the game works two frames ahead of the card, and hides its 15 Hz tick |
 | [hzb](renderer/hzb.md) | active | off | submitted | KZ_HZB=1: what lies behind something else is not drawn (our own HZB culling, on the depth of 2 to 3 frames ago) |
 | [index-keep](renderer/index-keep.md) | active | off | submitted | KZ_INDEX_KEEP=1: index lists stay in video memory until the game changes them |
