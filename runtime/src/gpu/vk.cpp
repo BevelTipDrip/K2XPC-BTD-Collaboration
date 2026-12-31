@@ -201,6 +201,9 @@ void batch_submit(const char* who) {
 u64 stat_gpu_ns;
 bool short_ways() { static const int way = [] { const char* e = getenv("KZ_SHORT_WAYS"); return e ? atoi(e) : 1; }(); return way == 1 || (way == 2 && !(gcm_time_ns() / 2000000000 & 1)); }
 // KZ_GPU_PASSES=FROM,SECONDS[,FILE]: the GPU's time for each render pass and each group of copies (the time from the end of the one before), summed by target and size.
+const bool labels_on = [] { const char* e = getenv("KZ_LABELS"); return e && *e == '1'; }(); static PFN_vkCmdBeginDebugUtilsLabelEXT label_from; static PFN_vkCmdEndDebugUtilsLabelEXT label_to;
+void label(VkCommandBuffer cb, const char* f, ...) { if (!label_from) return; char b[160]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); VkDebugUtilsLabelEXT l{ VK_STRUCTURE_TYPE_DEBUG_UTILS_LABEL_EXT }; l.pLabelName = b; label_from(cb, &l); }
+void label_end(VkCommandBuffer cb) { if (label_to) label_to(cb); }
 static constexpr u32 MARKS = 1024; static double marks_from, marks_for; static char marks_file[200] = "build/runs/passes.txt"; const bool marks_on = [] { const char* e = getenv("KZ_GPU_PASSES"); return e && sscanf(e, "%lf,%lf,%199s", &marks_from, &marks_for, marks_file) >= 2; }();
 struct PassTime { u64 ns = 0; u32 n = 0, draws = 0; }; static std::map<std::array<u32, 5>, PassTime> pass_times; static u64 marks_t0 = gcm_time_ns(), marks_flips; static std::map<u32, const char*>* names;
 static void marks_read(Batch& b) {
@@ -670,9 +673,10 @@ static void record_draws(VkCommandBuffer cb, Batch& b) {
     for (const Cmd& c : b.cmds) switch (c.type) {
     case Cmd::PASS: {
         const PassBegin& p = b.passes[c.index]; VkRenderPassBeginInfo bi{ VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO }; bi.renderPass = p.rp; bi.framebuffer = p.fb; bi.renderArea = { { 0, 0 }, { p.w, p.h } };
+        if (labels_on) { u32 n = 0; for (const Cmd* q = &c + 1; q < b.cmds.data() + b.cmds.size() && q->type != Cmd::END; q++) n += q->type == Cmd::DRAW; label(cb, "pass %ux%u colour %08X x%u depth %08X, %u draws", p.w, p.h, p.target, p.formats, p.depth, n); }
         vkCmdBeginRenderPass(cb, &bi, VK_SUBPASS_CONTENTS_INLINE); in_pass = true; pass_index = c.index; pass_draws = draws_seen; pass_w = p.w; pass_h = p.h; vz0 = -1; break; }
-    case Cmd::END: vkCmdEndRenderPass(cb); in_pass = false; if (marks_on) mark(1ull << 63 | (u64)(draws_seen - pass_draws) << 16 | pass_index); break;
-    case Cmd::FN: b.fns[c.index](cb); if (marks_on && !in_pass) mark(1ull << 62 | c.index); pipe = VK_NULL_HANDLE; tex = VK_NULL_HANDLE; vs = ~0u; fresh = true; vz0 = -1; break; // may have bound its own state
+    case Cmd::END: vkCmdEndRenderPass(cb); if (labels_on) label_end(cb); in_pass = false; if (marks_on) mark(1ull << 63 | (u64)(draws_seen - pass_draws) << 16 | pass_index); break;
+    case Cmd::FN: if (labels_on && !in_pass && c.index < b.fn_names.size()) { auto& w = b.fn_names[c.index]; label(cb, "%s:%u", w.first ? w.first : "?", w.second); } b.fns[c.index](cb); if (labels_on && !in_pass && c.index < b.fn_names.size()) label_end(cb); if (marks_on && !in_pass) mark(1ull << 62 | c.index); pipe = VK_NULL_HANDLE; tex = VK_NULL_HANDLE; vs = ~0u; fresh = true; vz0 = -1; break; // may have bound its own state
     case Cmd::QUERY: vkCmdBeginQuery(cb, b.queries, c.index, vk.feat.occlusionQueryPrecise ? VK_QUERY_CONTROL_PRECISE_BIT : 0); break;
     case Cmd::QUERY_END: vkCmdEndQuery(cb, b.queries, c.index); break;
     case Cmd::DRAW: {
@@ -719,6 +723,7 @@ static void record(Batch& b) {
     VkCommandBuffer cb = b.pre_cb; VKC(vkBeginCommandBuffer(cb, &bi)); if (b.query_count) vkCmdResetQueryPool(cb, b.queries, 0, b.query_count); vkCmdResetQueryPool(cb, b.times, 0, marks_on ? MARKS : 3); b.marks.clear(); vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, b.times, 0);
     // Uploads run beside the pixels of earlier batches. Waiting for those at the start of every batch, 18 times a frame, left the GPU without work for a fifth of its time; what is
     // written here is not in use any more, except where marked.
+    if (labels_on) label(cb, "before the batch: %u images, %u small ones, %u copies", (u32)b.uploads.size(), (u32)b.pieces.size(), (u32)b.pre.size());
     if (!b.uploads.empty() || !b.pieces.empty()) {
         static std::vector<VkImageMemoryBarrier> in, out; in.clear(); out.clear(); bool waits = false;
         for (auto& u : b.uploads) {
@@ -746,6 +751,7 @@ static void record(Batch& b) {
         m.dstAccessMask = VK_ACCESS_SHADER_READ_BIT; vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, 0, 1, &m, 0, nullptr, 0, nullptr);
     }
     if (calibrated && !marks_on) vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, b.times, 2); if (b.pre_waits) audit::count(audit::PRE_WAITS); if (audit::on) for (auto& u : b.uploads) if (u.waits) audit::count(audit::UPLOAD_WAITS);
+    if (labels_on) label_end(cb);
     VKC(vkEndCommandBuffer(cb)); cb = b.cb; VKC(vkBeginCommandBuffer(cb, &bi)); record_draws(cb, b);
     VkSubmitInfo si{ VK_STRUCTURE_TYPE_SUBMIT_INFO }; VkCommandBuffer cbs[2] = { b.pre_cb, b.cb }; si.commandBufferCount = 2; si.pCommandBuffers = cbs; u32 image = ~0u; VkSemaphore acquire = VK_NULL_HANDLE; static u32 acquire_at, frame; u64 held = 0;
     if (b.present.src && surface) {
@@ -822,6 +828,7 @@ static VKAPI_ATTR VkBool32 VKAPI_CALL on_message(VkDebugUtilsMessageSeverityFlag
 void vk_init(const InitOptions& o) {
     std::vector<const char*> ext, layers; u32 n = 0;
     bool caps2 = false; { u32 k = 0; vkEnumerateInstanceExtensionProperties(nullptr, &k, nullptr); std::vector<VkExtensionProperties> e(k); vkEnumerateInstanceExtensionProperties(nullptr, &k, e.data()); for (auto& x : e) { caps2 |= !strcmp(x.extensionName, VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME); colour_spaces |= o.window && !strcmp(x.extensionName, VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME); } }
+    if (labels_on && !o.validate) ext.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
     if (o.window) { std::atomic<bool> up{ false }; window_start(&up); up.wait(false); window_extensions(ext); if (caps2) ext.push_back(VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME); if (colour_spaces) ext.push_back(VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME); }
     if (o.validate) {
         vkEnumerateInstanceLayerProperties(&n, nullptr); std::vector<VkLayerProperties> l(n); vkEnumerateInstanceLayerProperties(&n, l.data()); bool have = false; for (auto& x : l) have |= !strcmp(x.layerName, "VK_LAYER_KHRONOS_validation");
@@ -832,6 +839,7 @@ void vk_init(const InitOptions& o) {
     VkInstanceCreateInfo ii{ VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO }; ii.pApplicationInfo = &ai; ii.enabledExtensionCount = (u32)ext.size(); ii.ppEnabledExtensionNames = ext.data(); ii.enabledLayerCount = (u32)layers.size(); ii.ppEnabledLayerNames = layers.data();
     VkValidationFeatureEnableEXT on[] = { VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT }; VkValidationFeaturesEXT vf{ VK_STRUCTURE_TYPE_VALIDATION_FEATURES_EXT }; vf.enabledValidationFeatureCount = 1; vf.pEnabledValidationFeatures = on; if (o.validate) ii.pNext = &vf;
     VKC(vkCreateInstance(&ii, nullptr, &vk.inst));
+    if (labels_on) { label_from = (PFN_vkCmdBeginDebugUtilsLabelEXT)vkGetInstanceProcAddr(vk.inst, "vkCmdBeginDebugUtilsLabelEXT"); label_to = (PFN_vkCmdEndDebugUtilsLabelEXT)vkGetInstanceProcAddr(vk.inst, "vkCmdEndDebugUtilsLabelEXT"); kz_log("KZ_LABELS: passes %s names for a profiler", label_from ? "have" : "get no"); }
     if (o.validate) {
         VkDebugUtilsMessengerCreateInfoEXT m{ VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT }; m.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT; m.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT; m.pfnUserCallback = on_message;
         VKC(((PFN_vkCreateDebugUtilsMessengerEXT)vkGetInstanceProcAddr(vk.inst, "vkCreateDebugUtilsMessengerEXT"))(vk.inst, &m, nullptr, &messenger));

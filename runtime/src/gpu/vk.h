@@ -122,8 +122,9 @@ void batch_poll();                                                     // runs d
 bool batch_busy();                                                     // anything submitted and not finished?
 u64 batch_finished();                                                  // id of the last finished batch
 bool short_ways();                                                       // KZ_SHORT_WAYS=0: the graphics card's work as it was before 25 December 2026 (docs/NATIVE.md); 2: by turns of two seconds, for measurements
+extern const bool labels_on; void label(VkCommandBuffer cb, const char* f, ...); void label_end(VkCommandBuffer cb); // KZ_LABELS=1 (measurements): each pass and each step between has a name in a profiler (Nsight)
 extern const bool marks_on;                                             // KZ_GPU_PASSES
-inline void cmd_fn(Fn f, const char* what = __builtin_FUNCTION(), u32 line = __builtin_LINE()) { cur->cmds.push_back({ Cmd::FN, (u32)cur->fns.size() }); cur->fns.push_back(std::move(f)); if (marks_on) { cur->fn_names.resize(cur->fns.size()); cur->fn_names.back() = { what, line }; } }
+inline void cmd_fn(Fn f, const char* what = __builtin_FUNCTION(), u32 line = __builtin_LINE()) { cur->cmds.push_back({ Cmd::FN, (u32)cur->fns.size() }); cur->fns.push_back(std::move(f)); if (marks_on || labels_on) { cur->fn_names.resize(cur->fns.size()); cur->fn_names.back() = { what, line }; } }
 void image_release(Image* i);                                          // destroyed when the GPU no longer needs it
 void release_later(std::function<void()> f);                           // the same for anything else
 
