@@ -112,8 +112,8 @@ static void query_end() { if (query >= 0) { cur->cmds.push_back({ Cmd::QUERY_END
 static bool render_on = true; static s64 predicate = -1; static Buffer predicates; // conditional rendering: decided here, or by the GPU from a word in the predicate buffer
 void pass_end() { if (!in_pass) return; query_end(); if (predicate >= 0) cmd_fn([](VkCommandBuffer cb) { vk.EndConditional(cb); }); cur->cmds.push_back({ Cmd::END, 0 }); in_pass = false; }
 
-struct Release { u32 ea, value; std::shared_ptr<Tally> t; u64 at = audit::on ? audit::now() : 0; };           // t set: a report, otherwise a label
-static std::deque<Release> releases; // reports and labels in the order the engine asked for them
+struct Release { u32 ea, value; std::shared_ptr<Tally> t; u64 at = audit::on ? audit::now() : 0; u64 copies = 0; /* KZ_COPIES_LATER: the batch it came in; what was put off up to it is to be copied before it is stored */ };           // t set: a report, otherwise a label
+static u64 stat_settled_late; static std::deque<Release> releases; // reports and labels in the order the engine asked for them
 static void store_word(u32 ea, u32 v) { std::atomic_ref<u32>(*(u32*)guest(ea)).store(__builtin_bswap32(v), std::memory_order_seq_cst); }
 // KZ_OCCLUSION (an experiment, 0 unless set): what waits for pixel counts. On the console the chip that counts stands beside the memory; here a count is a trip over the bus and back, about 1 ms.
 // 1: a draw that depends on a count is always drawn, instead of the card stopping until the count is there (conditional). The engine asks for its lights: it counts the pixels of a light's volume,
@@ -144,7 +144,7 @@ static void deliver_count(Release& r) {
 static bool deliver() { // in order, as far as the results exist
     while (!counts.empty() && counts.front().t->done()) { deliver_count(counts.front()); counts.pop_front(); }
     while (!releases.empty()) {
-        Release& r = releases.front(); if (!r.t) { if (r.ea != RSX_USER_SIGNAL) timeline("late label", r.ea, r.value); if (audit::on) audit::put(audit::LABEL_HELD, r.at, audit::now(), r.ea, r.value); if (r.ea == RSX_USER_SIGNAL) rsx_user_signal(r.value); else store_word(r.ea, r.value); releases.pop_front(); continue; }
+        Release& r = releases.front(); if (!r.t) { if (r.copies && chores_open(r.copies)) { stat_settled_late++; chores_settle(); } if (r.ea != RSX_USER_SIGNAL) timeline("late label", r.ea, r.value); if (audit::on) audit::put(audit::LABEL_HELD, r.at, audit::now(), r.ea, r.value); if (r.ea == RSX_USER_SIGNAL) rsx_user_signal(r.value); else store_word(r.ea, r.value); releases.pop_front(); continue; }
         if (!r.t->done()) return false;
         if (!r.ea) { releases.pop_front(); continue; }                 // only a barrier for the labels behind it
         deliver_count(r); releases.pop_front();
@@ -722,21 +722,25 @@ void post_wait() { // the handler's thread, before the SPUs do a frame's effects
     const u32 n = signals_early.load(); const u64 t0 = gcm_time_ns(); while ((s32)(signals_done.load(std::memory_order_acquire) - n) < 0) { if (gcm_time_ns() - t0 > 2000000000ull) { kz_log("gpu: the card is not done with the picture after 2 s"); return; } sleep_us(50); }
 }
 static u64 stat_early_blocks; extern u64 stat_programs_kept, stat_programs_lost; // KZ_EARLY_BLOCKS; pipeline.cpp
+// KZ_COPIES_LATER=1: after a label the game may use the memory of the draws before it again, so the copies of vertices and textures that were put off were made here, by the thread that draws, 40 times a frame: 0.57 ms of it in a heavy view. But nearly all
+// labels are not stored now: they are held until the card is done, and by then the recorder has made the copies of its batch. So they are made here only for a label that is stored at once; for the others deliver() looks before it stores them.
+static const bool copies_later = [] { const char* e = getenv("KZ_COPIES_LATER"); return e && *e == '1'; }(); static u64 stat_settled_now;
+static void settle_now() { const u64 from = audit::on ? audit::now() : 0; chores_settle(); stat_settled_now++; if (audit::on) audit::count(audit::SETTLE_NS, audit::now() - from); }
 static bool release(u32 ea, u32 v) { // true: the label is stored later, when the results before it exist
-    const u64 settle_from = audit::on ? audit::now() : 0; chores_settle(); if (audit::on) audit::count(audit::SETTLE_NS, audit::now() - settle_from); // after the label the game may use the memory of the draws before it again
+    if (!copies_later || ea == 0xE00104B0 || ea == RSX_USER_SIGNAL) settle_now(); // the end of a frame may be stored early (early_label), and the interrupt comes at once (signal_at_once)
     if (ea == 0xE0010480) program_blocks++; else if (ea == 0xE0000048 && rsx_depth_ready) { farthest_frame(v); solid_depth = nullptr; } // the end of the frame's commands: its number
     guest_tick++;                                                        // ... and may have done so by the time the queue gets to the next draw
     if (early_label(ea, v)) return true;
     if (ea == RSX_USER_SIGNAL && signal_at_once()) { if (cur->draws.size() > 256) batch_submit(); return false; } // else when the queue idles, at the gate behind it
     batch_poll(); if (auto done = surfaces_flush_auto()) { auto t = std::make_shared<Tally>(); t->open = 1; *done = [t] { t->open = 0; deliver(); }; releases.push_back({ 0, 0, t }); batch_submit(); } // the label waits for the copies
-    if (deliver()) { if (audit::on) { const u64 a0 = audit::now(); audit::put(audit::LABEL_NOW, a0, a0, ea, v); } return false; }
+    if (deliver()) { if (copies_later) settle_now(); if (audit::on) { const u64 a0 = audit::now(); audit::put(audit::LABEL_NOW, a0, a0, ea, v); } return false; }
     // KZ_EARLY_BLOCKS=1 (an experiment, off unless set): the label with which the engine gets a 256 KB block of its frame memory back (docs/STATUS.md, "opcode 35")
     // is stored now, as the end of a frame is (early_label), instead of after the pixel counts before it have come back from the GPU (about 1 ms each time, 22 a
     // frame): by the time the queue gets here, all of the old block has been read and copied (chores_settle above). Never past an older value of the same label
     // or past copies to the guest that labels wait for; it may pass reports, which the engine waits for by itself (report_wait).
     static const bool early_blocks = [] { const char* e = getenv("KZ_EARLY_BLOCKS"); const bool on = e && *e == '1'; if (on) kz_log("gpu: KZ_EARLY_BLOCKS: block labels are stored when the queue reaches them"); return on; }();
-    if (early_blocks && ea == 0xE0010480 && std::none_of(releases.begin(), releases.end(), [&](const Release& r) { return r.ea == ea || !r.ea; })) { timeline("early block", ea, v); if (audit::on) { const u64 a0 = audit::now(); audit::put(audit::LABEL_EARLY, a0, a0, ea, v); } stat_early_blocks++; return false; }
-    releases.push_back({ ea, v, nullptr }); static const u32 least = [] { const char* e = getenv("KZ_BATCH"); return e ? atoi(e) : 256; }(); if (cur->draws.size() > least) batch_submit(); // else when the queue idles or the batch fills up
+    if (early_blocks && ea == 0xE0010480 && std::none_of(releases.begin(), releases.end(), [&](const Release& r) { return r.ea == ea || !r.ea; })) { if (copies_later) settle_now(); timeline("early block", ea, v); if (audit::on) { const u64 a0 = audit::now(); audit::put(audit::LABEL_EARLY, a0, a0, ea, v); } stat_early_blocks++; return false; }
+    releases.push_back({ ea, v, nullptr }); if (copies_later) releases.back().copies = cur->id; static const u32 least = [] { const char* e = getenv("KZ_BATCH"); return e ? atoi(e) : 256; }(); if (cur->draws.size() > least) batch_submit(); // else when the queue idles or the batch fills up
     return true;
 }
 void backend_sync() { if (aside_on) aside_settle("sync", 0); if (deliver(); !counts.empty()) { batch_wait(cur->id); deliver(); } if (!deliver()) { batch_wait(cur->id); if (!deliver()) kz_fatal(nullptr, "gpu: a pixel count never completed"); } }
@@ -968,6 +972,7 @@ void backend_flip(u32 offset, u32 pitch, u32 w, u32 h) {
     xfer_flip(now, frame_stats.draws, frame_stats.clears, frame_stats.passes, frame_stats.batches); audit::flip(flip_count);
     if (flip_count <= 3 || flip_count % 600 == 0 || (trace && flip_count % 50 == 0)) kz_log("gpu: flip %llu, %.2f us per draw, GPU %.2f ms per frame, buffer %08X, %u draws, %u clears, %u passes, %u batches; waits %llu (%llu us), surface loads %llu, copies to guest %llu, takeovers %llu, texture checks %llu, uploads %llu (%llu KB), write faults %llu, pipelines %llu (%llu stalls, %llu us)", flip_count, us_per_draw(), [] { static u64 n, f; double v = (stat_gpu_ns - n) / 1e6 / std::max<u64>(flip_count - f, 1); n = stat_gpu_ns; f = flip_count; return v; }(), offset, frame_stats.draws, frame_stats.clears, frame_stats.passes, frame_stats.batches, stat_waits, stat_wait_us, stat_surface_loads, stat_flushes, stat_takeovers, stat_texture_hashes, stat_texture_uploads, stat_texture_bytes >> 10, stat_write_faults.load(), stat_pipelines, stat_pipeline_stalls.load(), stat_pipeline_stall_us);
     if (flip_count % 600 == 0) kz_log("gpu: the end of %llu frames was set aside, %llu times needed early", aside_count, aside_early);
+    if (copies_later && flip_count % 600 == 0) { static u64 n, l; kz_log("gpu: copies made before a label by this thread, a frame: %.1f for one that is stored at once, %.1f for one that was held", (stat_settled_now - n) / 600., (stat_settled_late - l) / 600.); n = stat_settled_now; l = stat_settled_late; }
     if (flip_count % 600 == 0) { static u64 b[6]; double k = ((gcm_time_ns() - ns0) / 1e3) / (double)(__rdtsc() - tsc0) / 600; kz_log("gpu: us per frame in draw(): indices %.0f, programs %.0f, targets %.0f, textures %.0f, vertices %.0f, state and pass %.0f", (part[0] - b[0]) * k, (part[1] - b[1]) * k, (part[2] - b[2]) * k, (part[3] - b[3]) * k, (part[4] - b[4]) * k, (part[5] - b[5]) * k); memcpy(b, part, sizeof b); }
     if (trace && flip_count % 50 == 0) { static u64 b[6]; double k = ((gcm_time_ns() - ns0) / 1e3) / (double)(__rdtsc() - tsc0) / 50; kz_log("trace: us per frame in draw(): indices %.0f, programs %.0f, targets %.0f, textures %.0f, vertices %.0f, state and pass %.0f", (part[0] - b[0]) * k, (part[1] - b[1]) * k, (part[2] - b[2]) * k, (part[3] - b[3]) * k, (part[4] - b[4]) * k, (part[5] - b[5]) * k); memcpy(b, part, sizeof b); }
     frame_stats = {}; last_flip_ns = now; if (follow_settings && !aside_playing) { const PortSettings p = port_settings(); backend_size(p.width, p.height); follow_options(); }

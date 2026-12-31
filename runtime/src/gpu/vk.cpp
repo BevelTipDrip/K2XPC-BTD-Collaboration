@@ -202,6 +202,10 @@ void chores_settle() {
     for (u64 id = std::max(settled, cur->id > BATCHES ? cur->id - BATCHES : 0) + 1; id < cur->id; id++) { Batch& b = batches[id % BATCHES]; if (b.id == id && !b.submitted.load()) { chores_run(b); chores_wait(b); } }
     for (auto& c : cur->chores) c.run(c); cur->chores.clear(); settled = cur->id - 1;
 }
+bool chores_open(u64 id) { // is any copy of the batches up to this one still to be made?
+    for (u64 i = std::max(settled, cur->id > BATCHES ? cur->id - BATCHES : 0) + 1; i <= std::min(id, cur->id); i++) { Batch& b = batches[i % BATCHES]; if (i == cur->id ? !b.chores.empty() : b.id == i && !b.submitted.load() && b.chores_done.load(std::memory_order_acquire) < b.chores.size()) return true; }
+    return false;
+}
 void chores_before_write(u32 ea, u32 size) { if (read_by.empty() || !size) return; for (u64 p = ea >> 12, e = ((u64)ea + size - 1) >> 12; p <= e; p++) if (read_by[p] > settled) { chores_settle(); return; } }
 void (*batch_closing)();
 void batch_submit(const char* who) {

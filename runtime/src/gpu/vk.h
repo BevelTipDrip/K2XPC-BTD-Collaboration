@@ -111,6 +111,7 @@ struct Batch {
 constexpr u32 QUERIES_PER_BATCH = 2048;
 void chore(const Chore& c);                                            // n: bytes read at src, which lies in guest memory
 void chores_settle();                                                  // on return all of them are done; the queue thread helps
+bool chores_open(u64 batch);                                           // is any of the batches up to this one still to be made?
 void chores_before_write(u32 ea, u32 size);                            // the same, if one of them reads these pages
 extern u32 chores_settled; bool chores_late();                         // how often chores_settle ran; are copies put off at all?
 extern Batch* cur;                                                     // the batch being filled; never null after vk_init
