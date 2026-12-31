@@ -108,7 +108,7 @@ _the RSX command stream to Vulkan: shaders, surfaces, textures, pipelines, MSAA,
 | [queue-stages](renderer/queue-stages.md) | active | off | submitted | KZ_QUEUE_STAGES=1: one thread reads the commands, another draws |
 | [ring-vram](renderer/ring-vram.md) | active | off | no | KZ_RING_VRAM: the index and constant ring in video memory written through the PCIe BAR, so draws read VRAM, not system memory |
 | [sets-spread](renderer/sets-spread.md) | active | on | submitted | Texture sets are taken back a few at a time, oldest first (KZ_SETS_SPREAD=0: all at once) |
-| [sharp-shadows](renderer/sharp-shadows.md) | active | off | no | SHADOW EDGES: ORIGINAL, SHARP or SOFT, for the sun and the lamps |
+| [sharp-shadows](renderer/sharp-shadows.md) | active | off | no | SHADOW EDGES: SOFT, and how far it goes (SHADOW SOFTENING DISTANCE) |
 | [small-textures](renderer/small-textures.md) | active | on | candidate | Small textures share images of 256 layers and are found by their contents (KZ_SMALL_TEXTURES=0: off) |
 | [textures-stay](renderer/textures-stay.md) | active | on | submitted | Textures stay on the card for 20 seconds, up to an eighth of its memory; four times as many texture sets are kept |
 | [vertex-keep](renderer/vertex-keep.md) | active | off | submitted | KZ_VERTEX_KEEP: the level's geometry stays in video memory until it changes; a range drawn twice in a batch is sent once |
