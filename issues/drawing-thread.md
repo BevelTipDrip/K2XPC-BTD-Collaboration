@@ -13,6 +13,7 @@ cards:
   - "[[queue-stages]]"
   - "[[ring-vram]]"
   - "[[vertex-keep]]"
+  - "[[draw-unchanged]]"
 issues:
   - "[[main-thread-waits]]"
   - "[[upstream-contributions]]"
@@ -22,7 +23,11 @@ docs:
   - data/f9-recorder-2026-12-24.txt
   - data/series-second-half-2026-12-24.txt
 ---
-## Now (2026-12-31, noon): many draws, each done in full
+## Now (2026-12-31, afternoon): 2 is built and holds
+
+**[[draw-unchanged]]** (the user: "Yes, let's do that, everything on the list is a good candidate."): at the bridge 1.11 to 0.98 us a draw, on the screen 181.9 / 160.7 and 202.5 / 179.4 to 212.0 / 188.3 and 236.7 / 198.2 (1 % / 0.1 % low, two runs of 48 s each). In the test version, waiting for the user's own try. Next on the list: one record for each draw in one big buffer (then the shadow maps' 1,400 draws can be merged for the recorder and the driver); the shadow maps on a thread of their own only if still needed. A core of its own: the user is thinking about it; MediEvil's try was rejected.
+
+## Before (2026-12-31, noon): many draws, each done in full
 
 The user: "What makes the draw thread so expensive? Is there a way we can make it significantly cheaper? Or a better way to handle these things?" [Data](../docs/data/bridge-2026-12-31.txt), last part. No single part stands out: some 3,500 draws at 1.1 to 1.2 us, one after the other on one thread. **The vertex copies are not half of it** (corrects the next section): some 0.9 of 4.2 ms.
 **Proposed, not begun; gains are estimates from the fit, not measured:**

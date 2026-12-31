@@ -58,3 +58,13 @@ MediEvil for comparison (its kb, read 2026-12-31): 1.6 to 2.1 us a draw; the hea
 What stays from one draw to the next, each part by itself: target 96 % of the draws, state 80, vertex program 61 (738 a frame load a changed one), fragment program 58, textures 64 (the shadow maps have none). All of them: 57 %.
    draw() works each of them out anew every time. If all of that were free: 0.33 (targets) + 0.51 (state and pass) + 0.18 (programs) + 0.16 (textures) = 1.2 of 4.2 ms, the most a short way can bring; half of it is more likely [estimate].
 The shadow maps: draws 2 to 1,469 of the frame with 64 others in between, one fragment program, one state.
+
+A DRAW WORKS OUT ONLY WHAT HAS CHANGED (KZ_DRAW_SAME, card draw-unchanged; feature/draw-unchanged c3948ce against release/btd-0.1 d62aea1; the user's way, then the held view for 48 s; tools/k2xauto, one after the other):
+                       1 % low  0.1 % low  longest  over 5 ms        the drawing thread, ms a frame and us a draw
+hd-a   start version    181.9    160.7     7.1 ms   603 of 11,029    4.24, 1.16   3,653 draws, 286 small textures
+hd-b   new              212.0    188.3     5.8       39 of 11,343    3.55, 0.99   3,585, 265
+hd-c   new              236.7    198.2     5.8       15 of 11,366    3.53, 0.98   3,610, 159
+hd-d   start version    202.5    179.4     6.9      100 of 11,313    3.73, 1.06   3,515, 251
+ds-n   new, 12 s only   192.5    172.3     6.1       55 of 2,788     4.12, 1.08   3,797: the first seconds after the way are the heaviest (r-new there: 187.7 / 174.5)
+ds-t   new, by turns    on 227.8 / 206.5, off 181.1 / 160.6: off, this version is slower than the start version (it stores all the same), so not a fair comparison
+ds-c   both ways compared: 0 differences on the whole way (that run is slow: 143.9 / 134.7)
