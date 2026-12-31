@@ -88,11 +88,11 @@ K2XPC was optimised from the ground up. Corinth Sands, the heaviest stretch of t
 
 | Resolution | Average fps | 1 % low |
 |---|---|---|
-| 1280x720 | 352 | 204 |
-| 2560x1440 | 336 | 200 |
-| 3840x2160 | 253 | 171 |
+| 1280x720 | 347 | 196 |
+| 2560x1440 | 326 | 198 |
+| 3840x2160 | 251 | 167 |
 
-Since 1.3.0 that is up to 40 % more than before, thanks to the speed work of [@Ash01Live](https://github.com/Ash01Live)
+Since 1.3.0 that is up to 39 % more than before, thanks to the speed work of [@Ash01Live](https://github.com/Ash01Live)
 ([issue 184](https://github.com/dodoflump/K2XPC/issues/184)).
 
 - **Native code, no interpreter**: both the main game code and all of its SPU programs are translated ahead of time, once, on your PC.
