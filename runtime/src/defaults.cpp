@@ -20,7 +20,7 @@ constexpr Switch ALL[] = {
     { "KZ_HZB", "1" }, { "KZ_QUEUE_STAGES", "1" }, { "KZ_INDEX_KEEP", "1" }, { "KZ_VERTEX_KEEP", "2" }, { "KZ_MEMORY_AHEAD", "1" }, { "KZ_PASS_ONCE", "1" }, { "KZ_PIECE", "100000" }, { "KZ_DEPTH_STRAIGHT", "1" }, { "KZ_GRADING_FOUR", "1" }, { "KZ_SCENE_NEW", "1" }, { "KZ_HALVES_FOUR", "1" }, { "KZ_PROBE_HOMES", "1" },
     // the mouse: a reader of its own, and one frame's time of its way in each picture
 #ifdef _WIN32
-    { "KZ_MOUSE_READER", "2" },
+    { "KZ_MOUSE_READER", "2" }, { "KZ_CARD_WATCH", "1" },
 #endif
     { "KZ_MOUSE_CUT", "1" },
     // when a frame is handed over
