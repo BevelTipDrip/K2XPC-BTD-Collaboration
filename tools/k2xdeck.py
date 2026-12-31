@@ -49,8 +49,8 @@ def setup():
     print(ssh('ls -la %s %s/saves' % (THERE, THERE)))
 
 
-# What paces the frames is at AUTO in a run unless it is told otherwise. Everything not named here comes from the user's own settings on the Deck: on 2026-12-30 those had FRAME RESERVE 100 and LEAD 5, and a whole series was measured with them
-PACING = {'frames_ahead': '0', 'input_wait': '0', 'frame_reserve': '0', 'refresh_lead': '0', 'input_delay': '0'}
+# What paces the frames is at AUTO in a run unless it is told otherwise (the frame rate, too, since 2026-12-31: the user's UNCAPPED went unnoticed through nine runs). Everything not named here comes from the user's own settings on the Deck: on 2026-12-30 those had FRAME RESERVE 100 and LEAD 5, and a whole series was measured with them
+PACING = {'fps': '0', 'frames_ahead': '0', 'input_wait': '0', 'frame_reserve': '0', 'refresh_lead': '0', 'input_delay': '0'}
 
 
 def run(a):

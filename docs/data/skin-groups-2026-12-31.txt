@@ -16,7 +16,7 @@ Test version 1a65e01 (all switches as they come), the bridge (route/balcony, 48 
 First level: bodies, hands and weapon as they should be (pictures), 5.5 jobs in a run.
 
 STEAM DECK (1a65e01, recording build; MSAA 2X; every job recorded; the same program with the switch off and on, one run each). NOT at 60 as the runs of the afternoon (particle-groups): the screen stood at 80.003 Hz, tearing off, the frame limiter on
-(the user's setting then); AUTO followed it. So these pairs may be compared with each other only. ms a frame, runs a frame in brackets, without what is nested.
+(the user's setting then). CORRECTED 18:40: the game's FRAME RATE stood at UNCAPPED (the user's own, which the script takes over), not at AUTO: only the Deck's limiter held it at 80. So these pairs may be compared with each other only. ms a frame, runs a frame in brackets, without what is nested.
                               wws23        all jobs             managers   together
   second level   off (hd-0)   0.58 (59)   11.04 (176 runs)       2.34      13.38
                  16 (hd-16)   0.28 (17)   10.80 (135)            2.04      12.83
@@ -45,3 +45,16 @@ CLOCKS AND THE WAY TO THE SCREEN AT 80 Hz (18:10 to 18:17; the same recording bu
   At 18:05 the preference stood at balance_performance. So their milliseconds are a fifth smaller than usual (12.8 against 15.9), and what skinning in groups saves is more at the usual clock, by about as much.
 - Two frames ahead and a lead of 2 ms make the way before the call 10 ms longer; the 32 ms after it stay. All other runs of the script have both at AUTO, not the user's settings.
 - After he-16 the test app's shell stayed open in Steam (15 minutes, no child process), and the next runs refused to start: closed by hand.
+
+THE DECK'S FRAME LIMIT AND THE PACING AT 80 Hz (18:25 to 18:40; limiter switched off by the user in the Deck's menu, tearing off, automatic clock; second level, standing | swinging, 15 s each). Delay: commands read to the call + call to the screen.
+  limiter  FRAME RATE  ahead   lead    not a new picture         delay, ms (standing)      calls p5 to p95
+  on       uncapped    AUTO    AUTO    2 | 5   (kc-now)          13.0 + 31.8 = 45          11.2 to 13.7
+  on       uncapped    2       2       4 | 1   (kc-pace)         23.3 + 32.0 = 55          the user's own setup that day
+  off      uncapped    AUTO    AUTO    11 | 30 (kl-off)           7.4 +  7.2 = 15          103 to 109 frames a second, 15.3 W
+  off      AUTO        AUTO    AUTO    17 | 3, 28 | 0 (kl-follow, -follow2)   11.7 +  6.6 = 18    12.5 to 12.5
+  off      AUTO        AUTO    12      10 | 7, 13 | 0 (kl-lead12, -lead12b)   11.7 +  9.7 = 21    12.5 to 12.5
+  off      AUTO        2       2        3 | 1  (kl-yours)        29.4 + 12.1 = 42          12.5 to 12.5
+  off      AUTO        2       AUTO     1 | 0,  2 | 1 (kl-two, -twob)         28.7 +  7.0 = 36    12.5 to 12.5      <- best
+- The limiter's 25 ms: with it every swapchain is made FIFO (docs/steam-deck.md). It is the limiter, not the tearing switch, which stood at off in all of these.
+- Standing still at AUTO refreshes are missed in small clusters. The pictures are called for in time, but the chip needs some 10 of the 12.5 ms (1,040 MHz, 99 % busy), so some are hardly done then [inferred: more lead helps a little, one more frame ahead does it].
+- A lead of 2 ms is too late for the next refresh: each picture waits for the one after it (12.1 ms), 5 ms more than AUTO, for nothing once two frames are ahead.
