@@ -20,3 +20,6 @@ The first frames of play after a pause, ms:
 One frame of up to 22.6 ms where the rate changes, then the chosen one at once.
 
 Not looked at: the Steam Deck (asleep), the screen itself (these are the game's flips).
+
+Steam Deck, the same evening (491d8bc), FRAME RATE UNCAPPED, screen at 60 Hz: 60.0 a second in the menus (300 frames, 14 s after the start), then 87 to 89 in play. On AUTO at 60 Hz nothing changes, since the
+screen's own rate is no higher than the limit.

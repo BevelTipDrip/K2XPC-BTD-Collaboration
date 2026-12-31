@@ -47,3 +47,14 @@ known by its number, and none of the ways that go by a program are taken. The co
                after        237.0     237.0 / 236.8    4.2       0 of 2,375    71 %, 319 W
    The two long frames in 70 s came once; whether by chance is open.
 6. Suites (text, pad, mouse, renderer in nine variants) with all the switches: passed, 0 validation errors.
+
+7. Steam Deck, 491d8bc, its screen at 60.003 Hz (checked in each log), FRAME RATE and pacing rows AUTO, MSAA 2X, second level, 20 s a view, one run each.
+   There only KZ_SCENE_NEW changes anything (upstream's own grading shortcut covers MSAA 2X).
+                          pictures   off by > 0.5 ms   > 1 ms   1 % low   0.1 % low   longest   refresh missed   graphics chip a frame
+   standing   without       1181          13              4       58.9       56.6      17.8 ms         0          9.3 ms (the last eight
+              with          1181           4              0       59.1       58.3      17.5            0          9.0    log lines)
+   turning    without       1181          22              6       58.4       56.0      17.9            0
+              with          1182          10              0       58.8       57.8      17.5            0
+   The chip's clock is not fixed, so its times only give the direction.
+   A first run without it had been made with the screen at 65.5 Hz by mistake and is not used.
+8. MSAA off, 2X, 4X, 8X in the replay on the PC: no pixel differs in any of the three recordings.

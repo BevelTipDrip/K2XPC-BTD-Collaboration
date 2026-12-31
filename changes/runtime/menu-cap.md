@@ -59,7 +59,7 @@ The user, 2026-12-30: "Make sure you put an Upper limit on the menu/loading scre
 
 - `tests/settings`: 77 checks, 21 of them of this rule, 0 wrong.
 - PC, [data](../../docs/data/menu-cap-2026-12-30.txt): 59.9 to 60.1 a second in the pause menu at VRR and at 120; the level loads in 5.8 s with the limit and 6.0 without; after a pause one frame of up to 22.6 ms, then the chosen rate.
-- Not run on the Steam Deck yet. Not played by the user yet.
+- Steam Deck, uncapped: 60.0 a second in the menus, 87 to 89 in play. Not played by the user yet.
 
 ## History and pitfalls
 
