@@ -677,6 +677,7 @@ static u32 pace_take(VkSemaphore& acquire, u64& held) { // the recorder: an imag
 }
 
 // ---- recorder
+static const int leave = [] { const char* e = getenv("KZ_LEAVE"); return e ? atoi(e) : 0; }(); // TEST: 1: the uniforms are bound once; 2: the textures
 static void record_draws(VkCommandBuffer cb, Batch& b) {
     u32 pass_index = 0, draws_seen = 0, pass_draws = 0; auto mark = [&](u64 what) { if (b.marks.size() < MARKS - 2) { vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, b.times, 2 + (u32)b.marks.size()); b.marks.push_back(what); } }; if (marks_on) mark(0); // uploads and vertices
     VkPipeline pipe = VK_NULL_HANDLE; VkDescriptorSet tex = VK_NULL_HANDLE; u32 vs = ~0u, fs = ~0u; DrawState s; bool fresh = true; u32 ix_kind = 0, pass_w = 0, pass_h = 0; float vz0 = -1, vz1 = -1; bool in_pass = false;
@@ -692,8 +693,8 @@ static void record_draws(VkCommandBuffer cb, Batch& b) {
         const DrawCmd& d = b.draws[c.index]; const DrawState& n = d.s; draws_seen++;
         VkPipeline p = d.pipe->ready.load(std::memory_order_acquire) ? d.pipe->p.load() : pipeline_wait(d.pipe);
         if (p != pipe) { vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p); pipe = p; }
-        if (d.vs_off != vs || d.fs_off != fs) { u32 dyn[2] = { vs = d.vs_off, fs = d.fs_off }; vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe_layout, SET_STATE, 1, &state_set, 2, dyn); }
-        if (d.tex && d.tex != tex) vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe_layout, SET_TEX, 1, &(tex = d.tex), 0, nullptr);
+        if ((!(leave & 1) || vs == ~0u) && (d.vs_off != vs || d.fs_off != fs)) { u32 dyn[2] = { vs = d.vs_off, fs = d.fs_off }; vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe_layout, SET_STATE, 1, &state_set, 2, dyn); }
+        if (d.tex && d.tex != tex && (!(leave & 2) || !tex)) vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe_layout, SET_TEX, 1, &(tex = d.tex), 0, nullptr);
         auto differs = [&](auto& x, auto& y) { return fresh || memcmp(&x, &y, sizeof x); };
         if (n.z_min != vz0 || n.z_max != vz1) { VkViewport v{ 0, 0, (float)pass_w, (float)pass_h, vz0 = n.z_min, vz1 = n.z_max }; vkCmdSetViewport(cb, 0, 1, &v); }
         if (differs(n.scissor, s.scissor)) vkCmdSetScissor(cb, 0, 1, &n.scissor);
@@ -759,7 +760,7 @@ static void record(Batch& b) {
         m.dstAccessMask = VK_ACCESS_SHADER_READ_BIT; vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, 0, 1, &m, 0, nullptr, 0, nullptr);
     }
     if (calibrated && !marks_on) vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, b.times, 2); if (b.pre_waits) audit::count(audit::PRE_WAITS); if (audit::on) for (auto& u : b.uploads) if (u.waits) audit::count(audit::UPLOAD_WAITS);
-    VKC(vkEndCommandBuffer(cb)); cb = b.cb; VKC(vkBeginCommandBuffer(cb, &bi)); record_draws(cb, b);
+    VKC(vkEndCommandBuffer(cb)); cb = b.cb; VKC(vkBeginCommandBuffer(cb, &bi)); { const u64 t0 = __rdtsc(); record_draws(cb, b); static std::vector<double> each; static u64 sum, n; sum += __rdtsc() - t0; n += b.draws.size(); if (n >= 7000) { each.push_back((double)sum / n / 4.2); sum = n = 0; if (each.size() % 40 == 0) { auto v = each; std::sort(v.begin(), v.end()); kz_log("RECORD COST: KZ_LEAVE=%d, ns a draw: fastest tenth %.0f, middle %.0f", leave, v[v.size() / 10], v[v.size() / 2]); } } }
     VkSubmitInfo si{ VK_STRUCTURE_TYPE_SUBMIT_INFO }; VkCommandBuffer cbs[2] = { b.pre_cb, b.cb }; si.commandBufferCount = 2; si.pCommandBuffers = cbs; u32 image = ~0u; VkSemaphore acquire = VK_NULL_HANDLE; static u32 acquire_at, frame; u64 held = 0;
     if (b.present.src && surface) {
         static u32 shown; u32 want = win_size; if (even_pace) { bool stale, gone; { std::lock_guard g(swap_mutex); stale = swap_stale; gone = surface_gone; }
