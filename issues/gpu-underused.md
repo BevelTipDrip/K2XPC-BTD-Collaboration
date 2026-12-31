@@ -12,6 +12,7 @@ issues:
   - "[[graphics-beyond-the-console]]"
 docs:
   - data/gpu-trace-2026-12-30.txt
+  - data/gpu-depth-picture-2026-12-30.txt
 ---
 ## Now (2026-12-30)
 
@@ -19,7 +20,7 @@ docs:
 1. **The drains between the steps**: done, [[fewer-batches]] (feature/fewer-batches, 2026-12-30): 11 % less time for the card. Not the number of drains was it but the cuts every 100 draws.
 2. **Conversions that could go**: done, [[less-converting]] (feature/less-converting, 2026-12-30): another 0.27 ms. In the heavy view, uncapped, 257 a second before both changes and 306 after. What is left are those of the light picture (C1E30000: twice whole into 7680x2160, once copied, once back, some 0.55 ms), which the engine's own passes ask for:
    **The conversions of the AA picture** (0.68 ms, with the other conversions 1.03, 28 % of the card's work): read the samples where they are needed instead of a whole picture turned over first.
-3. **Our own depth picture for hiding things** (0.20 ms).
+3. **Our own depth picture for hiding things** (0.20 ms): looked into the same evening, stays as it is ([data](../docs/data/gpu-depth-picture-2026-12-30.txt), [[hzb]]): with a quarter of the reads only 2 frames a second more, and it could hide what can be seen.
 The scene pass (0.58 ms) is only 27 % full with no unit near its limit: why is open.
 
 **Noted only, nothing to do yet.** The user, 2026-12-30: "with the new shadow/quality changes in the last update, GPU load has increased. I believe this is to be expected, and I do have shadows turned up a bit (You also mentioned MSAA being 4x, but my desktop has always used 4x). That being said, we have a lot of GPU usage that's not "real". at 98% usage, the GPU reads as little as 350W, so it's busy, but under-utilized. Don't take any action now, but note it in the work queue."
@@ -39,3 +40,4 @@ The user's settings on the desktop: 3840x2160, MSAA 4 (always), shadow distance 
 ## Timeline
 
 - 2026-12-30: opened.
+- 2026-12-30: fewer batches and less converting built and in the start version; the depth picture tried and left. The heavy view uncapped: 257 a second at 393 W before, 306 at 405 to 417 W now.

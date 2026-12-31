@@ -1,0 +1,35 @@
+Can the depth picture for hiding things (KZ_HZB, gpu/farthest.cpp) be made cheaper? 2026-12-30. Tried on
+feature/lighter-depth-picture (local, on release/btd-0.1 1799c6f), both rejected.
+
+What it is: with MSAA 4x at 3840x2160 each of the 512x288 cells takes the farthest of some 7.5 x 7.5 pixels x 4 samples.
+In a GPU trace at real clocks it took 0.17 to 0.18 ms a frame, and 0.03 the copy into main memory.
+
+Tried:
+  A  KZ_HZB_ONE=1     one sample of each pixel, another one in the next pixel (a quarter of the reads)
+  B  KZ_HZB_SUBMIT=0  no batch of its own after the picture, so one cut less in the frame
+
+1. The step alone, replay of level2.kzc, MSAA 4x, shadows 4096 (the card clocks lower in a replay: only compare)
+   as it is 0.314 ms   A 0.158 ms
+
+2. Is A right? The same recorded frames, both pictures written out (rsxreplay, KZ_FAR_DUMP) and compared cell by cell,
+   147,456 cells a picture. A never says farther. Nearer than the truth is the bad side: it can hide what can be seen.
+   cells too near by          more than 5 % of the distance     more than 20 %
+   level2 / heavy / bug            167 / 167 / 70                128 / 125 / 33
+   the same with the test's margin of one cell all round
+                                   158 / 157 / 75                112 / 111 / 39
+   So the margin does not cover it: gaps thinner than a pixel.
+
+3. In the game, uncapped, the heavy view of the second level, MSAA 4x, 4K, G-Sync display, 10 s a view, one run each,
+   raw times between present calls:
+                              average   1 % low   0.1 % low   longest   over 5 ms    age of the picture (whole run)
+   standing   as it is          306       297        263       4.0 ms    0 of 3060   2.52 frames, 9.6 ms
+              A                 308       262        239       4.5        0 of 3080   2.46 frames, 9.4 ms
+              B                 303       264        248       4.8        0 of 3028   2.79 frames, 10.5 ms
+   turning    as it is          307       227        195       5.8        7 of 3072
+              A                 309       220        191       5.4        6 of 3086
+              B                 306       229        209       5.0        0 of 3070
+   The card: 405 to 419 W, 96 to 98 % busy, in all of them.
+
+A gains 2 frames a second, B none, and B's picture is older by a quarter of a frame. Differences of the lows are within
+what one run differs from the next [inferred: one run each]. Not worth an exact cheaper way either: A, with a quarter
+of the reads, is about what the best of those could bring.
