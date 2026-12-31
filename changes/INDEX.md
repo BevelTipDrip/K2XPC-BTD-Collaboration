@@ -97,7 +97,7 @@ _the RSX command stream to Vulkan: shaders, surfaces, textures, pipelines, MSAA,
 | [frames-ahead](renderer/frames-ahead.md) | active | off | submitted | KZ_FRAMES_AHEAD=2: the game works two frames ahead of the card, and hides its 15 Hz tick |
 | [hzb](renderer/hzb.md) | active | off | submitted | KZ_HZB=1: what lies behind something else is not drawn (our own HZB culling, on the depth of 2 to 3 frames ago) |
 | [index-keep](renderer/index-keep.md) | active | off | submitted | KZ_INDEX_KEEP=1: index lists stay in video memory until the game changes them |
-| [less-converting](renderer/less-converting.md) | active | off | candidate | Less converting: depth to depth in one step, and the small normals from four samples |
+| [less-converting](renderer/less-converting.md) | active | off | candidate | Less converting: depth to depth in one step, normals and colour grading from four samples, a new scene takes nothing over |
 | [memory-ahead](renderer/memory-ahead.md) | active | off | candidate | KZ_MEMORY_AHEAD: the next block of the card's memory is asked for in good time |
 | [newest-count](renderer/newest-count.md) | active | on | candidate | KZ_NEWEST_COUNT: the main thread takes the newest pixel count of a light that is there, and does not wait |
 | [occlusion-old-counts](renderer/occlusion-old-counts.md) | active | off | candidate | KZ_OCCLUSION: 1 the card does not stop for conditional lights, 2 also no label and no thread waits for a pixel count; the engine reads the one of two frames before |

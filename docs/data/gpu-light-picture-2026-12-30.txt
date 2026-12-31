@@ -1,0 +1,49 @@
+The lighting picture's conversions (C1E30000), 2026-12-30. feature/grading-four 0e9cf6d on release/btd-0.1 f5d2dff.
+
+What a frame does with it at MSAA 4x and 4K (rsxdraws.py on level2.kzc, frame 1):
+  G-buffer     996 draws into four pictures of 3840x2160 with 4 samples, this one among them
+  lights       some 220 draws add to it; they also read its alpha, so all of it is converted once (7680x2160)   [stays]
+  grading      one draw over the whole screen, program FED13F696298E5AD, through a view with a texel for each of the engine's two
+               samples: taken over into a second picture of 7680x2160, and copied, since a draw cannot read its target   [gone]
+  then         read by the resolve and by the effects
+  next frame   the second picture was turned back into samples before the G-buffer covered all of it   [gone]
+
+1. Replay (level2.kzc, 3840x2160, MSAA 4x, shadows 4096, all switches of the start version, the game's program list)
+                                        before     after
+   grading: take over                   0.396 ms   -
+   grading: copy                        0.111      -
+   grading: the draw                    0.311      0.399   (reads two samples for each texel)
+   back into samples                    0.203      -
+   lights' alpha                        0.392      0.379
+   whole frame                          6.08       5.23    (the card's clock differs from run to run: only compare)
+   0 validation errors.
+
+2. The picture: three recordings (level2, heavy, bug_20261227_013003), passes 2 and 3 of a loop, 16 pictures of 3840x2160:
+   no pixel differs. The mean of two samples has to be rounded as the card writes it: an exact half DOWN on an RTX 4090.
+   Half to even: 126,000 pixels off by up to 3 of 255; half up: 204,000.
+
+3. Does the scene cover all four pictures? KZ_SCENE_NEW=2 begins them in magenta.
+   Replay: no pixel differs, in all three. In the game: 0 magenta pixels in 30 pictures (1280x720, five saves, two directions).
+
+4. In the game, uncapped, the heavy view of the second level, 4K, MSAA 4x, FULLSCREEN, 10 s a view, one run each:
+                         average   1 % low   0.1 % low   longest   over 5 ms     card
+   standing   before       304       262        246       4.3 ms    0 of 3040    97 % busy, 403 W
+              after        317       248        215       5.3       1 of 3172    92 %, 372 W
+   turning    before       305       211        191       5.5      11 of 3048    96 %, 416 W
+              after        325       213        186       6.1      13 of 3261    93 %, 400 W
+   The card is no longer busy all the time: here the processor is the limit now, and with it its uneven ticks show [inferred].
+
+The replay needs the game's list of programs (KZ_PROGRAMS=<package>/game/shaders/programs.bin): without it no program is
+known by its number, and none of the ways that go by a program are taken. The comparisons of the same evening for
+[[less-converting]] and [[fewer-batches]] had been made without it; made again with it: no pixel differs.
+
+5. At the user's setting (VRR 237, all pacing rows on AUTO, FULLSCREEN), the recorded route to the burning building, one run each:
+                          average   1 % / 0.1 % low   longest   over 5 ms     card
+   the way     before       237.0     237.0 / 236.4    4.4 ms    0 of 16,589   79 % busy, 348 W
+               after        237.0     237.0 / 236.4    6.5       2 of 16,588   72 %, 316 W
+   standing    before       237.0     237.0 / 236.7    4.2       0 of 2,370    79 %, 353 W
+               after        237.0     237.0 / 236.9    4.5       0 of 2,369    71 %, 318 W
+   firing      before       237.0     237.0 / 236.6    4.2       0 of 2,374    79 %, 355 W
+               after        237.0     237.0 / 236.8    4.2       0 of 2,375    71 %, 319 W
+   The two long frames in 70 s came once; whether by chance is open.
+6. Suites (text, pad, mouse, renderer in nine variants) with all the switches: passed, 0 validation errors.
