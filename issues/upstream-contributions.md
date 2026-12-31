@@ -252,6 +252,8 @@ None yet.
 - 2026-12-22: upstream's `v1.0.7` commit (`b3bdb39`) ends with "Co-Authored-By: Claude Opus 5.6": upstream itself works
   with an AI assistant, which bears on question 3.
 
+**What upstream added since our base** (1.1.3 to 1.2.1), feature by feature, with what is in ours and what it would take: [upstream-features-2026-12-31](../docs/upstream-features-2026-12-31.md).
+
 ## Timeline
 
 - 2026-12-22: opened while setting up the knowledge base.
