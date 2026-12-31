@@ -5,7 +5,7 @@ title: "Move SPU work whose results only the GPU draws to compute shaders: parti
 state: open
 priority: high
 opened: 2026-12-23
-updated: 2026-12-28
+updated: 2026-12-31
 cards:
   - "[[skin-native]]"
   - "[[particles-before]]"
@@ -41,7 +41,13 @@ Asked by the user ("let's look into the particles. It might be worth looking int
 3. **Done: [[light-probes]], with a framework for the next ones, [[native-functions]].** Light probes (wws05, 2.9 worker-ms, 560 runs of 5 us): nine functions, three make half of it: the easiest program to do natively as a whole.
 4. wws02 natively: no single spot; a third of it is transfers, half of those atomic.
 
-## Now (2026-12-24, 01:20): skinning is three times as fast on the processor, and the frame no shorter
+## Now (2026-12-31): the user asks for skinning on the card again
+
+"We had discussed moving skinning to the GPU, would doing that also reduce the draw calls? As I understand it, it would. The deck also has lots of room to spare on the GPU [...] so anything that can be moved off of the CPU to the GPU will likely increase performance." It does not lower the number of draws: each mesh is drawn as often as before. But what set it aside in December (the frame got no shorter with less work beside the chain) no longer holds: on the Deck in the battle the processor is the limit, and wws23 is its largest item, 5.23 of 31.2 ms a frame, although native. On the PC the drawing thread is the limit, and skinned vertices are most of what it copies (700 of 1,012 draws with vertices from the SPUs, [data](../docs/data/bridge-2026-12-31.txt), end). Proposed to the user as the next step, before one buffer for all draws' data.
+**To settle first:** does the main thread read skinned vertices (no other SPU program does, [[skin-native]])? The kernel in skin.cpp is the reference.
+**Being rewritten since 2026-12-31 by helpers, each on a branch of its own:** wws27 (feature/native-mix), elf21 and elf22 (feature/native-mp3), elf09 and elf11 (feature/native-lights-list); and a look at what is only partly native.
+
+## Before (2026-12-24, 01:20): skinning is three times as fast on the processor, and the frame no shorter
 
 [[skin-native]] (`KZ_SKIN=1`): the format is known in full and checked over 527 million vertices. Skinning costs 1.8 worker-ms a smoky frame, not 5.7. **The frame did not get shorter**, so the card would not make it so either: skinning
 is beside the chain that sets the frame ([[main-thread-waits]]). What the card would still save: those 1.8 ms and 2.6 to 3.8 MB of vertices sent a frame. **Set aside** until the chain is shorter and the workers or the

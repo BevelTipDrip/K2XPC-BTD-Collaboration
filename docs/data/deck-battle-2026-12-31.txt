@@ -29,3 +29,6 @@ The user's tank battle on the Steam Deck, and whether changed settings leave the
       elf22 MP3, surround                       0.96      elf11 order of the draw lists      0.37
    So sound is the largest part that is not native: 3.9 ms in the battle, 4.5 in the calmer stretch (1.86 + 1.48 + 1.12), a fifth of all work there. (Its synthesiser and reverb, elf19 and elf20, are native.)
    Clocks and power: before the battle 9.9 W, processor 2.4 GHz; in it 13.7 W (one in ten over 16.4), processor 3.2 GHz (up to 3.4), the chip 1,040 MHz and 80 % busy.
+
+4. The same stretch by runs (tools/linux/deck/read/progruns.py), ms a frame, runs a frame, middle run: wws23 5.23, 105, 27 us; wws02 4.01, 510, 4.7; wws04 3.45, 37, 46; elf13 3.66, 24; elf08 2.15, 4, 515; wws27 1.70, 224, 0.4 (93 % of it in runs over 20 us); wws01 1.44, 260, 3.9; elf21 1.27, 1.7, 744; wws24 1.08, 13, 56; elf22 0.96, 0.6, 1,477; elf09 0.84, 1, 821; elf11 0.37, 1, 355.
+   The mixer's long runs were not on the older tapes: tape `mixer` (2,500 jobs, 2026-12-31).

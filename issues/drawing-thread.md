@@ -25,7 +25,7 @@ docs:
 ---
 ## Now (2026-12-31, afternoon): 2 is built and holds
 
-**[[draw-unchanged]]** (the user: "Yes, let's do that, everything on the list is a good candidate."): at the bridge 1.11 to 0.98 us a draw, on the screen 181.9 / 160.7 and 202.5 / 179.4 to 212.0 / 188.3 and 236.7 / 198.2 (1 % / 0.1 % low, two runs of 48 s each). In the test version, waiting for the user's own try. Next on the list: one record for each draw in one big buffer (then the shadow maps' 1,400 draws can be merged for the recorder and the driver); the shadow maps on a thread of their own only if still needed. A core of its own: the user is thinking about it; MediEvil's try was rejected.
+**[[draw-unchanged]]** (the user: "Yes, let's do that, everything on the list is a good candidate."): at the bridge 1.11 to 0.98 us a draw, on the screen 181.9 / 160.7 and 202.5 / 179.4 to 212.0 / 188.3 and 236.7 / 198.2 (1 % / 0.1 % low, two runs of 48 s each). In the test version, waiting for the user's own try. Next on the list was one record for each draw in one big buffer; measured before building it: it saves the recorder at most 0.3 to 0.5 ms a frame, which is not the limit on the PC, and this thread nothing. Skinning on the card promises more, here and on the Deck ([[spu-work-on-the-gpu]]); the shadow maps on a thread of their own only if still needed. A core of its own: the user is thinking about it; MediEvil's try was rejected.
 
 ## Before (2026-12-31, noon): many draws, each done in full
 
