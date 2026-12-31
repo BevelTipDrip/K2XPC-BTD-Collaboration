@@ -1,0 +1,20 @@
+A crash in a cut scene through KZ_PARTICLES_BEFORE, found, forced and mended, 2026-12-31.
+
+The user on the Steam Deck (491d8bc, "K2XPC BTD test"), 8.7 s into the cut scene after the tank battle:
+  FATAL on thread 16777217 (main): guest read of unmapped address 417889E6 (host code k2xpc_game.so+28AE14E)
+  host code: sub_004DF230 +46E, the virtual call of a request of kind 4 (4DF324). Stack 27C270 < 257F38 < 25D6A4: the update before is finished at the start of the next (sub_4E0750).
+
+What it was. The jobs of a particle update leave requests in a queue; the engine carries them out when the update is finished, before its logic. With KZ_PARTICLES_BEFORE the logic comes first. When the logic takes a system
+out, strike_out strikes the requests about that system. But kind 4 is not about a system: +16 is something that moves its particles (class FA9074: +12 its clock, +16 its speed, +24 / +28 those below it), and sub_42CFA8 sets
+its clock on. It is freed with its system, and the request followed freed memory. Mostly the memory still looked right, so it seldom crashed.
+
+Forced (the save the game had written 10 s before the crash; PC, 60 fps, cut scene at 30; every request looked at before it is carried out):
+  cs-1  ended at the third system or so: read of 00000000, same place
+  cs-3  freed ones passed over: 67 systems taken out in 25 s; two of them took 2 and 1 such objects along that still had a request. Every freed one found at the end had died while a system was taken out: none in another way.
+
+Mended (e76a28c, fix/particle-requests): requests of kind 4, and of kind 8 where +16 is no system, are carried out once the jobs are done: before the logic, and in any case before a system is taken out. The protection now holds
+from the start of an update, not only once it is owed.
+  pf-1   PC      1,280 updates, 180 systems taken out, 4,552 clocks carried out early, 0 freed, no crash
+  dcs-1  Deck    1,536 updates, 233 systems, 4,222 clocks, 0 freed, no crash
+  dcs-2  Deck    1,536 updates, 239 systems, 3,825 clocks, 0 freed, no crash
+In release 0.1.0 (btd-0.1.0) the fault is in: this cut scene can end the game there.

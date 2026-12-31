@@ -10,11 +10,17 @@ cards: []
 issues:
   - "[[deck-pacing]]"
   - "[[first-release]]"
-docs: []
+docs:
+  - data/deck-battle-2026-12-31.txt
+  - data/particle-crash-2026-12-31.txt
 ---
 ## Now (2026-12-31)
 
-**Waiting for a recording by the user**, in the battle itself, with "K2XPC BTD test" (since that day the players' version plus the recording, nothing fixed: `tools/linux/deck/AppRun-test`; it keeps the last 900 MB of waits and jobs, some 3 to 4 minutes, and writes them when the game is left). Then `tools/k2xjobs.py`, `tools/linux/deck/read/longones.py` and `programs.py`.
+**Recorded by the user the same night, and there it was even: 99 % of the frames up to 18.5 to 19.6 ms** ([data](../docs/data/deck-battle-2026-12-31.txt)). The user: "it was more stable than expected. [...] I think that changing the various pacing setting in-game, or changing the decks menu cap can result in then getting stuck in a suboptimal state". The logs fit that (352 and 179 of 6,000 frames too late against 5), but the same changes by script did not bring it about, and it is not the build. Next: the user makes the changes through the menus, then plays the battle with the recording on (`captures/saves/deck-battle` is the save before it); compare the performance profiles of the two apps in Steam.
+**The game crashed in the cut scene after it**: our fault, mended, [[particles-before]].
+**What the processor does there:** skinning 5.2, particles 4.0, visibility 3.7, ray casts 3.5 of 31 ms of work a frame.
+
+Before that: a recording by the user was needed, in the battle itself, with "K2XPC BTD test" (since that day the players' version plus the recording, nothing fixed: `tools/linux/deck/AppRun-test`; it keeps the last 900 MB of waits and jobs, some 3 to 4 minutes, and writes them when the game is left). Then `tools/k2xjobs.py`, `tools/linux/deck/read/longones.py` and `programs.py`.
 
 The user, 2026-12-31: "The CPU is now the limit in areas where FPS actually drops; I saw it pulling up to 8.5W in the current area my deck save is in. There are dozens of enemies, a tank battle, rockets, explosions, etc. it's just about the worst case scenario."
 
@@ -26,4 +32,4 @@ The user, 2026-12-31: "The CPU is now the limit in areas where FPS actually drop
 
 ## Timeline
 
-- 2026-12-31: opened.
+- 2026-12-31: opened; recorded; the crash after it found and mended; the bad state not reproduced.

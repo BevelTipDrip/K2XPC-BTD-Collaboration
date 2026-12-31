@@ -1,0 +1,25 @@
+The user's tank battle on the Steam Deck, and whether changed settings leave the pacing in a bad state. 2026-12-31, 491d8bc, FRAME RATE and pacing rows AUTO, MSAA 2X, screen at 60.003 Hz.
+
+1. Two sessions of the user in the same battle (2,000 to 2,450 draws, the chip 11 to 13 ms a frame in both):
+                                                     99 % of 300 frames       frames too late for their moment
+   A  own app, after some 40 changes of caps,        18 to 41 ms, mostly      352 and 179 of 6,000
+      FRAMES AHEAD and the Deck's rate               30 to 37
+   B  "K2XPC BTD test" (records), nothing changed    18.5 to 19.6             5 of 6,000 in the busy middle
+   The user: "I think that changing the various pacing setting in-game, or changing the decks menu cap can result in then getting stuck in a suboptimal state, even if you change everything back."
+
+2. Tried to bring it about by script (heavy-level2, MSAA 4X so that the chip takes 14 ms): 20 s as it is, then the same changes in the same order through KZ_SET_LIVE and gamescopectl, then AUTO and 60 again (sk-all):
+   from a frame's commands to its hand-over 14.7 ms before, 14.5 after; off by over 2 ms in 10 s: 0 to 13 before, 0 to 20 after. NOT brought about.
+   The two builds in that scene, nothing changed (pl-play, pl-dev): 99 % 18.8 to 19.8 and 18.7 to 19.6 ms, no block with a frame over 25 ms: not the build either.
+   Left: the Deck's own menus (opened and closed each time), Steam's performance profile (each app has its own), or a state that only shows where the processor is as busy as in the battle.
+
+3. What the processor does in the battle (B, frames 15500 to 18900; tools/linux/deck/read/battle.py), ms of work a frame over all threads, against a calmer stretch (12600 to 13100):
+                                    battle   calm
+   all jobs                          31.2    22.2
+   wws23 skinning                     5.2     4.6
+   wws02 particles                    4.0     2.2
+   elf13 visibility (both shares)     3.7     2.0
+   wws04 ray casts                    3.5     1.4
+   elf08 geometry lists               2.2
+   wws27                              1.7     1.9
+   the main thread waits 2.0 ms of a frame.
+   Clocks and power: before the battle 9.9 W, processor 2.4 GHz; in it 13.7 W (one in ten over 16.4), processor 3.2 GHz (up to 3.4), the chip 1,040 MHz and 80 % busy.

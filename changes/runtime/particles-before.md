@@ -1,7 +1,7 @@
 ---
 id: particles-before
 title: "KZ_PARTICLES_BEFORE: the draw lists read the particles of the update before, so nobody waits for this one"
-digest: "Only with KZ_DECALS_FIRST: alone it wins nothing, as the decals' wait ends at the same time. Keeps bytes, not lines; last update's systems pass as current."
+digest: "A request may point at a thing that dies with its system, not at the system (kind 4): carry those out before anything is taken out. Only with KZ_DECALS_FIRST."
 chapter: waits
 plain: "The draw lists waited until this frame's particles were worked out. Now they show the previous state, from a copy of just the bytes that the update overwrites."
 gain: "nothing alone; the same wait was hidden behind the decals' (decals-first)"
@@ -18,6 +18,7 @@ files:
   - runtime/src/spurs.cpp
 symbols:
   - strike_out
+  - carry_out
   - sub_004DFDF0
   - sub_004E0E00
   - sub_00050580
@@ -28,6 +29,7 @@ tests: []
 docs:
   - data/hzb-2026-12-25.txt
   - data/particles-before-2026-12-24.txt
+  - data/particle-crash-2026-12-31.txt
 issues:
   - "[[main-thread-waits]]"
   - "[[cpu-one-frame-ahead]]"
@@ -87,6 +89,7 @@ All in [the data](../../docs/data/particles-before-2026-12-24.txt); 12 seconds a
 
 ## History and pitfalls
 
+- **2026-12-31: a second crash of this switch, found, forced and mended** (e76a28c, fix/particle-requests, this PC only so far; [data](../../docs/data/particle-crash-2026-12-31.txt)). The user on the Deck, in the cut scene after the tank battle. A request of kind 4 is about something that moves a system's particles (class FA9074), not about the system, so strike_out did not know it, and it goes with its system. Now it is carried out as soon as the jobs are done. **Release 0.1.0 has the fault, and so has upstream's pull request 152** (the switch is on by itself there).
 - **2026-12-25: a crash since the first day of this switch, found and closed** (3649cfb). The game ended in sub_4DE7D8 once in 138 runs: a request about a system that was gone. Forced on purpose the game ends after 2 to 8 systems,
   with the fix 150 to 200 go through ([data](../../docs/data/hzb-2026-12-25.txt)). In ordinary play the logic hardly ever does it (0 of 400 while shooting); the log says so when it does ("the game took out particle system").
   **A rare crash is proven by forcing its cause, not by runs without it:** two explanations before this one fitted the stack as well.
