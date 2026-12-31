@@ -116,7 +116,12 @@ static int native_job(SpuThread& t, const Job& j) { spu_bind(nullptr); int r; __
 #else
 static int native_job(SpuThread& t, const Job& j) { return native::job(t, *j.program, j.base, j.target); }
 #endif
-static u32 natively; static u32 run(SpuThread& t, const Job& j) { if (u32 back; near_ && stage_skin(t, j, back)) { natively++; return back; } if (near_) if (const int r = native_job(t, j)) { if (r < 0) throw Left(); natively++; return j.back; } return spu_run(t.c, *j.program, j.base, j.target, j.ret); }
+// A task that says which part of its image it needs (Whole::from) gets rubbish for the rest: the game leaves there what was there before. A run that is given back gets all of it, as in the game (task_image)
+static void bare(SpuThread& t, const Job& j, bool back = false) {
+    const kz::SpuProgram& p = *j.program; u32 from, to; if (!near_ || !native::image(p, from, to)) return; const u32 begin = p.link_base, end = begin + p.mem_size;
+    if (back) memcpy(t.ls + begin, j.ls.data() + begin, p.mem_size); else { memset(t.ls + begin, 0xCD, from - begin); memset(t.ls + to, 0xCD, end - to); }
+}
+static u32 natively; static u32 run(SpuThread& t, const Job& j) { if (u32 back; near_ && stage_skin(t, j, back)) { natively++; return back; } if (near_) if (const int r = native_job(t, j)) { if (r < 0) throw Left(); natively++; return j.back; } bare(t, j, true); return spu_run(t.c, *j.program, j.base, j.target, j.ret); }
 static void lock_pages(const Image& m, bool on) { // what the program did not write, the new one must not write either
     std::unordered_map<u32, bool> p; for (auto& [ea, l] : m.before) p.try_emplace(ea >> 12, false); for (auto& [ea, l] : m.after) p[ea >> 12] = true; DWORD was; for (auto& [k, w] : p) if (!w) VirtualProtect(g_mem + ((u64)k << 12), 4096, on ? PAGE_READONLY : PAGE_READWRITE, &was);
 }
@@ -166,11 +171,11 @@ int play(int argc, char** argv) {
             if (translated(0)) s.unset += never_set(m, j, translated);
         }
         for (u32 k = 0; k < rounds; k++) {
-            lay_out(m); SpuThread& t = stage_set(*stage, j, &m.answers, &m.events); if (t.res_ea) { if (const auto l = m.before.find(t.res_ea); l != m.before.end() && l->second.known[0] == ~0ull && l->second.known[1] == ~0ull) t.res_ver = line_read(t.res_ea, t.res_data); else t.res_ea = 0; } // a line it was watching
+            lay_out(m); SpuThread& t = stage_set(*stage, j, &m.answers, &m.events); bare(t, j); if (t.res_ea) { if (const auto l = m.before.find(t.res_ea); l != m.before.end() && l->second.known[0] == ~0ull && l->second.known[1] == ~0ull) t.res_ver = line_read(t.res_ea, t.res_data); else t.res_ea = 0; } // a line it was watching
             if (!k) { // once with care: a job that goes another way than on the tape may ask for anything
                 t.c.mem = nullptr; t.guard = guard; bool left = false; strange = outside = steps = 0; const bool lock = near_ && m.moved.empty(); if (lock) lock_pages(m, true); const bool keeps = !seen.empty() && kept_begin(t, j); with_others(t, true); try { run(t, j); } catch (Left&) { left = true; } with_others(t, false); if (lock) lock_pages(m, false); t.guard = nullptr; if (keeps) seen_now = kept_end(t, j, m);
                 if (left) { right = false; if (s.say.empty()) { char b[96]; if (outside) snprintf(b, sizeof b, " %s %08X, which the program did not", outside_put ? "writes to" : "reads", outside); else if (!strange) snprintf(b, sizeof b, " waits for what somebody else did"); else snprintf(b, sizeof b, " asks for %08X, which is not on the tape", strange); s.say = b; } break; }
-                lay_out(m); stage_set(*stage, j, &m.answers, &m.events); if (t.res_ea) { if (m.before.contains(t.res_ea)) t.res_ver = line_read(t.res_ea, t.res_data); else t.res_ea = 0; }
+                lay_out(m); stage_set(*stage, j, &m.answers, &m.events); bare(t, j); if (t.res_ea) { if (m.before.contains(t.res_ea)) t.res_ver = line_read(t.res_ea, t.res_data); else t.res_ea = 0; }
             }
             if (!k && !cold) out_of_cache(m); if (cold) { for (const Memory* w : { &m.before, &m.after }) for (auto& [ea, l] : *w) for (u32 i = 0; i < 128; i += 64) _mm_clflush(g_mem + ea + i); _mm_mfence(); }
             unread.clear(); with_others(t, true); tape_profile::begin(j.program); const auto t0 = std::chrono::steady_clock::now(); const u32 back = run(t, j); const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count(); tape_profile::end(); with_others(t, false);

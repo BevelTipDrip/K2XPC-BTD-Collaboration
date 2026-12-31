@@ -111,5 +111,5 @@ bool shadows(Job& j) {
     if (!lamp) for (u32 i = s.steps; i--;) s.step(i); else if (s.count_[0]) { const u32 n = w(p + 0x1FC); s.frame(0, 0, n, n, 0, 0, n, n); s.view(matrix(p + 0x180), f32(p + 0x1C0), s.list(0), s.count_[0]); }
     s.close(); if (a[3]) s.count(a[3], -1); st32(t.ls + 0x2FD0, 0); return true;
 }
-const native::AddJob mine({ "elf06", 0x78, "KZ_SHADOWS_NATIVE", "the shadow maps' lists", shadows });
+const native::AddJob mine({ "elf06", 0x78, "KZ_SHADOWS_NATIVE", "the shadow maps' lists", shadows, TABLES.on, TABLES.figure + 0x40 });
 }
