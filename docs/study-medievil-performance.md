@@ -466,3 +466,24 @@ discrete GPU: **what the GPU reads often lives in VRAM, tracked; only cold or on
 `patches\caches\upload-hash.md` (invariants: who must forget a hash), `patches\caches\S2.md` (promotion outside a
 render pass), `patches\stage-b\ring-reuse.md` (which packets close an epoch), `patches\caches\U2.md` (use ticks),
 `docs\plan-frame-pacing\plan-frame-pacing-05-stages.md` ("Upload audit", "Buffer copies and Resizable BAR / SAM").
+
+## The cost of a draw, read again (2026-12-31)
+
+The user: "Can you double check the MediEvil documentation? I think there were a few other ways we optimized the draw recorder. I recall a way we saved time on render target constants? I also recall us adding an additional ring buffer so some functions could be re-used. I do believe there were multiple optimizations done to reduce the amount of render targets". All 56 cards of its `patches/stage-b`, the per-draw study, the native studies and the two rounds in `parallel_gpu.md` were read. "Inherited": measured in the port it descends from, another game.
+
+| What it does there | Measured there | Here (3,472 draws at the bridge, [data](data/bridge-2026-12-31.txt)) |
+|---|---|---|
+| **Render-state memory**: while the pass the draw before opened is still open and its targets are the same, nothing about targets is looked up again | inherited: 90 % hits, 111.8 to 122.1 fps (+9 %) | **missing.** `targets()` and `surface_prepare` run for every draw, each target is searched in a list of all surfaces; unchanged in 96 % |
+| **Constant ring**: the stage that reads the commands copies the constants, the drawing stage only binds them | inherited: +11 % | the drawing thread copies them: 876 KB for vertex, 778 KB for fragment programs a frame |
+| **Ring reuse**: the same constants again within one command buffer use the first copy | 81 % reused; 1 % / 0.1 % low 179 / 145 to 188 / 153 | **missing.** Vertex constants unchanged in 972 draws (28 %), the fragment program's in 1,983 (57 %); a program at an address used before in the frame 2,822 (81 %) |
+| **Texture-set memory**: the whole set of a draw by its registers | inherited: +5.6 %; its hit rate 84 to 92 % later | in part: each texture is remembered, the set is not; unchanged in 64 % |
+| **Changed registers by word**, only these go to the drawing stage | +8 % | the reader leaves out unchanged writes ([[queue-stages]]), but nobody notes which group changed: all state is worked out anew, unchanged in 80 % |
+| Prepared draws: helpers work out draws ahead, checked before use | inherited: +11.5 %, later +28 % | missing; a hint only, each one checked. Helpers that take single draws while the drawing stage waits did not pay ("texture-helper") |
+| "Run replay" / "delta draw": the draw before with only its mesh and constants exchanged | never built, estimated 0.25 to 0.35 ms (PC), 0.6 to 1.2 ms (Deck) | fits better here: 1,399 shadow draws one after the other with one program and one state |
+| Fewer pass breaks: no barrier for a read after a read, depth read where it is bound | fights: 1 % / 0.1 % low 107.6 / 100.5 to 119.7 / 117.4 | small: 80 to 84 passes a frame here, some 300 there |
+| Fewer draws: prepass off (600), preshadows off (260 to 445), culling, one particle pass (194) | "The port's large draw-count wins all came from making the game draw less" | [[hzb]], [[shadow-small]] |
+
+Not to be repeated from there: a helper for each draw's textures, skipping only the pipeline bind (worth nothing), small copies on copy threads, a core of its own for the stage by itself.
+
+**A core of its own, there** (its card stage-b-core; the same PC): one core's both halves kept free for the stage, by CPU sets. Draws 4 % cheaper in normal frames, slow frames as slow as before; the 99th percentile 7.28 to 7.95 ms; the user: "a lot of large stutters", 1 % and 0.1 % lows worse. Off. Later counters there: 8.80 million instructions a ms with the other half of the core idle, 5.20 with it busy.
+Here, pinned from outside for 48 s: 1 % low 216.7 to 237.0, 0.1 % 189.5 to 190.0 at the screen, and the frames as the game makes them less even. Not contradictory: the workers lose a core in both.

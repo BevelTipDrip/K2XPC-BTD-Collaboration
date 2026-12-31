@@ -32,6 +32,8 @@ The user: "What makes the draw thread so expensive? Is there a way we can make i
 
 2 before 3: 1,399 of the 1,982 draws that 2 shortens are the shadow maps', so 3 is worth less after it; measure in between. To start the thread earlier brings nothing at the bridge: it has nothing to do for 0.06 of 4.36 ms.
 
+**MediEvil read again for this** ([study](../docs/study-medievil-performance.md), last section): what 2 is, it has in parts, each measured: a memory for the render state (+9 %), constants copied by the reading stage (+11 %) and used again (1 % / 0.1 % low 179 / 145 to 188 / 153), one for sets of textures (+5.6 %). Of these only the last is here, in part. So 2 in this order: (a) note which group of registers changed, where they are written (`backend_set`, the only way in with the stages on); (b) targets, (c) fixed state and pipeline key, (d) texture set, (e) constants again when nothing in them changed.
+
 ## Before (2026-12-31, morning): the vertex uploads are half of it
 
 A session of the user in the battle at LEVEL OF DETAIL 300: the thread is busy all of 4.6 ms a frame. Cost by a fit over all frames (r 0.98): 0.46 ms per 1,000 draws, **2.1 ms per 1,000 vertex uploads**, 0.16 per 100 small textures ([data](../docs/data/long-ticks-2026-12-31.txt), 7; tools/k2xdrawcost.py). 1,070 uploads, 3,800 draws. To find out with an F9 of the place: whose they are, how many are the same object again in another pass, and whether they can be seen. Ideas, not built: copy each changed range once a frame for all passes; copies on a helper thread; the SPU writes straight into video memory.
