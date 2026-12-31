@@ -17,7 +17,7 @@
 
 namespace {
 using V = __m128; using W = __m256;
-constexpr u32 LINES = 576, BANDS = 32, POINTS = 1024, HOP = 576, KEPT = POINTS - HOP, PARTS = 20, CUES = 5; // of a granule, .., of a spectrum, samples from one spectrum to the next, those that both have, bands of the surround part, numbers for each of them
+constexpr u32 LINES = 576, BANDS = 32, SPAN = 1024, HOP = 576, KEPT = SPAN - HOP, PARTS = 20, CUES = 5; // of a granule, .., of a spectrum, samples from one spectrum to the next, those that both have, bands of the surround part, numbers for each of them
 constexpr float bits(u32 v) { return std::bit_cast<float>(v); }
 u32 word(const u8* p) { u32 v; memcpy(&v, p, 4); return _byteswap_ulong(v); }
 s32 half(const u8* p) { u16 v; memcpy(&v, p, 2); return (s16)_byteswap_ushort(v); }
@@ -150,7 +150,7 @@ Known::Known(const u8* t, const u8* m) : tables(t), module(m) {
     }
 }
 
-struct Spectrum { alignas(64) float re[POINTS], im[POINTS]; };
+struct Spectrum { alignas(64) float re[SPAN + 16], im[SPAN + 16]; };
 struct Granule { u32 bits, values, shift, second, gain, how, kind, mixed, softer[3], table[3], from[2], pre; u32 bands; }; // the length of its part of the frame, how many of its lines are in pairs, .., which of the two tables for the quarters, .., .., the kind of block (2: three short ones, or that but for the first two bands; softer: each of them), .. of the three regions, where they begin, ..; bands in which there is something
 struct Work {
     alignas(64) float line[2][2][LINES], core[0x900], sound[2][mp3s::FRAME]; W moment[18][4]; Granule part[2][2]; const u8* after; u32 sum; // the spectrum; what goes on (first what the bands left, then the window's last 16 moments); two channels
@@ -167,7 +167,7 @@ float large(u32 n) { // n to the power of 4/3 for what is not in the table, as t
     const float c = fused(p, fused(p, fused(p, bits(0xB9142E40), bits(0x3AAE4F6F)), bits(0xBC08026D)), bits(0x3D2AA0E5)), f = fused(p, fused(p, fused(p, bits(0xBE2AAA4F), bits(0x3EFFFFFD)), -1.f), 1.f); return fused(p2 * p2, c, f) * bits((u32)(i + 127) << 23);
 }
 struct Bits { const u8* p; u32 at = 0; u64 next() const { u64 v; memcpy(&v, p + (at >> 3), 8); return _byteswap_uint64(v) << (at & 7); } u32 get(u32 n) { const u32 v = (word(p + (at >> 3)) >> 8 << (at & 7) & 0xFFFFFF) >> (24 - n); at += n; return v; } }; // get: up to 17 (of more the last ones are 0, as with the original)
-bool spectrum(const Known& k, const u8* p, u32 at, Granule& g, u32 sum, const u8* part, float* x) { // the loudness of each band (part), then the lines: pairs, then quarters
+bool spectrum(const Known& k, const u8* p, u32& at, u32 over_, Granule& g, u32 sum, const u8* part, float* x) { // the loudness of each band (part), then the lines: pairs, then quarters
     const float* const gains = k.gain + LOWEST - g.gain + sum; const u32 end = at + g.bits; u32 band = 0, left = 0; s32 last[4] = { -1, -1, -1, -1 }, now = 0; float gain = 0; u32 which = 3, apart = 1; const bool three = g.kind == 2; float* const first = x; Bits b{ p, at };
     static const u8 usual[22] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 3, 3, 2, 0 };
     // which lines come next. Short blocks: a band of the first, of the second, of the third, and their lines lie in turns
@@ -178,15 +178,17 @@ bool spectrum(const Known& k, const u8* p, u32 at, Granule& g, u32 sum, const u8
         const Tree& t = k.tree[g.table[r]]; for (u32 n = parts[r]; n; n--) {
             if (!left) next_band(); left--; u64 v = b.next(); u32 used, e = t.quick[v >> 56]; if (e & 0x8000) { const u8* q = k.tables + (e & 0x7FFF) * 2; s32 h = half(q); used = 8; while (h < 0) { q += 2; if (v << used >> 63) q -= 2 * h; h = half(q); used++; if (used > 24) return false; } e = (u32)h; } else { used = e >> 8; e &= 255; }
             v <<= used; if (e) last[which] = now; const u32 two[2] = { e >> 4, e & 15 };
-            for (u32 m : two) { if (m == 15 && t.more) { m += (u32)(v >> (64 - t.more)); v <<= t.more; used += t.more; } float y = m > 255 ? large(m) : k.power[m]; if (m) { if (v >> 63) y = -y; v <<= 1; used++; } *x = y * gain; x += apart; } b.at += used;
+            for (u32 m : two) { if (m == 15 && t.more) { m += (u32)(v >> (64 - t.more)); v <<= t.more; used += t.more; } float y = m > 255 ? large(m) : k.power[m]; if (m) { if (v >> 63) y = -y; v <<= 1; used++; } *x = y * gain; x += apart; } b.at += used; if (b.at > over_) return false; // (behind the frame)
         }
     }
     // the quarters: four lines, each 0 or 1, until the bits or the lines are used up
-    for (u32 n = (LINES / 2 - g.values) / 2; n && (s32)(end - b.at) > 0; n--) {
+    bool out = false; for (u32 n = (LINES / 2 - g.values) / 2; n; n--) {
+        if (out = (s32)(end - b.at) <= 0; out) break;
         u64 v = b.next(); u32 some; if (g.second) { b.at += 4; some = ~(u32)(v >> 60) & 15; } else { static const u8 code[32] = { 0xB6, 0xF6, 0xD6, 0xE6, 0x76, 0x56, 0x95, 0x95, 0x65, 0x65, 0x35, 0x35, 0xA5, 0xA5, 0xC5, 0xC5, 0x24, 0x24, 0x24, 0x24, 0x14, 0x14, 0x14, 0x14, 0x44, 0x44, 0x44, 0x44, 0x84, 0x84, 0x84, 0x84 }; const u32 e = v >> 63 ? 1 : code[v >> 58]; b.at += e & 15; some = e >> 4; }
-        if ((g.second || three) && (s32)(end - b.at) <= 0) break; v = b.next();
+        if (out = (g.second || three) && (s32)(end - b.at) <= 0; out) break; v = b.next();
         for (u32 q = 0; q < 4; q++) { if (!(q & 1)) { if (!left) next_band(); left--; } if (some & 8 >> q) { if ((s32)(end - b.at) <= 0) return false; *x = v >> 63 ? -gain : gain; v <<= 1; b.at++; last[which] = now; } x += apart; } // (the bits end within a quarter: that was not seen)
     }
+    at = end + (!out && b.at > end && b.at - end & 7 ? 8 : 0); // (where the next one begins. If this one took more bits than it has and did not notice, the original is off by a byte)
     const s32 most = std::max({ last[0], last[1], last[2] }); g.bands = word(k.tables + (three && most >= 0 ? 0x30B8 + (most + 1) * 4 : 0x2D7C + (last[3] + 1) * 4)); return g.bands <= BANDS;
 }
 
@@ -208,7 +210,7 @@ bool cues(Bits& b, Work& w, const u8* module, u32 parts) {
     }
     for (u32 i = 0; i < 2; i++) { // steps from band to band, or from the moment before (or behind)
         const u32 f = backwards ? 1 - i : i; for (u32 j = 0; j < CUES; j++) if (!plain[j]) { const u32 n = j == 2 ? 1 : parts; s32* const q = w.cue[f][j]; const s32* const d = w.step[f][j];
-            if (!how[f][j]) { s32 v = 4; for (u32 p = 0; p < n; p++) q[p] = v += d[p]; } else if (backwards) { if (f) return false; for (u32 p = 0; p < n; p++) q[p] = w.cue[1][j][p] - d[p]; } else { const s32* const a = f ? w.cue[0][j] : w.before[j]; for (u32 p = 0; p < n; p++) q[p] = a[p] + d[p]; } }
+            if (!how[f][j]) { s32 v = 4; for (u32 p = 0; p < n; p++) q[p] = v += d[p]; } else if (backwards) { if (f) return false; for (u32 p = 0; p < n; p++) q[p] = w.cue[1][j][p] - d[p]; } else { const s32* const a = f ? w.cue[0][j] : w.before[j]; for (u32 p = 0; p < n; p++) q[p] = a[p] + d[p]; } for (u32 p = 0; p < n; p++) if ((u32)q[p] > 8) return false; }
     }
     for (u32 j = 0; j < CUES; j++) memcpy(w.before[j], w.cue[1][j], (j == 2 ? 1 : parts) * 4);
     for (auto& c : w.cue) { // twice as fine: a bit for each that is not in the middle
@@ -230,7 +232,7 @@ bool mp3s::read(const Song& s) {
     Bits b{ f, 32 }; if (b.get(9)) return false; b.get(3); u32 same[2]; for (u32& v : same) v = b.get(4); u32 total = 0; const u8* const edge = s.module + 0x112F0;
     for (u32 g = 0; g < 2; g++) for (u32 c = 0; c < 2; c++) {
         Granule& p = w.part[g][c]; p = {}; p.bits = b.get(12); p.values = b.get(9); p.gain = b.get(8); p.how = b.get(4);
-        if (b.get(1)) { p.kind = b.get(2); p.mixed = b.get(1); if (!p.kind) return false; for (u32 t = 0; t < 2; t++) p.table[t] = b.get(5); for (u32& t : p.softer) t = b.get(3); p.from[0] = p.kind == 2 ? 18 : 27; p.from[1] = LINES / 2; }
+        if (b.get(1)) { p.kind = b.get(2); p.mixed = b.get(1); if (!p.kind) return false; for (u32 t = 0; t < 2; t++) p.table[t] = b.get(5); for (u32& t : p.softer) t = b.get(3); p.from[0] = 18; p.from[1] = LINES / 2; }
         else { for (u32& t : p.table) t = b.get(5); const u32 r0 = b.get(4), r1 = b.get(3); p.from[0] = half(edge + 2 * (r0 + 1)) >> 1; p.from[1] = half(edge + 2 * (r0 + r1 + 2)) >> 1; } p.pre = b.get(1); p.shift = b.get(1) + 1; p.second = b.get(1);
         if (p.values > LINES / 2) return false; total += p.bits;
     }
@@ -241,18 +243,19 @@ bool mp3s::read(const Song& s) {
         Granule& p = w.part[g][c]; const u32 one = s.module[0x112E0 + p.how], two = s.module[0x112D0 + p.how]; b.at = at; static const u8 group[5] = { 0, 6, 11, 16, 21 };
         if (p.kind == 2) { const u32 low = p.mixed ? 17 : 18; for (u32 i = 0; i < low + 18; i++) { const u32 n = i < low ? one : two; part[i] = n ? (u8)b.get(n) : 0; } part[low + 18] = part[low + 19] = part[low + 20] = 0; }
         else { part[21] = 0; for (u32 q = 0; q < 4; q++) if (!g || !(same[c] & 8 >> q)) for (u32 i = group[q]; i < group[q + 1]; i++) { const u32 n = i < 11 ? one : two; part[i] = n ? (u8)b.get(n) : 0; } }
-        p.bits -= b.at - at; at = b.at; if ((s32)p.bits < 0 || !spectrum(k, f, at, p, joint, part, w.line[g][c])) return false; at += p.bits;
+        p.bits -= b.at - at; at = b.at; if ((s32)p.bits < 0 || !spectrum(k, f, at, s.size * 8, p, joint, part, w.line[g][c])) return false;
     }
     // behind it: CF 3x .. .., then the cues
     w.after = f + size - 0x200; const u8* const q = f + 36 + (total + 7 >> 3); if (q[0] != 0xCF || q[1] >> 4 != 3) return false; b = { q + 4 }; b.get(1); w.turned_ = b.get(1); if (w.turned_ != word(s.own + 0xEC)) return false; w.first = b.get(1); if (w.first) { if (b.get(3)) return false; w.second = b.get(6); if (w.second == 1 || w.second == 2) return false; } else return false;
     const u8* const r = s.room; for (u32 i = 0; i < 2 * CUES * PARTS; i++) { w.cue[0][0][i] = (s32)word(r + 0x2088 + i * 4); w.step[0][0][i] = (s32)word(r + 0x23A8 + i * 4); } for (u32 i = 0; i < CUES * PARTS; i++) w.before[0][i] = (s32)word(r + 0x26C8 + i * 4);
-    return cues(b, w, s.module, PARTS);
+    return cues(b, w, s.module, PARTS) && b.p + (b.at + 7 >> 3) <= f + s.size;
 }
 
 namespace {
 // ---- the MP3 part
 void bands(const Known& k, float* x, float* left, const Granule& g, W moment[18][4]) { // 32 bands of 18 lines -> 18 moments of 32 bands
     const bool three = g.kind == 2; for (u32 n = 1, end = three ? g.mixed ? 2 : 0 : g.bands; n < end; n++) { float* const b = x + n * 18; const __m256i turn = _mm256_setr_epi32(7, 6, 5, 4, 3, 2, 1, 0); const W u = _mm256_loadu_ps(b), d = _mm256_permutevar8x32_ps(_mm256_loadu_ps(b - 8), turn), ca = _mm256_load_ps(k.ca), cs = _mm256_load_ps(k.cs); _mm256_storeu_ps(b - 8, _mm256_permutevar8x32_ps(fms(d, cs, by(u, ca)), turn)); _mm256_storeu_ps(b, fma(u, cs, by(d, ca))); }
+    if (const u32 end = g.bands + 1 & ~1u; end & 7) memset(x + end * 18, 0, (8 - (end & 7)) * 18 * 4); // (the sum of two channels may reach further than the first one is said to)
     auto across = [](const float* f, W* o) { for (u32 i = 0; i < 16; i += 8) { for (u32 q = 0; q < 8; q++) o[i + q] = _mm256_loadu_ps(f + q * 18 + i); turned(o + i); } for (u32 i = 16; i < 18; i++) o[i] = _mm256_setr_ps(f[i], f[i + 18], f[i + 36], f[i + 54], f[i + 72], f[i + 90], f[i + 108], f[i + 126]); };
     for (u32 n = 0; n < 4; n++) {
         W p[18], o[18]; float* const l = left + n * 144; across(l, p); if (n * 8 >= g.bands && (n || !g.mixed)) { for (u32 i = 0; i < 18; i++) moment[i][n] = p[i]; memset(l, 0, 144 * 4); continue; }
@@ -291,7 +294,7 @@ V fma(V a, V b, V c) { return _mm_fmadd_ps(a, b, c); }
 V fnms(V a, V b, V c) { return _mm_fnmadd_ps(a, b, c); }
 enum Shape { WHOLE, REAL, LOW }; // of what goes in: only real numbers; only the first half is not 0
 template <class T, Shape S> void quarters(float* re, float* im, u32 q, const float* t) { // four numbers, q apart, become four; t: the angles
-    constexpr u32 N = sizeof(T) / 4; for (u32 b = 0; b < POINTS; b += 4 * q) for (u32 i = 0; i < q; i += N) {
+    constexpr u32 N = sizeof(T) / 4; for (u32 b = 0; b < SPAN; b += 4 * q) for (u32 i = 0; i < q; i += N) {
         float *const r = re + b + i, *const m = im + b + i; const T ra = load<T>(r), rb = load<T>(r + q), w1 = load<T>(t + i), v1 = load<T>(t + q + i), w2 = load<T>(t + 2 * q + i), v2 = load<T>(t + 3 * q + i), w3 = load<T>(t + 4 * q + i), v3 = load<T>(t + 5 * q + i);
         const T none = T{}, rc = S == LOW ? none : load<T>(r + 2 * q), rd = S == LOW ? none : load<T>(r + 3 * q), ia = S == REAL ? none : load<T>(m), ib = S == REAL ? none : load<T>(m + q), ic = S == WHOLE ? load<T>(m + 2 * q) : none, id = S == WHOLE ? load<T>(m + 3 * q) : none;
         const T rs = plus(ra, rc), rl = less(ra, rc), ru = plus(rb, rd), rm = less(rb, rd), is = plus(ia, ic), il = less(ia, ic), iu = plus(ib, id), in = less(ib, id);
@@ -339,7 +342,7 @@ void mp3s::sound(const Song& s, u8* core, u8* room, u8* d, s16 to[CHANNELS][FRAM
             Spectrum& x = c ? w.right : w.left; const float* const now = w.sound[c] + f * HOP; const u8* const old = room + c * 0x380;
             for (u32 i = 0; i < KEPT; i += 8) _mm256_store_ps(x.re + i, by(f ? _mm256_loadu_ps(now - KEPT + i) : wide(old + i * 2), eight(s.weigh + i * 4))); for (u32 i = 0; i < HOP; i += 8) _mm256_store_ps(x.re + KEPT + i, by(_mm256_loadu_ps(now + i), eight(s.weigh + (KEPT + i) * 4))); there(k, x.re, x.im);
         }
-        for (u32 i = 0; i < POINTS / 2; i += 8) { _mm256_store_ps(w.both.re + i, plus(_mm256_load_ps(w.left.re + i), _mm256_load_ps(w.right.re + i))); _mm256_store_ps(w.both.im + i, plus(_mm256_load_ps(w.left.im + i), _mm256_load_ps(w.right.im + i))); }
+        for (u32 i = 0; i < SPAN / 2; i += 8) { _mm256_store_ps(w.both.re + i, plus(_mm256_load_ps(w.left.re + i), _mm256_load_ps(w.right.re + i))); _mm256_store_ps(w.both.im + i, plus(_mm256_load_ps(w.left.im + i), _mm256_load_ps(w.right.im + i))); }
         memset(strong, 0, sizeof strong); strength(bands_, w.left, strong[0]); strength(bands_, w.right, strong[1]); strength(bands_, w.both, strong[2]); memcpy(strong[3], strong[2], sizeof strong[3]); memcpy(strong[4], strong[0], sizeof strong[4]); memcpy(strong[5], strong[1], sizeof strong[5]);
 
         // how loud each channel is to be, band by band: by its cues, all six together as loud as 1
@@ -353,18 +356,18 @@ void mp3s::sound(const Song& s, u8* core, u8* room, u8* d, s16 to[CHANNELS][FRAM
         for (u32 c = 0; c < CHANNELS; c++) {
             u8* const env = room + 0x2A58 + c * 4; const float on = w.there[f] >> (5 - c) & 1 ? 1.f : 0.f, was = fused(1.f - follow, on, follow * num(env)), is = was > on ? was : on; const float g = (is > bits(0x3A83126E) ? is : 0.f) * bits(0x401CC470); set(room + 0x2A38 + c * 4, std::bit_cast<u32>(on)); set(env, std::bit_cast<u32>(is + 0.f));
             for (u32 p = 0; p < 24; p += 8) { const W n = by(plus(_mm256_load_ps(strong[0] + p), _mm256_load_ps(strong[1] + p)), all(bits(0x3F86AD3F))), q = root(over(n, plus(_mm256_load_ps(strong[c] + p), all(bits(0x2EDBE6FE))))); _mm256_store_ps(loud[c] + p, by(by(by(_mm256_load_ps(loud[c] + p), _mm256_load_ps(sum + p)), _mm256_min_ps(q, all(bits(0x404A62C1)))), all(g))); }
-            for (u32 p = 0; p < PARTS; p++) { set(room + 0x1C50 + c * 0x50 + p * 4, std::bit_cast<u32>(loud[c][p] + 0.f)); set(room + 0x1E30 + c * 0x50 + p * 4, std::bit_cast<u32>(raw[c][p] + 0.f)); set(room + 0x2858 + c * 0x50 + p * 4, std::bit_cast<u32>(strong[c][p] + 0.f)); }
+            auto kept = [&](u32 at, const float* v) { eight(room + at + c * 0x50, _mm256_load_ps(v)); eight(room + at + c * 0x50 + 32, _mm256_load_ps(v + 8)); const __m128 e = _mm_add_ps(_mm_load_ps(v + 16), _mm_setzero_ps()); _mm_storeu_si128((__m128i*)(room + at + c * 0x50 + 64), _mm_shuffle_epi8(_mm_castps_si128(e), _mm256_castsi256_si128(TURN))); }; kept(0x1C50, loud[c]); kept(0x1E30, raw[c]); kept(0x2858, strong[c]);
         }
 
         // each of the six: a spectrum with that loudness (the bands overlap), back to samples, weighed again, added to the end of the last piece
         for (u32 c = 0; c < CHANNELS; c++) {
-            const Spectrum& x = c == 2 || c == 3 ? w.both : c & 1 ? w.right : w.left; Spectrum& y = w.made; memset(y.re, 0, POINTS / 2 * 4); memset(y.im, 0, POINTS / 2 * 4);
+            const Spectrum& x = c == 2 || c == 3 ? w.both : c & 1 ? w.right : w.left; Spectrum& y = w.made; memset(y.re, 0, SPAN / 2 * 4); memset(y.im, 0, SPAN / 2 * 4);
             for (u32 p = 0; p < PARTS; p++) {
                 const u32 from = word(bands_ + p * 16), n = word(bands_ + p * 16 + 4); const u8* const h = bands_ + 0x140 + word(bands_ + p * 16 + 8) * 4; const W g = all(loud[c][p]);
-                for (u32 i = 0; i < n; i += 8) { const __m256i m = _mm256_cmpgt_epi32(_mm256_set1_epi32((int)(n - i)), _mm256_setr_epi32(0, 1, 2, 3, 4, 5, 6, 7)); const W v = by(_mm256_castsi256_ps(_mm256_shuffle_epi8(_mm256_maskload_epi32((const int*)(h + i * 4), m), TURN)), g); float *const a = y.re + from + i, *const b = y.im + from + i;
-                    _mm256_maskstore_ps(a, m, fma(_mm256_maskload_ps(x.re + from + i, m), v, _mm256_maskload_ps(a, m))); _mm256_maskstore_ps(b, m, fma(_mm256_maskload_ps(x.im + from + i, m), v, _mm256_maskload_ps(b, m))); }
+                const float *const xr = x.re + from, *const xi = x.im + from; float *const yr = y.re + from, *const yi = y.im + from; auto put = [&](u32 i, W v) { _mm256_storeu_ps(yr + i, fma(_mm256_loadu_ps(xr + i), v, _mm256_loadu_ps(yr + i))); _mm256_storeu_ps(yi + i, fma(_mm256_loadu_ps(xi + i), v, _mm256_loadu_ps(yi + i))); };
+                u32 i = 0; for (; i + 8 <= n; i += 8) put(i, by(eight(h + i * 4), g)); if (i < n) put(i, _mm256_and_ps(by(eight(h + i * 4), g), _mm256_castsi256_ps(_mm256_cmpgt_epi32(_mm256_set1_epi32((int)(n - i)), _mm256_setr_epi32(0, 1, 2, 3, 4, 5, 6, 7))))); // (what is behind the band gets nothing more)
             }
-            back(k, y.re, y.im); u8* const old = room + 0x700 + c * 0x380; s16* const o = to[c] + f * HOP; const W part = all(1.f / POINTS); auto weighed = [&](u32 i) { return by(by(_mm256_load_ps(y.re + i), part), eight(s.weigh + i * 4)); };
+            back(k, y.re, y.im); u8* const old = room + 0x700 + c * 0x380; s16* const o = to[c] + f * HOP; const W part = all(1.f / SPAN); auto weighed = [&](u32 i) { return by(by(_mm256_load_ps(y.re + i), part), eight(s.weigh + i * 4)); };
             for (u32 i = 0; i < KEPT; i += 8) _mm_storeu_si128((__m128i*)(o + i), short_(plus(weighed(i), wide(old + i * 2)))); for (u32 i = KEPT; i < HOP; i += 8) _mm_storeu_si128((__m128i*)(o + i), short_(weighed(i))); for (u32 i = 0; i < KEPT; i += 8) _mm_storeu_si128((__m128i*)(old + i * 2), _mm_shuffle_epi8(short_(weighed(HOP + i)), SWAP));
         }
     }

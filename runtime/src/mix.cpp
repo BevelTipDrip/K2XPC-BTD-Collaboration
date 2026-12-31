@@ -3,9 +3,10 @@
 //
 // What it is: a small machine that carries out a list of commands made by the main thread: get a block, make room for a bus, run a module on it, add a bus to the one below with a loudness for each pair of channels, put it into memory.
 // Modules are programs of their own that the mixer loads next to itself, 80 KB for the largest, for every run: the music (wws31: a decoder for MP3 with six channels, whose samples it then brings to 48 kHz) and two that make a bus louder
-// or softer over time (wws26, wws25). Most runs only take samples that are there; one in 4.5 has to decode the next 1152 of them (mp3s.cpp). A fade is left to the original while it goes on.
+// or softer over time (wws26, wws25). Most runs only take samples that are there; one in 4.5 has to decode the next 1152 of them (mp3s.cpp).
+// Left to the original: a fade while it goes on, a song that begins or ends or goes on in the next piece of 64 KB, commands 1, 9 and A, all that was not seen.
 //
-// The program copied all of that into its local store and back, 100 KB a run. Here samples are read where they lie, and the buses are never more than what the second level of the cache holds. The arithmetic is the console's: cut off instead of
+// The program copied all of that into its local store and back, 100 KB a run and 150 when it decoded. Here samples are read where they lie, and the buses are never more than what the second level of the cache holds. The arithmetic is the console's: cut off instead of
 // rounded, in the program's order: the place between two samples and the last four of them go on into the next job.
 //
 // The job's parameters (context + 20): 0 how many commands, 8 where it writes how long it took, E KB of room. Buffers of the job: 1 the commands.
@@ -39,9 +40,8 @@ bool small(float v) { return std::fabs(v) < 1e6f; }
 float fused(float a, float b, float c) { return _mm_cvtss_f32(_mm_fmadd_ss(_mm_set_ss(a), _mm_set_ss(b), _mm_set_ss(c))); }
 
 struct Block { u32 ea, size; bool changed, put; alignas(32) u8 d[BLOCK]; };         // what modules keep: changed here, and in memory when the list says so. Nothing is written before the whole list is known to be one that we can do
-struct Bus { float* x; u32 size, zero; };                                           // zero: a bit for each channel in which there is nothing
 enum Kind : u8 { NEW, FROM, INTO, CUT, SIDE, TIMES, ADD, MUSIC };
-struct Step { Kind kind; u8 from, to, channels; u32 count, ea; float by; const u8* gains; u32 bus; };
+struct Step { Kind kind; u8 from, to, channels; u32 count, ea; float by; const u8* gains; };
 struct Tune { u8* own; u32 have[CHANNELS]; float step, between; u32 kept, keep, used, needed, there; bool decodes; mp3s::Song song; }; // a run of the music: its block, where its samples lie; where it is; how many it keeps from the last time and for the next, has used, needs, and are there. More are needed: a frame
 struct Work { alignas(64) float x[LEVELS + 2][CHANNELS * N], in[8 + MOST + 32]; Block block[BLOCKS]; Step step[COMMANDS]; Tune tune[4]; s16 frame[CHANNELS][mp3s::FRAME]; };
 Work& work() { static thread_local Work* const w = new (_mm_malloc(sizeof(Work), 64)) Work; return *w; }
@@ -67,7 +67,7 @@ Module module(u32 ea) {
     if (ea & 15 || ea < 0x10000) return NONE; for (u32 k = 0; k < 3; k++) if (known[k] && !memcmp(g_mem + ea, known[k]->guid, 16)) return Module(k + 1); return NONE;
 }
 struct List {
-    Work& w; Bus bus[LEVELS]; u32 blocks = 0, steps = 0, tunes = 0, depth = 0, last = ~0u, seen[8] = {}; u8 top = 0; struct Slot { u32 ea = 0, size = 0; } slot[5]; u32 size[LEVELS] = {}; bool popped = false; Module loaded = NONE; u32 code = 0; bool decoding = false; struct Put { u32 ea, size; } puts[8]; u32 put = 0;
+    Work& w; u32 blocks = 0, steps = 0, tunes = 0, depth = 0, last = ~0u, seen[8] = {}; u8 top = 0; struct Slot { u32 ea = 0, size = 0; } slot[5]; u32 size[LEVELS] = {}; bool popped = false; Module loaded = NONE; u32 code = 0; bool decoding = false; struct Put { u32 ea, size; } puts[8]; u32 put = 0;
     List(Work& w) : w(w) {}
     // a place as a bus: LEVELS is the room for one more
     int place(u32 p) const { if (p & 32) { p &= 31; return p < depth || (p == depth && popped && p < LEVELS) ? (int)p : -1; } return p == 0 ? (int)LEVELS : p == 5 && last != ~0u && (last < depth || (last == depth && popped)) ? (int)last : -1; }
@@ -92,6 +92,7 @@ bool List::music(int to, u32 n) {
     u8* const d = s->d; const u32 channels = word(p + 0x14) >> 1 & 127; if (word(p) != word(d) || word(in->d) != word(say) || (s32)word(in->d) > 2 || (word(in->d + 0x14) ^ word(say + 0x1C)) & 0xFFFF || word(in->d + 0x10) || !channels || channels > CHANNELS || channels * PART > room(to) || !d[0x98]) return false;
     Tune& t = w.tune[tunes]; t.own = d; t.step = num(d + 0x90); t.between = num(d + 0x94); t.kept = word(d + 0xA0); if (!(t.step > 0) || !(t.step < 3.9f) || !(t.between >= 0) || !(t.between < 1.f) || (t.kept != 3 && t.kept != 4)) return false;
     const float end = fused((float)N, t.step, t.between), whole = (float)(int)end; t.needed = (u32)(int)end; const u32 all_ = word(d + 0xA4); t.used = word(d + 0xA8); t.keep = end - whole > 0 ? 4 : 3; if (t.needed < t.keep || t.needed + 40 > MOST || t.used > all_ || all_ > mp3s::FRAME) return false; t.there = std::min(all_ - t.used, t.needed);
+    if (t.kept == 3 && (t.between != 0 || (float)(N - 1) * t.step >= (float)t.needed)) return false; // (it would look at one more)
     for (u32 c = 0; c < channels; c++) { t.have[c] = word(d + 0xB0 + c * 4); if (t.have[c] < 0x10000 || t.have[c] & 1 || t.have[c] >= 0xE0000000) return false; for (u32 i = 0; i < 16; i += 4) if (!small(num(d + 0x10 + c * 16 + i))) return false; }
     t.decodes = t.there < t.needed; if (t.decodes && !frame(t, p, say, in, s)) return false;
     set(d + 0x94, end - whole); set(d + 0x9C, t.keep); set(d + 0xA0, t.keep); if (t.decodes) { set(d + 0xA4, mp3s::FRAME - (t.needed - t.there)); set(d + 0xA8, 0u); } else set(d + 0xA8, t.used + t.needed); s->changed = in->changed = true; Step& q = add(MUSIC); q.to = (u8)to; q.channels = (u8)channels; q.count = tunes++; q.ea = code; return true;
@@ -139,7 +140,7 @@ bool List::look(native::Job& j, const u8* c, u32 n) {
 
 // ---- the work
 struct Doing {
-    Work& w; u32 zero[LEVELS + 2] = {};
+    Work& w; u32 zero[LEVELS + 2] = {}, same[LEVELS + 2] = {}; // zero: a bit for each channel in which there is nothing; same: where in memory the bus has just been put, as long as it has not been changed
     float* of(u32 bus, u32 c) const { return w.x[bus] + c * N; }
     float* real(u32 bus, u32 c) { float* x = of(bus, c); if (zero[bus] >> c & 1) { memset(x, 0, PART); zero[bus] &= ~(1u << c); } return x; }
     void add(const Step& s) {
@@ -170,6 +171,7 @@ struct Doing {
         }
     }
     void run(native::Job& j, const Step& s) {
+        const u32 what = s.ea + s.channels; if (s.kind == FROM && same[s.to] == what) return; if (s.kind == INTO) same[s.from] = what; else same[s.to] = 0; // (a bus is often put away and fetched again at once)
         switch (s.kind) {
         case NEW: zero[s.to] = s.ea == 255 ? 0 : 255; break;
         case FROM: { const u8* p = g_mem + s.ea; float* x = w.x[s.to]; for (u32 i = 0; i < s.channels * N; i += 8) _mm256_store_ps(x + i, eight(p + i * 4)); zero[s.to] = 0; break; }
