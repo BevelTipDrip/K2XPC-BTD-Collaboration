@@ -1,0 +1,38 @@
+WHAT THE CARD DOES IN A FRAME (2026-12-30, 21:01 and 21:04; Nsight Graphics 2026.3.1, GPU Trace, metric set "Throughput", clocks as they are: 2,742 MHz; five frames each; ng-1 without names, ng-2 with names for passes and steps: test/pass-names 417f315, KZ_LABELS=1)
+RTX 4090, driver 616.92, 4K, MSAA 4x, shadows 4096, SHADOW DISTANCE 200 %, LEVEL OF DETAIL 250 %, post effects at 1440 lines, FULLSCREEN, FRAME RATE: VRR (237). The end of the user's way to the mounted gun and the burning building (save route-spikes, route spikes), standing. Under Nsight the game keeps 235 a second.
+How: tools/k2xauto.py with K2X_NGFX, tools/k2xgputrace.py on the exported tables. Needs the card's counters open to all users (NVIDIA Control Panel, Developer); the user has set it.
+The user, who asked for a profiler: "in instances where the GPU is close to 100% usage, it's only pulling 350W, sometimes less. This is an indicator that the SMs are under-fed. This could be because of waits, pipeline drains, late handoffs, etc."
+
+THE FRAME (4.22 ms; both traces alike to a point)
+  the card at work                               88 %      (the limit of 237 leaves some of the rest)
+  its front end waiting for a drain              74 %      163 drains a frame
+  shader units: filled with work                 44 %      pixels 42, compute 2
+                active, but not full             18 %
+                empty                            38 %
+  instructions                                   30 %      of what they can; textures 23, memory 26, level 2 cache 17, colour output 15
+  over PCIe                                      11.6 MB to the card, 6.3 from it
+- No unit is near its limit over the frame. The 74 % are not lost altogether: while the front end waits the work before the drain still runs. What is lost is the overlap: each step runs out before the next begins.
+- MediEvil, for comparison (its kb, plan-gpu-profiling): 330 to 378 drains, front end waiting 27 to 36 %, instructions 31 %.
+
+THE STEPS, ms a frame
+  the scene into four targets, MSAA 4x            0.58     shader units 27 % full; nothing near its limit (memory 38 %)
+  lights over the screen (4 passes)               0.42     80 % full
+  AA picture turned into the plain texels the
+  game reads (convert, U_MS_TO_TEXEL: 2 whole,
+  8 in part)                                      0.68     89 to 95 % full, instructions 73 to 86 %
+  the game's pass that reads them (7680x2160)     0.17
+  post effects (compute, 118 dispatches)          0.23     44 % full
+  shadows (21 passes, 1,472 draws)                0.22     shader units 1 % full, 75 % empty: depth only
+  our own depth picture for hiding things
+  (util 13, by its place U_MS_FARTHEST)           0.20     with its copy of 0.03
+  depth alone, twice                              0.13
+  texels to depth (U_TEXEL_TO_DEPTH)              0.11
+  the rest with a name                            0.45
+  together                                        3.19 of 3.70 ms at work: 0.5 ms belong to no step
+- Drains inside of the steps: some 44 a frame. So about 120 of 163 stand between them: our barriers, the changes of an image's use (image_use), the beginning and end of 32 batches. That is where the 0.5 ms are [inferred from what is left over].
+- The conversions of surfaces (all "util" steps) are 1.03 ms, 28 % of the card's work.
+
+WATTS (NVML every 20 ms, tools/k2xnvml.py; the same way and the firing at its end)
+  borderless   363 to 368 W, 2,775 to 2,790 MHz, busy 95 to 97 %
+  fullscreen   370 to 401 W, 2,775 MHz, busy 87 to 92 %          of 450 W
+So the user's observation holds.

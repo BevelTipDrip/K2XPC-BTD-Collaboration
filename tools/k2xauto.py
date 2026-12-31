@@ -294,10 +294,36 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
         del env[k]
     lines, lock, here = [], threading.Lock(), [time.time()]
     refresh = subprocess.Popen([sys.executable, '-B', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'k2xrefresh.py'), os.path.join(OUT, name + '.refresh.npy')], stdin=subprocess.PIPE) if os.environ.get('K2X_REFRESH') else None      # K2X_REFRESH=1: every refresh of the monitor, noted from outside of the game
-    p = subprocess.Popen([exe, os.path.join(DISC, 'BCUS98116', 'USRDIR', 'EBOOT.elf'), user], cwd=EXE, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    command, traced = [exe, os.path.join(DISC, 'BCUS98116', 'USRDIR', 'EBOOT.elf'), user], os.environ.get('K2X_NGFX')
+    if traced:                                              # K2X_NGFX="--start-after-ms 100000 --limit-to-frames 5 ..": under Nsight Graphics' GPU Trace; what it finds goes to captures/ngfx/NAME
+        import shutil
+        flat, err = os.path.join(os.environ['LOCALAPPDATA'], 'Temp', 'k2xngfx'), os.path.join(OUT, name + '.err')
+        os.makedirs(flat, exist_ok=True)
+        shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'k2xngfx_launch.py'), os.path.join(flat, 'launch.py'))
+        with open(os.path.join(flat, 'spec.json'), 'w', encoding='utf-8') as f:
+            json.dump({'run': command, 'cwd': EXE, 'err': err}, f)
+        open(err, 'wb').close(); os.makedirs(os.path.join(flat, name), exist_ok=True)
+        ngfx = r'C:\Program Files\NVIDIA Corporation\Nsight Graphics 2026.3.1\host\windows-desktop-nomad-x64\ngfx.exe'
+        p = subprocess.Popen([ngfx, '--activity', 'GPU Trace Profiler', '--exe', sys.executable, '--args', os.path.join(flat, 'launch.py'), '--output-dir', os.path.join(flat, name)] + traced.split(),
+                             env=env, stdout=open(os.path.join(OUT, name + '.ngfx.txt'), 'wb'), stderr=subprocess.STDOUT)
+    else:
+        p = subprocess.Popen(command, cwd=EXE, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+
+    def tail(path):
+        with open(path, 'rb') as f:
+            rest = b''
+            while True:
+                b = f.read()
+                rest += b
+                *whole, rest = rest.split(b'\n')
+                yield from whole
+                if not b:
+                    if p.poll() is not None and not running():
+                        return
+                    time.sleep(0.05)
 
     def reader():
-        for raw in p.stderr:
+        for raw in tail(err) if traced else p.stderr:
             with lock:
                 lines.append((time.perf_counter_ns(), raw.decode('utf-8', 'replace').rstrip()))
     th = threading.Thread(target=reader, daemon=True)

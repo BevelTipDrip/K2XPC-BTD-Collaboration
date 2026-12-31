@@ -2,17 +2,24 @@
 id: gpu-underused
 kind: issue
 title: "The card is busy but under-used: 98 % usage at as little as 350 W"
-state: open
-priority: medium
+state: in progress
+priority: high
 opened: 2026-12-30
 updated: 2026-12-30
 cards: []
 issues:
   - "[[gpu-starved]]"
   - "[[graphics-beyond-the-console]]"
-docs: []
+docs:
+  - data/gpu-trace-2026-12-30.txt
 ---
 ## Now (2026-12-30)
+
+**Looked into with Nsight the same evening, as the user asked** ("The real solution is to use profiling software to look at what the GPU does in a given frame"): [data](../docs/data/gpu-trace-2026-12-30.txt). The front end waits for a drain 74 % of the frame, 163 drains; the shader units are empty 38 % of it and at 30 % of their instructions. Three places to go for, none built:
+1. **The drains between the steps** (some 120, 0.5 ms a frame with nothing in the shader units): barriers put together, fewer batches.
+2. **The conversions of the AA picture** (0.68 ms, with the other conversions 1.03, 28 % of the card's work): read the samples where they are needed instead of a whole picture turned over first.
+3. **Our own depth picture for hiding things** (0.20 ms).
+The scene pass (0.58 ms) is only 27 % full with no unit near its limit: why is open.
 
 **Noted only, nothing to do yet.** The user, 2026-12-30: "with the new shadow/quality changes in the last update, GPU load has increased. I believe this is to be expected, and I do have shadows turned up a bit (You also mentioned MSAA being 4x, but my desktop has always used 4x). That being said, we have a lot of GPU usage that's not "real". at 98% usage, the GPU reads as little as 350W, so it's busy, but under-utilized. Don't take any action now, but note it in the work queue."
 

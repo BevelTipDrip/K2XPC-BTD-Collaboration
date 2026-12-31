@@ -2,10 +2,10 @@
 id: first-release
 kind: issue
 title: "A release of our own for people to test, Windows and Linux"
-state: in progress
+state: done
 priority: high
 opened: 2026-12-29
-updated: 2026-12-29
+updated: 2026-12-30
 cards:
   - "[[release-defaults]]"
 issues:
@@ -17,6 +17,11 @@ docs:
   - licence-statement.md
 ---
 ## Now (2026-12-29)
+
+**2026-12-30, 20:49: OUT.** https://github.com/BevelTipDrip/K2XPC-BTD-Collaboration/releases/tag/btd-0.1.0, a pre-release, with `K2XPC-BTD-0.1.0.zip`, `K2XPC-BTD-x86_64.AppImage` and `SHA256SUMS.txt`. The user: "Let's push out the release, we can keep working on pacing/performance improvements, but this is way way better than the upstream." Branch `release/btd-0.1` and tag `btd-0.1.0` at 1afa300; Issues of the fork switched on (testers report there).
+- Before it: suites passed (text, pad, mouse, renderer in nine variants, settings); both packages started once as they went out (rw-final on the PC, rl-final on the Deck through the canisters' explosion), no error; nothing private in the branch, the zip and the text.
+- Measured for the text that day: FULLSCREEN against BORDERLESS ([data](../docs/data/display-mode-2026-12-30.txt)). Upstream is at 1.2.0; the table compares with 1.1.6 and says so.
+- Next version: tag `btd-0.1.1`, the launcher looks for tags that begin with `btd-`.
 
 **2026-12-30, 21:20: ON HOLD.** The user: "Hold off on the release, because there's definitely something weird going on with the frame pacing architecture... Can you draw me a diagram of the frame start/present pipeline". Drawn from measured times: [frame-pipeline](../docs/data/frame-pipeline-2026-12-30.txt). Also decided by them:
 - No tip to use 57 or 65 against flicker at 60 ("I wouldn't suggest 57/65"): taken out of README and release text (fac93e8; the packages of 15:08 still have it).

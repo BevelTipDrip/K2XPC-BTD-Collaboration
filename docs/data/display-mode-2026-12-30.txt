@@ -1,0 +1,17 @@
+FULLSCREEN AGAINST BORDERLESS (2026-12-30; a2bbcfe, 4K, MSAA 4x, FRAME RATE: VRR = 237, everything else that paces at AUTO, G-Sync, 240 Hz)
+The user: "There is a difference between "fullscreen" and "boarderless" when it comes to frame pacing on my desktop. With the same settings, but the game in "boarderless" there are quite a few dropped frames in the battle with the balcony and mounted gun + flaming building".
+
+THE USER'S OWN TWO SESSIONS, the battle in each (release-20261230-200901 from 165 to 222 s, borderless; release-20261230-201649 from 45 to 120 s, fullscreen). Not the same fight twice. Pictures handed over:
+              time   a second   1 % low   0.1 % low   over 5 ms            the card had our work
+  borderless   57 s   230.7      185.1     170.5       450 of 13,147        3.79 ms a frame, 87 % of the time, 28.3 batches
+  fullscreen   75 s   234.8      216.7     203.2         6 of 17,606        3.52 ms, 83 %, 24.8 batches
+
+THE SAME WAY TWICE, by the script (md-bl, md-fs; route spikes, then standing, then firing; one run each)
+                          pictures   a second   1 % / 0.1 % low   over 5 ms   the card: W, busy
+  borderless  the way      16,279     232.6       212 / 202          12         363, 95 %
+              standing      2,812     234.4       220 / 207           1         368, 97 %
+              firing        2,740     227.9       212 / 204           1         362, 95 %
+  fullscreen  the way      16,505     235.8       220 / 209           5         376, 91 %
+              standing      2,842     237.0       237 / 227           0         370, 87 %
+              firing        2,774     230.6       216 / 209           0         401, 92 %
+- The same direction as in the user's sessions, smaller. In borderless the card is busy 4 to 10 points longer for fewer pictures: what Windows does with the window's picture [inferred]. So near the card's limit fullscreen has more in hand.
