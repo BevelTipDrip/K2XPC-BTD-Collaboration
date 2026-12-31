@@ -27,3 +27,18 @@ THE SESSION OF 05:09 (test/ticks 9884e9c, SHADOW EDGES SOFT CLOSE, shadows 2048,
      118 to 121 s      219   3809    1080 (8.1)         2568            18          4.56 of 4.56
    So half of its time in the bad direction are some 1,070 vertex uploads a frame, 9 KB each: what the SPUs write anew each frame (skinned figures, particles) [inferred from vertex-keep]; draws are 1.7 ms of 4.6.
 8. Not known: what the 800 further draws and the uploads are, whether they can be seen at all, and which small textures come and go (476 a frame for 8 s). For that: F9 in both directions.
+
+THE SESSION OF 05:20, with F9 in both directions (release/btd-0.1 90b5067, SOFT CLOSE, shadows 2048). The user: "Just looking at that spot and holding the view, it stays flat, but as I panned past it the spikes manifested. Even holding the
+pointer there and very slightly moving the mouse agitated it. [...] If I had to guess, there's something that breaking culling, or causing over-drawing despite it not being visible."
+9. Small textures: 0 to 8 a frame while the view stands still, 100 to 570 while it moves. They are the light probes (wws05: 8x8 for each object, card small-textures); a probe is worked out for the way one looks, so each movement changes all of them.
+   By the fit in 7: up to 0.9 ms a frame on a thread that is full there. So a view that just holds 237 loses it as soon as the mouse moves.
+10. The bad direction, replayed (bug_20261231_052209, KZ_DRAW_SEEN=1): 3,470 draws = shadow maps 1,443 + depth alone 120 + solid 1,339 + over it (decals, lights, effects) 519 + whole pictures 45.
+   Of the solid ones 545 (41 %) pass no pixel at all, 127 more under 64. KZ_HZB was on in the game when they were recorded, so these are what it lets through.
+11. Vertex copies in it, without what the game keeps in video memory (3xxxxxxx; test/who-uploads): 1,046 a frame, as in play (1,043): over it 371 (1.1 MB), shadow maps 303 (3.4), solid 235 (2.8), depth alone 92, whole pictures 45.
+   Some 100 of them (1.1 MB) were copied before in the same frame, in an earlier batch.
+12. What the user tried there, by second (seconds under 233 fps / seconds; draws a frame; whether the view was the same all along is not known):
+     LEVEL OF DETAIL 300, SHADOW DISTANCE 150      25 / 35   3,490
+     the same, post effects 1440, then 2160 again  10 / 31, 10 / 29   3,412, 3,454
+     LEVEL OF DETAIL 175                            0 / 15   2,813
+     SHADOW DISTANCE 100                            6 / 6    3,198
+13. bug_20261231_052215 (the other direction) crashes the replay after its first pictures, also without any measuring: not looked into. The game itself ran on.

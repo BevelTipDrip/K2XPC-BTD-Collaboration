@@ -26,6 +26,10 @@ docs:
 
 A session of the user in the battle at LEVEL OF DETAIL 300: the thread is busy all of 4.6 ms a frame. Cost by a fit over all frames (r 0.98): 0.46 ms per 1,000 draws, **2.1 ms per 1,000 vertex uploads**, 0.16 per 100 small textures ([data](../docs/data/long-ticks-2026-12-31.txt), 7; tools/k2xdrawcost.py). 1,070 uploads, 3,800 draws. To find out with an F9 of the place: whose they are, how many are the same object again in another pass, and whether they can be seen. Ideas, not built: copy each changed range once a frame for all passes; copies on a helper thread; the SPU writes straight into video memory.
 
+**F9 there (05:22), data 9 to 12:** while the view moves, all light probes change: 100 to 570 small textures a frame, up to 0.9 ms (the user: "very slightly moving the mouse agitated it"). 545 of 1,339 solid draws are hidden although [[hzb]] is on (the user's guess: "something that breaking culling"). Shadow maps are 1,443 of 3,470 draws. The vertex copies are spread over all kinds; only 100 of 1,046 are the same range again.
+
+**Proposed to the user, not built:** (1) the probes no longer on the drawing thread: our own wws05 ([[light-probes]]) puts them where the card reads them; (2) why hzb lets 545 hidden draws through; then (3) shadow casters whose shadow cannot be seen.
+
 ## Before (2026-12-26, night): the index lists were it
 
 **[[index-keep]]** with **[[vertex-keep]]**: 1 % low while the camera moves 179 to 205 fps, shooting 174 to 195 (before the limiter). The plan had been helpers that prepare draws ahead; counting what changes from one draw to the next showed that 99.7 % of the

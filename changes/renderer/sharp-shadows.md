@@ -71,5 +71,5 @@ The user, 2026-12-31: "let's do our own investigation into why the shadows look 
 
 - 2026-12-31: SHARP came first and is right about the double edges; at the pixel its steps show. SOFT was taken over the same night (feature/soft-shadows, c86225e, this PC only).
 - 2026-12-31: SHARP (the places as many texels apart as on the console) is gone again; the user: "the "sharp" shadow setting doesn't look good at all in my opinion". It was in no start version and no release.
-- 2026-12-31: the user found "150%+soft+close+stable" very good on the desktop, but by the log SHADOW EDGES stood at ORIGINAL in both sessions: only the distance was changed (MID, then CLOSE), which does nothing without SOFT. The menu does not say so. Proposed: a change of the distance switches SOFT on.
+- 2026-12-31: the user found "150%+soft+close+stable" very good on the desktop, but by the log SHADOW EDGES stood at ORIGINAL in both sessions: only the distance was changed (MID, then CLOSE), which does nothing without SOFT. The menu does not say so. Proposed: a change of the distance switches SOFT on; the user: "Let's just wait on that, because I'm not sure that's how I want the menu to work."
 - Two recordings misled at first: constants alike in a water program, and a program changed that the last picture did not use. Look where the pictures differ before believing them.
