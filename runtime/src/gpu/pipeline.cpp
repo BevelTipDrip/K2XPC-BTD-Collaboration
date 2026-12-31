@@ -185,7 +185,7 @@ static FProg* program_at(Place& l, u32 ea, u32 control) {
 // something else in place of its program (Corinth River, the building in front of the mounted gun; docs/STATUS.md 21 December 2026). So a copy is kept of what each address held when it was
 // last used, and a draw that finds no program there gets it.
 FProg* fprog_get(u32 ea, u32 control, const u8** code) {
-    static std::vector<u8> image; Place& at = place_at(ea, control & 0x40); FProg* p = program_at(at, ea, control); if (code) *code = g_mem + ea; auto& k = at.kept;
+    static std::vector<u8> image; static Place* before; static u64 before_key; const u64 key = 1ull << 63 | (u64)(control & 0x40) << 32 | ea; if (!draw_same || before_key != key) { before = &place_at(ea, control & 0x40); before_key = key; } Place& at = *before; /* nobody else asks for places */ FProg* p = program_at(at, ea, control); if (code) *code = g_mem + ea; auto& k = at.kept;
     static const bool test = getenv("KZ_TEST_KEPT") != nullptr; if (test && p && k.p == p && k.tick == guest_tick) p = nullptr; // tests: as if the memory were lost after the first draw
     if (p) {
         if (k.p != p || k.tick != guest_tick) { k.p = p; k.tick = guest_tick; k.consts.resize(p->buffered.size() * 16); u8* o = k.consts.data(); for (u16 q : p->buffered) { memcpy(o, g_mem + ea + q * 16, 16); o += 16; } }

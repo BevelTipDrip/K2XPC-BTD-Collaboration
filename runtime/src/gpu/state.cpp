@@ -29,7 +29,18 @@
 
 namespace rsx {
 FrameStats frame_stats;
-static u32 reg[0x800]; static inline u32& R(u32 m) { return reg[m >> 2]; } static float F(u32 m) { return std::bit_cast<float>(reg[m >> 2]); }
+// ---- KZ_DRAW_SAME: what stays from one draw to the next
+// Some 3,500 draws a frame, and each of them worked out its targets, its state, its textures and its constants from the registers, although in the heavy view the target is the one of the draw before in 96 % of them, the
+// state in 80 %, and only the mesh and its constants are new in 57 % (kb, draw-unchanged). So a register that changes marks the part of a draw it belongs to, and what a part came to is used again while no register of
+// it has changed and nothing else it was made from. 0: off; 1: on; 2: both ways, compared (tests: a difference is counted and logged, and the renderer tests fail); 3: by turns of two seconds (measuring).
+enum Part : u8 { P_TARGET = 1, P_FIXED = 2, P_TEXTURE = 4 };
+static const int same_how = [] { const char* e = getenv("KZ_DRAW_SAME"); return e ? atoi(e) : 0; }(); int draw_same = same_how; // draw_same: now (3 changes it at a flip)
+static u8 part_of[0x800]; static u32 touched = 7, changes[3]; u64 stat_same[6], stat_same_wrong; // changes: how often each part had one, counted at the draws
+static u32 reg[0x800]; 
+// (SHADER_CONTROL also says how many registers a program needs, another number for nearly every program. The fixed state reads these bits of it.)
+static constexpr u32 CONTROL_BITS = 0x4E; static inline void put_reg(u32 i, u32 v) { if (const u32 d = reg[i] ^ v) { if (i != SHADER_CONTROL / 4 || d & CONTROL_BITS) touched |= part_of[i]; reg[i] = v; } }
+static void same_wrong(const char* what) { const u64 n = ++stat_same_wrong; if (n <= 20 || !(n & n - 1)) kz_log("KZ_DRAW_SAME: %s: not what it was (%llu so far)", what, (unsigned long long)n); }
+static inline u32& R(u32 m) { return reg[m >> 2]; } static float F(u32 m) { return std::bit_cast<float>(reg[m >> 2]); }
 
 // ---- what each method means to this renderer
 enum Kind : u8 { UNKNOWN, STATE, NOTED, TRIGGER, EXPECT };             // NOTED: recorded, listed at exit, no effect here. EXPECT: only one value is implemented
@@ -55,6 +66,10 @@ bool backend_is_trigger(u32 m) { return m >= 0x2000 || kind[m >> 2] == TRIGGER; 
 static void expect_check(u32 i) { auto it = std::find(unexpected.begin(), unexpected.end(), (u16)i); bool bad = reg[i] != expected[i]; if (bad && it == unexpected.end()) unexpected.push_back((u16)i); else if (!bad && it != unexpected.end()) unexpected.erase(it); }
 static void set_defaults() { // what the console's library sets up before the engine's first command
     for (auto& n : TABLE) for (u32 m = n.from; m <= n.to; m += 4) { kind[m >> 2] = n.k; if (n.k == EXPECT) reg[m >> 2] = expected[m >> 2] = n.value; }
+    for (u32 k = 0; k < 0x800; k++) { // KZ_DRAW_SAME. What is not named here belongs to the fixed state. Those of none are looked at for every draw: the mesh, the programs' places, and two that change with nearly every program
+        const u32 m = k * 4; auto in = [m](u32 a, u32 e) { return m >= a && m <= e; }; if (kind[k] != STATE) continue;
+        part_of[k] = in(TEX, TEX + 0x1FC) || in(TEX_CONTROL3, TEX_CONTROL3 + 0x3C) ? P_TEXTURE : in(VTXBUF, VTXBUF + 0x3C) || in(VB_BASE_OFFSET, VTXFMT + 0x3C) || in(INDEX_OFFSET, INDEX_FORMAT) || in(RESTART_ENABLE, RESTART_INDEX) || m == FREQ_OPERATION || m == VP_START || m == SHADER_PROGRAM || m == DMA_REPORT || in(CLEAR_DEPTH, CLEAR_COLOR) || in(TEXCOORD_CONTROL, TEXCOORD_CONTROL + 0x24) || m == ALPHA_REF ? 0
+            : in(DMA_COLOR_B, DMA_COLOR_D) || in(RT_HORIZ, 0x28C) || in(SCISSOR_H, SCISSOR_V) || in(VIEWPORT_H, VIEWPORT_V) ? P_TARGET : m == AA_CONTROL ? P_TARGET | P_FIXED : P_FIXED; }
     for (u32 k = 0x2000 / 4; k--;) plain[k] = kind[k] == STATE && k != VP_START / 4 ? (k + 1 < 0x2000 / 4 ? plain[k + 1] : 0) + 1 : 0;
     static const u32 d[][2] = { { COLOR_MASK, 0x01010101 }, { ALPHA_FUNC, 0x207 }, { BLEND_SRC, 0x00010001 }, { BLEND_EQUATION, 0x80068006 }, { STENCIL_MASK, 0xFF }, { STENCIL_FUNC, 0x207 }, { STENCIL_FUNC_MASK, 0xFF }, { STENCIL_FAIL, 0x1E00 }, { STENCIL_ZFAIL, 0x1E00 }, { STENCIL_ZPASS, 0x1E00 },
         { 0x34C, 0xFF }, { 0x350, 0x207 }, { 0x358, 0xFF }, { 0x35C, 0x1E00 }, { 0x360, 0x1E00 }, { 0x364, 0x1E00 }, { LOGIC_OP, 0x1503 }, { BOUNDS_MAX, 0x3F800000 }, { CLIP_MAX, 0x3F800000 }, { LINE_WIDTH, 8 }, { SCISSOR_H, 0x10000000 }, { SCISSOR_V, 0x10000000 }, { VIEWPORT_H, 0x10000000 }, { VIEWPORT_V, 0x10000000 },
@@ -102,7 +117,7 @@ static Sent* sent_find(u32 s, u32 n, bool& there) {
 struct Targets { Surface* color[4]{}; Surface* depth = nullptr; VkFormat fmt[4]{}; u32 w = 0, h = 0, samples = 1, ss = 1, pw = 0, ph = 0, own = 0; u32 up_x(u32 v) const { return own ? v * ss * own : res_x.up(v * ss); } u32 up_y(u32 v) const { return own ? v * ss * own : res_y.up(v * ss); } float factor() const { return (own && (res_factor() < 1 || (depth && depth->map)) ? (float)own : res_factor()) * ss; } /* of lines, points and slopes */ bool writes_depth = true, read_only = false; }; // slots follow the fragment outputs; pw x ph: size of the pass in pixels of the images
 // ss = 2: a surface with four samples per pixel is drawn as a surface of twice the size with one sample. Its texels are the same, samples being
 // neighbouring texels, and the engine switches between both views of one buffer for every few particles. Shading runs per sample, with the mip level of a pixel.
-static Targets pass; static bool in_pass; static TargetKey pass_key; static u32 surfaces_at_pass; static int query = -1; static bool counting;
+static Targets pass; static u32 pass_serial; static bool in_pass; static TargetKey pass_key; static u32 surfaces_at_pass; static int query = -1; static bool counting;
 // Pixels counted since the last reset or the last report, whichever came later. before: the report that this count goes on from, when there was no reset.
 // A report keeps its own tally and nothing is added to it afterwards.
 struct Tally { std::shared_ptr<Tally> before; bool done() const { for (const Tally* t = this; t; t = t->before.get()) if (t->open) return false; return true; } u64 total() const { u64 n = 0; for (const Tally* t = this; t; t = t->before.get()) n += t->sum; return n; }
@@ -201,7 +216,7 @@ static bool covered(const Targets& t) { // can the open pass be used for t?
 static void pass_begin(const Targets& t) {
     if (covered(t) && surfaces_at_pass == surface_epoch) return;
     pass_end(); if (cur->draws.size() >= 1024) batch_submit(); // a natural place to give the GPU something to do
-    VkImageView v[5]; u32 n = 0; pass = t; pass_key = {}; pass_key.samples = (u16)ms_of(t.samples); u32 w = t.pw, h = t.ph;
+    VkImageView v[5]; u32 n = 0; pass = t; pass_serial++; pass_key = {}; pass_key.samples = (u16)ms_of(t.samples); u32 w = t.pw, h = t.ph;
     for (int i = 0; i < 4; i++) if (Surface* s = t.color[i]) { image_use(s->native, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, true); v[n++] = image_view(s->native, VK_IMAGE_VIEW_TYPE_2D, t.fmt[i], VK_IMAGE_ASPECT_COLOR_BIT, SW_ID, 0, 1); pass_key.color[i] = (u16)t.fmt[i]; }
     if (Surface* s = t.depth) { // once shaders have read the depth, it stays readable until a draw changes it
         pass.read_only = !t.writes_depth && s->native->layout == VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL;
@@ -518,6 +533,7 @@ static Surface* grading_source(const Targets& t, const VkRect2D& area) {
 static void draw_now() {
     if (!unexpected.empty()) kz_fatal(nullptr, "gpu: %s = %08X is not implemented (method %04X)", what_is(unexpected[0] * 4), reg[unexpected[0]], unexpected[0] * 4);
     frame_stats.draws++; if (!render_on) return; static const bool eager = !getenv("KZ_LAZY"); if (((eager && !(releases.empty() && counts.empty())) || farthest_waiting) && frame_stats.draws % 16 == 0) { batch_poll(); deliver(); } // jobs wait for these
+    if (touched) { for (u32 b = 0; b < 3; b++) changes[b] += touched >> b & 1; touched = 0; }
     IndexOut ix; u32 imm = (u32)immediate.size(); bool use_inline = !inline_words.empty();
     if (imm || use_inline) { // vertices came with the commands: they are numbered from zero
         u32 stride = 0; if (use_inline) for (u32 n = 0; n < 16; n++) if (u32 f = R(VTXFMT + n * 4); f >> 4 & 15) stride += (attr_bytes(f & 15, f >> 4 & 15) + 3) & ~3u;
@@ -549,9 +565,18 @@ static void draw_now() {
 
     lap(1);
     // targets
-    PipeKey k; memset(&k, 0, sizeof k); k.vprog = vprog->id; k.fprog = fprog->id; u32 slots = 0; static const bool every = [] { const char* e = getenv("KZ_FP_EVERY_OUTPUT"); return !e || *e != '0'; }(); for (int i = 0; i < target_count(); i++) if (write_mask(i) && (every || fi.out_mask >> i & 1)) slots |= 1u << i; // RSX writes an enabled target's output register even when the program leaves it alone (docs/RENDERER.md)
+    PipeKey k; memset(&k, 0, sizeof k); k.vprog = vprog->id; k.fprog = fprog->id; static struct { u32 target = 0, fixed = 0, slots = 0; const FProg* p = nullptr; } sk; u32 slots = 0; const bool same_slots = draw_same && sk.p == fprog && sk.target == changes[0] && sk.fixed == changes[1]; if (same_slots && draw_same != 2) slots = sk.slots; else { static const bool every = [] { const char* e = getenv("KZ_FP_EVERY_OUTPUT"); return !e || *e != '0'; }(); for (int i = 0; i < target_count(); i++) if (write_mask(i) && (every || fi.out_mask >> i & 1)) slots |= 1u << i; if (same_slots && slots != sk.slots) same_wrong("colour masks"); sk = { changes[0], changes[1], slots, fprog }; } // RSX writes an enabled target's output register even when the program leaves it alone (docs/RENDERER.md)
     bool z_test = R(DEPTH_TEST) & 1, z_write = z_test && R(DEPTH_WRITE) & 1, st_test = R(STENCIL_TEST) & 1, bounds = R(BOUNDS_TEST) & 1; u32 zfmt = R(RT_FORMAT) >> 5 & 7; if (zfmt == 1) st_test = false;
-    Targets t = targets(slots, z_test || st_test || bounds); t.writes_depth = z_write; DrawCmd dc{}; region(t, true, dc.s.scissor); if (!dc.s.scissor.extent.width) return;
+    // The same registers, no surface come, gone or changed hands since, and all of them in the RSX's own memory (its addresses never change): the same surfaces.
+    static struct { u32 target = 0, epoch = 0, slots = 0, post = 0, shadow = 0; bool deep = false, on = false; Targets t; VkRect2D area; } tk; const bool deep = z_test || st_test || bounds; Targets t; DrawCmd dc{};
+    const bool same_target = draw_same && tk.on && tk.target == changes[0] && tk.epoch == surface_epoch && tk.slots == slots && tk.deep == deep && tk.post == post_scale && tk.shadow == shadow_scale;
+    if (same_target) { t = tk.t; dc.s.scissor = tk.area; stat_same[0]++; }
+    if (!same_target || draw_same == 2) {
+        const Targets n = targets(slots, deep); VkRect2D area; region(n, true, area);
+        if (same_target) { bool same = n.depth == t.depth && n.w == t.w && n.h == t.h && n.samples == t.samples && n.ss == t.ss && n.pw == t.pw && n.ph == t.ph && n.own == t.own && !memcmp(&area, &tk.area, sizeof area) && tk.epoch == surface_epoch; for (int i = 0; i < 4; i++) same &= n.color[i] == t.color[i] && n.fmt[i] == t.fmt[i]; if (!same) same_wrong("targets"); }
+        t = n; dc.s.scissor = area; bool own = true; for (Surface* s : n.color) own &= !s || s->ea >= LOCAL_EA; own &= !n.depth || n.depth->ea >= LOCAL_EA; tk = { changes[0], surface_epoch, slots, post_scale, shadow_scale, deep, own, n, area };
+    }
+    t.writes_depth = z_write; if (!dc.s.scissor.extent.width) return;
     graded = grading_source(t, dc.s.scissor); const bool begins = scene_new && t.depth == scene_new && t.color[0] && t.color[1] && t.color[2] && t.color[3] && scene_way(); if (begins) scene_new = nullptr;
     for (Surface* s : t.color) if (s) surface_prepare(s, graded || (begins && s->stamp && s->samples() == 2)); if (t.depth) surface_prepare(t.depth, false); // stamp: it was drawn to before, so there is a scene in it
     if (begins && scene_way() == 2) for (Surface* s : t.color) { pass_end(); image_use(s->native, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, true); cmd_fn([i = s->native->i](VkCommandBuffer cb) { const VkClearColorValue v{ { 1, 0, 1, 1 } }; const VkImageSubresourceRange q{ VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 }; vkCmdClearColorImage(cb, i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &v, 1, &q); }); }
@@ -560,7 +585,18 @@ static void draw_now() {
     lap(2);
     // textures
     Surface* bound[5]; u32 nb = 0; for (Surface* s : t.color) if (s) bound[nb++] = s; if (t.depth) bound[nb++] = t.depth;
-    static TexBind tb[16]; static float tex_scale[16][4]; u32 un = 0; home_mask = fi.tex_mask; for (u32 m = fi.tex_mask; m; m &= m - 1) { u32 n = __builtin_ctz(m); bind_texture(n, t, bound, nb, fi.tex_used[n]); k.tex[n] = units[n].kind; tb[n] = units[n].bind; if (units[n].kind & TK_SCALE) memcpy(tex_scale[un++], units[n].scale, 16); } graded = nullptr;
+    static TexBind tb[16]; static float tex_scale[16][4]; u32 un = 0; home_mask = fi.tex_mask;
+    // The program and all of its textures are those of the draw before, ordinary ones, and nothing has happened that still() would have to look at: then all of them still are.
+    static struct { const FProg* p = nullptr; u32 texture = 0, surf = 0, images = 0, tick = 0, watch = 0, ss = 0, pw = 0, ph = 0, un = 0; bool on = false; u8 kinds[16]{}; VkDescriptorSet set = VK_NULL_HANDLE; u64 batch = 0; } xk; const u32 watched = watch_epoch.load(std::memory_order_acquire);
+    bool same_textures = draw_same && xk.on && xk.p == fprog && xk.texture == changes[2] && xk.surf == surface_epoch && xk.images == texture_epoch && xk.tick == guest_tick && xk.watch == watched && xk.ss == t.ss && xk.pw == t.pw && xk.ph == t.ph && xk.batch == cur->id && !graded && !rsx_capturing();
+    for (u32 m = same_textures ? fi.tex_mask : 0; m; m &= m - 1) { const Unit& u = units[__builtin_ctz(m)]; same_textures &= u.image->gen == u.gen; }
+    if (same_textures) { un = xk.un; memcpy(k.tex, xk.kinds, sizeof k.tex); stat_same[1]++; }
+    if (!same_textures || draw_same == 2) {
+        TexBind tb0[16]; float scale0[16][4]; if (same_textures) { memcpy(tb0, tb, sizeof tb); memcpy(scale0, tex_scale, sizeof tex_scale); } un = 0; xk.on = false; const bool took = graded != nullptr; bool ordinary = true;
+        for (u32 m = fi.tex_mask; m; m &= m - 1) { u32 n = __builtin_ctz(m); bind_texture(n, t, bound, nb, fi.tex_used[n]); k.tex[n] = units[n].kind; tb[n] = units[n].bind; ordinary &= units[n].plain; if (units[n].kind & TK_SCALE) memcpy(tex_scale[un++], units[n].scale, 16); } graded = nullptr;
+        if (same_textures) { bool same = un == xk.un && !memcmp(k.tex, xk.kinds, sizeof k.tex) && !memcmp(scale0, tex_scale, un * 16); for (u32 m = fi.tex_mask; m; m &= m - 1) { const u32 n = __builtin_ctz(m); same &= tb0[n].view == tb[n].view && tb0[n].sampler == tb[n].sampler && tb0[n].layout == tb[n].layout && tb0[n].uid == tb[n].uid; } if (!same) same_wrong("textures"); }
+        const VkDescriptorSet had = same_textures ? xk.set : VK_NULL_HANDLE; xk = { fprog, changes[2], surface_epoch, texture_epoch, guest_tick, watched, t.ss, t.pw, t.ph, un, ordinary && !took && !rsx_capturing(), {}, had, cur->id }; memcpy(xk.kinds, k.tex, sizeof k.tex);
+    }
 
     lap(3);
     // upload memory for everything below
@@ -633,14 +669,29 @@ static void draw_now() {
     lap(4);
     // fragment uniforms
     u32 win = R(SHADER_WINDOW); bool bottom = win >> 12 & 1; /* set: y counts up from the bottom; the engine's light programs undo it with 720 - y */ float inv = (float)t.w / t.pw, inv_y = (float)t.h / t.ph; if (win >> 13 & 7 || win >> 16 > 1) kz_fatal(nullptr, "gpu: shader window %08X", win); float centre = win >> 16 & 1 ? -.5f : 0;
-    k.stipple = R(0x147C) & 1 && ix.topo > VK_PRIMITIVE_TOPOLOGY_LINE_STRIP; const u32 fu_size = 32 + (u32)fprog->buffered.size() * 16 + un * 16 + 128; RingPtr fu = ring_alloc(fu_size, (u32)vk.props.limits.minUniformBufferOffsetAlignment); stat_fs_const_bytes += fu_size; audit::count(audit::UP_FS_CONST, fu_size); float fh[8] = { inv, bottom ? -inv_y : inv_y, centre, (bottom ? (float)(win & 0xFFF) : 0) + centre, (bottom ? -1.f : 1.f), (R(ALPHA_REF) & 255) / 255.f, 0, 0 }; memcpy(fu.p, fh, 32);
+    k.stipple = R(0x147C) & 1 && ix.topo > VK_PRIMITIVE_TOPOLOGY_LINE_STRIP; float fh[8] = { inv, bottom ? -inv_y : inv_y, centre, (bottom ? (float)(win & 0xFFF) : 0) + centre, (bottom ? -1.f : 1.f), (R(ALPHA_REF) & 255) / 255.f, 0, 0 };
+    // The program and its textures are the same, and its constants are, where it lies (the engine may write others there between two draws): then in this batch the copy made for the draw before still stands in the ring.
+    // For programs with a few constants, as those of the shadow maps: with many, comparing costs what copying does.
+    constexpr size_t FEW = 4; static struct { u64 batch = 0; float fh[8]{}; u8 raw[FEW][16]; RingPtr r; bool on = false; } uk; RingPtr fu; const size_t consts_n = fprog->buffered.size(); bool same_constants = draw_same && uk.on && same_textures && uk.batch == cur->id && !k.stipple && !memcmp(uk.fh, fh, 32);
+    if (same_constants) for (size_t i = 0; i < consts_n; i++) same_constants &= !memcmp(uk.raw[i], fprog_code + fprog->buffered[i] * 16, 16);
+    if (same_constants) { fu = uk.r; stat_same[2]++; }
+    if (!same_constants || draw_same == 2) {
+    const u32 fu_size = 32 + (u32)fprog->buffered.size() * 16 + un * 16 + 128; fu = ring_alloc(fu_size, (u32)vk.props.limits.minUniformBufferOffsetAlignment); stat_fs_const_bytes += fu_size; audit::count(audit::UP_FS_CONST, fu_size); memcpy(fu.p, fh, 32);
     const bool soft = fprog_constants(*fprog, fprog_code, fu.p + 32); memcpy(fu.p + 32 + fprog->buffered.size() * 16, tex_scale, un * 16); if (k.stipple) memcpy(fu.p + 32 + (fprog->buffered.size() + un) * 16, &R(0x1480), 128);
     if (soft) k.stipple |= KEY_SOFT;
+    if (same_constants && memcmp(fu.p, uk.r.p, fu_size - 128)) same_wrong("fragment constants");
+    uk.on = draw_same && consts_n <= FEW && !fprog->sun && !k.stipple; if (uk.on) for (size_t i = 0; i < consts_n; i++) memcpy(uk.raw[i], fprog_code + fprog->buffered[i] * 16, 16); uk.batch = cur->id; memcpy(uk.fh, fh, 32); uk.r = fu; }
 
     // fixed state
-    k.reads = fi.in_mask & 0x3FFE; k.control = R(SHADER_CONTROL) & 0x4E; k.srgb = R(SHADER_PACKER) & 1 && (!(k.control & 0x40) || R(BLEND_ENABLE) & 1); /* INFERRED: a 32-bit output without blending is stored as it is, docs/RENDERER.md */ k.alpha_func = R(ALPHA_TEST) & 1 ? (u8)(R(ALPHA_FUNC) - 0x200 + 1) : 0; if (k.alpha_func > 8) kz_fatal(nullptr, "gpu: alpha function %X", R(ALPHA_FUNC)); if (k.alpha_func == 8) k.alpha_func = 0;
-    for (u32 n = 0; n < 10; n++) if (fi.in_mask >> (4 + n) & 1 && R(TEXCOORD_CONTROL + n * 4) & 0x10 && t.samples > 1) k.centroid |= 1u << n;
-    DrawState& s = dc.s; s.topology = (u8)ix.topo; k.topology_class = ix.topo == VK_PRIMITIVE_TOPOLOGY_POINT_LIST ? 0 : ix.topo <= VK_PRIMITIVE_TOPOLOGY_LINE_STRIP ? 1 : 2; if (!k.topology_class) { k.points = 1; if (R(POINT_SPRITE) & 1) k.sprite = (u16)(R(POINT_SPRITE) >> 8 & 0x3FF); }
+    DrawState& s = dc.s; Targets use = t; const bool goes_on = covered(t) && surfaces_at_pass == surface_epoch; if (goes_on) use = pass; // keep attachments this draw does not need, so the pass goes on
+    // It is made from the registers of the fixed state and of the targets, the surfaces and the kind of primitive. Not in it: programs and what they read, textures, the vertices' formats and stippling, which are the draw's own.
+    static struct { u32 target = 0, fixed = 0, epoch = 0, slots = 0, pass = 0, post = 0, shadow = 0; u8 topo = 0; bool on = false; PipeKey k; DrawState s; } fk; const u32 in_pass_n = goes_on ? pass_serial : 0;
+    const bool same_state = draw_same && fk.on && fk.target == changes[0] && fk.fixed == changes[1] && fk.epoch == surface_epoch && fk.slots == slots && fk.pass == in_pass_n && fk.topo == (u8)ix.topo && fk.post == post_scale && fk.shadow == shadow_scale;
+    auto mine = [&](PipeKey n) { n.vprog = k.vprog; n.fprog = k.fprog; memcpy(n.tex, k.tex, sizeof n.tex); memcpy(n.attr, k.attr, sizeof n.attr); n.stipple = k.stipple; return n; };
+    if (same_state) { stat_same[3]++; if (draw_same != 2) { const VkRect2D area = s.scissor; k = mine(fk.k); s = fk.s; s.scissor = area; } }
+    if (!same_state || draw_same == 2) {
+    k.control = R(SHADER_CONTROL) & CONTROL_BITS; k.srgb = R(SHADER_PACKER) & 1 && (!(k.control & 0x40) || R(BLEND_ENABLE) & 1); /* INFERRED: a 32-bit output without blending is stored as it is, docs/RENDERER.md */ k.alpha_func = R(ALPHA_TEST) & 1 ? (u8)(R(ALPHA_FUNC) - 0x200 + 1) : 0; if (k.alpha_func > 8) kz_fatal(nullptr, "gpu: alpha function %X", R(ALPHA_FUNC)); if (k.alpha_func == 8) k.alpha_func = 0;
+    s.topology = (u8)ix.topo; k.topology_class = ix.topo == VK_PRIMITIVE_TOPOLOGY_POINT_LIST ? 0 : ix.topo <= VK_PRIMITIVE_TOPOLOGY_LINE_STRIP ? 1 : 2; if (!k.topology_class) { k.points = 1; if (R(POINT_SPRITE) & 1) k.sprite = (u16)(R(POINT_SPRITE) >> 8 & 0x3FF); }
     if (R(LOGIC_OP_ENABLE) & 1) { if (!vk.feat.logicOp) kz_fatal(nullptr, "gpu: logic operations are not supported by this graphics card"); k.logic = (u8)(1 + (R(LOGIC_OP) & 15)); }
     u32 zc = R(Z_CONTROL); k.depth_clamp = vk.feat.depthClamp && (zc >> 4 & 1 || !(zc & 1)); u32 pm = R(POLY_MODE_FRONT); if (k.topology_class == 2 && pm != 0x1B02) { if (pm != R(POLY_MODE_BACK) || !vk.feat.fillModeNonSolid) kz_fatal(nullptr, "gpu: polygon mode %X and %X", pm, R(POLY_MODE_BACK)); k.polygon = pm == 0x1B01 ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_POINT; }
     u32 aa = R(AA_CONTROL); if (t.samples > 1) { k.sample_mask = (u16)(aa >> 16 & ((1 << t.samples) - 1)); if (t.samples == 2) k.sample_mask = raised_mask(k.sample_mask, ms_n); k.alpha_to_coverage = aa >> 4 & 1; if (aa >> 8 & 1) kz_fatal(nullptr, "gpu: alpha to one (%08X)", aa); } else k.sample_mask = 1;
@@ -656,13 +707,16 @@ static void draw_now() {
     if (std::min(s.z_min, s.z_max) < F(CLIP_MIN) - 1e-5f || std::max(s.z_min, s.z_max) > F(CLIP_MAX) + 1e-5f) kz_fatal(nullptr, "gpu: depth clip range %g..%g inside the viewport's range %g..%g", F(CLIP_MIN), F(CLIP_MAX), s.z_min, s.z_max);
     u32 bc = R(BLEND_COLOR); s.blend[0] = (bc >> 16 & 255) / 255.f; s.blend[1] = (bc >> 8 & 255) / 255.f; s.blend[2] = (bc & 255) / 255.f; s.blend[3] = (bc >> 24) / 255.f;
     auto factor = [&](u32 v) -> u32 { if (v < 2) return v; static const u8 a[] = { 2, 3, 6, 7, 8, 9, 4, 5, 14 }; if (v - 0x300 < 9) return a[v - 0x300]; if (v - 0x8001 < 4) return 10 + v - 0x8001; kz_fatal(nullptr, "gpu: blend factor %X", v); }; auto equation = [&](u32 v) -> u32 { switch (v) { case 0x8006: return VK_BLEND_OP_ADD; case 0x8007: return VK_BLEND_OP_MIN; case 0x8008: return VK_BLEND_OP_MAX; case 0x800A: return VK_BLEND_OP_SUBTRACT; case 0x800B: return VK_BLEND_OP_REVERSE_SUBTRACT; default: kz_fatal(nullptr, "gpu: blend equation %X", v); } };
-    Targets use = t; if (covered(t) && surfaces_at_pass == surface_epoch) use = pass; // keep attachments this draw does not need, so the pass goes on
     for (u32 i = 0; i < 4; i++) if (use.color[i]) {
         k.color[i] = (u16)use.fmt[i]; if (!(slots >> i & 1)) continue; u32 wm = write_mask(i); bool on = i ? R(BLEND_ENABLE_MRT) >> i & 1 : R(BLEND_ENABLE) & 1; if (surface_format(R(RT_FORMAT) & 31).no_alpha) wm &= 7; u32 a = R(BLEND_SRC), b = R(BLEND_DST), e = R(BLEND_EQUATION);
         k.blend[i] = on && !k.logic ? blend_bits(true, factor(a & 0xFFFF), factor(b & 0xFFFF), equation(e & 0xFFFF), factor(a >> 16), factor(b >> 16), equation(e >> 16), wm) : blend_bits(false, 0, 0, 0, 0, 0, 0, wm);
     }
+    if (use.depth) k.depth = (u16)use.depth->native->fmt; k.samples = (u8)(ms_of(t.samples) | (t.samples == 2 && ms_n != 2 ? SAMPLES_RAISED : 0)); if (!vk.eds) memcpy(k.fixed, &s.cull, sizeof k.fixed);
+    if (same_state) { const PipeKey n = mine(fk.k); DrawState o = fk.s; o.scissor = s.scissor; if (memcmp(&n, &k, sizeof k)) same_wrong("pipeline key"); if (memcmp(&o, &s, sizeof s)) same_wrong("fixed state"); }
+    fk.target = changes[0]; fk.fixed = changes[1]; fk.epoch = surface_epoch; fk.slots = slots; fk.pass = in_pass_n; fk.topo = (u8)ix.topo; fk.post = post_scale; fk.shadow = shadow_scale; fk.k = k; fk.s = s; fk.on = true; }
+    k.reads = fi.in_mask & 0x3FFE; k.centroid = 0; if (t.samples > 1) for (u32 m = fi.in_mask >> 4 & 0x3FF; m; m &= m - 1) if (const u32 n = __builtin_ctz(m); R(TEXCOORD_CONTROL + n * 4) & 0x10) k.centroid |= 1u << n;
     if (const bool ends = fprog->hash == SCENE_ENDS; (ends || t.color[0] == hdr_target) && t.color[0] && !t.color[1] && !t.depth) hdr_blend(k.blend[0], t.color[0], ends, !ends && is_vignette());
-    if (use.depth) k.depth = (u16)use.depth->native->fmt; k.samples = (u8)(ms_of(t.samples) | (t.samples == 2 && ms_n != 2 ? SAMPLES_RAISED : 0)); if (ms_n > 2) for (u32 n = 0; n < 16; n++) if (k.tex[n] & (TK_MS | TK_MSD)) k.samples |= SAMPLES_MORE; if (!vk.eds) memcpy(k.fixed, &s.cull, sizeof k.fixed);
+    if (ms_n > 2) for (u32 n = 0; n < 16; n++) if (k.tex[n] & (TK_MS | TK_MSD)) k.samples |= SAMPLES_MORE;
 
     // KZ_DRAW_LOG=FIRST,LAST: each draw in that range, numbered as rsxreplay --until counts them, with its programs, targets and depth state (tests)
     static const auto range = [] { u64 a = 0, b = 0; if (const char* e = getenv("KZ_DRAW_LOG")) sscanf(e, "%llu,%llu", &a, &b); return std::pair{ a, b }; }();
@@ -675,7 +729,7 @@ static void draw_now() {
         char name[512]; snprintf(name, sizeof name, "%s/%016llX.fp", dir, (unsigned long long)fprog->hash); if (FILE* f = fopen(name, "wb")) { fwrite(guest(fp_ea), 1, fi.size, f); fclose(f); } }
     if (range.second && total_draws + frame_stats.draws >= range.first && total_draws + frame_stats.draws <= range.second) for (u32 m = fi.tex_mask; m; m &= m - 1) { const u32 n = __builtin_ctz(m); const Unit& u = units[n]; // and what each unit reads
         kz_log("  unit %u: %08X format %02X %ux%u remap %08X filter %08X, kind %02X, image %ux%u x%u fmt %d", n, u.r[0], u.r[1] >> 8 & 0xFF, u.r[6] >> 16, u.r[6] & 0xFFFF, u.r[4], u.r[5], u.kind, u.image ? u.image->w : 0, u.image ? u.image->h : 0, u.image ? u.image->samples : 0, u.image ? (int)u.image->fmt : 0); }
-    dc.pipe = pipeline_get(k); dc.tex = texture_set(tb, fi.tex_mask); dc.vs_off = vu.off; dc.fs_off = fu.off; dc.count = ix.count; dc.index = ix.bytes; dc.kept = kept != nullptr; dc.index_off = kept ? kept->off : ix.off; dc.first = ix.bytes ? 0 : ix.lo;
+    dc.pipe = pipeline_get(k); if (same_textures && xk.set && xk.batch == cur->id && draw_same != 2) dc.tex = xk.set; else { dc.tex = texture_set(tb, fi.tex_mask); if (same_textures && xk.set && xk.batch == cur->id && dc.tex != xk.set) same_wrong("set of textures"); xk.set = dc.tex; if (xk.batch != cur->id) xk.on = false; } dc.vs_off = vu.off; dc.fs_off = fu.off; dc.count = ix.count; dc.index = ix.bytes; dc.kept = kept != nullptr; dc.index_off = kept ? kept->off : ix.off; dc.first = ix.bytes ? 0 : ix.lo;
     if (cur->query_count >= QUERIES_PER_BATCH) kz_fatal(nullptr, "gpu: more than %u pixel counts in one batch", QUERIES_PER_BATCH);
     if (seen_now && !seen_list.empty() && t.color[0] != seen_on.color[0]) [[unlikely]] seen_flush();
     pass_begin(t); count_pixels(); cur->cmds.push_back({ Cmd::DRAW, (u32)cur->draws.size() }); cur->draws.push_back(dc); pass_drawn(t, slots, z_write || (st_test && (s.st_write_mask[0] | s.st_write_mask[1])), s.scissor, !z_write); lap(5);
@@ -804,12 +858,12 @@ static void trigger(u32 m, u32 v) {
     }
     kz_fatal(nullptr, "gpu: method %04X = %08X has no handler", m, v);
 }
-void backend_set_register(u32 m, u32 v) { if (m >= 0xE000) return; if (m >= 0x2000) { if (!transfer_method(m, v, false)) kz_fatal(nullptr, "gpu: unknown method %04X = %08X", m, v); return; } u32 i = m >> 2; reg[i] = v; written[i] = true; if (m == VP_START) vp_dirty = true; if (kind[i] == EXPECT) expect_check(i); }
+void backend_set_register(u32 m, u32 v) { if (m >= 0xE000) return; if (m >= 0x2000) { if (!transfer_method(m, v, false)) kz_fatal(nullptr, "gpu: unknown method %04X = %08X", m, v); return; } u32 i = m >> 2; put_reg(i, v); written[i] = true; if (m == VP_START) vp_dirty = true; if (kind[i] == EXPECT) expect_check(i); }
 void backend_state(void (*put)(u32, u32), u32* code, u32& code_at, u32* constants, u32& constants_at) { for (u32 k = 0; k < 0x800; k++) if (kind[k] != UNKNOWN) put(k * 4, reg[k]); memcpy(code, vp_mem, sizeof vp_mem); code_at = vp_at; memcpy(constants, consts, sizeof consts); constants_at = const_at; }
 void backend_method(u32 m, u32 v) {
     if (m < 0x2000) [[likely]] {
         u32 i = m >> 2; switch (kind[i]) {
-        case STATE: if (m == VP_START && reg[i] != v) vp_dirty = true; reg[i] = v; return;
+        case STATE: if (m == VP_START && reg[i] != v) vp_dirty = true; put_reg(i, v); return;
         case TRIGGER: reg[i] = v; trigger(m, v); return;
         case NOTED: reg[i] = v; written[i] = true; return;
         case EXPECT: reg[i] = v; written[i] = true; expect_check(i); return;
@@ -828,12 +882,12 @@ void backend_methods(u32 m, const u32* w, u32 n, bool same) {
     if (!same && m >= VP_UPLOAD && m + n * 4 <= VP_UPLOAD + 0x80) { // vertex programs: the same one again more often than not
         if (vp_at + n > 2048) kz_fatal(nullptr, "gpu: vertex program upload past the end"); u32 v[32]; words_swapped(v, w, n); if (memcmp(vp_mem + vp_at, v, n * 4)) { memcpy(vp_mem + vp_at, v, n * 4); vp_dirty = true; vp_version++; } vp_at += n; return;
     }
-    if (!same && plain[m >> 2] >= n) { words_swapped(&reg[m >> 2], w, n); return; }
-    for (u32 i = 0; i < n; i++, m += same ? 0 : 4) { u32 v = __builtin_bswap32(w[i]), k = m >> 2; if (kind[k] == STATE && m != VP_START) reg[k] = v; else backend_method(m, v); }
+    if (!same && plain[m >> 2] >= n) { if (draw_same) { for (u32 i = 0; i < n; i++) put_reg((m >> 2) + i, __builtin_bswap32(w[i])); return; } words_swapped(&reg[m >> 2], w, n); touched = 7; return; }
+    for (u32 i = 0; i < n; i++, m += same ? 0 : 4) { u32 v = __builtin_bswap32(w[i]), k = m >> 2; if (kind[k] == STATE && m != VP_START) put_reg(k, v); else backend_method(m, v); }
 }
 
 int backend_plain(u32 m) { return m >= 0x2000 || m == VP_START ? 0 : kind[m >> 2] == STATE ? 1 : kind[m >> 2] == NOTED ? 2 : m >= CONST_DATA && m < CONST_DATA + 0x80 ? 3 : 0; }
-void backend_set(const u32* p, u32 n) { for (u32 i = 0; i < n; i += 2) reg[p[i] >> 2] = p[i + 1]; }
+void backend_set(const u32* p, u32 n) { for (u32 i = 0; i < n; i += 2) put_reg(p[i] >> 2, p[i + 1]); }
 void backend_constants(const u32* v, u32 n) { if (const_at + n > 2048) kz_fatal(nullptr, "gpu: vertex constant upload past the end"); memcpy((u32*)&consts[0][0] + const_at, v, n * 4); const_at += n; }
 
 // ---- the end of a frame, set aside
@@ -853,7 +907,7 @@ static void save_context(Context& c) {
     c.counting = counting; c.drew = drew_since_reset; c.in_begin = in_begin; c.indexed = indexed_batches; c.render_on = render_on; c.predicate = predicate; c.tally = tally; c.batches = batches_; c.words = inline_words; c.index = inline_index; c.immediate = immediate;
 }
 static void swap_context(Context& c) {
-    pass_end(); std::swap_ranges(reg, reg + 0x800, c.reg); std::swap_ranges(vp_mem, vp_mem + 2048, c.vp_mem); std::swap_ranges(&consts[0][0], &consts[0][0] + 2048, &c.consts[0][0]); std::swap_ranges(&attr_value[0][0], &attr_value[0][0] + 64, &c.attr[0][0]);
+    pass_end(); touched = 7; std::swap_ranges(reg, reg + 0x800, c.reg); std::swap_ranges(vp_mem, vp_mem + 2048, c.vp_mem); std::swap_ranges(&consts[0][0], &consts[0][0] + 2048, &c.consts[0][0]); std::swap_ranges(&attr_value[0][0], &attr_value[0][0] + 64, &c.attr[0][0]);
     std::swap(vp_at, c.vp_at); std::swap(const_at, c.const_at); std::swap(prim, c.prim); unexpected.swap(c.unexpected); std::swap(counting, c.counting); std::swap(drew_since_reset, c.drew); std::swap(in_begin, c.in_begin); std::swap(indexed_batches, c.indexed); std::swap(render_on, c.render_on); std::swap(predicate, c.predicate);
     tally.swap(c.tally); batches_.swap(c.batches); inline_words.swap(c.words); inline_index.swap(c.index); immediate.swap(c.immediate); vp_dirty = true; vp_version++;
 }
@@ -970,6 +1024,8 @@ void backend_flip(u32 offset, u32 pitch, u32 w, u32 h) {
     if (flip_count % 600 == 0) kz_log("gpu: the end of %llu frames was set aside, %llu times needed early", aside_count, aside_early);
     if (flip_count % 600 == 0) { static u64 b[6]; double k = ((gcm_time_ns() - ns0) / 1e3) / (double)(__rdtsc() - tsc0) / 600; kz_log("gpu: us per frame in draw(): indices %.0f, programs %.0f, targets %.0f, textures %.0f, vertices %.0f, state and pass %.0f", (part[0] - b[0]) * k, (part[1] - b[1]) * k, (part[2] - b[2]) * k, (part[3] - b[3]) * k, (part[4] - b[4]) * k, (part[5] - b[5]) * k); memcpy(b, part, sizeof b); }
     if (trace && flip_count % 50 == 0) { static u64 b[6]; double k = ((gcm_time_ns() - ns0) / 1e3) / (double)(__rdtsc() - tsc0) / 50; kz_log("trace: us per frame in draw(): indices %.0f, programs %.0f, targets %.0f, textures %.0f, vertices %.0f, state and pass %.0f", (part[0] - b[0]) * k, (part[1] - b[1]) * k, (part[2] - b[2]) * k, (part[3] - b[3]) * k, (part[4] - b[4]) * k, (part[5] - b[5]) * k); memcpy(b, part, sizeof b); }
+    if (same_how == 3) draw_same = gcm_time_ns() / 2000000000 % 2;
+    if (same_how && (flip_count % 600 == 0 || flip_count == 50)) { static u64 was[6], drawn; const double n = (double)std::max<u64>(total_draws - drawn, 1); kz_log("KZ_DRAW_SAME=%d: as the draw before: targets %.0f %%, textures %.0f %%, fragment constants %.0f %%, state %.0f %% of the draws; %llu wrong", same_how, 100 * (stat_same[0] - was[0]) / n, 100 * (stat_same[1] - was[1]) / n, 100 * (stat_same[2] - was[2]) / n, 100 * (stat_same[3] - was[3]) / n, (unsigned long long)stat_same_wrong); memcpy(was, stat_same, sizeof was); drawn = total_draws; }
     frame_stats = {}; last_flip_ns = now; if (follow_settings && !aside_playing) { const PortSettings p = port_settings(); backend_size(p.width, p.height); follow_options(); }
 }
 void backend_report() {

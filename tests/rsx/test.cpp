@@ -74,7 +74,7 @@ static void kept_vertices() { // vertices in shared memory (30000000 on), with K
     const u32 V = IO + 0x1C0000; guest_write(V, 256); put(V, 64, -1, 0); clear_all(); const u64 b0 = stat_vring_bytes; quad(V, 64); const u64 b1 = stat_vring_bytes; quad(V, 64); const u64 b2 = stat_vring_bytes; halves("twice in a batch", true, false); check(b2 - b1 == (vertex_keep > 1 && chores_late() ? b1 - b0 - 204 : b1 - b0), "twice in a batch: %llu bytes, then %llu", b1 - b0, b2 - b1);
     clear_all(); quad(V, 64); guest_write(V, 256); put(V, 64, 0, 1); quad(V, 64); halves("written by the queue between two draws", true, true); clear_all(); quad(V, 64); halves("in the next batch", false, true);
 }
-namespace rsx { extern u64 stat_flips; }
+namespace rsx { extern u64 stat_flips, stat_same_wrong; }
 static void kept_lists() { // index lists are kept in video memory from the second frame on that asks for one, until they change; without KZ_INDEX_KEEP=1 these must come out the same
     const u32 S = 0x30000000, io = 64u << 20, at = VB + 0x120000; if (index_keep) watch_alone = [](u32) { return one_address; }; one_address = true; mem_commit(S, 1 << 20); host_io[64] = 0x300;
     Rt r; use_rt(r); load(constant_color(1, 1, 1, 1)); use_pass_vp({ { 0, 0 } }); guest_write(at, 256); for (u32 i = 0; i < 9; i++) { put_f32(at + i * 12, (float)(i % 3) - 1); put_f32(at + i * 12 + 4, 1 - (float)(i / 3)); put_f32(at + i * 12 + 8, 0); } // a grid of 2 x 2 fields
@@ -361,6 +361,7 @@ int main(int argc, char** argv) {
     if (mode == "bench") { bench(); vk_shutdown(); return 0; }
     static const std::pair<const char*, void (*)()> all[] = { { "clears", clears }, { "depth bytes", depth_bytes }, { "interpolation", interpolation }, { "kept vertices", kept_vertices }, { "kept lists", kept_lists }, { "vertex formats", vertex_formats }, { "bad addresses", bad_addresses }, { "primitives", primitives }, { "blending", blending }, { "stencil", stencil }, { "depth state", depth_state }, { "textures", textures }, { "constants", constants }, { "program places", program_places }, { "draws seen", draws_seen }, { "farthest depths", farthest }, { "operand limits", operand_limits }, { "targets", targets_ }, { "antialiasing", antialiasing }, { "surfaces", surfaces }, { "shared memory", shared_memory }, { "transfers", transfers } };
     for (auto [n, f] : all) { scene = n; u32 c = checks, b = failures; reset_state(); f(); printf("%-16s %3u checks, %u failed\n", n, checks - c, failures - b); }
+    if (stat_same_wrong) { failures++; printf("KZ_DRAW_SAME: %llu times something was not as in the draw before\n", (unsigned long long)stat_same_wrong); }
     backend_wait(); vk_shutdown(); printf("%u checks, %u failures, %u validation errors\n", checks, failures, vk_errors.load());
 #ifndef _WIN32
     fflush(nullptr); _exit(failures || vk_errors ? 1 : 0); // glibc would wait for ever for the threads that still sleep (see main.cpp)

@@ -29,6 +29,7 @@ extern u32 shadow_scale; inline bool shadow_map(u32 zfmt, u32 w) { return zfmt =
 extern u32 ms_n, ms_resolve; constexpr u32 SOFT_ALL = 3; extern u32 sun_soft; /* SHADOW EDGES: SOFT, in how many of the sun's maps from the nearest on; SOFT_ALL: in all, 0: in none */ inline u32 ms_of(u32 samples) { return samples == 2 ? ms_n : samples; }
 void convert(Util u, Image* dst, Image* src, UtilPush push, bool depth_write, u32 stencil_bit, const VkRect2D* only = nullptr, u32 order = SW_ID); // surface.cpp: one full-screen triangle; only: the part of dst to do
 void surfaces_reset();                                                 // gives everything back to the guest and forgets all surfaces, before the factor changes
+extern int draw_same;                                                 // KZ_DRAW_SAME, state.cpp
 extern u32 guest_tick;                                                 // advances whenever the guest may legitimately have changed memory the RSX will read
 
 struct Format {                                                        // an RSX texture format
