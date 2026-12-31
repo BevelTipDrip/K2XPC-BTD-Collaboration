@@ -10,15 +10,18 @@
 // Time runs in every curve from key to key. Then the vertices' job (wws01) is put on its list, if there is something to draw.
 //
 // Most systems have nothing alive, and what the program does for them is mostly to fetch 9 KB; here it is read where it lies. The arithmetic is the program's, step by step, with its rounding: the numbers are the same.
+// With KZ_PARTICLE_GROUPS a job is up to sixteen of them, with their light and their vertices (particle_groups.h).
 // What it takes from the job manager is only the call that ends its input (+44): it needs no tags for transfers, and nobody misses them (a bit is set and cleared that only those two calls look at; giving one back also carries on with
 // fetching the next job, which the job manager does anyway before it starts it).
 // Left to the program: new objects of their own (particles of 352 bytes), those that go with something in the scene when they end, an emitter's first step, what is told to the sound, and what no tape has shown.
-#include "native.h"
+#include "particle_groups.h"
+#include "probes.h"
 #include "kz/spu_ops.h"
 #include <algorithm>
 #include <atomic>
 #include <bit>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 using namespace kz;
 
@@ -341,8 +344,8 @@ bool objects(native::Job& j, const Sys& s) { // those of 352 bytes: is there any
     return true;
 }
 void soon(const u8* p, std::initializer_list<u32> at) { for (const u32 a : at) _mm_prefetch((const char*)p + a, _MM_HINT_T0); } // all that a job reads lies in some 40 places: asked for together they come together, one after another they take most of its time
-bool known(native::Job& j, Sys& s) { // is it one that is done here? Nothing is written or asked before that is clear
-    const u8* a = j.at(j.ls32(j.context + 0x20)); s.before = word(a); s.after = word(a + 4); s.shared = word(a + 8); soon(j.in(s.before), { 0x84, 0x158 }); soon(j.in(s.after), { 0, 0x84, 0x158 }); soon(j.in(s.shared), { 0, 0x70 }); s.was = j.in(s.before); s.is = j.in(s.after); s.par = j.in(s.shared); s.effect = j.in(word(s.was + 0x10)); s.object_ea = word(s.was + 0x14); s.object = j.in(s.object_ea);
+bool known(native::Job& j, Sys& s, u32 before, u32 after, u32 shared) { // is it one that is done here? Nothing is written or asked before that is clear
+    s.before = before; s.after = after; s.shared = shared; soon(j.in(s.before), { 0x84, 0x158 }); soon(j.in(s.after), { 0, 0x84, 0x158 }); soon(j.in(s.shared), { 0, 0x70 }); s.was = j.in(s.before); s.is = j.in(s.after); s.par = j.in(s.shared); s.effect = j.in(word(s.was + 0x10)); s.object_ea = word(s.was + 0x14); s.object = j.in(s.object_ea);
     const u8 *e = s.effect, *o = s.object; soon(e, { 0xCB0, 0xA20, 0xA40, 0x9E4 }); soon(o, { 0x20, 0x5F, 0xD0, 0x110, 0x15F, 0x220 }); soon(j.in(word(s.was + 0x84)), { 0, 0x4F }); soon(j.in(word(s.is + 0x84)), { 0, 0x4F }); s.emitters = word(e + 0xCAC); s.parts = word(s.is + 0x98) - word(s.is + 0x9C); s.born = word(s.is + 0xA0); s.from = j.in(word(s.was + 0x84)); { const u8* l = o + (word(o + 0x110) ? 0xF8 : 0x104); s.extra = word(l); s.spots = j.in(word(l + 4)); }
     if (s.emitters - 1 > 15 || (s.born && (int)word(e + 0x7C) > 0) || s.extra > 31 || s.born > s.parts || (s.parts && !(word(s.is + 0x90) ? objects(j, s) : word(s.is + 0x94) == SMALL && !(word(e + 0xA40) & 0x40))) || word(s.is + 0x154) || !(num(o + 0xE0) > num(o + 0xD0)) || (int)s.parts < 0 || word(e + 0x9E4) == 2 || word(s.is + 0x14) != s.object_ea) return false;
     const u8* list = j.in(word(e + 0xCB0)); u32 due = 0; for (u32 i = 0; i < s.emitters; i++) soon(j.in(word(list + i * 4)), { 0, 0x50, 0x120, 0x2B0, 0x440, 0x46F, 0x750, 0x77F, 0xA60, 0xBF0, 0xF00, 0xF60, 0xFD0, 0xFF4, 0x1010 });
@@ -357,8 +360,13 @@ void cast(native::Job& j, const Sys& s, u32 n) { // a job for the ray casts (wws
     u8* w = j.out(job, 112); const u32 q[16] = { 0x320000, 0, done, s.after + 0x158, 0x100, word(s.is + 0x160), n, 0, 0, word(s.par + 0x34), word(s.par + 0x38), word(s.par + 0x3C), word(s.par + 0x40) }; for (u32 k = 0; k < 16; k++) st32(w + k * 4, q[k]); memcpy(w + 64, s.par + 0x50, 32); memset(w + 96, 0, 16); st32(w + 96, word(s.par + 0x44)); j.wrote(job, 112);
     add_job(j, word(s.par + 0x84), s.after + 0xB0, 0xA00001); ready(j, word(s.par + 0x88), 8);
 }
-void work(native::Job& j, const Sys& s) {
-    const u8 *e = s.effect, *o = s.object; const bool hits = word(e + 0xA40) & 0x40; j.manager(0x44, { j.context + 0x44, 0x44 }); j.get(s.before, 384); j.get(s.after, 384); j.get(s.object_ea, 560); j.get(word(s.was + 0x84), s.emitters * 80);
+struct Later { u32 n = 0; struct { u32 system, view, format, kind; } of[particle_groups::MOST]; }; // whose vertices are to be made in the same job
+void vertices_job(native::Job& j, const u8* shared, u32 system, u32 view, u32 format, u32 kind) { // a job for wws01
+    Marks m; const u32 job = take(j, word(shared + 4), 48, m); u8* w = j.out(job, 48); const u32 q[12] = { 0x200, 0x10000100u | (u32)shared[0x9B] << 16, (word(shared + 0x9C) >> 4 & 0x3FFF) << 18 | 0xA400, word(shared + 0x94) & ~15u, 0x600, 1, 0xA00, 0, system, view, format, kind }; for (u32 k = 0; k < 12; k++) st32(w + k * 4, q[k]); j.wrote(job, 48);
+    add_job(j, word(shared + 0x8C), job, 0x300001); ready(j, word(shared + 0x90), 8); mark(j, m);
+}
+void work(native::Job& j, const Sys& s, Later* later) { // the count of what still runs is for the caller
+    const u8 *e = s.effect, *o = s.object; const bool hits = word(e + 0xA40) & 0x40; j.get(s.before, 384); j.get(s.after, 384); j.get(s.object_ea, 560); j.get(word(s.was + 0x84), s.emitters * 80);
     for (j.get(s.before + 0x158, 4); !std::atomic_ref<const u32>(*(const u32*)(s.was + 0x158)).load();) look_again(j, s.before + 0x158); // the answers to its rays
     I seed = words(o + 0x150); Spot at{ e, o, num(o + 0xE0), 0, quad(s.par + 0x10), {}, e[0xA20] != 0 }; at.dt = at.now - num(o + 0xD0); if (!at.in_world) at.body_turn = to_turn(o + 0x20);
     const u32 CHUNK = 0x10000 / SMALL, born_ea = word(s.is + 0xA4); u8* const born = s.born ? j.out(born_ea, s.born * SMALL) : nullptr; u32 made = 0; if (born) j.get(born_ea, s.born * SMALL); Moves moves; if (s.parts) moves.read(e, s.par, at.dt); // (the program has room for so many at a time, and moves them when it is full)
@@ -387,13 +395,45 @@ void work(native::Job& j, const Sys& s) {
     if (place) { // a job for wws01
         const u32 draw = word(is + 8); j.get(draw, 240); u8* const d = j.out(draw, 240); st32(d + 0xD4, 0); st32(d + 0xD8, n); j.wrote(draw, 240);
         if (word(is) != ~0u) set(j, scene + 8, 15); set(j, s.after + 0x20, 2); count(j, s.object_ea + 0x220, 1); count(j, word(s.par + 0x74) + 4, 1);
-        const u32 job = take(j, heap, 48, m); u8* w = j.out(job, 48); const u32 q[12] = { 0x200, 0x10000100u | (u32)s.par[0x9B] << 16, (word(s.par + 0x9C) >> 4 & 0x3FFF) << 18 | 0xA400, word(s.par + 0x94) & ~15u, 0x600, 1, 0xA00, 0, s.after, word(s.par + 0x78), word(e + 0xCD4), word(e + 0xCD0) }; for (u32 k = 0; k < 12; k++) st32(w + k * 4, q[k]); j.wrote(job, 48);
-        add_job(j, word(s.par + 0x8C), job, 0x300001); ready(j, word(s.par + 0x90), 8); mark(j, m); j.get(draw, 240); put(d + 0x80, world.lo); put(d + 0x90, world.hi); put(d + 0xA0, _mm_permute_ps(body.r[3], 0xA4)); j.wrote(draw, 240);
+        if (later) later->of[later->n++] = { s.after, word(s.par + 0x78), word(e + 0xCD4), word(e + 0xCD0) }; else vertices_job(j, s.par, s.after, word(s.par + 0x78), word(e + 0xCD4), word(e + 0xCD0));
+        j.get(draw, 240); put(d + 0x80, world.lo); put(d + 0x90, world.hi); put(d + 0xA0, _mm_permute_ps(body.r[3], 0xA4)); j.wrote(draw, 240);
     } else { set(j, s.after + 0x20, 0); if (scene) set(j, scene + 8, 0); }
-    count(j, word(s.par + 0x70), ~0u);
+}
+void finish(native::Job& j, u32 shared, u32 updates, const Later& later) { // the updates are done
+    u32 n = 0; for (u32 i = 0; i < later.n; i++) { const auto& v = later.of[i]; if (particle_groups::vertices_known(j, n, v.system, v.view, v.format)) n++; else vertices_job(j, j.in(shared), v.system, v.view, v.format, v.kind); } // (here, as nothing but the systems and the view may be looked at once the count is down: the next update may begin)
+    count(j, word(j.in(shared) + 0x70), 0 - updates); for (u32 i = 0; i < n; i++) particle_groups::vertices_make(j, i);
+}
+
+// ---- several of them in one job: particle_groups.h
+struct { std::atomic<u64> jobs{ 0 }, parts{ 0 }, updates{ 0 }, lights{ 0 }; } so_far; // updates and lights: those that got a job of their own
+void own_job(native::Job& j, const u8* g, u32 before, u32 after, u32 shared) { // one that is not known here: the job that it would have had
+    Marks m; const u32 job = take(j, word(j.in(shared) + 4), 48, m); u8* w = j.out(job, 48); memcpy(w, g, 48); st32(w + 32, before); st32(w + 36, after); st32(w + 44, 0); so_far.updates++; j.wrote(job, 48); add_job(j, word(g + 0x38), job, 0x300001); ready(j, word(g + 0x3C), 8); mark(j, m);
+}
+void lights(native::Job& j, const u8* g, u32 n, u32 shared) { // The light on each system. The place where it goes is locked since the manager put the system on this job
+    using namespace particle_groups; probes::Here here; alignas(32) u8 job[LIGHT_JOB]; memcpy(job, g + LIGHT, LIGHT_JOB);
+    for (u32 i = 0; i < n; i++) {
+        const u8* e = g + ENTRIES + i * ENTRY; const u32 system = word(e + 8); if (!system) continue; memcpy(job + 0x80, e + 16, 16); st32(job + 0x90, system + 0x170 | 1); st32(job + 0xA4, system + 0x200);
+        if (here.light(job)) { j.wrote(system + 0x170, 0x90); count(j, system + 0x200, 1); continue; } // (not kept for the draw lists, as wws05 does not either)
+        so_far.lights++; Marks m; const u32 ea = take(j, word(j.in(shared) + 4), LIGHT_JOB, m); memcpy(j.out(ea, LIGHT_JOB), job, LIGHT_JOB); j.wrote(ea, LIGHT_JOB); count(j, word(job + 0x78), 1); add_job(j, word(g + 0xF0), ea, LIGHT_JOB << 16 | 1); ready(j, word(g + 0xF4), 8); mark(j, m); // a kind of light that is not known here
+    }
+    count(j, word(job + 0x78), ~0u); // the points for the light may go: the manager counted this job as one that reads them
+}
+void group(native::Job& j, const u8* g, u32 shared) {
+    using namespace particle_groups; const u32 n = word(g + HEAD + 4); if (word(g + HEAD) != MAGIC || !n || n > MOST) spu_die(j.t, "wws02: %08X is no list of particle systems", (u32)(g - g_mem));
+    j.manager(0x44, { j.context + 0x44, 0x44 }); for (u32 i = 0; i < n; i++) { const u8* e = g + ENTRIES + i * ENTRY; soon(j.in(word(e)), { 0, 0x84, 0x158 }); soon(j.in(word(e + 4)), { 0, 0x84, 0x158 }); } lights(j, g, n, shared);
+    Sys s[MOST]; u32 have = 0; for (u32 i = 0; i < n; i++) { const u8* e = g + ENTRIES + i * ENTRY; if (known(j, s[have], word(e), word(e + 4), shared)) have++; else own_job(j, g, word(e), word(e + 4), shared); } // all are looked at first: what the later ones need is on its way while the first are done
+    Later later; for (u32 i = 0; i < have; i++) work(j, s[i], how & 2 ? &later : nullptr); finish(j, shared, have, later);
+    const u64 parts = so_far.parts += n, jobs = ++so_far.jobs; if (jobs >= 1024 && !(jobs & jobs - 1)) kz_log("KZ_PARTICLE_GROUPS=%u: %llu jobs with %.1f particle systems each; on their own: %llu updates, %llu lights", how, (unsigned long long)jobs, (double)parts / jobs, (unsigned long long)so_far.updates.load(), (unsigned long long)so_far.lights.load());
 }
 bool update(native::Job& j) {
-    const u32 mode = _mm_getcsr(); _mm_setcsr(kSpuMxcsr); struct Back { u32 m; ~Back() { _mm_setcsr(m); } } b{ mode }; Sys s; if (!known(j, s)) return false; work(j, s); return true;
+    const u32 mode = _mm_getcsr(); _mm_setcsr(kSpuMxcsr); struct Back { u32 m; ~Back() { _mm_setcsr(m); } } b{ mode }; const u8* a = j.at(j.ls32(j.context + 0x20)); const u32 shared = word(a + 8);
+    if (particle_groups::how & 1 && word(a + 12)) { group(j, j.in(word(a + 12)), shared); return true; } // (0 in every other one: the manager is done natively, too)
+    Sys s; if (!known(j, s, word(a), word(a + 4), shared)) return false; j.manager(0x44, { j.context + 0x44, 0x44 }); Later later; work(j, s, particle_groups::how & 2 ? &later : nullptr); finish(j, shared, 1, later); return true;
 }
 const native::AddJob mine({ "wws02", 0x30, "KZ_UPDATE_NATIVE", "particle update", update });
+}
+namespace particle_groups {
+const u32 how = [] { // whoever makes such a job and whoever does it have to be native, both
+    const auto on = [](const char* name) { const char* e = getenv(name); return e && *e && *e != '0'; }; const char* e = getenv("KZ_PARTICLE_GROUPS"); u32 v = e ? (u32)atoi(e) & 3 : 0;
+    if (!on("KZ_UPDATE_NATIVE")) v = 0; if (!on("KZ_FEEDER_NATIVE")) v &= ~1u; if (!on("KZ_VERTICES_NATIVE")) v &= ~2u; return v; }();
 }

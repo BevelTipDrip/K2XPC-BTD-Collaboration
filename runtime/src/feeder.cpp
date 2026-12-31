@@ -15,9 +15,11 @@
 //   part       384 bytes, the state of one effect of a system: see particle_update.cpp. +1C the next one, +158 1: it is done. After it come its emitters' states, its particles, its rays and their answers
 // What the update leaves goes one after the other into this update's half of a buffer of 4 MB. The engine is told what to do afterwards by requests of 96 bytes (+160 of its manager, +30160 how many): +0 which, +10 of whom.
 //
+// With KZ_PARTICLE_GROUPS up to sixteen parts go into one job, and the light on their systems with them: no jobs for wws05 (particle_groups.h).
+//
 // The order in which others see it all is the program's; so are the numbers. Not done here: the numbers for transfers that it takes from the job manager and gives back, some 1,200 a run, as nothing is transferred; and
 // stores that change nothing. Every kind of run is done here, none is left to the program.
-#include "native.h"
+#include "particle_groups.h"
 #include "kz/spu_ops.h"
 #include <algorithm>
 #include <atomic>
@@ -104,8 +106,26 @@ struct Feeder {
         j.unread(job + 0x7C, 4); j.unread(job + 0x94, 12); j.unread(job + 0xA8, 8); count(word(par + 0xC8), 1); add(lights, job, 176);
     }
     void update(u32 before, u32 after, u32 job) {
-        wait(before + 0x158, true); const u32 size = word(par + 0x114), q[12] = { 0x200, 0x10000100 | (u32)((int)(size + 0x3FF) / 1024 & 0xFF) << 16, (size >> 4 & 0x3FFF) << 18 | 0xA400, word(par + 0x110) & ~15u, 0x600, 1, 0xA00, 0, before, after, word(par + 0x10), 0 };
-        u8* w = j.out(job, 48); for (u32 k = 0; k < 12; k++) st32(w + k * 4, q[k]); j.unread(job + 0x2C, 4); add(updates, job, 48);
+        wait(before + 0x158, true); words(j.out(job, 48), before, after, 0); j.unread(job + 0x2C, 4); add(updates, job, 48);
+    }
+    void words(u8* w, u32 before, u32 after, u32 more) const { // the commands for the job manager and the four arguments. more: 0, or where the rest of a group is
+        const u32 size = word(par + 0x114), q[12] = { 0x200, 0x10000100 | (u32)((int)(size + 0x3FF) / 1024 & 0xFF) << 16, (size >> 4 & 0x3FFF) << 18 | 0xA400, word(par + 0x110) & ~15u, 0x600, 1, 0xA00, 0, before, after, word(par + 0x10), more }; for (u32 k = 0; k < 12; k++) st32(w + k * 4, q[k]);
+    }
+
+    // ---- several systems in one job: particle_groups.h
+    struct { u32 ea = 0, n = 0, particles = 0; alignas(16) u8 blocks[0x50]; } group;
+    void collect(u32 sys, u32 n) {
+        for (u32 k = 0; k < n; k++) {
+            if (!look(was[k] + 0x158)) { close(); wait(was[k] + 0x158, true); } // the answers to its rays of the last update are still to come: nobody else waits for that
+            if (!group.ea) { group.ea = take(word(par + 0x14), particle_groups::SIZE, group.blocks); fetch_to(group.ea, particle_groups::SIZE); group.n = group.particles = 0; count(word(par + 0xC8), 1); } // (counted as one that needs the points for the light)
+            if (!k) enter(sys + 0x200); u8* e = j.out(group.ea + particle_groups::ENTRIES + group.n * particle_groups::ENTRY, particle_groups::ENTRY); st32(e, was[k]); st32(e + 4, is[k]); st32(e + 8, k ? 0 : sys); st32(e + 12, 0); memcpy(e + 16, system + 0x50, 16);
+            group.particles += word(in(is[k]) + 0x98); if (++group.n == particle_groups::MOST || group.particles >= particle_groups::PARTICLES) close();
+        }
+    }
+    void close() { // it goes on the list
+        if (!group.ea) return; const u32 job = group.ea; group.ea = 0; u8* w = j.out(job, particle_groups::ENTRIES); const u8* first = w + particle_groups::ENTRIES; words(w, word(first), word(first + 4), job);
+        st32(w + 0x30, particle_groups::MAGIC); st32(w + 0x34, group.n); st32(w + 0x38, updates.ea); st32(w + 0x3C, updates.which); u8* l = w + particle_groups::LIGHT; memset(l, 0, particle_groups::LIGHT_JOB); memcpy(l, par + 0x50, 0x7C); st32(l + 0xA0, word(par + 0xF0)); st32(w + 0xF0, lights.ea); st32(w + 0xF4, lights.which); memset(w + 0xF8, 0, 8);
+        add(updates, job, 48); mark(group.blocks, group.blocks + 0x30); mark(group.blocks, group.blocks + 0x3C);
     }
 
     // ---- requests
@@ -142,7 +162,7 @@ struct Feeder {
         wait(before + 0x158, true); const u8 *b = in(before), *a = in(after); const auto copy = [&](u32 from, u32 to, u32 size) { if ((int)size > 0) memcpy(j.out(to, size), in(from), size); }; copy(word(b + 0x84), word(a + 0x84), word(b + 0x80) * 80); if (const u32 n = word(b + 0x98) - word(b + 0x9C)) copy(word(b + 0xA4), word(a + 0xA4), n * word(a + 0x94)); for (u32 k = 0; native::Job::leftovers && k < word(b + 0x80); k++) leftovers(word(a + 0x84) + k * 80);
     }
     void work(u32 sys, u32 n) { // the jobs that move it on
-        jobs += n; alignas(16) u8 blocks[0x50]; const u32 job = take(word(par + 0x14), n * 128 + 256, blocks); fetch_to(job, 176); for (u32 k = 0; k < n; k++) fetch_to(job + 256 + k * 128, 48); light(sys, job); for (u32 k = 0; k < n; k++) update(was[k], is[k], job + 256 + k * 128); mark(blocks, blocks + 0x30); mark(blocks, blocks + 0x3C);
+        jobs += n; if (particle_groups::how & 1) return collect(sys, n); alignas(16) u8 blocks[0x50]; const u32 job = take(word(par + 0x14), n * 128 + 256, blocks); fetch_to(job, 176); for (u32 k = 0; k < n; k++) fetch_to(job + 256 + k * 128, 48); light(sys, job); for (u32 k = 0; k < n; k++) update(was[k], is[k], job + 256 + k * 128); mark(blocks, blocks + 0x30); mark(blocks, blocks + 0x3C);
     }
     u32 parts(u32 sys, u32 first, u32 mode, u32& alive) { // where its parts will be after this update. Returns the first, 0: no room. first: where they are now, 0: it begins
         u32 ea = word(system + 0x130), old = first, i = 0; const u8* const list = in(word(effect + 0xCA0)); const int more = (int)word(effect + 0xC9C); const u8* drawn = in(word(system + 0x138)); u32 pairs = word(system + 0x134);
@@ -192,7 +212,7 @@ struct Feeder {
             if (i + 6 < n) { const u8* s = in(word(list + i * 4 + 24)); for (u32 k = 0; k < 560; k += 64) _mm_prefetch((const char*)s + k, _MM_HINT_T0); } if (i + 3 < n) { const u8* s = in(word(list + i * 4 + 12)); soon(in(word(s + 0x130)), ASKED); soon(in(word(s + 0xF0)), { 0, 0x40, 0x80, 0x140 }); soon(in(word(s + 0x138)), { 0 }); }
             one(word(list + i * 4));
         }
-        st32(record + 12, place); ask_all(); for (const u32 k : { 2, 3, 4, 5, 0, 1, 6 }) j.manager(0x40, { tag[k] }); count(running, jobs - 0x4001); // from here on the engine may take it for finished
+        close(); st32(record + 12, place); ask_all(); for (const u32 k : { 2, 3, 4, 5, 0, 1, 6 }) j.manager(0x40, { tag[k] }); count(running, jobs - 0x4001); // from here on the engine may take it for finished
     }
 };
 bool feed(native::Job& j) {

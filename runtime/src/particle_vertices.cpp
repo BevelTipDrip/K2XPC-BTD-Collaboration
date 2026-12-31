@@ -16,13 +16,14 @@
 // Eight particles at once, each number of them in a vector of its own; the arithmetic is the program's, step by step, with its rounding: the bytes are the same. The SPU knows numbers that are none for the processor (over 2^128), and what
 // it makes of a length of 0 depends on them. So the same steps are here twice (Quick, Exact): where a number is out of bounds, or a direction is wanted of something too short to have one, eight are done again with the SPU's own arithmetic.
 // Left to the program: the lamp dimmed by a grid (which the program makes before it has fetched the particles, from what lies at the start of its local store), more than 64 pictures in a texture, and what the whole system has out of bounds.
-#include "native.h"
+#include "particle_groups.h"
 #include "kz/spu_ops.h"
 #include <algorithm>
 #include <atomic>
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <memory>
 using namespace kz;
 
 namespace {
@@ -240,8 +241,8 @@ void corners(System& s, u32 across, u32 down) { // where each picture lies in th
         for (u32 k = 0; k < ways; k++) { const u32 l = b[k & 1 ? 2 : 0], r = b[k & 1 ? 0 : 2], t = b[k & 2 ? 3 : 1] << 8, u = b[k & 2 ? 1 : 3] << 8; s.corner[i * 4 + k] = { { (u16)(l | t), (u16)(r | t), (u16)(r | u), (u16)(l | u), (u16)(m[0] | m[1] << 8) } }; }
     }
 }
-bool known(native::Job& j, System& s) { // is it one that is done here? Nothing is written or asked before that is clear
-    const u8* a = j.at(j.ls32(j.context + 0x20) & ~15u); s.system_ea = word(a); s.view_ea = word(a + 4); s.format = word(a + 8); const u8 *y = s.system = j.in(s.system_ea), *v = s.view = j.in(s.view_ea); soon(y, { 0, 0x30, 0x90 }); soon(v, { 0, 0x40, 0x80, 0xC0, 0x100, 0x134 });
+bool known(native::Job& j, System& s, u32 system, u32 view, u32 format, bool alone) { // is it one that is done here? Nothing is written or asked before that is clear. alone: it is a job of wws01
+    s.system_ea = system; s.view_ea = view; s.format = format; const u8 *y = s.system = j.in(s.system_ea), *v = s.view = j.in(s.view_ea); soon(y, { 0, 0x30, 0x90 }); soon(v, { 0, 0x40, 0x80, 0xC0, 0x100, 0x134 });
     s.effect_ea = word(y + 0x10); s.object_ea = word(y + 0x14); s.how_ea = word(y + 4); s.particles_ea = word(y + 0xA4); const u8 *e = s.effect = j.in(s.effect_ea), *o = s.object = j.in(s.object_ea), *m = s.how = j.in(s.how_ea); s.particles = j.in(s.particles_ea);
     soon(e, { 0x14, 0x9E4, 0xA00, 0xA2C, 0xCB8, 0xCC0 }); soon(o, { 0x20, 0x5F, 0x170, 0x1B0, 0x1F0, 0x200 }); soon(m, { 0x64 }); s.count = word(y + 0x98) - word(y + 0x9C); s.stride = word(y + 0x94); for (u32 k = 0; k < 8 && k < s.count; k++) soon(s.particles + k * s.stride, { 0, 64 });
     s.to = word(m + 0x64); s.lit = e[0x9EC]; const u32 dims = word(e + 0x9F0), more = word(e + 0xA2C), across = word(e + 0xCD8), down = word(e + 0xCDC); if ((int)s.count <= 0 || s.count > 0x10000 || s.stride < 128 || s.stride & 15 || !s.to || s.to & 63 || (s.lit && dims > 1) || (int)more < 0 || more > 64) return false;
@@ -258,7 +259,7 @@ bool known(native::Job& j, System& s) { // is it one that is done here? Nothing 
         if (s.lamp && s.dimmed) { const float d = length(hi - lo); if (!(d > 0x1p-10f)) return false; s.middle = (lo + hi) * .5f; s.dim = first(one.over(Quick::all(d))) * (in(e + 0x9F4, 1024) * 4.f); }
     }
     if (s.format & 0x400) for (u32 i = 0; i < std::min(more, 4u); i++) if (const u32 c = word(j.in(word(e + 0xA30) + i * 16))) soon(j.in(c), { 0x84, 0xC0, 0xE3 });
-    for (u32 i = 0; i < 4; i++) { Curve& c = s.curve[i]; c.of = 0; c.at = nullptr; if (!(s.format & 0x400) || !more) continue; if (i >= more) { c.of = j.ls32(0x19A84 + i * 16); continue; } // (behind the last the program reads what an earlier job has left there)
+    for (u32 i = 0; i < 4; i++) { Curve& c = s.curve[i]; c.of = 0; c.at = nullptr; if (!(s.format & 0x400) || !more) continue; if (i >= more) { c.of = alone ? j.ls32(0x19A84 + i * 16) : 0; continue; } // (behind the last the program reads what an earlier job has left there)
         const u8* t = j.in(word(e + 0xA30) + i * 16); c.of = word(t + 4); if (!word(t)) continue; c.at = j.in(word(t)); for (u32 k = 0; k < 8; k++) { const u8* q = c.at + 0x84 + k * 12; c.from[k] = in(q, 0x1p20f); c.value[k] = in(q + 4, 0x1p20f); c.slope[k] = in(q + 8, 0x1p20f); } }
     return in.ok();
 }
@@ -268,7 +269,7 @@ void light(native::Job& j, System& s) { // the coefficients, while nobody change
 }
 __declspec(noinline) void again(const System& s, const u8* const* p, Eight& e) { Batch<Exact>(s).make(p, e); }
 __declspec(noinline) void work(native::Job& j, System& s) {
-    j.manager(0x44, { j.context + 0x44, 0x44 }); j.get(s.system_ea, 384); j.get(s.view_ea, 320); j.get(s.effect_ea, 3408); j.get(s.object_ea, 560); if (const u32 more = word(s.effect + 0xA2C)) { const u32 t = word(s.effect + 0xA30); j.get(t, more * 16); for (u32 i = 0; i < std::min(more, 4u); i++) if (const u32 c = word(j.in(t + i * 16))) j.get(c, 256); }
+    j.get(s.system_ea, 384); j.get(s.view_ea, 320); j.get(s.effect_ea, 3408); j.get(s.object_ea, 560); if (const u32 more = word(s.effect + 0xA2C)) { const u32 t = word(s.effect + 0xA30); j.get(t, more * 16); for (u32 i = 0; i < std::min(more, 4u); i++) if (const u32 c = word(j.in(t + i * 16))) j.get(c, 256); }
     j.get(s.how_ea, 144); if (s.lit) light(j, s); j.get(s.particles_ea, s.count * s.stride); const u32 all = s.count * s.vertices * s.size, size = all + 15 & ~15u; Pen pen(j.out(s.to, size)); Eight e;
     for (u32 i = 0; i < s.count; i += 8) {
         const u8* p[8]; for (u32 k = 0; k < 8; k++) { p[k] = s.particles + std::min(i + k, s.count - 1) * s.stride; _mm_prefetch((const char*)p[k] + s.stride * 8, _MM_HINT_T0); _mm_prefetch((const char*)p[k] + s.stride * 8 + 64, _MM_HINT_T0); }
@@ -277,9 +278,20 @@ __declspec(noinline) void work(native::Job& j, System& s) {
     pen.end(); j.wrote(s.to, size); j.unread(s.to + all, size - all); set(j, s.system_ea + 0x20, 0); count(j, s.object_ea + 0x220, ~0u);
     const u32 lock = word(s.view + 0x134); if (count(j, lock + 4, ~0u) == 1) { alignas(64) u8 l[128]; native::Job::look(lock + 8, l); set(j, lock, word(l + (lock + 8 & 127))); } // the last one lets the card go on
 }
+void tell(const System& s) {
+    static std::atomic<u32> told{ 0 }; if (told.load(std::memory_order_relaxed) < 4 && told++ < 4) kz_log("KZ_VERTICES_NATIVE: left to the program: %u particles, effect %08X, format %X, light %u/%u, pictures %u x %u", s.count, s.effect_ea, s.format, s.effect[0x9EC], word(s.effect + 0x9F0), word(s.effect + 0xCD8), word(s.effect + 0xCDC));
+}
 bool vertices(native::Job& j) {
-    const u32 mode = _mm_getcsr(); _mm_setcsr(kSpuMxcsr); struct Back { u32 m; ~Back() { _mm_setcsr(m); } } b{ mode }; System s; if (known(j, s)) { work(j, s); return true; }
-    static std::atomic<u32> told{ 0 }; if (told.load(std::memory_order_relaxed) < 4 && told++ < 4) kz_log("KZ_VERTICES_NATIVE: left to the program: %u particles, effect %08X, format %X, light %u/%u, pictures %u x %u", s.count, s.effect_ea, s.format, s.effect[0x9EC], word(s.effect + 0x9F0), word(s.effect + 0xCD8), word(s.effect + 0xCDC)); return false;
+    const u32 mode = _mm_getcsr(); _mm_setcsr(kSpuMxcsr); struct Back { u32 m; ~Back() { _mm_setcsr(m); } } b{ mode }; System s; const u8* a = j.at(j.ls32(j.context + 0x20) & ~15u); if (known(j, s, word(a), word(a + 4), word(a + 8), true)) { j.manager(0x44, { j.context + 0x44, 0x44 }); work(j, s); return true; }
+    tell(s); return false;
 }
 const native::AddJob mine({ "wws01", 0x30, "KZ_VERTICES_NATIVE", "particle vertices", vertices });
+System& kept(u32 k) { static thread_local std::unique_ptr<System[]> all(new System[particle_groups::MOST]); return all[k]; }
+}
+namespace particle_groups { // (the numbers are handled as on the SPU: the job of wws02 has seen to it)
+bool vertices_known(native::Job& j, u32 k, u32 system, u32 view, u32 format) {
+    System& s = kept(k); if (!known(j, s, system, view, format, false)) { tell(s); return false; }
+    return !s.lit || std::atomic_ref<const u32>(*(const u32*)(g_mem + s.object_ea + 0x200)).load(std::memory_order_acquire); // its light is still to come: an update must not wait for it, or all workers do and nobody is left to make it (the game stood still with KZ_PARTICLE_GROUPS=2)
+}
+void vertices_make(native::Job& j, u32 k) { work(j, kept(k)); }
 }
