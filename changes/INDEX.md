@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-95 card(s).
+96 card(s).
 
 ## runtime
 
@@ -18,6 +18,7 @@ _memory, guest threads, lv2 and the cell* libraries, file system, audio, saves, 
 | [log-memory](runtime/log-memory.md) | active | on | candidate | The log, KZ_FRAMES and a KZ_TIMELINE stay in memory while the game runs and are written when it ends |
 | [main-core](runtime/main-core.md) | rejected | off | no | KZ_MAIN_CORE=n: a core of its own for the engine's main thread |
 | [main-waits](runtime/main-waits.md) | active | on | submitted | Mouse aiming remembers which memory of the game is there, and asks Windows only once a page |
+| [menu-cap](runtime/menu-cap.md) | active | on | candidate | KZ_MENU_FPS=60: menus, loading screens and films run at no more than 60 frames a second |
 | [mouse-cut](runtime/mouse-cut.md) | active | off | candidate | KZ_MOUSE_CUT, KZ_MOUSE_READER: each picture shows one frame's time of the mouse, read by a thread of its own |
 | [particle-vertex](runtime/particle-vertex.md) | active | off | submitted | KZ_PARTICLE_VERTEX=1: the vertices of the particles (wws01, function 050F8), made natively |
 | [particles-before](runtime/particles-before.md) | active | off | submitted | KZ_PARTICLES_BEFORE: the draw lists read the particles of the update before, so nobody waits for this one |

@@ -422,7 +422,7 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
             time.sleep(1)
         result['front'] = in_front(p.pid)
         for n, view in enumerate(views):
-            if n and view not in ('swing', 'slow', 'walk', 'fire', 'flick') and not view.startswith(('at/', 'hold', 'route/', 'pan/')):
+            if n and view not in ('swing', 'slow', 'walk', 'fire', 'flick', 'pause') and not view.startswith(('at/', 'hold', 'route/', 'pan/')):
                 m = last(r'me (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) looking (-?\d+)')
                 if not m:
                     raise Stuck('the log has no place to turn from')
@@ -471,6 +471,13 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
                     put('')
                     nap(0.44 + random.random() * 0.4, 'measuring')
                     k += 1
+            elif view == 'pause':                             # four seconds of play, four of the pause menu, and so on (tools/k2xmenus.py)
+                while time.perf_counter_ns() - a < seconds * 1e9:
+                    nap(4, 'measuring')
+                    tap('escape', 0)
+                    nap(4, 'measuring')
+                    tap('escape', 0)
+                nap(2, 'measuring')
             elif view.startswith('pan/'):                     # pan/COUNTS/REPORTS: a steady pan through Windows, as a mouse sends it (k2xpan.py), for the seconds; pan/clicks: the buttons and the wheel
                 w = view.split('/')[1:]
                 by_us(lambda: print('  ' + (subprocess.run([sys.executable, '-B', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'k2xpan.py')] + ([w[0], w[1] if len(w) > 1 else '1000', str(seconds)] if w[0] != 'clicks' else ['clicks']), capture_output=True, text=True).stdout.strip() or 'clicked'), flush=True))
