@@ -57,6 +57,8 @@ The user, 2026-12-31: "let's do our own investigation into why the shadows look 
 
 - SOFT equals upstream's own 1.2.1 to the pixel (bug_20261227_013003 at 4096, MSAA 4x, 3840x2160), 0 validation errors.
 - Cost of SOFT in the game (4K, MSAA 4x, one run each): 0.13 to 0.19 ms of the card a picture, 322 to 342 W at VRR; standing 0.1 % low 236.8 against 236.7, turning 158.5 and 171.5 against 176.7, more apart between themselves than from ORIGINAL (data/new-options-2026-12-31.txt). Upstream gives 0.3 to 1 ms on an RTX 3080; not compared.
+- SOFT at other sizes (replay of bug_20261227_013003, looked at): shadow maps of 1024, 2048 and 4096, picture 2160 and 800 high: edges smooth in all; at 1024 a thin shadow breaks up in the second map. ORIGINAL falls apart where the second map begins, at every size; SOFT hides that border. The replay's GPU times spread more (0.3 ms) than SOFT costs: no figure for 800p.
+- Asked by the user, not built: SOFT only close by. The sun is drawn once per map (most levels: to 8, 20 and 60 m, times SHADOW DISTANCE), so KEY_SOFT could be set for the nearest only; the farther ones would then want SHARP, or the border is back.
 - **Not tried:** the Steam Deck, SHARP's cost, lamps by eye in the game.
 - Pictures side by side: captures/pages/shadows-three-ways-2026-12-31.png (this PC only).
 
