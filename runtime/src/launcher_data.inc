@@ -88,6 +88,15 @@ Found find_in(const fs::path& folder) {
     for (const fs::path& d : sc.discs) { Sfo s; if (!read_sfo(d / "PS3_GAME/PARAM.SFO", s)) continue; if (f.disc.empty() || (game_version(s.title_id) && !game_version(f.sfo.title_id))) { f.disc = d; f.sfo = s; } } // a disc K2XPC knows first
     return f;
 }
+// CHOOSE FOLDER: players also pick the game's own folder, or PS3_GAME, a USRDIR or an update's folder, where the one that holds them all is meant; what lies beside it was not found then (GitHub K3XPC issue 61, the same here).
+// whole: the game's or the update's folder for one inside it. beside: where the rest may be, two folders deep, when the picked folder is the game or an update itself; else empty.
+fs::path whole(const fs::path& picked) { fs::path f = picked.lexically_normal(); if (!f.has_filename()) f = f.parent_path(); for (int i = 0; i < 2 && (f.filename() == "USRDIR" || f.filename() == "PS3_GAME"); i++) f = f.parent_path(); return f; }
+fs::path beside(const fs::path& f) { return (there(f / "PS3_GAME/USRDIR") || may_be_update(f)) && f.has_parent_path() && f.parent_path() != f ? f.parent_path() : fs::path(); }
+void find_beside(const fs::path& at, const fs::path& near_it, Found& f) { // what was found in the picked folder stays first; a game from beside it only when it has none
+    Scan sc; scan(near_it, 3, sc); for (const fs::path& u : sc.updates) if (u != at && std::find(f.updates.begin(), f.updates.end(), u) == f.updates.end()) f.updates.push_back(u); if (!f.disc.empty()) return;
+    for (const fs::path& d : sc.discs) { Sfo s; if (read_sfo(d / "PS3_GAME/PARAM.SFO", s) && game_version(s.title_id)) { f.disc = d; f.sfo = s; return; } } f.isos.insert(f.isos.end(), sc.isos.begin(), sc.isos.end());
+}
+bool all_there(const Found& f) { bool game = false, data = false; if (!f.disc.empty()) for (const fs::path& x : f.updates) { const Update u = look_at(x, f.sfo.title_id); game |= u.eboot == EbootState::ok; data |= u.data; } return game && data; } // the disc, 1.29 and 1.28's data
 // The disc as an .iso, for players who have it that way: looked for in the same places, and used when there is no game folder there. Decrypted ones only; about any other, `problem` says what is wrong.
 struct Iso { fs::path file; Sfo sfo; std::string problem; };
 Iso find_iso(const std::vector<fs::path>& isos) {
@@ -178,14 +187,16 @@ void save_folder(const fs::path& p = chosen_game) {
 void check() {
     const int serial = ++check_serial; { std::lock_guard g(info_lock); info = {}; info.status = Status::checking; }
     std::thread([serial] { try {
-        Info r; ensure_data_folder(); const Found f = find_in(data_folder); std::vector<fs::path> folders;
+        Info r; ensure_data_folder(); const fs::path at = chosen_scan.empty() ? data_folder : whole(data_folder); Found f = find_in(at); std::vector<fs::path> folders;
+        fs::path near_it = chosen_scan.empty() ? fs::path() : beside(at); if (!near_it.empty() && all_there(f)) near_it.clear(); // as before
+        if (!near_it.empty()) { find_beside(at, near_it, f); kz_log("launcher: the chosen folder is the game's or an update's own, so its neighbours count too: %s", utf8(near_it).c_str()); }
         if (!f.disc.empty()) { r.folder = f.disc; r.ps3_game = f.disc / "PS3_GAME"; r.sfo = f.sfo; folders = f.updates; r.from_data_folder = true; }
         else if (!chosen_game.empty() && !find_ps3_game(chosen_game).empty()) { r.ps3_game = find_ps3_game(chosen_game); r.folder = r.ps3_game.parent_path(); read_sfo(r.ps3_game / "PARAM.SFO", r.sfo); folders = updates_near(r.folder); }
         if (r.ps3_game.empty() || (r.from_data_folder && !game_version(r.sfo.title_id))) if (const Iso i = find_iso(f.isos); !i.file.empty() && (r.ps3_game.empty() || (i.problem.empty() && game_version(i.sfo.title_id)))) {
-            std::string why = i.problem; fs::path at; if (why.empty()) if (at = iso_open(i.file, why); at.empty()) why = SYSTEM + std::string(" could not open \"") + utf8(i.file.filename()) + "\" (" + why + "). Unpack it into a folder in the DATA FOLDER, then SCAN AGAIN.";
-            r.iso = i.file; folders = f.updates; if (at.empty()) { r.status = Status::iso_problem; r.detail = why; kz_log("launcher: %s", why.c_str()); if (game_version(i.sfo.title_id)) r.sfo = i.sfo; } else { r.folder = at; r.ps3_game = at / "PS3_GAME"; r.sfo = i.sfo; r.from_data_folder = true; } }
+            std::string why = i.problem; fs::path open; if (why.empty()) if (open = iso_open(i.file, why); open.empty()) why = SYSTEM + std::string(" could not open \"") + utf8(i.file.filename()) + "\" (" + why + "). Unpack it into a folder in the DATA FOLDER, then SCAN AGAIN.";
+            r.iso = i.file; folders = f.updates; if (open.empty()) { r.status = Status::iso_problem; r.detail = why; kz_log("launcher: %s", why.c_str()); if (game_version(i.sfo.title_id)) r.sfo = i.sfo; } else { r.folder = open; r.ps3_game = open / "PS3_GAME"; r.sfo = i.sfo; r.from_data_folder = true; } }
         if (r.iso.empty() || r.ps3_game.empty()) iso_close(); // not needed, or not any more
-        find_dlc(data_folder, 4, r.dlc); if (!r.from_data_folder && !r.folder.empty()) find_dlc(r.folder.parent_path(), 2, r.dlc); // beside a game chosen with an earlier launcher too, as with its updates
+        find_dlc(at, 4, r.dlc); if (!near_it.empty()) find_dlc(near_it, 2, r.dlc); if (!r.from_data_folder && !r.folder.empty()) find_dlc(r.folder.parent_path(), 2, r.dlc); // beside a game chosen with an earlier launcher too, as with its updates
         for (int n = 1; n <= 9; n++) if (!r.dlc.file[n].empty() || !r.dlc.locked[n].empty() || r.dlc.odd[n]) kz_log("launcher: map pack %d: %s", n, !r.dlc.file[n].empty() ? utf8(r.dlc.file[n]).c_str() : !r.dlc.locked[n].empty() ? ("still encrypted, not used: " + utf8(r.dlc.locked[n])).c_str() : "damaged, not used");
         const GameVersion* gv = game_version(r.sfo.title_id); std::vector<fs::path> fit = folders; // a disc whose data was not compared with the European one's: only updates of its own, or without papers
         if (!gv || !gv->alike) std::erase_if(fit, [&](const fs::path& x) { Sfo s; read_sfo(x / "PARAM.SFO", s); return !s.title_id.empty() && s.title_id != r.sfo.title_id; });

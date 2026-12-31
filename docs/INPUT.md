@@ -261,3 +261,13 @@ PC SETTINGS > CONTROLLER, OFF at first. `runtime/src/pad_map.{h,cpp}` holds the 
 - **Older faults found on the way**: with INPUT DELAY: REDUCED the game's own southpaw layouts and INVERT X did nothing; the grenade tab showed the original R2 until the first prompt, for Xbox controllers and the keyboard too.
 - The frame of a slider was drawn outside its list when the page scrolled (the engine cuts off words, not frames): `slider_outside` leaves it out, in the hook on every widget's drawing (0x474578, through the function table, so nobody builds the game code again).
 - **Tests**: `tests/pad` (57,026 checks), `tests/text`. In play, without a window: `tools/bench/padmenu.py` (the page), `padplay.py`, `padcheck.py` (every button), `padrate.py` (turning speed). `KZ_PAD_CHECK=1` compares each answer with the engine's own as long as the copied layout is unchanged. `KZ_TEXT_LANG=0..15` shows our texts in that language.
+
+## The looking stick beside a mouse, and its trembling (30 December 2026, issue 122)
+`runtime/src/stick_use.h`, no engine in it, checked by `tests/pad/test_use.cpp`; used by `stick_main` (kbm.cpp) every 2 ms. Which device is in use is `kbm_active()`: the newer of `kbm_time` and `pad_time`.
+- `MouseMeant`: while the controller was used within the last second, the mouse sets `kbm_time` only after 20 counts of way within 100 ms. Every count still turns the view.
+- `StickUse`: whether the stick steers. Without the mouse always. With it, a stick goes on until it lay still for 2.5 s (four steps of 127 are no movement) and is not pushed past 37 %; it comes back when pushed that far, or moved 12 % from where it rested once the mouse was quiet for 0.3 s. It says itself that the controller is in use: before, only the engine's poll did, and only from 37 % on.
+- The place it hands on follows the stick over 40 ms and is never more than 3 % of the way from it, so a movement and a letting go show at once. LINEAR and DYNAMIC use it in vehicles and with INPUT DELAY: ORIGINAL too (`steady_x`, `steady_y`).
+- `LastGood`: an XInput controller that does not answer keeps its last state for 100 ms.
+- `look_count`: what a count was worth in the tick that the engine has just turned by. The late view must add up with that and not with the zoom of the next tick, or it jumps while the sights go up and down.
+- Tests: `KZ_STICK_WHY=1` logs why the stick does not steer. `KZ_PAD_LIVE` keeps its last state while its file is being replaced.
+

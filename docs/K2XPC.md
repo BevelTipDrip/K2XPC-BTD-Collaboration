@@ -171,6 +171,7 @@ warm light, a clock, and the player's own game art (`ICON0.PNG`, `PIC1.PNG` from
   `scan_folder` in k2xpc.cfg; DATA FOLDER then says "(chosen)"). Choosing K2XPC's own data folder goes back to it. Nothing is written into
   a chosen folder (the READ ME goes only into K2XPC's own). Any folder may be chosen, a whole drive too: what cannot be read is passed over
   (`subdirs`, `there` in launcher.cpp; before, a step of a directory iterator that failed ended the program). With many buttons they get narrower.
+  Picking the game's own folder, PS3_GAME, a USRDIR or an update's folder works too (30 December 2026): the launcher then also looks two folders deep beside it.
 - **The first build**: BUILD GAME CODE runs `game_build_run` on a thread with a progress bar (stage, files, seconds); CANCEL stops it.
   The check after starting (`game_build_current`) hashes about 180 MB, in the background.
 - **Play** returns the EBOOT and `<install>/userdata` to `main`, which runs the game in the same process. SAVES opens that folder;

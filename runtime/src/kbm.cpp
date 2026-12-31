@@ -8,6 +8,7 @@
 #include "pad_map.h"
 #include "pad_share.h"
 #include "stick_curve.h"
+#include "stick_use.h"
 #include "port_settings.h"
 #include "trophy.h"
 #include "trophy_rows.h"
@@ -113,7 +114,8 @@ static void key_event(int k, bool down) {
 }
 static void release_all() { for (auto& h : held) h = false; swallow = 0; }
 static std::atomic<s64> circled, sided;                                // for valves: thousandths of a radian the mouse went round clockwise, and counts to the right in straight strokes
-static void mouse_event(int dx, int dy) { if (!dx && !dy) return; if (static const bool lat = getenv("KZ_LATENCY") != nullptr; lat) { static u64 last; LARGE_INTEGER q; QueryPerformanceCounter(&q); if ((u64)q.QuadPart - last > 3000000) kz_log("lat input %lld", q.QuadPart); last = q.QuadPart; } /* the first movement after 0.3 s still */ if (static const bool log = getenv("KZ_RAW_TEST") != nullptr; log) kz_log("raw: mouse %d %d", dx, dy); moved_x += dx; moved_y += dy; kbm_time = now_ms(); static Turning t; const auto [round, straight] = t.add(dx, dy, kbm_time); circled += (s64)std::lround(round * 1000); sided += (s64)straight; }
+bool kbm_active();
+static void mouse_event(int dx, int dy) { if (!dx && !dy) return; if (static const bool lat = getenv("KZ_LATENCY") != nullptr; lat) { static u64 last; LARGE_INTEGER q; QueryPerformanceCounter(&q); if ((u64)q.QuadPart - last > 3000000) kz_log("lat input %lld", q.QuadPart); last = q.QuadPart; } /* the first movement after 0.3 s still */ if (static const bool log = getenv("KZ_RAW_TEST") != nullptr; log) kz_log("raw: mouse %d %d", dx, dy); moved_x += dx; moved_y += dy; const u64 now = now_ms(); if (static MouseMeant meant; kbm_active() || meant.add(dx, dy, (s64)now, (s64)pad_time.load())) kbm_time = now; static Turning t; const auto [round, straight] = t.add(dx, dy, now); circled += (s64)std::lround(round * 1000); sided += (s64)straight; }
 bool kbm_active() { return kbm_time >= pad_time; }
 void kbm_pad_used() { pad_time = now_ms(); }
 
@@ -249,7 +251,7 @@ static struct VehLate { u64 time = 0; double mx = 0, my = 0, kx = 0, ky = 0, yaw
 // camera (+D8 of it) goes only 0.4 of the way to those angles in each tick, of which there are 15 a second: tank_carry.
 static struct Exo { u32 self = 0, who = 0; u64 time = 0, shown = 0; bool early = false; float slow = 1; double mx = 0, my = 0, done = 0, kx = 0, ky = 0; } exo; // the one the player sits in. mx, my: the counts of its last look tick, done: those its heading has in it; kx, ky: degrees per count
 static struct Tank { double yaw = 0, up = 0; float at_yaw = 0, at_up = 0; u64 time = 0; u32 self = 0, cam = 0; /* the tank's camera and what it moves, an entity */ double did_yaw = 0, did_up = 0; /* and how far it came */ float near_by[3]{}; /* how far zooming in moves it, along its right, ahead and up */ } tank_now; // what the mouse asked of a tank's camera in this tick, radians as at +190 and +194, and what these were
-static void aim_steady(PPUContext& ctx, u8* base, u32 weapon, u32 self), aim_steady_end();
+static void aim_steady(PPUContext& ctx, u8* base, u32 weapon, u32 self), aim_steady_end(); static double look_count = 0; // degrees that a count was worth in the soldier's last look tick: while the sights go up the next one has another
 // What the engine makes of a pushed stick (81F10), read from its own curves: the push as a whole counts, not each axis for itself. Its length, at most 1, below a dead zone is nothing and else goes through one curve; its angle is
 // drawn towards the axes by another (81B50), and the direction stays. Working out each axis alone, as here until 23 December 2026, slowed a diagonal push down twice (GitHub issue 79: 0.19 of the top speed sideways instead of 0.71).
 static struct Response { static constexpr int N = 256; float length[N + 1]{}, angle[N + 1]{}, dead = .29f; u32 from[2]{}; u64 at = 0; bool have = false; } response; static std::mutex response_lock;
@@ -264,6 +266,7 @@ static void response_learn(PPUContext& ctx, u8* base, u32 joystick, u32 curves) 
     for (int i = 0; i <= n.N; i++) { const float t = (float)i / n.N; n.length[i] = value(of[0], t); n.angle[i] = angled ? value(of[1], t * 90) : t * 90; } std::lock_guard g(response_lock); r = n;
 }
 static std::atomic<float> engine_dead{ .29f }; // where the game's own turning begins: at 13 % with HIGH PRECISION of its CONTROLS page (another curve, +10 of the curves), else at 29 %
+static std::atomic<float> steady_x{ 0 }, steady_y{ 0 }; static std::atomic<u64> steady_time{ 0 }; // the looking stick without its trembling (stick_main)
 static float curve_dead() { return gfx_now(stick_left ? GFX_ZONE_LEFT : GFX_ZONE_RIGHT) ? .30f : engine_dead.load(); } // .30: where stick_zone.h puts the edge of the player's own dead zone
 static Way response_to(float x, float y) { // the stick's place, -1 to 1 each, to parts of the top speeds
     if (const int curve = pad_curve()) { const Push p = stick_curve(curve, x, y, curve_dead()); return { p.x, p.y }; }
@@ -286,7 +289,7 @@ static float ride_slow(PPUContext& ctx, u8* base, u32 from, u32 self) { // zoome
 HOOK(00081F10) { // (joystick, float* right, float* up, curve)
     const u32 from = (u32)ctx.lr /* who asks: 22D214 an exoskeleton's controller, BF360 a tank's camera, 14D7E4 a vehicle's gun, which only wants to know whether anybody turns */, at = (u32)ctx.r[3], px = (u32)ctx.r[4], py = (u32)ctx.r[5], self = (u32)ctx.r[31]; const u32 weapon = (u32)ctx.r[28], curves = (u32)ctx.r[6]; orig_00081F10(ctx, base);
     float ratio[2] = { 1, 1 }; if (pad_custom()) { // the player's own inversion and sensitivity, for the controller only: the mouse's counts come below
-        const u32 pr = pad_profile(); if (const int curve = pad_curve(); curve && pr) { const u32 cs = curves ? curves : ld32(P(at + 192)); engine_dead = mapped(pr + 23308) && ld8(P(pr + 23310)) & 2 && mapped(cs) && ld32(P(cs + 16)) && ld8(P(at + 188)) ? .1333f : .29f; stick_left = look_left(); const u32 ix = ld32(P(pr + 0x148)), iy = ld32(P(pr + 0x14C)); if (ix < 4 && iy < 4) { const Push p = stick_curve(curve, (ldf(at + 100 + ix * 4) * 127.5f - .5f) / 127, (ldf(at + 100 + iy * 4) * 127.5f + .5f) / 127, curve_dead()); /* the engine has the middle, 128, half a step off */ stf(px, P(pr + 0x5B)[0] ? -p.x : p.x); stf(py, P(pr + 0x5A)[0] ? -p.y : p.y); } } // for what the engine turns itself: vehicles, and all with INPUT DELAY: ORIGINAL
+        const u32 pr = pad_profile(); if (const int curve = pad_curve(); curve && pr) { const u32 cs = curves ? curves : ld32(P(at + 192)); engine_dead = mapped(pr + 23308) && ld8(P(pr + 23310)) & 2 && mapped(cs) && ld32(P(cs + 16)) && ld8(P(at + 188)) ? .1333f : .29f; stick_left = look_left(); const u32 ix = ld32(P(pr + 0x148)), iy = ld32(P(pr + 0x14C)); if (ix < 4 && iy < 4) { float sx = (ldf(at + 100 + ix * 4) * 127.5f - .5f) / 127, sy = (ldf(at + 100 + iy * 4) * 127.5f + .5f) / 127; /* the engine has the middle, 128, half a step off */ if (const float qx = steady_x, qy = steady_y; now_ms() - steady_time < 50 && std::hypot(qx - sx, qy - sy) < .05f) { sx = qx; sy = qy; } const Push p = stick_curve(curve, sx, sy, curve_dead()); stf(px, P(pr + 0x5B)[0] ? -p.x : p.x); stf(py, P(pr + 0x5A)[0] ? -p.y : p.y); } } // for what the engine turns itself: vehicles, and all with INPUT DELAY: ORIGINAL
         float x = 1, y = 1; if (soldier_look) { look_speed(x, y, ratio); if (!port_settings().direct_input) { const u32 who = mem_ok(self) ? ld32(P(self + 0x10)) : 0; const float k = zoom_factor(who) / sights_factor(sight_in_use(ctx, base, who)); ratio[0] *= k; ratio[1] *= k; } } /* the engine multiplies with its own factor afterwards */ else ratio[0] = ratio[1] = pad_vehicle_factor(); const float turn_x = pr && (P(pr + 0x5B)[0] != 0) != pad_invert_x() ? -1.f : 1.f, turn_y = pr && (P(pr + 0x5A)[0] != 0) != pad_invert_y() ? -1.f : 1.f;
         stf(px, ldf(px) * ratio[0] * turn_x); stf(py, ldf(py) * ratio[1] * turn_y); }
     if (soldier_look && port_settings().direct_input) response_learn(ctx, base, at, curves); if (soldier_look && mem_ok(self)) aim_steady(ctx, base, weapon, self);
@@ -318,7 +321,7 @@ HOOK(00081F10) { // (joystick, float* right, float* up, curve)
     if (soldier_look) { u32 pr = ld32(P(MODES + 0x240)); vx *= profile_factor(ldf(pr + 0x160)); vy *= profile_factor(ldf(pr + 0x164)); }
     // Degrees per count. While aiming the engine slows looking down by the sights' zoom (weapon_zoom) in its smoothing (+30C), which the mouse and the direct controller
     // leave out: so the counts carry it themselves, as the late turn shows them. Measured: without it an aimed turn came out 2.2 times too large and jumped at each tick.
-    const float deg = soldier_look ? .005f * mouse_speed * aim_now * weapon_zoom : .005f * vehicle_speed; stf(px, ldf(px) + j->dx * deg / (vx * dt) * (soldier_look ? 1.f : ride_more(self))); stf(py, ldf(py) + (invert_y ? 1 : -1) * j->dy * deg * up / (vy * dt) * (soldier_look ? 1.f : ride_more(self)));
+    const float deg = soldier_look ? .005f * mouse_speed * aim_now * weapon_zoom : .005f * vehicle_speed; if (soldier_look) look_count = deg; stf(px, ldf(px) + j->dx * deg / (vx * dt) * (soldier_look ? 1.f : ride_more(self))); stf(py, ldf(py) + (invert_y ? 1 : -1) * j->dy * deg * up / (vy * dt) * (soldier_look ? 1.f : ride_more(self)));
 }
 PPU_FUNC(sub_00135448); // the weapon in a character's hands
 static PPUFunc* exo_legs_orig;
@@ -399,11 +402,11 @@ HOOK(00173E80) { // the soldier. +30C smooths the stick and bends it towards tar
     if (late.took && mem_ok(who)) { u32 w = guest(ctx, base, sub_00135448, who); if (!mem_ok(w)) w = 0; const u32 z = w ? guest_virtual(ctx, base, w, 0x304) : 0; camera_angles(ctx, base, w); // the sights in use (1.29: +304 of the weapon's table; 1.01 had +2F8)
         // The mouse keeps the turning it had (sights not counted: +2F8 found nothing on 1.29 and the mouse was set up that way); the controller gets the sights' factor (stick_main).
         weapon_zoom = ldf(self + 0x310); const float zoom = zoom_factor(who); stick_zoom = pad_custom() ? zoom : sights_factor(z);
-        { u32 items = 0; const bool aims = w && mem_ok(z) && sights(ctx, base, w, items) && z != ld32(P(items)); aim_now = (aims ? aim_speed / 100 : 1.f) * (kbm_active() ? zoom : 1.f); aim_sight = aims ? z : 0; } // the first of a weapon's sights is none
+        { u32 items = 0; const bool aims = w && mem_ok(z) && sights(ctx, base, w, items) && z != ld32(P(items)); aim_now = (aims ? aim_speed / 100 : 1.f) * zoom; /* the stick's way is divided by it and so does not change */ aim_sight = aims ? z : 0; } // the first of a weapon's sights is none
         if (static const bool dbg = getenv("KZ_DBG_ZOOM"); dbg) { static float was = -1; if (stick_zoom != was) { was = stick_zoom; kz_log("controller: sights factor %.3f", (float)stick_zoom); } } }
     if (Joy* j = player_joy()) {
         const double deg = .005 * mouse_speed * aim_now * weapon_zoom, lo = ldf(who + 0x1A4) * 57.29578, hi = ldf(who + 0x1A8) * 57.29578; std::lock_guard g(late_lock); auto& l = late; l.on = l.took && direct; /* INPUT DELAY: ORIGINAL keeps the console's 15 Hz view for the mouse too */ l.time = now_ms(); l.kx = deg; l.ky = invert_y ? deg : -deg; l.lo = lo; l.hi = hi; l.at_was = l.at; l.at = ldf(self + 0x78) * 57.29578; l.mx = j->mx; l.my = j->my;
-        l.yaw[0] = l.yaw[1]; l.pitch[0] = l.pitch[1]; if (l.took) { l.yaw[1] += j->dx * l.kx; double to = before + j->dy * l.ky; if (lo < hi) to = std::min(std::max(to, lo), hi); l.pitch[1] += to - before; }
+        l.yaw[0] = l.yaw[1]; l.pitch[0] = l.pitch[1]; if (l.took) { l.yaw[1] += j->dx * look_count; double to = before + j->dy * (invert_y ? look_count : -look_count); if (lo < hi) to = std::min(std::max(to, lo), hi); l.pitch[1] += to - before; }
     }
     if (static const bool log = getenv("KZ_CAM_LOG") != nullptr; log) kz_log("%llu tick mouse %.2f %.2f pitch %.4f zoom %.3f on %d limits %.1f %.1f heading %.4f sum %.4f %.4f aim %.3f", now_ms(), late.mx, late.my, late.at, weapon_zoom, late.on, late.lo, late.hi, ldf(self + 0x74) * 57.29578, late.yaw[1], late.pitch[1], aim_now.load()); if (static const bool log = getenv("KZ_CAM_LOG") != nullptr; log) kz_log("offsets: aim %.3f %.3f  shot %.3f %.3f  body %.4f %.4f  mouse in use %d", ldf(self + 0x348), ldf(self + 0x34C), ldf(self + 0x374), ldf(self + 0x378), ldf(who + 0x58C), ldf(who + 0x590), (int)kbm_active());
 }
@@ -1066,20 +1069,25 @@ bool pad_host_state(PadState& p); // input.cpp
 static void stick_main() {
     SetThreadDescription(GetCurrentThread(), L"controller turning");
     auto wants = [](Way want, Way full) { LARGE_INTEGER t; std::lock_guard g(stick.lock); QueryPerformanceCounter(&t); stick_until(t.QuadPart); stick.want = want; stick.full = full; stick.seen = t.QuadPart; }; auto still = [] { std::lock_guard g(stick.lock); stick.want = stick.speed = {}; };
+    static const double hz = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return (double)f.QuadPart; }(); StickUse use;
     for (;;) {
         Sleep(2);
-        if (!port_settings().direct_input || now_ms() - soldier_tick > 250 || movie_paused()) { still(); continue; }
-        PadState p; pad_host_state(p); if (stick_left) { p.rx = p.lx; p.ry = p.ly; } const float sx = (p.rx - 128) / 127.f, up = (128 - p.ry) / 127.f; const float deg = .005f * mouse_speed * aim_now; const Way want = response_to(sx, up);
-        // While the mouse and the keyboard were used last, a controller lying by does not steer: a stick resting off its middle by more than
-        // the dead zone but less than what counts as using the controller (37 %, input.cpp) turned the view by itself and pulled against
-        // the mouse. A button, or a stick pushed further, makes the controller the one in use again (kbm_pad_used).
-        if (kbm_active()) {
-            if (want.x || want.y) if (static u64 said; now_ms() - said > 60000) { said = now_ms(); kz_log("controller: the right stick rests at %.0f %% %.0f %%; left out while the mouse is in use", sx * 100, up * 100); }
+        static const bool why = getenv("KZ_STICK_WHY") != nullptr; auto say = [&](const char* w) { if (static const char* was; why && w != was) { was = w; kz_log("why: %s", w); } };
+        if (now_ms() - last_tick > 250 || movie_paused()) { say("not in play"); still(); continue; }
+        // While the mouse and the keyboard were used last, a controller lying by does not steer: a stick resting off its middle by more than the dead zone but less than what counts as using the controller (37 %, input.cpp) turned
+        // the view by itself and pulled against the mouse. One in a hand goes on steering beside the mouse (stick_use.h). It is asked for in vehicles and with INPUT DELAY: ORIGINAL too: there it says which of the two is in use.
+        PadState p; pad_host_state(p); if (stick_left) { p.rx = p.lx; p.ry = p.ly; } LARGE_INTEGER t; QueryPerformanceCounter(&t); const float px = (p.rx - 128) / 127.f, py = (128 - p.ry) / 127.f; const auto s = use.step(px, py, curve_dead(), kbm_active(), (s64)(now_ms() - kbm_time), t.QuadPart * 1000. / hz);
+        if (s.used) kbm_pad_used(); steady_x = s.x; steady_y = s.y; steady_time = now_ms();
+        if (!port_settings().direct_input || now_ms() - soldier_tick > 250) { say("nobody on foot"); still(); continue; }
+        const float deg = .005f * mouse_speed * aim_now; const Way want = response_to(s.x, s.y); say(s.steers ? "stick" : "left out");
+        if (!s.steers) {
+            if (want.x || want.y) if (static u64 said; now_ms() - said > 60000) { said = now_ms(); kz_log("controller: the right stick rests at %.0f %% %.0f %%; left out while the mouse is in use", px * 100, py * 100); }
             still(); continue;
         }
         // The game lets the stick's speed rise at a limited rate, aimed and from the hip alike (aimed it also turns slower by the sights' factor): at full deflection about 0.4 s to the top speed,
         // a small push gets there at once; letting go stops at once (measured with INPUT DELAY ORIGINAL in Corinth Sands, tools/bench/adsrate.py, AIM=0 from the hip). The same here, without the delay.
-        const float zoom = stick_zoom; wants(want, { stick_sign_x * zoom * stick_vx / deg, (invert_y ? 1 : -1) * stick_sign_y * zoom * stick_vy / deg }); // the inverse of what HOOK(00081F10) does with counts
+        const float zoom = stick_zoom; if (static const bool log = getenv("KZ_STICK_WHY") != nullptr; log) { static float zx, vx, vy, dg; if (zoom != zx || stick_vx != vx || stick_vy != vy || deg != dg) kz_log("why: sights %.4f speeds %.2f %.2f count %.5f", zx = zoom, vx = stick_vx, vy = stick_vy, dg = deg); }
+        wants(want, { stick_sign_x * zoom * stick_vx / deg, (invert_y ? 1 : -1) * stick_sign_y * zoom * stick_vy / deg }); // the inverse of what HOOK(00081F10) does with counts
     }
 }
 // ---- aim assist: none with the mouse, unless AIM ASSIST is on (then as below for a controller, except +30C and +104: those would smooth the mouse as well). Besides the pull and the slowing of the view near a target (+30C of the soldier, +104 of a mounted gun, above) the engine bends the shots: where the player's controls work out the point
