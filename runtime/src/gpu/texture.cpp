@@ -186,7 +186,7 @@ static SmallTexture* small_take(const Format& f, u32 w, u32 h) { // the next one
     return s.all[s.hand - 1];
 }
 static Image* small_piece(const TexDesc& d, const Format& f, u32 bytes) {
-    const u64 home = homes_on ? texture_home() : 0; alignas(32) u8 src[1024]; guest_read(d.ea, bytes); memcpy(src, guest(d.ea), bytes); stat_texture_hashes++; stat_small++; // what is looked up is what is copied, whatever the game writes meanwhile
+    const u64 home = homes_on ? texture_home() : 0; alignas(32) u8 src[1024]; guest_read(d.ea, bytes); memcpy(src, guest(d.ea), bytes); static const bool salt = getenv("KZ_TEST_SALT") != nullptr; if (salt) { extern u64 stat_flips; src[0] ^= (u8)(stat_flips & 7); src[4] ^= (u8)(stat_flips >> 3 & 7); src[8] ^= (u8)(stat_flips >> 6 & 7); } stat_texture_hashes++; stat_small++; // what is looked up is what is copied, whatever the game writes meanwhile
     const u64 what[4] = { hash_bytes(src, bytes), (u64)d.w << 48 | (u64)d.h << 32 | (u32)d.fmt << 16 | (u32)d.order << 8 | d.linear, d.pitch, home }; const u64 key = hash_bytes(what, sizeof what) | 1;
     if (auto k = small_known.find(key); k != small_known.end()) { k->second->i.last_batch = cur->id; return &k->second->i; }
     static constexpr u32 BLOCK = 16384; static u8* p; static u32 off, left; static u64 batch; const u32 size = d.w * d.h * f.block_bytes;
