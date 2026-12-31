@@ -7,7 +7,7 @@
 // The arithmetic is the console's, in the program's order and cut off, so that what goes on into the next frame is the same to the last bit. What it does for every frame anew, though it is always the same (the angles of the transforms), is done once here.
 // Transforms run over eight lines, moments or bands side by side. The Huffman trees are the module's own, with a short cut for the first eight bits.
 //
-// What we do not know (read() says no, before anything is written, and the original does it): other blocks than long ones, bits kept back from the frame before, other rates and numbers of channels, a frame in two pieces.
+// What we do not know (read() says no, before anything is written, and the original does it): bits kept back from the frame before, other rates and numbers of channels, a frame in two pieces.
 #include "mp3s.h"
 #include <immintrin.h>
 #include <algorithm>
@@ -129,12 +129,12 @@ void thirty_two(W* a, W* b, const W* x, const W* c) {
 // ---- what the module knows by heart
 struct Tree { u32 more; const u8* root; u16 quick[256]; }; // more: bits behind a 15. quick, by the first eight bits: how many of them << 8 | the two values, or 8000 | where in the tree to go on
 struct Known {
-    const u8 *tables, *module; alignas(64) float power[256], gain[352], window[LINES], mirrored[LINES]; W shape[4][36], c36[28], c32[31]; alignas(32) float ca[8], cs[8], turn[4][6 * 256]; Tree tree[32];
+    const u8 *tables, *module; alignas(64) float power[256], gain[384], window[LINES], mirrored[LINES]; W shape[4][36], c36[28], c32[31]; alignas(32) float ca[8], cs[8], turn[4][6 * 256]; Tree tree[32];
     Known(const u8* t, const u8* m); bool of(const mp3s::Song& s) const { return s.tables == tables && s.module == module; }
 };
 constexpr u32 GAIN = 0x2B2C, LOWEST = 256; // where in the tables a loudness of 0 is, and how many softer ones we have
 Known::Known(const u8* t, const u8* m) : tables(t), module(m) {
-    for (u32 i = 0; i < 256; i++) power[i] = num(t + 0x1E6C + i * 4); for (u32 i = 0; i < 352; i++) gain[i] = num(t + GAIN - LOWEST * 4 + i * 4); for (u32 i = 0; i < 544; i++) window[i] = num(t + 0x1570 + i * 4); for (u32 i = 0; i < 544; i++) mirrored[i] = window[543 - i];
+    for (u32 i = 0; i < 256; i++) power[i] = num(t + 0x1E6C + i * 4); for (u32 i = 0; i < 384; i++) gain[i] = num(t + GAIN - LOWEST * 4 + i * 4); for (u32 i = 0; i < 544; i++) window[i] = num(t + 0x1570 + i * 4); for (u32 i = 0; i < 544; i++) mirrored[i] = window[543 - i];
     for (u32 k = 0; k < 4; k++) for (u32 i = 0; i < 36; i++) { const float a = num(t + 0x22AC + k * 0x90 + i * 4), b = num(t + 0x24EC + k * 0x90 + i * 4); shape[k][i] = _mm256_setr_ps(a, b, a, b, a, b, a, b); } // (every other band is upside down)
     for (u32 i = 0; i < 28; i++) c36[i] = all(num(t + 0x2D00 + i * 4)); for (u32 i = 0; i < 31; i++) c32[i] = all(num(t + 0x1DF0 + i * 4)); for (u32 i = 0; i < 8; i++) { ca[i] = num(t + 0x226C + i * 4); cs[i] = num(t + 0x228C + i * 4); }
     static const u16 at[32] = { 0, 2, 0x10, 0x32, 0, 0x54, 0x92, 0xD0, 0x15E, 0x1EC, 0x27A, 0x378, 0x476, 0x574, 0, 0x972, 0xD70, 0xD70, 0xD70, 0xD70, 0xD70, 0xD70, 0xD70, 0xD70, 0x116E, 0x116E, 0x116E, 0x116E, 0x116E, 0x116E, 0x116E, 0x116E };
@@ -151,7 +151,7 @@ Known::Known(const u8* t, const u8* m) : tables(t), module(m) {
 }
 
 struct Spectrum { alignas(64) float re[POINTS], im[POINTS]; };
-struct Granule { u32 bits, values, shift, second, gain, kind, table[3], from[2], pre; u32 bands; }; // the length of its part of the frame, how many of its lines are in pairs, .., which of the two tables for the quarters, .., .., .. of the three regions, where they begin, ..; bands in which there is something
+struct Granule { u32 bits, values, shift, second, gain, how, kind, mixed, softer[3], table[3], from[2], pre; u32 bands; }; // the length of its part of the frame, how many of its lines are in pairs, .., which of the two tables for the quarters, .., .., the kind of block (2: three short ones, or that but for the first two bands; softer: each of them), .. of the three regions, where they begin, ..; bands in which there is something
 struct Work {
     alignas(64) float line[2][2][LINES], core[0x900], sound[2][mp3s::FRAME]; W moment[18][4]; Granule part[2][2]; const u8* after; u32 sum; // the spectrum; what goes on (first what the bands left, then the window's last 16 moments); two channels
     // the surround part: which channels are there, the cues of both moments, the steps they came in, those of the last frame
@@ -161,26 +161,33 @@ struct Work {
 Work& work() { static thread_local Work* const w = new (_mm_malloc(sizeof(Work), 64)) Work; return *w; }
 
 // ---- reading
+float large(u32 n) { // n to the power of 4/3 for what is not in the table, as the console's library works it out
+    const float y = (float)n; const u32 u = std::bit_cast<u32>(y); float m = bits((u & 0x807FFFFF) | 0x3F000000); int e = (int)(u >> 23) - 126; if (bits(0x3F3504F3) > m) { m += m; e--; } const float a = m + 1.f, b = m - 1.f, r = 1.f / a, d = b * r, q = fused(fused(-a, r, bits(0x3F800001)), d, d), q2 = q * q;
+    const float t = q * fused(fused(fused(q2, bits(0x3E990214), bits(0x3ECCAE10)), q2, bits(0x3F2AAABF)), q2, -b), l = fused(b, bits(0x3FB8AA3A), (float)e) + fused(b, bits(0x32A5705F), t * bits(0x3FB8AA3B)), x = bits(0x3FAAAAAA) * l; const int i = (int)(x + bits(0x3F7FFFFF)); const float p = ((float)i - x) * bits(0x3F317217), p2 = p * p;
+    const float c = fused(p, fused(p, fused(p, bits(0xB9142E40), bits(0x3AAE4F6F)), bits(0xBC08026D)), bits(0x3D2AA0E5)), f = fused(p, fused(p, fused(p, bits(0xBE2AAA4F), bits(0x3EFFFFFD)), -1.f), 1.f); return fused(p2 * p2, c, f) * bits((u32)(i + 127) << 23);
+}
 struct Bits { const u8* p; u32 at = 0; u64 next() const { u64 v; memcpy(&v, p + (at >> 3), 8); return _byteswap_uint64(v) << (at & 7); } u32 get(u32 n) { const u32 v = (word(p + (at >> 3)) >> 8 << (at & 7) & 0xFFFFFF) >> (24 - n); at += n; return v; } }; // get: up to 17 (of more the last ones are 0, as with the original)
-bool spectrum(const Known& k, const u8* p, u32 at, Granule& g, u32 sum, const u8* part, float* x) { // the loudness of each band (part), then the lines
-    const u8* const wide = k.module + 0x110E0; const float* const gains = k.gain + LOWEST - g.gain + sum; const u32 end = at + g.bits; u32 band = 0, left = 0, last = ~0u, now = 0; float gain = 0; float* const stop = x + LINES;
-    static const u8 usual[22] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 3, 3, 2, 0 }; Bits b{ p, at };
-    auto next_band = [&] { left = wide[band]; if (band == 21) { gain = 0; now = 21; } else { gain = gains[(part[band] + (g.pre ? usual[band] : 0)) << g.shift]; now = band; } band++; };
-    const u32 parts[3] = { std::min(g.values, g.from[0]), g.values > g.from[0] ? std::min(g.values, g.from[1]) - g.from[0] : 0, g.values > g.from[1] ? g.values - g.from[1] : 0 };
+bool spectrum(const Known& k, const u8* p, u32 at, Granule& g, u32 sum, const u8* part, float* x) { // the loudness of each band (part), then the lines: pairs, then quarters
+    const float* const gains = k.gain + LOWEST - g.gain + sum; const u32 end = at + g.bits; u32 band = 0, left = 0; s32 last[4] = { -1, -1, -1, -1 }, now = 0; float gain = 0; u32 which = 3, apart = 1; const bool three = g.kind == 2; float* const first = x; Bits b{ p, at };
+    static const u8 usual[22] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 3, 3, 2, 0 };
+    // which lines come next. Short blocks: a band of the first, of the second, of the third, and their lines lie in turns
+    const u32 other = g.mixed ? 0 : 1; const u8 *const wide = k.module + (three ? other ? 0x10950 : 0x107F0 : 0x110E0), *const begins = k.module + (other ? 0x10D60 : 0x10AB0), *const whose = k.module + (other ? 0x11050 : 0x11020), *const number = k.module + (other ? 0x110B0 : 0x11080); if (three && g.mixed) last[0] = last[1] = last[2] = 2;
+    auto next_band = [&] { left = wide[band]; if (three) { which = whose[band]; apart = which == 3 ? 1 : 3; now = number[band]; x = first + half(begins + band * 2); gain = gains[(which == 3 ? 0 : g.softer[which] * 8) + (part[band] << g.shift)]; } else if (band == 21) { gain = 0; now = 21; } else { gain = gains[(part[band] + (g.pre ? usual[band] : 0)) << g.shift]; now = band; } band++; };
+    memset(x, 0, LINES * 4); const u32 parts[3] = { std::min(g.values, g.from[0]), g.values > g.from[0] ? std::min(g.values, g.from[1]) - g.from[0] : 0, g.values > g.from[1] ? g.values - g.from[1] : 0 };
     for (u32 r = 0; r < 3; r++) {
         const Tree& t = k.tree[g.table[r]]; for (u32 n = parts[r]; n; n--) {
             if (!left) next_band(); left--; u64 v = b.next(); u32 used, e = t.quick[v >> 56]; if (e & 0x8000) { const u8* q = k.tables + (e & 0x7FFF) * 2; s32 h = half(q); used = 8; while (h < 0) { q += 2; if (v << used >> 63) q -= 2 * h; h = half(q); used++; if (used > 24) return false; } e = (u32)h; } else { used = e >> 8; e &= 255; }
-            v <<= used; if (e) last = now; u32 a = e >> 4, c = e & 15;
-            for (u32 q = 0; q < 2; q++) { u32 m = q ? c : a; if (m == 15 && t.more) { m += (u32)(v >> (64 - t.more)); v <<= t.more; used += t.more; if (m > 255) return false; } float y = k.power[m]; if (m) { if (v >> 63) y = -y; v <<= 1; used++; } x[q] = y * gain; } // (above 255 it works out the power)
-            x += 2; b.at += used; // (at most 288 pairs)
+            v <<= used; if (e) last[which] = now; const u32 two[2] = { e >> 4, e & 15 };
+            for (u32 m : two) { if (m == 15 && t.more) { m += (u32)(v >> (64 - t.more)); v <<= t.more; used += t.more; } float y = m > 255 ? large(m) : k.power[m]; if (m) { if (v >> 63) y = -y; v <<= 1; used++; } *x = y * gain; x += apart; } b.at += used;
         }
     }
     // the quarters: four lines, each 0 or 1, until the bits or the lines are used up
     for (u32 n = (LINES / 2 - g.values) / 2; n && (s32)(end - b.at) > 0; n--) {
-        u64 v = b.next(); u32 some; if (g.second) { b.at += 4; some = ~(u32)(v >> 60) & 15; if ((s32)(end - b.at) <= 0) break; } else { static const u8 code[32] = { 0xB6, 0xF6, 0xD6, 0xE6, 0x76, 0x56, 0x95, 0x95, 0x65, 0x65, 0x35, 0x35, 0xA5, 0xA5, 0xC5, 0xC5, 0x24, 0x24, 0x24, 0x24, 0x14, 0x14, 0x14, 0x14, 0x44, 0x44, 0x44, 0x44, 0x84, 0x84, 0x84, 0x84 }; const u32 e = v >> 63 ? 1 : code[v >> 58]; b.at += e & 15; some = e >> 4; }
-        v = b.next(); bool over_ = false; for (u32 q = 0; q < 4; q++) { if (!(q & 1)) { if (!left) next_band(); left--; } float y = 0; if (some & 8 >> q) { if ((s32)(end - b.at) <= 0) { over_ = true; break; } y = v >> 63 ? -gain : gain; v <<= 1; b.at++; last = now; } x[q] = y; } if (over_) return false; x += 4; // (the bits end within a quarter)
+        u64 v = b.next(); u32 some; if (g.second) { b.at += 4; some = ~(u32)(v >> 60) & 15; } else { static const u8 code[32] = { 0xB6, 0xF6, 0xD6, 0xE6, 0x76, 0x56, 0x95, 0x95, 0x65, 0x65, 0x35, 0x35, 0xA5, 0xA5, 0xC5, 0xC5, 0x24, 0x24, 0x24, 0x24, 0x14, 0x14, 0x14, 0x14, 0x44, 0x44, 0x44, 0x44, 0x84, 0x84, 0x84, 0x84 }; const u32 e = v >> 63 ? 1 : code[v >> 58]; b.at += e & 15; some = e >> 4; }
+        if ((g.second || three) && (s32)(end - b.at) <= 0) break; v = b.next();
+        for (u32 q = 0; q < 4; q++) { if (!(q & 1)) { if (!left) next_band(); left--; } if (some & 8 >> q) { if ((s32)(end - b.at) <= 0) return false; *x = v >> 63 ? -gain : gain; v <<= 1; b.at++; last[which] = now; } x += apart; } // (the bits end within a quarter: that was not seen)
     }
- memset(x, 0, (stop - x) * 4); g.bands = word(k.tables + 0x2D7C + (last + 1) * 4); return g.bands <= BANDS;
+    const s32 most = std::max({ last[0], last[1], last[2] }); g.bands = word(k.tables + (three && most >= 0 ? 0x30B8 + (most + 1) * 4 : 0x2D7C + (last[3] + 1) * 4)); return g.bands <= BANDS;
 }
 
 // The cues: numbers -8 to 8 in pairs, by a tree for each largest number (2, 4, 6, 8) and each way they were made
@@ -222,14 +229,18 @@ bool mp3s::read(const Song& s) {
     w.sum = joint; static const u16 rates[15] = { 0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320 }; const u32 size = 144000 * rates[h >> 12 & 15] / 44100 + (h >> 9 & 1); if (size > s.size || size < 0x204) return false;
     Bits b{ f, 32 }; if (b.get(9)) return false; b.get(3); u32 same[2]; for (u32& v : same) v = b.get(4); u32 total = 0; const u8* const edge = s.module + 0x112F0;
     for (u32 g = 0; g < 2; g++) for (u32 c = 0; c < 2; c++) {
-        Granule& p = w.part[g][c]; p = {}; p.bits = b.get(12); p.values = b.get(9); p.gain = b.get(8); const u32 how = b.get(4); if (b.get(1)) return false; for (u32& t : p.table) t = b.get(5); const u32 r0 = b.get(4), r1 = b.get(3); p.from[0] = half(edge + 2 * (r0 + 1)) >> 1; p.from[1] = half(edge + 2 * (r0 + r1 + 2)) >> 1; p.pre = b.get(1); p.shift = b.get(1) + 1; p.second = b.get(1);
-        if (p.values > LINES / 2) return false; p.kind = how; total += p.bits;
+        Granule& p = w.part[g][c]; p = {}; p.bits = b.get(12); p.values = b.get(9); p.gain = b.get(8); p.how = b.get(4);
+        if (b.get(1)) { p.kind = b.get(2); p.mixed = b.get(1); if (!p.kind) return false; for (u32 t = 0; t < 2; t++) p.table[t] = b.get(5); for (u32& t : p.softer) t = b.get(3); p.from[0] = p.kind == 2 ? 18 : 27; p.from[1] = LINES / 2; }
+        else { for (u32& t : p.table) t = b.get(5); const u32 r0 = b.get(4), r1 = b.get(3); p.from[0] = half(edge + 2 * (r0 + 1)) >> 1; p.from[1] = half(edge + 2 * (r0 + r1 + 2)) >> 1; } p.pre = b.get(1); p.shift = b.get(1) + 1; p.second = b.get(1);
+        if (p.values > LINES / 2) return false; total += p.bits;
     }
     if (b.at != 36 * 8 || 36 + (total + 7 >> 3) + 8 > s.size) return false; const u8* const core = s.core; __m256i most = _mm256_setzero_si256(); const __m256i plain = _mm256_set1_epi32(0x7FFFFFFF);
     for (u32 i = 0; i < 0x900; i += 8) { const W v = eight(core + i * 4); _mm256_store_ps(w.core + i, v); most = _mm256_max_epi32(most, _mm256_and_si256(_mm256_castps_si256(v), plain)); } if (_mm256_movemask_epi8(_mm256_cmpgt_epi32(most, _mm256_set1_epi32(0x53800000)))) return false;
-    // each channel's part: how loud 21 bands are, with so many bits each; of the second half perhaps the same as before; then its lines
-    u8 part[22] = {}; for (u32 g = 0, at = 36 * 8; g < 2; g++) for (u32 c = 0; c < 2; c++) {
-        Granule& p = w.part[g][c]; const u32 one = s.module[0x112E0 + p.kind], two = s.module[0x112D0 + p.kind]; p.kind = 0; b.at = at; static const u8 group[5] = { 0, 6, 11, 16, 21 }; for (u32 q = 0; q < 4; q++) if (!g || !(same[c] & 8 >> q)) for (u32 i = group[q]; i < group[q + 1]; i++) { const u32 n = i < 11 ? one : two; part[i] = n ? (u8)b.get(n) : 0; }
+    // each channel's part: how loud 21 bands are (or 12 for each of three short blocks), with so many bits each; of the second half perhaps the same as before; then its lines
+    u8 part[40] = {}; for (u32 g = 0, at = 36 * 8; g < 2; g++) for (u32 c = 0; c < 2; c++) {
+        Granule& p = w.part[g][c]; const u32 one = s.module[0x112E0 + p.how], two = s.module[0x112D0 + p.how]; b.at = at; static const u8 group[5] = { 0, 6, 11, 16, 21 };
+        if (p.kind == 2) { const u32 low = p.mixed ? 17 : 18; for (u32 i = 0; i < low + 18; i++) { const u32 n = i < low ? one : two; part[i] = n ? (u8)b.get(n) : 0; } part[low + 18] = part[low + 19] = part[low + 20] = 0; }
+        else { part[21] = 0; for (u32 q = 0; q < 4; q++) if (!g || !(same[c] & 8 >> q)) for (u32 i = group[q]; i < group[q + 1]; i++) { const u32 n = i < 11 ? one : two; part[i] = n ? (u8)b.get(n) : 0; } }
         p.bits -= b.at - at; at = b.at; if ((s32)p.bits < 0 || !spectrum(k, f, at, p, joint, part, w.line[g][c])) return false; at += p.bits;
     }
     // behind it: CF 3x .. .., then the cues
@@ -241,11 +252,11 @@ bool mp3s::read(const Song& s) {
 namespace {
 // ---- the MP3 part
 void bands(const Known& k, float* x, float* left, const Granule& g, W moment[18][4]) { // 32 bands of 18 lines -> 18 moments of 32 bands
-    for (u32 n = 1; n < g.bands; n++) { float* const b = x + n * 18; const __m256i turn = _mm256_setr_epi32(7, 6, 5, 4, 3, 2, 1, 0); const W u = _mm256_loadu_ps(b), d = _mm256_permutevar8x32_ps(_mm256_loadu_ps(b - 8), turn), ca = _mm256_load_ps(k.ca), cs = _mm256_load_ps(k.cs); _mm256_storeu_ps(b - 8, _mm256_permutevar8x32_ps(fms(d, cs, by(u, ca)), turn)); _mm256_storeu_ps(b, fma(u, cs, by(d, ca))); }
+    const bool three = g.kind == 2; for (u32 n = 1, end = three ? g.mixed ? 2 : 0 : g.bands; n < end; n++) { float* const b = x + n * 18; const __m256i turn = _mm256_setr_epi32(7, 6, 5, 4, 3, 2, 1, 0); const W u = _mm256_loadu_ps(b), d = _mm256_permutevar8x32_ps(_mm256_loadu_ps(b - 8), turn), ca = _mm256_load_ps(k.ca), cs = _mm256_load_ps(k.cs); _mm256_storeu_ps(b - 8, _mm256_permutevar8x32_ps(fms(d, cs, by(u, ca)), turn)); _mm256_storeu_ps(b, fma(u, cs, by(d, ca))); }
     auto across = [](const float* f, W* o) { for (u32 i = 0; i < 16; i += 8) { for (u32 q = 0; q < 8; q++) o[i + q] = _mm256_loadu_ps(f + q * 18 + i); turned(o + i); } for (u32 i = 16; i < 18; i++) o[i] = _mm256_setr_ps(f[i], f[i + 18], f[i + 36], f[i + 54], f[i + 72], f[i + 90], f[i + 108], f[i + 126]); };
     for (u32 n = 0; n < 4; n++) {
-        W p[18], o[18]; float* const l = left + n * 144; across(l, p); if (n * 8 >= g.bands) { for (u32 i = 0; i < 18; i++) moment[i][n] = p[i]; memset(l, 0, 144 * 4); continue; }
-        W y[18], next[24]; across(x + n * 144, y); eighteen(o, next, y, p, k.c36, k.shape[g.kind]); for (u32 i = 0; i < 18; i++) moment[i][n] = o[i]; alignas(32) float t[2][8]; _mm256_store_ps(t[0], next[16]); _mm256_store_ps(t[1], next[17]); turned(next); turned(next + 8);
+        W p[18], o[18]; float* const l = left + n * 144; across(l, p); if (n * 8 >= g.bands && (n || !g.mixed)) { for (u32 i = 0; i < 18; i++) moment[i][n] = p[i]; memset(l, 0, 144 * 4); continue; }
+        W y[18], next[24]; across(x + n * 144, y); if (three) three_times_six(o, next, y, p, k.c36, k.shape[2]); else eighteen(o, next, y, p, k.c36, k.shape[g.kind]); if (g.mixed && !n) { W o2[18], n2[18]; eighteen(o2, n2, y, p, k.c36, k.shape[0]); for (u32 i = 0; i < 18; i++) { o[i] = _mm256_blend_ps(o[i], o2[i], 3); next[i] = _mm256_blend_ps(next[i], n2[i], 3); } } for (u32 i = 0; i < 18; i++) moment[i][n] = o[i]; alignas(32) float t[2][8]; _mm256_store_ps(t[0], next[16]); _mm256_store_ps(t[1], next[17]); turned(next); turned(next + 8);
         for (u32 q = 0; q < 8; q++) { _mm256_storeu_ps(l + q * 18, next[q]); _mm256_storeu_ps(l + q * 18 + 8, next[8 + q]); l[q * 18 + 16] = t[0][q]; l[q * 18 + 17] = t[1][q]; }
     }
 }
