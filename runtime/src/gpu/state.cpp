@@ -219,15 +219,15 @@ static void count_pixels() { // a query around the following draw
 // KZ_DRAW_SEEN=n (a measurement, off unless set): how many of the draws that make the solid scene can be seen at all? In every n-th frame each of them is drawn once more when the scene is complete, against the finished
 // depth and without changing it, with its pixels counted: what comes out with none was hidden behind something else, and could have been left out. The pixels it does pass get the colours they have already.
 // Also what kinds of draws the frame is made of. One line in the log for each such frame.
-struct SeenFrame { u64 flip = 0; u32 kinds[5]{}; u64 corners[5]{}; std::vector<std::pair<std::shared_ptr<Tally>, u32>> solid; };
+struct SeenFrame { u64 flip = 0; u32 kinds[5]{}; u64 corners[5]{}; std::vector<std::pair<std::shared_ptr<Tally>, u32>> solid; std::vector<std::shared_ptr<Tally>> bare; };
 static const u32 seen_every = [] { const char* e = getenv("KZ_DRAW_SEEN"); return e ? (u32)atoi(e) : 0u; }(); static bool seen_now = seen_every == 1; static SeenFrame seen; static std::deque<SeenFrame> seen_out;
 static std::vector<std::pair<DrawCmd, u32>> seen_list; static Targets seen_on; u64 stat_seen, stat_seen_hidden;
 static void seen_flush() { // the solid scene is complete, or something else comes in between
     auto list = std::move(seen_list); seen_list.clear(); if (list.empty() || predicate >= 0) return; query_end(); u32 n = 0;
-    for (auto& [dc, corners] : list) {
+    for (int bare = 0; bare < 2; bare++) for (auto& [dc, corners] : list) {
         if (n++ % 256 == 0) { pass_end(); if (cur->query_count + 300 > QUERIES_PER_BATCH || n > 1) batch_submit(); } pass_begin(seen_on);
-        auto t = std::make_shared<Tally>(); const u32 q = cur->query_count++; t->open++; t->queries.push_back({ cur->queries, q, cur->id }); tally_slots.push_back(t); tally_div.push_back(2); seen.solid.push_back({ t, corners });
-        DrawCmd d = dc; d.s.depth_write = 0; d.s.stencil_test = 0; d.s.depth_func = d.s.depth_func == 1 ? 3 : d.s.depth_func == 4 ? 6 : d.s.depth_func; // less: or equal
+        auto t = std::make_shared<Tally>(); const u32 q = cur->query_count++; t->open++; t->queries.push_back({ cur->queries, q, cur->id }); tally_slots.push_back(t); tally_div.push_back(2); if (bare) seen.bare.push_back(t); else seen.solid.push_back({ t, corners });
+        DrawCmd d = dc; d.s.depth_write = 0; d.s.stencil_test = 0; d.s.depth_func = d.s.depth_func == 1 ? 3 : d.s.depth_func == 4 ? 6 : d.s.depth_func; if (bare) d.s.depth_func = 7; // less: or equal
         cur->cmds.push_back({ Cmd::QUERY, q }); cur->cmds.push_back({ Cmd::DRAW, (u32)cur->draws.size() }); cur->draws.push_back(d); cur->cmds.push_back({ Cmd::QUERY_END, q });
     }
     pass_end();
@@ -240,7 +240,8 @@ extern u64 stat_flips; // pipeline.cpp
 void seen_collect(bool flip) {
     if (flip) { if (seen_now) { seen_flush(); seen.flip = stat_flips; seen_out.push_back(std::move(seen)); seen = {}; } seen_now = stat_flips % seen_every == 0; }
     while (!seen_out.empty()) {
-        SeenFrame& f = seen_out.front(); for (auto& [t, n] : f.solid) if (!t->done()) return;
+        SeenFrame& f = seen_out.front(); for (auto& [t, n] : f.solid) if (!t->done()) return; for (auto& t : f.bare) if (!t->done()) return;
+        { u32 out = 0, h[5]{}; u64 px = 0; for (size_t q = 0; q < f.solid.size() && q < f.bare.size(); q++) if (!f.solid[q].first->total()) { const u64 b = f.bare[q]->total(); if (!b) out++; else { h[b < 64 ? 0 : b < 1000 ? 1 : b < 10000 ? 2 : b < 100000 ? 3 : 4]++; px += b; } } printf("WHY flip %llu: hidden draws that show nothing even without a depth test: %u; covered by something, by how many pixels they would have: under 64 %u, under 1000 %u, under 10000 %u, under 100000 %u, more %u\n", (unsigned long long)f.flip, out, h[0], h[1], h[2], h[3], h[4]); }
         u32 none = 0, few = 0; u64 all = 0, lost = 0; for (auto& [t, n] : f.solid) { const u64 p = t->total(); all += n; if (!p) { none++; lost += n; } else if (p < 64) few++; } stat_seen += f.solid.size(); stat_seen_hidden += none;
         kz_log("draws seen: flip %llu: shadow maps %u, depth alone %u, solid %u, over it %u, whole pictures %u; of %zu solid ones %u hidden (%.0f %%), %u more under 64 pixels; corners: shadow maps %llu, solid %llu, hidden %llu", (unsigned long long)f.flip, f.kinds[0], f.kinds[1], f.kinds[2], f.kinds[3], f.kinds[4], f.solid.size(), none, f.solid.empty() ? 0. : 100. * none / f.solid.size(), few, (unsigned long long)f.corners[0], (unsigned long long)all, (unsigned long long)lost);
         seen_out.pop_front();
