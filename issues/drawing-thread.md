@@ -26,9 +26,11 @@ docs:
 
 The user: "What makes the draw thread so expensive? Is there a way we can make it significantly cheaper? Or a better way to handle these things?" [Data](../docs/data/bridge-2026-12-31.txt), last part. No single part stands out: some 3,500 draws at 1.1 to 1.2 us, one after the other on one thread. **The vertex copies are not half of it** (corrects the next section): some 0.9 of 4.2 ms.
 **Proposed, not begun; gains are estimates from the fit, not measured:**
-1. The two far sun shadow maps in turns, each every second frame (718 and 579 of 3,472 draws): some 650 draws and 140 vertex copies fewer a frame, about 0.6 ms. The picture must then be read with the camera the map was drawn with. Not at low frame rates.
-2. A short way for draws that differ from the one before only in mesh and constants (57 %): targets, programs, textures and state are looked up again for each now. Some 0.4 to 0.5 ms.
-3. The shadow maps prepared by a thread of their own beside the rest of the frame. The largest and riskiest.
+1. **Declined by the user 2026-12-31** ("I'd rather not do 1, but 2 sounds interesting, as does 3"): the two far sun shadow maps in turns, each every second frame (718 and 579 of 3,472 draws): some 650 draws and 140 vertex copies fewer a frame, about 0.6 ms. The picture must then be read with the camera the map was drawn with. Not at low frame rates.
+2. A short way for draws that differ from the one before only in mesh and constants (57 %): targets, programs, textures and state are looked up again for each now. Better each part by itself: the target stays in 96 % of the draws, the state in 80. At most 1.2 ms, half of that more likely.
+3. The shadow maps prepared by a thread of their own beside the rest of the frame. The largest and riskiest. As one block (1,404 of the first 1,469 draws, one fragment program, one state), not draw by draw: that gained nothing in MediEvil.
+
+2 before 3: 1,399 of the 1,982 draws that 2 shortens are the shadow maps', so 3 is worth less after it; measure in between. To start the thread earlier brings nothing at the bridge: it has nothing to do for 0.06 of 4.36 ms.
 
 ## Before (2026-12-31, morning): the vertex uploads are half of it
 
