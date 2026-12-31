@@ -157,7 +157,10 @@ exits). In the pause menu it is `gMenu[5]`; a developer build would put its debu
 ## Field of view
 The game's cameras are data (class 0xF61B84): `+68` zoom, `+6C` the horizontal angle of the world, `+70` the one of weapon and arms. The soldier's camera has 80 and 60, a weapon's sights have their own at `+C` of each sight setting (a pistol 70 and 50). `camera_angles` in `kbm.cpp` changes
 these numbers for the player's camera and for the sights of the weapon in hand, and the engine goes from one to the other by itself. FIELD OF VIEW, WEAPON FOV and AIMING FOV stand for 80, 60 and 70; everything else changes in proportion. Telescopic sights (less than 40 degrees) keep their power.
-The camera copies its angle (`+130`) when a level begins, so that copy is changed as well. The mouse stays exact (measured at 110 degrees: 0.0001 degrees per frame). Cut scenes, mounted guns and vehicles are not changed.
+The camera copies its angle (`+130`) when a level begins, so that copy is changed as well. The mouse stays exact (measured at 110 degrees: 0.0001 degrees per frame). Cut scenes and tanks are not changed.
+Since the evening of 30 December 2026 mounted guns and exoskeletons follow too (`ride_angles`, `ride_cameras` in kbm.cpp). Their cameras have data of their own: a machine gun 80 for the world and for itself (settings +98), zoomed in 50 (settings +1CC, +C); an exoskeleton 80 for the world and 60 for the cockpit,
+zoomed in 30; The Cruiser's anti-air gun 90. FIELD OF VIEW counts for the plain views, WEAPON FOV for the exoskeleton's cockpit (a machine gun is drawn with the world's angle), AIMING FOV for a gun's zoom; an exoskeleton's zoom keeps its power as a telescopic sight. The angles are set when a gun is first drawn,
+before anyone gets on: set later, the view went to 80 on the way there and jumped. A saved game brings along the angle that was chosen when it was made; the chosen one is put in its place as soon as the level runs (before, only the first aiming did that).
 
 ## Aspect ratio
 16:9 has 640x360, 854x480 and 960x540 below the console's size since 23 December 2026 (RENDERER.md, "Below 1280x720"); the other shapes begin at 720 lines or more.
