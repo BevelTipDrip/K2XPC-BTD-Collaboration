@@ -17,11 +17,11 @@ newest update. Change a record, not this page.
 
 ## Open (21)
 
+- [drawing-thread](../issues/drawing-thread.md) [high]: The drawing thread sets the pace in heavy places: 2,500 draws and 560 small textures, one by one (updated 2026-12-31)
 - [input-latency](../issues/input-latency.md) [high]: From the hand to the screen: how late a turn is seen, the author's build against ours, and what of it we can win back (updated 2026-12-29)
 - [even-pace](../issues/even-pace.md) [high]: Even frames on the screen: when each is shown, what the driver does with it, and the game's own steps of time (updated 2026-12-28)
 - [spu-work-on-the-gpu](../issues/spu-work-on-the-gpu.md) [high]: Move SPU work whose results only the GPU draws to compute shaders: particles (with their ray casts), skinning (updated 2026-12-28)
 - [upstream-1-1-1](../issues/upstream-1-1-1.md) [high]: Upstream 1.1.1 against ours: what both have, what only one has, and the move of our work to it (updated 2026-12-27)
-- [drawing-thread](../issues/drawing-thread.md) [high]: The drawing thread sets the pace in heavy places: 2,500 draws and 560 small textures, one by one (updated 2026-12-26)
 - [drop-in-long-play](../issues/drop-in-long-play.md) [high]: After ten minutes and more of play the frame rate drops, and stays down even with nothing going on (updated 2026-12-26)
 - [explosion-rays](../issues/explosion-rays.md) [high]: An explosion casts ten times the rays: half a second to one and a half of 7 to 10 ms frames (updated 2026-12-26)
 - [gpu-starved](../issues/gpu-starved.md) [high]: The card is a third idle and the 0.1 % lows are far below the average: what starves it, piece by piece (updated 2026-12-25)

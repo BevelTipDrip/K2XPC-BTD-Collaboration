@@ -5,7 +5,7 @@ title: "The drawing thread sets the pace in heavy places: 2,500 draws and 560 sm
 state: open
 priority: high
 opened: 2026-12-24
-updated: 2026-12-26
+updated: 2026-12-31
 cards:
   - "[[small-textures]]"
   - "[[textures-stay]]"
@@ -22,7 +22,11 @@ docs:
   - data/f9-recorder-2026-12-24.txt
   - data/series-second-half-2026-12-24.txt
 ---
-## Now (2026-12-26, night): the index lists were it
+## Now (2026-12-31): the vertex uploads are half of it
+
+A session of the user in the battle at LEVEL OF DETAIL 300: the thread is busy all of 4.6 ms a frame. Cost by a fit over all frames (r 0.98): 0.46 ms per 1,000 draws, **2.1 ms per 1,000 vertex uploads**, 0.16 per 100 small textures ([data](../docs/data/long-ticks-2026-12-31.txt), 7; tools/k2xdrawcost.py). 1,070 uploads, 3,800 draws. To find out with an F9 of the place: whose they are, how many are the same object again in another pass, and whether they can be seen. Ideas, not built: copy each changed range once a frame for all passes; copies on a helper thread; the SPU writes straight into video memory.
+
+## Before (2026-12-26, night): the index lists were it
 
 **[[index-keep]]** with **[[vertex-keep]]**: 1 % low while the camera moves 179 to 205 fps, shooting 174 to 195 (before the limiter). The plan had been helpers that prepare draws ahead; counting what changes from one draw to the next showed that 99.7 % of the
 indices were converted and sent anew for nothing. What is left of draw(): 1.0 us each. Not worth helpers now. On six cores the workers set the pace: shooting gains 5 %, moving loses 5 %.

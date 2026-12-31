@@ -9,3 +9,21 @@ frametime spikes on my desktop, even though the GPU was only at 80% usage or so.
      the longest of the four frames after a tick, middle / one in ten:  ticks under 2 ms 5.3 / 6.2;  2.5 to 3: 6.8 / 7.6;  3 to 3.5: 7.4 / 8.2;  3.5 to 4: 8.2 / 9.1;  4 to 5: 8.5 / 10.3
      session of 04:41: ticks 2.0 to 2.7 ms nearly all along, the same rise.
 5. Not known: which functions. A slow full turn at the checkpoint on the Deck (rd-4, every job recorded) shows no direction that stands out: the place lies some 75 s further on. For that: k2xplay.py --release --ticks (test/ticks 9884e9c, package play-names).
+
+THE SESSION OF 05:09 (test/ticks 9884e9c, SHADOW EDGES SOFT CLOSE, shadows 2048, SHADOW DISTANCE 150, LEVEL OF DETAIL 300, VRR 237): the ticks are NOT the difference between the two directions. Corrects 1 to 4.
+6. Numbers 1 to 4 were read from the game's flips (the queue thread). What goes to the screen is the presenting thread's hand-over (.pace, rows 1, d). Seen there:
+                                        flips over 6 ms a second   hand-overs                        line of finished frames   tick, middle
+     40 to 84 s, "spiky" by the flips   10 to 20                   237 a second, longest 4.2 ms       11 to 13 ms               3.0 to 3.3 ms
+     96 to 113, 117 to 122 s            0 to 16                    194 to 233, longest 5.5 to 7.2     1.1 ms                    2.9 to 3.3 ms
+   The second is the user's bad direction ("the .1% lows drop down towards the 150s": 6.5 to 7 ms). The reserve swallows every tick as long as the game reaches 237; once it does not, the line is empty and ticks and all else show.
+7. Why it does not: the drawing thread is busy all the time (idle 0.00 ms a frame against 1.9). Fit over all frames, r 0.98 (tools/k2xdrawcost.py), busy ms a frame:
+     0.46 per 1000 draws + 2.10 per 1000 vertex uploads + 0.16 per 100 small textures
+                       fps  draws  vertex uploads      kept there   small textures  busy
+      52 to  62 s      237   1204     148 (2.5 MB)      1032            22          1.11 of 4.22
+      76 to  84 s      237   1997     338 (4.9)         1643            53          2.04
+     128 to 132 s      237   3002     921 (8.5)         1971            10          3.60
+      97 to 104 s      215   3331     940 (7.4)         2251           476          4.64 of 4.65
+     106 to 112 s      217   3790    1072 (9.5)         2572            45          4.59 of 4.61
+     118 to 121 s      219   3809    1080 (8.1)         2568            18          4.56 of 4.56
+   So half of its time in the bad direction are some 1,070 vertex uploads a frame, 9 KB each: what the SPUs write anew each frame (skinned figures, particles) [inferred from vertex-keep]; draws are 1.7 ms of 4.6.
+8. Not known: what the 800 further draws and the uploads are, whether they can be seen at all, and which small textures come and go (476 a frame for 8 s). For that: F9 in both directions.
