@@ -293,7 +293,7 @@ template <bool NOTED> void Look::piece(const Candidate* c, u32 n, Found& f, Hand
     for (const Candidate* const end = c + n; c < end;) {
         Thing things[MANY]; u32 m = 0; const Candidate* const stop = std::min(c + MANY, end); for (const Candidate* q = c; q < stop; q++) if (q->record) { const char* const r = (const char*)g_mem + q->record; _mm_prefetch(r + 0x14, _MM_HINT_T0); _mm_prefetch(r + 0x3F, _MM_HINT_T0); }
         for (; c < stop; c++) {
-            if (hide && !(c->kind >> 28) && hide->hidden(c->lo, c->hi)) { if constexpr (NOTED) { const Box8 b(c->lo, c->hi); Set s; bool in; f.wholes_behind += reaches(b, s) && !seen(b, s, in); } f.behind++; hzb::gone(*hide, c->lo, c->hi); continue; } // KZ_HZB
+            if (hide && !(c->kind >> 28) && hide->behind(c->lo, c->hi)) { if constexpr (NOTED) { const Box8 b(c->lo, c->hi); Set s; bool in; f.wholes_behind += reaches(b, s) && !seen(b, s, in); } f.behind++; hzb::gone(*hide, c->lo, c->hi); continue; } // KZ_HZB
             const Box8 box(c->lo, c->hi); Thing& t = things[m]; bool some; if (c->kind >> 28 == 1 && c->kind >> 16 & 1) { u8 b[16]; Hand::on_tape(c->record, 64); const __m128 at = floats(hand.take(c->record + 0x30, 16, b)); if constexpr (NOTED) hand.notes->add(Notes::RECORD, c->record + 0x30, b, 16); some = reaches(Box8(at, at), t.views); } else some = reaches(box, t.views);
             t.inside = false; if (!some || !seen(box, t.views, t.inside)) { if constexpr (NOTED) f.wholes += some && !(c->kind >> 28); continue; } if (c->kind >> 28) { if (!only_things) f.others.add(c->record); continue; } t.c = c; f.things.add(c->record); m++;
         }
@@ -330,7 +330,7 @@ template <bool NOTED> void Look::piece(const Candidate* c, u32 n, Found& f, Hand
             }
             bool beyond = false; if (!t.inside) { const Box8 own(lo, hi); if ((!follow || whole.behind(own)) && !shown_by(t.views, own)) continue; if constexpr (NOTED) beyond = follow && !shown_by(t.views, own); } // (what lies beyond an opening may go past the ends of the whole view, near and far: shown as ever)
             if (hide && !none) { alignas(16) float v[6][4], y[4][3]; _mm_store_ps(v[0], r0); _mm_store_ps(v[1], r1); _mm_store_ps(v[2], r2); _mm_store_ps(v[3], o); _mm_store_ps(v[4], a); _mm_store_ps(v[5], b); // as it lies: middle and half sides, turned
-                for (u32 i = 0; i < 3; i++) { y[0][i] = v[3][i]; for (u32 k = 0; k < 3; k++) { y[0][i] += v[k][i] * (v[4][k] + v[5][k]) / 2; y[k + 1][i] = v[k][i] * (v[5][k] - v[4][k]) / 2; } } if (hide->hidden(y)) { f.parts++; f.beyond_behind += beyond; hzb::gone(*hide, y); continue; } }
+                for (u32 i = 0; i < 3; i++) { y[0][i] = v[3][i]; for (u32 k = 0; k < 3; k++) { y[0][i] += v[k][i] * (v[4][k] + v[5][k]) / 2; y[k + 1][i] = v[k][i] * (v[5][k] - v[4][k]) / 2; } } if (hide->behind(y)) { f.parts++; f.beyond_behind += beyond; hzb::gone(*hide, y); continue; } }
             if (beyond) f.beyond.add(f.meshes.n); f.meshes.add(p.mesh);
         }
     }
@@ -478,7 +478,7 @@ std::string at_box(const Run& r, const Notes& notes, u32 record) { // what is kn
     char b[400]; for (auto& q : notes.list) if (q.what == Notes::BOXES) for (u32 i = 0; i < q.n; i += 32) if (const u8* const p = notes.bytes.data() + q.at + i; w(p + 12) == record + 4) {
         const Look& k = r.look; const u32 kind = w(p + 28); bool inside = false; for (auto& l : r.leaves) if (l.ea == q.ea) { inside = l.inside; break; } float x[6], least = 1e30f; for (u32 e = 0; e < 6; e++) { const u32 v = w(p + e * 4 + (e > 2 ? 4 : 0)); memcpy(&x[e], &v, 4); }
         for (u32 e = 0; e < w(r.block + 0xC0); e++) { float n[4]; for (u32 z = 0; z < 4; z++) { const u32 v = w(r.block + e * 16 + z * 4); memcpy(&n[z], &v, 4); } least = std::min(least, n[0] * x[n[0] < 0 ? 0 : 3] + n[1] * x[n[1] < 0 ? 1 : 4] + n[2] * x[n[2] < 0 ? 2 : 5] + n[3]); }
-        static volatile int asked; auto how = [&]() -> const char* { asked = 1; /* (so that both calls are made) */ Candidate c[1], *to = c; k.gather(p, 1, inside, to); if (to == c) return "beside the view"; const Box8 box(c->lo, c->hi); Look::Set s; bool in; return k.hide && !(kind >> 28) && k.hide->hidden(c->lo, c->hi) ? "hidden" : !k.reaches(box, s) ? "in no volume with a view" : !k.seen(box, s, in) ? "in none of the views" : "seen"; };
+        static volatile int asked; auto how = [&]() -> const char* { asked = 1; /* (so that both calls are made) */ Candidate c[1], *to = c; k.gather(p, 1, inside, to); if (to == c) return "beside the view"; const Box8 box(c->lo, c->hi); Look::Set s; bool in; return k.hide && !(kind >> 28) && k.hide->behind(c->lo, c->hi) ? "hidden" : !k.reaches(box, s) ? "in no volume with a view" : !k.seen(box, s, in) ? "in none of the views" : "seen"; };
         const char* const here = how(); _mm_setcsr(0x1F80); const char* const rounded = how(); _mm_setcsr(kz::kSpuMxcsr);
         snprintf(b, sizeof b, " Its box at %08X: %.3f %.3f %.3f to %.3f %.3f %.3f, bits %08X, %.6f before the plane of the view that it is least before%s: %s%s%s.", q.ea + i, x[0], x[1], x[2], x[3], x[4], x[5], kind, least, inside ? " (not asked, all of its part of the level is in view)" : "", here, here == rounded ? "" : "; with numbers rounded to the nearest: ", here == rounded ? "" : rounded); return b; }
     return " It is in none of the boxes read here.";

@@ -63,14 +63,26 @@ static float largest(const float* f, int n) {
     __m128 h = _mm_max_ps(_mm256_castps256_ps128(most), _mm256_extractf128_ps(most, 1)); h = _mm_max_ps(h, _mm_movehl_ps(h, h)); return _mm_cvtss_f32(_mm_max_ss(h, _mm_shuffle_ps(h, h, 1)));
 }
 bool Hide::hidden(__m128 lo, __m128 hi, int* cells) const { float x[4][3]; upright(lo, hi, x); return hidden(x, cells); }
-bool Hide::hidden(const float (&box)[4][3], int* cells) const {
+// KZ_HZB_PIECES=n: a box is held against the picture as one rectangle, and all of it as near as its nearest corner. For a wall that runs away from the eye that is far too much on both counts. So a box that is not hidden as a whole is cut in two across
+// its longest side, up to n times, and is hidden if every piece is. Most boxes that can be seen are done with after one more test: if the middle of it is not covered, no piece with the middle in it can be.
+static const int pieces = [] { const char* e = getenv("KZ_HZB_PIECES"); return e ? std::clamp(atoi(e), 0, 5) : 0; }(); static std::atomic<u64> cut_asked, cut_hidden;
+bool Hide::in_pieces(const float (&box)[4][3], int left) const { // the box itself is not hidden
+    if (left <= 0) return false; { float m[4][3]; memcpy(m[0], box[0], 12); for (int k = 1; k < 4; k++) for (int i = 0; i < 3; i++) m[k][i] = box[k][i] * .02f; if (!hidden(m, nullptr, true)) return false; }
+    int far_ = 1; float most = 0; for (int k = 1; k < 4; k++) if (const float n = dot(box[k], box[k]); n > most) most = n, far_ = k;
+    for (const float side_ : { -.5f, .5f }) { float p[4][3]; memcpy(p, box, sizeof p); for (int i = 0; i < 3; i++) p[0][i] += side_ * box[far_][i], p[far_][i] *= .5f; if (!hidden(p, nullptr, true) && !in_pieces(p, left - 1)) return false; }
+    return true;
+}
+bool Hide::behind(const float (&box)[4][3]) const { if (hidden(box)) return true; if (!pieces) return false; cut_asked.fetch_add(1, std::memory_order_relaxed); if (!in_pieces(box, pieces)) return false; cut_hidden.fetch_add(1, std::memory_order_relaxed); return true; }
+bool Hide::behind(__m128 lo, __m128 hi) const { float x[4][3]; upright(lo, hi, x); return behind(x); }
+bool Hide::hidden(const float (&box)[4][3], int* cells, bool piece) const {
     float m[3]; for (int i = 0; i < 3; i++) m[i] = box[0][i] - c.pos[i]; const float z = dot(m, c.f), ze = std::fabs(dot(box[1], c.f)) + std::fabs(dot(box[2], c.f)) + std::fabs(dot(box[3], c.f)); if (!(z - ze > c.nearest * 1.01f)) return false; // around or behind the eye
     const __m256 sx = _mm256_setr_ps(-1, 1, -1, 1, -1, 1, -1, 1), sy = _mm256_setr_ps(-1, -1, 1, 1, -1, -1, 1, 1), sz = _mm256_setr_ps(-1, -1, -1, -1, 1, 1, 1, 1);
     auto along = [&](const float* d) { return _mm256_add_ps(_mm256_set1_ps(dot(m, d)), _mm256_add_ps(_mm256_add_ps(_mm256_mul_ps(sx, _mm256_set1_ps(dot(box[1], d))), _mm256_mul_ps(sy, _mm256_set1_ps(dot(box[2], d)))), _mm256_mul_ps(sz, _mm256_set1_ps(dot(box[3], d))))); };
     const __m256 q = _mm256_div_ps(_mm256_set1_ps(1), along(c.f)), x = _mm256_mul_ps(along(c.r), _mm256_mul_ps(q, _mm256_set1_ps(1 / c.tx))), y = _mm256_mul_ps(along(c.u), _mm256_mul_ps(q, _mm256_set1_ps(1 / c.ty)));
     auto least_of = [](__m256 v) { __m128 h = _mm_min_ps(_mm256_castps256_ps128(v), _mm256_extractf128_ps(v, 1)); h = _mm_min_ps(h, _mm_movehl_ps(h, h)); return _mm_cvtss_f32(_mm_min_ss(h, _mm_shuffle_ps(h, h, 1))); };
     const __m256 minus = _mm256_set1_ps(-0.f); const float x0 = least_of(x), x1 = -least_of(_mm256_xor_ps(x, minus)), y0 = least_of(y), y1 = -least_of(_mm256_xor_ps(y, minus));
-    if ((x0 < -1 && left) || (x1 > 1 && right) || (y0 < -1 && bottom) || (y1 > 1 && top) || x1 < -1 || x0 > 1 || y1 < -1 || y0 > 1) return false; // where the old picture shows nothing of it
+    if ((x0 < -1 && left) || (x1 > 1 && right) || (y0 < -1 && bottom) || (y1 > 1 && top)) return false; // where the old picture shows nothing of it
+    if (x1 < -1 || x0 > 1 || y1 < -1 || y0 > 1) { const float s = ((moved + walks) / (z - ze) + 2) * 2 / FAR_W; return piece && (x1 < -1 - s || x0 > 1 + s || y1 < -1 - s || y0 > 1 + s); } // beside the picture, and the view has not turned that way: of a box that is partly in it such a piece is not to be seen
     const int l0 = (int)std::floor((std::max(x0, -1.f) + 1) / 2 * FAR_W), r0 = (int)std::floor((std::min(x1, 1.f) + 1) / 2 * FAR_W), t0 = (int)std::floor((1 - std::min(y1, 1.f)) / 2 * FAR_H), d0 = (int)std::floor((1 - std::max(y0, -1.f)) / 2 * FAR_H);
     const float nearest_of_it = c.nearest / (z - ze) * 1.002f; float before_it = 0; // how near is the nearest of what stands before it
     struct Cells { int l, r, t, d; u32 n; }; // on level n
@@ -106,7 +118,7 @@ static bool camera_of(u8* k, Camera& c) { // near, far, left, top, right, bottom
 static void set(Hide& h, u32 from) { h.from = from; h.moved = h.walks = 0; h.turned = -1; h.c = cameras[from % KEEP]; const Map& m = maps[from % KEEP]; for (u32 l = 0; l < 5; l++) { h.level[l] = m.level[l].data(); h.front[l] = m.front[l].data(); } h.arms = m.arms; }
 static void look_back() { // what was left out of a frame, held against that frame's own depth
     const u32 last = newest.load(std::memory_order_acquire); if (last > checked + 6) checked = last - 6;
-    while (checked < last) { const u32 f = ++checked; Gone& g = gones[f % KEEP]; if (g.frame != f || !there(f)) continue; Hide h; set(h, f); for (u32 l = 0; l < 5; l++) h.level[l] = maps[f % KEEP].whole[l].data(); for (auto& b : g.boxes) { int cells = 0; float x[4][3]; memcpy(x, b.data(), sizeof x); if (!h.hidden(x, &cells) && cells) { tally.late++; tally.late_large += cells > 160; } } tally.looked++; }
+    while (checked < last) { const u32 f = ++checked; Gone& g = gones[f % KEEP]; if (g.frame != f || !there(f)) continue; Hide h; set(h, f); for (u32 l = 0; l < 5; l++) h.level[l] = maps[f % KEEP].whole[l].data(); for (auto& b : g.boxes) { int cells = 0; float x[4][3]; memcpy(x, b.data(), sizeof x); if (!h.hidden(x, &cells) && cells && !h.in_pieces(x, pieces)) { tally.late++; tally.late_large += cells > 160; } } tally.looked++; }
 }
 // What stands in front may have moved since the older picture as well: a door, a vehicle. How far, nobody says; so everything is taken to move at this speed (m/s), and around an object as much more has to be covered as that is in the
 // picture's age, seen from where the nearest thing in front stands. What is behind a door is drawn before the door is out of the way. Only something that vanishes from one frame to the next still hides for the age of the picture.
@@ -120,7 +132,7 @@ void view(u8* k) {
     float x0 = 9, x1 = -9, y0 = 9, y1 = -9; for (int i = 0; i < 4; i++) { float d[3]; for (int q = 0; q < 3; q++) d[q] = c.f[q] + (i & 1 ? 1 : -1) * c.tx * c.r[q] + (i & 2 ? 1 : -1) * c.ty * c.u[q]; const float z = dot(d, o.f), x = dot(d, o.r) / (z * o.tx), y = dot(d, o.u) / (z * o.ty); if (z < .05f) return; x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y); }
     h.turned = std::max(std::max(std::fabs(x0 + 1), std::fabs(x1 - 1)) * FAR_W, std::max(std::fabs(y0 + 1), std::fabs(y1 - 1)) * FAR_H) / 2;
     constexpr float HALF = 2.f / FAR_W; h.left = x0 < -1 - HALF; h.right = x1 > 1 + HALF; h.bottom = y0 < -1 - HALF; h.top = y1 > 1 + HALF; h.frame = n; tally.with++; tally.age += n - from;
-    if (tally.frames % (check ? 300 : 2000) == 0) { const double w = (double)std::max<u64>(tally.with, 1); kz_log("KZ_HZB: %llu frames, %llu with an older picture, %.2f frames, %.1f ms old; each: %.0f objects in view, %.0f of them hidden and %.0f parts of others; held against their own frame (%llu): %.2f could be seen, %.2f of them large", (unsigned long long)tally.frames, (unsigned long long)tally.with, tally.age / w, tally.ms / w, tally.boxes / w, tally.hidden / w, tally.parts / w, (unsigned long long)tally.looked, tally.late / (double)std::max<u64>(tally.looked, 1), tally.late_large / (double)std::max<u64>(tally.looked, 1)); }
+    if (tally.frames % (check ? 300 : 2000) == 0) { const double w = (double)std::max<u64>(tally.with, 1); kz_log("KZ_HZB: %llu frames, %llu with an older picture, %.2f frames, %.1f ms old; each: %.0f objects in view, %.0f of them hidden and %.0f parts of others; held against their own frame (%llu): %.2f could be seen, %.2f of them large; in pieces: %.0f asked, %.0f hidden", (unsigned long long)tally.frames, (unsigned long long)tally.with, tally.age / w, tally.ms / w, tally.boxes / w, tally.hidden / w, tally.parts / w, (unsigned long long)tally.looked, tally.late / (double)std::max<u64>(tally.looked, 1), tally.late_large / (double)std::max<u64>(tally.looked, 1), cut_asked.load() / w, cut_hidden.load() / w); }
 }
 const Hide* find(u32 frame) { const Hide& h = ready[frame % KEEP]; return on && h.frame == frame ? &h : nullptr; }
 void gone(const Hide& h, const float (&box)[4][3]) { if (!check) return; std::lock_guard lock(gones_lock); Gone& g = gones[h.frame % KEEP]; if (g.frame == h.frame) memcpy(g.boxes.emplace_back().data(), box, sizeof box); }

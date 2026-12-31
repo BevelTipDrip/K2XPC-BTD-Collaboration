@@ -203,7 +203,7 @@ void Work::run() {
     for (u32 q = 0; q < n_left; q++) {
         u8* const p = ls + (boxes + left[q] * 32 & kSpuLsMask); const __m128 lo = quad(p), hi = quad(p + 16); Box box; box.set(lo, hi); const u32 kind = ld32(p + 28), record = ld32(p + 12) ? ld32(p + 12) - 4 : 0;
 
-        if (hide && !(kind >> 28) && hide->hidden(lo, hi)) { behind_something++; hzb::gone(*hide, lo, hi); continue; } // KZ_HZB
+        if (hide && !(kind >> 28) && hide->behind(lo, hi)) { behind_something++; hzb::gone(*hide, lo, hi); continue; } // KZ_HZB
 
         // ---- wholly inside something hidden?
         bool gone = false; for (u32 i = 0; i < hidden_n && !gone; i++) { const Planes& h = planes(hidden_planes[i], hidden_at + i * 208, hidden_at + i * 208 + 192); gone = !h.n || !cut(h, box); }
@@ -267,7 +267,7 @@ void Work::run() {
                     if (!inside) { Box own; own.set(l, h); bool in = false; for (u32 k = 0; k < n && !in; k++) { const Planes& v = view(seen[k]); in = !v.n || !outside(v, own); } if (!in) continue; }
                     if (hide) { float x[4][3]; if (upside_down(a, b)) goto drawn; { alignas(16) float q[7][4]; for (int i = 0; i < 4; i++) _mm_store_ps(q[i], quad(m + i * 16)); _mm_store_ps(q[4], a); _mm_store_ps(q[5], b); // as it lies: middle and half sides, turned
                         for (int i = 0; i < 3; i++) { x[0][i] = q[3][i]; for (int k = 0; k < 3; k++) { x[0][i] += q[k][i] * (q[4][k] + q[5][k]) / 2; x[k + 1][i] = q[k][i] * (q[5][k] - q[4][k]) / 2; } } }
-                        if (hide->hidden(x)) { parts_behind++; hzb::gone(*hide, x); continue; } }
+                        if (hide->behind(x)) { parts_behind++; hzb::gone(*hide, x); continue; } }
                     drawn:; // an object that can be seen may have parts that cannot
                 }
                 meshes.add(mesh);
