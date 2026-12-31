@@ -61,6 +61,7 @@ struct FpOptions {
     u16 point_sprite = 0;                                               // TEXn replaced by the point coordinate
     u16 centroid = 0;                                                   // TEXn sampled at the centroid
     u8 samples = 1;                                                     // of the target. SAMPLES_MORE: the images read with TK_MS have more than two. A program that reads them into a target with more than two runs once for each two samples: see Fp::pair
+    bool flat = false; /* TEST: the draw's number and its depth in place of the first colour */
     bool stipple = false;                                               // drop pixels by a 32x32 pattern, appended to the uniform block as 32 words
     u8 soft = 0; u16 sun_m[4] = {}, sun_taps[12] = {}, lamp = 0;                    // SOFT SHADOWS on a program of the sun (pipeline.cpp, sun_programs): the matrix and the offsets of the samples
     bool srgb = false;                                                  // encode the colour outputs as sRGB

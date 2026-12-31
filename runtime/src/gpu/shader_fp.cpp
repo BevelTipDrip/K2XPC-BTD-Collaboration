@@ -589,6 +589,8 @@ Words Fp::run() {
             Id x = clampf(c[n], 0, 1), hi = op(spv::OpFSub, t_f32, { mul(ext(GLSLstd450Pow, t_f32, { x, f(1 / 2.4f) }), f(1.055f)), f(0.055f) });
             c[n] = op(spv::OpSelect, t_f32, { op(spv::OpFOrdLessThanEqual, t_bool, { x, f(0.0031308f) }), mul(x, f(12.92f)), hi });
         }
+        if (opt.flat && !t) { const Id z = op(spv::OpConvertFToU, t_u32, { mul(clampf(coord(2), 0, 1), f(2097151.f)) }), bits = op(spv::OpBitwiseOr, t_u32, { op(spv::OpConvertFToU, t_u32, { uni(1, 3) }), op(spv::OpShiftLeftLogical, t_u32, { z, u(11) }) });
+            for (int n = 0; n < 4; n++) c[n] = mul(op(spv::OpConvertUToF, t_f32, { op(spv::OpBitwiseAnd, t_u32, { op(spv::OpShiftRightLogical, t_u32, { bits, u(8 * n) }), u(255) }) }), f(1 / 255.f)); }
         store(var, vec({ c[0], c[1], c[2], c[3] }));
     }
     put(exec_modes, spv::OpExecutionMode, { main_fn, spv::ExecutionModeOriginUpperLeft });

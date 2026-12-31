@@ -219,11 +219,25 @@ static void count_pixels() { // a query around the following draw
 // KZ_DRAW_SEEN=n (a measurement, off unless set): how many of the draws that make the solid scene can be seen at all? In every n-th frame each of them is drawn once more when the scene is complete, against the finished
 // depth and without changing it, with its pixels counted: what comes out with none was hidden behind something else, and could have been left out. The pixels it does pass get the colours they have already.
 // Also what kinds of draws the frame is made of. One line in the log for each such frame.
-struct SeenFrame { u64 flip = 0; u32 kinds[5]{}; u64 corners[5]{}; std::vector<std::pair<std::shared_ptr<Tally>, u32>> solid; std::vector<std::shared_ptr<Tally>> bare; };
+struct SeenFrame { u64 flip = 0; u32 kinds[5]{}; u64 corners[5]{}; std::vector<std::pair<std::shared_ptr<Tally>, u32>> solid; std::vector<std::shared_ptr<Tally>> bare; bool even = false; };
 static const u32 seen_every = [] { const char* e = getenv("KZ_DRAW_SEEN"); return e ? (u32)atoi(e) : 0u; }(); static bool seen_now = seen_every == 1; static SeenFrame seen; static std::deque<SeenFrame> seen_out;
 static std::vector<std::pair<DrawCmd, u32>> seen_list; static Targets seen_on; u64 stat_seen, stat_seen_hidden;
+// TEST: KZ_XRAY=file: which draws of the solid scene are hidden, where they would be and what stands before them there. For a capture of two frames in a loop: the first of them is counted, then painted with the numbers of its draws, then each hidden draw alone.
+struct XDraw { u32 corners, tex[4], size[4], vb, vp, fp; }; static const char* const xray_file = getenv("KZ_XRAY"); static u32 xray_n; static std::vector<XDraw> xray_draws; static std::vector<u32> xray_hidden; static size_t xray_at; static bool xray_done, xray_told; static FILE* xray_out; extern u64 stat_flips;
+static bool xray_flat() { return xray_file && !xray_done && xray_told && stat_flips % 2 == 0; }
+static void xray_flush(std::vector<std::pair<DrawCmd, u32>>& list, size_t base) {
+    constexpr u32 AT_ONCE = 24; Image* im = seen_on.color[0]->native; const VkDeviceSize one = (VkDeviceSize)im->w * im->h * 4; static Buffer b; if (!b.b) b = buffer_create(one * (AT_ONCE + 1), VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, true);
+    if (list.size() < 100) return; if (im->samples != 1) kz_fatal(nullptr, "KZ_XRAY: %u samples, KZ_MSAA=1 is needed", im->samples);
+    auto copy = [&](u32 slot) { pass_end(); image_use(im, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, false); cmd_fn([im, buf = b.b, at = one * slot](VkCommandBuffer cb) { VkBufferImageCopy c{}; c.bufferOffset = at; c.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }; c.imageExtent = { im->w, im->h, 1 }; vkCmdCopyImageToBuffer(cb, im->i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buf, 1, &c); }); };
+    copy(0); std::vector<u32> which; while (which.size() < AT_ONCE && xray_at < xray_hidden.size()) { const u32 i = xray_hidden[xray_at++]; if (i <= base || i > base + list.size()) continue; which.push_back(i); DrawCmd d = list[i - base - 1].first; d.s.depth_write = 0; d.s.stencil_test = 0; d.s.depth_func = 7;
+        pass_begin(seen_on); cmd_fn([w = im->w, h = im->h](VkCommandBuffer cb) { VkClearAttachment a{}; a.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; VkClearRect q{ { { 0, 0 }, { w, h } }, 0, 1 }; vkCmdClearAttachments(cb, 1, &a, 1, &q); }); cur->cmds.push_back({ Cmd::DRAW, (u32)cur->draws.size() }); cur->draws.push_back(d); copy((u32)which.size()); }
+    const u64 id = cur->id; batch_submit(); batch_wait(id); const u8* m = b.mem.map; auto w32 = [](u32 v) { fwrite(&v, 4, 1, xray_out); };
+    if (!xray_out) { xray_out = fopen(xray_file, "wb"); w32(im->w); w32(im->h); w32((u32)im->fmt); w32((u32)xray_draws.size()); fwrite(xray_draws.data(), sizeof(XDraw), xray_draws.size(), xray_out); fwrite(m, one, 1, xray_out); }
+    for (u32 k = 0; k < which.size(); k++) { const u32* p = (const u32*)(m + one * (k + 1)); std::vector<u32> o; for (u32 q = 0; q < im->w * im->h; q++) if (p[q]) o.push_back(q), o.push_back(p[q]); w32(which[k]); w32((u32)o.size() / 2); fwrite(o.data(), 4, o.size(), xray_out); }
+    if (xray_at >= xray_hidden.size()) { fclose(xray_out); xray_done = true; printf("XRAY done: %zu hidden of %zu\n", xray_hidden.size(), xray_draws.size()); fflush(stdout); }
+}
 static void seen_flush() { // the solid scene is complete, or something else comes in between
-    auto list = std::move(seen_list); seen_list.clear(); if (list.empty() || predicate >= 0) return; query_end(); u32 n = 0;
+    auto list = std::move(seen_list); seen_list.clear(); if (list.empty() || predicate >= 0) return; query_end(); if (xray_flat()) { static size_t base; static u64 of; if (of != stat_flips) of = stat_flips, base = 0; xray_flush(list, base); base += list.size(); return; } u32 n = 0;
     for (int bare = 0; bare < 2; bare++) for (auto& [dc, corners] : list) {
         if (n++ % 256 == 0) { pass_end(); if (cur->query_count + 300 > QUERIES_PER_BATCH || n > 1) batch_submit(); } pass_begin(seen_on);
         auto t = std::make_shared<Tally>(); const u32 q = cur->query_count++; t->open++; t->queries.push_back({ cur->queries, q, cur->id }); tally_slots.push_back(t); tally_div.push_back(2); if (bare) seen.bare.push_back(t); else seen.solid.push_back({ t, corners });
@@ -234,13 +248,15 @@ static void seen_flush() { // the solid scene is complete, or something else com
 }
 static void seen_draw(const Targets& t, u32 slots, bool z_write, bool blends, const DrawCmd& dc) { // after the draw itself
     const bool solid = t.depth && z_write && std::popcount(slots) >= 3; const u32 kind = solid ? 2 : !t.depth ? 4 : slots ? 3 : t.w == 1280 ? 1 : 0; seen.kinds[kind]++; seen.corners[kind] += dc.count;
-    if (solid && !blends) { seen_on = t; seen_list.push_back({ dc, dc.count }); }
+    if (solid && !blends) { seen_on = t; seen_list.push_back({ dc, dc.count }); xray_n++; seen.even = stat_flips % 2 == 0; }
 }
 extern u64 stat_flips; // pipeline.cpp
 void seen_collect(bool flip) {
+    if (flip) xray_n = 0;
     if (flip) { if (seen_now) { seen_flush(); seen.flip = stat_flips; seen_out.push_back(std::move(seen)); seen = {}; } seen_now = stat_flips % seen_every == 0; }
     while (!seen_out.empty()) {
         SeenFrame& f = seen_out.front(); for (auto& [t, n] : f.solid) if (!t->done()) return; for (auto& t : f.bare) if (!t->done()) return;
+        if (xray_file && !xray_told && f.even && f.solid.size() > 100 && f.solid.size() == xray_draws.size()) { for (u32 q = 0; q < f.solid.size(); q++) if (!f.solid[q].first->total() && f.bare[q]->total()) xray_hidden.push_back(q + 1); xray_told = true; }
         { u32 out = 0, h[5]{}; u64 px = 0; for (size_t q = 0; q < f.solid.size() && q < f.bare.size(); q++) if (!f.solid[q].first->total()) { const u64 b = f.bare[q]->total(); if (!b) out++; else { h[b < 64 ? 0 : b < 1000 ? 1 : b < 10000 ? 2 : b < 100000 ? 3 : 4]++; px += b; } } printf("WHY flip %llu: hidden draws that show nothing even without a depth test: %u; covered by something, by how many pixels they would have: under 64 %u, under 1000 %u, under 10000 %u, under 100000 %u, more %u\n", (unsigned long long)f.flip, out, h[0], h[1], h[2], h[3], h[4]); }
         u32 none = 0, few = 0; u64 all = 0, lost = 0; for (auto& [t, n] : f.solid) { const u64 p = t->total(); all += n; if (!p) { none++; lost += n; } else if (p < 64) few++; } stat_seen += f.solid.size(); stat_seen_hidden += none;
         kz_log("draws seen: flip %llu: shadow maps %u, depth alone %u, solid %u, over it %u, whole pictures %u; of %zu solid ones %u hidden (%.0f %%), %u more under 64 pixels; corners: shadow maps %llu, solid %llu, hidden %llu", (unsigned long long)f.flip, f.kinds[0], f.kinds[1], f.kinds[2], f.kinds[3], f.kinds[4], f.solid.size(), none, f.solid.empty() ? 0. : 100. * none / f.solid.size(), few, (unsigned long long)f.corners[0], (unsigned long long)all, (unsigned long long)lost);
@@ -632,7 +648,7 @@ static void draw_now() {
     lap(4);
     // fragment uniforms
     u32 win = R(SHADER_WINDOW); bool bottom = win >> 12 & 1; /* set: y counts up from the bottom; the engine's light programs undo it with 720 - y */ float inv = (float)t.w / t.pw, inv_y = (float)t.h / t.ph; if (win >> 13 & 7 || win >> 16 > 1) kz_fatal(nullptr, "gpu: shader window %08X", win); float centre = win >> 16 & 1 ? -.5f : 0;
-    k.stipple = R(0x147C) & 1 && ix.topo > VK_PRIMITIVE_TOPOLOGY_LINE_STRIP; const u32 fu_size = 32 + (u32)fprog->buffered.size() * 16 + un * 16 + 128; RingPtr fu = ring_alloc(fu_size, (u32)vk.props.limits.minUniformBufferOffsetAlignment); stat_fs_const_bytes += fu_size; audit::count(audit::UP_FS_CONST, fu_size); float fh[8] = { inv, bottom ? -inv_y : inv_y, centre, (bottom ? (float)(win & 0xFFF) : 0) + centre, (bottom ? -1.f : 1.f), (R(ALPHA_REF) & 255) / 255.f, 0, 0 }; memcpy(fu.p, fh, 32);
+    k.stipple = R(0x147C) & 1 && ix.topo > VK_PRIMITIVE_TOPOLOGY_LINE_STRIP; const u32 fu_size = 32 + (u32)fprog->buffered.size() * 16 + un * 16 + 128; RingPtr fu = ring_alloc(fu_size, (u32)vk.props.limits.minUniformBufferOffsetAlignment); stat_fs_const_bytes += fu_size; audit::count(audit::UP_FS_CONST, fu_size); float fh[8] = { inv, bottom ? -inv_y : inv_y, centre, (bottom ? (float)(win & 0xFFF) : 0) + centre, (bottom ? -1.f : 1.f), (R(ALPHA_REF) & 255) / 255.f, 0, xray_file ? (float)(xray_n + 1) : 0 }; memcpy(fu.p, fh, 32);
     const bool soft = fprog_constants(*fprog, fprog_code, fu.p + 32); memcpy(fu.p + 32 + fprog->buffered.size() * 16, tex_scale, un * 16); if (k.stipple) memcpy(fu.p + 32 + (fprog->buffered.size() + un) * 16, &R(0x1480), 128);
     if (soft) k.stipple |= KEY_SOFT;
 
@@ -674,6 +690,8 @@ static void draw_now() {
         char name[512]; snprintf(name, sizeof name, "%s/%016llX.fp", dir, (unsigned long long)fprog->hash); if (FILE* f = fopen(name, "wb")) { fwrite(guest(fp_ea), 1, fi.size, f); fclose(f); } }
     if (range.second && total_draws + frame_stats.draws >= range.first && total_draws + frame_stats.draws <= range.second) for (u32 m = fi.tex_mask; m; m &= m - 1) { const u32 n = __builtin_ctz(m); const Unit& u = units[n]; // and what each unit reads
         kz_log("  unit %u: %08X format %02X %ux%u remap %08X filter %08X, kind %02X, image %ux%u x%u fmt %d", n, u.r[0], u.r[1] >> 8 & 0xFF, u.r[6] >> 16, u.r[6] & 0xFFFF, u.r[4], u.r[5], u.kind, u.image ? u.image->w : 0, u.image ? u.image->h : 0, u.image ? u.image->samples : 0, u.image ? (int)u.image->fmt : 0); }
+    if (xray_file) { const bool solid = t.depth && z_write && std::popcount(slots) >= 3 && !((k.blend[0] | k.blend[1] | k.blend[2] | k.blend[3]) & 1); if (xray_flat()) { if (solid) k.stipple |= KEY_FLAT; else if (t.depth && slots && t.w == 1280) return; } // (what is drawn over the scene would mix with the numbers)
+        else if (solid && !xray_told && stat_flips % 2 == 0) { if (!xray_n) xray_draws.clear(); XDraw x{}; x.corners = ix.count; u32 q = 0; for (u32 m = fi.tex_mask; m && q < 4; m &= m - 1) { const Unit& un_ = units[__builtin_ctz(m)]; if ((un_.r[6] >> 16) * (un_.r[6] & 0xFFFF) <= 256) continue; x.tex[q] = un_.r[0]; x.size[q++] = un_.r[6]; } x.vb = start[0] + ix.lo; x.vp = (u32)vprog->hash; x.fp = (u32)fprog->hash; xray_draws.push_back(x); } }
     dc.pipe = pipeline_get(k); dc.tex = texture_set(tb, fi.tex_mask); dc.vs_off = vu.off; dc.fs_off = fu.off; dc.count = ix.count; dc.index = ix.bytes; dc.kept = kept != nullptr; dc.index_off = kept ? kept->off : ix.off; dc.first = ix.bytes ? 0 : ix.lo;
     if (cur->query_count >= QUERIES_PER_BATCH) kz_fatal(nullptr, "gpu: more than %u pixel counts in one batch", QUERIES_PER_BATCH);
     if (seen_now && !seen_list.empty() && t.color[0] != seen_on.color[0]) [[unlikely]] seen_flush();
