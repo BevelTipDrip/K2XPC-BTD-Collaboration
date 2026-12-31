@@ -99,9 +99,20 @@ static void strike_out(u32 manager, u32 system) {
         const u32 count = ld32(P(of + 548)), list = ld32(P(of + 552)); for (u32 k = 0; k < count; k++) if (ld32(P(list + k * 4)) == system) { memmove(P(list + k * 4), P(list + k * 4 + 4), (count - 1 - k) * 4); st32(P(of + 548), count - 1); break; } // out of the parent's list
     }
 }
+// Kind 4 is not about a system: +16 is something that moves its particles (an attractor or the like, class FA9074), and the request sets its clock on: +12 += the time * +16, and so for those below it. It goes with its system, and strike_out does
+// not know it by the system. So a request about it followed freed memory (seen as a crash in sub_4DF230 in a cut scene, 2026-12-31: the game took a system out, and two of three such things that still had a request went with it). It only
+// writes that one number, so it need not wait for the draw lists: it is carried out as soon as the jobs are done, before the game's logic can take anything out. Kind 8 (a place) likewise, where +16 is no system of the manager.
+static void carry_out(PPUContext& ctx, u32 manager) { // the jobs are done
+    const u32 n = std::min(ld32(P(manager + QUEUED)), 2048u), have = ld32(P(manager + 0x30190)), list = ld32(P(manager + 0x30194)); static PPUFunc* const does = kz_func_table[(0x4DF230 - kz_text_begin) / 4];
+    for (u32 i = 0; i < n; i++) {
+        const u32 e = manager + QUEUE + i * REQUEST, kind = ld32(P(e)), of = ld32(P(e + 16)); if ((kind != 4 && kind != 8) || !of) continue;
+        if (kind == 8) { bool system = false; for (u32 k = 0; k < have && !system; k++) system = ld32(P(list + k * 4)) == of; if (system) continue; }
+        PPUContext c = ctx; c.r[1] -= 0x200; c.r[3] = e; c.r[4] = manager; c.lr = 0; does(c, g_mem); st32(P(e), NOTHING);
+    }
+}
 PPU_FUNC(orig_004DFDF0);
 PPU_FUNC(sub_004DFDF0) { // (manager, system): takes a system out of the manager
-    if (const u32 m = A32(0), system = A32(1); m && m == owed && system && ld8(g_mem + m + RUNS)) { static u32 times; if (times++ < 3) kz_log("KZ_PARTICLES_BEFORE: the game took out particle system %08X before the end of the update", system); last_job(m); strike_out(m, system); half.cut = true; } // (its memory is used again at once, and old bytes of it must not show through in what lies there then: the kept ones go before the next lists)
+    if (const u32 m = A32(0), system = A32(1); before_mode && m && system && ld8(g_mem + m + RUNS)) { static u32 times; if (times++ < 3) kz_log("KZ_PARTICLES_BEFORE: the game took out particle system %08X before the end of the update", system); last_job(m); carry_out(ctx, m); strike_out(m, system); if (m == owed) half.cut = true; } // (its memory is used again at once, and old bytes of it must not show through in what lies there then: the kept ones go before the next lists)
     orig_004DFDF0(ctx, base);
 }
 static void note_size(u32 m) { // every quarter of a minute or so: how many systems there are, how much their blocks take of 2 MB, and how many requests an update leaves; the most of each since the last line
@@ -115,8 +126,8 @@ PPU_FUNC(sub_004E0E00) { // (manager, renderer)
         static bool said; if (!said) { said = true; kz_log("KZ_PARTICLES_BEFORE=%d: on", before_mode); }
         owed = m; with = A32(1); let_go(m); audit::count(audit::PARTICLES_LATE); return;
     }
-    if (own.on && m == owed && (lr == AT_DRAWING || (lr == AT_LOGIC && !half.second))) return; // it has another frame
-    if (m == owed && lr == AT_LOGIC && before_mode > 1) { if (before_mode == 2) last_job(m); return; }
+    if (own.on && m == owed && (lr == AT_DRAWING || (lr == AT_LOGIC && !half.second))) { if (lr == AT_LOGIC && !ld32(g_mem + m + COUNT)) carry_out(ctx, m); return; } // it has another frame
+    if (m == owed && lr == AT_LOGIC && before_mode > 1) { if (before_mode == 2) last_job(m); if (!ld32(g_mem + m + COUNT)) carry_out(ctx, m); return; }
     if (m == owed) { // before the lists are done
         owed = 0; audit::count(audit::PARTICLES_FORCED); static u32 times; if (times++ < 8) kz_log("KZ_PARTICLES_BEFORE: finished early for %08X", lr);
         PPUContext c = ctx; c.r[1] -= 0x200; const u64 t = gcm_time_ns(); orig_00050580(c, base); if (const u64 n = gcm_time_ns(); audit::on && n - t > 15000) audit::put(audit::MAIN_WAIT, t, n, 0x50580);
