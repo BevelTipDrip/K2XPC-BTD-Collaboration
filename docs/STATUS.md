@@ -1,5 +1,30 @@
 # Status (2026-12-14)
 
+## Field of view and sideways turning at mounted guns, field of view in the exoskeleton, 30 December 2026, evening (installed on the PC and the Deck the same day, 19:45; released in 1.2.0; source: build/snapshots/ride-side-fov, installs before: install-before-ride-side-fov)
+- The user: "all we have to do is have fov affect exo and turret. Also the turret feels like it has the orginal games input delay". The delay was there: sideways view and gun kept the engine's blend. Only kbm.cpp; the game code is not built again. INPUT.md, "Sideways too"; PC_SETTINGS.md, "Field of view".
+- **Measured** at the first level's machine gun at 30, 60, 120 and 240 fps: 1 to 17 degrees behind the mouse in flicks before, 0 to 0.35 in steady turns now, and what one frame's movement of the mouse is in a flick; stops exactly at 75 degrees; the gun stays in place in the view to 0.2 mm along it and 4 mm across it in 40 degrees.
+  Up and down as before (0.35 degrees, 3 mm). The Cruiser's anti-air gun: 0.1 to 4 mm, before learning from the swivel 15 cm. FIELD OF VIEW 80, 95 and 110 in pictures at the gun, 110 in the exoskeleton and the Cruiser gun, zoom powers unchanged; no jump when getting on.
+- Also fixed: a saved game kept the FIELD OF VIEW of the day it was saved until the first aiming.
+- Getting on and off, tank, stick in the exoskeleton, ORIGINAL, texts: as before. 251 fps against 257 before, single runs 241 to 303: no cost found. The Deck: gun with 110 in pictures, 30 fps, no errors.
+- **Not tested**: other mounted guns than these two, a whole mission, feel by hand, gyro at the gun on the real Deck. The view of the tank keeps the game's angle.
+
+## Up and down at mounted guns and in the exoskeleton, 30 December 2026 (installed on the PC and the Deck the same day, 18:46; released in 1.2.0; source: build/snapshots/ride-tilt, installs before: install-before-ride-tilt)
+- The user: "the weirdness of the looking up and down for turrents and exo skel", with a video. Our own fault: the view had the newest mouse, by a guess, the gun did not; it shook, and overshot at the end of its way. Only kbm.cpp; the game code is not built again. INPUT.md, "Up and down at mounted guns and in the exoskeleton".
+- **Measured** at the first level's machine gun at 30, 60, 120 and 240 fps: the view within 0.35 degrees and 4 mm of where the engine has it for the same tilt, stops exactly at both ends, no step without or against the mouse apart from the first 60 ms on the gun, also with the zoom; gun and hands stay in place in pictures of hard flicks, also turned sideways. Exoskeleton: 0.0001 degrees.
+  Getting on and off, tank, stick in the exoskeleton, ORIGINAL: as before. 276 and 279 fps before and after. Texts 0 wrong. The Deck: the gun looked at in pictures, no errors.
+- **Not tested**: other mounted guns than this one and The Cruiser's (unchanged), a whole mission, feel by hand. In pictures the exoskeleton was looked at on the PC only.
+
+## Tank slid out of the picture in hard flicks, 30 December 2026 (installed on the PC and the Deck the same day, 17:31; released in 1.2.0; source: build/snapshots/tank-place, installs before: install-before-tank-place)
+- The user: "feels great but the tank has a old issue ... fall behind the mouse", with a video. Our bug in the fix for issue 177 (below): the direction was right, the camera's place was not, because hull and world directions were mixed up. Only kbm.cpp; the game code is not built again. INPUT.md, "Tanks and exoskeletons, straight".
+- **Measured** at 30, 60, 120 and 240 fps, driving, zoomed in, INPUT DELAY both ways, tilt limits; stick in tank and exoskeleton and the exoskeleton's mouse as before; 279 and 280 fps before and after; text and controller suites 0 wrong; the Deck: a flick looked at in pictures, 30 fps.
+- **Not tested**: a whole playthrough of the tank mission, feel by hand. The turret keeps the game's own turning speed.
+
+## Mouse in the exoskeleton and the tank (issue 177), 30 December 2026 (installed on the PC and the Deck the same day, 16:49; released in 1.2.0; sources before: build/snapshots/before-vehicle-mouse, installs before: install-before-vehicle-mouse)
+- The view trailed the mouse, drifted on after it had stopped, and the exoskeleton's guns were up to 50 degrees beside the crosshair. Confirmed in 1.1.9. The issue came with a patch (author: 3941701), read completely before use: nothing harmful in it, it only touches kbm.cpp, kbm.h, port_text.cpp and INPUT.md.
+- Added to it: the drawn tank view still drifted (a second smoothing the patch did not know); the exoskeleton's view could go past its limit of 30 degrees up and down; legs in a state that takes no turning are left alone. How it works and the numbers: INPUT.md, "Tanks and exoskeletons, straight".
+- New slider VEHICLE VERTICAL (70 % at first), MOUSE AND KEYBOARD, 16 languages. The same VEHICLE SENSITIVITY turns faster than before, because all of the movement arrives now. K2XPC.exe / the AppImage only: the game code is not built again.
+- **Not tested**: a whole playthrough of the tank mission; the buggy; feel by hand.
+
 ## HEAD BOB OFF broke looking around: fixed 30 December 2026 (installed on the PC and the Deck the same day, 13:58; released in 1.1.9; before it: build/snapshots/install-before-bob-turn-fix)
 - Confirmed by the user the same day. HEAD BOB stays ON by default: "a key part of game" (user).
 - The user: "breaks moving camera". With OFF the view swung up to 4 degrees behind the mouse while turning on the spot, 7 while walking, and drifted on after stopping; the hardest flicks up and down were 3 degrees off. Cause and fix: PC_SETTINGS.md, "ACCESSIBILITY". Only head_bob.cpp and kbm.cpp (no new hook in the game code). Builds and sources: build/snapshots/bob-turn-fix, build/release/next.

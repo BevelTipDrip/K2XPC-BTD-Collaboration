@@ -79,7 +79,7 @@ std::string kbm_key_name(int k) {
 
 // ---- events, written by the window thread (or a test script), read by the game at its own pace. Counters never go back, so nothing is lost or seen twice.
 static std::atomic<bool> held[KEY_COUNT]; static std::atomic<u32> presses[KEY_COUNT]; u32 kbm_presses(int key) { return key > 0 && key < KEY_COUNT ? presses[key].load() : 0; } static std::atomic<s64> moved_x, moved_y; static std::atomic<u64> kbm_time, pad_time;
-static std::atomic<float> mouse_speed{ 10 }, aim_speed{ 100 }, vehicle_speed{ 10 }; /* VEHICLE SENSITIVITY: tanks, exoskeletons, mounted guns. AIM SENSITIVITY: per cent of the mouse's while looking through a weapon's sights, on top of the zoom (zoom_factor) */ static std::atomic<float> aim_now{ 1 }; static u32 aim_sight; /* the sights looked through (0: none) */ static std::atomic<bool> invert_y, aim_assist /* AIM ASSIST: with the mouse, off unless asked for */, toggle_aim, toggle_sprint, toggle_crouch, crouch_latched;
+static std::atomic<float> mouse_speed{ 10 }, aim_speed{ 100 }, vehicle_speed{ 10 }; /* VEHICLE SENSITIVITY: tanks, exoskeletons, mounted guns. AIM SENSITIVITY: per cent of the mouse's while looking through a weapon's sights, on top of the zoom (zoom_factor) */ static std::atomic<float> aim_now{ 1 }; static u32 aim_sight; /* the sights looked through (0: none) */ static std::atomic<float> vehicle_up{ 70 }, ride_up{ 1 }; /* VEHICLE VERTICAL: tanks and exoskeletons up and down, per cent of VEHICLE SENSITIVITY. With a stick the game itself turns the exoskeleton 45 degrees a second sideways and 25 up and down. ride_up: what counts now, of 1 */ static std::atomic<bool> invert_y, aim_assist /* AIM ASSIST: with the mouse, off unless asked for */, toggle_aim, toggle_sprint, toggle_crouch, crouch_latched;
 // Where the hand has turned to: the mouse's counts, and what the controller's stick adds, in fractions of a count. The stick (stick_main) says how fast it wants to turn; the way is worked out up to the very moment somebody asks, so a
 // frame shows its own moment. It used to be added in whole counts every 2 ms or so: at 60 fps the turn differed by 7.5 % from frame to frame, 3.3 % in the original (GitHub issue 33). Speeds are parts of the top speed; `full`: counts a second at the top.
 static u64 now_ms() { return GetTickCount64(); }
@@ -99,7 +99,7 @@ static bool gyro_steers(bool& ride); static std::atomic<u64> gyro_time; static b
 static void gyro_until(s64 ticks) { // the stick's lock is held
     static const double hz = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return (double)f.QuadPart; }(); static double had_r, had_u; static s64 had_at; static bool was; static u64 said;
     gyro_world = gfx_now(GFX_GYRO_TYPE) != 0; bool ride = false; const bool on = gyro_steers(ride); if (!on && !was) return; double r, u; if (!gyro_way(ticks / hz, r, u)) return; const double dr = r - had_r, du = u - had_u; const bool on_from = was && ticks - had_at < hz * .25; had_r = r; had_u = u; had_at = ticks; was = on; if (!on || !on_from) return; // what was turned before it steers does not count
-    const double k = gfx_now(GFX_GYRO_SENS) / 100. * (ride ? 1 / (.005 * vehicle_speed) : stick_zoom / (.005 * mouse_speed * aim_now)); if (ride) gyro_time = now_ms(); stick.way.x += dr * k; stick.way.y += (invert_y ? 1 : -1) * du * k; // INVERT belongs to the mouse and is undone by what the counts become
+    const double k = gfx_now(GFX_GYRO_SENS) / 100. * (ride ? 1 / (.005 * vehicle_speed) : stick_zoom / (.005 * mouse_speed * aim_now)); if (ride) gyro_time = now_ms(); stick.way.x += dr * k; stick.way.y += (invert_y ? 1 : -1) * du * k / (ride ? (float)ride_up : 1); // INVERT and VEHICLE VERTICAL belong to the mouse and are undone by what the counts become
     if (static const bool log = getenv("KZ_GYRO_LOG") != nullptr; log && now_ms() - said > 100) { said = now_ms(); kz_log("gyro: right %.2f up %.2f, sights factor %.3f%s", r, u, stick_zoom.load(), ride ? ", vehicle" : ""); }
 }
 static Way hand() { LARGE_INTEGER t; std::lock_guard g(stick.lock); QueryPerformanceCounter(&t); stick_until(t.QuadPart); gyro_until(t.QuadPart); return { moved_x + stick.way.x, moved_y + stick.way.y }; }
@@ -241,7 +241,14 @@ static float profile_factor(float p) { return p > .5f ? p : .25f + p * .5f; } //
 static struct Late { double yaw[2]{}, pitch[2]{}, mx = 0, my = 0, kx = 0, ky = 0, at = 0, at_was = 0, lo = 0, hi = 0; u64 time = 0; bool on = false, took = false; } late; static std::mutex late_lock;
 // The same for tanks, exoskeletons and mounted guns (INPUT DELAY: REDUCED). Their turning speed is not known here, so the view shows the engine's newest state (not the blend of the last two) plus what the
 // mouse did since that tick, times r: how far the view turned per degree asked, learnt from the ticks themselves. yaw, pitch: asked since the last state that was seen.
-static struct VehLate { u64 time = 0; double mx = 0, my = 0, kx = 0, ky = 0, yaw = 0, pitch = 0, r_yaw = 1, r_pitch = 1; float seen_yaw = 1e9f, seen_pitch = 0; bool on = false, tank = false; } vlate; // under late_lock
+static struct VehLate { u64 time = 0; double mx = 0, my = 0, kx = 0, ky = 0, yaw = 0, pitch = 0, r_yaw = 1, r_pitch = 1; float seen_yaw = 1e9f, seen_pitch = 0; bool on = false, tank = false; u32 n = 0; /* ticks */ } vlate; // under late_lock
+// ---- the mouse in tanks and exoskeletons, straight: a count is the same angle sideways as up and down (times VEHICLE VERTICAL), at once and without a rest. The engine makes weight out of a stick, and the mouse got it as inertia.
+// Exoskeleton: its controller (22CF60) turns up and down itself, by exactly what is asked, but sideways it only asks for a speed (+114, radians a second), and its legs (2291D0 > 228A40) get there from the one they had (+58) by
+// no more than +218 of its settings per tick (15 degrees a second), times +204. So the view went on turning after the hand had stopped, and up and down did not fit sideways: exo_legs, exo_drawn, aim_exo.
+// Tank: its camera (BF250) puts what is asked through a smoothing (+184 of the new, the rest of the old) at speeds of its own (+17C, +180), and the mouse had been divided by a soldier's: HOOK(00081F10). Then what carries the
+// camera (+D8 of it) goes only 0.4 of the way to those angles in each tick, of which there are 15 a second: tank_carry.
+static struct Exo { u32 self = 0, who = 0; u64 time = 0, shown = 0; bool early = false; float slow = 1; double mx = 0, my = 0, done = 0, kx = 0, ky = 0; } exo; // the one the player sits in. mx, my: the counts of its last look tick, done: those its heading has in it; kx, ky: degrees per count
+static struct Tank { double yaw = 0, up = 0; float at_yaw = 0, at_up = 0; u64 time = 0; u32 self = 0, cam = 0; /* the tank's camera and what it moves, an entity */ double did_yaw = 0, did_up = 0; /* and how far it came */ float near_by[3]{}; /* how far zooming in moves it, along its right, ahead and up */ } tank_now; // what the mouse asked of a tank's camera in this tick, radians as at +190 and +194, and what these were
 static void aim_steady(PPUContext& ctx, u8* base, u32 weapon, u32 self), aim_steady_end();
 // What the engine makes of a pushed stick (81F10), read from its own curves: the push as a whole counts, not each axis for itself. Its length, at most 1, below a dead zone is nothing and else goes through one curve; its angle is
 // drawn towards the axes by another (81B50), and the direction stays. Working out each axis alone, as here until 23 December 2026, slowed a diagonal push down twice (GitHub issue 79: 0.19 of the top speed sideways instead of 0.71).
@@ -271,8 +278,13 @@ static bool gyro_steers(bool& ride) { // with a controller in use; on foot in WH
 struct NoRise { // LINEAR and DYNAMIC: the engine's limit on how fast the turning may rise (2EEEE0; the curve at +18 of the help's settings, which it does without when there is none) is left out for the length of a call. The pull towards targets, in the same help, stays
     u32 at = 0, was = 0; explicit NoRise(u32 help) { if (!pad_curve() || kbm_active() || !mapped(help)) return; const u32 set = ld32(P(help + 8)); if (!mapped(set)) return; at = set + 0x18; was = ld32(P(at)); st32(P(at), 0); } ~NoRise() { if (at) st32(P(at), was); } NoRise(const NoRise&) = delete;
 };
+static void ride_asked(u32 self, bool exo); static float ride_more(u32 self); static u32 guest_virtual(PPUContext& ctx, u8* base, u32 object, u32 slot);
+static float ride_slow(PPUContext& ctx, u8* base, u32 from, u32 self) { // zoomed in, vehicles turn slower. An exoskeleton's controller multiplies with +34 of what +D0 of its table gives (0.3), a tank's camera has a lower speed (+17C) then: beside the highest it had
+    if (!mem_ok(self)) return 1; float f = 1; if (from == 0x22D214) { if (const u32 r = guest_virtual(ctx, base, self, 0xD0); mapped(r)) f = ldf(r + 0x34); }
+    else if (from == 0xBF360) { static u32 whose; static float full; const float v = ldf(self + 0x17C); if (whose != self) { whose = self; full = 0; } full = std::max(full, v); f = v / full; } return f > .01f && f <= 4 ? f : 1;
+}
 HOOK(00081F10) { // (joystick, float* right, float* up, curve)
-    const u32 at = (u32)ctx.r[3], px = (u32)ctx.r[4], py = (u32)ctx.r[5], self = (u32)ctx.r[31]; const u32 weapon = (u32)ctx.r[28], curves = (u32)ctx.r[6]; orig_00081F10(ctx, base);
+    const u32 from = (u32)ctx.lr /* who asks: 22D214 an exoskeleton's controller, BF360 a tank's camera, 14D7E4 a vehicle's gun, which only wants to know whether anybody turns */, at = (u32)ctx.r[3], px = (u32)ctx.r[4], py = (u32)ctx.r[5], self = (u32)ctx.r[31]; const u32 weapon = (u32)ctx.r[28], curves = (u32)ctx.r[6]; orig_00081F10(ctx, base);
     float ratio[2] = { 1, 1 }; if (pad_custom()) { // the player's own inversion and sensitivity, for the controller only: the mouse's counts come below
         const u32 pr = pad_profile(); if (const int curve = pad_curve(); curve && pr) { const u32 cs = curves ? curves : ld32(P(at + 192)); engine_dead = mapped(pr + 23308) && ld8(P(pr + 23310)) & 2 && mapped(cs) && ld32(P(cs + 16)) && ld8(P(at + 188)) ? .1333f : .29f; stick_left = look_left(); const u32 ix = ld32(P(pr + 0x148)), iy = ld32(P(pr + 0x14C)); if (ix < 4 && iy < 4) { const Push p = stick_curve(curve, (ldf(at + 100 + ix * 4) * 127.5f - .5f) / 127, (ldf(at + 100 + iy * 4) * 127.5f + .5f) / 127, curve_dead()); /* the engine has the middle, 128, half a step off */ stf(px, P(pr + 0x5B)[0] ? -p.x : p.x); stf(py, P(pr + 0x5A)[0] ? -p.y : p.y); } } // for what the engine turns itself: vehicles, and all with INPUT DELAY: ORIGINAL
         float x = 1, y = 1; if (soldier_look) { look_speed(x, y, ratio); if (!port_settings().direct_input) { const u32 who = mem_ok(self) ? ld32(P(self + 0x10)) : 0; const float k = zoom_factor(who) / sights_factor(sight_in_use(ctx, base, who)); ratio[0] *= k; ratio[1] *= k; } } /* the engine multiplies with its own factor afterwards */ else ratio[0] = ratio[1] = pad_vehicle_factor(); const float turn_x = pr && (P(pr + 0x5B)[0] != 0) != pad_invert_x() ? -1.f : 1.f, turn_y = pr && (P(pr + 0x5A)[0] != 0) != pad_invert_y() ? -1.f : 1.f;
@@ -290,20 +302,32 @@ HOOK(00081F10) { // (joystick, float* right, float* up, curve)
     if (!soldier_look) cheats_ride(self);
     if (static const bool log = getenv("KZ_STICK_LOG") != nullptr; log && !soldier_look) { static int n; PadState p; pad_host_state(p); if ((p.rx != 128 || p.ry != 128) && n++ % 8 == 0) kz_log("stick: vehicle %08X weapon %08X pad %d %d engine %.4f %.4f dt %.4f, mouse %.2f %.2f, keyboard %d", ld32(P(self)), weapon, p.rx, p.ry, ldf(px), ldf(py), ldf(DT), j->dx, j->dy, (int)kbm_active()); }
 #endif
-    if (!soldier_look) { ride_tick = now_ms(); const double d = .005 * vehicle_speed; std::lock_guard g(late_lock); auto& v = vlate; v.on = port_settings().direct_input && (kbm_active() || gyro_turns()); v.tank = mem_ok(self) && ld32(P(self)) == 0xF71D14; v.time = now_ms(); v.mx = j->mx; v.my = j->my; v.kx = d; v.ky = invert_y ? d : -d; v.yaw += j->dx * d; v.pitch += j->dy * v.ky; }
+    const float slow = soldier_look ? 1.f : ride_slow(ctx, base, from, self), up = from == 0x22D214 || from == 0xBF360 ? vehicle_up / 100 : 1.f; if (!soldier_look && from != 0x14D7E4) ride_up = up;
+    if (!soldier_look) { ride_tick = now_ms(); const double d = .005 * vehicle_speed * slow; std::lock_guard g(late_lock); auto& v = vlate; v.on = port_settings().direct_input && (kbm_active() || gyro_turns()); v.tank = mem_ok(self) && ld32(P(self)) == 0xF71D14; v.time = now_ms(); v.mx = j->mx; v.my = j->my; v.kx = d; v.ky = (invert_y ? d : -d) * up; if (from != 0x14D7E4) { v.n++; v.yaw += j->dx * d; v.pitch += j->dy * v.ky; }
+        if (mem_ok(self) && (from == 0x22D214 || ld32(P(self)) == 0xF780A0)) ride_asked(self, from == 0x22D214);
+        if (from == 0x22D214) { if (exo.self != self || v.time - exo.time > 200) exo.done = j->mx - j->dx; /* just boarded */ exo.self = self; exo.who = ld32(P(self + 0x10)); exo.time = v.time; exo.mx = j->mx; exo.my = j->my; exo.kx = d; exo.ky = v.ky; exo.slow = slow; exo.early = v.on; } }
     if (static const bool log = getenv("KZ_KBM_LOG") != nullptr; log) { static u32 was; if (u32 v = mem_ok(self) ? ld32(P(self)) : 0; v != was) { was = v; kz_log("in control: %08X", v); } }
     if (!j->dx && !j->dy) return;
     u32 who = mem_ok(self) ? ld32(P(self + 0x10)) : 0, data = mem_ok(who) ? ld32(P(who + 0xC4)) : 0; float dt = ldf(DT); if (!(dt > 1e-4f)) return;
     // The turning speeds at full stick, degrees per second. A soldier has them (+2A8 or +74, +88 of its settings). A tank's controller holds no soldier at +10, so nothing valid is found there:
     // then the speeds last seen on foot stand in, and the mouse turns the tank's view by the same amount per count (it did not turn it at all before, 15 December).
+    if (from == 0xBF360 && kbm_active()) { // the tank's camera is about to add the smoothed turning to its angles (+190 to the left, +194 up, radians): the mouse's goes there itself. The rest, the vehicle's own turning too, stays smooth
+        const float d = .005f * vehicle_speed * slow * .017453292f; auto& t = tank_now; t.at_yaw = ldf(self + 0x190); t.at_up = ldf(self + 0x194); t.yaw = -(float)j->dx * d; t.up = (invert_y ? 1 : -1) * (float)j->dy * d * up; stf(self + 0x190, t.at_yaw + (float)t.yaw); stf(self + 0x194, t.at_up + (float)t.up); return; }
     static float foot_vx = 120, foot_vy = 90; float vx = mem_ok(data) ? ldf(data + (soldier_look ? 0x2A8 : 0x74)) : 0, vy = mem_ok(data) ? ldf(data + 0x88) : 0;
     if (vx > .1f && vx < 5000 && vy > .1f && vy < 5000) { foot_vx = vx; foot_vy = vy; } else { vx = foot_vx; vy = foot_vy; }
     if (soldier_look) { u32 pr = ld32(P(MODES + 0x240)); vx *= profile_factor(ldf(pr + 0x160)); vy *= profile_factor(ldf(pr + 0x164)); }
     // Degrees per count. While aiming the engine slows looking down by the sights' zoom (weapon_zoom) in its smoothing (+30C), which the mouse and the direct controller
     // leave out: so the counts carry it themselves, as the late turn shows them. Measured: without it an aimed turn came out 2.2 times too large and jumped at each tick.
-    const float deg = soldier_look ? .005f * mouse_speed * aim_now * weapon_zoom : .005f * vehicle_speed; stf(px, ldf(px) + j->dx * deg / (vx * dt)); stf(py, ldf(py) + (invert_y ? 1 : -1) * j->dy * deg / (vy * dt));
+    const float deg = soldier_look ? .005f * mouse_speed * aim_now * weapon_zoom : .005f * vehicle_speed; stf(px, ldf(px) + j->dx * deg / (vx * dt) * (soldier_look ? 1.f : ride_more(self))); stf(py, ldf(py) + (invert_y ? 1 : -1) * j->dy * deg * up / (vy * dt) * (soldier_look ? 1.f : ride_more(self)));
 }
 PPU_FUNC(sub_00135448); // the weapon in a character's hands
+static PPUFunc* exo_legs_orig;
+static void exo_legs(PPUContext& ctx, u8* base) { // an exoskeleton's legs, once per tick, after its controller: +C whose, +58 how fast it turns
+    const u32 self = (u32)ctx.r[3], who = mapped(self) ? ld32(P(self + 0xC)) : 0, c = mapped(who) ? ld32(P(who + 0x11C)) : 0; if (!c || c != exo.self || now_ms() - exo.time > 200) { exo_legs_orig(ctx, base); return; }
+    const u32 set = ld32(P(who + 0xC4)); const float top = mapped(set) ? ldf(set + 0x204) * .017453292f : 0, asked = ldf(c + 0x114); const bool free = ld32(P(who + 0x234)) == 3 /* in any other state the legs take no turning at all (228A40) */, straight = free && kbm_active() && top > 1e-4f; if (!free) exo.early = false;
+    if (straight) { stf(self + 0x58, asked); stf(c + 0x114, asked / top); } exo_legs_orig(ctx, base); if (straight) stf(c + 0x114, asked); exo.done = exo.mx; // it is at that speed already, so nothing is held back
+    if (const float now = ride_slow(ctx, base, 0x22D214, c); now != exo.slow) { const double k = now / exo.slow; exo.slow = now; exo.kx *= k; exo.ky *= k; std::lock_guard g(late_lock); vlate.kx *= k; vlate.ky *= k; } // the zoom was pressed in this tick: from here on a count is worth what the next one makes of it
+}
 template <class... A> static u32 guest(PPUContext& ctx, u8* base, PPUFunc* f, A... a) { PPUContext c = ctx; c.r[1] -= 0x200; int i = 3; ((c.r[i++] = a), ...); f(c, base); return (u32)c.r[3]; } // a call out of the engine's own flow: its registers stay as they are
 static u32 guest_virtual(PPUContext& ctx, u8* base, u32 object, u32 slot) { // 0 when the object, its table or the entry is not what a call needs
     if (!mem_ok(object) || (object & 3)) return 0; const u32 t = ld32(P(object)); if (!mem_ok(t) || (t & 3)) return 0; const u32 d = ld32(P(t + slot)); if (!mem_ok(d) || (d & 3)) return 0;
@@ -321,14 +345,20 @@ static u32 sights(PPUContext& ctx, u8* base, u32 weapon, u32& items) {
     const u32 list = guest(ctx, base, sub_001976A0, weapon); if (!mapped(list)) return 0; const u32 n = ld32(P(list)); items = ld32(P(list + 4)); if (!n || n > 8 || !mapped(items) || !mapped(items + n * 4 - 4)) return 0;
     for (u32 i = 0; i < n; i++) { const u32 z = ld32(P(items + i * 4)); if (!mapped(z) || !mapped(z + 0xC)) return 0; } return n;
 }
+struct CamAngles { float world, arms, put_world, put_arms; bool aims; u32 met = 0; bool ride = false; }; static std::map<u32, CamAngles> cam_angles;
+static bool camera_data(u32 c) { if (!mem_ok(c) || (c & 3)) return false; const u32 kind = ld32(P(c)); return kind == 0xF72EE4 || kind == 0xFBAF64 /* The Cruiser's anti-air gun */; }
+static void camera_known(u32 c, bool aims) { if (!camera_data(c)) return; const float w = ldf(c + 0x6C), a = ldf(c + 0x70); auto i = cam_angles.find(c); if (i != cam_angles.end() && i->second.put_world == w && i->second.put_arms == a) return; cam_angles[c] = { w, a, w, a, aims, 0, false }; }
+static void camera_put(u32 c, CamAngles& m) {
+    constexpr float k = 3.14159265f / 360; const PortSettings p = port_settings(); auto scale = [](float a, int chosen, float normal) { return (float)chosen == normal ? a : atanf(tanf(a * k) * tanf(chosen * k) / tanf(normal * k)) / k; };
+    const float zoom = std::max(ldf(c + 0x68), .1f), shown = atanf(tanf(m.world * k) / zoom) / k; const bool scope = m.aims && shown < 40;
+    m.put_world = scope ? m.world : m.aims ? scale(m.world, p.aim_fov, 70) : scale(m.world, p.fov, 80); m.put_arms = scope ? m.arms : scale(m.arms, p.weapon_fov, 60); stf(c + 0x6C, m.put_world); stf(c + 0x70, m.put_arms);
+}
 static void camera_angles(PPUContext& ctx, u8* base, u32 weapon) {
-    struct Cam { float world, arms, put_world, put_arms; bool aims; }; static std::map<u32, Cam> cams; constexpr float k = 3.14159265f / 360; auto scale = [](float a, int chosen, float normal) { return (float)chosen == normal ? a : atanf(tanf(a * k) * tanf(chosen * k) / tanf(normal * k)) / k; };
-    auto add = [&](u32 c, bool aims) { if (!mem_ok(c) || (c & 3) || ld32(P(c)) != 0xF72EE4) return; const float w = ldf(c + 0x6C), a = ldf(c + 0x70); auto i = cams.find(c); if (i != cams.end() && i->second.put_world == w && i->second.put_arms == a) return; cams[c] = { w, a, w, a, aims }; };
-    static u32 was; add(own_camera, false); if (weapon && weapon != was) { u32 items = 0; for (u32 i = 0, n = sights(ctx, base, weapon, items); i < n; i++) add(ld32(P(ld32(P(items + i * 4)) + 0xC)), true); } was = weapon;
-    const PortSettings p = port_settings(); for (auto i = cams.begin(); i != cams.end();) {
-        const u32 c = i->first; Cam& m = i->second; if (ld32(P(c)) != 0xF72EE4 || ldf(c + 0x6C) != m.put_world || ldf(c + 0x70) != m.put_arms) { i = cams.erase(i); was = 0; continue; } // another level
-        const float zoom = std::max(ldf(c + 0x68), .1f), shown = atanf(tanf(m.world * k) / zoom) / k; const bool scope = m.aims && shown < 40;
-        const float old = m.put_world; m.put_world = scope ? m.world : m.aims ? scale(m.world, p.aim_fov, 70) : scale(m.world, p.fov, 80); m.put_arms = scope ? m.arms : scale(m.arms, p.weapon_fov, 60); stf(c + 0x6C, m.put_world); stf(c + 0x70, m.put_arms); ++i;
+    static u32 was; camera_known(own_camera, false); if (weapon && weapon != was) { u32 items = 0; for (u32 i = 0, n = sights(ctx, base, weapon, items); i < n; i++) camera_known(ld32(P(ld32(P(items + i * 4)) + 0xC)), true); } was = weapon;
+    for (auto i = cam_angles.begin(); i != cam_angles.end();) {
+        const u32 c = i->first; CamAngles& m = i->second; if (!mapped(c) || !camera_data(c) || ldf(c + 0x6C) != m.put_world || ldf(c + 0x70) != m.put_arms) { i = cam_angles.erase(i); was = 0; continue; } // another level
+        const float old = m.put_world; camera_put(c, m); ++i;
+        if (c == own_camera) if (const u32 e = camera_entity; mem_ok(e) && e != m.met && ld32(P(e + 0xC4)) == c) { m.met = e; stf(e + 0x130, m.put_world); } // a saved game brings along the angle that was chosen when it was made
         if (c == own_camera && m.put_world != m.world) if (const u32 e = camera_entity; mem_ok(e) && ld32(P(e + 0xC4)) == c) if (const float now = ldf(e + 0x130); now != m.put_world && (now == m.world || now == old)) stf(e + 0x130, m.put_world); // the camera looked its angle up when the level began and would not again before the next aiming
         if (c == own_camera && m.put_world == m.world && old != m.world) if (const u32 e = camera_entity; mem_ok(e) && ld32(P(e + 0xC4)) == c && ldf(e + 0x130) == old) stf(e + 0x130, m.world);
     }
@@ -402,25 +432,122 @@ static Basis body; static bool body_turned; static float eye_in_body[6]; static 
 void input_soon(); // gcm.h
 PPU_FUNC(orig_006977E0); // per drawn frame: a camera object. +B0 its matrix, +68 how far the blend between the last two states is
 static u32 view_lr; static void view_logged(const Basis& b, int how) { if (static const bool lat = getenv("KZ_LATENCY") != nullptr; lat) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("lat view %lld %.4f %d %08X %08X %.4f", q.QuadPart, atan2f(b.m[3], b.m[4]) * 57.29578f, how, view_rep, view_lr, asinf(std::clamp(b.m[5], -1.f, 1.f)) * 57.29578f); } } // KZ_LATENCY: the camera each frame; how: 0 not turned, 1 turned here, 2 left as the body has it
+// Up and down at a mounted gun and in an exoskeleton (30 December 2026). Until then only the camera had the mouse's newest up and down, by a guess that was put right after each tick, and the gun stayed at the engine's blend of its last two
+// ticks: it shook against the view, and at the end of its way the view went past it and slid back. Now the thing itself is drawn at its newest tilt (+78 of its controller, radians) and what the mouse did since, no further than its limits,
+// and the camera is turned from the engine's blend by what the thing is away from it, so that nothing is left over when a tick comes. An exoskeleton's camera tilts exactly as it does. A gun's hangs on the head of the soldier behind it, whose pose
+// goes with the tilt: as one piece around a point near the gun's bearing (at the first level's machine gun 0.41 m ahead of the eye and 0.56 below), by 55 of 60 degrees looking down and 39 of 40 looking up. These numbers are taken from the ticks
+// (Hang), for other guns have others. Sideways (since the same evening) gun, soldier and view are turned together as well, around the gun's swivel. Before, the view alone had been tried and shook against the gun.
+static struct RideTilt { u32 self = 0, who = 0; bool exo = false, known = false; /* a camera was seen to go with it: from then on */ u64 tick = 0, drawn = 0; void on_time(u64 t) { const double by = (drawn ? (double)(t - drawn) : 0) / 60; if (known && (exo || whole[0])) fade = std::min(1., fade + by); if (side && whole[1]) side_fade = std::min(1., side_fade + by); drawn = t; } double k = 1, more = 1; /* of what is asked it turns; and times what the mouse is asked for in this tick */ double now = 0, blend = 0, shown = 0, fade = 0; /* degrees */ double turn = 0, turned = 0, side_part = 1; /* sideways, to the left: the engine's blend and what is shown; of it the camera turns */ bool side = false; /* a camera was seen to turn with it */ double side_fade = 0; bool whole[2]{}; /* the bones that tilt and the swivel are known: gun and view can only go ahead of the engine together */
+    struct Hang { double part[2]{ 1, 1 }, behind = 0, above = 0; float point[3]{}, right[3]{ 1, 0, 0 }; /* the same point as the thing itself has it, and the way the view's right points there */ bool have[2]{}, placed = false; double tilt(double ride) const { return ride * part[ride > 0]; } } hang[2]; int zoomed = 0; Basis world; bool at_world = false; /* its own matrix, +B0 */ float swivel[3]{}, up[3]{ 0, 0, 1 }; bool has_swivel = false; /* what it turns around sideways, in the world, in this frame */ float bearing[3]{}; bool has_bearing = false; /* where the bone at that point is, in the world, in this frame */
+} ride_tilt;
+static void ride_asked(u32 self, bool exo) { auto& r = ride_tilt; if (r.self != self) { r = {}; r.self = self; r.who = ld32(P(self + 0x10)); r.exo = exo; } r.tick = now_ms(); r.more = 1;
+    // The zoom was pressed in this tick: a mounted gun turns by less from now on (+34 of its settings' +1CC), but what the mouse did before has been shown in full already.
+    if (const u32 set = exo || !mapped(r.who) ? 0 : ld32(P(r.who + 0xC4)); mapped(set)) { const u32 z = P(r.who + 0x304)[0] ? ld32(P(set + 0x1CC)) : 0; const float k = mapped(z) ? ldf(z + 0x34) : 1.f; if (k > .05f && k < 5 && std::fabs(k / r.k - 1) > .01) { r.more = r.k / k; r.k = k; } } } // its controller reads the look input
+static float ride_more(u32 self) { return self == ride_tilt.self ? (float)ride_tilt.more : 1.f; }
+static void ride_limits(u32 who, double& lo, double& hi) { // as 101CC0 has them: the settings' own when they have any, in degrees
+    const u32 set = ld32(P(who + 0xC4)); lo = ldf(who + 0x1A4) * 57.29578; hi = ldf(who + 0x1A8) * 57.29578; if (ride_tilt.exo || !mapped(set) || !mapped(set + 0x1E8)) return;
+    const float a = ldf(set + 0x1DC), b = ldf(set + 0x1E0), c = ldf(set + 0x1E4), d = ldf(set + 0x1E8); if (a == b && c == d) return; lo = c != d ? c : ldf(set + 0x80); hi = c != d ? d : ldf(set + 0x84);
+}
+static void ride_sides(u32 who, double& lo, double& hi) { // the same sideways. lo == hi: all the way round
+    const u32 set = ld32(P(who + 0xC4)); lo = ldf(who + 0x19C) * 57.29578; hi = ldf(who + 0x1A0) * 57.29578; if (mapped(set) && mapped(set + 0x1E8)) { const float a = ldf(set + 0x1DC), b = ldf(set + 0x1E0); if (a != b || ldf(set + 0x1E4) != ldf(set + 0x1E8)) { lo = a != b ? a : ldf(set + 0x6C); hi = a != b ? b : ldf(set + 0x70); } }
+    if (!(lo < hi) || hi - lo > 359) lo = hi = 0;
+}
+static PPUFunc *gun_rep_orig, *exo_rep_orig;
+// A mounted gun, as drawn, is one skeleton with the soldier behind it, hands and all. Its matrices (rows as in Basis, 64 bytes each) are the blend of the last two ticks, in the frame of the thing (+B0). All that moves with the tilt is turned by what the camera
+// is turned, around the same point: gun, hands and view stay together as they do in the engine. What stands still stays.
+static struct { u32 rep = 0, at = 0, n = 0, bearing = 0, swivel = 0; /* the bone that sits at that point, and the one it all turns on */ double tilt = 0, turn = 0, side = 0; bool moves[256]{}, turns[256]{}, seen = false, sided = false, tilts = false, swings = false; /* some are known to tilt; the swivel is known */ Basis was[256], put[256], old[256], left[256]; } ride_pose; // moves: with the tilt; turns: sideways, against `left`
+static u32 ride_skeleton(PPUContext& ctx, u8* base, u32 rep, u32& n) { // where the matrices are and how many
+    const u32 model = ld32(P(rep + 0x6C)), pose = mapped(model) ? guest_virtual(ctx, base, model, 0x4C) : 0; if (!mapped(pose) || !mapped(pose + 16) || ld32(P(pose + 4)) != 3) return 0; const u32 kind = ld32(P(pose)), bones = mapped(kind) ? ld32(P(kind + 0x4C)) : 0, at = ld32(P(pose + 16));
+    n = mapped(bones) ? P(bones + 13)[0] : 0; return n && mapped(at) && mapped(at + n * 64 - 4) ? at : 0;
+}
+static void put_basis(u32 at, const Basis& b) { for (int i = 0; i < 12; i++) stf(at + i / 3 * 16 + i % 3 * 4, b.m[i]); }
+static void ride_bones_back(u32 rep) { // the engine may leave a matrix that has not changed: then it has to find its own, not ours
+    auto& o = ride_pose; if (o.at && o.rep == rep && mapped(o.at) && mapped(o.at + o.n * 64 - 4)) for (u32 i = 0; i < o.n; i++) if (o.moves[i] || o.turns[i]) { const Basis b = basis(o.at + i * 64); if (!memcmp(&b, &o.put[i], sizeof b)) put_basis(o.at + i * 64, o.was[i]); } o.at = 0;
+}
+static void ride_bones(PPUContext& ctx, u8* base, u32 rep) {
+    auto& r = ride_tilt; auto& o = ride_pose; u32 n = 0; const u32 at = ride_skeleton(ctx, base, rep, n); if (!at) return; const auto& h = r.hang[r.zoomed];
+    if (o.rep != rep || o.n != n) { o.rep = rep; o.n = n; o.bearing = o.swivel = 0; o.seen = o.sided = o.tilts = o.swings = false; std::fill(std::begin(o.moves), std::end(o.moves), false); std::fill(std::begin(o.turns), std::end(o.turns), false); }
+    // Which bones go with the tilt? Those that change against the swivel, which takes the sideways part out; until it is known, only while the gun does not turn.
+    auto seen = [&](u32 i) { const Basis b = basis(at + i * 64); if (!o.swings || i == o.swivel) return b; const Basis f = basis(at + o.swivel * 64); Basis q; for (int n = 0; n < 12; n++) { const int row = n / 3 * 3, k = n % 3 * 3; q.m[n] = 0; for (int x = 0; x < 3; x++) q.m[n] += (b.m[row + x] - (row == 9 ? f.m[9 + x] : 0)) * f.m[k + x]; } return q; };
+    if (const bool turned = !o.swings && std::fabs(r.turn - o.turn) > .05; !o.seen || turned || std::fabs(r.blend - o.tilt) > 1) {
+        for (u32 i = 0; i < n; i++) { const Basis b = seen(i); if (o.seen && !turned && i != o.swivel) for (int k = 0; k < 12; k++) if (std::fabs(b.m[k] - o.old[i].m[k]) > .003f) o.moves[i] = o.tilts = true; o.old[i] = b; }
+        if (!o.sided) { for (u32 i = 0; i < n; i++) o.left[i] = basis(at + i * 64); o.side = r.turn; o.sided = true; } o.seen = true; o.tilt = r.blend; o.turn = r.turn; }
+    if (std::fabs(r.turn - o.side) > 1) { for (u32 i = 0; i < n; i++) { const Basis b = basis(at + i * 64); for (int k = 0; k < 12; k++) if (std::fabs(b.m[k] - o.left[i].m[k]) > .003f) o.turns[i] = true; o.left[i] = b; } o.side = r.turn; }
+    // Bones come after what they hang on: the first that turns is the swivel, as long as it stays in its place and turns by what the gun does.
+    if (u32 i = 0; r.at_world) { while (i < n && !o.turns[i]) i++; if (i < n && !o.moves[i]) { const Basis b = basis(at + i * 64); const float* w = r.world.m; for (int k = 0; k < 3; k++) { r.swivel[k] = b.m[9] * w[k] + b.m[10] * w[3 + k] + b.m[11] * w[6 + k] + w[9 + k]; r.up[k] = b.m[6] * w[k] + b.m[7] * w[3 + k] + b.m[8] * w[6 + k]; } r.has_swivel = r.up[2] > .7f; if (!o.swings || o.swivel != i) { o.swivel = i; o.swings = true; o.seen = false; } } }
+    r.whole[0] = o.tilts; r.whole[1] = r.has_swivel;
+    const double aside = r.side && r.has_swivel ? r.turned - r.turn : 0; Basis pin; if (aside) pin = basis(at + o.swivel * 64);
+    auto sideways = [&](Basis& b) { if (aside) turn_about(b, pin.m + 9, pin.m + 6, aside, 0); };
+    if (!r.known || !r.at_world) { if (std::fabs(aside) > 1e-4) { for (u32 i = 0; i < n; i++) if (o.moves[i] || o.turns[i]) { Basis b = o.was[i] = basis(at + i * 64); sideways(b); put_basis(at + i * 64, b); o.put[i] = basis(at + i * 64); } o.at = at; } return; }
+    const double by = h.tilt(r.shown) - h.tilt(r.blend); float point[3], right[3]; for (int k = 0; k < 3; k++) { point[k] = h.point[k]; right[k] = h.right[k]; }
+    // Sideways the thing turns on its bones as well: the bearing says where the point and the axis are in this frame.
+    auto away = [&](u32 i) { const Basis b = basis(at + i * 64); const float x = b.m[9] - point[0], y = b.m[10] - point[1], z = b.m[11] - point[2]; return std::fabs(b.m[0] * right[0] + b.m[1] * right[1] + b.m[2] * right[2]) < .99f ? 9.f : x * x + y * y + z * z - (x * right[0] + y * right[1] + z * right[2]) * (x * right[0] + y * right[1] + z * right[2]); }; // from the axis
+    if (!o.bearing) { float best = .12f * .12f; for (u32 i = 1; i < n; i++) if (o.moves[i]) if (const float a = away(i); a < best) { best = a; o.bearing = i; } }
+    if (o.bearing) { const Basis b = basis(at + o.bearing * 64); for (int k = 0; k < 3; k++) r.bearing[k] = b.m[9] * r.world.m[k] + b.m[10] * r.world.m[3 + k] + b.m[11] * r.world.m[6 + k] + r.world.m[9 + k]; r.has_bearing = true; const float way = b.m[0] * right[0] + b.m[1] * right[1] + b.m[2] * right[2] < 0 ? -1.f : 1.f; for (int k = 0; k < 3; k++) { point[k] = b.m[9 + k]; right[k] = b.m[k] * way; } }
+    if (std::fabs(by) < 1e-4 && std::fabs(aside) < 1e-4) return;
+    for (u32 i = 0; i < n; i++) if (o.moves[i] || o.turns[i]) { Basis b = o.was[i] = basis(at + i * 64); if (o.moves[i]) turn_about(b, point, right, by, 0); sideways(b); put_basis(at + i * 64, b); o.put[i] = basis(at + i * 64); } o.at = at;
+}
+// The cameras of every gun and exoskeleton in sight get the chosen angles before anyone gets on: set only then, the view went to 80 on the way there and jumped.
+static void ride_camera_known(u32 c) { if (!mapped(c) || !camera_data(c)) return; camera_known(c, ldf(c + 0x6C) < 60); /* seen for the first time: 80 and 90 are the plain views, a gun's zoom has 50 and an exoskeleton's 30 */ CamAngles& m = cam_angles[c]; if (!m.ride) { m.ride = true; camera_put(c, m); } }
+static void ride_cameras(u32 who) { const u32 set = mapped(who) ? ld32(P(who + 0xC4)) : 0; if (!mapped(set) || !mapped(set + 0x98)) return; ride_camera_known(ld32(P(set + 0x98))); if (mapped(set + 0x1CC)) if (const u32 z = ld32(P(set + 0x1CC)); mapped(z) && mapped(z + 0xC)) ride_camera_known(ld32(P(z + 0xC))); }
+static void ride_drawn(PPUContext& ctx, u8* base) { // a mounted gun (102E88) or an exoskeleton (22B558) gets its pose for this frame, the blend of its last tilt, +1B4, and the newest, +78 of the controller
+    const u32 rep = (u32)ctx.r[3], who = ld32(P(rep + 0x84)); auto& r = ride_tilt; PPUFunc* const orig = ld32(P(rep)) == 0xF96784 ? exo_rep_orig : gun_rep_orig; ride_cameras(who); if (!who || who != r.who) { orig(ctx, base); return; } if (!r.exo) ride_bones_back(rep);
+    const u32 c = ld32(P(who + 0x11C)); const u64 t = now_ms(); double my, ky, mx, kx; { std::lock_guard g(late_lock); if (!vlate.on || c != r.self || t - r.tick > 200 || t - vlate.time > 200 || !game_listens()) { r.drawn = 0; r.fade = r.side_fade = 0; } else r.on_time(t); my = vlate.my; ky = vlate.ky; mx = vlate.mx; kx = vlate.kx; }
+    if (!r.drawn) { orig(ctx, base); return; } input_soon(); const Way w = hand(); const double p1 = ldf(c + 0x78) * 57.29578, p0 = ldf(rep + 0x1B4) * 57.29578; double lo, hi; ride_limits(who, lo, hi);
+    double to = p1 + (w.y - my) * ky * r.k; if (lo < hi) to = std::clamp(to, std::min(lo, p1), std::max(hi, p1)); r.now = p1; r.blend = p0 + (p1 - p0) * std::clamp(ldf(rep + 0x68), 0.f, 1.f); r.shown = r.blend + (to - r.blend) * r.fade; { const double y1 = ldf(c + 0x74) * 57.29578, y0 = ldf(rep + 0x1B0) * 57.29578; const double part = std::clamp(ldf(rep + 0x68), 0.f, 1.f), at = y0 + std::remainder(y1 - y0, 360.); double l, h; ride_sides(who, l, h); double turn = at - (w.x - mx) * kx * r.k; if (l < h) turn = std::clamp(turn, std::min(l, at), std::max(h, at)); r.turn = y0 + (at - y0) * part; r.turned = r.turn + (turn - r.turn) * r.side_fade; } r.zoomed = !r.exo && P(who + 0x304)[0] != 0;
+    orig(ctx, base); if (!r.exo) { r.world = basis(rep + 0xB0); r.at_world = true; r.has_bearing = r.has_swivel = false; ride_bones(ctx, base, rep); }
+}
+static bool ride_camera(PPUContext& ctx, u8* base, u32 rep) {
+    auto& r = ride_tilt; if (!r.drawn || now_ms() - r.drawn > 100) return false; orig_006977E0(ctx, base); Basis b = basis(rep + 0xB0); if (const u32 who = ld32(P(rep + 0x84)); mem_ok(who) && ld32(P(rep)) == 0xF72DF0) { own_camera = ld32(P(who + 0xC4)); camera_entity = who; }
+    struct Cam { u32 self = 0; double tilt = 0, ahead = 0, up = 0, ride = 0; int zoomed = 0; bool follows = false; u64 used = 0; double head = 0, turn = 0; bool side = false; }; static std::map<u32, Cam> cams; if (cams.size() > 16) std::erase_if(cams, [](auto& e) { return now_ms() - e.second.used > 5000; }); Cam& c = cams[rep];
+    // The engine's blend of the camera goes with the one of the ride in every frame, to 0.01 degrees. (Asking it for the newest state by +68 = 1, as below, gives the blend all the same.)
+    const double tilt = asinf(std::clamp(b.m[5], -1.f, 1.f)) * 57.29578, l = std::max(hypotf(b.m[3], b.m[4]), 1e-6f), ahead = ((b.m[9] - ldf(r.who + 0xB0)) * b.m[3] + (b.m[10] - ldf(r.who + 0xB4)) * b.m[4]) / l, up = b.m[11] - ldf(r.who + 0xB8), d = r.blend - c.ride, by = tilt - c.tilt, q = d ? by / d : 0;
+    const bool other = c.self != r.self || c.zoomed != r.zoomed || (r.blend > 0) != (c.ride > 0); if (other || std::fabs(d) > (c.follows ? 1.5 : .3)) {
+        if (c.self != r.self) c.follows = false; else if (!other && q > .5 && q < 1.5) {
+            c.follows = true; if (r.exo) r.known = true; if (!r.exo) { auto& h = r.hang[r.zoomed]; const int side = r.blend > 0; h.part[side] = h.have[side] ? h.part[side] + (q - h.part[side]) * .3 : q; h.have[side] = std::fabs(d) > 1; if (!h.have[!side]) h.part[!side] = h.part[side];
+                if (std::fabs(by) > 1) { // around which point? As seen from there, the eye went from one place to the other by this angle
+                    const double t = std::tan(by * .017453292 / 2) * 2, x = ahead - c.ahead, z = up - c.up, mx = z / t, mz = -x / t, S = std::sin((tilt + c.tilt) * .017453292 / 2), C = std::cos((tilt + c.tilt) * .017453292 / 2), behind = mx * C + mz * S, above = mz * C - mx * S; // from the point to the middle of its way, along and across the view
+                    const double n = h.placed ? .3 : 1; h.behind += (behind - h.behind) * n; h.above += (above - h.above) * n; h.placed = r.known = true; } }
+        } else if (!other && std::fabs(q) < .1) c.follows = false;
+        const Cam o = c; c = { r.self, tilt, ahead, up, r.blend, r.zoomed, c.follows, 0, o.head, o.turn, o.self == r.self && o.side }; if (o.self != r.self) c.turn = 1e9; }
+    if (!r.exo) { const double head = -atan2f(b.m[3], b.m[4]) * 57.29578, dt = std::remainder(r.turn - c.turn, 360.); if (c.turn > 1e8) { c.head = head; c.turn = r.turn; } else if (std::fabs(dt) > (c.side ? 4 : .3)) { // sideways
+        const double dh = std::remainder(head - c.head, 360.), q2 = dh / dt; if (q2 > .9 && q2 < 1.1) { c.side = r.side = true; if (std::fabs(dt) > 4) r.side_part += (std::clamp(q2, .97, 1.03) - r.side_part) * .3; } else if (std::fabs(q2) < .1) c.side = false; c.head = head; c.turn = r.turn; } }
+    c.used = now_ms(); auto put = [&] { for (int i = 0; i < 12; i++) stf(rep + 0xB0 + i / 3 * 16 + i % 3 * 4, b.m[i]); }; const double aside = !r.exo && c.side && r.side && r.has_swivel ? (r.turned - r.turn) * r.side_part : 0; auto sideways = [&] { if (aside) turn_about(b, r.swivel, r.up, aside, 0); };
+    if (!c.follows || !r.known) { sideways(); if (!r.exo && c.side) put(); return true; } auto& h = r.hang[r.zoomed];
+    if (r.has_bearing) { h.behind = h.above = 0; for (int i = 0; i < 3; i++) { h.behind += (b.m[9 + i] - r.bearing[i]) * b.m[3 + i]; h.above += (b.m[9 + i] - r.bearing[i]) * b.m[6 + i]; } } // no need to learn it any more
+    const Basis from = b; float point[3]; for (int i = 0; i < 3; i++) point[i] = from.m[9 + i] - (float)(r.exo ? 0 : h.behind) * from.m[3 + i] - (float)(r.exo ? 0 : h.above) * from.m[6 + i];
+    if (!r.exo && r.at_world) { auto& p = r.hang[r.zoomed].point; for (int i = 0; i < 3; i++) { const float* w = r.world.m; p[i] = (point[0] - w[9]) * w[i * 3] + (point[1] - w[10]) * w[i * 3 + 1] + (point[2] - w[11]) * w[i * 3 + 2]; r.hang[r.zoomed].right[i] = from.m[0] * w[i * 3] + from.m[1] * w[i * 3 + 1] + from.m[2] * w[i * 3 + 2]; } }
+    turn_about(b, point, from.m, r.exo ? r.shown - r.blend : h.tilt(r.shown) - h.tilt(r.blend), 0); sideways(); put(); return true;
+}
+// The field of view in an exoskeleton and at a mounted gun (30 December 2026): their cameras have data of their own, which the soldier's tick never sees. A mounted gun and the world share one angle (80), zoomed in 50; an exoskeleton has 80 for the world and 60
+// for the cockpit, as a soldier for the world and the weapon. Asked before a camera is worked out, so that no change of the angle is seen on getting in.
+static void ride_angles(u32 rep) {
+    auto& r = ride_tilt; const u32 kind = ld32(P(rep)); if (kind != 0xF72DF0 && kind != 0xFBB604) return; const u32 e = ld32(P(rep + 0x84)), c = mapped(e) ? ld32(P(e + 0xC4)) : 0; if (!mapped(c) || !camera_data(c)) return;
+    if (r.self && now_ms() - r.tick <= 200 && mapped(r.who)) ride_camera_known(c); // what its settings do not name
+    auto i = cam_angles.find(c); if (i == cam_angles.end() || !i->second.ride || ldf(c + 0x6C) != i->second.put_world || ldf(c + 0x70) != i->second.put_arms) return; CamAngles& m = i->second; const float old = m.put_world; camera_put(c, m);
+    if (e != m.met) { m.met = e; stf(e + 0x130, m.put_world); stf(rep + 0x168, m.put_world); } else if (m.put_world != old) { if (ldf(e + 0x130) == old) stf(e + 0x130, m.put_world); if (ldf(rep + 0x168) == old) stf(rep + 0x168, m.put_world); }
+}
 static bool vehicle_view(PPUContext& ctx, u8* base, u32 rep) {
-    if (ld32(P(rep)) != 0xF72DF0) return false; double kx, ky, asked_x, asked_y, mx, my; bool tank; const Way w = hand();
-    { std::lock_guard g(late_lock); const u64 t = now_ms(); if (!vlate.on || t - vlate.time > 200 || t - late.time <= 200 || !game_listens()) return false; kx = vlate.kx; ky = vlate.ky; mx = vlate.mx; my = vlate.my; asked_x = vlate.yaw; asked_y = vlate.pitch; tank = vlate.tank; }
+    const u32 kind = ld32(P(rep)); if (kind != 0xF72DF0 && kind != 0xFBB604 /* The Cruiser's anti-air gun */) return false; double kx, ky, asked_x, asked_y, mx, my; bool tank; u32 n; const Way w = hand();
+    { std::lock_guard g(late_lock); const u64 t = now_ms(); if (!vlate.on || t - vlate.time > 200 || t - late.time <= 200 || !game_listens()) return false; kx = vlate.kx; ky = vlate.ky; mx = vlate.mx; my = vlate.my; asked_x = vlate.yaw; asked_y = vlate.pitch; tank = vlate.tank; n = vlate.n; }
+    if (!tank && ride_camera(ctx, base, rep)) return true; if (kind != 0xF72DF0) return false; // what is below: tanks through a camera of this kind, and what else there may be
     const float a = ldf(rep + 0x68); stf(rep + 0x68, 1.f); { PPUContext c = ctx; orig_006977E0(c, base); } stf(rep + 0x68, a); const Basis now = basis(rep + 0xB0); // the newest state
     orig_006977E0(ctx, base); Basis b = basis(rep + 0xB0);                                                                                                                // the blend, which the engine would show
     if (const u32 who = ld32(P(rep + 0x84)); mem_ok(who)) { own_camera = ld32(P(who + 0xC4)); camera_entity = who; }
     // Several cameras of this kind are worked out per frame, and only one is the view. A camera gets the mouse once its states were seen to follow what was asked.
-    struct Cam { float yaw = 1e9f, pitch = 0; double at_x = 0, at_y = 0, r_yaw = 1, r_pitch = 1, bias_yaw = 0, bias_pitch = 0; bool follows = false; u64 used = 0; }; static std::map<u32, Cam> cams;
+    struct Cam { float yaw = 1e9f, pitch = 0; double at_x = 0, at_y = 0, r_yaw = 1, r_pitch = 1, bias_yaw = 0, bias_pitch = 0; bool follows = false; u64 used = 0; u32 n = 0; }; static std::map<u32, Cam> cams;
     const float yaw = atan2f(now.m[3], now.m[4]) * 57.29578f, pitch = asinf(std::min(std::max(now.m[5], -1.f), 1.f)) * 57.29578f; double extra_yaw = 0, extra_pitch = 0; bool follows;
     {
         std::lock_guard g(late_lock); Cam& c = cams[rep]; const u64 was_used = c.used; c.used = now_ms();
         auto guess = [&](double& gy, double& gp) { gy = c.yaw + (asked_x - c.at_x + (w.x - mx) * kx) * c.r_yaw; gp = c.pitch + (asked_y - c.at_y + (w.y - my) * ky) * c.r_pitch; }; if (cams.size() > 16) for (auto i = cams.begin(); i != cams.end();) if (c.used - i->second.used > 5000) i = cams.erase(i); else ++i;
-        if (c.yaw >= 1e8f) { c.yaw = yaw; c.pitch = pitch; c.at_x = asked_x; c.at_y = asked_y; }
+        if (c.yaw >= 1e8f) { c.yaw = yaw; c.pitch = pitch; c.at_x = asked_x; c.at_y = asked_y; c.n = n; }
+        else if (yaw == c.yaw && pitch == c.pitch && n - c.n > 1) { c.at_x = asked_x; c.at_y = asked_y; c.n = n - 1; } // asked, but it does not move: it is at the end of its way, and what was asked is gone
         else if (yaw != c.yaw || pitch != c.pitch) { // a new state: how far did it turn for what was asked since the last one?
             double oy = 0, op = 0; if (c.follows) guess(oy, op); // what this frame would have shown without it
             float dy = yaw - c.yaw; while (dy > 180) dy -= 360; while (dy < -180) dy += 360; const float dp = pitch - c.pitch; const double ax = asked_x - c.at_x, ay = asked_y - c.at_y;
             if (std::fabs(ax) > .3) { const double q = dy / ax; if (std::fabs(q) > .1 && std::fabs(q) < 10) { c.r_yaw = c.follows ? c.r_yaw * .7 + q * .3 : q; c.follows = true; } }
-            if (std::fabs(ay) > .3) { const double q = dp / ay; if (std::fabs(q) > .1 && std::fabs(q) < 10) c.r_pitch = c.r_pitch * .7 + q * .3; }
-            c.yaw = yaw; c.pitch = pitch; c.at_x = asked_x; c.at_y = asked_y;
+            if (std::fabs(ay) > .3) { const double q = dp / ay; if (std::fabs(q) > .1 && std::fabs(q) < 10) { c.r_pitch = c.r_pitch * .7 + q * .3; if (c.used - exo.shown < 40) c.follows = true; /* sideways the exoskeleton is turned in every frame, not by the tick */ } }
+            c.yaw = yaw; c.pitch = pitch; c.at_x = asked_x; c.at_y = asked_y; c.n = n;
             if (c.follows && oy == oy) { double ny, np; guess(ny, np); double j = oy - ny; while (j > 180) j -= 360; while (j < -180) j += 360; // the guess was a little off: no jump, the difference fades out instead
                 if (std::fabs(j) < 20 && std::fabs(op - np) < 20) { c.bias_yaw += j; c.bias_pitch += op - np; } else c.bias_yaw = c.bias_pitch = 0; }
         }
@@ -429,14 +556,35 @@ static bool vehicle_view(PPUContext& ctx, u8* base, u32 rep) {
         if (static const bool log = getenv("KZ_CAM_LOG") != nullptr; log) kz_log("%llu vehicle rep %08X yaw %.4f pitch %.4f extra %.3f %.3f r %.3f %.3f follows %d", now_ms(), rep, yaw, pitch, extra_yaw, extra_pitch, c.r_yaw, c.r_pitch, (int)follows);
     }
     if (!follows) return true;                                                                                                                                             // not the view: as the engine has it
-    // Only the tank (its controller: table F71D14) is turned sideways early. Exoskeletons and mounted guns keep the engine's own horizontal turning, the blend, as before 16 December
-    // (the player found it better there); up and down are shown early in all of them.
-    if (!tank) { const float want = pitch + (float)extra_pitch, had = asinf(std::min(std::max(b.m[5], -1.f), 1.f)) * 57.29578f; const Basis was = b; turn_about(b, was.m + 9, was.m, want - had, 0); for (int i = 0; i < 12; i++) stf(rep + 0xB0 + i / 3 * 16 + i % 3 * 4, b.m[i]); return true; }
+    // Only the tank (its controller: table F71D14) is turned sideways early here. The exoskeleton is turned as a whole (exo_drawn), and this camera hangs on it. Mounted guns keep the engine's own horizontal turning, the blend,
+    // as before 16 December (the player found it better there); up and down are shown early in all of them.
+    if (!tank) { float want = pitch + (float)extra_pitch; if (now_ms() - exo.time < 200 && mapped(exo.who)) { const float lo = ldf(exo.who + 0x1A4) * 57.29578f, hi = ldf(exo.who + 0x1A8) * 57.29578f; if (lo < hi) want = std::clamp(want, std::min(lo, pitch), std::max(hi, pitch)); } /* no further than it can look */ const float had = asinf(std::min(std::max(b.m[5], -1.f), 1.f)) * 57.29578f; const Basis was = b; turn_about(b, was.m + 9, was.m, want - had, 0); for (int i = 0; i < 12; i++) stf(rep + 0xB0 + i / 3 * 16 + i % 3 * 4, b.m[i]); return true; }
     for (int i = 0; i < 9; i++) b.m[i] = now.m[i]; const Basis was = b; turn_about(b, was.m + 9, was.m, extra_pitch, extra_yaw); for (int i = 0; i < 12; i++) stf(rep + 0xB0 + i / 3 * 16 + i % 3 * 4, b.m[i]);
     return true;
 }
+// Where a tank's camera belongs with these two angles: the engine's own answer (C0198, which only calculates), for it hangs on points that change with the up and down and stops at the tank's limits. Its answer is against the hull (+80 of the tank), so is the goal of what carries the camera; the camera itself is in the world. Rows as in Basis.
+static Basis tank_look(PPUContext& ctx, u8* base, u32 self, double yaw, double up, bool world = true) {
+    static PPUFunc* const f = kz_func_table[(0xC0198 - kz_text_begin) / 4]; PPUContext c = ctx; c.r[1] -= 0x300; const u32 out = (u32)c.r[1] + 0x180, y = ld32(P(self + 0x190)), u = ld32(P(self + 0x194)); stf(self + 0x190, (float)yaw); stf(self + 0x194, (float)up); c.r[3] = self; c.r[4] = out; c.r[5] = out + 0x10; f(c, base);
+    st32(P(self + 0x190), y); st32(P(self + 0x194), u); Basis b; float* m = b.m; for (int i = 0; i < 3; i++) { m[9 + i] = ldf(out + i * 4); m[3 + i] = ldf(out + 0x10 + i * 4) - m[9 + i]; }
+    const float l = std::max(sqrtf(m[3] * m[3] + m[4] * m[4] + m[5] * m[5]), 1e-6f); for (int i = 3; i < 6; i++) m[i] /= l; const float h = std::max(sqrtf(m[3] * m[3] + m[4] * m[4]), 1e-6f); m[0] = m[4] / h; m[1] = -m[3] / h; m[2] = 0;
+    m[6] = m[1] * m[5]; m[7] = -m[0] * m[5]; m[8] = m[0] * m[4] - m[1] * m[3]; const float* n = tank_now.near_by; for (int i = 0; i < 3; i++) m[9 + i] += n[0] * m[i] + n[1] * m[3 + i] + n[2] * m[6 + i]; if (!world) return b;
+    const Basis hull = basis(ld32(P(self + 0xCC)) + 0x80); Basis w; for (int i = 0; i < 12; i++) { const int row = i / 3 * 3, k = i % 3; w.m[i] = m[row] * hull.m[k] + m[row + 1] * hull.m[3 + k] + m[row + 2] * hull.m[6 + k] + (row == 9 ? hull.m[9 + k] : 0); } return w;
+}
+static void tank_move(Basis& b, const Basis& from, const Basis& to, const float* eye) { // b turned as `to` is against `from`, and moved from `eye` to where `to` is
+    for (int i = 0; i < 9; i += 3) { float v[3], w[3]{}; for (int k = 0; k < 3; k++) v[k] = b.m[i] * from.m[k * 3] + b.m[i + 1] * from.m[k * 3 + 1] + b.m[i + 2] * from.m[k * 3 + 2]; for (int k = 0; k < 9; k++) w[k % 3] += v[k / 3] * to.m[k]; for (int k = 0; k < 3; k++) b.m[i + k] = w[k]; }
+    for (int i = 9; i < 12; i++) b.m[i] += to.m[i] - eye[i - 9];
+}
+static bool tank_view(PPUContext& ctx, u8* base, u32 rep) { // a tank's camera, of another class than the rest: the blend of its last two states, as the engine has it, and what of the mouse is not in that: the rest of the last tick and all since
+    auto& t = tank_now; if (now_ms() - t.time > 200 || !t.cam || ld32(P(rep + 0x84)) != t.cam || !mapped(t.self) || ld32(P(t.self)) != 0xF71D14 || !mapped(ld32(P(t.self + 0xCC))) || !kbm_active() || !game_listens()) return false; double yaw, up; const Way w = hand();
+    { std::lock_guard g(late_lock); if (!vlate.on || !vlate.tank || now_ms() - vlate.time > 200) return false; yaw = (vlate.mx - w.x) * vlate.kx * .017453292; up = (w.y - vlate.my) * vlate.ky * .017453292; }
+    const float a = std::clamp(ldf(rep + 0x68), 0.f, 1.f), y = ldf(t.self + 0x190), u = ldf(t.self + 0x194); orig_006977E0(ctx, base);
+    if (const u32 carrier = ld32(P(t.self + 0xD8)); mapped(carrier)) { t.near_by[0] = t.near_by[1] = t.near_by[2] = 0; const Basis goal = basis(carrier + 0x20), is = tank_look(ctx, base, t.self, y, u, false); for (int i = 0; i < 3; i++) t.near_by[i] = (goal.m[9] - is.m[9]) * is.m[i * 3] + (goal.m[10] - is.m[10]) * is.m[i * 3 + 1] + (goal.m[11] - is.m[11]) * is.m[i * 3 + 2]; }
+    if (!yaw && !up && !t.did_yaw && !t.did_up) return true;
+    const Basis last = tank_look(ctx, base, t.self, y - t.did_yaw, u - t.did_up), now = tank_look(ctx, base, t.self, y, u), shown = tank_look(ctx, base, t.self, y - t.did_yaw * (1 - a), u - t.did_up * (1 - a)), to = tank_look(ctx, base, t.self, y + yaw, u + up);
+    float eye[3]; for (int i = 0; i < 3; i++) eye[i] = last.m[9 + i] + (now.m[9 + i] - last.m[9 + i]) * a; Basis b = basis(rep + 0xB0); tank_move(b, shown, to, eye); for (int i = 0; i < 12; i++) stf(rep + 0xB0 + i / 3 * 16 + i % 3 * 4, b.m[i]); return true;
+}
 PPU_FUNC(sub_006977E0) { // the player's camera hangs on the soldier like the weapon, so it has been turned along with them
-    const u32 rep = (u32)ctx.r[3]; view_rep = rep; view_lr = (u32)ctx.lr; input_soon(); if (vehicle_view(ctx, base, rep)) return; orig_006977E0(ctx, base); if (ld32(P(rep)) != 0xF72DF0) return; if (const u32 who = ld32(P(rep + 0x84)); mem_ok(who)) { own_camera = ld32(P(who + 0xC4)); camera_entity = who; } // the first person camera
+    const u32 rep = (u32)ctx.r[3]; view_rep = rep; view_lr = (u32)ctx.lr; input_soon(); ride_angles(rep); if (vehicle_view(ctx, base, rep) || tank_view(ctx, base, rep)) return; orig_006977E0(ctx, base); if (ld32(P(rep)) != 0xF72DF0) return; if (const u32 who = ld32(P(rep + 0x84)); mem_ok(who)) { own_camera = ld32(P(who + 0xC4)); camera_entity = who; } // the first person camera
     if (const float deg = ldf(rep + 0x198), zoom = ldf(rep + 0x1A0); deg > .5f && deg < 175 && zoom > .1f && zoom < 100) seen_half = tanf(deg * (3.14159265f / 360)) / zoom; // on its way from one camera to the next
     Basis b = basis(rep + 0xB0); double yaw, pitch;
     {
@@ -448,12 +596,18 @@ PPU_FUNC(sub_006977E0) { // the player's camera hangs on the soldier like the we
 }
 void timeline(const char* what, u32 a = 0, u32 b = 0);
 static void shown_yaw(const Basis& b) { timeline("camera"); if (static const bool lat = getenv("KZ_LATENCY") != nullptr; lat) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("lat cam %lld %.4f", q.QuadPart, atan2f(b.m[3], b.m[4]) * 57.29578f); } } // KZ_LATENCY: the view each frame shows
+PPU_FUNC(orig_00685D70);
+static void exo_drawn(PPUContext& ctx, u8* base, u32 rep, u32 who) { // the player's exoskeleton as drawn, guns and camera with it: its newest heading (+90 of the entity) and not the blend of the last two, and what the mouse did since
+    static Basis blended, ours; static u32 last; if (last == rep) { Basis b = basis(rep + 0xB0); if (!memcmp(&b, &ours, sizeof b)) for (int i = 0; i < 12; i++) stf(rep + 0xB0 + i / 3 * 16 + i % 3 * 4, blended.m[i]); } last = 0; // as below
+    const bool on = exo.early && kbm_active() && now_ms() - exo.time < 200 && game_listens(); if (on) input_soon(); orig_00685D70(ctx, base); if (!on) return; Basis b = blended = basis(rep + 0xB0); const Way w = hand();
+    turn_about(b, blended.m + 9, blended.m, 0, std::remainder((atan2f(ldf(who + 0x90), ldf(who + 0x94)) - atan2f(b.m[3], b.m[4])) * 57.29578 + (w.x - exo.done) * exo.kx, 360.)); for (int i = 0; i < 12; i++) stf(rep + 0xB0 + i / 3 * 16 + i % 3 * 4, b.m[i]); ours = basis(rep + 0xB0); last = rep; exo.shown = now_ms();
+}
 HOOK(00685D70) { // anything that moves gets its matrix for this frame: +B0, from the last two states of its entity +84. The models, and what hangs on their bones, are placed after it
     const u32 rep = (u32)ctx.r[3], who = ld32(P(rep + 0x84));
     if (static const bool log = getenv("KZ_MOVERS") != nullptr; log && who) { // tests: what moves in the level, by class (the vtables), once in 2 s
         static std::map<u32, u32> seen; static u64 t0 = GetTickCount64(); static std::mutex m; std::lock_guard g(m); seen[who] = ld32(P(who));
         if (const u64 t = GetTickCount64(); t - t0 > 2000) { std::map<u32, u32> n; for (auto& [w, v] : seen) n[v]++; std::string l; for (auto& [v, c] : n) { char b[32]; snprintf(b, sizeof b, " %08X:%u", v, c); l += b; } kz_log("movers: %zu%s", seen.size(), l.c_str()); seen.clear(); t0 = t; } }
-    if (!who || who != player_body) { orig_00685D70(ctx, base); return; } input_soon();
+    if (who && who == exo.who) { exo_drawn(ctx, base, rep, who); return; } if (!who || who != player_body) { orig_00685D70(ctx, base); return; } input_soon();
     bob_restore(rep); static Basis blended, ours; static u32 last; if (last == rep) { Basis b = basis(rep + 0xB0); if (!memcmp(&b, &ours, sizeof b)) for (int i = 0; i < 12; i++) stf(rep + 0xB0 + i / 3 * 16 + i % 3 * 4, blended.m[i]); } // it does not write what has not changed
     orig_00685D70(ctx, base); last = rep; Basis b = blended = basis(rep + 0xB0); double yaw, pitch; float eye[3], right[3];
     {
@@ -463,8 +617,11 @@ HOOK(00685D70) { // anything that moves gets its matrix for this frame: +B0, fro
     turn_about(b, eye, right, pitch, yaw); for (int i = 0; i < 12; i++) stf(rep + 0xB0 + i / 3 * 16 + i % 3 * 4, b.m[i]); ours = basis(rep + 0xB0); shown_yaw(b); { std::lock_guard g(late_lock); body = b; body_turned = true; }
     if (static const bool log = getenv("KZ_CAM_LOG") != nullptr; log) kz_log("%llu body %08X alpha %.4f at %.4f %.4f %.4f yaw %.4f, eye %.4f %.4f %.4f turned %.3f %.3f", now_ms(), rep, ldf(rep + 0x68), blended.m[9], blended.m[10], blended.m[11], atan2f(blended.m[3], blended.m[4]) * 57.29578f, eye[0], eye[1], eye[2], yaw, pitch);
 }
+static void ride_turned(u32 self, double by) { // a tick of a mounted gun: how much of what was asked did it do? Less when zoomed in, none at its end
+    auto& r = ride_tilt; if (self != r.self || now_ms() - r.tick > 50) return; const Joy* j = player_joy(); if (!j) return; std::lock_guard g(late_lock); const double asked = j->dy * vlate.ky * r.more, q = asked ? by / asked : 0; if (std::fabs(asked) > .1 && q > .02 && q < 5) { double lo, hi; ride_limits(r.who, lo, hi); const double at = ldf(self + 0x78) * 57.29578; if (at > lo + .01 && at < hi - .01) r.k = q; }
+}
 HOOK(00101CC0) { // a mounted gun: the same help at +104
-    const u32 self = (u32)ctx.r[3]; const bool mouse = kbm_active(); const u32 help = ld32(P(self + 0x104)); if (mouse) st32(P(self + 0x104), 0); { const NoRise rise(help); orig_00101CC0(ctx, base); } if (mouse && !ld32(P(self + 0x104))) st32(P(self + 0x104), help);
+    const u32 self = (u32)ctx.r[3]; const bool mouse = kbm_active(); const u32 help = ld32(P(self + 0x104)); if (mouse) st32(P(self + 0x104), 0); { const NoRise rise(help); const double was = ldf(self + 0x78) * 57.29578; orig_00101CC0(ctx, base); ride_turned(self, ldf(self + 0x78) * 57.29578 - was); } if (mouse && !ld32(P(self + 0x104))) st32(P(self + 0x104), help);
 }
 HOOK(00174DD8) {
     soldier = (u32)ctx.r[3];
@@ -701,15 +858,15 @@ static bool menu_visible() { return now_ms() - menu_seen < 300; }
 static std::atomic<u32> bindings_version{ 1 }; static std::mutex controls_lock;
 static std::filesystem::path controls_file() { return fs_user_root() / "controls.txt"; }
 static void controls_save() {
-    std::lock_guard g(controls_lock); auto f = controls_file(), t = f; t += ".tmp"; { std::ofstream o(t, std::ios::trunc); o << "sensitivity " << mouse_speed << "\naim_scaled_sensitivity " << aim_speed << "\nvehicle_sensitivity " << vehicle_speed << "\ninvert " << invert_y << "\naim_assist " << aim_assist << "\naim_toggle " << toggle_aim << "\nsprint_toggle " << toggle_sprint << "\ncrouch_toggle " << toggle_crouch << "\n"; for (int a = 0; a < A_COUNT; a++) o << kbm_actions[a].id << " " << key_id(bound[a]) << "\n"; if (!o.flush()) { kz_log("controls: cannot write %s", t.string().c_str()); return; } }
+    std::lock_guard g(controls_lock); auto f = controls_file(), t = f; t += ".tmp"; { std::ofstream o(t, std::ios::trunc); o << "sensitivity " << mouse_speed << "\naim_scaled_sensitivity " << aim_speed << "\nvehicle_sensitivity " << vehicle_speed << "\nvehicle_vertical " << vehicle_up << "\ninvert " << invert_y << "\naim_assist " << aim_assist << "\naim_toggle " << toggle_aim << "\nsprint_toggle " << toggle_sprint << "\ncrouch_toggle " << toggle_crouch << "\n"; for (int a = 0; a < A_COUNT; a++) o << kbm_actions[a].id << " " << key_id(bound[a]) << "\n"; if (!o.flush()) { kz_log("controls: cannot write %s", t.string().c_str()); return; } }
     std::error_code ec; std::filesystem::rename(t, f, ec); if (ec) kz_log("controls: cannot replace %s", f.string().c_str());
 }
-static const struct Slide { const char* label; std::atomic<float>& value; float least, most, step; } slides[SLIDE_COUNT] = { { "MOUSE SENSITIVITY", mouse_speed, .1f, 41, .1f }, { "AIM SENSITIVITY", aim_speed, 10, 200, 1 }, { "VEHICLE SENSITIVITY", vehicle_speed, .1f, 41, .1f } };
+static const struct Slide { const char* label; std::atomic<float>& value; float least, most, step; } slides[SLIDE_COUNT] = { { "MOUSE SENSITIVITY", mouse_speed, .1f, 41, .1f }, { "AIM SENSITIVITY", aim_speed, 10, 200, 1 }, { "VEHICLE SENSITIVITY", vehicle_speed, .1f, 41, .1f }, { "VEHICLE VERTICAL", vehicle_up, 10, 200, 1 } };
 static bool slide_set(int s, float v) { auto& d = slides[s]; if (!(v > 0)) return false; v = std::min(std::max(std::round(v / d.step) * d.step, d.least), d.most); if (std::fabs(v - d.value) < d.step / 2) return false; d.value = v; return true; }
-static void controls_default() { mouse_speed = 10; aim_speed = 100; vehicle_speed = 10; invert_y = aim_assist = toggle_aim = toggle_sprint = toggle_crouch = false; for (int a = 0; a < A_COUNT; a++) bound[a] = kbm_actions[a].key; bindings_version++; }
+static void controls_default() { mouse_speed = 10; aim_speed = 100; vehicle_speed = 10; vehicle_up = 70; invert_y = aim_assist = toggle_aim = toggle_sprint = toggle_crouch = false; for (int a = 0; a < A_COUNT; a++) bound[a] = kbm_actions[a].key; bindings_version++; }
 static void controls_load() {
     controls_default(); std::ifstream f(controls_file()); std::string k, v; while (f >> k >> v) {
-        if (k == "sensitivity") slide_set(SLIDE_MOUSE, (float)atof(v.c_str())); else if (k == "vehicle_sensitivity") slide_set(SLIDE_VEHICLE, (float)atof(v.c_str())); else if (k == "invert") invert_y = v == "1"; else if (k == "aim_scaled_sensitivity") slide_set(SLIDE_AIM, (float)atof(v.c_str())); else if (k == "aim_sensitivity" || k == "aim_scaled") {} /* up to 1.1.8 aiming did not go with the zoom: a number chosen then means something else now */ else if (k == "aim_assist") aim_assist = v == "1"; else if (k == "aim_toggle") toggle_aim = v == "1"; else if (k == "sprint_toggle") toggle_sprint = v == "1"; else if (k == "crouch_toggle") toggle_crouch = v == "1"; else if (k == "weapon_sway_reduced" || k == "grenadeswitch") {} /* an option of 1.0.4, and the key that SWITCH WEAPON, held, took the place of; both gone since */
+        if (k == "sensitivity") slide_set(SLIDE_MOUSE, (float)atof(v.c_str())); else if (k == "vehicle_sensitivity") slide_set(SLIDE_VEHICLE, (float)atof(v.c_str())); else if (k == "vehicle_vertical") slide_set(SLIDE_VEHICLE_UP, (float)atof(v.c_str())); else if (k == "invert") invert_y = v == "1"; else if (k == "aim_scaled_sensitivity") slide_set(SLIDE_AIM, (float)atof(v.c_str())); else if (k == "aim_sensitivity" || k == "aim_scaled") {} /* up to 1.1.8 aiming did not go with the zoom: a number chosen then means something else now */ else if (k == "aim_assist") aim_assist = v == "1"; else if (k == "aim_toggle") toggle_aim = v == "1"; else if (k == "sprint_toggle") toggle_sprint = v == "1"; else if (k == "crouch_toggle") toggle_crouch = v == "1"; else if (k == "weapon_sway_reduced" || k == "grenadeswitch") {} /* an option of 1.0.4, and the key that SWITCH WEAPON, held, took the place of; both gone since */
         else { int a = 0; while (a < A_COUNT && k != kbm_actions[a].id) a++; int key = key_from(v); if (a < A_COUNT && key >= 0) bound[a] = key; else kz_log("controls: \"%s %s\" is ignored", k.c_str(), v.c_str()); } }
     if (!bound[A_PAUSE]) bound[A_PAUSE] = kbm_actions[A_PAUSE].key;
 }
@@ -953,17 +1110,40 @@ static void aim_mounted(PPUContext& ctx, u8* base) { // The anti-air gun of The 
 template <int N> static void aim_vehicle(PPUContext& ctx, u8* base) { // its guns: +254, +258
     const u32 who = ld32(P((u32)ctx.r[3] + 0x10)); const bool ok = mapped(who); aim_with(ctx, base, N, { ok ? ld32(P(who + 0x254)) : 0, ok ? ld32(P(who + 0x258)) : 0 }, 280);
 }
+// What carries the camera follows its angles with a rest of 0.6 per tick (6BDDA0), 15 ticks a second: half a second after the hand had stopped the view still turned. So it is turned along by what the mouse did, round the tank,
+// before that. Its sway while the tank drives stays.
+static void tank_carry(PPUContext& ctx, u8* base, u32 self) {
+    auto& t = tank_now; const u32 carrier = ld32(P(self + 0xD8)), cam = mapped(carrier) ? ld32(P(carrier + 0xC)) : 0; t.self = self; t.cam = mapped(cam) ? cam : 0; t.time = now_ms(); t.did_yaw = t.did_up = 0; if ((!t.yaw && !t.up) || !t.cam || !mapped(ld32(P(self + 0xCC)))) return;
+    auto part = [](double did, double asked) { return std::clamp(did, std::min(asked, 0.), std::max(asked, 0.)); }; // it can be at the end of its way
+    t.did_yaw = part(std::remainder((double)ldf(self + 0x190) - t.at_yaw, 6.283185307), t.yaw); t.did_up = part(std::remainder((double)ldf(self + 0x194) - t.at_up, 6.283185307), t.up);
+    const double y = ldf(self + 0x190), u = ldf(self + 0x194); for (const bool world : { true, false }) { // the camera, and where it is going (still of the last tick)
+        const u32 at = world ? cam + 0x80 : carrier + 0x20; const Basis from = tank_look(ctx, base, self, y - t.did_yaw, u - t.did_up, world), to = tank_look(ctx, base, self, y, u, world); Basis b = basis(at); tank_move(b, from, to, from.m + 9); for (int i = 0; i < 12; i++) stf(at + i / 3 * 16 + i % 3 * 4, b.m[i]); }
+}
 static void tank_camera(PPUContext& ctx, u8* base) { // its help (+1A0) also smooths the turning, which stays. In its settings (+8) +14 leads to the slowing near targets, +1C to the pull: without them the engine looks for none
-    const u32 self = (u32)ctx.r[3], help = ld32(P(self + 0x1A0)), set = mapped(help) ? ld32(P(help + 8)) : 0; const NoRise rise(help); if (!aim_free() || !mapped(set)) { aim_orig[5](ctx, base); return; }
-    const u32 slow = ld32(P(set + 0x14)), pull = ld32(P(set + 0x1C)); st32(P(set + 0x14), 0); st32(P(set + 0x1C), 0); aim_orig[5](ctx, base); st32(P(set + 0x14), slow); st32(P(set + 0x1C), pull);
+    const u32 self = (u32)ctx.r[3], help = ld32(P(self + 0x1A0)), set = mapped(help) ? ld32(P(help + 8)) : 0; tank_now.yaw = tank_now.up = 0; const NoRise rise(help); if (!aim_free() || !mapped(set)) { aim_orig[5](ctx, base); tank_carry(ctx, base, self); return; }
+    const u32 slow = ld32(P(set + 0x14)), pull = ld32(P(set + 0x1C)); st32(P(set + 0x14), 0); st32(P(set + 0x1C), 0); aim_orig[5](ctx, base); st32(P(set + 0x14), slow); st32(P(set + 0x1C), pull); tank_carry(ctx, base, self);
+}
+// An exoskeleton's rounds go where its guns point (+15C and +168 of it), not where the crosshair is, and the guns swing there (CEB78 > 2F8A60) no faster than it turns with a stick: +74 of its settings degrees a second
+// sideways (45), +88 up and down (25), +78 and +8C more per tick. A mouse turns it faster, so after half a turn a row of shots drew an arc behind the view for up to 4 seconds. With the mouse they are there in one tick.
+static PPUFunc* gun_limits_orig;
+static bool exo_mouse(u32 who) { return who && who == exo.who && kbm_active() && now_ms() - exo.time < 200; }
+static void gun_limits(PPUContext& ctx, u8* base) { // (whose, {.. +C sideways, +10 more per tick, +1C up and down, +20 more per tick}, matrix), radians
+    const u32 who = (u32)ctx.r[3], l = (u32)ctx.r[4]; gun_limits_orig(ctx, base); if (exo_mouse(who)) for (u32 o : { 0xC, 0x10, 0x1C, 0x20 }) stf(l + o, 1e4f);
+}
+static void aim_exo(PPUContext& ctx, u8* base) { // the point the guns are to aim at, along its heading (+80, three rows) and the controller's +78, up: the view as it is shown at this moment
+    const u32 c = (u32)ctx.r[3], who = ld32(P(c + 0x10)); if (c != exo.self || !mapped(who) || !exo_mouse(who) || !exo.early || !game_listens()) { aim_vehicle<4>(ctx, base); return; }
+    const Way w = hand(); u8 keep[0x30]; memcpy(keep, P(who + 0x80), sizeof keep); const float up = ldf(c + 0x78), lo = ldf(who + 0x1A4), hi = ldf(who + 0x1A8); float to = up + (float)((w.y - exo.my) * exo.ky * .017453292); if (lo < hi) to = std::clamp(to, lo, hi);
+    Basis b = basis(who + 0x80); const Basis was = b; turn_about(b, was.m + 9, was.m, 0, (w.x - exo.done) * exo.kx); for (int i = 0; i < 9; i++) stf(who + 0x80 + i / 3 * 16 + i % 3 * 4, b.m[i]); stf(c + 0x78, to);
+    aim_vehicle<4>(ctx, base); memcpy(P(who + 0x80), keep, sizeof keep); stf(c + 0x78, up);
 }
 void kbm_init() {
     std::thread(stick_main).detach();
     steam_hid_start();
     auto hook = [](u32 a, PPUFunc* f) { kz_func_table[(a - kz_text_begin) / 4] = f; }; // functions the engine only calls through pointers
     hook(0x4776E8, entry_drawn); hook(0x49FD48, legend_drawn); hook(0x47E358, slider_drawn); widget_picture_orig = kz_func_table[(0x474578 - kz_text_begin) / 4]; hook(0x474578, widget_picture); hook(0x478BD8, label_drawn); hook(0x47BA48, image_drawn); hook(0x127368, valve_controller); hook(0xB12268, menu_buttons); spawn_map_orig = kz_func_table[(0x2DFAF8 - kz_text_begin) / 4]; hook(0x2DFAF8, spawn_map_drawn);
-    { int n = 0; for (auto [a, f] : { std::pair<u32, PPUFunc*>{ 0x1774E0, aim_soldier }, { 0x1017E0, aim_mounted }, { 0x14DC88, aim_vehicle<2> }, { 0x1502C8, aim_vehicle<3> }, { 0x22C7E8, aim_vehicle<4> }, { 0xBF250, tank_camera } }) { aim_orig[n++] = kz_func_table[(a - kz_text_begin) / 4]; hook(a, f); }
+    { int n = 0; for (auto [a, f] : { std::pair<u32, PPUFunc*>{ 0x1774E0, aim_soldier }, { 0x1017E0, aim_mounted }, { 0x14DC88, aim_vehicle<2> }, { 0x1502C8, aim_vehicle<3> }, { 0x22C7E8, aim_exo }, { 0xBF250, tank_camera } }) { aim_orig[n++] = kz_func_table[(a - kz_text_begin) / 4]; hook(a, f); }
       const u32 a = 0x19AB7C; if (!kz_func_table[(a - kz_text_begin) / 4] && !kz_func_table[(a + 4 - kz_text_begin) / 4]) { hook(a, no_shape); hook(a + 4, no_time); aim_none = svc_alloc(16, 16); st32(P(aim_none), a); st32(P(aim_none + 8), a + 4); } } // inside a function, where none begins
+    exo_legs_orig = kz_func_table[(0x2291D0 - kz_text_begin) / 4]; hook(0x2291D0, exo_legs); gun_rep_orig = kz_func_table[(0x102E88 - kz_text_begin) / 4]; hook(0x102E88, ride_drawn); exo_rep_orig = kz_func_table[(0x22B558 - kz_text_begin) / 4]; hook(0x22B558, ride_drawn); gun_limits_orig = kz_func_table[(0xCEF60 - kz_text_begin) / 4]; hook(0xCEF60, gun_limits);
     controls_load(); pad_map_load();
 #ifdef _WIN32
     rsx::kz_window_message = on_message;
