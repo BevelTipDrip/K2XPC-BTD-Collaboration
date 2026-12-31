@@ -34,7 +34,7 @@ int buttons(const Add& add, const std::wstring& keep); // theirs; the one to cho
 void main_buttons(const Add& add);                 // beside PLAY on the game's page
 void play();                                       // PLAY
 bool back();                                       // Esc and B; false: on the game's page
-const wchar_t* title();                            // of the page (Linux)
+const wchar_t* title();                            // of the page. Windows shows none, and only sees by it that the page is another
 bool list();                                       // it has a list to go through (Linux)
 const wchar_t* back_word();                        // what they do
 bool steer(int dx, int dy);                        // arrows, first offered here: a list or the drawn keyboard; false: they are for the buttons
