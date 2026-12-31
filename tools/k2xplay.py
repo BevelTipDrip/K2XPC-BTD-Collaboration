@@ -52,7 +52,10 @@ ap.add_argument('--save', default='', help='starts from a save kept in <captures
 ap.add_argument('--no-record', action='store_true', help='without the recording of the last minutes')
 ap.add_argument('--program', nargs='+', help='another program in place of the game, to test this script')
 ap.add_argument('--ticks', action='store_true', help='the test version that notes where the main thread is inside every logic tick over 5 ms (<captures>/stacks/NAME-ticks.txt; read with k2xticks.py)')
+ap.add_argument('--test', action='store_true', help='as --release, but the version that is being tried just now (package play-names)')
 a = ap.parse_args()
+if a.test:
+    a.release, a.name = True, 'test' if a.name == 'work' else a.name
 if a.ticks:
     a.package, a.name = 'test-capture', 'ticks'
 if a.series:
@@ -60,7 +63,7 @@ if a.series:
 if a.native:
     a.package, a.set, a.name = 'play-native', ALL + ',' + NATIVE, 'native'
 if a.release:
-    a.package, a.set, a.name = 'play-names' if a.ticks else 'play-release', '', 'release' if a.name == 'work' else a.name      # with --ticks: the same version, built with the recorder of the ticks (branch test/ticks)
+    a.package, a.set, a.name = 'play-names' if a.ticks or a.test else 'play-release', '', 'release' if a.name == 'work' else a.name      # with --ticks: the same version, built with the recorder of the ticks (branch test/ticks)
 if a.pace:
     a.set, a.name = a.set + ',KZ_EVEN_PACE=1,KZ_CAP=230', a.name + '-pace'
 a.set = ','.join(filter(None, (a.set, a.also)))

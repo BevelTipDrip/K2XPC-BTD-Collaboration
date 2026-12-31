@@ -105,6 +105,8 @@ What is left out never reaches elf08, the command list, the drawing thread or th
 
 ## History and pitfalls
 
+- **2026-12-31, boxes in pieces, tried** (`feature/hzb-pieces`, `KZ_HZB_PIECES`, this PC only): a box that is not hidden as a whole cut in two up to three times, each piece with its own rectangle and nearest corner. Second level: 39 more of 1,903 hidden, no fewer draws. In the user's balcony view 482 of 1,339 solid draws are covered although this is on ([data](../../docs/data/long-ticks-2026-12-31.txt), 14, 15); to be tried there with route `balcony`.
+
 - **2026-12-30, a cheaper picture, tried and rejected** (`feature/lighter-depth-picture`, this PC only; [data](../../docs/data/gpu-depth-picture-2026-12-30.txt)): one sample of each pixel instead of all four (`KZ_HZB_ONE`) comes out too near in some 0.1 % of the cells, through gaps thinner than a pixel, and the margin of one cell does not cover it; it gained 2 frames a second of 306. No batch of its own after the picture (`KZ_HZB_SUBMIT=0`): no gain, and the picture a quarter of a frame older. All samples count, and the batch stays.
 - **2026-12-28, open, from the upstream author:** the margins know how the camera has moved, not a door, a vehicle or a wall that falls: what was behind it stays hidden until a newer depth picture comes, at most 5 frames: 21 ms at 237 fps, 167 at 30. To do: an age in ms. Upstream wants it as an option, off.
 - 2026-12-25: proposed after [[hidden-objects]], the user: "We should be able to implement our own HZBocclusion using depth buffers. Ideally we only need to run a single frame behind, and the GPU just hands it over at the end of the frame
