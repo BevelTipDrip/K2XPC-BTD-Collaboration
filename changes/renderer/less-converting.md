@@ -31,6 +31,7 @@ tests: []
 docs:
   - data/gpu-trace-2026-12-30.txt
   - data/gpu-light-picture-2026-12-30.txt
+  - data/user-session-2026-12-31.txt
 issues:
   - "[[gpu-underused]]"
 depends_on: []
@@ -64,7 +65,7 @@ checked: 2026-12-30
 - The suites (text, pad, mouse, renderer in nine variants) with all four switches: passed.
 - On the Steam Deck (MSAA 2X, SHADOW QUALITY AUTO) only KZ_SCENE_NEW applies: pictures off by more than 0.5 ms 13 to 4 standing and 22 to 10 turning, of 1,181; no refresh missed with or without; one run each.
 - KZ_GPU_TRACE=1 names each conversion and who asks for it (docs/RENDERER.md).
-- **Grading and new scene** ([data](../../docs/data/gpu-light-picture-2026-12-30.txt)): no pixel differs in the three recordings at MSAA off, 2X, 4X and 8X, at 4X also with the magenta; 0 magenta pixels in 30 pictures from five saves in the game. Uncapped in the heavy view 304 to 317 a second standing, 305 to 325 turning (0.1 % low 246 to 215 and 191 to 186: the processor is the limit there now). At VRR 237 on the recorded route locked as before, the card 79 to 71 % busy, 350 to 318 W. Suites passed. One run each; not played by the user yet.
+- **Grading and new scene** ([data](../../docs/data/gpu-light-picture-2026-12-30.txt)): no pixel differs in the three recordings at MSAA off, 2X, 4X and 8X, at 4X also with the magenta; 0 magenta pixels in 30 pictures from five saves in the game. Uncapped in the heavy view 304 to 317 a second standing, 305 to 325 turning (0.1 % low 246 to 215 and 191 to 186: the processor is the limit there now). At VRR 237 on the recorded route locked as before, the card 79 to 71 % busy, 350 to 318 W. Suites passed. One run each. **Played by the user on the desktop, 2026-12-31** ([data](../../docs/data/user-session-2026-12-31.txt)): "I was able to completely max out the settings and still consistently hold 1% and .1% lows near the cap."
 
 ## History and pitfalls
 

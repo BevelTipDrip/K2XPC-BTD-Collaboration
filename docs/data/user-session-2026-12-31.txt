@@ -1,0 +1,12 @@
+The user's session on the desktop, 2026-12-31, 00:41 to 00:47, release/btd-0.1 491d8bc (local, after 0.1.0). From its own recording: times between present calls, every frame of play.
+4K, MSAA 4x, field of view 95, FULLSCREEN, VRR (237 on a 240 Hz G-Sync screen), INPUT WAIT AUTO and FRAME RESERVE AUTO while playing. The settings changed in the session (pause menu), so by stretches:
+
+  stretch            what was set                                          frames   average   1 % low   0.1 % low   longest    over 5 ms   over 6
+  26 to 103 s        FRAMES AHEAD 2 (AUTO)                                 18,220     236.9     237.0       213.6     5.7 ms       12          0
+  159 to 168 s       FRAMES AHEAD 1                                         2,156     237.0     237.0       231.5     4.4           0          0
+  175 to 228 s       FRAMES AHEAD 0                                        12,628     237.0     237.0       226.8     9.7           2          1
+  243 to 359 s       FRAMES AHEAD 0, and turned up: SHADOW DISTANCE 300,   27,347     236.9     237.0       218.0    10.8           6          1
+                     LEVEL OF DETAIL 300, post effects 2160, shadows 4096
+
+The stretches are different places of the game: they do not compare the settings with each other. No error in the log.
+The user: "I was able to completely max out the settings and still consistently hold 1% and .1% lows near the cap."
