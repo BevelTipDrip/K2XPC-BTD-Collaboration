@@ -11,47 +11,13 @@
 //   +1AC, 1CC how much of each channel is heard, +270 where the reader stands; 1FE4 samples made, and of the stream: samples to leave out at its beginning, its length, .., .., made so far; 1FF0 the two channels, 1152 pairs; 43F0 the
 //   bytes; 63F0 the stream's numbers again, and where the samples go (18). From 6410 on (HEAP): 0 how the bands run into each other, FD0 the window, 3050 .. 58A0 how loud both together were (now, last time, how alike), 6100 the last 576
 //   samples of each of the two, 8500 for each of the six, 2310 apart: samples (what is still to come from the last time: 576), .., loudness; 158A0 the bands' codes, 190 for each channel. Out: 1152 times six numbers.
-#include "native.h"
-#include <kz/spu_ops.h>
-#include <algorithm>
-#include <bit>
-#include <cmath>
-#include <cstring>
-using kz::kSpuLsSize;
+#include "mp3.h"
+using namespace mp3; using kz::kSpuLsSize;
 
 namespace {
-using V = __m128; using W = __m256; using I = __m256i;
+using V = __m128;
 constexpr u32 CH = 6, BANDS = 20, HOP = 576, FFT = 1024, BINS = 513, ROOM = 520, FRAME = 2 * HOP; // channels, bands, samples each time, .., frequencies (and room for whole vectors)
 constexpr u32 CONF = 0x400, STATE = 0x1C84, TRAILER = 0x1FE4, PCM = 0x1FF0, BYTES = PCM + FRAME * 8, STREAM = 0x63F0, HEAP = 0x6410, SIZE = 0x1E000, OUT = FRAME * CH * 4;
-const I TURN = _mm256_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12, 3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12), BACK = _mm256_setr_epi32(7, 6, 5, 4, 3, 2, 1, 0);
-constexpr float bits(u32 v) { return std::bit_cast<float>(v); }
-float fused(float a, float b, float c) { return _mm_cvtss_f32(_mm_fmadd_ss(_mm_set_ss(a), _mm_set_ss(b), _mm_set_ss(c))); } // a b + c, cut off once
-u32 word(const u8* p) { return ld32((u8*)p); }
-float num(const u8* p) { return bits(word(p)); }
-W all(float v) { return _mm256_set1_ps(v); }
-W eight(const u8* p) { return _mm256_castsi256_ps(_mm256_shuffle_epi8(_mm256_loadu_si256((const I*)p), TURN)); }
-W zero(W v) { return _mm256_add_ps(v, _mm256_setzero_ps()); }                                   // the console knows no -0
-void eight(u8* p, W v) { _mm256_storeu_si256((I*)p, _mm256_shuffle_epi8(_mm256_castps_si256(v), TURN)); }
-void from(float* to, const u8* p, u32 n) { for (u32 i = 0; i < n; i += 8) _mm256_storeu_ps(to + i, eight(p + i * 4)); }
-void into(u8* p, const float* v, u32 n) { u32 i = 0; for (; i + 8 <= n; i += 8) eight(p + i * 4, _mm256_loadu_ps(v + i)); for (; i < n; i++) st32(p + i * 4, std::bit_cast<u32>(v[i])); }
-W back(const float* p) { return _mm256_permutevar8x32_ps(_mm256_loadu_ps(p), BACK); }           // eight numbers, the last one first
-void back(float* p, W v) { _mm256_storeu_ps(p, _mm256_permutevar8x32_ps(v, BACK)); }
-void turned(W* r) { // 8 x 8
-    const W a0 = _mm256_unpacklo_ps(r[0], r[1]), a1 = _mm256_unpackhi_ps(r[0], r[1]), a2 = _mm256_unpacklo_ps(r[2], r[3]), a3 = _mm256_unpackhi_ps(r[2], r[3]), a4 = _mm256_unpacklo_ps(r[4], r[5]), a5 = _mm256_unpackhi_ps(r[4], r[5]), a6 = _mm256_unpacklo_ps(r[6], r[7]), a7 = _mm256_unpackhi_ps(r[6], r[7]);
-    const W b0 = _mm256_shuffle_ps(a0, a2, 0x44), b1 = _mm256_shuffle_ps(a0, a2, 0xEE), b2 = _mm256_shuffle_ps(a1, a3, 0x44), b3 = _mm256_shuffle_ps(a1, a3, 0xEE), b4 = _mm256_shuffle_ps(a4, a6, 0x44), b5 = _mm256_shuffle_ps(a4, a6, 0xEE), b6 = _mm256_shuffle_ps(a5, a7, 0x44), b7 = _mm256_shuffle_ps(a5, a7, 0xEE);
-    r[0] = _mm256_permute2f128_ps(b0, b4, 0x20); r[1] = _mm256_permute2f128_ps(b1, b5, 0x20); r[2] = _mm256_permute2f128_ps(b2, b6, 0x20); r[3] = _mm256_permute2f128_ps(b3, b7, 0x20); r[4] = _mm256_permute2f128_ps(b0, b4, 0x31); r[5] = _mm256_permute2f128_ps(b1, b5, 0x31); r[6] = _mm256_permute2f128_ps(b2, b6, 0x31); r[7] = _mm256_permute2f128_ps(b3, b7, 0x31);
-}
-// numbers that the console's library works out in steps: 1 / x and n / x (a guess, one step nearer), the root (r: a guess at 1 / root)
-constexpr float ONE = bits(0x3F800001);
-W over(W n, W d) { const W r = _mm256_div_ps(all(1.f), d), a = _mm256_mul_ps(n, r); return _mm256_fmadd_ps(_mm256_fnmadd_ps(a, d, n), r, a); }
-W root(W v, W r) { const W a = _mm256_mul_ps(r, v); return _mm256_fmadd_ps(_mm256_fnmadd_ps(r, a, all(ONE)), _mm256_mul_ps(a, all(.5f)), a); }
-W guess(W v) { return _mm256_div_ps(all(1.f), _mm256_sqrt_ps(v)); }
-float power(float x, float y) { // x ^ y, x > 0: 2 ^ (y log x)
-    const u32 u = std::bit_cast<u32>(x); const float m = bits((u & 0x7FFFFF) | 0x3F000000); const bool low = bits(0x3F3504F3) > m; const float a = low ? m + m : m, d = a + 1.f, n = a - 1.f, r = 1.f / d, q = n * r, t = fused(fused(-d, r, ONE), q, q), t2 = t * t;
-    const float p = fused(fused(t2, bits(0x3E990214), bits(0x3ECCAE10)), t2, bits(0x3F2AAABF)), l = fused(n, bits(0x3FB8AA3A), (float)((int)(u >> 23) - 126 - low)) + fused(n, bits(0x32A5705F), t * fused(p, t2, -n) * bits(0x3FB8AA3B));
-    const float z = y * l; const int k = (int)(z + (z < 0 ? 0.f : bits(0x3F7FFFFF))); const float f = ((float)k - z) * bits(0x3F317217), f2 = f * f;
-    return fused(f2 * f2, fused(f, fused(f, fused(f, bits(0xB9142E40), bits(0x3AAE4F6F)), bits(0xBC08026D)), bits(0x3D2AA0E5)), fused(f, fused(f, fused(f, bits(0xBE2AAA4F), bits(0x3EFFFFFD)), -1.f), 1.f)) * bits((u32)(k + 127) << 23);
-}
 
 // ---- what does not change from job to job, made once
 struct Known {
