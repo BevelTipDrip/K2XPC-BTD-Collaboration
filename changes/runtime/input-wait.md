@@ -48,6 +48,7 @@ checked: 2026-12-30
 ## Evidence
 
 - [Data](../../docs/data/input-wait-2026-12-30.txt). PC (4K, MSAA 4x, G-Sync): at 60 and 120 no frame over 1 ms off with any of the four; at CUSTOM 237 while turning all miss some. Steam Deck at AUTO, missed refreshes in 87 s: AUTO 18, OFF 25, 4 ms to spare 8, 2 ahead 7. One run each.
+- **The user's own play on the Deck, everything at AUTO: 7 missed refreshes in 227 s, a tank battle among them**; with the wait OFF or at 10 ms and 0 or 2 ahead 33 to 58 a minute (other places of the level). AUTO stays the default.
 - Not measured: the delay on the Deck; 2, 6, 8 and 10 ms.
 
 ## History and pitfalls
