@@ -11,7 +11,7 @@ constexpr Switch ALL[] = {
     // the SPU programs of the game written anew for a PC's processor
     { "KZ_ANIM_NATIVE", "1" }, { "KZ_REVERB_NATIVE", "1" }, { "KZ_SYNTH_NATIVE", "1" }, { "KZ_UPDATE_NATIVE", "1" }, { "KZ_GEOMETRY_NATIVE", "1" }, { "KZ_FEEDER_NATIVE", "1" }, { "KZ_VERTICES_NATIVE", "1" },
     { "KZ_PROBES_NATIVE", "2" }, { "KZ_FORWARD_NATIVE", "1" }, { "KZ_SHADOWS_NATIVE", "1" }, { "KZ_RAYCAST_NATIVE", "1" }, { "KZ_KDTREE_NATIVE", "1" }, { "KZ_COLLIDE_WHOLE", "1" }, { "KZ_INTEGRATE_NATIVE", "1" },
-    { "KZ_VISIBILITY_NATIVE", "1" }, { "KZ_SKIN", "1" }, { "KZ_VISIBLE", "1" }, { "KZ_PARTICLE_VERTEX", "1" }, { "KZ_LIGHT_PROBES", "1" }, { "KZ_RAYS_NATIVE", "1" }, { "KZ_PHYSICS_RAYS", "1" },
+    { "KZ_VISIBILITY_NATIVE", "1" }, { "KZ_SKIN", "1" }, { "KZ_SKIN_CARD", "1" }, { "KZ_MIX_NATIVE", "1" }, { "KZ_MP3_NATIVE", "1" }, { "KZ_DECALS_NATIVE", "1" }, { "KZ_VISIBLE", "1" }, { "KZ_PARTICLE_VERTEX", "1" }, { "KZ_LIGHT_PROBES", "1" }, { "KZ_RAYS_NATIVE", "1" }, { "KZ_PHYSICS_RAYS", "1" },
     { "KZ_COLLIDE", "1" }, { "KZ_TRIANGLES", "1" },
     // jobs that start sooner, lie better side by side, or are done in parts
     { "KZ_ASIDE", "1" }, { "KZ_TASK_SLOTS", "1" }, { "KZ_LIGHTS_EARLY", "1" }, { "KZ_RAY_SPLIT", "32" }, { "KZ_RAY_MEMORY", "33" }, { "KZ_SOUND_RAYS", "33" }, { "KZ_LIST_HALVES", "4" }, { "KZ_SHADOW_PARTS", "3" },
