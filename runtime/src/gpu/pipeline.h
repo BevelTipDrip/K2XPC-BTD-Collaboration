@@ -10,7 +10,7 @@ void programs_load(const char* path);                                  // the sh
 VProg* vprog_get(const u8* code, u32 max_instructions);                // big-endian microcode
 FProg* fprog_get(u32 ea, u32 control, const u8** code = nullptr);       // microcode in guest memory; a program already seen at ea is only compared. null: no program there. code: where its constants are
 extern u32 program_blocks;                                             // advances at the label with which the engine gives a block of its frame memory back
-void fprog_constants(const FProg& p, const u8* code, u8* out);         // the buffered quads as host floats
+bool fprog_constants(const FProg& p, const u8* code, u8* out);         // the buffered quads as host floats. true: its shadow is to be soft (KEY_SOFT)
 
 constexpr u32 blend_bits(bool on, u32 sc, u32 dc, u32 oc, u32 sa, u32 da, u32 oa, u32 mask) { return on | sc << 1 | dc << 6 | oc << 11 | sa << 14 | da << 19 | oa << 24 | mask << 27; } // VkBlendFactor, VkBlendOp, VkColorComponentFlags
 #pragma pack(push, 1)
@@ -27,8 +27,8 @@ struct PipeKey {                                                       // plain 
 inline u16 raised_mask(u16 m, u32 n) { const u16 b = n == 8 ? 0xC6 : 0x0A, a = n == 8 ? 0x39 : 0x05; return n == 1 ? (u16)(m ? 1 : 0) : n == 2 ? m : (u16)((m & 1 ? b : 0) | (m & 2 ? a : 0)); } // of the engine's two samples; Vulkan's first of two is the engine's second. Halves as in glsl/common.glsl
 Pipeline* pipeline_get(const PipeKey& k);                              // starts the compilation in the background if it is new
 void pipeline_init(const std::string& cache_dir, u32 threads = 0); // threads that compile; 0: what can be spared while the game runs
-constexpr u8 KEY_SOFT = 2;                                              // in PipeKey::stipple: a program of the sun with SHADOW QUALITY SOFT
-void pipelines_for(u32 samples, u32 resolve, bool soft = false);        // MSAA or SOFT changed: prepares in the background what was drawn so far, for that many samples
+constexpr u8 KEY_SOFT = 2;                                              // in PipeKey::stipple: a program of the sun or a lamp with SHADOW EDGES: SOFT
+void pipelines_for(u32 samples, u32 resolve, u32 soft = 0);             // MSAA or SOFT changed: prepares in the background what was drawn so far, for that many samples
 void pipeline_save();
 u32 pipeline_pending();
 extern u64 stat_pipelines, stat_pipeline_stall_us; extern std::atomic<u64> stat_pipeline_stalls;

@@ -35,7 +35,7 @@ int trophy_count() { return 0; } bool trophy_complete(int) { return false; } std
 void timeline(const char*, u32, u32) {}
 void thread_critical() {}
 void sleep_us(u64 us) { std::this_thread::sleep_for(std::chrono::microseconds(us)); }
-double display_hz() { return 60; } int shadow_edges() { static const int how = [] { const char* e = getenv("KZ_SHADOW_EDGES"); return e ? atoi(e) : 0; }(); return how; } bool shadow_steady() { static const bool on = getenv("KZ_STEADY") != nullptr; return on; } unsigned frames_ahead() { const char* e = getenv("KZ_FRAMES_AHEAD"); return e ? (unsigned)atoi(e) : 1u; } int shadow_percent() { return 100; }
+double display_hz() { return 60; } unsigned shadow_soft() { static const unsigned how = [] { const char* e = getenv("KZ_SHADOW_SOFT"); return e ? (unsigned)atoi(e) : 0u; }(); return how; } bool shadow_steady() { static const bool on = getenv("KZ_STEADY") != nullptr; return on; } unsigned frames_ahead() { const char* e = getenv("KZ_FRAMES_AHEAD"); return e ? (unsigned)atoi(e) : 1u; } int shadow_percent() { static const int v = [] { const char* e = getenv("KZ_SHADOW_PERCENT"); return e ? atoi(e) : 100; }(); return v; }
 int pad_prompts() { return 0; }
 u64 gcm_flips() { return 0; }
 void display_window(void*) {}

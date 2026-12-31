@@ -96,17 +96,21 @@ static const SunProgram sun_programs[] = {
 static const SunProgram* sun_program(const FpInfo& i, const std::vector<u16>& buffered) {
     for (auto& s : sun_programs) if (i.size == s.size) { auto has = [&](u16 q) { return !q || std::binary_search(buffered.begin(), buffered.end(), q); }; if (std::all_of(s.m, s.m + 4, has) && std::all_of(s.taps, s.taps + 12, has) && has(s.depth)) return &s; } return nullptr;
 }
-// SHADOW EDGES: SHARP. A program looks into its map at four to twelve places, a few texels of the console's 1024 apart, each look two texels wide: together one soft edge. In a finer map each look is as many times narrower and the places
-// are not nearer to each other, so the edge stood there several times beside itself, faint each time, and no softer or sharper than before: SHADOW QUALITY showed little. SHARP has them as many texels apart as on the console, whatever the
-// map has; the sun's and the lamps'.
-static void sun_blur(const FProg& p, u8* consts, bool steady, bool sharp, float wider) {
+// SHADOW EDGES: SOFT, and how far it goes (SHADOW SOFTENING DISTANCE). The sun is drawn once for each of its maps, the farthest first, each map some two and a half times as wide as the next nearer one. Which of them a draw
+// has: as many as had a clearly narrower one in the picture before. (If nothing close by lies in the sun, the next one counts as the nearest: nobody sees that.) A lamp has one map; it is always soft. The maps that are not soft get STEADY SHADOWS, whatever that is set to: else one sees where the soft ones end.
+static u32 sun_step(float wide) {
+    extern u64 stat_flips; static u64 flip; static float before[8], now[8]; static u32 had, has; if (flip != stat_flips) { flip = stat_flips; memcpy(before, now, sizeof now); had = has; has = 0; }
+    bool known = false; for (u32 i = 0; i < has; i++) known |= std::fabs(now[i] / wide - 1) < .05f; if (!known && has < 8) now[has++] = wide;
+    u32 n = 0; for (u32 i = 0; i < had; i++) n += before[i] * 1.5f < wide; return n;
+}
+static bool sun_blur(const FProg& p, u8* consts, bool steady, float wider) { // true: this draw is for SOFT
     auto quad = [&](u16 q) { return (float*)(consts + 16 * (std::lower_bound(p.buffered.begin(), p.buffered.end(), q) - p.buffered.begin())); }; const SunProgram& s = *p.sun; const float fine = shadow_scale ? (float)shadow_scale : std::max(1.f, res_factor());
-    if (sharp || s.depth) { if (sharp && fine > 1) for (u16 q : s.taps) if (q) { float* o = quad(q); for (int i = 0; i < 3; i++) o[i] /= fine; } return; }
-    const float a = quad(s.m[0])[0], b = quad(s.m[1])[0], c = quad(s.m[2])[0], per = std::sqrt(a * a + b * b + c * c), *t = quad(s.taps[0]), soft = std::hypot(t[0], t[1]) / per; if (!(soft > 0 && soft < 1e3f)) return; // of the map's width a metre has; metres on the ground
+    if (s.depth) return sun_soft != 0;
+    const float a = quad(s.m[0])[0], b = quad(s.m[1])[0], c = quad(s.m[2])[0], per = std::sqrt(a * a + b * b + c * c), *t = quad(s.taps[0]), soft = std::hypot(t[0], t[1]) / per; const bool smooth = sun_soft && per > 0 && sun_step(1 / per) < sun_soft; if (!(soft > 0 && soft < 1e3f)) return smooth; // of the map's width a metre has; metres on the ground
     // The nearest map is drawn last, so what it has is known from the picture before
     extern u64 stat_flips; static u64 flip; static float least = 1e9f, nearest = 1e9f; if (flip != stat_flips) { flip = stat_flips; nearest = least; least = 1e9f; } least = std::min(least, soft);
-    if (fine <= 1) return;
-    const float by = std::max((steady ? std::min(nearest / soft, 1.f) : 1.f) / wider, 1 / fine); if (by >= 1) return; for (u16 q : s.taps) if (q) { float* o = quad(q); for (int i = 0; i < 3; i++) o[i] *= by; }
+    if (smooth || fine <= 1) return smooth;
+    const float by = std::max((steady ? std::min(nearest / soft, 1.f) : 1.f) / wider, 1 / fine); if (by >= 1) return false; for (u16 q : s.taps) if (q) { float* o = quad(q); for (int i = 0; i < 3; i++) o[i] *= by; } return false;
 }
 static FProg* fprog_add(const u8* code, FpInfo info, std::vector<u16> buffered, bool wide, bool known, u64 structure) {
     std::vector<u8> c(code, code + info.size); for (u16 q : buffered) memset(&c[q * 16], 0, 16);
@@ -191,11 +195,11 @@ FProg* fprog_get(u32 ea, u32 control, const u8** code) {
     if (const u64 n = ++stat_programs_kept; !(n & n - 1)) kz_log("gpu: a program's memory was given to something else before its last draw: the copy kept of it is used (%llu times so far)", n);
     image = k.p->code; const u8* i = k.consts.data(); for (u16 q : k.p->buffered) { memcpy(&image[q * 16], i, 16); i += 16; } if (code) *code = image.data(); return k.p;
 }
-void fprog_constants(const FProg& p, const u8* code, u8* out) {
+bool fprog_constants(const FProg& p, const u8* code, u8* out) {
     const __m128i order = _mm_setr_epi8(1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14); // big-endian halves, low half first
-    const int reach = p.sun ? shadow_percent() : 100; const bool moved = p.sun && ((shadow_edges() == 1) || (!p.sun->depth && (shadow_steady() || reach > 100))); static thread_local std::vector<u8> side; u8* const to = out; if (moved) side.resize(p.buffered.size() * 16), out = side.data(); // out may be memory of the card: never read there
+    const int reach = p.sun ? shadow_percent() : 100; const bool moved = p.sun && (sun_soft || (!p.sun->depth && (shadow_steady() || reach > 100))); static thread_local std::vector<u8> side; u8* const to = out; if (moved) side.resize(p.buffered.size() * 16), out = side.data(); // out may be memory of the card: never read there
     for (u16 q : p.buffered) { _mm_storeu_si128((__m128i*)out, _mm_shuffle_epi8(_mm_loadu_si128((const __m128i*)(code + q * 16)), order)); out += 16; }
-    if (moved) { sun_blur(p, side.data(), shadow_steady(), (shadow_edges() == 1), std::max(reach, 100) / 100.f); memcpy(to, side.data(), side.size()); }
+    bool soft = false; if (moved) { soft = sun_blur(p, side.data(), shadow_steady() || sun_soft, std::max(reach, 100) / 100.f); memcpy(to, side.data(), side.size()); } return soft;
 }
 
 // ---- pipelines
@@ -291,7 +295,7 @@ static PipeKey plain(PipeKey k) {
     // A texture whose two samples are averaged as they are read (surface_textures) is new since 1.1.1: the list keeps the form with the resolved one, from which this one follows at each start (more, below). Versions
     // before that crash in the driver on a list that has it, and players do go back to an older version.
     for (u8& t : k.tex) if ((t & 7) == TK_QUINCUNX) t &= ~(TK_BOX | TK_SAMPLES); else if ((t & (7 | TK_BOX | TK_MS)) == (TK_2D | TK_BOX | TK_MS)) t &= ~(TK_BOX | TK_MS); return k; }
-static PipeKey raised(PipeKey k, u32 n, u32 resolve, bool soft) { // the same draw with other MSAA, and SHADOW QUALITY SOFT
+static PipeKey raised(PipeKey k, u32 n, u32 resolve, bool soft) { // the same draw with other MSAA, and SHADOW EDGES: SOFT
     if (soft && fprogs[k.fprog].sun) k.stipple |= KEY_SOFT;
     if (n != 2 && k.samples == 2) { k.samples = (u8)(n | SAMPLES_RAISED); k.sample_mask = raised_mask(k.sample_mask, n); }
     for (u8& t : k.tex) { static const bool four = [] { const char* e = getenv("KZ_HALVES_FOUR"); return e && *e == '1'; }(); if (n != 2 && !(four && n == 4) && (t & (7 | TK_BOX | TK_MS)) == (TK_2D | TK_BOX | TK_MS)) t &= ~(TK_BOX | TK_MS); if (n == 1) t &= ~(TK_MS | TK_MSD); /* such images are read as texels */ if (n > 2 && t & (TK_MS | TK_MSD)) k.samples |= SAMPLES_MORE; if ((t & 7) == TK_QUINCUNX && resolve) t |= resolve == 1 ? TK_BOX : TK_BOX | TK_SAMPLES; } return k; }
@@ -324,8 +328,8 @@ VkPipeline pipeline_wait(Pipeline* p) { // called by the recorder: the draw cann
     if (j->state.compare_exchange_strong(z, 1)) { wanted_now = true; run(j); wanted_now = false; } else { std::unique_lock g(job_mutex); job_done.wait(g, [&] { return j->state == 2; }); }
     QueryPerformanceCounter(&e); stat_pipeline_stalls++; stat_pipeline_stall_us += (e.QuadPart - s.QuadPart) * 1000000 / f.QuadPart; return p->p;
 }
-void pipelines_for(u32 n, u32 resolve, bool soft) {
-    if (n == 2 && !resolve && !soft) return; std::vector<PipeKey> l; u32 c = 0; auto add = [&](const PipeKey& k) { if (const PipeKey q = plain(k); !memcmp(&q, &k, sizeof k)) if (const PipeKey r = raised(k, n, resolve, soft); memcmp(&r, &k, sizeof k) && !pipes.count(r)) l.push_back(r); };
+void pipelines_for(u32 n, u32 resolve, u32 soft) { // soft: in how many of the sun's maps; the farther ones then want the other form
+    if (n == 2 && !resolve && !soft) return; std::vector<PipeKey> l; u32 c = 0; auto add = [&](const PipeKey& k) { if (const PipeKey q = plain(k); !memcmp(&q, &k, sizeof k)) for (int form = 0; form < (soft && soft < SOFT_ALL && fprogs[k.fprog].sun ? 2 : 1); form++) if (const PipeKey r = raised(k, n, resolve, soft && !form); memcmp(&r, &k, sizeof k) && !pipes.count(r)) l.push_back(r); };
     for (auto& [k, p] : pipes) add(k); for (auto& [k, p] : parked) add(k);
     for (auto& k : l) if (!pipes.count(k)) { enqueue(k, false); c++; } if (c) kz_log("gpu: preparing %u pipelines for the antialiasing and shadows chosen", c);
 }

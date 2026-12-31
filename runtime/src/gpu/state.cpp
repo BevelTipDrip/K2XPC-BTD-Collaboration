@@ -632,8 +632,8 @@ static void draw_now() {
     // fragment uniforms
     u32 win = R(SHADER_WINDOW); bool bottom = win >> 12 & 1; /* set: y counts up from the bottom; the engine's light programs undo it with 720 - y */ float inv = (float)t.w / t.pw, inv_y = (float)t.h / t.ph; if (win >> 13 & 7 || win >> 16 > 1) kz_fatal(nullptr, "gpu: shader window %08X", win); float centre = win >> 16 & 1 ? -.5f : 0;
     k.stipple = R(0x147C) & 1 && ix.topo > VK_PRIMITIVE_TOPOLOGY_LINE_STRIP; const u32 fu_size = 32 + (u32)fprog->buffered.size() * 16 + un * 16 + 128; RingPtr fu = ring_alloc(fu_size, (u32)vk.props.limits.minUniformBufferOffsetAlignment); stat_fs_const_bytes += fu_size; audit::count(audit::UP_FS_CONST, fu_size); float fh[8] = { inv, bottom ? -inv_y : inv_y, centre, (bottom ? (float)(win & 0xFFF) : 0) + centre, (bottom ? -1.f : 1.f), (R(ALPHA_REF) & 255) / 255.f, 0, 0 }; memcpy(fu.p, fh, 32);
-    fprog_constants(*fprog, fprog_code, fu.p + 32); memcpy(fu.p + 32 + fprog->buffered.size() * 16, tex_scale, un * 16); if (k.stipple) memcpy(fu.p + 32 + (fprog->buffered.size() + un) * 16, &R(0x1480), 128);
-    if (sun_soft && fprog->sun) k.stipple |= KEY_SOFT;
+    const bool soft = fprog_constants(*fprog, fprog_code, fu.p + 32); memcpy(fu.p + 32 + fprog->buffered.size() * 16, tex_scale, un * 16); if (k.stipple) memcpy(fu.p + 32 + (fprog->buffered.size() + un) * 16, &R(0x1480), 128);
+    if (soft) k.stipple |= KEY_SOFT;
 
     // fixed state
     k.reads = fi.in_mask & 0x3FFE; k.control = R(SHADER_CONTROL) & 0x4E; k.srgb = R(SHADER_PACKER) & 1 && (!(k.control & 0x40) || R(BLEND_ENABLE) & 1); /* INFERRED: a 32-bit output without blending is stored as it is, docs/RENDERER.md */ k.alpha_func = R(ALPHA_TEST) & 1 ? (u8)(R(ALPHA_FUNC) - 0x200 + 1) : 0; if (k.alpha_func > 8) kz_fatal(nullptr, "gpu: alpha function %X", R(ALPHA_FUNC)); if (k.alpha_func == 8) k.alpha_func = 0;
@@ -987,7 +987,7 @@ void backend_size(u32 w, u32 h) { if (size_is(w, h)) return; surfaces_reset(); s
 struct Options { u32 n, resolve, scale, off, shadow = 0, soft = 0; bool operator==(const Options&) const = default; };
 static Options wanted_options() {
     static const auto env = [](const char* n) { const char* e = getenv(n); return e ? atoi(e) : -1; }; static const int em = env("KZ_MSAA"), ep = env("KZ_POST_HEIGHT"), ef = env("KZ_FX_OFF"), es = env("KZ_SHADOWS"); const PortSettings p = follow_settings ? port_settings() : PortSettings{};
-    const u32 m = em >= 0 ? em : p.msaa, ph = ep >= 0 ? ep : p.post_height, height = res_y.up(720); Options o{ 2, m == 0 ? 0u : m == 1 ? 2u : 1u, 1, ef >= 0 ? (u32)ef : p.fx_off }; o.shadow = (es >= 0 ? es : p.shadows) / 1024; o.soft = shadow_edges() == 2; /* SHADOW EDGES: SOFT, whatever SHADOW QUALITY is */
+    const u32 m = em >= 0 ? em : p.msaa, ph = ep >= 0 ? ep : p.post_height, height = res_y.up(720); Options o{ 2, m == 0 ? 0u : m == 1 ? 2u : 1u, 1, ef >= 0 ? (u32)ef : p.fx_off }; o.shadow = (es >= 0 ? es : p.shadows) / 1024; o.soft = shadow_soft(); /* whatever SHADOW QUALITY is */
     if (const int reach = follow_settings ? shadow_percent() : 100; !o.shadow && reach > 100) if (const float w = std::ceil(std::max(1.f, res_factor()) * reach / 100 - .01f); res_factor() < 4) o.shadow = std::min(4u, (u32)w); // AUTO with SHADOW DISTANCE: as fine on the ground as at 100 %, as far as 4096 goes
     const VkPhysicalDeviceLimits& l = vk.props.limits; const u32 can = l.framebufferColorSampleCounts & l.framebufferDepthSampleCounts & l.framebufferStencilSampleCounts & l.sampledImageColorSampleCounts & l.sampledImageDepthSampleCounts & l.sampledImageStencilSampleCounts;
     for (u32 n = m; n > 2; n /= 2) if (can & n && vk.feat.sampleRateShading) { o.n = n; break; }
@@ -998,7 +998,7 @@ static Options now_options() { return { ms_n, ms_resolve, post_scale, post_off, 
 static bool options_differ() { return !(wanted_options() == now_options()); }
 static void follow_options(bool first) {
     const Options o = wanted_options(), w = now_options(); if (o == w) return; if (!first && (o.n != w.n || o.scale != w.scale || o.shadow != w.shadow)) surfaces_reset(); shadow_scale = o.shadow; ms_n = o.n; ms_resolve = o.resolve; post_scale = o.scale; post_off = o.off; sun_soft = o.soft; surface_epoch++;
-    kz_log("gpu: %u samples%s, post effects at %ux%u%s, shadow maps %s%s", ms_n, ms_resolve == 0 ? " with the console's filter" : ms_resolve == 2 ? ", one of them shown" : "", 640 * post_scale, 360 * post_scale, post_off ? ", some off" : "", shadow_scale ? (std::to_string(1024 * shadow_scale) + " wide").c_str() : "as the picture", sun_soft ? ", soft" : ""); pipelines_for(ms_n, ms_resolve, sun_soft);
+    kz_log("gpu: %u samples%s, post effects at %ux%u%s, shadow maps %s%s", ms_n, ms_resolve == 0 ? " with the console's filter" : ms_resolve == 2 ? ", one of them shown" : "", 640 * post_scale, 360 * post_scale, post_off ? ", some off" : "", shadow_scale ? (std::to_string(1024 * shadow_scale) + " wide").c_str() : "as the picture", sun_soft == SOFT_ALL ? ", soft" : sun_soft == 2 ? ", soft in the two nearest" : sun_soft ? ", soft in the nearest" : ""); pipelines_for(ms_n, ms_resolve, sun_soft);
 }
 void backend_start(const VulkanOptions& o) {
     tsc0 = __rdtsc(); ns0 = gcm_time_ns(); set_defaults(); set_size(o.width, o.height); batch_closing = closing; InitOptions io; io.window = o.window; io.validate = o.validate; vk_init(io); if (o.load_programs) { const char* p = getenv("KZ_PROGRAMS"); programs_load(p ? p : "gamedata/shaders/programs.bin"); }
