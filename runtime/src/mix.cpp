@@ -3,7 +3,7 @@
 //
 // What it is: a small machine that carries out a list of commands made by the main thread: get a block, make room for a bus, run a module on it, add a bus to the one below with a loudness for each pair of channels, put it into memory.
 // Modules are programs of their own that the mixer loads next to itself, 80 KB for the largest, for every run: the music (wws31: a decoder for MP3 with six channels, whose samples it then brings to 48 kHz) and two that make a bus louder
-// or softer over time (wws26, wws25). Most runs only take samples that are there; one in 4.5 has to decode the next 1152 of them. That is left to the original (it is most of its work, and nothing of the mixer's), as is a fade while it goes on.
+// or softer over time (wws26, wws25). Most runs only take samples that are there; one in 4.5 has to decode the next 1152 of them (mp3s.cpp). A fade is left to the original while it goes on.
 //
 // The program copied all of that into its local store and back, 100 KB a run. Here samples are read where they lie, and the buses are never more than what the second level of the cache holds. The arithmetic is the console's: cut off instead of
 // rounded, in the program's order: the place between two samples and the last four of them go on into the next job.
@@ -14,11 +14,13 @@
 //   0 begin: no buses      2 a new bus {number 20..27, size / 80 at 10..19}: empty when its number comes for the first time (FF: whatever is there), else from memory      3 take the last one away {size / 80 at 0..9}, into memory if there is an address
 //   4 cut off at -1 and 1 {from 22, to 16, how many numbers 0..15}      5 get, 6 put a block {size / 10 at 6..23, place 0..5}      7 wait      8 eight channels side by side {from 22, to 16, channels 12, samples / 10 at 0..11}
 //   B times a number      C add {from 22, to 16, channels 12, samples / 10 at 0..11; in the second word at 12..15 the block with the loudnesses, eight for each channel that comes in; 0: each to its own}      D load a module      E run it
+#include "mp3s.h"
 #include "native.h"
 #include <kz/spu_ops.h>
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 using kz::kSpuLsSize;
 
@@ -40,8 +42,8 @@ struct Block { u32 ea, size; bool changed, put; alignas(32) u8 d[BLOCK]; };     
 struct Bus { float* x; u32 size, zero; };                                           // zero: a bit for each channel in which there is nothing
 enum Kind : u8 { NEW, FROM, INTO, CUT, SIDE, TIMES, ADD, MUSIC };
 struct Step { Kind kind; u8 from, to, channels; u32 count, ea; float by; const u8* gains; u32 bus; };
-struct Tune { u32 have[CHANNELS]; float last[CHANNELS][4]; float step, between; u32 kept, needed; };              // a run of the music: where its samples lie, those kept from the last time, how many of them; where it is
-struct Work { alignas(64) float x[LEVELS + 2][CHANNELS * N], in[8 + MOST + 32]; Block block[BLOCKS]; Step step[COMMANDS]; Tune tune[4]; };
+struct Tune { u8* own; u32 have[CHANNELS]; float step, between; u32 kept, keep, used, needed, there; bool decodes; mp3s::Song song; }; // a run of the music: its block, where its samples lie; where it is; how many it keeps from the last time and for the next, has used, needs, and are there. More are needed: a frame
+struct Work { alignas(64) float x[LEVELS + 2][CHANNELS * N], in[8 + MOST + 32]; Block block[BLOCKS]; Step step[COMMANDS]; Tune tune[4]; s16 frame[CHANNELS][mp3s::FRAME]; };
 Work& work() { static thread_local Work* const w = new (_mm_malloc(sizeof(Work), 64)) Work; return *w; }
 
 // how four neighbours are weighed, for 256 places between two samples: the music module knows it by heart
@@ -65,7 +67,7 @@ Module module(u32 ea) {
     if (ea & 15 || ea < 0x10000) return NONE; for (u32 k = 0; k < 3; k++) if (known[k] && !memcmp(g_mem + ea, known[k]->guid, 16)) return Module(k + 1); return NONE;
 }
 struct List {
-    Work& w; Bus bus[LEVELS]; u32 blocks = 0, steps = 0, tunes = 0, depth = 0, last = ~0u, seen[8] = {}; u8 top = 0; struct Slot { u32 ea = 0, size = 0; } slot[5]; u32 size[LEVELS] = {}; bool popped = false; Module loaded = NONE; u32 code = 0; struct Put { u32 ea, size; } puts[8]; u32 put = 0;
+    Work& w; Bus bus[LEVELS]; u32 blocks = 0, steps = 0, tunes = 0, depth = 0, last = ~0u, seen[8] = {}; u8 top = 0; struct Slot { u32 ea = 0, size = 0; } slot[5]; u32 size[LEVELS] = {}; bool popped = false; Module loaded = NONE; u32 code = 0; bool decoding = false; struct Put { u32 ea, size; } puts[8]; u32 put = 0;
     List(Work& w) : w(w) {}
     // a place as a bus: LEVELS is the room for one more
     int place(u32 p) const { if (p & 32) { p &= 31; return p < depth || (p == depth && popped && p < LEVELS) ? (int)p : -1; } return p == 0 ? (int)LEVELS : p == 5 && last != ~0u && (last < depth || (last == depth && popped)) ? (int)last : -1; }
@@ -75,7 +77,7 @@ struct List {
         if (blocks == BLOCKS) return nullptr; Block& b = w.block[blocks++]; b.ea = s.ea; b.size = s.size; b.changed = b.put = false; memcpy(b.d, g_mem + s.ea, s.size); return &b;
     }
     Step& add(Kind k) { Step& s = w.step[steps++]; s = {}; s.kind = k; return s; }
-    bool module_run(u32 a, u32 b); bool music(int to, u32 n); bool louder(int on, u32 channels, bool counts); bool look(native::Job& j, const u8* c, u32 n);
+    bool module_run(u32 a, u32 b); bool music(int to, u32 n); bool frame(Tune& t, const u8* p, const u8* say, Block* in, Block* s); bool louder(int on, u32 channels, bool counts); bool look(native::Job& j, const u8* c, u32 n);
 };
 bool List::louder(int on, u32 channels, bool counts) { // both modules hold a loudness when no fade goes on. Settings: 0 its number. State: 0 the same, 1C the loudness to come to, 20 the one it has, 2C how far the fade is, 30 how long it is; 38 where the next one begins, 3C where we are
     const u8* p = slot[4].ea ? g_mem + slot[4].ea : nullptr; Block* s = block(3); if (!p || !s || s->size < 0x80 || slot[4].size < 0x80 || word(p) != word(s->d)) return false;
@@ -88,13 +90,18 @@ bool List::louder(int on, u32 channels, bool counts) { // both modules hold a lo
 bool List::music(int to, u32 n) {
     const u8 *const p = slot[4].ea ? g_mem + slot[4].ea : nullptr, *const say = slot[2].ea ? g_mem + slot[2].ea : nullptr; Block *const s = block(3), *const in = block(1); if (!p || !say || !s || !in || slot[4].size < 0x80 || slot[2].size < 0x20 || s->size != BLOCK || in->size < 0x80 || n != N || tunes == std::size(w.tune)) return false;
     u8* const d = s->d; const u32 channels = word(p + 0x14) >> 1 & 127; if (word(p) != word(d) || word(in->d) != word(say) || (s32)word(in->d) > 2 || (word(in->d + 0x14) ^ word(say + 0x1C)) & 0xFFFF || word(in->d + 0x10) || !channels || channels > CHANNELS || channels * PART > room(to) || !d[0x98]) return false;
-    Tune& t = w.tune[tunes]; t.step = num(d + 0x90); t.between = num(d + 0x94); t.kept = word(d + 0xA0); if (!(t.step > 0) || !(t.step < 3.9f) || !(t.between >= 0) || !(t.between < 1.f) || (t.kept != 3 && t.kept != 4)) return false;
-    const float end = fused((float)N, t.step, t.between), whole = (float)(int)end; t.needed = (u32)(int)end; const u32 there = word(d + 0xA4), used = word(d + 0xA8), keep = end - whole > 0 ? 4 : 3; if (t.needed < keep || t.needed + 40 > MOST || used > there || there > 0x10000 || t.needed > there - used) return false; // (too few: the next ones have to be decoded)
-    for (u32 c = 0; c < channels; c++) {
-        const u32 ea = word(d + 0xB0 + c * 4); if (ea < 0x10000 || ea & 1 || ea >= 0xE0000000) return false; t.have[c] = ea + used * 2; u8* const h = d + 0x10 + c * 16; for (u32 i = 0; i < t.kept; i++) { t.last[c][i] = num(h + i * 4); if (!small(t.last[c][i])) return false; }
-        for (u32 i = 0; i < keep; i++) set(h + i * 4, (float)(s16)_byteswap_ushort(*(const u16*)(g_mem + t.have[c] + (t.needed - keep + i) * 2)) * (1.f / 32768));
-    }
-    set(d + 0x94, end - whole); set(d + 0x9C, keep); set(d + 0xA0, keep); set(d + 0xA8, used + t.needed); s->changed = true; Step& q = add(MUSIC); q.to = (u8)to; q.channels = (u8)channels; q.count = tunes++; q.ea = code; return true;
+    Tune& t = w.tune[tunes]; t.own = d; t.step = num(d + 0x90); t.between = num(d + 0x94); t.kept = word(d + 0xA0); if (!(t.step > 0) || !(t.step < 3.9f) || !(t.between >= 0) || !(t.between < 1.f) || (t.kept != 3 && t.kept != 4)) return false;
+    const float end = fused((float)N, t.step, t.between), whole = (float)(int)end; t.needed = (u32)(int)end; const u32 all_ = word(d + 0xA4); t.used = word(d + 0xA8); t.keep = end - whole > 0 ? 4 : 3; if (t.needed < t.keep || t.needed + 40 > MOST || t.used > all_ || all_ > mp3s::FRAME) return false; t.there = std::min(all_ - t.used, t.needed);
+    for (u32 c = 0; c < channels; c++) { t.have[c] = word(d + 0xB0 + c * 4); if (t.have[c] < 0x10000 || t.have[c] & 1 || t.have[c] >= 0xE0000000) return false; for (u32 i = 0; i < 16; i += 4) if (!small(num(d + 0x10 + c * 16 + i))) return false; }
+    t.decodes = t.there < t.needed; if (t.decodes && !frame(t, p, say, in, s)) return false;
+    set(d + 0x94, end - whole); set(d + 0x9C, t.keep); set(d + 0xA0, t.keep); if (t.decodes) { set(d + 0xA4, mp3s::FRAME - (t.needed - t.there)); set(d + 0xA8, 0u); } else set(d + 0xA8, t.used + t.needed); s->changed = in->changed = true; Step& q = add(MUSIC); q.to = (u8)to; q.channels = (u8)channels; q.count = tunes++; q.ea = code; return true;
+}
+// The next frame. Settings: 10 its size, 1C the decoder's tables, 20 what the song is, 24 and 28 tables of the surround part. State: AC, CC what goes on in both parts. Where the song is read: block 1: 4 which piece (they go round), 20 for each {how far we are, its size, .., 4: it has begun};
+// block 2: 8 how many pieces go round, C how many there have been, 20 for each 20 {.., where it is, ..}
+bool List::frame(Tune& t, const u8* p, const u8* say, Block* in, Block* s) {
+    if (decoding) return false; const u32 round = word(say + 8), turn = word(in->d + 4); if (!round || round > 4 || word(say + 12) == turn || slot[2].size < 0x20 + round * 32) return false; u8* const e = in->d + 0x20 + turn % round * 16; const u32 at = word(e), size = word(p + 0x10) & 0xFFFFFF, piece = word(say + 0x24 + turn % round * 32);
+    if (!(word(e + 12) & 4) || word(e + 12) & ~15u || size < 0x200 || size > 0x1000 || at + size >= word(e + 4) || piece < 0x10000 || word(p + 0x14) != 0xAC440D) return false; const u32 where[] = { word(p + 0x1C), word(p + 0x20), word(p + 0x24), word(p + 0x28), word(s->d + 0xAC), word(s->d + 0xCC) }; for (u32 a : where) if (a < 0x10000 || a & 127) return false;
+    t.song = { g_mem + piece + at, g_mem + where[1], g_mem + where[0], g_mem + where[2], g_mem + where[3], g_mem + code, size, g_mem + where[4], g_mem + where[5], s->d }; if (!mp3s::read(t.song)) return false; set(e, at + size); decoding = true; return true;
 }
 bool List::module_run(u32 a, u32 b) {
     if (loaded == MUSIC_) { const int to = place(a >> 16 & 63); return to >= 0 && music(to, b & 0xFFFF); }
@@ -142,11 +149,16 @@ struct Doing {
             for (u32 i = 0; i < N; i += 16) { W p = empty ? _mm256_setzero_ps() : _mm256_load_ps(to + i), q = empty ? _mm256_setzero_ps() : _mm256_load_ps(to + i + 8); for (u32 k = 0; k < n; k++) { const W g = all(by[k]); p = _mm256_fmadd_ps(_mm256_load_ps(from[k] + i), g, p); q = _mm256_fmadd_ps(_mm256_load_ps(from[k] + i + 8), g, q); } _mm256_store_ps(to + i, p); _mm256_store_ps(to + i + 8, q); }
         }
     }
-    void music(const Step& s) {
-        const Tune& t = w.tune[s.count]; static const Known known(g_mem + s.ea + 0x11D10); float* const in = w.in + 8; const __m128i turn = _mm_setr_epi8(1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14);
+    void music(native::Job& j, const Step& s) {
+        const Tune& t = w.tune[s.count]; static const Known known(g_mem + s.ea + 0x11D10); float* const in = w.in + 8; const __m128i turn = _mm_setr_epi8(1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14); const u32 more = t.needed - t.there;
+        if (t.decodes) { const u32 core = (u32)(t.song.core - g_mem), room = (u32)(t.song.room - g_mem); mp3s::sound(t.song, j.out(core, 0x2680), j.out(room, 0x2A80), t.own, w.frame); j.wrote(core, 0x2680); j.wrote(room, 0x2A80); }
         for (u32 c = 0; c < s.channels; c++) {
-            memcpy(in - t.kept, t.last[c], t.kept * 4); const u8* p = g_mem + t.have[c]; u32 i = 0; for (; i + 8 <= t.needed; i += 8) _mm256_storeu_ps(in + i, _mm256_mul_ps(_mm256_cvtepi32_ps(_mm256_cvtepi16_epi32(_mm_shuffle_epi8(_mm_loadu_si128((const __m128i*)(p + i * 2)), turn))), all(1.f / 32768)));
-            for (; i < t.needed; i++) in[i] = (float)(s16)_byteswap_ushort(*(const u16*)(p + i * 2)) * (1.f / 32768); pitch(of(s.to, c), in - t.kept, t.step, t.between, known); zero[s.to] &= ~(1u << c);
+            u8* const last = t.own + 0x10 + c * 16; for (u32 i = 0; i < t.kept; i++) in[(int)i - (int)t.kept] = num(last + i * 4); const u8* p = g_mem + t.have[c] + t.used * 2; const auto wide = [](__m128i v) { return _mm256_mul_ps(_mm256_cvtepi32_ps(_mm256_cvtepi16_epi32(v)), all(1.f / 32768)); };
+            u32 i = 0; for (; i + 8 <= t.there; i += 8) _mm256_storeu_ps(in + i, wide(_mm_shuffle_epi8(_mm_loadu_si128((const __m128i*)(p + i * 2)), turn))); for (; i < t.there; i++) in[i] = (float)(s16)_byteswap_ushort(*(const u16*)(p + i * 2)) * (1.f / 32768);
+            if (more) { // the rest of the new ones goes to where the old ones were
+                const s16* const f = w.frame[c]; for (u32 k = 0; k < more; k += 8) _mm256_storeu_ps(in + t.there + k, wide(_mm_loadu_si128((const __m128i*)(f + k)))); const u32 left = mp3s::FRAME - more, size = left * 2 + 127 & ~127u; u8* const o = j.out(t.have[c], size); u32 k = 0; for (; k + 8 <= left; k += 8) _mm_storeu_si128((__m128i*)(o + k * 2), _mm_shuffle_epi8(_mm_loadu_si128((const __m128i*)(f + more + k)), turn)); for (; k < left; k++) *(u16*)(o + k * 2) = _byteswap_ushort((u16)f[more + k]);
+                j.unread(t.have[c] + left * 2, size - left * 2); j.wrote(t.have[c], size); }
+            for (u32 k = 0; k < t.keep; k++) set(last + k * 4, in[t.needed - t.keep + k]); pitch(of(s.to, c), in - t.kept, t.step, t.between, known); zero[s.to] &= ~(1u << c);
         }
     }
     void side(const Step& s) { // the only bus with eight numbers for each sample: it can only be written out after this
@@ -166,7 +178,7 @@ struct Doing {
         case SIDE: side(s); break;
         case TIMES: for (u32 c = 0; c < s.channels; c++) if (zero[s.from] >> c & 1 || s.by == 0) zero[s.to] |= 1u << c; else if (s.from != s.to || s.by != 1.f) { const float* x = of(s.from, c); float* y = of(s.to, c); for (u32 i = 0; i < N; i += 8) _mm256_store_ps(y + i, _mm256_mul_ps(_mm256_load_ps(x + i), all(s.by))); zero[s.to] &= ~(1u << c); } break;
         case ADD: add(s); break;
-        case MUSIC: music(s); break;
+        case MUSIC: music(j, s); break;
         }
     }
 };
@@ -180,6 +192,7 @@ bool mix(native::Job& j) {
     j.manager(0x30, { stack }); j.manager(0x34, { 0, 3, 0, 1 }); j.manager(0x34, { 0, 2, 0, 1 }); const u32 one = j.manager(0x3C, {}), two = j.manager(0x3C, {});
     Doing d{ w }; for (u32 k = 0; k < l.steps; k++) d.run(j, w.step[k]);
     for (u32 k = 0; k < l.blocks; k++) if (const Block& b = w.block[k]; b.changed) { memcpy(j.out(b.ea, b.size), b.d, b.size); j.wrote(b.ea, b.size); }
+    for (u32 k = 0; k < l.tunes; k++) if (const Tune& t = w.tune[k]; t.decodes) { const u32 pieces = ((Block*)(t.own - offsetof(Block, d)))->ea + 0x108; j.unread(pieces + 0x20, 4); for (u32 i = 2; i < 8; i++) j.unread(pieces + i * 0x14 + 4, 16); } // (what the original never sets)
     j.manager(0x44, {}); if (took) { set(j.out(took, 4), (t0 - kz::spu_rdch(j.c, 8)) * 40); j.unread(took, 128); j.wrote(took, 4); } j.manager(0x40, { one }); j.manager(0x40, { two }); return true;
 }
 __declspec(noinline) bool as_the_console(native::Job& j) { return mix(j); }
