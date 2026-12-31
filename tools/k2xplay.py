@@ -60,7 +60,7 @@ if a.series:
 if a.native:
     a.package, a.set, a.name = 'play-native', ALL + ',' + NATIVE, 'native'
 if a.release:
-    a.package, a.set, a.name = 'play-release', '', 'release' if a.name == 'work' else a.name
+    a.package, a.set, a.name = 'play-names' if a.ticks else 'play-release', '', 'release' if a.name == 'work' else a.name      # with --ticks: the same version, built with the recorder of the ticks (branch test/ticks)
 if a.pace:
     a.set, a.name = a.set + ',KZ_EVEN_PACE=1,KZ_CAP=230', a.name + '-pace'
 a.set = ','.join(filter(None, (a.set, a.also)))
@@ -82,7 +82,7 @@ for f in (exe, eboot, os.path.join(pack, 'game', 'k2xpc_game.dll')):
     if not os.path.isfile(f):
         sys.exit('not there: ' + f)
 # our build: the shaders that the launcher has prepared for it. (Its first run here, 2026-12-25 03:21, had an empty cache of its own: 737 pipelines made in play, 423 stalls, 0.6 s)
-cache = os.path.join(A.PACKAGE, 'userdata', 'gpu') if a.package == 'work' or a.package.startswith(('test-', 'play-native', 'play-release')) else os.path.join(up, 'play-gpu-1.1.1' if a.upstream else 'play-gpu')      # a test version of our build has the same shaders
+cache = os.path.join(A.PACKAGE, 'userdata', 'gpu') if a.package == 'work' or a.package.startswith(('test-', 'play-native', 'play-release', 'play-names')) else os.path.join(up, 'play-gpu-1.1.1' if a.upstream else 'play-gpu')      # a test version of our build has the same shaders
 if a.next:                                      # a copy of the prepared shaders, so that neither version spoils the other's
     cache, had = os.path.join(root, 'play-next', 'gpu'), cache
     if not os.path.isdir(cache):
@@ -142,8 +142,8 @@ if a.cap:                                       # this script goes past the laun
 flips = []
 A.listen(flips)
 time.sleep(0.2)
-print('Playing %s (%s, %s). Quit the game as usual; the numbers come then.' % ('upstream 1.1.1 without our changes' if a.upstream else 'upstream 1.1.0 without our changes' if a.plain else 'our build on 1.1.2' if a.package == 'work' else 'a test version of our build' if a.package.startswith(('test-', 'play-native', 'play-release')) else 'the series for upstream', a.package, a.set or 'no switches'), flush=True)
-if (a.package == 'work' or a.package.startswith(('test-', 'play-native', 'play-release'))) and not a.no_record:                   # the last minutes, with everything that anybody waited for: read with k2xwaits.py, k2xpath.py
+print('Playing %s (%s, %s). Quit the game as usual; the numbers come then.' % ('upstream 1.1.1 without our changes' if a.upstream else 'upstream 1.1.0 without our changes' if a.plain else 'our build on 1.1.2' if a.package == 'work' else 'a test version of our build' if a.package.startswith(('test-', 'play-native', 'play-release', 'play-names')) else 'the series for upstream', a.package, a.set or 'no switches'), flush=True)
+if (a.package == 'work' or a.package.startswith(('test-', 'play-native', 'play-release', 'play-names'))) and not a.no_record:                   # the last minutes, with everything that anybody waited for: read with k2xwaits.py, k2xpath.py
     old = sorted(glob.glob(os.path.join(root, 'waits', 'play-*.waits')), key=os.path.getmtime)
     marked = [f for f in old if '-f8-' in f]
     for f in [f for f in old if f not in marked][:-2] + marked[:-15]:      # made by this script: whole recordings, 900 MB each (four to five minutes), the last three stay; those of F8, some 200 MB each, the last fifteen

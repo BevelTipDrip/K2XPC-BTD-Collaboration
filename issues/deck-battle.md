@@ -12,9 +12,12 @@ issues:
   - "[[first-release]]"
 docs:
   - data/deck-battle-2026-12-31.txt
+  - data/long-ticks-2026-12-31.txt
   - data/particle-crash-2026-12-31.txt
 ---
 ## Now (2026-12-31)
+
+**On the desktop the same place has spikes too, and there the cause is measured: the logic tick on the main thread** ([data](../docs/data/long-ticks-2026-12-31.txt)). It takes 2.3 to 2.8 ms there against 1.0 elsewhere, up to 5, and the main scene's draw list cannot start before it ends; each ms more of tick is about 1.5 ms more of the longest frame. Depends on where one looks (the user). Next: which functions, from a session of the user with `k2xplay.py --release --ticks`. Related: [[giant-ticks]].
 
 **Recorded by the user the same night, and there it was even: 99 % of the frames up to 18.5 to 19.6 ms** ([data](../docs/data/deck-battle-2026-12-31.txt)). The user: "it was more stable than expected. [...] I think that changing the various pacing setting in-game, or changing the decks menu cap can result in then getting stuck in a suboptimal state". The logs fit that (352 and 179 of 6,000 frames too late against 5), but the same changes by script did not bring it about, and it is not the build. Next: the user makes the changes through the menus, then plays the battle with the recording on (`captures/saves/deck-battle` is the save before it); compare the performance profiles of the two apps in Steam.
 **The game crashed in the cut scene after it**: our fault, mended, [[particles-before]].

@@ -1,0 +1,11 @@
+The user's desktop sessions of 2026-12-31, 04:15 and 04:41 (release/btd-0.1 90b5067, VRR 237, 4K, MSAA 4x, SHADOW DISTANCE 300 then 150, shadows 4096 then 2048, STEADY SHADOWS on, SHADOW EDGES ORIGINAL in both, 2 frames ahead). The user: the place where the Deck had trouble "also had some very large
+frametime spikes on my desktop, even though the GPU was only at 80% usage or so. it get agitated when looking in a certain direction, but will be completely flat if you just turn the camera left/right a bit."
+
+1. When. Typical frame 4.2 ms all along. In the bad stretches 210 to 260 frames in 10 s take over 6 ms (longest 9 to 11), in the calm ones 2 to 40. They come 0 to 10 ms after a logic tick, or one frame later.
+2. What the card waits for. In these frames the queue waits for one list: IO xxxx60DC, the main scene's geometry (elf08): 3.5 ms against 0.7. (F8 no. 1, the 16 s before it.)
+3. Why that list is late. In the 282 waits of over 2.5 ms the main thread works 77 % of the time (else 49 %), in one piece of 3.5 ms (up to 7.0) that ends 0.1 to 0.8 ms before the list is ready. So the list starts late; the SPU is not slow.
+4. The piece is the logic tick (sub_253FB8), which never waits: tools/k2xticklen.py
+     session of 04:15, by 10 s:   calm (30 to 100 s)  middle 0.9 to 1.1 ms   |  bad (160 to 240 s)  middle 2.3 to 2.8, one in ten over 2.9 to 3.7, longest 5.2
+     the longest of the four frames after a tick, middle / one in ten:  ticks under 2 ms 5.3 / 6.2;  2.5 to 3: 6.8 / 7.6;  3 to 3.5: 7.4 / 8.2;  3.5 to 4: 8.2 / 9.1;  4 to 5: 8.5 / 10.3
+     session of 04:41: ticks 2.0 to 2.7 ms nearly all along, the same rise.
+5. Not known: which functions. A slow full turn at the checkpoint on the Deck (rd-4, every job recorded) shows no direction that stands out: the place lies some 75 s further on. For that: k2xplay.py --release --ticks (test/ticks 9884e9c, package play-names).

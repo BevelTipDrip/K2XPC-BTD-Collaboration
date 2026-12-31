@@ -150,7 +150,7 @@ def main(program):
     if job.get('jobs'):                                         # every job of the SPUs and every wait, the last KZ_WAITS_LAST seconds: k2xjobs.py and others read it
         env.update(KZ_WAITS=os.path.join(OUT, name + '.waits'), KZ_WAITS_JOBS='1', KZ_WAITS_HASH='0', KZ_WAITS_LAST='90')
     if job.get('program'):
-        for k in [k for k in env if k.startswith('KZ_') and k not in ('KZ_SDK_ROOT', 'KZ_DISC', 'KZ_PROGRAMS', 'KZ_GPU_CACHE', 'KZ_KBM_LIVE', 'KZ_KBM_LOG', 'KZ_LOG_TIME', 'KZ_MUTE', 'KZ_PACE_LOG')]:
+        for k in [k for k in env if k.startswith('KZ_') and k not in ('KZ_SDK_ROOT', 'KZ_DISC', 'KZ_PROGRAMS', 'KZ_GPU_CACHE', 'KZ_KBM_LIVE', 'KZ_KBM_LOG', 'KZ_LOG_TIME', 'KZ_MUTE', 'KZ_PACE_LOG', 'KZ_WAITS', 'KZ_WAITS_JOBS', 'KZ_WAITS_HASH', 'KZ_WAITS_LAST')]:       # (without --jobs there are none of the last four)
             del env[k]
         env['KZ_GAME_MODULE'], env['KZ_BUGS'] = os.path.join(here, 'k2xpc_game-up.so'), os.path.join(AUTO, 'bugs')      # KZ_BUGS: as the launcher has it for a player
         env['KZ_GPU_CACHE'] = os.path.join(AUTO, 'gpu-' + job['program'])
@@ -245,6 +245,16 @@ def main(program):
                     t = (time.monotonic_ns() - a) / 1e9
                     way = math.radians(mid + (70 if view == 'swing' else 40) * math.sin(t / 9 * 2 * math.pi))
                     put('face/%.2f/%.2f' % (x + 200 * math.sin(way), y + 200 * math.cos(way)) + (' mouse1' if view == 'fire' and t % 3 < 2.5 else ' r' if view == 'fire' and t % 12 > 11 else ''))
+                    nap(0.04, 'measuring')
+                put('')
+            elif view.startswith('round'):                      # once around in the seconds, evenly; round/-60/20: from there to there and back, in degrees of the log. The way it looks at any time: from the stretch's start (result: 'round')
+                w = [float(q) for q in view.split('/')[1:]]
+                while (time.monotonic_ns() - a) / 1e9 < seconds:
+                    q = (time.monotonic_ns() - a) / 1e9 / seconds
+                    deg = mid + 360 * q if len(w) < 2 else w[0] + (w[1] - w[0]) * (1 - abs(2 * q - 1))
+                    way = math.radians(deg)
+                    put('face/%.2f/%.2f' % (x + 200 * math.sin(way), y + 200 * math.cos(way)))
+                    result.setdefault('round', []).append((time.monotonic_ns(), round(deg, 1)))
                     nap(0.04, 'measuring')
                 put('')
             elif view == 'route':                               # what somebody played on the PC (k2xroute.py), from its save: route-canisters and blast.route: an explosion
