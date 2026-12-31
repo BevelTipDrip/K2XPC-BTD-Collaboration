@@ -164,7 +164,7 @@ static bool whole_surface(const Surface& s, const Surface::Rect& r) { return !r.
 // For a draw that replaces all of s and reads what is there: the surface with two samples that holds it now, if it is that one and nothing else. nullptr: s has to take it over first
 Surface* surface_replaced(Surface* s) {
     if (s->owned || s->samples() != 1 || s->zfmt || s->swizzled) return nullptr; Surface* o = nullptr; for (auto& q : all) if (q.get() != s && q->owned && q->overlaps(s->ea, s->size())) { if (o) return nullptr; o = q.get(); }
-    return o && o->valid && o->lost.empty() && o->ea == s->ea && o->pitch == s->pitch && o->bpp == s->bpp && !o->zfmt && !o->swizzled && o->ax == 2 && o->ay == 1 && o->w * 2 == s->w && o->h == s->h && o->own == s->own && o->native->samples == 2 && o->native->fmt == s->native->fmt && o->native->w * 2 == s->native->w && o->native->h == s->native->h ? o : nullptr;
+    return o && o->valid && o->lost.empty() && o->ea == s->ea && o->pitch == s->pitch && o->bpp == s->bpp && !o->zfmt && !o->swizzled && o->ax == 2 && o->ay == 1 && o->w * 2 == s->w && o->h == s->h && o->own == s->own && (o->native->samples == 2 || (o->native->samples == 4 && grading_four())) && o->native->fmt == s->native->fmt && o->native->w * 2 == s->native->w && o->native->h == s->native->h ? o : nullptr;
 }
 static u64 stamps; u64 stat_takeovers;
 void surface_prepare(Surface* s, bool overwrite) {

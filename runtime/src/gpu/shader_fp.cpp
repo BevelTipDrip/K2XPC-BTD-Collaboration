@@ -265,6 +265,9 @@ struct Fp : spvb::Builder {
         if (!ms) { Id v = op(spv::OpImageFetch, v_f[4], { im, op(spv::OpCompositeConstruct, iv2, { xy[0], xy[1] }), spv::ImageOperandsLodMask, i_(0) }); for (int c = 0; c < 4; c++) out[c] = extract(t_f32, v, c); return; }
         // Texels 2x and 2x + 1 are the samples of pixel x; Vulkan numbers the two the other way round (glsl/common.glsl).
         Id odd = op(spv::OpBitwiseAnd, t_i32, { xy[0], i_(1) }), px = op(spv::OpShiftRightArithmetic, t_i32, { xy[0], i_(1) }), which;
+        if (opt.tex[t] & TK_BOX && opt.tex[t] & TK_MS && opt.samples & SAMPLES_MORE) { // the colour grading with MSAA 4X: the mean of samples 0 and 2 or of 1 and 3 as eight bits, as in ms_linear
+            Id place = op(spv::OpCompositeConstruct, iv2, { px, xy[1] }), a = op(spv::OpImageFetch, v_f[4], { im, place, spv::ImageOperandsSampleMask, odd }), b = op(spv::OpImageFetch, v_f[4], { im, place, spv::ImageOperandsSampleMask, op(spv::OpIAdd, t_i32, { odd, i_(2) }) });
+            for (int c = 0; c < 4; c++) out[c] = mul(ext(GLSLstd450Floor, t_f32, { add(mul(add(extract(t_f32, a, c), extract(t_f32, b, c)), f(127.5f)), f(.5f - 1.f / 1024)) }), f(1.f / 255.f)); return; } // half a step goes down, as an NVIDIA card writes it; 1 / 1024: the sum of two may come out a hair beside it
         if (pair()) which = pair_sample(odd);
         else if (opt.samples & SAMPLES_MORE) { // one of four or eight for each of the engine's two: those nearest to where its own are (rep() in glsl/common.glsl)
             Id four = op(spv::OpIEqual, t_bool, { op(spv::OpImageQuerySamples, t_i32, { im }), i_(4) }), second = op(spv::OpINotEqual, t_bool, { odd, i_(0) });

@@ -361,7 +361,7 @@ static void bind_texture(u32 n, const Targets& t, Surface* const* bound, u32 nb,
     if (i->listed && vf != i->fmt && vf != i->twin) { if (!from) kz_fatal(nullptr, "gpu: texture unit %u: format %02X read from an image of format %d", n, fmt, (int)i->fmt); i = surface_alias(from, i, vf); } // AMD: image_create in vk.cpp
     const bool bytes = from && from->zfmt == 2 && !direct && !f->depth && (remap & 0xFFFF) == 0xAA93; if (bytes) i = surface_ordered(from, i, stencil); // RX 580
     u32 sel[4], from_ch[4] = { f->a, f->r, f->g, f->b }; for (int c = 0; c < 4; c++) { u32 how = remap >> (8 + 2 * c) & 3; sel[c] = how == 0 ? SW_0 : how == 1 ? SW_1 : from_ch[d.order ? c : remap >> (2 * c) & 3]; } // order A, R, G, B
-    if (direct) u.kind |= from->zfmt ? TK_MSD : halves ? TK_MS | TK_BOX : TK_MS;
+    if (direct) u.kind |= from->zfmt ? TK_MSD : halves || (itself && ms_n > 2) ? TK_MS | TK_BOX : TK_MS;
     if (extern bool trace; trace && from && from->samples() > 1 && !direct) kz_log("trace: unit %u reads surface %08X through a copy: %ux%u format %02X remap %04X kind %u filter %u %u gamma %u stencil %d, into %ux%u, bound %d", n, from->ea, d.w, d.h, d.fmt, remap & 0xFFFF, u.kind, mn, mg, gamma, stencil, t.w, t.h, [&] { for (u32 b = 0; b < nb; b++) if (bound[b] == from) return 1; return 0; }());
     u.image = i; VkImageViewType vt = d.cube ? VK_IMAGE_VIEW_TYPE_CUBE : d.dim == 3 ? VK_IMAGE_VIEW_TYPE_3D : VK_IMAGE_VIEW_TYPE_2D;
     if (d.dim == 3 && i->d == 1) kz_fatal(nullptr, "gpu: texture unit %u: volume texture of depth 1", n);
@@ -501,9 +501,10 @@ static void black_sides(const Targets& t, float shape) { // what the page does n
 // total_draws is declared near the top
 // The colour grading replaces the finished picture, each of its two samples, through a view of the same memory that has a texel for each. It covers all of it and reads nothing but the texel it writes
 // and the depth. So the picture goes in as it is, and not through a copy for the new view and another one because a draw cannot read what it draws to: two of 2560x800 a frame on the Steam Deck.
+// KZ_GRADING_FOUR=1: with MSAA 4X as well, where each of the engine's two samples is the mean of two (TK_BOX, samples() in shader_fp.cpp): two pictures of 7680x2160 a frame at 4K.
 static Surface* grading_source(const Targets& t, const VkRect2D& area) {
     if (!short_ways()) return nullptr;
-    Surface* s = t.color[0]; if (fprog->hash != 0xFED13F696298E5ADull || !s || t.color[1] || t.color[2] || t.color[3] || t.depth || t.ss > 1 || ms_n != 2 || rsx_capturing() || R(BLEND_ENABLE) & 1 || write_mask(0) != 15) return nullptr;
+    Surface* s = t.color[0]; if (fprog->hash != 0xFED13F696298E5ADull || !s || t.color[1] || t.color[2] || t.color[3] || t.depth || t.ss > 1 || !(ms_n == 2 || (ms_n == 4 && grading_four())) || rsx_capturing() || R(BLEND_ENABLE) & 1 || write_mask(0) != 15) return nullptr;
     if (area.offset.x || area.offset.y || area.extent.width != s->native->w || area.extent.height != s->native->h) return nullptr;
     const u32* r = &reg[TEX >> 2]; const u32 filter = r[5]; if ((r[1] & 3) != 1 || (r[1] >> 8 & 0xBF) != 0xA5 || !(r[3] >> 31) || r[4] != 0xAAE4 || r[2] >> 20 & 15 || (filter >> 16 & 7) != 1 || (filter >> 24 & 7) != 1 || r[6] >> 16 != s->w || (r[6] & 0xFFFF) != s->h || (R(TEX_CONTROL3) & 0xFFFFF) != s->pitch || dma_ea(0xFEED0000, r[0], "texture") != s->ea) return nullptr;
     return surface_replaced(s);
