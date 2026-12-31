@@ -27,3 +27,15 @@ ORIGINAL (cl-0)      |  2.971  | 299.5 233.5 216.1  4.8   0 of 2994        | 304
 SOFT, CLOSE (cl-1)   |  3.080  | 293.9 229.0 218.7  5.0   1 of 2938        | 292.2 189.8 170.3  6.3  76 of 2922
 SOFT, FAR (cl-3)     |  3.165  | 288.8 227.8 210.8  4.9   0 of 2887        | 288.2 183.4 164.3  6.4 105 of 2889
 CLOSE saves 0.085 of FAR's 0.194 ms. At 300 % the nearest map reaches some 24 m, so it covers most of the picture.
+
+Steam Deck, 2026-12-31, 04:17 to 04:36: release/btd-0.1 90b5067, the recording build; screen 60 Hz, second level, MSAA 2x, SHADOW QUALITY AUTO (as the picture), SHADOW DISTANCE 100, STEADY SHADOWS on,
+clocks automatic, 15 s a view, one run each. Card: the log's time a frame at five places of the run. "off": pictures shown more than 0.5 ms off 16.67.
+                              | card ms, mean of five | standing: off  1 %  0.1 %  longest | turning: off  1 %  0.1 %  longest
+AUTO, ORIGINAL (ds-a0)        |  9.67                 |   6 of 881  59.1  57.3  17.5       |   8 of 883  58.7  57.2  17.5
+AUTO, CLOSE (ds-a1)           | 10.04                 |   4 of 881  58.9  57.8  17.3       |  21 of 881  57.6  51.5  30.0 (one)
+AUTO, ORIGINAL again (ds-a0b) |  9.97                 |   4 of 881  59.1  58.2  17.2       |   5 of 883  58.8  57.8  17.3
+AUTO, CLOSE again (ds-a1b)    | 10.44                 |   2 of 881  59.2  58.6  17.3       |  18 of 882  58.3  57.3  17.7
+AUTO, FAR (ds-a3)             | 10.65                 |   5 of 881  59.2  56.7  17.9       |  15 of 882  58.3  57.2  17.5
+UNCAPPED (shown at 60 there): ORIGINAL 9.84, CLOSE 10.14, FAR 10.31 (ds-u0, u1, u3); off 78 to 146 a view, four whole refreshes missed in 15 s of turning in each of the three.
+deck-battle (the checkpoint before the tanks, not the battle itself), AUTO, CLOSE: CHARACTER DETAIL 100 (ds-b1) 9.28, off 8 and 13; 300 (ds-b3) 9.33, off 16 and 25; no missed refresh, no warning.
+Read from it: CLOSE costs the Deck 0.3 to 0.5 ms a frame, FAR 0.5 to 0.7, of 16.7. Turning has some more pictures off by half a millisecond with SOFT (15 to 21 against 5 to 8); the one of 30 ms did not come again.

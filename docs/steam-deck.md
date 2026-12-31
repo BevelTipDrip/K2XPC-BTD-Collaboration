@@ -101,7 +101,7 @@ game; `deckrun.py` there goes through the menus to a kept save **on a copy of th
 
 - **Only when the user has said that the Deck is free:** nobody can see from the PC whether somebody holds it. It refuses while a game runs there.
 - The test app is `~/Applications/K2XPC-BTD-test-x86_64.AppImage`, added to Steam's library with SteamOS's own `steamos-add-to-steam`. Started by hand it takes the next of three ways to present each time (`AppRun-test`).
-- A new test version: `deck/build.sh`, then `deck/pack-test.sh <folder>`, `scp`. What the user plays with stays apart.
+- A new test version: `deck/build.sh`, then `deck/pack-test.sh <folder>`, `scp`. What the user plays with stays apart. The test app has a start script of its own (AppRun-test): an AppImage straight from `build.sh` in its place opens the launcher and never takes the job ("Steam did not start the test app", 2026-12-31).
 - `steam steam://rungameid/<number>` has to be waited for: sent to the background it never reaches Steam. The number comes from `shortcuts.vdf`: the entry's appid << 32 | 0x02000000.
 - `systemd-inhibit` keeps the Deck awake for the run.
 

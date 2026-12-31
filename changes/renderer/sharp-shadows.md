@@ -62,8 +62,9 @@ The user, 2026-12-31: "let's do our own investigation into why the shadows look 
 - SOFT at other sizes (replay of bug_20261227_013003, looked at): shadow maps of 1024, 2048 and 4096, picture 2160 and 800 high: edges smooth in all; at 1024 a thin shadow breaks up in the second map. ORIGINAL falls apart where the second map begins, at every size; SOFT hides that border. The replay's GPU times spread more (0.3 ms) than SOFT costs: no figure for 800p.
 - CLOSE, MID and FAR (replay of three recordings, 4K, 4096): FAR equals the SOFT before and ORIGINAL the one before to the pixel, 0 validation errors. With CLOSE alone the border between two maps showed; with STEADY SHADOWS in the others it is gone (captures/pages/shadows-close-far-2026-12-31.png, this PC only).
 - In the game at the user's settings (4096, SHADOW DISTANCE 300, STEADY SHADOWS on, uncapped, one run each): card 2.971 ms ORIGINAL, 3.080 CLOSE, 3.165 FAR; standing 299.5 / 293.9 / 288.8 fps, 0.1 % low 216.1 / 218.7 / 210.8; turning 304.7 / 292.2 / 288.2, 172.0 / 170.3 / 164.3 (data/new-options-2026-12-31.txt).
-- Suites (pad, text, mouse, settings, renderer in nine variants): 0 wrong. In the PC start version since 2026-12-31 (release/btd-0.1, 90b5067, not pushed); not on the Deck yet.
-- **Not tried:** the Steam Deck, lamps by eye in the game, a level with four maps, the zoom while CLOSE is on.
+- Suites (pad, text, mouse, settings, renderer in nine variants): 0 wrong. In the PC start version since 2026-12-31 (release/btd-0.1, 90b5067, not pushed) and in the Deck's app.
+- Steam Deck (60 Hz, AUTO, MSAA 2x, shadow maps as the picture): CLOSE 0.3 to 0.5 ms of the card a frame, FAR 0.5 to 0.7, of some 10; 60 held, turning 15 to 21 of 882 pictures more than 0.5 ms off against 5 to 8 (data/new-options-2026-12-31.txt).
+- **Not tried:** lamps by eye in the game, a level with four maps, the zoom while CLOSE is on.
 - Pictures side by side: captures/pages/shadows-three-ways-2026-12-31.png (this PC only).
 
 ## History and pitfalls
