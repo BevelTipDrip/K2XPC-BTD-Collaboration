@@ -45,6 +45,7 @@ struct TexDesc {
     bool operator==(const TexDesc&) const = default;
 };
 u32 tex_size(const TexDesc& d);                                        // bytes of guest memory it covers
+u64 texture_home();                                                     // state.cpp: the other textures of the draw at hand, for the light probes (KZ_PROBE_HOMES)
 Image* texture_get(const TexDesc& d);                                  // up to date and in a shader-readable layout; may submit the current batch
 void textures_trim();                                                  // once per frame
 // Copies guest texels into tightly packed host rows in Vulkan's byte order.

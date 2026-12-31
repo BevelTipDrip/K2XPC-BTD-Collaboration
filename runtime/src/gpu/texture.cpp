@@ -165,10 +165,18 @@ static void upload(const TexDesc& d, const Format& f, Entry& e) {
 // Small textures, above all the engine's light probes: up to 600 a frame of 8x8 texels, written to new memory every time. An image, two barriers, a copy command, a view and a set of textures
 // for each of them were a tenth of what the queue thread does in a full scene. They share images with 256 layers instead, one layer each, and are found by what they contain, not by where
 // they lie: a probe that comes out as it was in the frame before (nothing moved near it) is there already. KZ_SMALL_TEXTURES=0 turns this off (then the way below is used).
-struct SmallTexture { Image i; u64 key = 0; }; static constexpr u32 SMALL_LAYERS = 256, SMALL_KEPT = 4096; // every card has as many layers; so many stay before one is given up (1 MB), for what comes back into view
+// KZ_PROBE_HOMES=1: a set of textures names the layer it reads, so a probe with new contents in another layer was a new set for each draw with it, and a probe is worked out for the way one looks: each movement of the view changed all of them,
+// 100 to 570 a frame, 0.35 ms for the sets alone. Now the probes that are drawn together with the same other textures have a few layers of their own (a home), which they take in turn, each once the card is done with it: the sets stay right.
+struct SmallTexture { Image i; u64 key = 0, home = 0; }; static constexpr u32 SMALL_LAYERS = 256, SMALL_KEPT = 4096; // every card has as many layers; so many stay before one is given up (1 MB), for what comes back into view
 struct SmallShape { std::vector<SmallTexture*> all; size_t hand = 0; };
 static std::map<std::array<u32, 5>, SmallShape> small_shapes; static std::unordered_map<u64, SmallTexture*> small_known; static u64 stat_small, stat_small_new;
 static const bool small_on = [] { const char* e = getenv("KZ_SMALL_TEXTURES"); return !e || *e != '0'; }();
+static const bool homes_on = [] { const char* e = getenv("KZ_PROBE_HOMES"); return e && *e == '1'; }(); static std::unordered_map<u64, std::deque<SmallTexture*>> homes; static u64 stat_home, stat_moved_in;
+static SmallTexture* home_take(u64 home, u32 fmt, u32 w, u32 h) { // one of the home's own that the card has done with; null: it needs another
+    auto& q = homes[home]; for (size_t n = std::min<size_t>(q.size(), 12); n--;) { SmallTexture* t = q.front(); q.pop_front(); if (t->home != home || (u32)t->i.fmt != fmt || t->i.w != w || t->i.h != h) continue; /* it was given to others */ q.push_back(t);
+        if (t->i.last_batch <= batch_finished()) { if (auto k = small_known.find(t->key); k != small_known.end() && k->second == t) small_known.erase(k); t->i.gen++; stat_home++; return t; } }
+    return nullptr;
+}
 static SmallTexture* small_take(const Format& f, u32 w, u32 h) { // the next one in the round that no draw has used for a while, so that neighbours in the batch are neighbours in the image
     SmallShape& s = small_shapes[{ (u32)f.vk, w << 16 | h, 1, 1, 0 }];
     for (size_t n = std::min<size_t>(s.all.size(), 4096); n--;) { SmallTexture* t = s.all[s.hand]; s.hand = (s.hand + 1) % s.all.size(); if (t->key && (s.all.size() < SMALL_KEPT || t->i.last_batch + 100 > cur->id)) continue; // more than there are batches on the way
@@ -178,12 +186,12 @@ static SmallTexture* small_take(const Format& f, u32 w, u32 h) { // the next one
     return s.all[s.hand - 1];
 }
 static Image* small_piece(const TexDesc& d, const Format& f, u32 bytes) {
-    alignas(32) u8 src[1024]; guest_read(d.ea, bytes); memcpy(src, guest(d.ea), bytes); stat_texture_hashes++; stat_small++; // what is looked up is what is copied, whatever the game writes meanwhile
-    const u64 what[3] = { hash_bytes(src, bytes), (u64)d.w << 48 | (u64)d.h << 32 | (u32)d.fmt << 16 | (u32)d.order << 8 | d.linear, d.pitch }; const u64 key = hash_bytes(what, sizeof what) | 1;
+    const u64 home = homes_on ? texture_home() : 0; alignas(32) u8 src[1024]; guest_read(d.ea, bytes); memcpy(src, guest(d.ea), bytes); stat_texture_hashes++; stat_small++; // what is looked up is what is copied, whatever the game writes meanwhile
+    const u64 what[4] = { hash_bytes(src, bytes), (u64)d.w << 48 | (u64)d.h << 32 | (u32)d.fmt << 16 | (u32)d.order << 8 | d.linear, d.pitch, home }; const u64 key = hash_bytes(what, sizeof what) | 1;
     if (auto k = small_known.find(key); k != small_known.end()) { k->second->i.last_batch = cur->id; return &k->second->i; }
     static constexpr u32 BLOCK = 16384; static u8* p; static u32 off, left; static u64 batch; const u32 size = d.w * d.h * f.block_bytes;
     if (batch != cur->id || left < size) { ring_room(BLOCK + 64, 0); const RingPtr r = ring_alloc(BLOCK, 16); p = r.p; off = r.off; left = BLOCK; batch = cur->id; }
-    SmallTexture* t = small_take(f, d.w, d.h); t->key = key; t->i.last_batch = cur->id; small_known[key] = t; texels_from_guest(p, src, d, f, d.w, d.h, 1);
+    SmallTexture* t = home ? home_take(home, (u32)f.vk, d.w, d.h) : nullptr; if (!t) { t = small_take(f, d.w, d.h); t->home = home; if (home) homes[home].push_back(t), stat_moved_in++; } t->key = key; t->i.last_batch = cur->id; small_known[key] = t; texels_from_guest(p, src, d, f, d.w, d.h, 1);
     cur->pieces.push_back({ t->i.i, t->i.layer, off, size, d.w, d.h }); const u32 step = (size + 15) & ~15u; p += step; off += step; left -= std::min(left, step); stat_small_new++; stat_texture_uploads++; stat_texture_bytes += size; audit::count(audit::UP_TEXTURE, size); return &t->i;
 }
 // ---- the smallest textures, by what is in them
@@ -260,7 +268,7 @@ void textures_trim() {
     // for 20 seconds; the rest, a quarter of a second old at 200 frames per second, only if that was not enough.
     static const u64 budget = [] { u64 most = 0; for (u32 i = 0; i < vk.mem.memoryHeapCount; i++) if (vk.mem.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) most = std::max<u64>(most, vk.mem.memoryHeaps[i].size); return std::clamp<u64>(most / 8, 640ull << 20, 2048ull << 20); }();
     static size_t settled = 8192; static std::deque<u64> seconds; static u64 last, dropped; if (const u64 now = gcm_time_ns(); now - last > 1000000000ull) { last = now; seconds.push_back(cur->id); if (seconds.size() > 20) seconds.pop_front(); }
-    if (static u32 n; ++n % 600 == 0) { static u64 a, b; kz_log("gpu: textures kept: %zu (%llu MB), %llu dropped so far; small ones, a frame: %.0f looked up, %.1f new, %zu kept", cache.size(), (unsigned long long)(cache_bytes >> 20), (unsigned long long)dropped, (stat_small - a) / 600., (stat_small_new - b) / 600., small_known.size()); a = stat_small; b = stat_small_new; }
+    if (static u32 n; ++n % 600 == 0) { static u64 a, b, h, m, st; extern u64 stat_sets_made; kz_log("gpu: textures kept: %zu (%llu MB), %llu dropped so far; small ones, a frame: %.0f looked up, %.1f new, %.1f of them at home, %.1f in a new place, %zu kept; sets made %.1f", cache.size(), (unsigned long long)(cache_bytes >> 20), (unsigned long long)dropped, (stat_small - a) / 600., (stat_small_new - b) / 600., (stat_home - h) / 600., (stat_moved_in - m) / 600., small_known.size(), (stat_sets_made - st) / 600.); a = stat_small; b = stat_small_new; h = stat_home; m = stat_moved_in; st = stat_sets_made; }
     if (cache_bytes < budget && cache.size() < settled) return;
     auto drop = [&](u64 before) { for (auto i = cache.begin(); i != cache.end();) if (i->second.used < before) { retire_image(i->second.image); cache_bytes -= i->second.bytes; i = cache.erase(i); dropped++; } else ++i; };
     const u64 recent = cur->id > 800 ? cur->id - 800 : 0; drop(std::min(seconds.front(), recent)); if (cache_bytes >= budget || cache.size() >= settled) drop(recent);

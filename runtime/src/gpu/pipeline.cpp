@@ -409,6 +409,7 @@ VkSampler sampler_get(const SamplerKey& k) {
     if (k.compare) { ci.compareEnable = VK_TRUE; ci.compareOp = (VkCompareOp)(k.compare - 1); }
     VKC(vkCreateSampler(vk.dev, &ci, nullptr, &s)); return s;
 }
+u64 stat_sets_made;
 VkDescriptorSet texture_set(const TexBind* t, u32 mask) {
     if (!mask) return VK_NULL_HANDLE;
     // Sets that no draw has used for a while are given out again. All 16,384 were looked through for them at once, 1.0 to 1.2 ms about once a second while the view turns. Now each new set looks at the
@@ -433,7 +434,7 @@ VkDescriptorSet texture_set(const TexBind* t, u32 mask) {
     static const VkDescriptorUpdateTemplate all16 = [] { VkDescriptorUpdateTemplateEntry e{ 0, 0, 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 0, sizeof(VkDescriptorImageInfo) }; VkDescriptorUpdateTemplateEntry es[16]; for (u32 i = 0; i < 16; i++) { es[i] = e; es[i].dstBinding = i; es[i].offset = i * sizeof(VkDescriptorImageInfo); }
         VkDescriptorUpdateTemplateCreateInfo ci{ VK_STRUCTURE_TYPE_DESCRIPTOR_UPDATE_TEMPLATE_CREATE_INFO }; ci.descriptorUpdateEntryCount = 16; ci.pDescriptorUpdateEntries = es; ci.templateType = VK_DESCRIPTOR_UPDATE_TEMPLATE_TYPE_DESCRIPTOR_SET; ci.descriptorSetLayout = set_tex;
         VkDescriptorUpdateTemplate t; VKC(vkCreateDescriptorUpdateTemplate(vk.dev, &ci, nullptr, &t)); return t; }();
-    VkDescriptorSet s = spare.back(); spare.pop_back(); VkDescriptorImageInfo ii[16]; u32 c = 0;
+    stat_sets_made++; VkDescriptorSet s = spare.back(); spare.pop_back(); VkDescriptorImageInfo ii[16]; u32 c = 0;
     // Every binding is written, the unused ones with a view this set needs anyway: a recycled set must not keep views that were destroyed since.
     for (u32 any = __builtin_ctz(mask); c < 16; c++) { const TexBind& b = t[mask >> c & 1 ? c : any]; ii[c] = { b.sampler, b.view, b.layout }; }
     vkUpdateDescriptorSetWithTemplate(vk.dev, s, all16, ii); Entry& e = sets[k]; e = { s, cur->id }; fr.k = k; fr.e = &e; if (spread) made.push_back(k); return s;

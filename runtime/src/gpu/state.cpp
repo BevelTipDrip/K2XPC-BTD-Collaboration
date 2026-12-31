@@ -298,6 +298,8 @@ static bool still(Unit& u, u32 ep) {
     u.surf = surface_epoch; return true;
 }
 static Unit units[16]; static Image* dummy;
+// What the draw at hand reads besides the light probes, for KZ_PROBE_HOMES (texture.cpp): where its other textures lie and how they are read. The small ones are left out: they have a new address in every frame.
+static u32 home_mask; u64 texture_home() { u32 w[16 * 4 + 1], n = 0; for (u32 m = home_mask; m; m &= m - 1) { const u32 u = __builtin_ctz(m), *r = &reg[(TEX + u * 0x20) >> 2]; if ((r[6] >> 16) * (r[6] & 0xFFFF) <= 256) { w[n++] = u; continue; } w[n++] = r[0]; w[n++] = r[1]; w[n++] = r[3]; w[n++] = r[5]; } return hash_bytes(w, n * 4) | 1; }
 static Surface* graded; // the picture with two samples that the draw of the colour grading replaces (grading_source)
 static void bind_texture(u32 n, const Targets& t, Surface* const* bound, u32 nb, u32 used) { // used: the components the program makes use of
     Unit& u = units[n]; const u32* r = &reg[(TEX + n * 0x20) >> 2]; u32 c3 = R(TEX_CONTROL3 + n * 4), ep = watch_epoch.load(std::memory_order_acquire);
@@ -558,7 +560,7 @@ static void draw_now() {
     lap(2);
     // textures
     Surface* bound[5]; u32 nb = 0; for (Surface* s : t.color) if (s) bound[nb++] = s; if (t.depth) bound[nb++] = t.depth;
-    static TexBind tb[16]; static float tex_scale[16][4]; u32 un = 0; for (u32 m = fi.tex_mask; m; m &= m - 1) { u32 n = __builtin_ctz(m); bind_texture(n, t, bound, nb, fi.tex_used[n]); k.tex[n] = units[n].kind; tb[n] = units[n].bind; if (units[n].kind & TK_SCALE) memcpy(tex_scale[un++], units[n].scale, 16); } graded = nullptr;
+    static TexBind tb[16]; static float tex_scale[16][4]; u32 un = 0; home_mask = fi.tex_mask; for (u32 m = fi.tex_mask; m; m &= m - 1) { u32 n = __builtin_ctz(m); bind_texture(n, t, bound, nb, fi.tex_used[n]); k.tex[n] = units[n].kind; tb[n] = units[n].bind; if (units[n].kind & TK_SCALE) memcpy(tex_scale[un++], units[n].scale, 16); } graded = nullptr;
 
     lap(3);
     // upload memory for everything below
