@@ -6,8 +6,9 @@
 // WAY and WHO CAN: peers.cpp. A voice is {SOUND, kind, u16 number, Opus}. It goes only to players whose copy has said "voice" (and "radio") in a version we know. The speaker's side chooses who gets it, so that nobody can
 // listen to the whole map with a changed copy.
 // SENT. The noise between the words is taken away first (voice_gate.h). While nobody speaks nothing is sent, although the key is held; the last packet before that says so, as the one at the end does.
+// When the key goes down and up a packet of silence says so, for the clicks and the static of the radio. Copies from before that hear silence; and as they mark each pause as an end, their voices have neither ("key" in what a copy says it can).
 // HEARD. Each speaker has a queue: 60 ms are collected first, a missing packet is filled in by Opus. Then the sound of the speaker's side (voice_filter.h), loudness and direction from where they stand and
-// where this player's camera is, 50 ms smoothed, into the port's mix. ISA: natural up close, for their own side the game's radio sound beyond 16 m; Helghast: always the helmet.
+// where this player's camera is, 50 ms smoothed, into the port's mix. ISA: natural up close, for their own side the game's radio sound beyond 16 m; Helghast: always the helmet, and a radio of their own.
 // WHO IS WHERE (1.29). The world, 00EFCF3C: +80 {count, list}, the players of the match, people and bots. A player: +80 the name, a string whose letters start at +16; +84 the number, the same on every machine; +88 the soldier, 0 without
 // one; +96 a player of this machine; +97 a bot; +100 the side, {+16 -> its name, "ISA" or "HGH"}, or none yet; +112, +116 {count, list}, the cameras, the last one counts: +128 its right, +176 its place. A soldier: +B0 the place; +5C4 the state (1 alive, 4 down).
 // Tests: KZ_VOICE_TEST=file speaks in place of a microphone (mic.h), all the time; with KZ_VOICE_KEY=1 as a player would: while a key is held, and only once voice is on; KZ_VOICE_DUMP=file gets the mixed voices (two channels, 32-bit float), KZ_VOICE_LOG=1. tests/voice.
@@ -40,7 +41,7 @@
 constexpr u32 WORLD = 0xEFCF3C; constexpr int VOICE = 1, RADIO = 1; // the versions of the two that this copy knows
 int pad_prompts(); bool steam_hid_live(); // input.cpp, steam_hid.cpp
 constexpr PeerMessage SOUND{ 'k', 'V', 'o', 1 };
-constexpr float LOUD = 1.5f, FULL = 5, FAR_AWAY = 40, RADIO_FROM = 16; constexpr int NEAREST = 8, FRAME = 960, PACKET = 160, SPEAKERS = 32; enum : u8 { NEAR_VOICE = 0, RADIO_VOICE = 1, LAST = 0x80 };
+constexpr float LOUD = 1.5f, FULL = 5, FAR_AWAY = 40, RADIO_FROM = 16; constexpr int NEAREST = 8, FRAME = 960, PACKET = 160, SPEAKERS = 32; enum : u8 { NEAR_VOICE = 0, RADIO_VOICE = 1, LAST = 0x80, HELD = 0x40 /* with LAST: silence, but the key is down */ };
 static bool testing() { return !mic_test_files().empty(); } static bool speaks_alone() { return testing() && !getenv("KZ_VOICE_KEY"); } /* sound files are the microphones: only then may anything speak by itself */ static const bool say = getenv("KZ_VOICE_LOG") != nullptr;
 static std::atomic<bool> hear{ false }, on{ false }, used{ false };                    // on: the microphone. used: voice was on at some time
 static std::atomic<int> volume{ 100 }; static std::atomic<bool> masks{ true }, radios{ true };
@@ -49,7 +50,7 @@ static bool ok(u32 a) { return a >= 0x10000 && a < 0xE0000000 && !(a & 3); }
 static float f(u32 a) { return std::bit_cast<float>(ld32(P(a))); }
 
 // ---- who is where
-struct Who { std::string name; int number = 0; enum { NO_SIDE, ISA, HGH } side = NO_SIDE; bool has_place = false, up = false; float x = 0, y = 0, z = 0; };
+struct Who { std::string name; int number = 0; enum { NO_SIDE, ISA, HGH } side = NO_SIDE; bool has_place = false, up = false, key = false; float x = 0, y = 0, z = 0; };
 static std::mutex lock; static std::vector<Who> others; static Who me; static float ear[3], ear_x, ear_y; static u64 seen; // ear_x, ear_y: which way the camera's right points
 static bool match() { return ms() - seen < 1000; }                      // under the lock
 static decltype(Who::side) side_of(u32 p) { const u32 s = ld32(P(p + 100)), n = ok(s) ? ld32(P(s + 16)) : 0; if (!ok(n) || !readable(n)) return Who::NO_SIDE; const char* const t = (const char*)P(n + 16); return !memcmp(t, "HGH", 4) ? Who::HGH : !memcmp(t, "ISA", 4) ? Who::ISA : Who::NO_SIDE; }
@@ -77,17 +78,19 @@ static std::atomic<u32> sent_packets, got_packets, lost_packets, late_packets, t
 static bool pass_on(const std::vector<int>& to, u8 kind, u16 number, const u8* d, int n) { std::string m(SOUND.data(), 4); m += (char)kind; m += (char)(number >> 8); m += (char)number; m.append((const char*)d, (size_t)n); return peers_pass(to, m); }
 enum { NOBODY = 0, NEAR_BY = 1, BY_RADIO = 2 };                         // for whom a piece of sound is
 static struct Air { // what goes out. One thread
-    std::unique_ptr<VoiceGate> gate; struct Piece { int whom = NOBODY; double since = -1; }; std::array<Piece, VoiceGate::AHEAD * VoiceGate::STEP / FRAME> late{}; int whom = NOBODY, on_air = NOBODY; u64 since = 0, sure = 0, asked = 0; /* since: nobody but `whom` was meant from then on, for certain; sure: since then somebody has looked all the time */ bool was_up = true, held = false, cut = false; u16 number = 0; std::vector<int> to;
+    std::unique_ptr<VoiceGate> gate; struct Piece { int whom = NOBODY; double since = -1; }; std::array<Piece, VoiceGate::AHEAD * VoiceGate::STEP / FRAME> late{}; int whom = NOBODY, on_air = NOBODY; u64 since = 0, sure = 0, asked = 0; /* since: nobody but `whom` was meant from then on, for certain; sure: since then somebody has looked all the time */ bool was_up = true, held = false, cut = false; int open = NOBODY; /* who was told that the key is down */ u16 number = 0; std::vector<int> to;
     static Encoder& enc() { static Encoder e; return e; }
     void send(const float* x, u8 kind) { u8 d[PACKET]; const int n = opus_encode_float(enc().e, x, FRAME, d, sizeof d); number++; if (n > 0 && !to.empty() && pass_on(to, kind, number, d, n)) sent_packets++; }
-    void end() { // those who heard the last piece get silence, marked as the end; and the encoder forgets, because each packet also holds a copy of the piece before it
-        if (on_air) { static const float none[FRAME]{}; send(none, (u8)((on_air == BY_RADIO ? RADIO_VOICE : NEAR_VOICE) | LAST)); opus_encoder_ctl(enc().e, OPUS_RESET_STATE); } on_air = NOBODY; }
+    void end(bool pause = false) { // those who heard the last piece get silence, marked as the end; and the encoder forgets, because each packet also holds a copy of the piece before it
+        if (on_air || (open && !pause)) silence((u8)((open == BY_RADIO ? RADIO_VOICE : NEAR_VOICE) | LAST | (pause ? HELD : 0))); on_air = NOBODY; if (!pause) open = NOBODY; }
+    void silence(u8 kind) { static const float none[FRAME]{}; send(none, kind); opus_encoder_ctl(enc().e, OPUS_RESET_STATE); }
     void stop() { quiet(); gate.reset(); held = false; talking = 0; } // the microphone closes
     void frame(const float* x, int for_whom, double begun = -1) { // 20 ms from the microphone, for whom they are, and when they began at the earliest. What leaves the gate is as old as the gate is slow, and goes to those for whom it was when it was spoken
         if (!enc().e) return; if (!gate) gate = std::make_unique<VoiceGate>(); float y[FRAME], sound = 0; for (int k = 0; k < FRAME; k += VoiceGate::STEP) sound = std::max(sound, (*gate)(x + k, y + k)); // also when it is for nobody: it learns the room
         int now = late[0].whom; for (size_t i = 0; i + 1 < late.size(); i++) late[i] = late[i + 1]; late.back() = { for_whom, begun };
         bool up; { std::lock_guard g(lock); up = me.up; } if (was_up && !up && held) cut = true; was_up = up; if (up || !now) cut = false; // shot: the voice breaks off. Who lies wounded can press again and call; after a respawn a held key goes on
-        if (cut) now = NOBODY; held = now; talking = now; if (now) talked++; if (on_air && (now != on_air || sound <= 0)) end(); if (!now || sound <= 0) return;
+        if (cut) now = NOBODY; held = now; talking = now; if (now) talked++; if ((on_air && (now != on_air || sound <= 0)) || (open && now != open)) end(now && now == open);
+        if (now && !open) { open = now; to = receivers(now == BY_RADIO); if (sound <= 0) silence((u8)((now == BY_RADIO ? RADIO_VOICE : NEAR_VOICE) | LAST | HELD)); } if (!now || sound <= 0) return;
         to = receivers(now == BY_RADIO); send(y, now == BY_RADIO ? RADIO_VOICE : NEAR_VOICE); on_air = now; }
     void quiet() { if (enc().e) end(); late.fill({}); whom = NOBODY; asked = 0; }
     // All that has come. The buttons are looked at every few milliseconds, and sound comes later than it was spoken, sometimes much later. So a piece is for somebody only if the button was certainly held already when the piece began:
@@ -101,8 +104,8 @@ static struct Air { // what goes out. One thread
 
 // ---- hearing
 struct Speaker {
-    OpusDecoder* dec = nullptr; std::map<u16, std::string> wait; u16 next = 0; bool playing = false; u64 first = 0, last = 0; int filled = 0, at = FRAME, credit = 60; u64 credited = 0; u8 kind = 0; float pcm[FRAME]{}, left = 0, right = 0, far_radio = 0; bool begun = false;
-    VoiceHelghast helmet; VoiceIsaClose close; VoiceRadio radio; ~Speaker() { if (dec) opus_decoder_destroy(dec); } };
+    OpusDecoder* dec = nullptr; std::map<u16, std::string> wait; u16 next = 0; bool playing = false; u64 first = 0, last = 0; int filled = 0, at = FRAME, credit = 60; u64 credited = 0; u8 kind = 0; float pcm[FRAME]{}, left = 0, right = 0, far_radio = 0; bool begun = false, held = false, was_held = false, on_radio = false, no_end = false; u64 told = 0, since = 0, last_click = 0; // held: their key is down, as was told then; on_radio: and it is heard as a radio
+    VoiceHelghast helmet; VoiceIsaClose close; VoiceRadio radio; VoiceHelghastRadio hgh_radio; VoiceKey key; ~Speaker() { if (dec) opus_decoder_destroy(dec); } };
 static std::mutex hearing; static std::map<int, std::unique_ptr<Speaker>> speakers; static std::map<std::string, bool> muted;
 static void voice_heard(int from, const u8* d, int n) {                      // {kind, u16 number, Opus}: from anybody in the match, so nothing in it is trusted
     if (!hear || n < 4 || n > 3 + PACKET + 40) return; { static std::map<int, int> told; std::lock_guard g(lock); if (say && told[from]++ == 0) kz_log("voice: first packet from player %d (this one is %d)", from, me.number); if (told.size() > 64) told.clear(); bool known = false; for (auto& w : others) known |= w.number == from; if (!known || !match()) return; }
@@ -117,27 +120,33 @@ static bool next_frame(Speaker& s) {                                    // 20 ms
     if (s.wait.size() > 7) { // more than 140 ms wait: the oldest go, and it goes on with what is there, however far that is
         const auto oldest = [&] { return std::min_element(s.wait.begin(), s.wait.end(), [&](auto& a, auto& b) { return (s16)(a.first - s.next) < (s16)(b.first - s.next); }); }; while (s.wait.size() > 7) s.wait.erase(oldest()); s.next = oldest()->first; }
     auto i = s.wait.find(s.next); int n = -1;
-    if (i != s.wait.end()) { const std::string p = std::move(i->second); s.wait.erase(i); s.kind = (u8)p[0]; s.next++; s.filled = 0; n = opus_decode_float(s.dec, (const u8*)p.data() + 1, (int)p.size() - 1, s.pcm, FRAME, 0); if (s.kind & LAST) { s.playing = false; if (!s.wait.empty()) s.first = ms(); } }
+    if (i != s.wait.end()) { const std::string p = std::move(i->second); s.wait.erase(i); s.kind = (u8)p[0]; s.held = !(s.kind & LAST) || s.kind & HELD; s.told = ms(); s.next++; s.filled = 0; n = opus_decode_float(s.dec, (const u8*)p.data() + 1, (int)p.size() - 1, s.pcm, FRAME, 0); if (s.kind & LAST) { s.playing = false; if (!s.wait.empty()) s.first = ms(); } }
     else { auto after = s.wait.find((u16)(s.next + 1)); lost_packets += !s.wait.empty(); if (after != s.wait.end()) n = opus_decode_float(s.dec, (const u8*)after->second.data() + 1, (int)after->second.size() - 1, s.pcm, FRAME, 1); else if (s.filled < 4) n = opus_decode_float(s.dec, nullptr, 0, s.pcm, FRAME, 0); s.next++; if (++s.filled > 4) { s.playing = false; if (!s.wait.empty()) s.first = ms(); return false; } }
     if (n != FRAME) memset(s.pcm, 0, sizeof s.pcm); return true; }
+// The clicks: only where somebody begins or ends as a radio, not where one who speaks crosses the 16 m. A channel that is in use does not click again for the next one, a start clicks once in two seconds, and then its end does not either, nor that of a very short one
+static void key_moved(Speaker& s, bool as_radio, u64 t) {
+    static u64 any; bool busy = false; for (auto& [k, o] : speakers) busy |= o.get() != &s && o->on_radio; s.was_held = s.held; const bool may = as_radio && !busy && t - any > 400;
+    if (s.held) { s.far_radio = as_radio ? 1.f : 0.f; s.since = t; const bool now = may && t - s.last_click > 2000; s.no_end = as_radio && !busy && !now; if (!now) return; } else if (!may || s.no_end || t - s.since < 500) return;
+    s.key.click(s.held); s.last_click = any = t; }
 void voice_mix(float* bus, int frames) {
     static FILE* const dump = [] { const char* e = getenv("KZ_VOICE_DUMP"); return e ? fopen(e, "wb") : nullptr; }(); static std::vector<float> mix; if (!hear && !dump) return; mix.assign((size_t)frames * 2, 0.f);
     if (hear) {
-        std::vector<Who> all; Who mine; float e[3], rx, ry; { std::lock_guard g(lock); if (match()) all = others; mine = me; memcpy(e, ear, sizeof e); rx = ear_x; ry = ear_y; }
-        std::lock_guard g(hearing); const u64 t = ms(); const float slow = 1.f / (.05f * 48000 / 3);
+        std::vector<Who> all; Who mine; float e[3], rx, ry; { std::lock_guard g(lock); if (match()) all = others; mine = me; memcpy(e, ear, sizeof e); rx = ear_x; ry = ear_y; } for (auto& w : all) w.key = peers_can(w.number, "key", 1); // before `hearing` is locked
+        std::lock_guard g(hearing); const u64 t = ms(); int radio_n = 0; for (auto& [k, s] : speakers) radio_n += s->on_radio; const float share = 1 / sqrtf((float)std::max(1, radio_n)); /* all their static together is as loud as one's */ const float slow = 1.f / (.05f * 48000 / 3);
         for (auto i = speakers.begin(); i != speakers.end();) {
             Speaker& s = *i->second; const Who* w = nullptr; for (auto& o : all) if (o.number == i->first) w = &o; if (t - s.last > 5000 || (!w && t - s.last > 300)) { i = speakers.erase(i); continue; } i++;
-            float l = 0, r = 0, far_radio = 0; const bool same = w && together(*w, mine);
+            const bool keys = w && w->key; if (!keys || (s.held && !s.playing && t - s.told > 3000)) s.held = false; // a long silence, or the end was lost
+            float l = 0, r = 0, far_radio = 0; bool distant = false; /* a radio because it is far away */ const bool same = w && together(*w, mine);
             if (w && s.kind & RADIO_VOICE) { if (same) l = r = .45f, far_radio = 1; }
             else if (w && w->has_place) { const float x = w->x - e[0], y = w->y - e[1], z = w->z - e[2], d = sqrtf(x * x + y * y + z * z), flat = sqrtf(x * x + y * y), k = std::min(1.f, std::max(0.f, (d - FULL) / (FAR_AWAY - FULL)));
                 float v = d <= FULL ? 1.f : FULL / d * (1 - k * k), p = flat > .05f ? (x * rx + y * ry) / flat * .85f * std::min(1.f, flat / 1.5f) : 0; if (y * rx - x * ry < 0) v *= .85f; // to the right 1, to the left -1; behind a little quieter
-                if (radios && same && w->side == Who::ISA && d > RADIO_FROM && d < FAR_AWAY) { const float q = (d - RADIO_FROM) / (FAR_AWAY - RADIO_FROM); v = std::max(v, .3f * (1 - q * q)); far_radio = 1; p *= .5f; }
+                if (radios && same && w->side == Who::ISA && d > RADIO_FROM && d < FAR_AWAY) { const float q = (d - RADIO_FROM) / (FAR_AWAY - RADIO_FROM); v = std::max(v, .3f * (1 - q * q)); far_radio = 1; distant = true; p *= .5f; }
                 l = v * sqrtf((1 - p) / 2) * 1.4142f; r = v * sqrtf((1 + p) / 2) * 1.4142f; }
             const float loud = LOUD * (float)volume / 100; l *= loud; r *= loud; const bool hgh = w && w->side == Who::HGH; // the filters keep what they were doing: they run on through silence
             for (int k = 0; k < frames; k++) {
-                if (s.at >= FRAME) { if (!next_frame(s)) memset(s.pcm, 0, sizeof s.pcm); s.at = 0; } const float x = s.pcm[s.at++];
+                if (s.at >= FRAME) { if (!next_frame(s)) memset(s.pcm, 0, sizeof s.pcm); if (!keys) s.held = false; const bool as_radio = s.kind & RADIO_VOICE ? same : distant; if (s.held != s.was_held) key_moved(s, as_radio, t); s.on_radio = s.held && as_radio; s.at = 0; } const float x = s.pcm[s.at++];
                 s.left += (l - s.left) * slow; s.right += (r - s.right) * slow; s.far_radio += (far_radio - s.far_radio) * 1.f / 8000; // the radio fades in over half a second, as in the game
-                float y = !masks ? x : hgh ? s.helmet(x) : s.close(x); if (const float q = s.kind & RADIO_VOICE ? 1.f : s.far_radio; q > .001f) y = y * (1 - q) + s.radio(hgh && masks ? y : x) * q;
+                float y = !masks ? x : hgh ? s.helmet(x) : s.close(x); if (const float q = s.kind & RADIO_VOICE ? 1.f : s.far_radio; q > .001f) y = y * (1 - q) + ((hgh && masks ? s.hgh_radio(s.helmet.deep) : s.radio(x)) + s.key(s.held, share)) * q;
                 mix[(size_t)k * 2] += y * s.left; mix[(size_t)k * 2 + 1] += y * s.right; }
         }
         for (int k = 0; k < frames; k++) { bus[k * 8] += mix[(size_t)k * 2]; bus[k * 8 + 1] += mix[(size_t)k * 2 + 1]; }
@@ -154,7 +163,7 @@ static rsx::Voices shown() { // on the screen: this player, and who of the own s
 
 // ---- the microphone
 static VoiceSettings chosen;                                             // userdata/voice.txt; the microphone's thread
-static void offer() { peers_offer("voice", VOICE, hear); peers_offer("radio", RADIO, hear); peers_offer("mic", 1, on); }
+static void offer() { peers_offer("voice", VOICE, hear); peers_offer("radio", RADIO, hear); peers_offer("mic", 1, on); peers_offer("key", 1, hear); }
 static void take(VoiceSettings::State s) { on = s == VoiceSettings::ON; if (on) used = true; hear = s != VoiceSettings::OFF; rsx::voices_shown = hear ? shown : nullptr; }
 // One line in the log when a match ends (or its next round is loaded, or the program ends): enough to see afterwards why somebody was not heard. No names, no addresses
 static std::mutex tally_lock; static bool counting = false; static size_t most, most_hear, most_mic; static u32 opened; static u64 last_in;
