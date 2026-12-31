@@ -155,6 +155,7 @@ Surface* surface_replaced(Surface* s) {
     if (s->owned || s->samples() != 1 || s->zfmt || s->swizzled) return nullptr; Surface* o = nullptr; for (auto& q : all) if (q.get() != s && q->owned && q->overlaps(s->ea, s->size())) { if (o) return nullptr; o = q.get(); }
     return o && o->valid && o->lost.empty() && o->ea == s->ea && o->pitch == s->pitch && o->bpp == s->bpp && !o->zfmt && !o->swizzled && o->ax == 2 && o->ay == 1 && o->w * 2 == s->w && o->h == s->h && o->own == s->own && o->native->samples == 2 && o->native->fmt == s->native->fmt && o->native->w * 2 == s->native->w && o->native->h == s->native->h ? o : nullptr;
 }
+bool surface_unlike(const Surface* s) { bool any = false; for (auto& o : all) if (o.get() != s && o->owned && o->overlaps(s->ea, s->size())) { if (!s->zfmt || o->zfmt != s->zfmt || (o->w == s->w && o->h == s->h)) return false; any = true; } return any; }
 static u64 stamps; u64 stat_takeovers;
 void surface_prepare(Surface* s, bool overwrite) {
     s->used = cur->id; if (s->pending) { if (trace) kz_log("trace: %08X is drawn to while its copy is under way", s->ea); batch_wait(s->pending); } // the guest gets what was drawn before, not what comes now
