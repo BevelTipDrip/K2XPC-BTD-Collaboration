@@ -1,0 +1,22 @@
+Do the features taken over from upstream, or the new shadow edges, cost anything? 2026-12-31, PC (RTX 4090), 4K, MSAA 4x, second level, heavy-level2,
+FRAMES AHEAD 2, 10 s a view, one run each. Raw present calls. "over 5" = pictures over 5 ms.
+
+Uncapped                                                 draws  | standing: fps   1 %  0.1 %  longest over5 | turning: fps   1 %  0.1 %  longest over5
+0.1.0 + menu cap + lighting, old settings (lg-1)         2082   | 317.3 247.8 215.4  5.3   1 of 3172        | 325.4 212.6 186.4  6.1  13 of 3261
+with the features, old settings (old-set)                2166   | 320.2 255.0 227.5  4.6   0 of 3201        | 325.9 218.9 194.1  5.3   7 of 3259
+with the features, maxed settings (rg-new)               2672   | 300.3 233.8 215.0  4.7   0 of 3002        | 302.3 197.8 167.4  6.2  38 of 3023
+the same + CHARACTER DETAIL 300 (new-cd)                 2647   | 291.0 225.8 204.1  5.2   2 of 2909        | 302.8 191.5 178.9  5.7  69 of 3029
+old settings: LEVEL OF DETAIL 250, SHADOW DISTANCE 200, post effects 1440; maxed: 300, 300, 2160. Shadows 4096 in both. SHADOW EDGES ORIGINAL in all.
+
+At VRR (237), maxed settings                                    | standing: 0.1 %  longest  card      | turning:  1 %  0.1 %  longest over5         card
+SHADOW EDGES ORIGINAL (vr-0)                                    | 236.7  4.2  322 W, 74 % busy        | 194.7 176.7  5.8  33 of 2352     320 W, 72 %
+SHADOW EDGES SOFT (vr-soft)                                     | 236.8  4.3  342 W, 77 %             | 186.9 158.5  6.7  53 of 2347     340 W, 76 %
+SOFT + CHARACTER DETAIL 300 + HEAD BOB off (new-all)            | 236.8  4.2  343 W, 77 %             | 197.5 171.5  6.3  31 of 2349     341 W, 77 %
+
+SHADOW EDGES, uncapped, ORIGINAL -> SOFT: heavy view standing 286.5 -> 286.3 fps, turning 296.7 -> 290.7, card 2.905 -> 3.085 ms a picture;
+warehouse standing 297.7 -> 286.4, turning 324.3 -> 305.9, card 3.08 -> 3.245 ms.
+
+Read from it. The lower rate since the evening before comes from the maxed settings (about 500 draws more), not from the features. SOFT costs the card
+0.13 to 0.19 ms a picture. The turning lows of the two runs with SOFT (158.5 and 171.5; 53 and 31 long pictures) lie further from each other than the
+second does from the run without (176.7; 33): one run each does not show a loss of evenness from SOFT, nor rule out a small one. No warning, no error in any run.
+Few soldiers stand in that place: it says little about CHARACTER DETAIL in a big fight.

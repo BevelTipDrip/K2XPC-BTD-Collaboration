@@ -33,6 +33,7 @@ tests:
   - tests/pad
   - tests/settings
 docs:
+  - data/new-options-2026-12-31.txt
   - upstream-features-2026-12-31.md
 issues:
   - "[[upstream-contributions]]"
@@ -64,6 +65,7 @@ The user, 2026-12-31, on the list of [upstream's features](../../docs/upstream-f
 
 - Suites: pad with upstream's new tests of the stick (707 checks), mouse, settings (77), renderer in nine variants: 0 wrong. Builds on Windows and Linux.
 - In the game (PC, VRR 237, 4K, MSAA 4x, FRAMES AHEAD 2, second level, one run each): uf-1 as it comes, uf-2 with CHARACTER DETAIL 300 and HEAD BOB off: no error, the pictures alike. Few soldiers are in that place, so it says little about CHARACTER DETAIL.
+- No loss of speed: with the settings of the evening before 320.2 / 325.9 fps standing / turning against 317.3 / 325.4, 0.1 % lows 227.5 / 194.1 against 215.4 / 186.4 (data/new-options-2026-12-31.txt). CHARACTER DETAIL 300: standing 291.0 against 300.3 fps, 0.1 % 204.1 against 215.0.
 - **Not tried:** tank, exoskeleton, mounted guns, the zoom by hand, a controller, Skirmish with ranks, the shortcut, the Steam Deck (asleep).
 
 ## History and pitfalls
