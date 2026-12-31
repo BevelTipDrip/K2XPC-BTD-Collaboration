@@ -24,6 +24,7 @@ tests:
 docs:
   - data/long-ticks-2026-12-31.txt
   - data/beach-versions-2026-12-31.txt
+  - data/bridge-2026-12-31.txt
 issues:
   - "[[drawing-thread]]"
 depends_on: []
@@ -51,7 +52,7 @@ that for Mesa (`may_be_done`), not for Windows. Now "card watch" waits for the f
 - tests/rsx scenes with it, and with [[probe-homes]] as well three times: 762 checks, 0 failures, 0 validation errors.
 
 - In the game (second level, turning, VRR 237, one run each): the drawing thread busy 2.33 ms a frame before, 2.20 with it and [[probe-homes]]; lows at the cap in both ([data](../../docs/data/beach-versions-2026-12-31.txt)).
-- **Not tried yet:** the balcony, where that thread is the limit.
+- At the bridge (the drawing thread is the limit), with [[probe-homes]]: 1 % / 0.1 % low 164.6 / 148.1 to 180.0 / 169.6, frames over 5 ms 22.1 to 7.5 % ([data](../../docs/data/bridge-2026-12-31.txt)).
 
 ## History and pitfalls
 

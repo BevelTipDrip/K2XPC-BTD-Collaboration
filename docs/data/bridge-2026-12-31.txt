@@ -1,0 +1,35 @@
+At the bridge, the user's way and his last view played again (route and save "balcony", GOD MODE), 2026-12-31 from 06:21. PC: Ryzen 7 7800X3D, RTX 4090; 4K, MSAA 4x, VRR 237, FULLSCREEN, LEVEL OF DETAIL 300, SHADOW DISTANCE 150, shadows 2048,
+SOFT CLOSE, STEADY SHADOWS, post effects 2160, 2 frames ahead (AUTO). The view held for 12 s after the way, one run each, one after the other. Pictures as handed to the screen. The user: "Keep in mind, the 1% and .1% lows are more important than the average".
+
+                                                       1 % low  0.1 % low  longest   over 5 ms   card
+b-rel   release/btd-0.1 90b5067, the start version      164.6    148.1     6.9 ms    22.1 %     332 W, 77 %
+b-new   feature/card-watch 2f43fa4 (probe-homes, card-watch)   180.0    169.6     6.7        7.5 %     345 W, 80 %
+b-pc    the same, KZ_HZB_PIECES=3                       179.0    162.0     6.8       10.2 %     341 W, 79 %       nothing gained
+In the user's own session before (06:15, card-watch): 156.4 / 142.9 held, 160.3 / 144.2 panning.
+
+What the slow frames have more of (user's session, held view, slowest 5 % against the middle): not draws (3,919 and 3,859), not vertex uploads, not the tick; every part of the frame takes 28 % longer, often two frames or more in a row (r 0.58 from one to the next).
+So the thread itself runs slower for a while: it shares its core.
+
+b-pin: the drawing thread alone on core 5, all others kept off both halves (tools/k2xpin.py), by turns of 5 s in the held view, 45 s:
+                                           1 % low  0.1 % low  longest   over 5 ms   1 % low of each turn
+     own core, handed to the screen         205.2    157.7     7.0 ms     0.9 %      191 185 237 229
+     as now                                 173.7    156.5     7.5        9.3 %      181 165 171 183 190
+     own core, as the game makes them       157.1    132.0     8.0       12.4 %      the middle 4.17 ms
+     as now                                 168.5    148.4     7.4       12.7 %      the middle 4.40 ms
+   With a core of its own the thread is quick enough for 237 again and the line of finished frames fills; the workers have less, so the game's own frames are less even.
+
+Where the drawing thread is there (b-prof, KZ_GPU_PROFILE): copies before a label 8.8 %; draw() 563 (textures) 6.1; the fragment program looked up 4.2; the time asked for each draw 2.7 (only with KZ_WAITS: the recorder's own cost); nothing to do 3.1;
+the rest spread, no place over 2.1.
+
+Copies before labels (feature/copies-later de1d203; test/turns: KZ_COPIES_LATER=3 by turns of 2 s):
+c-chk  every copy put off summed and looked at again (KZ_CHORE_CHECK=1), the whole way: 14.6 million copies, 0 changed before they were made. 188.5 / 177.2, over 5 ms 2.5 %
+c-new  copies later     181.7 / 167.2, over 5 ms 5.1 %, 3,864 draws    copies before labels 2 times, 0.11 ms a frame; the recorder makes 0.50
+c-off  as before        181.5 / 173.1, over 5 ms 6.9 %, 3,678 draws    38 times, 0.55 ms
+t-cl   by turns, 48 s   on: thread busy 3.78 ms, as the game makes them 158.8 / 135.9;  off: 3.88 ms, 162.4 / 139.7. The two rounds that are left wait for the recorder, 0.2 to 0.4 ms: 0.1 ms is what it brings. Nothing for the lows.
+
+A core of its own for the drawing thread all the time (tools/k2xpin.py --core 5), held view, 48 s each, with the copies by turns in both:
+                              1 % low  0.1 % low  longest  over 5 ms        the thread busy
+t-cl   as now                  216.7    189.5     5.8 ms   42 of 11,349     3.78 to 3.88 ms a frame, 3,547 draws
+t-cp   own core                237.0    190.0     6.0      13 of 10,659     3.32 to 3.35 ms, 3,613 draws
+The view is the same, the battle is not: the runs before (b-new 180.0 / 169.6) had 3,794 draws.
+The 13 that are left: four times in 48 s some ten frames in a row of 5.2 to 6.0 ms, the thread without a pause, the line of finished frames runs empty (9 to 1 ms). Slower for 30 to 60 ms although no thread of ours shares the core. Why is not known.

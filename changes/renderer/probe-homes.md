@@ -24,6 +24,7 @@ tests:
   - tests/rsx (scenes; KZ_PROBE_HOMES=1)
 docs:
   - data/long-ticks-2026-12-31.txt
+  - data/bridge-2026-12-31.txt
 issues:
   - "[[drawing-thread]]"
   - "[[deck-battle]]"
@@ -59,7 +60,8 @@ are copied.
 - Pictures of three recordings alike to the pixel, as recorded and with changing probes; 0 validation errors; tests/rsx scenes with it 762 checks, 0 failures.
 - In the game (second level, 4K, MSAA 4x, the view turning, one run each): sets made 173 to 0.3 a frame, state and passes 612 to 439 us. The card is the limit there (95 % busy): 1 % low 212 and 211, no difference.
 - In the user's own session before it: state and passes some 650 us standing still, 940 to 1,060 moving.
-- **Not tried yet:** the place it was made for, the Steam Deck.
+- At the bridge, the place it was made for, with [[card-watch]]: 1 % / 0.1 % low 164.6 / 148.1 to 180.0 / 169.6 ([data](../../docs/data/bridge-2026-12-31.txt)); new sets 0.0 to 0.2 a frame with up to 710 new probes.
+- **Not tried yet:** the Steam Deck.
 
 ## History and pitfalls
 

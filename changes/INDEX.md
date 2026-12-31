@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-100 card(s).
+101 card(s).
 
 ## runtime
 
@@ -92,6 +92,7 @@ _the RSX command stream to Vulkan: shaders, surfaces, textures, pipelines, MSAA,
 | ID | Status | Default | To upstream | Title |
 |---|---|---|---|---|
 | [card-watch](renderer/card-watch.md) | active | off | no | KZ_CARD_WATCH: a thread waits for the card, the drawing thread only looks |
+| [copies-later](renderer/copies-later.md) | rejected | off | no | KZ_COPIES_LATER: copies before a label only when it is stored |
 | [custom-cap](renderer/custom-cap.md) | active | on | candidate | FRAME RATE: CUSTOM: any cap to a thousandth, on a beat that gives way to a late frame |
 | [early-block-labels](renderer/early-block-labels.md) | active | off | no | KZ_EARLY_BLOCKS: the label that gives a 256 KB block of frame memory back (E0010480) is stored when the queue reaches it, not behind pixel counts |
 | [f9-recorder](renderer/f9-recorder.md) | active | on | submitted | The F9 recorder takes the registers from the renderer when a recording starts, instead of following every command |
