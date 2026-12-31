@@ -81,5 +81,5 @@ bool geometry(Job& j) {
     SpuThread& t = j.t; if (recorded(t)) return false; alignas(16) u32 a[4]; _mm_store_si128((__m128i*)a, _mm_shuffle_epi32(t.c.r[3], 0x1B)); const u32 sp = j.word(1) & kz::kSpuLsMask;
     Rounding toward_zero; Geometry g(j, a[2] & ~15u, a[3]); g.run(a[0], a[1], a[2] & 15); g.finish(sp); st32(t.ls + 0x2FD0, 0); return true; // 2FD0: how it ended
 }
-const native::AddJob mine({ "elf08", 0xA8, "KZ_GEOMETRY_NATIVE", "the geometry pass's list", geometry });
+const native::AddJob mine({ "elf08", 0xA8, "KZ_GEOMETRY_NATIVE", "the geometry pass's list", geometry, TABLES.blend, TABLES.figure + 0x40 }); // (11C50 reads nothing of the image)
 }

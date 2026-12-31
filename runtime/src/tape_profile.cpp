@@ -10,6 +10,7 @@
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <map>
 #include <string>
 #include <thread>
@@ -44,7 +45,7 @@ void end() { if (on) { now = nullptr; while (busy) _mm_pause(); } }
 void report() {
     if (!on || !sampler) return; quit = true; sampler->join(); SymSetOptions(SYMOPT_UNDNAME); SymInitialize(GetCurrentProcess(), nullptr, TRUE);
     std::map<const SpuProgram*, std::unordered_map<u64, u32>> known; const auto pc_of = [&](const SpuProgram* p, u64 a) { auto& m = known[p]; if (m.empty()) { m[1] = 0; for (u32 w = 0; w < p->text_words; w++) if (const u32 i = p->index[w]) m.try_emplace((u64)p->fns[i - 1], p->text_base + w * 4); } const auto i = m.find(a); return i == m.end() ? 0u : i->second; };
-    const auto name = [](u64 a) { alignas(SYMBOL_INFO) char b[sizeof(SYMBOL_INFO) + 256]; auto* s = (SYMBOL_INFO*)b; s->SizeOfStruct = sizeof(SYMBOL_INFO); s->MaxNameLen = 255; DWORD64 d; return SymFromAddr(GetCurrentProcess(), a, &d, s) ? std::string(s->Name, std::min(s->NameLen, 70ul)) : std::string("?"); };
+    const auto name = [&](u64 a) { for (u32 i = 0; i < kSpuProgramCount; i++) if (!strncmp(kSpuPrograms[i]->name, "policy", 6)) if (const u32 pc = pc_of(kSpuPrograms[i], a)) { char b[40]; snprintf(b, sizeof b, "%s %05X", kSpuPrograms[i]->name, pc); return std::string(b); } if (getenv("KZ_TAPE_RVA")) { HMODULE m = nullptr; char b[40]; GetModuleHandleExW(6, (const wchar_t*)a, &m); snprintf(b, sizeof b, "%s+%llX", m == GetModuleHandleW(nullptr) ? "exe" : "dll", a - (u64)m); return std::string(b); } /* for a link map: static functions have no name here */ alignas(SYMBOL_INFO) char b[sizeof(SYMBOL_INFO) + 256]; auto* s = (SYMBOL_INFO*)b; s->SizeOfStruct = sizeof(SYMBOL_INFO); s->MaxNameLen = 255; DWORD64 d; return SymFromAddr(GetCurrentProcess(), a, &d, s) ? std::string(s->Name, std::min(s->NameLen, 70ul)) : std::string("?"); };
     struct N { u32 self = 0, below = 0, all = 0; }; std::map<const SpuProgram*, std::pair<u32, std::map<std::string, N>>> t;
     for (auto& s : all) { // the function on top, the nearest one of the program, all of the program once
         auto& [n, m] = t[s.of]; n++; std::vector<u32> seen; bool first = true; if (!pc_of(s.of, s.at[0])) m["- " + name(s.at[0])].self++;

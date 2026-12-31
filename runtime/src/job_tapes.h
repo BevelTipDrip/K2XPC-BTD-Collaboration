@@ -32,3 +32,4 @@ struct Job { const kz::SpuProgram* program; u32 base, target, ret, back; State s
 }
 // spurs.cpp: a worker without a game, whose program can call the job manager as a job does. answers: what the scheduler said, one after another; happened: the events that ended its waits
 struct Stage; Stage* stage_new(); SpuThread& stage_set(Stage& s, const job_tapes::Job& j, const std::vector<u32>* answers, const std::vector<u32>* happened = nullptr);
+bool stage_skin(SpuThread& t, const job_tapes::Job& j, u32& back); // spurs.cpp: wws23 with KZ_SKIN; false: not such a job

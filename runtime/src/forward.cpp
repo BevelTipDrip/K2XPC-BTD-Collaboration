@@ -61,5 +61,5 @@ bool forward(Job& j) {
     SpuThread& t = j.t; alignas(16) u32 a[4]; _mm_store_si128((__m128i*)a, _mm_shuffle_epi32(t.c.r[3], 0x1B)); if (recorded(t) || (a[2] & 15) > 1 || a[1] > LISTS) return false;
     Rounding toward_zero; Forward f(j, a[2] & ~15u, a[3]); f.run(a[0], a[1], a[2] & 15); st32(t.ls + 0x2FD0, 0); return true;
 }
-const native::AddJob mine({ "elf07", 0x78, "KZ_FORWARD_NATIVE", "the forward pass's list", forward });
+const native::AddJob mine({ "elf07", 0x78, "KZ_FORWARD_NATIVE", "the forward pass's list", forward, TABLES.stipple, TABLES.figure + 0x40 });
 }

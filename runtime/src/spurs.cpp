@@ -406,6 +406,9 @@ SpuThread& stage_set(Stage& g, const job_tapes::Job& j, const std::vector<u32>* 
     s.ext = policy_ext; s.stop = nullptr; s.event = [](SpuThread&, u32, u32, u32) { return 0u; }; s.owner = &w; s.name = j.program->name; s.watch_line = 0; s.line_stored = nullptr; s.loads = 0; s.later_n = 0; s.image = nullptr; s.tape = nullptr; s.guard = nullptr; s.happened = happened; s.happened_at = 0; s.dec_base = kz_timebase() + 0x40000000; /* the timer does not run out: what a job does must not depend on how fast it is */
     w.policy = spu_find_program(s.ls + LS_POLICY); w.job = j.program; w.job_base = j.base; w.skin = nullptr; for (auto& p : w.plugins) p = {}; w.answers = answers; w.answered = 0; s.c.program = w.policy; s.c.bias = 0; if (j.ret == TASK_RETURN) { s.ext = task_ext; s.stop = task_stop; w.policy = nullptr; w.job = nullptr; s.c.program = j.program; } spu_bind(&s); return s;
 }
+bool stage_skin(SpuThread& t, const job_tapes::Job& j, u32& back) { // KZ_SKIN on tape: as the game runs it (policy_ext), or the player would time the translated program
+    Worker& w = *(Worker*)t.owner; SkinJob skin(t, *j.program, j.target - j.base); if (!skin.on()) return false; w.skin = &skin; struct Off { Worker& w; ~Off() { w.skin = nullptr; } } off{ w }; back = spu_run(t.c, *j.program, j.base, j.target, j.ret); return true;
+}
 static void run_policy(Worker& me, u32 wid) {
     SpuThread& s = *me.spu; Workload& w = me.in->w[wid];
     if (w.size > LS_IMAGE + 0x1000 - LS_POLICY) kz_fatal(nullptr, "SPURS policy module %08X is too large (%X)", w.module, w.size);
