@@ -6,6 +6,11 @@ namespace lists {
 Work& work() { static thread_local std::unique_ptr<Work> own; if (!own) own = std::make_unique<Work>(); return *own; }
 bool recorded(const SpuThread& t) { if (!t.touch && !t.dma) return false; static std::atomic<bool> said; if (!said.exchange(true)) kz_log("lists of commands: left to the programs where their transfers are recorded"); return true; }
 
+void List::start_task(const char* program, u32 function, u32 sp, u32 taskset, u32 elf, u32 a, u32 b, u32 x, u32 d) const {
+    using namespace kz; const SpuProgram* p = nullptr; for (u32 i = 0; i < kSpuProgramCount && !p; i++) if (!strcmp(kSpuPrograms[i]->name, program)) p = kSpuPrograms[i]; auto& c = t.c; u32 r; do { // AGAIN: 128 tasks
+        for (auto& v : c.r) v = _mm_setzero_si128(); c.r[0] = kz::spu_pref(Job::HERE); c.r[1] = kz::spu_pref(sp - 0x200); c.r[3] = _mm_set_epi32(0, (int)taskset, 0, 0); c.r[4] = kz::spu_pref(sp - 0x100); c.r[5] = _mm_set_epi32(0, (int)elf, 0, 0); c.r[9] = _mm_set_epi32((int)a, (int)b, (int)x, (int)d);
+        kz::spu_run(c, *p, p->link_base, function, Job::HERE); r = kz::spu_word0(c.r[3]); } while (r == 0x80410901);
+}
 void List::begin() {
     for (u32 i = 0; i < 16; i++) { fits(8); put((i * 4 + 0x1740) | 0x40000, 2); }
     coverage(1, 0); set8(0xA68, 0); alphas(7, 0); tested(3); fits(8); put(0x40A70, 1); culled(1); target(1); coloured(0xF); fits(16); put(0x40310, 0, 0x4036C, 0); fits(12); put(0x80314, 0x10001, 0x10001); fits(8); put(0x40320, 0x80068006); /* blended(0): elf06 has no table for it */ set8(0x328, 0); set8(0x348, 0);
@@ -70,16 +75,15 @@ void List::stream(const Program& v, u32 from_) { // a stream: +10 for each eleme
         if (address[a] != where) { address[a] = where; bool local; const u32 o = offset(where, local); fits(8); put((a * 4 + 0x1680) | 0x40000, (local ? 0 : 0x80000000) | (o + e[0])); } used |= 1u << a;
     }
 }
-void List::streams(const Program& v, const u8* r) {
-    const u32 had = used; used = 0; stream(v, w(r + 4)); stream(v, w(r + 8));
-    for (u32 gone = had & ~used & 0xFFFF; gone; gone &= gone - 1) { const u32 a = _tzcnt_u32(gone); fits(8); put((a * 4 + 0x1740) | 0x40000, 2); address[a] = 0; format[a] = 0; }
-}
+void List::streams(const Program& v, const u8* r) { const u32 had = used; used = 0; stream(v, w(r + 4)); stream(v, w(r + 8)); attributes_off(had & ~used); }
+void List::attributes_off(u32 which) { for (u32 gone = which & 0xFFFF; gone; gone &= gone - 1) { const u32 a = _tzcnt_u32(gone); fits(8); put((a * 4 + 0x1740) | 0x40000, 2); address[a] = 0; format[a] = 0; } }
+void List::ranges(u32 first, u32 n) { u32 i = first | 0xFF000000, m = n; for (; m >= 256; m -= 256, i += 256) put(i); if (m) put((m - 1) << 24 | (i & 0xFFFFFF)); put(0x41808, 0); }
+void List::in_order(u32 what, u32 first, u32 n) { if (!n) return; const u32 parts = (n + 255) >> 8; fits((parts + 9) * 4); put(0x400C1714, 0, 0, 0, 0x41808, what, parts << 18 | 0x40001814); ranges(first, n); }
+void List::by_index(u32 what, u32 o, u32 how, u32 first, u32 n) { if (!n) return; const u32 parts = (n + 255) >> 8; fits((parts + 8) * 4); put(0x8181C, o, how, 0x41808, what, parts << 18 | 0x40001824); ranges(first, n); }
 void List::primitives(const u8* r) {
-    const u32 what = own(tables.figure + (w(r) & 7) * 4), indices = w(r + 12), first = w(r + 16), n = w(r + 20) - first, plus = w(r + 24), parts = (n + 255) >> 8;
-    auto pieces = [&] { u32 i = first | 0xFF000000, m = n; for (; m >= 256; m -= 256, i += 256) put(i); if (m) put((m - 1) << 24 | (i & 0xFFFFFF)); put(0x41808, 0); };
-    if (!indices) { if (!n) return; fits((parts + 9) * 4); put(0x400C1714, 0, 0, 0, 0x41808, what, parts << 18 | 0x40001814); pieces(); return; }
+    const u32 what = own(tables.figure + (w(r) & 7) * 4), indices = w(r + 12), first = w(r + 16), n = w(r + 20) - first, plus = w(r + 24); if (!indices) return in_order(what, first, n);
     alignas(16) u8 b[0x30]; const u8* s = see(indices, 0x30, b); bool local; const u32 o = offset(w(s + 0x1C), local), kind_ = w(s + 0xC) == 3 ? 0 : 0x10; if (plus) { fits(8); put(0x4173C, plus); }
-    if (n) { fits((parts + 8) * 4); put(0x8181C, o, (local ? 0u : 1u) | kind_, 0x41808, what, parts << 18 | 0x40001824); pieces(); } if (plus) { fits(8); put(0x4173C, 0); }
+    by_index(what, o, (local ? 0u : 1u) | kind_, first, n); if (plus) { fits(8); put(0x4173C, 0); }
 }
 // The light on the object: a job for wws05, which makes a picture of it where the job's description lies now. The gate of this block opens after it. With KZ_PROBES_NATIVE=2 the picture is made at once: that gate does not open before this
 // run is through with the block. The counter of all such jobs stays up by one from the first picture to the end of the run, as the engine does not free the points while it is.

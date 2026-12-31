@@ -132,7 +132,9 @@ struct List : Told {
         gate = ea + (u32)(at - from); put(0x20000000 | offset(gate)); put(1u, 0x20000000 | offset(gate + 12)); send(); if (before) open(before);
     }
     void forget(u32 m) { // the card is through with the block of this mark: its label says so from here on, and nothing that it had kept counts any more
-        memset(texture, 0, sizeof texture); no_fragments(); memset(address, 0, sizeof address);
+        memset(texture, 0, sizeof texture); no_fragments(); memset(address, 0, sizeof address); stamped(m);
+    }
+    void stamped(u32 m) { // only the first of that
         fits(8); put(0x41800, asked(0x401) | 1u << 24); fits(8); put(0x41D6C, semaphore << 4); fits(8); put(0x41D74, m | (frame & 0xF0000000));
         fits(8); put(0x41FD8, 1); fits(8); put(0x41FD8, 2); fits(8); put(0x41714, 0); fits(8); put(0x41710, 0);
     }
@@ -182,10 +184,11 @@ struct List : Told {
     struct Choice { const u8 *program, *setting; u32 ea; alignas(16) u8 mesh[0x90], settings[0x30]; }; bool choose(const u8* r, u32 what, Choice& c); // what its mesh has for this kind of drawing. false: nothing
     void draw(const u8* r, const Choice& c, u8* light, const u8* lamps = nullptr);
     void vertex_program(const Program& v), fragment_program(const Program& f, u32 ea_), fragment_used(const Program& f, u32 ea);
-    void streams(const Program& v, const u8* r), stream(const Program& v, u32 ea), primitives(const u8* r); void figure(const Program& v, const u8* r) { streams(v, r); primitives(r); } // r: from +C4 of the record
+    void streams(const Program& v, const u8* r), stream(const Program& v, u32 ea), primitives(const u8* r), attributes_off(u32 which), in_order(u32 what, u32 first, u32 n), by_index(u32 what, u32 o, u32 how, u32 first, u32 n), ranges(u32 first, u32 n); void figure(const Program& v, const u8* r) { streams(v, r); primitives(r); } // r: from +C4 of the record
     void lit(const u8* r, const Program& v, const Program& f, const u8* to, float map_, u8* light), lamp(const Program& v, const Program& f, const u8* q, const u8* lamp), placed(const u8* r, const Program& v, const Program& f, const u8* to);
     const u32 at_once = line_others ? 1 : 8; u32 waiting[8], waiting_n = 0; // jobs for the light probes. (A tape is played look by look)
     probes::Here here; bool here_used = false; // or their work done here (KZ_PROBES_NATIVE=2)
+    void start_task(const char* program, u32 function, u32 sp, u32 taskset, u32 elf, u32 a, u32 b, u32 c, u32 d) const; // with the program's own function, which is in the local store. a to d: the arguments of the task
     void probes(const u8* r, u8* taken), hand_over();
     void drawn() { if (pending > 1) forget(pending); pending = 0; } // an object is done
     void ahead(u32 ea, u32 kind, u32 how) const;
