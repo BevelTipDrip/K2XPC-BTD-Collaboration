@@ -38,7 +38,10 @@ CLOCKS AND THE WAY TO THE SCREEN AT 80 Hz (18:10 to 18:17; the same recording bu
   fixed 1000, 2 frames ahead, lead 2 (kc-pace)  2,424 to 2,475   14.7   4 | 1        23.3 | 24.2                 32.0 | 32.5
   for comparison 60 Hz, tearing on, automatic (gd-3)   2,424    17.7                 0 | 0                       11.6 | 12.2    7.0 | 7.0
 - The graphics clock makes no difference to the processor's here, nor to the work of a frame.
-- hd-0 to he-16 (17:49 to 17:56, above) ran with the processor at 3,405 to 3,491 MHz and 13.6 to 14.9 W: as with energy_performance_preference "performance" (deck-pacing-2026-12-28, mm-perf). At 18:05 it stood at balance_performance again. Who switched it is not
-  known. So their milliseconds are a fifth smaller than usual (12.8 against 15.9), and what skinning in groups saves is more at the usual clock, by about as much.
+- **2.4 GHz is the processor's base clock, not a lock** (the user: "the CPU load just isn't high enough to make it boost. I've never seen the CPU get locked at 2.4ghz"). Looked at 20 times a second on all eight cores (kc-freq, tools/linux/deck/freq.sh, 18 s): 2,424 to
+  3,500 MHz, 2,800 in the middle, 69 % of the time over 2,500, all cores alike. The recording's five looks a second at core 0 say the same for that stretch (2,837; 74 %), so they can be trusted. It goes up when there is more to do (the looking itself was enough), and the
+  share of the time over 2,500 is anything from 0 (kc-now, standing) to 100 % (hd-0 to he-16) for the same view: **give the processor's clock with every millisecond figure of the Deck, and compare only runs in which it is alike.**
+- hd-0 to he-16 (17:49 to 17:56, above) ran with the processor at 3,405 to 3,491 MHz and 13.6 to 14.9 W: all the time. Why is not known: the preference "performance" does that (deck-pacing-2026-12-28, mm-perf), and so would other work on the Deck just after it woke up (17:48).
+  At 18:05 the preference stood at balance_performance. So their milliseconds are a fifth smaller than usual (12.8 against 15.9), and what skinning in groups saves is more at the usual clock, by about as much.
 - Two frames ahead and a lead of 2 ms make the way before the call 10 ms longer; the 32 ms after it stay. All other runs of the script have both at AUTO, not the user's settings.
 - After he-16 the test app's shell stayed open in Steam (15 minutes, no child process), and the next runs refused to start: closed by hand.
