@@ -48,7 +48,7 @@ static const Before before;
 static const Before before __attribute__((init_priority(101)));
 #endif
 void btd_log() {
-    kz_log("K2XPC BTD Edition " K2XPC_BTD ", made from K2XPC 1.1.2 with parts of 1.1.3 to 1.1.6"); if (none) { kz_log("switches: KZ_DEFAULTS=0, none of the changes is on by itself"); return; }
+    kz_log("K2XPC BTD Edition " K2XPC_BTD ", made from K2XPC 1.1.2 with parts of 1.1.3 to 1.2.1"); if (none) { kz_log("switches: KZ_DEFAULTS=0, none of the changes is on by itself"); return; }
     std::string s; for (size_t i = 0; i < COUNT; i++) if (const char* v = getenv(ALL[i].name); given[i] && v && strcmp(v, ALL[i].value)) s += std::string(" ") + ALL[i].name + "=" + v; kz_log("switches: %s", s.empty() ? "all as they come" : ("changed from outside:" + s).c_str());
 }
 #else
