@@ -26,7 +26,7 @@ inline bool res_apart(u32 w) { return res_factor() < 1 && !(w & (w - 1)); }
 // sample per pixel and nothing is drawn beside its depth.
 extern u32 shadow_scale; inline bool shadow_map(u32 zfmt, u32 w) { return zfmt == 1 && !(w & (w - 1)); }
 // MSAA: how many samples the engine's two-sample surfaces really have (1, 2, 4 or 8; 1 stands for both), and how they become one picture: 0 the console's filter, 1 their mean, 2 the first one alone (no antialiasing).
-extern u32 ms_n, ms_resolve; inline u32 ms_of(u32 samples) { return samples == 2 ? ms_n : samples; }
+extern u32 ms_n, ms_resolve; extern bool sun_soft; /* SHADOW QUALITY SOFT */ inline u32 ms_of(u32 samples) { return samples == 2 ? ms_n : samples; }
 void convert(Util u, Image* dst, Image* src, UtilPush push, bool depth_write, u32 stencil_bit, const VkRect2D* only = nullptr, u32 order = SW_ID); // surface.cpp: one full-screen triangle; only: the part of dst to do
 void surfaces_reset();                                                 // gives everything back to the guest and forgets all surfaces, before the factor changes
 extern u32 guest_tick;                                                 // advances whenever the guest may legitimately have changed memory the RSX will read

@@ -58,7 +58,7 @@ inline double refresh_lead() { static const double given = [] { const char* e = 
     return 9e6; }
 // INPUT WAIT: at a rate of the game's own the main thread waits before the camera reads the input (input_soon, gcm.cpp). AUTO (0): as late as it can, with 0.4 to 3 ms to spare; ms: at least so many to spare, and no wait where there is not that much; below 0: no wait
 inline double input_spare() { return gfx_now(GFX_WAIT); }
-bool shadow_sharp();                                                   // SHADOW EDGES: SHARP (gpu/pipeline.cpp, sun_blur); any thread
+int shadow_edges();                                                    // SHADOW EDGES: 0 as the console, 1 SHARP (gpu/pipeline.cpp, sun_blur), 2 SOFT (gpu/shader_fp.cpp, soft_shadow); any thread
 bool shadow_steady();                                                  // STEADY SHADOWS: every step of the sun's shadows as sharp as the nearest (gpu/pipeline.cpp); any thread and without a lock
 void gfx_step(int row, int way);                                       // the next value (1) or the one before (-1); saved at once. Resolution and frame rate go round, angles stop at their limits
 bool gfx_cut_warning();                                                // true once after CUTSCENE FRAME RATE was set to UNLOCKED: the menu asks whether the player means it

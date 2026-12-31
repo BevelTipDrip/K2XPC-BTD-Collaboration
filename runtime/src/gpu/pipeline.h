@@ -27,7 +27,8 @@ struct PipeKey {                                                       // plain 
 inline u16 raised_mask(u16 m, u32 n) { const u16 b = n == 8 ? 0xC6 : 0x0A, a = n == 8 ? 0x39 : 0x05; return n == 1 ? (u16)(m ? 1 : 0) : n == 2 ? m : (u16)((m & 1 ? b : 0) | (m & 2 ? a : 0)); } // of the engine's two samples; Vulkan's first of two is the engine's second. Halves as in glsl/common.glsl
 Pipeline* pipeline_get(const PipeKey& k);                              // starts the compilation in the background if it is new
 void pipeline_init(const std::string& cache_dir, u32 threads = 0); // threads that compile; 0: what can be spared while the game runs
-void pipelines_for(u32 samples, u32 resolve);                           // MSAA changed: prepares in the background what was drawn so far, for that many samples
+constexpr u8 KEY_SOFT = 2;                                              // in PipeKey::stipple: a program of the sun with SHADOW QUALITY SOFT
+void pipelines_for(u32 samples, u32 resolve, bool soft = false);        // MSAA or SOFT changed: prepares in the background what was drawn so far, for that many samples
 void pipeline_save();
 u32 pipeline_pending();
 extern u64 stat_pipelines, stat_pipeline_stall_us; extern std::atomic<u64> stat_pipeline_stalls;
