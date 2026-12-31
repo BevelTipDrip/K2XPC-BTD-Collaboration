@@ -530,6 +530,19 @@ static Surface* grading_source(const Targets& t, const VkRect2D& area) {
     const u32* r = &reg[TEX >> 2]; const u32 filter = r[5]; if ((r[1] & 3) != 1 || (r[1] >> 8 & 0xBF) != 0xA5 || !(r[3] >> 31) || r[4] != 0xAAE4 || r[2] >> 20 & 15 || (filter >> 16 & 7) != 1 || (filter >> 24 & 7) != 1 || r[6] >> 16 != s->w || (r[6] & 0xFFFF) != s->h || (R(TEX_CONTROL3) & 0xFFFFF) != s->pitch || dma_ea(0xFEED0000, r[0], "texture") != s->ea) return nullptr;
     return surface_replaced(s);
 }
+}
+#include "../skin.h"
+#include <map>
+namespace rsx {
+void skin_look(u32 base, u32 s, u32 n, u32 stride, u64 batch) { // TEST: whose are the vertices of this draw?
+    struct E { SkinNote k; u32 flip; u64 batch = 0; u32 first = 0; }; static std::map<u32, E> all; static u32 read; extern u64 stat_flips;
+    static struct { u64 draws, at_start, inside, outside, other_in, over_end, age[6], again, meshes, vertices, moved, src3, src2, srcc, srcx, lost, small, jobs, bones; u32 job = ~0u; } c; static u32 last;
+    while (read != skin_noted.load()) { const SkinNote k = skin_notes[read++ & 0xFFFF]; const u32 e = k.dst + k.count * 32; auto i = all.lower_bound(k.dst); if (i != all.begin()) { auto p = std::prev(i); if (p->first + p->second.k.count * 32 > k.dst) i = p; } while (i != all.end() && i->first < e) { c.lost += !i->second.batch; i = all.erase(i); } all[k.dst] = { k, (u32)stat_flips };
+        c.meshes++; c.vertices += k.count; c.moved += k.morphs != 0; (k.src >> 28 == 3 ? c.src3 : k.src >> 28 == 2 ? c.src2 : k.src >> 28 == 12 ? c.srcc : c.srcx)++; if (k.job != c.job) c.job = k.job, c.jobs++, c.bones += k.bones; }
+    if (s >> 28 == 2) { auto i = all.upper_bound(s); E* e = i == all.begin() ? nullptr : &std::prev(i)->second; if (e && e->k.dst + e->k.count * 32 <= s) e = nullptr;
+        if (stride == 32) { c.draws++; if (!e) c.outside++; else { if (base == e->k.dst) c.at_start++; else c.inside++; if (s + n > e->k.dst + e->k.count * 32) c.over_end++; c.age[std::min<u32>((u32)stat_flips - e->flip, 5)]++; if (e->batch != batch) { e->batch = batch; c.again++; } } } else if (e) c.other_in++; }
+    if (stat_flips - last >= 600) { last = (u32)stat_flips; kz_log("SKIN: draws %llu: at a mesh's start %llu, inside %llu, not of any %llu, past its end %llu; other strides inside one %llu; age 0..5+ %llu %llu %llu %llu %llu %llu; meshes by batch %llu | meshes %llu (with moves %llu), vertices %llu, jobs %llu, bones %llu; source 3x %llu 2x %llu Cx %llu else %llu; never drawn %llu; known %zu", c.draws, c.at_start, c.inside, c.outside, c.over_end, c.other_in, c.age[0], c.age[1], c.age[2], c.age[3], c.age[4], c.age[5], c.again, c.meshes, c.moved, c.vertices, c.jobs, c.bones, c.src3, c.src2, c.srcc, c.srcx, c.lost, all.size()); const u32 j = c.job; c = {}; c.job = j; }
+}
 static void draw_now() {
     if (!unexpected.empty()) kz_fatal(nullptr, "gpu: %s = %08X is not implemented (method %04X)", what_is(unexpected[0] * 4), reg[unexpected[0]], unexpected[0] * 4);
     frame_stats.draws++; if (!render_on) return; static const bool eager = !getenv("KZ_LAZY"); if (((eager && !(releases.empty() && counts.empty())) || farthest_waiting) && frame_stats.draws % 16 == 0) { batch_poll(); deliver(); } // jobs wait for these
@@ -624,6 +637,7 @@ static void draw_now() {
         if (is_bare_blood() && at_block[0] == b && (R(VTXFMT) & 15) == VT_F && (R(VTXFMT) >> 4 & 15) >= 2 && bl[b].stride >= 8) { // a copy of our own, the outer ring moved
             static std::vector<u8> own; own.assign(guest(s), guest(s) + n); const u32 first = start[0] + ix.lo * bl[b].stride - s; widen_blood(own.data() + first, bl[b].stride, std::min(ix.hi - ix.lo + 1, (n - first - 8) / bl[b].stride + 1));
             RingPtr r = vring_alloc(n, s & 3); memcpy(r.p, own.data(), n); bl[b].off = r.off - s; continue; }
+        if (extern void skin_look(u32, u32, u32, u32, u64); true) { u32 base = ~0u; for (u32 q = vi.in_mask; q; q &= q - 1) { const u32 a = __builtin_ctz(q); if (!imm && !use_inline && at_block[a] == b) base = std::min(base, start[a]); } if (base != ~0u) skin_look(base, s, n, bl[b].stride, cur->id); } // TEST
         if (u32 place; mirror(s, n, place)) { bl[b].off = place; continue; }
         bool there = false; Sent* const again = sent_find(s, n, there); if (there) { bl[b].off = again->off; audit::count(audit::VERTEX_AGAIN, n); continue; } if (audit::on) { audit::count(mirror_no, n); if (audit::hash_now.load(std::memory_order_relaxed)) { const bool same = audit::same((u64)s << 32 | n, guest(s), n); if (same) audit::count(audit::SAME_VERTEX, n); const u64 a0 = audit::now(); audit::put(audit::VERTICES, a0, a0, s, same, n); } } RingPtr r = vring_alloc(n, s & 3); if (n < 192) memcpy(r.p, guest(s), n); else chore({ [](const Chore& c) { memcpy(c.dst, c.src, c.n); }, r.p, guest(s), n }); bl[b].off = r.off - s; if (again) *again = { s, n, bl[b].off, chores_settled, cur->id }; }
     u32 imm_off = 0; if (imm) { RingPtr r = vring_alloc(imm * 256, 0); memcpy(r.p, immediate.data(), (size_t)imm * 256); imm_off = r.off; } else if (use_inline) { RingPtr r = vring_alloc((u32)inline_words.size() * 4, 0); memcpy(r.p, inline_words.data(), inline_words.size() * 4); imm_off = r.off; }

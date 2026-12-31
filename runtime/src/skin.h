@@ -2,6 +2,7 @@
 // (+0x44 of the job's context) the work is done here and the program is left with nothing to do.
 #pragma once
 #include "spu.h"
+#include <atomic>
 
 struct SkinJob {
     SpuThread& s; u32 cx = 0, room[6] = {}; std::vector<u8> made; std::vector<std::pair<u32, u32>> parts; // KZ_SKIN_CHECK: what this makes, and where the program will put the same (address, size)
@@ -19,3 +20,4 @@ private:
     void work();
 };
 extern const int skin_mode;
+struct SkinNote { u32 dst, src, count, type, morphs, bones, job; }; extern SkinNote skin_notes[1 << 16]; extern std::atomic<u32> skin_noted; // TEST

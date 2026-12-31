@@ -72,6 +72,7 @@ void mesh_run(const Mesh& e, u8* out, const Matrix* now, const Matrix* old) {
 }
 }
 
+SkinNote skin_notes[1 << 16]; std::atomic<u32> skin_noted; // TEST
 SkinJob::SkinJob(SpuThread& s, const kz::SpuProgram& p, u32 offset) : s(s) { if (skin_mode && offset == 0x30 && !strcmp(p.name, "wws23")) { cx = kz::spu_word0(s.c.r[3]) & kSpuLsMask; if (cx & 15 || cx > kSpuLsSize - 0x80) cx = 0; } }
 
 void SkinJob::work() {
@@ -92,6 +93,7 @@ void SkinJob::work() {
     static bool said; if (!said) { said = true; kz_log("KZ_SKIN=%d%s", skin_mode, check ? ", checked" : ""); }
     if (check) { for (u32 i = 0; i < n; i++) { moved_meshes += all[i].morphs != 0; two_dirs += all[i].type; meshes++; } u32 size = 0; for (u32 i = 0; i < n; i++) size += all[i].count * 32; made.resize(size); u32 to = 0; for (u32 i = 0; i < n; i++) { mesh_run(all[i], made.data() + to, now, old); parts.push_back({ all[i].dst, all[i].count * 32 | all[i].type << 31 }); to += all[i].count * 32; } return; }
     for (u32 i = 0; i < n; i++) mesh_run(all[i], g_mem + all[i].dst, now, old);
+    { static std::atomic<u32> jobs; const u32 j = jobs++; for (u32 i = 0; i < n; i++) { const u32 k = skin_noted.fetch_add(1); skin_notes[k & 0xFFFF] = { all[i].dst, all[i].src, all[i].count, all[i].type, all[i].morphs, bones, j }; } } // TEST
     ls_w32(s, sp + 80, 0); ls_w32(s, list + 20, 0); // no bones, no meshes: only the end is left
 }
 
