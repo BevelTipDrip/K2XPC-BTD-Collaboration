@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**53 changes in use**, 40 built but not used, 9 tried and dropped, 8 for measuring. Last card changed: 2026-12-31.
+**53 changes in use**, 41 built but not used, 9 tried and dropped, 8 for measuring. Last card changed: 2026-12-31.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -252,6 +252,7 @@ These work, but are not in the set we use, because the gain was too small or was
 | [shadows-native](../changes/spurs/shadows-native.md) | The lists of what casts shadows, made on the game's memory instead of copies. | 162 → 24 us a run (on tape) |
 | [sharp-shadows](../changes/renderer/sharp-shadows.md) | The game looks at a few places of its shadow map a fixed way apart, so edges stand there several times or in steps. SOFT looks at many: sharp at the feet, softer farther away; only close by, to the middle, or everywhere. | looks, not speed |
 | [skin-card](../changes/renderer/skin-card.md) | Figures that move with bones were worked out by the processor, written to memory and copied to the graphics card. Now the card does it itself, right before it draws them. | PC, at the bridge: 1 % / 0.1 % low 177 / 157 → 198 / 177, the drawing thread 4.22 → 3.73 ms a frame, 8.1 → 0.8 MB of vertices copied |
+| [skin-groups](../changes/spurs/skin-groups.md) | Getting a body's bones ready was 70 small jobs a frame, each with 18 KB copied first and a trip through the job manager. Now one job reads where the data lies and does the next ones on the list as well. | skinning jobs 0.26 → 0.09 ms a frame, all SPU work 3.6 → 3.2 (PC at 60) |
 | [steady-clock](../changes/launcher/steady-clock.md) | On the Steam Deck the port holds the graphics chip at the clock that is right for 30 frames a second. At 60 it needs more now and then; now the clock can be chosen. | with ten native programs and a frame in reserve: 60 fps, 0.0 to 0.3 % of the frames off by over 2 ms |
 | [synth-native](../changes/spurs/synth-native.md) | Every sound that plays was unpacked, filtered and mixed by translated SPU code on copies. Now it is C++ that reads the samples where they lie. | 60 → 6 us a job |
 | [vertices-native](../changes/spurs/vertices-native.md) | The corners of each particle on the screen, worked out where the data lies. | 14 → 1.6 us a job (on tape) |

@@ -27,7 +27,8 @@ STEAM DECK (ff8d1db, recording build; MSAA 2X, 60, screen 60 Hz, automatic clock
   The explosion (route-canisters, route/blast; 264 and 281 frames with 20 and more ray jobs a frame; it went off at 28 s in both):
   off (ge-0)  0.54     3.38 (507)   1.07 (160)   0.54 (106)   6.34 (33)   21.62 (917)           6.67      28.29      19.19 / 21.6
   3 (ge-3)    0.51     2.94 (36)    0.02 (3)     0.00         5.56 (33)   19.19 (186)           2.70      21.89      18.66 / 19.7
-  60 held in all four. The frames are those handed over, not those on the screen. Expected had been 2 to 2.5 ms.
+  60 held in all four, no refresh without a new picture in the second level (tools/linux/deck/read/shown.py). CORRECTED the same evening: "frames" above is when the reader was through with a frame's commands (the FLIP rows), not the hand-over: it says nothing
+  about what is seen. Expected had been 2 to 2.5 ms.
 
 Without the game (tools/spu/groups): the manager's runs on tape, one job each against groups: the same parts and lights in the same order, all other memory the same: 136 taped and 1,097 changed runs, none different; 53 to 68 us against 33 to 34.
 Updates of a tape one after another against the same in one job: 75 groups of 12 to 16, all memory the same (but the job manager's own place in its list).

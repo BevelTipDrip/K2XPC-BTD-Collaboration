@@ -69,7 +69,7 @@ manager (wws03) puts up to 16 parts (or 256 particles) on one job of wws02, whic
 - PC, second level, cap 60, ms of worker time a frame: jobs 3.48 → 3.05, job managers 1.61 → 0.53, **together 5.10 → 3.58**; 631 → 142 runs. With 1 alone 4.00. In an explosion all jobs 6.1 → 4.9 ms.
 - The bridge at 237 does not tell them apart: 1 % / 0.1 % low 237.0 / 235.4 off, 237.0 / 236.9 on, no frame over 5 ms in 48 s in either.
 - Without the game (`tools/spu/groups/groups.sh`): the same parts and lights in the same order in 1,233 manager runs, the same memory after 75 grouped jobs. Not covered there: the vertices of a group and several workers at once; those only in the game.
-- **Steam Deck, 60: jobs and job managers together 22.1 → 17.7 ms a frame in the second level, 28.3 → 21.9 in an explosion**; the managers alone 6.6 → 2.9 and 6.7 → 2.7. 60 held in either; the longest frame of the explosion 21.6 → 19.7 ms.
+- **Steam Deck, 60: jobs and job managers together 22.1 → 17.7 ms a frame in the second level, 28.3 → 21.9 in an explosion**; the managers alone 6.6 → 2.9 and 6.7 → 2.7. 60 held in either.
   Not tried: the tank battle.
 
 ## History and pitfalls

@@ -65,7 +65,8 @@ card waits is counted down once, by as many.
 [Data](../../docs/data/skin-groups-2026-12-31.txt).
 
 - PC, second level at 60: wws23 0.26 → 0.09 ms, managers 0.60 → 0.41 to 0.45, together 3.63 → 3.05 to 3.28 (three runs; two of the same version lie 0.23 apart). The bridge at 237: no frame over 5 ms in 48 s.
-- **Steam Deck: not measured yet.** Expected: most of the 1.7 ms that these jobs cost there with the way between them.
+- Steam Deck, at 80 Hz: wws23 0.58 → 0.28 ms (59 → 17 runs), managers 2.34 → 2.04, together 13.4 → 12.8 ms a frame in the second level. In an explosion wws23 0.43 → 0.13; the sum was not lower there (other programs did more in that run).
+  Less than expected (some 1.3 at that rate).
 - Tapes `level2` and `tasks`: every one of 359,023 words that differ from the program's by rounding is the same as with [[skin-native]]: the same to the last bit.
 - `tools/spu/neighbours/neighbours.sh` (15 s): 1.2 million jobs on one list, taken by six workers (four of them also by `next`) while a main thread puts them there: each once. 160 taped jobs in 11 groups against one after another: the same memory, the lock opened.
 
