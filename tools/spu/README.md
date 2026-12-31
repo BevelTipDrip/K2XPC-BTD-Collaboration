@@ -13,3 +13,6 @@ they put out does: never into git.
 | `vertices/` | wws01: changed jobs (`go.sh TIMES SEED`), eight threads on one job (`st.sh`), time by kind (`kinds_time.py`) |
 | `soundcheck.py` | compares recordings of the game's sound: loudness, bands, clicks, gaps |
 | `spui/` | an interpreter for SPU code that plays tapes (counts, traces), with a disassembler and a small decompiler |
+| `mix/` | wws27 (2026-12-31): `flat.py`, `emit.py`: straight SPU code to formulas to AVX2; `mutate27.inc`, `fuzz27.py`: changed jobs; `spui.cpp`: snapshots, counts by module |
+| `mp3/` | elf21 and elf22 (2026-12-31): changed frames in chains (`on.py` puts `fuzz.inc` into a checkout's `job_tapes.cpp`; do not commit that) |
+| `lights/` | elf09 and elf11 (2026-12-31): `ssa.py`, `all.py`: a decompiler for whole SPU functions; changed runs (`fuzz9.*`, `fuzz11.inc`, `mkf.sh`, `fz.sh`) and which code they reach (`cov.sh`) |

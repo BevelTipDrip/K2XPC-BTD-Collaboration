@@ -15,7 +15,12 @@ docs:
   - data/long-ticks-2026-12-31.txt
   - data/particle-crash-2026-12-31.txt
 ---
-## Now (2026-12-31)
+## Now (2026-12-31, 16:00): a third less work for the SPU programs; the battle itself is still to be played
+
+[[skin-card]], [[mix-native]], [[mp3-native]], [[decals-native]], [[lights-list-native]], [[schedule-native]], [[list-start]]: in the second level 23.6 to 15.3 ms a frame before the last two ([data](../docs/data/skin-card-2026-12-31.txt), 5). Next: the user plays the tank battle with it.
+Left, and larger than any program: the time between the jobs (some 6 ms a frame, [[spu-work-on-the-gpu]]).
+
+## Before (2026-12-31)
 
 **On the desktop the same place drops below 237 in one direction, and there the drawing thread is the limit** ([data](../docs/data/long-ticks-2026-12-31.txt), 6 to 8; first read wrongly as the logic tick). 3,300 to 3,900 draws and some 1,070 vertex uploads a frame at LEVEL OF DETAIL 300; the uploads are half of its time. The line of finished frames runs empty, so frames of 6.5 to 7 ms reach the screen. Next: F9 of the user in both directions, then what the uploads are ([[drawing-thread]]).
 

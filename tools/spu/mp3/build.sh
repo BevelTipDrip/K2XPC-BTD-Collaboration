@@ -1,0 +1,1 @@
+S=<scratch>/agent-mp3; cd "<workspace>/spu-work/light"; git checkout -q runtime/src/job_tapes.cpp; py -3.14 $S/fuzz/on.py $S/fuzz; . ./env.sh; ninja -j 4 -C build/svc kz2 2>&1 | grep -E " error|FAILED" | cut -c1-300

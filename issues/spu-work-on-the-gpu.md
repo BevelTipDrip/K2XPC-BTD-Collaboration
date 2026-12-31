@@ -41,7 +41,16 @@ Asked by the user ("let's look into the particles. It might be worth looking int
 3. **Done: [[light-probes]], with a framework for the next ones, [[native-functions]].** Light probes (wws05, 2.9 worker-ms, 560 runs of 5 us): nine functions, three make half of it: the easiest program to do natively as a whole.
 4. wws02 natively: no single spot; a third of it is transfers, half of those atomic.
 
-## Now (2026-12-31): the user asks for skinning on the card again
+## Now (2026-12-31, 15:40): skinning is on the card, and the sound is native
+
+**[[skin-card]]**, **[[mix-native]]**, **[[mp3-native]]**, **[[decals-native]]**, **[[list-start]]**: on the Deck all SPU programs together 23.6 to 15.3 ms a frame ([data](../docs/data/skin-card-2026-12-31.txt), 5). Since 15:45 also **[[lights-list-native]]** and **[[schedule-native]]** (elf09, elf11).
+**What is left there** (second level, ms a frame): wws02 particles 2.8, wws04 ray casts 1.5, elf08 1.4, elf13 1.3, elf04 1.1, wws01 0.9, elf15 threats 0.9, wws24 0.7, wws23 0.7, elf09 0.6, wws05 0.6, elf01 0.6.
+**The largest cost outside of all of them** (an audit of the user's battle by a sub-agent): between the jobs, in the job manager that is only translated, some 6 ms a frame without the recorder, 2.5 us a job, of which the 770 small particle jobs take 3.4. To decide by the user: fewer, larger particle jobs.
+How it would go (read, not tried): wws05's light inside wws03 (take the system's lock at +200, write +170, let go; the count of light jobs at +C8 stays one up for the run); several systems in one wws02 job (the running count +C must match what the jobs take off; a job into the list before the ready count
+rises; systems that still wait for rays, +158, last; one that is given back needs a job of the old kind). To measure first: how much longer wws03 gets, as every frame waits for it.
+**Corrected:** elf13's own share lies inside elf13; the battle's total is 29.7 ms, not 31.2.
+
+## Before (2026-12-31): the user asks for skinning on the card again
 
 "We had discussed moving skinning to the GPU, would doing that also reduce the draw calls? As I understand it, it would. The deck also has lots of room to spare on the GPU [...] so anything that can be moved off of the CPU to the GPU will likely increase performance." It does not lower the number of draws: each mesh is drawn as often as before. But what set it aside in December (the frame got no shorter with less work beside the chain) no longer holds: on the Deck in the battle the processor is the limit, and wws23 is its largest item, 5.23 of 31.2 ms a frame, although native. On the PC the drawing thread is the limit, and skinned vertices are most of what it copies (700 of 1,012 draws with vertices from the SPUs, [data](../docs/data/bridge-2026-12-31.txt), end). Proposed to the user as the next step, before one buffer for all draws' data.
 **To settle first:** does the main thread read skinned vertices (no other SPU program does, [[skin-native]])? The kernel in skin.cpp is the reference.

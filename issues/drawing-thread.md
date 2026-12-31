@@ -14,6 +14,7 @@ cards:
   - "[[ring-vram]]"
   - "[[vertex-keep]]"
   - "[[draw-unchanged]]"
+  - "[[skin-card]]"
 issues:
   - "[[main-thread-waits]]"
   - "[[upstream-contributions]]"
@@ -23,7 +24,12 @@ docs:
   - data/f9-recorder-2026-12-24.txt
   - data/series-second-half-2026-12-24.txt
 ---
-## Now (2026-12-31, afternoon): 2 is built and holds
+## Now (2026-12-31, 16:00): at the bridge it is not the limit any more
+
+With [[draw-unchanged]] and [[skin-card]] it needs 3.1 to 3.3 ms a frame there, not 4.0; on the screen 1 % / 0.1 % low 193 / 176 and 192 / 172 to 237 / 207 and 237 / 226 ([data](../docs/data/skin-card-2026-12-31.txt), 6). In the PC's test version (setup/skin-and-sound-2026-12-31 b51151a), waiting for the user's own try.
+Later, agreed with the user: one buffer for the data of all draws ("we can attack the buffer later"), then the shadow maps' draws merged.
+
+## Before (2026-12-31, afternoon): 2 is built and holds
 
 **[[draw-unchanged]]** (the user: "Yes, let's do that, everything on the list is a good candidate."): at the bridge 1.11 to 0.98 us a draw, on the screen 181.9 / 160.7 and 202.5 / 179.4 to 212.0 / 188.3 and 236.7 / 198.2 (1 % / 0.1 % low, two runs of 48 s each). In the test version, waiting for the user's own try. Next on the list was one record for each draw in one big buffer; measured before building it: it saves the recorder at most 0.3 to 0.5 ms a frame, which is not the limit on the PC, and this thread nothing. Skinning on the card promises more, here and on the Deck ([[spu-work-on-the-gpu]]); the shadow maps on a thread of their own only if still needed. A core of its own: the user is thinking about it; MediEvil's try was rejected.
 

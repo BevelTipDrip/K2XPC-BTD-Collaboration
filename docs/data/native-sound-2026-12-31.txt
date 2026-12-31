@@ -1,0 +1,17 @@
+The last large SPU programs written anew by sub-agents, 2026-12-31: MP3 (elf21, elf22), the mixer (wws27), decals (wws00). Tapes on the PC, others compiling beside it; us a job, least / first run.
+                         translated     natively       right / compared, natively
+elf21  MP3 stereo        279 / 320      8.6 / 12.7     93 / 93, 92 natively        tapes level2, tasks
+elf22  MP3 surround      481 / 498      21 / 30        63 / 63, 63
+wws27  mixer             82 / 123       9 / 18         2,500 / 2,500; the 45 whole jobs all natively     tape mixer (new: older tapes had no long run)
+wws00  decals            8 to 11 / 10 to 13   2.1 to 3.5 / 4.2 to 6.2     160 / 160, 160
+elf09  the lights' list  114 / 132     24 / 41        40 / 40, 40                   tape tasks; 14,400 changed runs equal
+elf11  order of the lists 70 / 151     8 / 23         40 / 40, 40                   tape tasks; 24,800 changed runs equal
+All again in the merged version (setup/skin-and-sound-2026-12-31 f1a0afb), and elf06, 07, 08: 40 of 40 each.
+
+In the game, PC, 116 s on the way to the bridge, sound recorded (KZ_AUDIO_DUMP) with everything new and with KZ_MIX_NATIVE=0,KZ_MP3_NATIVE=0 (tools/spu/soundcheck.py; half seconds against each other):
+            peak   channels, dB   clicks   silent   ten bands, dB
+   new      2.03   -11 -11        0        0.3 %    40 37 34 31 30 25 20 14 4 -9
+   as was   1.83   -12 -11        1        0.4 %    38 37 34 31 29 25 20 14 5 -8
+   Loudness by half seconds: correlation 0.975 over 116 s without a shift, 1.6 dB apart in the middle (the battle is not the same twice). Not listened to.
+
+Frames in these two runs, the first 12 s of the held view, 1 % / 0.1 % low: new 227.4 / 195.3, with the sound as was 195.3 / 172.8 (one run each; a helper was compiling: do not take the difference for the sound's).

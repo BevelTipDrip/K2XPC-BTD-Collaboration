@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-102 card(s).
+109 card(s).
 
 ## runtime
 
@@ -39,6 +39,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [animation-native](spurs/animation-native.md) | active | off | candidate | KZ_ANIM_NATIVE: the animation jobs (wws24) as a whole in C++, on the game's memory |
 | [aside-default](spurs/aside-default.md) | active | off | submitted | KZ_ASIDE=1 (upstream's switch): only the particles' ray casts go to the task workers, skinning and vertices stay with the jobs |
 | [collide-native](spurs/collide-native.md) | active | off | submitted | KZ_COLLIDE=1: the largest function of Havok's collision program (elf01 23878), natively: the triangles of a shape near a box |
+| [decals-native](spurs/decals-native.md) | active | off | no | KZ_DECALS_NATIVE: the marks of bullets and blasts (wws00) as a whole job in C++ |
 | [feeder-native](spurs/feeder-native.md) | active | off | candidate | KZ_FEEDER_NATIVE: the particle manager (wws03), which hands out the update's jobs, as a whole job in C++ |
 | [forward-native](spurs/forward-native.md) | active | off | candidate | KZ_FORWARD_NATIVE: the draw list of transparent things (elf07) as a whole in C++ |
 | [frame-ahead](spurs/frame-ahead.md) | rejected | off | no | KZ_FRAME_AHEAD: the main thread begins its next frame while the draw lists of this one are written (rejected) |
@@ -47,10 +48,14 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [kdtree-native](spurs/kdtree-native.md) | active | off | candidate | KZ_KDTREE_NATIVE: the rays of sounds, logic and physics, and the tree over the world (elf04), natively |
 | [light-probes](spurs/light-probes.md) | active | off | submitted | KZ_LIGHT_PROBES=1: the light on moving objects (wws05), natively |
 | [lights-early](spurs/lights-early.md) | active | off | submitted | KZ_LIGHTS_EARLY: the lights task and the shadow map tasks run beside the geometry task, not after it |
+| [lights-list-native](spurs/lights-list-native.md) | active | off | no | KZ_LIGHTS_NATIVE: the lights' list of commands (elf09) in C++ |
 | [list-halves](spurs/list-halves.md) | active | off | submitted | KZ_LIST_HALVES=1: the geometry pass's draw list is written by two tasks, half each |
+| [list-start](spurs/list-start.md) | active | off | no | The draw lists (elf06, elf07, elf08) start without their whole program in the local store |
 | [list-transfers](spurs/list-transfers.md) | active | on | submitted | Transfers of the draw-list programs without the long way (KZ_LIST_TRANSFERS=0: as before) |
 | [loads-used](spurs/loads-used.md) | active | on | candidate | SPU loads: an input that was put off and that its job has had is dropped, not brought into the local store after all |
 | [mesh-triangle](spurs/mesh-triangle.md) | active | off | submitted | KZ_TRIANGLES=1: Havok's function that makes the shape of one triangle of a mesh, natively in elf01, elf04 and wws04 |
+| [mix-native](spurs/mix-native.md) | active | off | no | KZ_MIX_NATIVE: the sound mixer (wws27) with its MP3 module as a whole job in C++ |
+| [mp3-native](spurs/mp3-native.md) | active | off | no | KZ_MP3_NATIVE: the MP3 decoders (elf21 stereo, elf22 surround) as whole jobs in C++ |
 | [native-functions](spurs/native-functions.md) | active | on | submitted | native.h: write a function of an SPU program in C++, and check it against the original in the game |
 | [particle-feeders](spurs/particle-feeders.md) | active | off | submitted | KZ_PARTICLE_FEEDERS: two programs hand out the particle update's jobs, each from its own part of the list |
 | [particle-rays](spurs/particle-rays.md) | active | off | no | KZ_PARTICLE_RAYS=0: the particles' rays (wws04) hit nothing, without a look: a test of how much the frames wait for them |
@@ -71,6 +76,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [regflow-interrupts](spurs/regflow-interrupts.md) | active | on | submitted | spurecomp: an SPU's switching of interrupts stores the registers only when a handler really runs |
 | [regflow-tail-calls](spurs/regflow-tail-calls.md) | active | on | submitted | spurecomp: a jump into a function from a table is a call and a return in one, so Havok's programs keep registers in host variables |
 | [reverb-native](spurs/reverb-native.md) | active | off | candidate | KZ_REVERB_NATIVE: the reverb of the sound (elf20) as a whole job in C++ |
+| [schedule-native](spurs/schedule-native.md) | active | off | no | KZ_SCHEDULE_NATIVE: the order of the draw lists (elf11) in C++ |
 | [shadow-parts](spurs/shadow-parts.md) | active | off | candidate | KZ_SHADOW_PARTS: the sun's shadow maps are written by two or three tasks |
 | [shadow-small](spurs/shadow-small.md) | active | off | no | KZ_SHADOW_SMALL: how small a thing may look and still throw a shadow |
 | [shadows-native](spurs/shadows-native.md) | active | off | candidate | KZ_SHADOWS_NATIVE: the draw lists of the shadow maps (elf06) as a whole in C++ |
@@ -113,6 +119,7 @@ _the RSX command stream to Vulkan: shaders, surfaces, textures, pipelines, MSAA,
 | [ring-vram](renderer/ring-vram.md) | active | off | no | KZ_RING_VRAM: the index and constant ring in video memory written through the PCIe BAR, so draws read VRAM, not system memory |
 | [sets-spread](renderer/sets-spread.md) | active | on | submitted | Texture sets are taken back a few at a time, oldest first (KZ_SETS_SPREAD=0: all at once) |
 | [sharp-shadows](renderer/sharp-shadows.md) | active | off | no | SHADOW EDGES: SOFT, and how far it goes (SHADOW SOFTENING DISTANCE) |
+| [skin-card](renderer/skin-card.md) | active | off | no | KZ_SKIN_CARD: the graphics card works out the engine's skinned vertices |
 | [small-textures](renderer/small-textures.md) | active | on | candidate | Small textures share images of 256 layers and are found by their contents (KZ_SMALL_TEXTURES=0: off) |
 | [textures-stay](renderer/textures-stay.md) | active | on | submitted | Textures stay on the card for 20 seconds, up to an eighth of its memory; four times as many texture sets are kept |
 | [vertex-keep](renderer/vertex-keep.md) | active | off | submitted | KZ_VERTEX_KEEP: the level's geometry stays in video memory until it changes; a range drawn twice in a batch is sent once |
