@@ -148,7 +148,7 @@ const int tick_started = [] {
                 ResumeThread(h); if (got) now.push_back(s);
             }
             while (tick_from.load() == from) Sleep(0); const u64 took = gcm_time_ns() - from; std::lock_guard k(tick_lock);
-            const bool keep = (took > 5000000 || ticks_seen.size() % 50 == 0) && tick_kept.size() + now.size() < tick_kept.capacity(); if (keep) tick_kept.insert(tick_kept.end(), now.begin(), now.end());
+            const bool keep = tick_kept.size() + now.size() < tick_kept.capacity(); if (keep) tick_kept.insert(tick_kept.end(), now.begin(), now.end());
             ticks_seen.push_back({ from, took, keep ? (u32)now.size() : 0 });
         }
     }).detach(); return 1;
