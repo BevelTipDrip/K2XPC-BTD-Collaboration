@@ -325,7 +325,9 @@ static void test_fibers() {
 // The cheats in the campaign, in SKIRMISH and in a match with others (net_online), through the functions the game calls: its own for guns and grenades, a stand-in for the one that draws the crosshair
 static u32 cross_gun, cross_res; static u8 cross_hidden;
 static PPU_FUNC(cross_draw) { cross_hidden = P(cross_res + 37)[0]; } static PPU_FUNC(cross_weapon) { ctx.r[3] = cross_gun; } static PPU_FUNC(cross_settings) { ctx.r[3] = cross_res; }
+bool net_switch(bool now); // net.cpp
 static void test_cheats_online() {
+    const bool net_was = net_switch(true); struct Back { bool was; ~Back() { net_switch(was); } } net_back{ net_was };
     auto code = [](u32 f) -> PPUFunc*& { return kz_func_table[(f - kz_text_begin) / 4]; }; auto on = [](int row, int v) { while (gfx_now(row) != v) gfx_step(row, 1); };
     u32 top = 0x0F100000; mem_commit(top, 0x10000); /* where the game has its own memory */ auto zero = [&](u32 n) { const u32 a = top; top += n + 15 & ~15u; memset(P(a), 0, n); return a; }; auto put = [](u32 a, float f) { st32(P(a), std::bit_cast<u32>(f)); };
     const u32 PROFILE = 0x11B0780, STATE = 0x11B0790, was_profile = ld32(P(PROFILE)), was_state = ld32(P(STATE)), p = zero(0x200), state = zero(64); st32(P(PROFILE), p); st32(P(STATE), state); auto playing = [&](u32 what) { st32(P(state + 20), what); };

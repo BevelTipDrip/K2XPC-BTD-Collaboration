@@ -13,7 +13,7 @@ After that PLAY, and in the game WARZONE, JOIN GAME.
 ## Settings
 The launcher's ONLINE page (`launcher_online.cpp`) lists the servers the player has added, this PC first if it hosts. PLAY uses the marked one. The other
 pages are OPEN INVITATION, HOST ON THIS PC, FRIENDS and MORE (name, ONLINE PLAY on or off, a server by its address, other servers with address,
-certificate and RPCN sign-in, under ADVANCED). All text is typed in the launcher (`launcher_entry.cpp`), with a drawn keyboard for the controller and the mouse.
+certificate, under ADVANCED; the RPCN sign-in is there only with `KZ_RPCN=1` or when one is set up already, as nobody has asked the people of RPCN yet). All text is typed in the launcher (`launcher_entry.cpp`), with a drawn keyboard for the controller and the mouse.
 
 What the launcher writes, in `userdata`: `servers.json` and `online_list.cfg` for the added servers and who the player is, `online_here.cfg` for the server on this PC,
 `online.cfg` for a server given by hand, or by an invitation of version 1. k2xpc.cfg has `online` (0 or 1), `online_server` (`list`, `host` or
@@ -255,7 +255,7 @@ Others send it data, so it has fewer rights than K2XPC. `services_tests ... loca
 - **SVO** (tunnel, menus, statistics) has no administrator rights and no privileges, but opens files as the user does. Shut in it does not start: Windows' TLS
   takes only keys from the user's own key store, which such a program cannot write to. This was tried with a restricted, a write-restricted and a low-integrity token.
 - Neither can start other programs. Together they get 1.5 GB of memory, each at most 1 GB. The network is not limited by this.
-- Before the start the launcher tries whether the program could open what it needs. In a folder where it could not, it gets the next larger rights, and K2XPC's log says so.
+- Before the start the launcher tries whether the program could open what it needs. In a folder where it could not, it gets the next larger rights, and K2XPC's log says so. With K2XPC's own rights it is never started.
 - `userdata/server_horizon.log` and `server_svo.log` begin anew with each start. At 8 MB one is moved to `server_horizon.old.log` or `server_svo.old.log`, which is replaced each time.
 - With a tunnel in `host.json` and `"InvitationOnly": false` in `Horizon/static/medius.json` neither program starts; the log says why.
 
@@ -281,6 +281,8 @@ Ports are the server's: universe 10071, sign-in 10075, lobby 10078, matches 1007
 - The line under the title of eleven pages of a match says whether it is ranked (port_menu.cpp, `edit_titles`): the rules of the match lie behind 0x11B077C, +60, there +759 ranked, +748 the number of bots.
 - If a result does not count in full, the server says why in its answer to `Game_Finish_Submit.jsp`: `ceTrace("PORTw...")` before `gScoreProcessor:Close()`. The page that sent it cannot be reached from there (its scripts
   run in another browser of the game), and without `Close` the game waits 25 seconds and calls it a server error. The box in which it says that a player was removed shows the text (`edit_results`).
+- **A server's pages cannot use the port's menu.** They reach the same `ceTrace` as ours. So every `"PORT..."` in a page of ours gets a key made anew at each start (`page_key` in port_menu.cpp), and without it only
+  `PORTw`, `PORTk`, `PORTe` and `PORTnB` do anything: they have no room for a key, and none of them changes anything of the player's. Anything else is left out and logged.
 - `game/tempgame.jsp` belongs to the statistics, which the server keeps (`server/data`). On a server without that page the game offers to play without them.
 - The game hands the players it met to the console's list (`sceNpBasicAddPlayersHistoryAsync`) and keeps the number of that request until it is told that it is
   done. It does not leave the network while another player waits to be handed over. `net.cpp` answers with 0, "nothing pending". A number that was never

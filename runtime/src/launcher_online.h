@@ -32,6 +32,7 @@ void detach();                                     // the window is closing
 bool open();                                       // one of these pages is shown, not the game's
 int buttons(const Add& add, const std::wstring& keep); // theirs; the one to choose: that called `keep`, if it is still there; -1: the game's page has its own; -2: none, a key of the drawn keyboard is chosen
 void main_buttons(const Add& add);                 // beside PLAY on the game's page
+bool trouble();                                   // online play is on and its server cannot be reached: main_buttons has PLAY OFFLINE
 void play();                                       // PLAY
 bool back();                                       // Esc and B; false: on the game's page
 const wchar_t* title();                            // of the page (Linux)

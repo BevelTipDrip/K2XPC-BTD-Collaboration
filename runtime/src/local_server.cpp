@@ -119,9 +119,9 @@ bool can_work(HANDLE token, const fs::path& server, const Program& p) { // wheth
     else ok = ok && writes(server) && writes(server / "SVO/static") && writes(server / "Horizon/static");
     RevertToSelf(); return ok;
 }
-HANDLE rights(const fs::path& server, const Program& p) { // the least with which it works in this folder; null: K2XPC's own
+HANDLE rights(const fs::path& server, const Program& p) { // the least with which it works in this folder; null: it is not to run, as K2XPC's own rights are more than a server needs
     if (p.shut_in) { open_folder(server); Handle t(fewer_rights(true)); if (t && can_work(t.h, server, p)) { HANDLE r = t.h; t.h = nullptr; return r; } kz_log("server: this folder does not allow %ls to be shut in, it runs as SVO does", p.name); }
-    Program open = p; open.shut_in = false; Handle t(fewer_rights(false)); if (t && can_work(t.h, server, open)) { HANDLE r = t.h; t.h = nullptr; return r; } kz_log("server: %ls runs with the rights of K2XPC", p.name); return nullptr;
+    Program open = p; open.shut_in = false; Handle t(fewer_rights(false)); if (t && can_work(t.h, server, open)) { HANDLE r = t.h; t.h = nullptr; return r; } kz_log("server: %ls cannot run with fewer rights than K2XPC in this folder, so it does not run", p.name); return nullptr;
 }
 
 // The server adds to its log, wherever the end is: a log that has grown too long becomes server_x.old.log, and the server goes on in the emptied one
@@ -137,10 +137,10 @@ DWORD spawn(HANDLE j, const fs::path& root, const Program& p) { // 0, or Windows
     if (!log) log.h = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);
     SIZE_T n = 0; InitializeProcThreadAttributeList(nullptr, 3, 0, &n); std::vector<char> b(n); STARTUPINFOEXW si{}; si.StartupInfo.cb = sizeof si; si.lpAttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(b.data());
     if (!InitializeProcThreadAttributeList(si.lpAttributeList, 3, 0, &n)) return GetLastError();
-    HANDLE give[2] = { none.h, log.h }; DWORD alone = PROCESS_CREATION_CHILD_PROCESS_RESTRICTED; const Handle token(rights(root / "server", p)); constexpr DWORD flags = DETACHED_PROCESS | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT; DWORD err = 0; PROCESS_INFORMATION pi{}; auto env = environment(); const fs::path program = exe(root, p); std::wstring line = L"\"" + program.wstring() + L"\"";
+    HANDLE give[2] = { none.h, log.h }; DWORD alone = PROCESS_CREATION_CHILD_PROCESS_RESTRICTED; const Handle token(rights(root / "server", p)); if (!token) { DeleteProcThreadAttributeList(si.lpAttributeList); return ERROR_ACCESS_DENIED; } constexpr DWORD flags = DETACHED_PROCESS | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT; DWORD err = 0; PROCESS_INFORMATION pi{}; auto env = environment(); const fs::path program = exe(root, p); std::wstring line = L"\"" + program.wstring() + L"\"";
     si.StartupInfo.dwFlags = STARTF_USESTDHANDLES; si.StartupInfo.hStdInput = none.h; si.StartupInfo.hStdOutput = si.StartupInfo.hStdError = log.h;
     if (!UpdateProcThreadAttribute(si.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, give, sizeof give, nullptr, nullptr) || !UpdateProcThreadAttribute(si.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, &j, sizeof j, nullptr, nullptr) || !UpdateProcThreadAttribute(si.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY, &alone, sizeof alone, nullptr, nullptr)
-        || !(token ? CreateProcessAsUserW(token.h, program.c_str(), line.data(), nullptr, nullptr, TRUE, flags, env.data(), program.parent_path().c_str(), &si.StartupInfo, &pi) : CreateProcessW(program.c_str(), line.data(), nullptr, nullptr, TRUE, flags, env.data(), program.parent_path().c_str(), &si.StartupInfo, &pi))) err = GetLastError();
+        || !CreateProcessAsUserW(token.h, program.c_str(), line.data(), nullptr, nullptr, TRUE, flags, env.data(), program.parent_path().c_str(), &si.StartupInfo, &pi)) err = GetLastError();
     DeleteProcThreadAttributeList(si.lpAttributeList); if (!err) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); } return err;
 }
 std::string narrow(const std::wstring& w) { const auto u = fs::path(w).u8string(); return { reinterpret_cast<const char*>(u.data()), u.size() }; }

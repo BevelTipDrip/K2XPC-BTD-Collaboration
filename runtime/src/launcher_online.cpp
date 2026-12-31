@@ -335,8 +335,9 @@ Found ask_public() { // all at once, so that one that is off holds up nobody: th
 struct Look { std::atomic<bool> over{ false }; Found f; }; std::shared_ptr<Look> look; // away from the window, and told in follow()
 bool newcomer() { return launcher_player == 1 && where == Where::none && !there(servers_file()); }
 void look_for_server() {
-    InviteLink l; const bool mine = invite_link_find(copied(), l) && !(l == link_seen); if (mine) link_seen = l; else if (look) return; look = std::make_shared<Look>();
-    std::thread([k = look, l, mine] { if (mine) k->f = ask_link(l); else k->f = ask_public(); k->over = true; }).detach();
+    if (InviteLink l; invite_link_find(copied(), l) && !(l == link_seen)) { // whatever lies copied may come from anywhere: its server hears of this PC only when the player says so
+        link_seen = l; ask_first(L"You have copied an invitation to " + wide(l.address) + L". Look at that server? It then sees your internet address.", L"LOOK", [l] { open_link(l); }); return; }
+    if (look) return; look = std::make_shared<Look>(); std::thread([k = look] { k->f = ask_public(); k->over = true; }).detach();
 }
 void joined(Where w) { // on to the game, when it is ready to start
     invitation = {}; online_load(); choose(w); go(Page::none, L"PLAY"); if (host.ready()) online::play(); else tell("You are in. When the game is ready, press PLAY and choose WARZONE in the game.", true);
@@ -508,7 +509,7 @@ bool key(const std::string& k, const std::string& v) {
 }
 void keys(std::ostream& f) { if (online_on) f << "online 1\n"; if (where != Where::none) f << "online_server " << (where == Where::here ? "host" : where == Where::list ? "list" : "address") << "\n"; for (auto& [id, n] : names) f << "online_name " << id << " " << n << "\n"; }
 void load() {
-    root = game_install_root(); if (launcher_player == 2) second_player_setup(); BY_SYSTEM(pad_two_copies(), (void)0); online_load();
+    root = game_install_root(); if (launcher_player == 2) second_player_setup(); if (online_on || launcher_player == 2) BY_SYSTEM(pad_two_copies(), (void)0); /* else a second K2XPC reads controllers as it always did */ online_load();
     if (account_is(invite_file)) page = Page::accounts; else if (!invite_file.empty()) { if (const std::string w = invite_read(invite_file, invitation); w.empty()) page = Page::invitation; else { tell(w); page = Page::home; } } else { offer_invite(); if (online_on) look_around(); /* off: nobody is asked before the player opens ONLINE (go) */ }
     at_start = page == Page::invitation;
 }
@@ -517,7 +518,7 @@ bool direct() {
     if (where == Where::here && server_wrong.empty()) { local_server_start(root); ServerState st; while ((st = local_server_state(&server_wrong)) == ServerState::starting || st == ServerState::off) Sleep(20); if (st == ServerState::on) server_wrong.clear(); else if (server_wrong.empty()) server_wrong = "The server on this PC did not start."; }
     if (server_wrong.empty()) server_wrong = online_prepare(); return server_wrong.empty();
 }
-LaunchChoice finish(LaunchChoice c) { c.user = launcher_user_folder(); if (c.play && online_on && !offline_now && !getenv("KZ_NET")) { _wputenv_s(L"KZ_NET", game_file().c_str()); if (launcher_player == 1 && !me.key.empty() && there(all_file())) _wputenv_s(L"KZ_NET_ALL", all_file().c_str()); } return c; }
+LaunchChoice finish(LaunchChoice c) { c.user = launcher_user_folder(); if (c.play && online_on && !offline_now) BY_SYSTEM(pad_two_copies(), (void)0); if (c.play && online_on && !offline_now && !getenv("KZ_NET")) { _wputenv_s(L"KZ_NET", game_file().c_str()); if (launcher_player == 1 && !me.key.empty() && there(all_file())) _wputenv_s(L"KZ_NET_ALL", all_file().c_str()); } return c; }
 
 void attach(Host h) { host = std::move(h);
 #ifdef _WIN32
@@ -530,8 +531,9 @@ void play() {
     if (online_on && !problem().empty()) { if (launcher_player == 1) { if (where != Where::address && where != Where::none && (me.name.empty() || unreadable())) named([] { play(); }); else { const std::string w = problem(); go(Page::home); tell(w); } } return; }
     server_wrong.clear(); if (online_on && where == Where::here) { local_server_start(root); starting = true; host.refresh(L""); } else start_game(online_on);
 }
-void main_buttons(const Add& add) { if (!server_wrong.empty()) add(L"PLAY OFFLINE", [] { start_game(false); }); if (launcher_player == 1) add(L"ONLINE", [] { message.clear(); if (BY_SYSTEM(false, true) && unreadable()) choose_account(nullptr); else go(Page::home); });
-    if (launcher_player == 1 && online_on && problem().empty() && !me.name.empty() && where != Where::address) { add(L"INVITE A FRIEND", [] { invite_friend(); }); add(waits ? L"STOP WAITING" : L"WAIT FOR PLAYERS", [] { wait_for_players(); }); } }
+bool trouble() { return !server_wrong.empty(); }
+void main_buttons(const Add& add) { if (!server_wrong.empty()) add(L"PLAY OFFLINE", [] { start_game(false); }); if (launcher_player == 1) add(L"ONLINE", [] { message.clear(); if (BY_SYSTEM(false, true) && unreadable()) choose_account(nullptr); else go(Page::home); }); }
+bool can_meet() { return launcher_player == 1 && online_on && problem().empty() && !me.name.empty() && where != Where::address; }
 int buttons(const Add& add, const std::wstring& keep) {
     if (page == Page::none && !starting && !entry::on()) return -1; int n = 0, focus = -1; static int pressed = 0; static Page of = Page::none; if (page != of) pressed = 0; of = page; // a button that changed its label keeps the focus by its place
     auto put = [&](const std::wstring& l, std::function<void()> f) { if (l == keep) focus = n; add(l, [f = std::move(f), at = n] { pressed = at; message.clear(); f(); }); n++; };
@@ -548,7 +550,7 @@ int buttons(const Add& add, const std::wstring& keep) {
         put(L"OPEN INVITATION", [] { if (InviteLink c; invite_link_find(copied(), c) && !(c == link_seen)) { open_link(c); return; } find_files(); go(Page::files); }); if (can_host) put(L"HOST ON THIS PC", [] { named([] { go(Page::here); }); }); put(L"FRIENDS", [] { go(Page::friends); }); if (about && kind == 5 && !about->hidden) put(L"HIDE", hide(true));
         if (kind == 2 || kind == 3) put(L"REMOVE", [id, kind] { ask_first(kind == 3 ? L"Forget the server entered by hand?" : L"Take this server off your list? To come back you need an invitation again, or its link if it is open to everybody.", L"REMOVE", [id, kind] {
             std::string w; if (kind == 3) { if (!keep_other(by_hand)) { host.refresh(L""); return; } std::error_code ec; fs::remove(by_hand_file(), ec); if (where == Where::address) choose(Where::none, false); } else { ServerList s; w = server_list_read(servers_file(), s); if (w.empty()) { server_list_remove(s, id); w = server_list_write(servers_file(), s); } } names.erase(id); host.save(); go(Page::home); told(w); }); });
-        put(L"MORE", [] { go(Page::more); }); leave(); break; }
+        if (can_meet()) again(waits ? L"STOP WAITING" : L"WAIT FOR PLAYERS", [] { wait_for_players(); }); put(L"MORE", [] { go(Page::more); }); leave(); break; }
     case Page::files: put(L"PASTE LINK", [] { online::paste(); }); if (l) put(L"OPEN FILE", [] { open_invite(files[line_at]); }); put(L"OTHER FILE\x2026", [] { open_invite(pick_file(L"Open an invitation", L"K2XPC invitations", L"*.k2invite")); }); leave(); break;
     case Page::invitation: { const bool ready = host.ready(); put(ready ? L"PLAY" : L"JOIN", [] { accept_invite(); }); if (ready && at_start) put(L"PLAY OFFLINE", [] { start_game(false); }); if (invitation.version != 1 && !me.name.empty()) put(L"CHANGE MY NAME", [] { ask_name(nullptr); }); put(L"NOT NOW", [] { back(); }); break; }
     case Page::here: {
@@ -567,7 +569,7 @@ int buttons(const Add& add, const std::wstring& keep) {
             put(L"REMOVE", [id] { ask_first(L"Remove " + wide(id) + L"? The player is out at once, but can come in again with a new invitation.", L"REMOVE", [id] { const std::string w = host_player_remove(players_file(), id); go(Page::players); if (!told(w)) tell(id + " was removed.", true); }); });
             put(kind == 3 ? L"LIFT THE BAN" : L"BAN", [id, kind] { auto act = [id, kind] { const std::string w = host_player_ban(players_file(), id, kind != 3); go(Page::players); if (!told(w)) tell(id + (kind == 3 ? " can join again." : " is banned."), true); }; if (kind == 3) act(); else ask_first(L"Ban " + wide(id) + L"? The player is out at once, and neither this name nor this player's key gets in again until you lift the ban.", L"BAN", act); }); }
         leave(); break;
-    case Page::friends: { const fs::path u = root / "userdata"; if (kind == 2) again(L"ADD FRIEND", [id, u] { told(friends_add(u, id)); });
+    case Page::friends: { const fs::path u = root / "userdata"; if (can_meet()) put(L"INVITE A FRIEND", [] { invite_friend(); }); if (kind == 2) again(L"ADD FRIEND", [id, u] { told(friends_add(u, id)); });
         put(L"ADD BY NAME", [u] { type({ .prompt = L"YOUR FRIEND'S NAME ONLINE", .hint = L"As it is shown in the game.", .limit = 16, .problem = net_name_problem, .done = [u](const std::string& s) { const std::string w = friends_add(u, s); go(Page::friends); if (!told(w)) { select(s); tell(s + " is on your list of friends.", true); } } }); });
         if (kind == 1) again(L"REMOVE", [id, u] { told(friends_remove(u, id)); }); if (kind == 1 || kind == 2) again(L"BLOCK", [id, u] { told(friends_block(u, id)); }); if (kind == 3) again(L"UNBLOCK", [id, u] { told(friends_unblock(u, id)); }); leave(); break; }
     case Page::account: if (me.name.empty()) { put(L"CHOOSE A NAME", [] { ask_name([] { go(Page::account); }); }); put(L"I HAVE AN ACCOUNT", [] { choose_account(nullptr); }); leave(); break; }
@@ -580,7 +582,7 @@ int buttons(const Add& add, const std::wstring& keep) {
         put(L"ADVANCED", [] { go(Page::address); }); leave(); break;
     case Page::address:
         put(L"ADDRESS", [] { if (by_hand.unread) { tell("The online settings (userdata\\online.cfg) cannot be opened: another program uses them. Try again in a moment."); return; } type({ .prompt = L"THE SERVER'S ADDRESS", .hint = L"Like 192.168.0.10 or game.example.com", .value = wide(net_server_text(by_hand)), .limit = 253, .problem = net_server_problem, .done = [](const std::string& s) { net_server_set(by_hand, s); save_by_hand(); if (where == Where::none) choose(Where::address); } }); });
-        put(L"CERTIFICATE", [] { pick_certificate(); host.refresh(L""); }); put(L"RPCN SIGN-IN", [] { sign_in(); }); leave(); break;
+        put(L"CERTIFICATE", [] { pick_certificate(); host.refresh(L""); }); if (static const bool rpcn = getenv("KZ_RPCN") != nullptr; rpcn || !by_hand.rpcn.host.empty()) put(L"RPCN SIGN-IN", [] { sign_in(); }); /* nobody has asked the people of RPCN yet: only for tests, and for who has set it up already */ leave(); break;
     default: break;
     }
     return focus >= 0 ? focus : std::min(pressed, n - 1);
@@ -679,7 +681,7 @@ void texts(const Row& row, const Say& say, const entry::Cell& cell, float& y) {
 void main_texts(const Row& row, int stage) {
     if (!message.empty()) row(message_good ? L"DONE" : L"NOTE", message, message_good ? GOOD : BAD);
     if (!stage) return;
-    if (!online_on) { if (stage == 2 && launcher_player == 1 && (message.empty() || message_good)) row(L"ONLINE", L"off. WARZONE needs a server: ONLINE is where you choose one. The campaign and Skirmish need none.", WHITE); return; } if (const std::string w = problem(); !w.empty()) { row(L"ONLINE", wide(w) + (BY_SYSTEM(false, true) && unreadable() ? L" Press ONLINE to open the account file that you saved." : L""), WARN); return; }
+    if (!online_on) return; /* off: the first page is as it is without online play */ if (const std::string w = problem(); !w.empty()) { row(L"ONLINE", wide(w) + (BY_SYSTEM(false, true) && unreadable() ? L" Press ONLINE to open the account file that you saved." : L""), WARN); return; }
     const ServerEntry* e = chosen(); const std::wstring as = wide(launcher_player == 2 ? second_name() : where == Where::list && e ? name_at(e->id) : where == Where::address ? by_hand.name : me.name);
     if (launcher_player == 2) row(L"ONLINE", L"on: WARZONE leads to " + (where == Where::here ? L"this PC's server" : where == Where::list && e ? wide(e->name) : wide(net_server_text(by_hand))) + L", as " + as, WHITE);
     else row(L"ONLINE", where == Where::here ? L"You play as " + as + L". WARZONE begins at this PC's server and shows the matches of all servers." : L"You play as " + as + L". WARZONE shows the matches of all servers.", WHITE);
@@ -689,7 +691,7 @@ void main_texts(const Row& row, int stage) {
         else if (wait) row(L"NOW", called_too, GOOD);
         else if (c.up) { const int64_t day = (int64_t)time(nullptr) / 86400 * 86400 + c.from * 3600ll; row(L"NOW", L"Nobody is online now" + (c.last ? dot + ago(c.last) : L"") + (c.from >= 0 ? dot + L"most come from " + clock_of(day) + L" to " + clock_of(day + 3 * 3600) : L""), WHITE); }
         else if (!browse_waits()) row(L"NOW", L"No server answers. The campaign and Skirmish work without one.", WARN);
-        if (c.up && !c.people && stage == 2) { if (waits && !wait) row(L"WAITING", L"This window calls you with a sound when somebody comes. Leave it open and do something else.", GOOD); else if (!wait) row(L"TIP", L"WARZONE, JOIN GAME, START WITH BOTS gives you a match at once, and others can join it. Or press WAIT FOR PLAYERS.", WHITE); } }
+        if (c.up && !c.people && stage == 2) { if (waits && !wait) row(L"WAITING", L"This window calls you with a sound when somebody comes. Leave it open and do something else.", GOOD); else if (!wait) row(L"TIP", L"WARZONE, JOIN GAME, START WITH BOTS gives you a match at once, and others can join it. Or press ONLINE, then WAIT FOR PLAYERS.", WHITE); } }
     if (stage == 2 && launcher_player == 1 && where != Where::address && me_wrong.empty() && !me.name.empty() && !me.saved && message.empty()) row(L"ACCOUNT", BY_SYSTEM(L"not saved yet: a new PC or a new Windows would end it. ONLINE, MORE, MY ACCOUNT saves it.", L"not saved yet: a reset or another device would end it. ONLINE, MORE, MY ACCOUNT saves it."), SOFT);
     if (const int64_t t = next_meeting(news(), time(nullptr))) { if (t <= time(nullptr)) row(L"MEETING", L"Everybody meets in WARZONE now.", GOOD); else { const time_t v = (time_t)t; tm x{}; localtime_s(&x, &v); static const wchar_t* const days[] = { L"Sunday", L"Monday", L"Tuesday", L"Wednesday", L"Thursday", L"Friday", L"Saturday" }; 
         row(L"MEETING", L"Everybody meets in WARZONE on " + std::wstring(days[x.tm_wday]) + L" at " + clock_of(t) + L", your time.", WHITE); } }

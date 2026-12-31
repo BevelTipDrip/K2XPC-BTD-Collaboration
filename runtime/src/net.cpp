@@ -510,8 +510,11 @@ static void friends_playing(PPUContext& ctx) {
 }
 // Two signs, and either is enough: the game's own state,
 // and a connection to the server: the game has one from the sign-in on and closes all of them on the way back to the main menu.
+#ifndef K2XPC_GUI
+bool net_switch(bool now) { return std::exchange(on, now); } // tests: as if online play were on
+#endif
 bool net_online() {
-    if (with_others()) return true; if (!on) return false; std::lock_guard g(lock); for (auto& [id, k] : socks) { sockaddr_in h{}; int l = sizeof h; if (k.type == 1 && !getpeername(k.s, (sockaddr*)&h, &l)) return true; } return false;
+    if (!on) return false; if (with_others()) return true; std::lock_guard g(lock); for (auto& [id, k] : socks) { sockaddr_in h{}; int l = sizeof h; if (k.type == 1 && !getpeername(k.s, (sockaddr*)&h, &l)) return true; } return false;
 }
 void net_callbacks(PPUContext& ctx) { // from cellSysutilCheckCallback, as on the console
     if (!on) return; const bool online = net_online(); career_update(online); if (online) cheats_online(); ticket_callback(ctx); empty_lists_sent(); pals_callback(ctx); friends_playing(ctx);

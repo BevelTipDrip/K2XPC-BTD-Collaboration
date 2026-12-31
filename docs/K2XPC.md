@@ -175,7 +175,7 @@ warm light, a clock, and the player's own game art (`ICON0.PNG`, `PIC1.PNG` from
 - **The first build**: BUILD GAME CODE runs `game_build_run` on a thread with a progress bar (stage, files, seconds); CANCEL stops it.
   The check after starting (`game_build_current`) hashes about 180 MB, in the background.
 - **Play** returns the EBOOT and `<install>/userdata` to `main`, which runs the game in the same process. SAVES opens that folder.
-  Once the game is ready, TOOLS has what is seldom needed: the folders, REBUILD, CLEAR SHADER CACHE, and the rows that say where the files are.
+  Online play adds one button to the first page, ONLINE, beside PLAY. While it is off, nothing else on that page changes.
 - **ONLINE** beside PLAY: servers, invitations, friends, the account (`launcher_online.cpp`, ONLINE.md). Off by default.
 - Keyboard (arrows, Tab, Enter, Esc), mouse, and XInput controllers (D-pad or stick, A, B). Laid out on 1280x720 and scaled; per
   monitor DPI.

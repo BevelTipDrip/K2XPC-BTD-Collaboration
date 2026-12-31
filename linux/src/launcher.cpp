@@ -100,7 +100,7 @@ void read_text(Ui& u, const std::wstring& title, const fs::path& file) {
 
 // ---- the page
 struct Page {
-    Ui& u; bool direct; struct Action { std::wstring name; std::function<void()> f; }; std::vector<Action> actions; int at = 0; bool quit = false, updated = false, asked = false; UpdateState up_was = UpdateState::idle; LaunchChoice choice; std::vector<uint8_t> art; fs::path art_of; Status was = (Status)-1; std::wstring drawn; std::wstring steam_say; uint32_t steam_rgb = UI_WHITE; uint64_t steam_until = 0, steam_look = 0; bool tools = false, on_list = false, touched = false; std::wstring online_was, title_was; /* touched: the player has moved on this page */ // ADD TO STEAM: what became of it, and until when Steam may take
+    Ui& u; bool direct; struct Action { std::wstring name; std::function<void()> f; }; std::vector<Action> actions; int at = 0; bool quit = false, updated = false, asked = false; UpdateState up_was = UpdateState::idle; LaunchChoice choice; std::vector<uint8_t> art; fs::path art_of; Status was = (Status)-1; std::wstring drawn; std::wstring steam_say; uint32_t steam_rgb = UI_WHITE; uint64_t steam_until = 0, steam_look = 0; bool on_list = false, touched = false; std::wstring online_was, title_was; /* touched: the player has moved on this page */ // ADD TO STEAM: what became of it, and until when Steam may take
     void start_build(bool shaders_only) {
         Info i; { std::lock_guard g(info_lock); i = info; } if (i.eboot.empty()) return; if (build_thread.joinable()) build_thread.join();
         build = std::make_unique<GameBuild>(); build->root = root; build->eboot = i.eboot; build->disc = i.folder; build->out = root / "game"; build->gpu = root / "userdata/gpu"; build->shaders_only = shaders_only; build->jobs = build_threads; std::copy(std::begin(i.dlc.file), std::end(i.dlc.file), build->dlc); std::error_code ec; fs::create_directories(build->out, ec);
@@ -110,24 +110,24 @@ struct Page {
     void fill(Status s, const std::wstring& keep = L"") { // keep: the row that was chosen
         actions.clear(); at = 0; auto add = [&](const std::wstring& n, std::function<void()> f) { actions.push_back({ n, std::move(f) }); };
         if (!updater.busy()) if (const int k = online::buttons(add, keep); k != -1) { at = k < 0 ? -1 : k; if (entry::on() && game_mode) add(L"STEAM'S KEYBOARD", [] { steam::keyboard(); }); if (!online::list()) on_list = false; return; } // one of the ONLINE pages; -1: a key of the drawn keyboard is chosen
-        on_list = false; if (s != Status::ready) tools = false;
+        on_list = false;
         const UpdateState us = updater.state; if (updater.busy()) { if (us == UpdateState::downloading) add(L"CANCEL", [] { updater.cancel = true; }); return; } // nothing else meanwhile
         if (s == Status::building) { add(L"CANCEL", [] { if (build) build->cancel = true; }); return; }
-        if (s == Status::ready && !tools) { add(L"PLAY", [] { online::play(); }); online::main_buttons(add); }
+        if (s == Status::ready) { add(L"PLAY", [] { online::play(); }); online::main_buttons(add); }
         if (s == Status::needs_build) add(L"BUILD GAME CODE", [this] { start_build(false); }); if (s == Status::build_failed) add(L"TRY AGAIN", [this] { start_build(false); }); if (s == Status::needs_shaders) add(L"PREPARE SHADERS", [this] { start_build(true); });
-        if (!updated_to.empty() && !tools) add(L"WHAT CHANGED", [this] { read_text(u, L"WHAT CHANGED", root / "what changed.txt"); });
-        if (!tools && (us == UpdateState::available || us == UpdateState::failed)) add(us == UpdateState::failed ? L"TRY THE UPDATE AGAIN" : L"UPDATE TO " + wide(updater.version), [] { start_update(); });
-        if (s != Status::checking && s != Status::combining && (s != Status::ready || tools)) {
+        if (!updated_to.empty()) add(L"WHAT CHANGED", [this] { read_text(u, L"WHAT CHANGED", root / "what changed.txt"); });
+        if (us == UpdateState::available || us == UpdateState::failed) add(us == UpdateState::failed ? L"TRY THE UPDATE AGAIN" : L"UPDATE TO " + wide(updater.version), [] { start_update(); });
+        if (s != Status::checking && s != Status::combining) {
             if (s == Status::needs_build || s == Status::build_failed || s == Status::needs_shaders) add(threads_label(), [this] { next_threads(); save_folder(); actions[at].name = threads_label(); });
             else if (s != Status::ready) add(L"SCAN AGAIN", [] { check(); });
             add(L"CHOOSE FOLDER", [this] { fs::path p; if (browse(u, p)) { std::error_code ec; chosen_scan = fs::equivalent(p, default_data_folder(), ec) ? fs::path() : p; data_folder = chosen_scan.empty() ? default_data_folder() : chosen_scan; save_folder(); check(); } u.changed = true; }); if (!game_mode) add(L"OPEN DATA FOLDER", [] { ensure_data_folder(); open_folder(data_folder); });
             if (s == Status::ready) { add(L"REBUILD GAME CODE", [this] { start_build(false); }); add(L"PREPARE SHADERS AGAIN", [this] { game_shaders_clear(root / "game", root / "userdata/gpu"); start_build(true); }); }
         }
-        if (deck_clock_possible() && (s != Status::ready || tools)) { const auto name = [] { return deck_clock_on() ? L"STEADY GRAPHICS CLOCK: ON" : L"STEADY GRAPHICS CLOCK: OFF"; }; add(name(), [this, name] { deck_clock_set(!deck_clock_on()); actions[at].name = name(); }); }
-        if (!steam_until && !tools && steam::can_add()) add(L"ADD TO STEAM", [this] {
+        if (deck_clock_possible()) { const auto name = [] { return deck_clock_on() ? L"STEADY GRAPHICS CLOCK: ON" : L"STEADY GRAPHICS CLOCK: OFF"; }; add(name(), [this, name] { deck_clock_set(!deck_clock_on()); actions[at].name = name(); }); }
+        if (!steam_until && steam::can_add()) add(L"ADD TO STEAM", [this] {
             if (steam::add()) { steam_until = GetTickCount64() + 60000; steam_look = 0; steam_rgb = UI_AMBER; steam_say = L"Asking Steam to add K2XPC to your library\x2026"; } else { steam_rgb = UI_BAD; steam_say = L"Steam cannot be asked. In Steam: Games, then Add a Non-Steam Game to My Library."; } refill(); });
-        if (can_update && (s != Status::ready || tools) && us != UpdateState::available && us != UpdateState::failed) add(us == UpdateState::checking ? L"CHECKING FOR UPDATES\x2026" : L"CHECK FOR UPDATES", [this] { if (updater.state != UpdateState::checking) { asked = true; look_for_update(true); } });
-        if (tools) add(L"BACK", [this] { tools = false; refill(L"TOOLS"); }); else { if (s == Status::ready) add(L"TOOLS", [this] { tools = true; at = 0; fill(was); u.changed = true; }); add(L"QUIT", [this] { quit = true; }); }
+        if (can_update && us != UpdateState::available && us != UpdateState::failed) add(us == UpdateState::checking ? L"CHECKING FOR UPDATES\x2026" : L"CHECK FOR UPDATES", [this] { if (updater.state != UpdateState::checking) { asked = true; look_for_update(true); } });
+        add(L"QUIT", [this] { quit = true; });
     }
     void refill(const std::wstring& choose = L"") {
         if (const std::wstring t = online::open() ? online::title() : L""; t != title_was) { title_was = t; touched = false; } const std::wstring was_on = at < 0 || at >= (int)actions.size() || (online::open() && !touched) ? L"" : actions[at].name; fill(was, was_on); const std::wstring& to = choose.empty() && !online::open() ? was_on : choose; if (!to.empty()) for (size_t k = 0; k < actions.size(); k++) if (actions[k].name == to) at = (int)k; u.changed = true; } // the rows anew, on the same one if it is still there
@@ -207,9 +207,9 @@ struct Page {
             if (us == UpdateState::available) y = u.lines(Face::regular, 21, 64, y, 1152, 1, L"K2XPC " + wide(updater.version) + L" is available. You have " + wide(updater.own) + L".", UI_AMBER); else if (us == UpdateState::failed) y = u.lines(Face::regular, 21, 64, y, 1152, 2, L"The update was not installed: " + wide(updater.error()) + L". K2XPC still works as it is.", UI_BAD);
             else if (us == UpdateState::unknown && asked) y = u.lines(Face::regular, 21, 64, y, 1152, 1, L"The newest version could not be looked up. Is there an internet connection?", UI_AMBER); else if (!updated_to.empty()) y = u.lines(Face::regular, 21, 64, y, 1152, 1, L"K2XPC was updated to " + wide(updated_to) + L".", UI_GREEN); }
         const float under = y; // closer together when there are many
-        rows_left(y + 4); if (!tools && !updater.busy() && i.status != Status::building) { // what online play has to say stands beside the buttons
+        rows_left(y + 4); if (!updater.busy() && i.status != Status::building) { // what online play has to say stands beside the buttons
             y = std::max(under + 14, 728 - 46.f * (float)actions.size()); online::main_texts([&](const wchar_t* label, const std::wstring& v, uint32_t c) { if (y < 690) y = words(y, label, v, c, 4); }, i.status == Status::ready ? 2 : i.status >= Status::needs_build ? 1 : 0); }
-        float x = 64; if (u.pad) { u.key(x, 750, Nav::ok, L"Select"); u.key(x, 750, Nav::back, i.status == Status::building ? L"Cancel" : tools ? L"Back" : L"Quit"); if (!game_mode) u.key(x, 750, Nav::extra, u.full() ? L"Window" : L"Full screen"); } else if (!game_mode) u.key(x, 750, Nav::extra, u.full() ? L"WINDOW" : L"FULL SCREEN", false, L"F11"); /* the rows above are the mouse's buttons */ const bool newest = us == UpdateState::newest; const std::wstring v = L"version " + wide(K2XPC_VERSION) + (newest ? L"  \x2713  up to date" : L""); u.text(Face::regular, 18, 1216 - u.wide(Face::regular, 18, v), 752, v, newest ? UI_GREEN : UI_GREY); u.show();
+        float x = 64; if (u.pad) { u.key(x, 750, Nav::ok, L"Select"); u.key(x, 750, Nav::back, i.status == Status::building ? L"Cancel" : L"Quit"); if (!game_mode) u.key(x, 750, Nav::extra, u.full() ? L"Window" : L"Full screen"); } else if (!game_mode) u.key(x, 750, Nav::extra, u.full() ? L"WINDOW" : L"FULL SCREEN", false, L"F11"); /* the rows above are the mouse's buttons */ const bool newest = us == UpdateState::newest; const std::wstring v = L"version " + wide(K2XPC_VERSION) + (newest ? L"  \x2713  up to date" : L""); u.text(Face::regular, 18, 1216 - u.wide(Face::regular, 18, v), 752, v, newest ? UI_GREEN : UI_GREY); u.show();
     }
     bool types = false;
     void attach() {
@@ -229,7 +229,7 @@ struct Page {
             if (!u.dropped.empty()) online::drop(fs::path(u.dropped)); if (u.front) online::focus(); if (u.paste) online::paste(); if (n == Nav::none) continue; u.changed = true; const int c = (int)actions.size();
             if ((n == Nav::up || n == Nav::down) && c) at = (at + (n == Nav::up ? c - 1 : 1)) % c; if (n == Nav::first) at = 0; if (n == Nav::last) at = std::max(0, c - 1); if (!game_mode && n == Nav::extra) { u.full(!u.full()); continue; } if (n == Nav::ok && c) { if (u.hit >= 0) at = u.hit; const auto f = actions[at].f; f(); }
             if ((n == Nav::back || n == Nav::quit) && updater.busy()) { updater.cancel = true; if (n == Nav::quit) quit = true; continue; }
-            if (n == Nav::back && tools) { tools = false; refill(L"TOOLS"); continue; } if (n == Nav::back || n == Nav::quit) { if (i.status == Status::building) { if (build) build->cancel = true; if (n == Nav::quit) quit = true; } else quit = true; }
+            if (n == Nav::back || n == Nav::quit) { if (i.status == Status::building) { if (build) build->cancel = true; if (n == Nav::quit) quit = true; } else quit = true; }
         }
         online::detach(); if (types) u.typing(false); updater.cancel = true; if (update_thread.joinable()) update_thread.join(); if (updater.state == UpdateState::done) updated = true;
         if (build && build_thread.joinable()) { build->cancel = true; build_thread.join(); } // the compilers that run finish their file

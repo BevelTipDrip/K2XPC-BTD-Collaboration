@@ -77,7 +77,7 @@ Gyro, prompts and ADD TO STEAM have scripts of their own in `build/linux`: `gyro
 
 ## Online play
 ONLINE (when the game is ready to play) leads to WARZONE's servers, as on Windows ([ONLINE.md](ONLINE.md)). It is off until a server is chosen there. Everything goes with the Deck's buttons: right and left change between the buttons and a list, and names are typed on a keyboard drawn on the page, or on Steam's (STEAM + X, or STEAM'S KEYBOARD).
-An invitation is a copied link or a `.k2invite` file (Downloads, the desktop, an SD card, or OTHER FILE). Running a server is not possible here. REBUILD GAME CODE, CHOOSE FOLDER, the graphics clock and the like are under TOOLS once the game is ready.
+An invitation is a copied link or a `.k2invite` file (Downloads, the desktop, an SD card, or OTHER FILE). Running a server is not possible here.
 - **A socket has a number that is never used again**, and closing it wakes whoever waits for it. On Linux itself that thread would wait for ever, or read what is for the next socket (`tests/services/test_sockets.cpp`, the same checks on both systems).
 - **The player's key** is sealed with a secret of this user, `~/.local/share/K2XPC/online-secret`, as Linux has nothing like DPAPI that is there in Game Mode. Without that file `player.cfg` cannot be read; a saved account file can. Files with keys can be read by their owner only.
 - Tests: `KZ_UI_SIZE=1280x800` sets the size of the page that `KZ_UI_OUT` writes, `KZ_LAUNCHER_CLIP=FILE` stands for the clipboard, `KZ_ONLINE_PUBLIC=FILE` for the list of public servers.

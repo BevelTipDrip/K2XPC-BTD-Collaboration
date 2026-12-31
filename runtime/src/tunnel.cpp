@@ -219,8 +219,8 @@ bool Tunnel::idle() { ULONGLONG last = wanted; for (auto& [p, r] : relays) last 
 void Tunnel::drop(std::map<u16, std::shared_ptr<Relay>>::iterator i) { // under the lock
     const std::shared_ptr<Relay> r = i->second; relays.erase(i); const u16 local = port_of(r->s); local_gone(false, local, r->one); r->gone = true; const sockaddr_in self = here(local); ::sendto(r->s, "", 0, 0, (const sockaddr*)&self, sizeof self); } // wakes its thread, which ends
 void Tunnel::send_out(const std::string& plain) {
-    std::shared_ptr<Session> k; SOCKET s; { std::lock_guard g(lock); k = session; s = net; if (!k) { if (waiting.size() < 64) waiting.push_back(plain); return; } }
-    const std::string p = seal(k->out, k->id, k->number++, plain); if (!p.empty()) ::send(s, p.data(), (int)p.size(), 0); }
+    std::shared_ptr<Session> k; { std::lock_guard g(lock); k = session; if (!k) { if (waiting.size() < 64) waiting.push_back(plain); return; } }
+    const std::string p = seal(k->out, k->id, k->number++, plain); if (std::lock_guard g(lock); !p.empty() && session == k) ::send(net, p.data(), (int)p.size(), 0); } // under the lock: control() closes the socket only after it took it away here
 void Tunnel::control() {
     std::string resume(24, '\0'); int pause = 1; bool first = true;
     for (;; Sleep((DWORD)pause * 1000), pause = std::min(pause * 2, 15)) {
