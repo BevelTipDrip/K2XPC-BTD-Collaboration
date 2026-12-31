@@ -4,6 +4,7 @@
 // more directions packed into 11, 11 and 10 bits.
 #include "skin.h"
 #include "audit.h"
+#include "skin_card.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -91,6 +92,11 @@ void SkinJob::work() {
     alignas(32) Matrix now[256], old[256]; for (u32 i = 0; i < bones; i++) { const Matrix c = matrix(s.ls + room[4] + i * 64); old[i] = times(matrix(s.ls + room[3] + i * 64), c); now[i] = times(matrix(s.ls + room[2] + i * 64), c); }
     static bool said; if (!said) { said = true; kz_log("KZ_SKIN=%d%s", skin_mode, check ? ", checked" : ""); }
     if (check) { for (u32 i = 0; i < n; i++) { moved_meshes += all[i].morphs != 0; two_dirs += all[i].type; meshes++; } u32 size = 0; for (u32 i = 0; i < n; i++) size += all[i].count * 32; made.resize(size); u32 to = 0; for (u32 i = 0; i < n; i++) { mesh_run(all[i], made.data() + to, now, old); parts.push_back({ all[i].dst, all[i].count * 32 | all[i].type << 31 }); to += all[i].count * 32; } return; }
+    if (skin_card.map && n && bones && (skin_card.mode != 3 || audit::now() / 2000000000 % 2)) { // KZ_SKIN_CARD: only what the card needs. Faces (moves) stay here
+        const u64 at = skin_card.room(bones * SkinCard::BONE); float* to = (float*)(skin_card.map + at % skin_card.size); for (u32 i = 0; i < bones; i++) for (const Matrix* m : { &now[i], &old[i] }) { __m128 a = col(*m, 0), b = col(*m, 1), c = col(*m, 2), d = col(*m, 3); _MM_TRANSPOSE4_PS(a, b, c, d); _mm_storeu_ps(to, a); _mm_storeu_ps(to + 4, b); _mm_storeu_ps(to + 8, c); to += 12; }
+        for (u32 i = 0; i < n; i++) { const Mesh& e = all[i]; if (e.morphs || !e.count || skin_card.mode == 2) mesh_run(e, g_mem + e.dst, now, old); if (e.morphs || !e.count) continue;
+            SkinMesh m; _mm_storeu_ps(m.scale, e.scale); _mm_storeu_ps(m.offset, e.offset); m.dst = e.dst; m.src = e.src; m.type = e.type; m.count = e.count; m.bones = bones; m.rows = at; skin_card.hand(m, g_mem); }
+    } else
     for (u32 i = 0; i < n; i++) mesh_run(all[i], g_mem + all[i].dst, now, old);
     ls_w32(s, sp + 80, 0); ls_w32(s, list + 20, 0); // no bones, no meshes: only the end is left
 }

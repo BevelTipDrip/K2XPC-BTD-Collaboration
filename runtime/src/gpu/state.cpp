@@ -1,6 +1,7 @@
 // The front end: RSX registers, draws, clears, reports and flips. Runs on the command-queue thread and never waits for the GPU except
 // where the engine asks for a result.
 #include "indices.h"
+#include "skinning.h"
 #include "state.h"
 #include <set>
 #include <immintrin.h>
@@ -473,6 +474,14 @@ ranged:
     u32 lo = ~0u, hi = 0; for (u32 v : scratch) { lo = std::min(lo, v); hi = std::max(hi, v); } o.lo = lo; o.hi = hi; o.count = (u32)scratch.size(); o.bytes = hi - lo < 0xFFFF ? 2 : 4; return true; // stored relative to lo
 }
 
+// KZ_SKIN_CARD: room for a mesh in this batch, and the order to make it there before the draws. Its source stays in the vertex memory like all vertices of the level; if it cannot, a copy goes along.
+static u32 skin_place(SkinEntry& e) {
+    if (e.batch == cur->id) return e.off; const SkinMesh& m = e.m; const u32 n = m.count * (m.type ? 20 : 14); guest_read(m.src, n);
+    u32 from, place; if (mirror(m.src, n, place)) from = m.src + place; else { RingPtr r = vring_alloc(n + 4, m.src & 3); memcpy(r.p, guest(m.src), n); from = r.off; }
+    const RingPtr o = vring_alloc(m.count * 32, 0); SkinRun r{ from, o.off, m.count, m.type, m.rows, {}, {} }; memcpy(r.scale, m.scale, 16); memcpy(r.offset, m.offset, 16); skin_made(r); e.batch = cur->id; e.off = o.off - m.dst;
+    if (static u32 turn; skin_card.mode == 2 && vertex_mapped(o.off) && ++turn % 61 == 0) cur->done.push_back([at = vertex_mapped(o.off), own = std::vector<u8>(guest(m.dst), guest(m.dst) + m.count * 32), n = m.count, t = m.type] { skin_compare(at, own.data(), n, t); });
+    return e.off;
+}
 static FProg* fprog; static const u8* fprog_code; static u64 part[6], part_at; static u64 part_long, part_which; 
 #ifdef KZ_PLAYER
 static void lap(int) {} static constexpr u64 ticks() { return 0; }
@@ -616,10 +625,16 @@ static void draw_now() {
         }
         static_assert(sizeof a == 4); memcpy(k.attr[n], &a, 4);
     }
+    // KZ_SKIN_CARD: a block that is a skinned mesh, as a whole and from its beginning, is made by the card; the memory it would be in has only a mark.
+    static SkinEntry* skinned[16]; const bool by_card = skin_card.map && !imm && !use_inline; if (by_card) for (u32 b = 0; b < nbl; b++) {
+        skinned[b] = nullptr; if (bl[b].stride != 32 || bl[b].s >> 28 != 2) continue; u32 base = ~0u; for (u32 m = vi.in_mask; m; m &= m - 1) if (const u32 n = __builtin_ctz(m); at_block[n] == b) base = std::min(base, start[n]);
+        bool leave_out = false; skinned[b] = skin_find(base, bl[b].e, leave_out); if (leave_out) return; if (skinned[b]) vbytes += skinned[b]->m.count * 52ull + 256;
+    }
     for (u32 b = 0; b < nbl; b++) vbytes += bl[b].e - bl[b].s + 8192; vbytes += (u64)imm * 256 + inline_words.size() * 4 + 16 * 16;
     ring_room(vbytes + (u64)ix.count * 4 + 65536, vbytes);
 
     for (u32 b = 0; b < nbl; b++) { // after this, off is the place of address 0 of the block in vertex memory, modulo 2^32
+        if (by_card && skinned[b]) { bl[b].off = skin_place(*skinned[b]); continue; }
         u32 s = bl[b].s, n = bl[b].e - bl[b].s; guest_read(s, n);
         if (is_bare_blood() && at_block[0] == b && (R(VTXFMT) & 15) == VT_F && (R(VTXFMT) >> 4 & 15) >= 2 && bl[b].stride >= 8) { // a copy of our own, the outer ring moved
             static std::vector<u8> own; own.assign(guest(s), guest(s) + n); const u32 first = start[0] + ix.lo * bl[b].stride - s; widen_blood(own.data() + first, bl[b].stride, std::min(ix.hi - ix.lo + 1, (n - first - 8) / bl[b].stride + 1));
@@ -1024,7 +1039,7 @@ void backend_flip(u32 offset, u32 pitch, u32 w, u32 h) {
     if (flip_count % 600 == 0) kz_log("gpu: the end of %llu frames was set aside, %llu times needed early", aside_count, aside_early);
     if (flip_count % 600 == 0) { static u64 b[6]; double k = ((gcm_time_ns() - ns0) / 1e3) / (double)(__rdtsc() - tsc0) / 600; kz_log("gpu: us per frame in draw(): indices %.0f, programs %.0f, targets %.0f, textures %.0f, vertices %.0f, state and pass %.0f", (part[0] - b[0]) * k, (part[1] - b[1]) * k, (part[2] - b[2]) * k, (part[3] - b[3]) * k, (part[4] - b[4]) * k, (part[5] - b[5]) * k); memcpy(b, part, sizeof b); }
     if (trace && flip_count % 50 == 0) { static u64 b[6]; double k = ((gcm_time_ns() - ns0) / 1e3) / (double)(__rdtsc() - tsc0) / 50; kz_log("trace: us per frame in draw(): indices %.0f, programs %.0f, targets %.0f, textures %.0f, vertices %.0f, state and pass %.0f", (part[0] - b[0]) * k, (part[1] - b[1]) * k, (part[2] - b[2]) * k, (part[3] - b[3]) * k, (part[4] - b[4]) * k, (part[5] - b[5]) * k); memcpy(b, part, sizeof b); }
-    if (same_how == 3) draw_same = gcm_time_ns() / 2000000000 % 2;
+    skin_flip(); if (same_how == 3) draw_same = gcm_time_ns() / 2000000000 % 2;
     if (same_how && (flip_count % 600 == 0 || flip_count == 50)) { static u64 was[6], drawn; const double n = (double)std::max<u64>(total_draws - drawn, 1); kz_log("KZ_DRAW_SAME=%d: as the draw before: targets %.0f %%, textures %.0f %%, fragment constants %.0f %%, state %.0f %% of the draws; %llu wrong", same_how, 100 * (stat_same[0] - was[0]) / n, 100 * (stat_same[1] - was[1]) / n, 100 * (stat_same[2] - was[2]) / n, 100 * (stat_same[3] - was[3]) / n, (unsigned long long)stat_same_wrong); memcpy(was, stat_same, sizeof was); drawn = total_draws; }
     frame_stats = {}; last_flip_ns = now; if (follow_settings && !aside_playing) { const PortSettings p = port_settings(); backend_size(p.width, p.height); follow_options(); }
 }
