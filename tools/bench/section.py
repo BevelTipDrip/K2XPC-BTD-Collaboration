@@ -9,6 +9,7 @@ for a in sys.argv[4:]: k,v=a.split('=',1); env[k]=v
 if not env['KZ_FPS']: del env['KZ_FPS'] # FPS= : what SETTINGS says, and it can be changed
 open(r+'/userdata/port_settings.txt','w').write(os.environ.get('SETTINGS','').replace(';','\n')+'\n') if os.environ.get('SETTINGS') else None # "weapon_fov 80;msaa 2"
 open(r+'/userdata/controller.txt','w').write('custom 1\npreset 1\nlayout 0\n'+os.environ['CTL'].replace(';','\n').replace('=',' ')+'\n') if os.environ.get('CTL') else None # CUSTOM CONTROLS: "PrimaryFire=R2;crouch_toggle=1"
+if os.environ.get('CONTROLS'): open(r+'/userdata/controls.txt','w').write(os.environ['CONTROLS'].replace(';','\n')+'\n') # "aim_toggle 1;aim_assist 1"
 open(r+'/pad.txt','w').close()
 open(r+'/kbm.txt','w').close(); log=open(r+'/log.txt','wb'); p=subprocess.Popen([os.path.abspath(os.environ.get('EXE','build/svc/kz2.exe')),'../BCES00081/USRDIR/EBOOT.elf',r+'/userdata'],stdout=log,stderr=log,env=env); t0=time.time(); open(r+'/pid.txt','w').write(str(p.pid))
 text=lambda:open(r+'/log.txt',errors='ignore').read()

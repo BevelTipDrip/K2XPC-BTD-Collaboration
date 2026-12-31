@@ -34,12 +34,20 @@ Device vk; std::atomic<u32> vk_errors{ 0 }; Batch* cur; Buffer ring, vmem; VkDev
 VkDescriptorSetLayout set_state, set_tex, set_capture; VkPipelineLayout pipe_layout; VkDescriptorSet state_set; u64 stat_waits, stat_wait_us;
 static VkDebugUtilsMessengerEXT messenger;
 
-static constexpr u32 RING_SIZE = 192u << 20, VRING_SIZE = 64u << 20, MIRROR_SIZE = 256u << 20, UBO_SLACK = 65536, BATCHES = 32;
+static constexpr u32 RING_SIZE = 224u << 20, VRING_SIZE = 96u << 20, MIRROR_SIZE = 256u << 20, UBO_SLACK = 65536, BATCHES = 32;
 
 // ---- memory: blocks per memory type, first fit. Images and buffers never share a block (bufferImageGranularity).
 struct MemBlock { VkDeviceMemory m; u32 type; bool image; u8* map; VkDeviceSize size; std::map<VkDeviceSize, VkDeviceSize> free; };
-static std::vector<MemBlock*> blocks; static std::mutex mem_mutex;
-static Mem mem_take(const VkMemoryRequirements& r, VkMemoryPropertyFlags want, VkMemoryPropertyFlags prefer, bool image) {
+static std::vector<MemBlock*> blocks; static std::mutex mem_mutex; static constexpr VkDeviceSize MEM_BLOCK = 64 << 20;
+// One block for images is always there in advance, taken from the driver by a thread of its own: the driver is not asked for memory in the middle of a frame.
+static std::thread spare; static std::atomic<bool> sparing{ false }, spare_refused{ false }; // refused: the card is full, and it is not asked again for something nobody needs yet
+static void mem_spare(u32 type) { // with mem_mutex held. KZ_SPARE=0: without
+    static const bool on = [] { const char* e = getenv("KZ_SPARE"); return !e || *e != '0'; }(); if (!on || spare_refused) return;
+    for (auto* b : blocks) if (b->type == type && b->image && b->free.size() == 1 && b->free.begin()->second >= MEM_BLOCK) return; if (sparing.exchange(true)) return; if (spare.joinable()) spare.join();
+    spare = std::thread([type] { VkMemoryAllocateInfo ai{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; ai.allocationSize = MEM_BLOCK; ai.memoryTypeIndex = type; VkDeviceMemory m;
+        if (vkAllocateMemory(vk.dev, &ai, nullptr, &m) == VK_SUCCESS) { std::lock_guard g(mem_mutex); blocks.push_back(new MemBlock{ m, type, true, nullptr, MEM_BLOCK, { { 0, MEM_BLOCK } } }); } else spare_refused = true; sparing = false; });
+}
+static Mem mem_take(const VkMemoryRequirements& r, VkMemoryPropertyFlags want, VkMemoryPropertyFlags prefer, bool image, bool may_fail = false) { // may_fail: nothing instead of the end of the game where the card is full
     std::lock_guard g(mem_mutex); u32 type = ~0u;
     for (int pass = 0; pass < 2 && type == ~0u; pass++) for (u32 i = 0; i < vk.mem.memoryTypeCount; i++) {
         auto f = vk.mem.memoryTypes[i].propertyFlags, need = pass ? want : want | prefer; if (r.memoryTypeBits >> i & 1 && (f & need) == need) { type = i; break; } }
@@ -52,10 +60,11 @@ static Mem mem_take(const VkMemoryRequirements& r, VkMemoryPropertyFlags want, V
         }
         return {};
     };
-    for (auto* b : blocks) if (b->type == type && b->image == image) if (Mem m = fit(b); m.block) return m;
-    VkMemoryAllocateInfo ai{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; ai.allocationSize = std::max<VkDeviceSize>(r.size, 64 << 20); ai.memoryTypeIndex = type;
-    auto* b = new MemBlock{ VK_NULL_HANDLE, type, image, nullptr, ai.allocationSize, {} }; VKC(vkAllocateMemory(vk.dev, &ai, nullptr, &b->m));
-    if (want & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) VKC(vkMapMemory(vk.dev, b->m, 0, VK_WHOLE_SIZE, 0, (void**)&b->map));
+    for (auto* b : blocks) if (b->type == type && b->image == image) if (Mem m = fit(b); m.block) { if (image) mem_spare(type); return m; }
+    VkMemoryAllocateInfo ai{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; ai.allocationSize = std::max(r.size, MEM_BLOCK); ai.memoryTypeIndex = type;
+    VkDeviceMemory got = VK_NULL_HANDLE; if (const VkResult e = vkAllocateMemory(vk.dev, &ai, nullptr, &got); e != VK_SUCCESS) { if (may_fail) return {}; VKC(e); }
+    auto* b = new MemBlock{ got, type, image, nullptr, ai.allocationSize, {} };
+    if (want & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) if (const VkResult e = vkMapMemory(vk.dev, b->m, 0, VK_WHOLE_SIZE, 0, (void**)&b->map); e != VK_SUCCESS) { if (may_fail) { vkFreeMemory(vk.dev, got, nullptr); delete b; return {}; } VKC(e); }
     b->free[0] = b->size; blocks.push_back(b); return fit(b);
 }
 static void mem_give(Mem& m) {
@@ -63,13 +72,13 @@ static void mem_give(Mem& m) {
     std::lock_guard g(mem_mutex); auto& f = m.block->free; auto it = f.emplace(m.off, m.size).first;
     if (auto n = std::next(it); n != f.end() && it->first + it->second == n->first) { it->second += n->second; f.erase(n); }
     if (it != f.begin()) { auto p = std::prev(it); if (p->first + p->second == it->first) { p->second += it->second; f.erase(it); it = p; } }
-    if (it->second == m.block->size && m.block->size > 64 << 20) { vkFreeMemory(vk.dev, m.block->m, nullptr); blocks.erase(std::find(blocks.begin(), blocks.end(), m.block)); delete m.block; } // keep ordinary blocks for reuse
+    if (it->second == m.block->size && m.block->size > MEM_BLOCK) { vkFreeMemory(vk.dev, m.block->m, nullptr); blocks.erase(std::find(blocks.begin(), blocks.end(), m.block)); delete m.block; } // keep ordinary blocks for reuse
     m = {};
 }
-Buffer buffer_create(VkDeviceSize size, VkBufferUsageFlags usage, bool host, bool cached) {
+Buffer buffer_create(VkDeviceSize size, VkBufferUsageFlags usage, bool host, bool cached, bool both) {
     Buffer b; b.size = size; VkBufferCreateInfo ci{ VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO }; ci.size = size; ci.usage = usage; VKC(vkCreateBuffer(vk.dev, &ci, nullptr, &b.b));
     VkMemoryRequirements r; vkGetBufferMemoryRequirements(vk.dev, b.b, &r);
-    b.mem = mem_take(r, host ? VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT : VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, cached ? VK_MEMORY_PROPERTY_HOST_CACHED_BIT : 0, false);
+    b.mem = mem_take(r, both ? VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT : host ? VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT : VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, cached ? VK_MEMORY_PROPERTY_HOST_CACHED_BIT : 0, false, both); if (!b.mem.block) { vkDestroyBuffer(vk.dev, b.b, nullptr); return {}; } // only with both
     VKC(vkBindBufferMemory(vk.dev, b.b, b.mem.m, b.mem.off)); return b;
 }
 void buffer_destroy(Buffer& b) { if (b.b) { vkDestroyBuffer(vk.dev, b.b, nullptr); mem_give(b.mem); } b = {}; }
@@ -101,21 +110,28 @@ void image_destroy_now(Image* i) { for (auto& [k, v] : i->views) vkDestroyImageV
 VkImageView image_view(Image* i, VkImageViewType type, VkFormat fmt, VkImageAspectFlags aspect, u32 swizzle, u32 first, u32 levels) {
     if (!levels) levels = i->levels - first;
     u64 key = (u64)fmt << 32 | (u64)type << 28 | (u64)aspect << 24 | (u64)swizzle << 10 | first << 5 | levels; if (fmt != i->fmt && (!i->mutable_fmt || (i->listed && fmt != i->twin))) kz_fatal(nullptr, "view format %d of an image with format %d", fmt, i->fmt);
-    VkImageView& v = i->views[key]; if (v) return v;
+    if (i->view && i->view_key == key) return i->view; VkImageView& v = i->views[key]; i->view_key = key; if (v) return i->view = v;
     static const VkComponentSwizzle s[] = { VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_G, VK_COMPONENT_SWIZZLE_B, VK_COMPONENT_SWIZZLE_A, VK_COMPONENT_SWIZZLE_ZERO, VK_COMPONENT_SWIZZLE_ONE };
     VkImageViewCreateInfo ci{ VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO }; ci.image = i->i; ci.viewType = type; ci.format = fmt; ci.subresourceRange = { aspect, first, levels, 0, i->layers };
     if (swizzle != SW_ID) ci.components = { s[swizzle & 7], s[swizzle >> 3 & 7], s[swizzle >> 6 & 7], s[swizzle >> 9 & 7] };
-    VKC(vkCreateImageView(vk.dev, &ci, nullptr, &v)); return v;
+    VKC(vkCreateImageView(vk.dev, &ci, nullptr, &v)); return i->view = v;
 }
 
 // ---- batches
 static Batch batches[BATCHES]; static u64 next_id = 1, finished = 0; static u64 ring_head, ring_tail, vring_head, vring_tail; static Buffer vstage;
+// Where the processor can write straight into the card's memory, all of it ("Resizable BAR"), vertices, constants and indices are put there at once. Else they go through the computer's memory: the card copies the vertices at
+// the start of each batch and draws nothing meanwhile (10 to 11 MB a frame in a fight), and fetches constants and indices from there while it draws. KZ_DIRECT=0: always the second way; 2: tests, on whatever card there is.
+// From here on nothing may be read back from these buffers: a read takes some hundred times as long as from the computer's memory.
+static bool direct;
+u32 batch_least = [] { const char* e = getenv("KZ_PIECE"); return e ? (u32)atoi(e) : 160u; }(), batch_most = getenv("KZ_PIECE") ? batch_least : 512u;
+// Each batch costs the card a stop of some 30 us at its seam, and at 100 draws each there were 40 of them in a frame of a fight: 1.2 ms. So one goes off when the card is about to run out of work, else draws are collected.
+bool batch_wanted() { if (batch_least == batch_most) return true; batch_poll(); return cur->id - finished <= 3; } // two on their way to the card or in it: a third is made by the time the first is done
 static std::deque<Batch*> work; static std::mutex work_mutex; static std::condition_variable work_cv, sent_cv; static std::thread recorder; static bool quit;
 u64 batch_finished() { return finished; }
 bool batch_busy() { return finished + 1 < cur->id; }
 static void batch_open() { // next_id - 1 is the newest batch
     Batch& b = batches[next_id % BATCHES]; if (next_id > BATCHES) batch_wait(next_id - BATCHES);
-    b.shown.wait(false); b.id = next_id++; b.cmds.clear(); b.draws.clear(); b.passes.clear(); b.fns.clear(); b.pre.clear(); b.uploads.clear(); b.chores.clear(); b.chores_taken = b.chores_done = 0; b.pre_waits = false; b.query_count = 0; b.present = {}; b.submitted = false; b.ring_end = ring_head; b.vring_begin = b.vring_end = vring_head; cur = &b;
+    b.shown.wait(false); b.id = next_id++; b.cmds.clear(); b.draws.clear(); b.passes.clear(); b.fns.clear(); b.pre.clear(); b.uploads.clear(); b.set_writes.clear(); b.chores.clear(); b.chores_taken = b.chores_done = 0; b.pre_waits = false; b.query_count = 0; b.present = {}; b.submitted = false; b.ring_end = ring_head; b.vring_begin = b.vring_end = vring_head; cur = &b;
 }
 // ---- copies that are put off
 static u64 settled;                                                    // all chores of the batches up to this one are done
@@ -140,9 +156,10 @@ void chore(const Chore& given) {
     if (read_by.empty()) read_by.resize(1u << 20); const u64 at = (u64)(c.src - g_mem); for (u64 p = at >> 12; p <= (at + c.n - 1) >> 12; p++) read_by[p] = cur->id;
     cur->chores.push_back(c);
 }
-void chores_settle() {
-    for (u64 id = std::max(settled, cur->id > BATCHES ? cur->id - BATCHES : 0) + 1; id < cur->id; id++) { Batch& b = batches[id % BATCHES]; if (b.id == id && !b.submitted.load()) { chores_run(b); chores_wait(b); } }
-    for (auto& c : cur->chores) c.run(c); cur->chores.clear(); settled = cur->id - 1;
+void chores_settle(u64 upto) {
+    if (upto <= settled) return; const u64 end = upto < cur->id ? upto + 1 : cur->id; // not upto + 1 first: "all" is the largest number there is
+    for (u64 id = std::max(settled, cur->id > BATCHES ? cur->id - BATCHES : 0) + 1; id < end; id++) { Batch& b = batches[id % BATCHES]; if (b.id == id && !b.submitted.load()) { chores_run(b); chores_wait(b); } }
+    settled = std::max(settled, end - 1); if (upto < cur->id) return; for (auto& c : cur->chores) c.run(c); cur->chores.clear();
 }
 void chores_before_write(u32 ea, u32 size) { if (read_by.empty() || !size) return; for (u64 p = ea >> 12, e = ((u64)ea + size - 1) >> 12; p <= e; p++) if (read_by[p] > settled) { chores_settle(); return; } }
 void (*batch_closing)();
@@ -217,15 +234,17 @@ static RingPtr take(Buffer& b, VkDeviceSize cap, u64& head, u64& tail, u32 size,
     head = at + size; return { b.mem.map + at % cap, (u32)(at % cap) };
 }
 void ring_room(u64 bytes, u64 vertex_bytes) {
-    if (bytes > RING_SIZE / 2 || vertex_bytes > VRING_SIZE / 2) kz_fatal(nullptr, "gpu: one operation needs %llu + %llu bytes of upload memory", bytes, vertex_bytes);
-    auto fits = [](u64 head, u64 tail, u64 cap, u64 n) { u64 at = head % cap + n > cap ? (head / cap + 1) * cap : head; return at + n - tail <= cap; }; // counts the part lost by wrapping
-    while (!fits(ring_head, ring_tail, RING_SIZE, bytes) || !fits(vring_head, vring_tail, VRING_SIZE, vertex_bytes)) batch_wait(finished + 1);
+    // A draw may use what was put into a ring for an earlier one, if that is not far back (state.cpp, Put). So as much again behind the oldest batch in work stays as it is.
+    constexpr u64 CAP = RING_SIZE - 2 * INDEX_AGAIN, VCAP = VRING_SIZE - 2 * VERTEX_AGAIN; if (bytes > CAP / 2 || vertex_bytes > VCAP / 2) kz_fatal(nullptr, "gpu: one operation needs %llu + %llu bytes of upload memory", bytes, vertex_bytes);
+    auto fits = [](u64 head, u64 tail, u64 cap, u64 n, u64 most) { u64 at = head % cap + n > cap ? (head / cap + 1) * cap : head; return at + n - tail <= most; }; // counts the part lost by wrapping
+    while (!fits(ring_head, ring_tail, RING_SIZE, bytes, CAP) || !fits(vring_head, vring_tail, VRING_SIZE, vertex_bytes, VCAP)) batch_wait(finished + 1);
     // The sum fits without wrapping or after one wrap, but single pieces may still straddle the end: skip the tail now.
     if (ring_head % RING_SIZE + bytes > RING_SIZE) ring_head = (ring_head / RING_SIZE + 1) * RING_SIZE;
     if (vring_head % VRING_SIZE + vertex_bytes > VRING_SIZE) vring_head = (vring_head / VRING_SIZE + 1) * VRING_SIZE;
 }
 RingPtr ring_alloc(u32 size, u32 align) { return take(ring, RING_SIZE, ring_head, ring_tail, size, align, 0); }
-RingPtr vring_alloc(u32 size, u32 phase) { RingPtr r = take(vstage, VRING_SIZE, vring_head, vring_tail, size, 4, phase); r.off += (u32)vmem_ring_base; return r; }
+u64 vring_at() { return vring_head; } u64 ring_at() { return ring_head; }
+RingPtr vring_alloc(u32 size, u32 phase) { RingPtr r = take(vstage, VRING_SIZE, vring_head, vring_tail, size, 4, phase); r.off += (u32)vmem_ring_base; if (direct) r.p = vmem.mem.map + r.off; return r; }
 
 struct Use { VkPipelineStageFlags stage; VkAccessFlags read, write; };
 static Use use_of(VkImageLayout l) {
@@ -334,6 +353,16 @@ static std::atomic<int> surface_lost_in_a_row{ 0 };
 static std::mutex queue_lock, show_lock; static std::condition_variable show_cv; struct ToShow { u32 image; u64 world; Batch* b; u64 sent; /* how long its submit took, ns */ u32 later; bool here; /* handed over that much later on purpose (pacing.cpp); already done before the submit */ }; static std::deque<ToShow> to_show; static bool show_busy, show_quit; static std::thread shower; static std::atomic<int> show_result{ 0 };
 // It also asks for the images, one ahead: with a limit the display gives one back at a refresh, and the recorder, which asked itself, stood still that long.
 struct Free { u32 image; VkSemaphore ready; }; static std::deque<Free> free_images; static bool fetch = false; static std::atomic<u32> acquire_at{ 0 }; static std::atomic<bool> in_turn{ false }; // in_turn: pictures wait for the refresh (FIFO)
+// When a newer picture went out in place of what each image shows. Since pictures are held back for evenness (1.1.5) the next one is drawn soon after that, and a driver that calls an image free as it is replaced, not when the
+// monitor has gone on, had us draw into what was still on the screen: specks and a dark line (GitHub issue 189, AMD). So the images that come back wait in line: SPARE of them are asked for ahead and the oldest is drawn into.
+// On Linux the display's own driver is right and one ahead stays; so with FIFO, where more images would mean older pictures. KZ_SPARE=1: as before.
+#ifdef _WIN32
+static const u32 SPARE = [] { const char* e = getenv("KZ_SPARE"); return e ? std::clamp((u32)atoi(e), 1u, 4u) : 3u; }();
+#else
+static const u32 SPARE = 1;
+#endif
+static u32 ahead() { return in_turn ? 1 : SPARE; } static bool more = false; // under show_lock: there may be another one to be had. Asked for again after each picture shown, not all the time
+static std::atomic<u64> replaced[16]; static u32 on_screen = ~0u; static std::atomic<u64> last_shown{ 0 };
 static void shower_main(); static void show_all() { std::unique_lock g(show_lock); fetch = false; show_cv.notify_all(); show_cv.wait(g, [] { return to_show.empty() && !show_busy; }); }
 static VkResult next_image(u64 patience, VkSemaphore* ready, u32* image) {
     if (!pace_on()) { *ready = sem_acquire[acquire_at++ % (BATCHES + 1)]; return vkAcquireNextImageKHR(vk.dev, swap, patience, *ready, VK_NULL_HANDLE, image); }
@@ -383,7 +412,7 @@ static void swap_create() {
     // (it may tear): with MAILBOX NVIDIA's driver held a window to the monitor's refresh (144 of some 210 frames a second).
     auto has = [&](VkPresentModeKHR m) { return std::count(pm.begin(), pm.end(), m) != 0; }; present_free = port_settings().fps == -1;
     ci.presentMode = present_free && has(VK_PRESENT_MODE_IMMEDIATE_KHR) ? VK_PRESENT_MODE_IMMEDIATE_KHR : has(VK_PRESENT_MODE_MAILBOX_KHR) ? VK_PRESENT_MODE_MAILBOX_KHR : VK_PRESENT_MODE_FIFO_KHR;
-    in_turn = ci.presentMode == VK_PRESENT_MODE_FIFO_KHR; if (pace_on() && !in_turn) ci.minImageCount = c.maxImageCount ? std::min(std::max(4u, ci.minImageCount), c.maxImageCount) : std::max(4u, ci.minImageCount); /* one waits for its time (pacing.cpp) */ { static int told = -1; if (told != (int)ci.presentMode) { told = (int)ci.presentMode; kz_log("display: %s", told == 0 ? "each frame is shown at once (UNCAPPED)" : told == 1 ? "the newest frame is shown at each refresh" : "frames wait for the refresh"); } }
+    in_turn = ci.presentMode == VK_PRESENT_MODE_FIFO_KHR; if (pace_on() && !in_turn) ci.minImageCount = c.maxImageCount ? std::min(std::max(3 + ahead(), ci.minImageCount), c.maxImageCount) : std::max(3 + ahead(), ci.minImageCount); /* one waits for its time (pacing.cpp) */ { static int told = -1; if (told != (int)ci.presentMode) { told = (int)ci.presentMode; kz_log("display: %s", told == 0 ? "each frame is shown at once (UNCAPPED)" : told == 1 ? "the newest frame is shown at each refresh" : "frames wait for the refresh"); } }
 #ifdef _WIN32
     VkSurfaceFullScreenExclusiveInfoEXT fe{ VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_INFO_EXT }; VkSurfaceFullScreenExclusiveWin32InfoEXT fw{ VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_WIN32_INFO_EXT };
     // The driver takes the monitor by itself while the window covers it and is in front (ALLOWED). Taking it explicitly (APPLICATION_CONTROLLED) was refused by NVIDIA's driver 621 with
@@ -394,6 +423,7 @@ static void swap_create() {
             const VkFullScreenExclusiveEXT keep = fe.fullScreenExclusive; fe.fullScreenExclusive = VK_FULL_SCREEN_EXCLUSIVE_APPLICATION_CONTROLLED_EXT; if (surface_caps2 && surface_caps2(vk.phys, &si, &c2) == VK_SUCCESS) { exclusive_told = 2; kz_log("display: fullscreen; the driver %s", fc.fullScreenExclusiveSupported ? "can take the monitor for the game alone" : "cannot take the monitor for the game alone: it is borderless"); } fe.fullScreenExclusive = keep; }
     }
 #endif
+    on_screen = ~0u; for (auto& x : replaced) x = 0;
     VkSwapchainKHR old = swap; const VkResult sr = vkCreateSwapchainKHR(vk.dev, &ci, nullptr, &swap);
     if (sr == VK_ERROR_SURFACE_LOST_KHR) { swap = old; surface_again(); return; } VKC(sr); if (old) vkDestroySwapchainKHR(vk.dev, old, nullptr);
     vkGetSwapchainImagesKHR(vk.dev, swap, &n, nullptr); swap_images.resize(n); vkGetSwapchainImagesKHR(vk.dev, swap, &n, swap_images.data());
@@ -410,7 +440,7 @@ static void swap_create() {
         VkFramebufferCreateInfo fc{ VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO }; fc.renderPass = swap_hdr ? hdr_rp : over_rp; fc.attachmentCount = 1; fc.pAttachments = &v; fc.width = swap_w; fc.height = swap_h; fc.layers = 1; VkFramebuffer fb; VKC(vkCreateFramebuffer(vk.dev, &fc, nullptr, &fb)); swap_fbs.push_back(fb); }
     page_drop();
     VkSemaphoreCreateInfo si{ VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; while (sem_render.size() < n) { VkSemaphore s; VKC(vkCreateSemaphore(vk.dev, &si, nullptr, &s)); sem_render.push_back(s); }
-    if (pace_on()) { { std::lock_guard g(show_lock); fetch = true; } show_cv.notify_all(); if (!shower.joinable()) shower = std::thread(shower_main); }
+    if (pace_on()) { { std::lock_guard g(show_lock); fetch = more = true; } show_cv.notify_all(); if (!shower.joinable()) shower = std::thread(shower_main); }
 }
 
 // ---- recorder
@@ -429,8 +459,9 @@ static void record_draws(VkCommandBuffer cb, Batch& b) {
         const DrawCmd& d = b.draws[c.index]; const DrawState& n = d.s; draws_seen++;
         VkPipeline p = d.pipe->ready.load(std::memory_order_acquire) ? d.pipe->p.load() : pipeline_wait(d.pipe);
         if (p != pipe) { vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p); pipe = p; }
-        if (d.vs_off != vs || d.fs_off != fs) { u32 dyn[2] = { vs = d.vs_off, fs = d.fs_off }; vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe_layout, SET_STATE, 1, &state_set, 2, dyn); }
-        if (d.tex && d.tex != tex) vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe_layout, SET_TEX, 1, &(tex = d.tex), 0, nullptr);
+        static_assert(SET_TEX == SET_STATE + 1); const bool other = d.tex && d.tex != tex; // both change with nearly every draw: one call for the two
+        if (d.vs_off != vs || d.fs_off != fs) { u32 dyn[2] = { vs = d.vs_off, fs = d.fs_off }; if (other) tex = d.tex; const VkDescriptorSet both[2] = { state_set, tex }; vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe_layout, SET_STATE, other ? 2 : 1, both, 2, dyn); }
+        else if (other) vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe_layout, SET_TEX, 1, &(tex = d.tex), 0, nullptr);
         auto differs = [&](auto& x, auto& y) { return fresh || memcmp(&x, &y, sizeof x); };
         if (n.z_min != vz0 || n.z_max != vz1) { VkViewport v{ 0, 0, (float)pass_w, (float)pass_h, vz0 = n.z_min, vz1 = n.z_max }; vkCmdSetViewport(cb, 0, 1, &v); }
         if (differs(n.scissor, s.scissor)) vkCmdSetScissor(cb, 0, 1, &n.scissor);
@@ -475,12 +506,15 @@ static void test_limit(char where) {
 static VkResult present_limited(const VkPresentInfoKHR& p, u64& at) { test_limit('f'); at = gcm_time_ns(); const VkResult r = vkQueuePresentKHR(vk.queue, &p); test_limit('b'); return r; }
 static void show(u32 image, u64 world, bool theirs, u64 waited = 0, u32 later = 0) { // theirs: from the shower, which leaves what follows from a failure to the recorder
     VkPresentInfoKHR p{ VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; p.waitSemaphoreCount = 1; p.pWaitSemaphores = &sem_render[image]; p.swapchainCount = 1; p.pSwapchains = &swap; p.pImageIndices = &image;
-    u64 at = 0, t0, t1; VkResult r; { std::lock_guard g(queue_lock); t0 = gcm_time_ns(); r = present_limited(p, at); t1 = gcm_time_ns(); } pace_note(9, world, at); if (theirs) { counter_shown(at); pace_shown(t1, t1 - t0 + waited, later); }
+    u64 at = 0, t0, t1; VkResult r; { std::lock_guard g(queue_lock); t0 = gcm_time_ns(); r = present_limited(p, at); t1 = gcm_time_ns(); } pace_note(9, world, at); if (on_screen != image && on_screen < 16) replaced[on_screen] = t1; on_screen = image; last_shown = t1; if (theirs) { counter_shown(at); pace_shown(t1, t1 - t0 + waited, later); }
     if (static const bool lat = getenv("KZ_LATENCY") != nullptr; lat) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("lat present %lld", q.QuadPart); } // KZ_LATENCY: when each frame went to the screen
     if (r == VK_ERROR_SURFACE_LOST_KHR) { if (theirs) show_result = r; else surface_again(); } else if (r == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) swap_again = true; else if (r < 0 && r != VK_ERROR_OUT_OF_DATE_KHR) VKC(r); else if (r >= 0) surface_lost_in_a_row = 0;
 }
+// The two threads that hand pictures over go before the game's jobs. A limit on the frame rate from outside (RTSS, the driver) waits awake in the call that shows a frame, up to 3 ms of each; when geometry took its processors in that
+// time, or a time slice ended, a picture that was ready stood without one for up to 1 ms. They have next to no work of their own. KZ_SHOW_FIRST=0: as before.
+static void show_first() { const char* e = getenv("KZ_SHOW_FIRST"); if (!e || *e != '0') SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST); }
 static void shower_main() {
-    SetThreadDescription(GetCurrentThread(), L"gpu shower"); thread_critical(); const HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS); // it sleeps nearly all the time
+    SetThreadDescription(GetCurrentThread(), L"gpu shower"); thread_critical(); show_first(); const HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS); // it sleeps nearly all the time
 #ifdef _WIN32
     static const u64 spin = cpu_count() >= 12 ? 500000 : 150000; // ns
 #else
@@ -488,11 +522,11 @@ static void shower_main() {
 #endif
     u64 asked = 0, waited = 0; // since when an image is asked for; how long that took
     for (;;) {
-        auto wanted = [] { return fetch && free_images.empty(); };
+        auto wanted = [] { return fetch && (free_images.empty() || (more && free_images.size() < ahead())); };
         ToShow s; bool ask = false; { std::unique_lock g(show_lock); show_busy = false; show_cv.notify_all(); show_cv.wait(g, [&] { return show_quit || !to_show.empty() || wanted(); }); if (to_show.empty() && show_quit) return; show_busy = true; if (to_show.empty()) ask = true; else { s = to_show.front(); to_show.pop_front(); } }
         if (ask) { const VkSemaphore x = sem_acquire[acquire_at % (BATCHES + 1)]; u32 image = ~0u; const u64 t0 = gcm_time_ns(); if (!asked) asked = t0; const VkResult r = vkAcquireNextImageKHR(vk.dev, swap, 0, x, VK_NULL_HANDLE, &image);
             if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) { test_limit('a'); const u64 now = gcm_time_ns(); waited += now - (in_turn ? asked : t0); asked = 0; acquire_at++; std::lock_guard g(show_lock); free_images.push_back({ image, x }); }
-            else if (r == VK_TIMEOUT || r == VK_NOT_READY) {
+            else if (r == VK_TIMEOUT || r == VK_NOT_READY) { { std::lock_guard g(show_lock); more = false; if (!free_images.empty()) { asked = 0; continue; } }
 #ifndef _WIN32
                 std::unique_lock g(show_lock); show_cv.wait_for(g, std::chrono::milliseconds(1), [] { return show_quit || !to_show.empty() || !fetch; }); continue; // the Deck's processor has little to spare
 #endif
@@ -503,11 +537,11 @@ static void shower_main() {
         test_limit('g'); s.b->shown = true; s.b->shown.notify_all(); // its fence may be used again
         const u64 ready = gcm_time_ns(), due = std::max(pace_due(s.world, ready), s.later ? ready : 0) + (s.here ? 0 : s.later); pace_note(4, s.world);
         for (u64 now; (now = gcm_time_ns()) < due;) { const u64 left = due - now; if (left > spin + 100000 && timer) { LARGE_INTEGER t; t.QuadPart = -(LONGLONG)((left - spin) / 100); if (SetWaitableTimer(timer, &t, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer, INFINITE); } else YieldProcessor(); }
-        pace_note(5, gcm_time_ns() - ready); show(s.image, s.world, true, waited + s.sent, s.later); waited = 0;
+        pace_note(5, gcm_time_ns() - ready); show(s.image, s.world, true, waited + s.sent, s.later); waited = 0; { std::lock_guard g(show_lock); more = true; }
     }
 }
 static void record(Batch& b) {
-    chores_run(b); chores_wait(b);
+    texture_sets_write(b); chores_run(b); chores_wait(b);
     VKC(vkResetCommandPool(vk.dev, b.pool, 0)); VkCommandBufferBeginInfo bi{ VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO }; bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     VkCommandBuffer cb = b.pre_cb; VKC(vkBeginCommandBuffer(cb, &bi)); if (b.query_count) vkCmdResetQueryPool(cb, b.queries, 0, b.query_count); vkCmdResetQueryPool(cb, b.times, 0, marks_on ? MARKS : 2); b.marks.clear(); vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, b.times, 0);
     // Uploads run beside the pixels of earlier batches. Waiting for those at the start of every batch, 18 times a frame, left the GPU without work for a fifth of its time; what is
@@ -523,11 +557,11 @@ static void record(Batch& b) {
         for (auto& u : b.uploads) vkCmdCopyBufferToImage(cb, ring.b, u.i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, u.regions.empty() ? 1 : (u32)u.regions.size(), u.regions.empty() ? &u.one : u.regions.data());
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, 0, 0, nullptr, 0, nullptr, (u32)out.size(), out.data());
     }
-    if (!b.pre.empty() || b.vring_end != b.vring_begin) {
+    if (!b.pre.empty() || (!direct && b.vring_end != b.vring_begin)) {
         VkMemoryBarrier m{ VK_STRUCTURE_TYPE_MEMORY_BARRIER }; m.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; m.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
         if (b.pre_waits) vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &m, 0, nullptr, 0, nullptr);
         for (auto& f : b.pre) f(cb);
-        for (u64 at = b.vring_begin; at < b.vring_end;) { u64 o = at % VRING_SIZE, n = std::min(b.vring_end - at, VRING_SIZE - o); VkBufferCopy c{ o, vmem_ring_base + o, n }; vkCmdCopyBuffer(cb, vstage.b, vmem.b, 1, &c); at += n; }
+        if (!direct) for (u64 at = b.vring_begin; at < b.vring_end;) { u64 o = at % VRING_SIZE, n = std::min(b.vring_end - at, VRING_SIZE - o); VkBufferCopy c{ o, vmem_ring_base + o, n }; vkCmdCopyBuffer(cb, vstage.b, vmem.b, 1, &c); at += n; }
         m.dstAccessMask = VK_ACCESS_SHADER_READ_BIT; vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, 0, 1, &m, 0, nullptr, 0, nullptr);
     }
     VKC(vkEndCommandBuffer(cb)); cb = b.cb; VKC(vkBeginCommandBuffer(cb, &bi)); record_draws(cb, b);
@@ -537,14 +571,16 @@ static void record(Batch& b) {
         static u32 shown; u32 want = win_size; if (!swap || want != shown || swap_again.exchange(false) || b.present.hdr != hdr_asked || present_free != (port_settings().fps == -1)) { hdr_asked = b.present.hdr; swap_create(); shown = want; }
         if (swap_w && swap_h) {
             VkResult r = next_image(1000000000, &acquire, &image);
+            if (static const bool log = getenv("KZ_IMAGE_AGE") != nullptr; log && image < 16) kz_log("image %u drawn into %.2f ms after it was replaced, %.2f after the last picture went out", image, (gcm_time_ns() - replaced[image]) / 1e6, (gcm_time_ns() - last_shown) / 1e6);
             if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) { shown = ~0u; image = ~0u; } else if (r == VK_ERROR_SURFACE_LOST_KHR) { surface_again(); image = ~0u; } else if (r == VK_TIMEOUT || r == VK_NOT_READY) image = ~0u; else if (r < 0) VKC(r);
         }
     }
     if (image != ~0u) {
         VkImage t = swap_images[image]; VkImageMemoryBarrier m{ VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER }; m.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; m.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; m.srcQueueFamilyIndex = m.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED; m.image = t; m.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &m);
-        VkClearColorValue black{}; vkCmdClearColorImage(cb, t, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &m.subresourceRange); m.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; m.oldLayout = m.newLayout; vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &m);
         auto& r = b.present.rect; float k = std::min((float)swap_w / r.extent.width, (float)swap_h / r.extent.height); s32 w = (s32)(r.extent.width * k + .5f), h = (s32)(r.extent.height * k + .5f); if (r.extent.width * 9 != r.extent.height * 16 && w * 50 >= (s32)swap_w * 49 && h * 50 >= (s32)swap_h * 49) w = (s32)swap_w, h = (s32)swap_h; /* 21:9 is 2.37, 2.39 or 2.4: a bar of a few pixels helps nobody */ const s32 x = ((s32)swap_w - w) / 2, y = ((s32)swap_h - h) / 2; // keep the picture's shape
+        const VkClearColorValue black{}; if (w < (s32)swap_w || h < (s32)swap_h) vkCmdClearColorImage(cb, t, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &m.subresourceRange); // the bars. Without them all of it is drawn over anyway
+        m.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; m.oldLayout = m.newLayout; vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &m);
         VkImageBlit bl{}; bl.srcSubresource = bl.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }; bl.srcOffsets[0] = { r.offset.x, r.offset.y, 0 }; bl.srcOffsets[1] = { (s32)(r.offset.x + r.extent.width), (s32)(r.offset.y + r.extent.height), 1 }; bl.dstOffsets[0] = { x, y, 0 }; bl.dstOffsets[1] = { std::min(x + w, (s32)swap_w), std::min(y + h, (s32)swap_h), 1 };
         const bool hdr = swap_hdr && b.present.hdr && image < swap_fbs.size(), colours = (hdr || (!swap_hdr && b.present.colours != 1)) && image < swap_fbs.size(); if (!colours) vkCmdBlitImage(cb, b.present.src->i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, t, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bl, VK_FILTER_LINEAR); present_height = (u32)h;
         const Image* counter = b.present.overlay; if (counter && (counter->w + 8 >= (u32)w || counter->h + 8 >= (u32)h)) counter = nullptr; const bool paged = hdr && (counter || !b.present.over.empty()); if (paged && !page.i) page_make(); const s32 x0 = std::max(x, 0), y0 = std::max(y, 0); const VkRect2D whole{ { x0, y0 }, { (u32)(std::min(x + w, (s32)swap_w) - x0), (u32)(std::min(y + h, (s32)swap_h) - y0) } };
@@ -584,11 +620,13 @@ static void record(Batch& b) {
     if (static const bool log = getenv("KZ_PRESENT_LOG") != nullptr; log && image != ~0u) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("present %lld", q.QuadPart); } // pacing measurements
     if (image != ~0u && !pace_on()) show(image, b.present.world, false); else if (image != ~0u) { b.shown = false; { std::lock_guard g(show_lock); to_show.push_back({ image, b.present.world, &b, sent, later, here }); } show_cv.notify_all(); }
 }
+void (*recorder_starts)(); // gcm.cpp: the renderer also stands alone, in tests
+std::atomic<u64> stat_recorder_cycles{ 0 }; // KZ_SPEED_LOG: its work, with what it waits for in the driver
 static void recorder_main() {
-    SetThreadDescription(GetCurrentThread(), L"gpu recorder"); thread_critical();
+    SetThreadDescription(GetCurrentThread(), L"gpu recorder"); thread_critical(); show_first(); if (void (*f)() = recorder_starts) f();
     for (;;) {
         Batch* b; { std::unique_lock g(work_mutex); work_cv.wait(g, [] { return quit || !work.empty(); }); if (work.empty()) return; b = work.front(); work.pop_front(); }
-        timeline("record", (u32)b->draws.size(), (u32)b->id); record(*b); timeline("submitted", (u32)b->passes.size(), (u32)b->id); { std::lock_guard g(work_mutex); b->submitted = true; } sent_cv.notify_all();
+        timeline("record", (u32)b->draws.size(), (u32)b->id); const u64 began = KZ_WATCHES ? __rdtsc() : 0; record(*b); if (KZ_WATCHES) stat_recorder_cycles += __rdtsc() - began; timeline("submitted", (u32)b->passes.size(), (u32)b->id); { std::lock_guard g(work_mutex); b->submitted = true; } sent_cv.notify_all();
     }
 }
 
@@ -676,8 +714,20 @@ void vk_init(const InitOptions& o) {
         VkFenceCreateInfo fi{ VK_STRUCTURE_TYPE_FENCE_CREATE_INFO }; VKC(vkCreateFence(vk.dev, &fi, nullptr, &b.fence)); VkQueryPoolCreateInfo qp{ VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO }; qp.queryType = VK_QUERY_TYPE_OCCLUSION; qp.queryCount = QUERIES_PER_BATCH; VKC(vkCreateQueryPool(vk.dev, &qp, nullptr, &b.queries)); { VkQueryPoolCreateInfo tq{ VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO }; tq.queryType = VK_QUERY_TYPE_TIMESTAMP; tq.queryCount = marks_on ? MARKS : 2; VKC(vkCreateQueryPool(vk.dev, &tq, nullptr, &b.times)); }
     }
     VkSemaphoreCreateInfo si{ VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; for (auto& s : sem_acquire) VKC(vkCreateSemaphore(vk.dev, &si, nullptr, &s));
-    vmem_ring_base = MIRROR_SIZE; ring = buffer_create(RING_SIZE + UBO_SLACK, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
-    vstage = buffer_create(VRING_SIZE, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true); vmem = buffer_create(MIRROR_SIZE + VRING_SIZE, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false);
+    vmem_ring_base = MIRROR_SIZE; u64 open_ = 0, all_ = 0; for (u32 i = 0; i < vk.mem.memoryTypeCount; i++) { const auto& t = vk.mem.memoryTypes[i]; const u64 size = vk.mem.memoryHeaps[t.heapIndex].size; if (!(t.propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) continue; all_ = std::max(all_, size); constexpr VkMemoryPropertyFlags need = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT; if ((t.propertyFlags & need) == need) open_ = std::max(open_, size); }
+    const char* de = getenv("KZ_DIRECT"); direct = open_ >= (3ull << 30) && vk.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU && !(de && *de == '0'); if (de && *de == '2') direct = open_ > 0;
+    // The size of the card's memory says nothing about what is left of it: other programs have some, and on a card of 4 GB the game itself needs most of the rest. So the driver is asked how much there is for this program, and 3 GB
+    // of it must be free; and where it refuses the buffers all the same, they go into the computer's memory as before. KZ_DIRECT_FREE=megabytes: tests, as if so much were free.
+    u64 free_ = ~0ull; if (direct) {
+        bool told = false; u32 n = 0; vkEnumerateDeviceExtensionProperties(vk.phys, nullptr, &n, nullptr); std::vector<VkExtensionProperties> ep(n); vkEnumerateDeviceExtensionProperties(vk.phys, nullptr, &n, ep.data()); for (auto& e : ep) told |= !strcmp(e.extensionName, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
+        if (told) { VkPhysicalDeviceMemoryBudgetPropertiesEXT mb{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT }; VkPhysicalDeviceMemoryProperties2 m2{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2, &mb }; vkGetPhysicalDeviceMemoryProperties2(vk.phys, &m2); free_ = 0;
+            for (u32 i = 0; i < vk.mem.memoryHeapCount; i++) if (vk.mem.memoryHeaps[i].size == open_ && vk.mem.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) free_ = std::max<u64>(free_, mb.heapBudget[i] - std::min(mb.heapBudget[i], mb.heapUsage[i])); }
+        if (const char* e = getenv("KZ_DIRECT_FREE")) free_ = strtoull(e, nullptr, 10) << 20; if (free_ < (3ull << 30) && !(de && *de == '2')) direct = false; }
+    if (direct) { ring = buffer_create(RING_SIZE + UBO_SLACK, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, false, true); vmem = buffer_create(MIRROR_SIZE + VRING_SIZE, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, false, true);
+        if (!ring.b || !vmem.b) { buffer_destroy(ring); buffer_destroy(vmem); direct = false; kz_log("gpu: the card has no room for the buffers of the vertices and constants"); } }
+    kz_log("gpu: %llu MB of memory on the card, %llu MB of it open to the processor, %lld MB free: vertices and constants are %s", (unsigned long long)(all_ >> 20), (unsigned long long)(open_ >> 20), free_ == ~0ull ? -1ll : (long long)(free_ >> 20), direct ? "written straight into it" : "copied by the card");
+    if (!direct) { ring = buffer_create(RING_SIZE + UBO_SLACK, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
+        vstage = buffer_create(VRING_SIZE, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true); vmem = buffer_create(MIRROR_SIZE + VRING_SIZE, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false); }
 
     auto layout = [](std::vector<VkDescriptorSetLayoutBinding> b) { VkDescriptorSetLayoutCreateInfo ci{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO }; ci.bindingCount = (u32)b.size(); ci.pBindings = b.data(); VkDescriptorSetLayout l; VKC(vkCreateDescriptorSetLayout(vk.dev, &ci, nullptr, &l)); return l; };
     set_state = layout({ { B_VERTEX, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT }, { B_VS, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT }, { B_FS, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_FRAGMENT_BIT } });
@@ -690,7 +740,7 @@ void vk_init(const InitOptions& o) {
     quit = false; recorder = std::thread(recorder_main); batch_open();
 }
 void vk_shutdown() {
-    batch_wait(cur->id); { std::lock_guard g(work_mutex); quit = true; } work_cv.notify_all(); recorder.join(); show_all(); if (shower.joinable()) { { std::lock_guard g(show_lock); show_quit = true; } show_cv.notify_all(); shower.join(); } vkDeviceWaitIdle(vk.dev);
+    batch_wait(cur->id); { std::lock_guard g(work_mutex); quit = true; } work_cv.notify_all(); recorder.join(); show_all(); if (shower.joinable()) { { std::lock_guard g(show_lock); show_quit = true; } show_cv.notify_all(); shower.join(); } vkDeviceWaitIdle(vk.dev); if (spare.joinable()) spare.join();
 }
 }
 void display_mode_changed() { rsx::display_mode_post(); } void picture_shape_changed() { rsx::picture_shape_post(); }

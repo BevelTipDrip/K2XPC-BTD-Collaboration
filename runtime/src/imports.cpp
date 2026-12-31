@@ -40,7 +40,7 @@ static u32 lw_lock(u32 a, u32 me, u64 usec) {
         if (!(ld32(P(a + 8)) & 0x10)) return EDEADLK_;
         st32(P(a + 12), ld32(P(a + 12)) + 1); return OK;
     }
-    const u64 end = kz_guest_us() + usec; // the game's clock, as in wait_for
+    const u64 end = usec ? kz_guest_us() + usec : 0; // the game's clock, as in wait_for
     auto wait = lw_word(a, 4);
     for (int spin = 0;; spin++) {
         u32 cur = LW_FREE;
@@ -229,23 +229,23 @@ static void sys_process_exit(PPUContext& ctx, u8*) {
 }
 
 // ---- cellSync mutex: a ticket lock {u16 now serving, u16 next ticket}, also taken by SPU code through the same word
-static void cellSyncMutexInitialize(PPUContext& ctx, u8*) { if (!A32(0)) RET(0x80410104); if (A32(0) & 3) RET(0x80410110); st32(P(A(0)), 0); RET(OK); }
+static void cellSyncMutexInitialize(PPUContext& ctx, u8*) { if (!A32(0)) RET(0x80410104); if (A32(0) & 3) RET(0x80410110); st32(P(A(0)), 0); number_seen(A32(0), NumberSeen::EXISTS); RET(OK); }
 static void cellSyncMutexLock(PPUContext& ctx, u8*) {
     u32 a = A32(0); if (!a) RET(0x80410104); if (a & 3) RET(0x80410110);
     auto w = lw_word(a, 0); u32 cur = w.load(), next;
     do { u32 v = bs(cur); next = bs((v & 0xFFFF0000) | ((v + 1) & 0xFFFF)); } while (!guest_cas32(a, cur, next)); // SPU code may hold a reservation on the line
     u32 ticket = bs(cur) & 0xFFFF;
     for (int i = 0; bs(w.load()) >> 16 != ticket; i++) { if (i < 1000) _mm_pause(); else SwitchToThread(); }
-    RET(OK);
+    number_seen(a, NumberSeen::TAKEN); RET(OK);
 }
 static void cellSyncMutexTryLock(PPUContext& ctx, u8*) {
     u32 a = A32(0); if (!a) RET(0x80410104); if (a & 3) RET(0x80410110);
     auto w = lw_word(a, 0); u32 cur = w.load();
-    for (;;) { u32 v = bs(cur); if (v >> 16 != (v & 0xFFFF)) RET(0x8041010A); if (guest_cas32(a, cur, bs((v & 0xFFFF0000) | ((v + 1) & 0xFFFF)))) RET(OK); }
+    for (;;) { u32 v = bs(cur); if (v >> 16 != (v & 0xFFFF)) RET(0x8041010A); if (guest_cas32(a, cur, bs((v & 0xFFFF0000) | ((v + 1) & 0xFFFF)))) { number_seen(a, NumberSeen::TAKEN); RET(OK); } }
 }
 static void cellSyncMutexUnlock(PPUContext& ctx, u8*) {
     u32 a = A32(0); if (!a) RET(0x80410104); if (a & 3) RET(0x80410110);
-    auto w = lw_word(a, 0); u32 cur = w.load(); while (!guest_cas32(a, cur, bs(bs(cur) + 0x10000))) {} RET(OK);
+    auto w = lw_word(a, 0); u32 cur = w.load(); while (!guest_cas32(a, cur, bs(bs(cur) + 0x10000))) {} number_seen(a, NumberSeen::GIVEN); RET(OK);
 }
 
 // ---- cellSysmodule: library code is native and always present, so loading is bookkeeping

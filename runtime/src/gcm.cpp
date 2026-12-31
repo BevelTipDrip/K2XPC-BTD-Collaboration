@@ -3,6 +3,9 @@
 // methods act here. Everything else goes to rsx_method(), which is where the Vulkan renderer attaches.
 #include "hle.h"
 #include "gcm.h"
+#include "room.h"
+#include "label_wait.h"
+#include "threads.h"
 #include "cpus.h"
 #include "gpu/post.h"
 #include "rsx_backend.h"
@@ -180,7 +183,10 @@ u32 gcm_report_ea(u32 dma, u32 off) {
     if (dma == 0xBAD68000 || dma == 0xFEED0001) { u32 e = gcm_io_to_ea(off); if (!e) kz_fatal(nullptr, "report at unmapped IO offset %08X", off); return e; }
     kz_fatal(nullptr, "unknown report dma %08X", dma);
 }
-u64 gcm_time_ns() { LARGE_INTEGER f, t; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t); return (u64)(t.QuadPart / f.QuadPart) * 1000000000ull + (u64)(t.QuadPart % f.QuadPart) * 1000000000ull / f.QuadPart; }
+u64 gcm_time_ns() {
+    static const LONGLONG hz = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return f.QuadPart; }(); LARGE_INTEGER t; QueryPerformanceCounter(&t);
+    if (hz == 10000000) return (u64)t.QuadPart * 100ull; return (u64)(t.QuadPart / hz) * 1000000000ull + (u64)(t.QuadPart % hz) * 1000000000ull / hz;
+}
 void timeline(const char* what, u32 a, u32 b) { // kept in memory and written once the last frame is over, so that it disturbs little
     static std::atomic<u64> start{ ~0ull }; static const bool by_file = [] { const char* e = getenv("KZ_TIMELINE"); if (!e) return false; if (!strchr(e, '/')) { start = strtoull(e, nullptr, 10); return false; }
         std::thread([e] { while (GetFileAttributesA(e) == INVALID_FILE_ATTRIBUTES) Sleep(50); start = flips.load() + 2; }).detach(); return true; }(); // a path: starts when that file appears (sands.py)
@@ -189,7 +195,7 @@ void timeline(const char* what, u32 a, u32 b) { // kept in memory and written on
     if (f >= from && f < from + count) { u32 k = n++; if (k < MAX) ev[k] = { gcm_time_ns(), what, a, b }; return; }
     if (f >= from + count + 2 && !done.exchange(true)) std::thread([] { u32 m = std::min(n.load(), MAX); std::sort(ev, ev + m, [](const E& x, const E& y) { return x.t < y.t; }); std::string o; for (u32 k = 0; k < m; k++) { char b[128]; snprintf(b, sizeof b, "timeline %7.3f ms  (+%6.3f) %-14s %08X %08X\n", (ev[k].t - ev[0].t) / 1e6, k ? (ev[k].t - ev[k - 1].t) / 1e6 : 0.0, ev[k].what, ev[k].a, ev[k].b); o += b; } fputs(o.c_str(), stderr); kz_log("timeline: %u events", m); }).detach();
 }
-static void store_label(u32 ea, u32 v) { std::atomic_ref<u32>(*(u32*)P(ea)).store(bs(v), std::memory_order_seq_cst); }
+static void store_label(u32 ea, u32 v) { std::atomic_ref<u32>(*(u32*)P(ea)).store(bs(v), std::memory_order_seq_cst); label_written(ea); }
 static void release(u32 ea, u32 v) { if (!rsx_release(ea, v)) store_label(ea, v); }
 static std::atomic<u32> flip_now{ 0 };                                  // cellGcmSetFlipImmediate: buffer + 1, shown by the queue thread without waiting for queued commands
 static void do_flip(u32 id) {
@@ -218,6 +224,7 @@ static constexpr u32 AWAKE = ~0u; static constexpr bool naps() { return false; }
 static bool pause_work(u32 n) { return n % 64 == 0 || n >= 8000 || (n >= AWAKE && naps()); } // what the queue does beside waiting: at each look when it sleeps in between
 static bool pause_long(u32 n) { return n == 1000 || (n == AWAKE && naps()); }
 static void queue_pause(u32 n, u64& since) {
+    if (KZ_WATCHES) { static u64 last; const u64 t = __rdtsc(); if (n > 1) wait_queue.store(wait_queue.load(std::memory_order_relaxed) + (t - last), std::memory_order_relaxed); last = t; } // threads.h: from one pause to the next it only looked
 #ifndef _WIN32
     if (n >= AWAKE && naps()) return nap(60);
 #endif
@@ -293,14 +300,19 @@ static void need_aside() { // the next frame has come to something that must not
     for (u32 n = 1; waits_here(aside.at); n++) { if (pause_long(n)) gcm_job_wait = true; if (pause_work(n)) rsx_tick(RSX_IDLE); queue_pause(n, since); if (static u64 told; n > 8000 && since != told && gcm_time_ns() - since > 10000000000ull) { told = since; kz_log("gpu: waiting 10 s for the post effects at IO %08X", aside.at); } }
     gcm_job_wait = false; play_aside();
 }
+namespace rsx { extern void (*recorder_starts)(); }
+u32 rsx_run(const u32* w, u32 words); // rsx_main.cpp
 static void fifo_main() {
     // The engine and the GPU both wait for this thread, so it comes before the others.
-    u32 ret = ~0u, get = 0, last_put = ~0u, wait = 0; u64 since = 0; thread_critical(); { const char* e = getenv("KZ_QPRIO"); SetThreadPriority(GetCurrentThread(), e ? atoi(e) : THREAD_PRIORITY_HIGHEST); } rsx_user_signal = user_signal; rsx_need_aside = need_aside;
+    u32 ret = ~0u, get = 0, last_put = ~0u, wait = 0; u64 since = 0; thread_critical(); room_join(true, true); { const char* e = getenv("KZ_QPRIO"); SetThreadPriority(GetCurrentThread(), e ? atoi(e) : THREAD_PRIORITY_HIGHEST); } rsx_user_signal = user_signal; rsx_need_aside = need_aside;
     auto rd = [](u32 io) { u32 e = gcm_io_to_ea(io); if (!e) kz_fatal(nullptr, "gpu: command fetch from unmapped IO offset %08X", io); return ld32(P(e)); };
     for (u32 idle = 0;;) {
         immediate(); poll_aside(); u32 put = bs(ctl(0).load(std::memory_order_acquire));
         if (get == put) { if (!idle) timeline("idle", get); if (!aside.on) ctl(4).store(bs(get), std::memory_order_release); if (pause_work(++idle)) idle_tick(); queue_pause(idle, since); continue; }
         if (idle) timeline("commands", get); idle = 0; if (put != last_put) { last_put = put; rsx_tick(RSX_NEW_COMMANDS); }
+        if (!wait && !aside.on) { // up to 1024 words at a time, not past what the engine has handed over, within one page of the address table
+            u32 words = std::min(1024u, (0x100000 - (get & 0xFFFFF)) >> 2); if (put > get && (put - get) >> 2 < words) words = (put - get) >> 2; const u32 e = gcm_io_to_ea(get);
+            if (const u32 done = e ? rsx_run((const u32*)P(e), words) : 0) { get += done * 4; fifo_words += done; ctl(4).store(bs(get), std::memory_order_release); continue; } }
         u32 c = rd(get), n = c >> 18 & 0x7FF;
         if (c == (0x20000000 | get) || c == (get | 1)) { // a jump to itself: a job has not finished the commands that follow and will replace this word
             if (!wait) timeline("wait for job", get); if (!aside.on && (!wait || pause_work(wait)) && !rsx::post_on_gpu && set_aside(get, ret, put)) { wait = 0; gcm_job_wait = false; continue; } if (pause_long(wait)) gcm_job_wait = true; if (pause_work(++wait)) idle_tick(); queue_pause(wait, since);
@@ -348,7 +360,7 @@ HLE(_cellGcmInitBody) { // (context**, command size, io size, io address)
     st32(P(cmd_begin), 0x20000000 | 0x1000); ctl(0).store(bs(0x1000u)); // the driver keeps the first 4 KB for its own setup
     st32(P(A(0)), cx);
     vblank_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    rsx_init(); std::thread(fifo_main).detach(); std::thread(vblank_main).detach();
+    rsx::recorder_starts = [] { room_join(true); }; rsx_init(); std::thread(fifo_main).detach(); std::thread(vblank_main).detach();
     thread_start(thread_new(native_descriptor(interrupt_main), 0, 1, 0x10000, "gcm interrupts", false));
     kz_log("gcm: command buffer %08X (%u KB), io %u MB, local %08X (%u MB)", cmd_begin, cmd_size >> 10, io_size >> 20, LOCAL, LOCAL_SIZE >> 20); RET(OK);
 }
@@ -364,6 +376,11 @@ HLE(cellGcmMapMainMemory) { // (address, size, offset*): first free run of IO sp
     u32 need = A32(1) >> 20, run = 0; if (!need || A32(1) & 0xFFFFF) RET(0x802100FF);
     for (u32 i = 0; i < 256; i++) { run = ld16(P(EA_TABLE + i * 2)) == 0xFFFF ? run + 1 : 0; if (run == need) { u32 io = (i + 1 - need) << 20, e = map_io(A32(0), io, A32(1)); if (!e) st32(P(A(2)), io); RET(e); } }
     RET(0x802100FB);
+}
+u32 gcm_more_memory(u32 size) { // main memory of the runtime's own that the GPU can read, whole megabytes; 0: none left. The engine's budget stays as it is
+    const u32 ea = mem_alloc(size, 0x100000), need = size >> 20; if (!ea) return 0; mem_charge(-(s64)size);
+    for (u32 i = 0, run = 0; i < 256; i++) { run = ld16(P(EA_TABLE + i * 2)) == 0xFFFF ? run + 1 : 0; if (run == need) return map_io(ea, (i + 1 - need) << 20, size) == OK ? ea : 0; }
+    return 0;
 }
 HLE(cellGcmUnmapIoAddress) { RET(unmap_io(A32(0))); }
 HLE(cellGcmUnmapEaIoAddress) { u16 i = ld16(P(IO_TABLE + (A32(0) >> 20) * 2)); RET(i == 0xFFFF ? 0x802100FF : unmap_io((u32)i << 20)); }

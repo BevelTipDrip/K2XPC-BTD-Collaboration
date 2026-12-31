@@ -12,5 +12,5 @@ C=build/linux/clang-full; mkdir -p $K/toolchain/llvm/{bin,lib,libexec}; cp $C/bi
 cp build/linux/ffmpeg/libffh264.so $K/lib/; cp linux/package/licenses/*.txt $K/licenses/; cp linux/package/THIRD_PARTY.txt $K/
 cp linux/package/AppRun linux/package/k2xpc.desktop $O/; python linux/tools/icon.py runtime/res/k2xpc_1024.png $O/k2xpc.png 256; cp $O/k2xpc.png $O/.DirIcon
 if find $K -type f | grep -iE "\.(py|pyc|sh)$|python"; then echo "scripts in the package"; exit 1; fi
-python tools/package/stamp.py $K | tail -1 | grep -q c189595dd97ac62e9b2aa6585b2369f1c582f1a2438367878c6529d26bf6b443 || echo "NOTE: sdk, tools or the compiler differ from 1.1.7: every player builds the game again"
+python tools/package/stamp.py $K | tail -1 | grep -q 6ba356c94a398d6a7f2eea3a5c9afe89755f69652a6f754ea6051e450881ff3e || echo "NOTE: sdk, tools or the compiler differ from the build of 31 December 2026 (issue 184): every player builds the game again"
 du -sm $K $K/* | sort -n

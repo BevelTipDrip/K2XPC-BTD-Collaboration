@@ -10,12 +10,21 @@
 //
 // A function that stores $80..$127 in its frame only to load them back before it returns does not use them: what it stores may be anything, and the caller keeps them in host variables across the call.
 //
+// A call through a pointer goes to a procedure whose address the program knows ("outside"), or out of the program (the job manager, the task system call). So it reads what any of the former may read plus the few
+// argument registers that calls out of the program have, and what such a procedure leaves behind is read by nobody but the places with such calls. Taking all of $2..$31 for arguments and results kept some 20
+// dead registers alive through most functions, stored and loaded at each call.
+//
 // Normal return: "bi" to the value the link register ($0) had at entry. That, and that $1 and $80..$127 come back unchanged, is proven by following the values through registers and the stack frame. Taken
 // from the calling convention: stores through other pointers do not hit the places where a frame keeps saved registers; unknown callees preserve $1 and $80..$127, get their arguments in $2..$31 and return
 // values in $3..$31.
 #include "spu_recomp.h"
 
 namespace spurecomp {
+// The programs that is done for: the ones the frame waits for, where it was measured to help and compared with recordings of the game (tests/tape). For the others all of $2..$31 count.
+static bool closed_wanted(const std::string& n) { return n == "elf06" || n == "elf07" || n == "elf08" || n == "elf13" || n == "wws01"; }
+// Programs with jumps out of a table of functions (see RegFlow::RegFlow, "handed") for which the analysis is used all the same: they were compared with recordings of the game, also with --poison. elf00, elf02, elf05, elf12,
+// elf19 and elf20 have such jumps too and are understood as well, but there is no recording of them yet: every register goes through the context there.
+bool handed_wanted(const std::string& n) { return n == "elf01"; }
 static auto place(auto& m, s32 s) { return std::lower_bound(m.begin(), m.end(), s, [](auto& x, s32 k) { return x.first < k; }); }
 const Val* State::mem(s32 s) const { const auto i = place(m, s); return i != m.end() && i->first == s ? &i->second : nullptr; }
 void State::put(s32 s, const Val& v) { const auto i = place(m, s); if (i != m.end() && i->first == s) i->second = v; else m.insert(i, { s, v }); }
@@ -59,9 +68,16 @@ RegFlow::RegFlow(Gen& gen) : g(gen), compiled(gen.p.kind == ELF) {
     for (int b = 0; b < n; b++) if (const int t = callee[b]; t >= 0) { const int l = B[b].ins.back().rt; link[t] = !called[t] || link[t] == l ? l : -1; called[t] = 1; } // the register with the return address ($0 but for hand-written code); -1: not always the same
     // A call right before the first instruction of another function does not return (exit, assertions): that function is not part of this one.
     for (int b = 0; b < n; b++) noreturn[b] = (B[b].kind == CALL || B[b].kind == STOP) && B[b].cx >= 0 && called[B[b].cx];
+    // A jump to an address out of a table of functions (a virtual function called as the last thing) goes to the start of a procedure and not into the middle of one, if the frame is gone and the link register holds the
+    // return address again: code in the middle of a function has a frame. Then such a jump does not keep the others from being told apart either. (Entered in the middle of its function, the same code ends with another stack pointer.)
+    closed = closed_wanted(g.p.name); out = closed ? OUT : ARGS; pointed = out;
+    if (!an.unresolved.empty()) {
+        std::set<int> left(an.unresolved.begin(), an.unresolved.end()); for (int p = 0; p < n; p++) if (called[p] || outside[p]) { walk(p); for (auto [b, good] : exits) if (good && !B[b].ins.empty()) left.erase((int)B[b].ins.back().pc); }
+        odd = !left.empty();
+    }
     // Constants that happen to be addresses of code (register numbers, sizes) were taken for pointers. Where code entered there would return with the stack pointer somewhere else than at its entry, it is the
     // middle of a function. Only for programs in which every computed jump is understood.
-    if (an.unresolved.empty()) for (int a = 0; a < n; a++) if (constant[a] && outside[a] && !entry[a]) { walk(a); bool any = false, zero = false; for (int sp : sp_at_exit) if (sp != INT_MIN) { any = true; zero |= !sp; } if (any && !zero) outside[a] = 0; }
+    if (!odd) for (int a = 0; a < n; a++) if (constant[a] && outside[a] && !entry[a]) { walk(a); bool any = false, zero = false; for (int sp : sp_at_exit) if (sp != INT_MIN) { any = true; zero |= !sp; } if (any && !zero) outside[a] = 0; }
     for (int p = 0; p < n; p++) if (called[p] || outside[p]) { procs.push_back(p); body[p] = reach(p); for (int b : body[p]) inside[b].push_back(p); }
     prove(); summaries(); liveness();
 }
@@ -102,7 +118,7 @@ std::pair<bool, M> RegFlow::walk(int p, const Note& note) {
             State& o = at->second; bool less = false; for (int r = 0; r < 128; r++) if (o.r[r].k && !(o.r[r] == s.r[r])) { o.r[r] = {}; less = true; } less |= std::erase_if(o.m, [&](auto& e) { const Val* v = s.mem(e.first); return !v || !(*v == e.second); }) > 0; if (less) work.push_back(y);
         }
     }
-    M k = SAVED; sp_at_exit.clear(); for (auto& [b, e] : EXIT) { const auto& R = e.second.r; sp_at_exit.push_back(R[1].k == 's' ? R[1].a : INT_MIN); M same; for (int r = 0; r < 128; r++) if (R[r] == (r == 1 ? Val{ 's', 0 } : Val{ 'e', r })) same |= bit(r); ok &= e.first; k &= same; restored[{ p, b }] = same; }
+    M k = SAVED; sp_at_exit.clear(); exits.clear(); for (auto& [b, e] : EXIT) { const auto& R = e.second.r; exits.push_back({ b, R[1] == Val{ 's', 0 } && R[0] == Val{ 'e', 0 } }); sp_at_exit.push_back(R[1].k == 's' ? R[1].a : INT_MIN); M same; for (int r = 0; r < 128; r++) if (R[r] == (r == 1 ? Val{ 's', 0 } : Val{ 'e', r })) same |= bit(r); ok &= e.first; k &= same; restored[{ p, b }] = same; }
     return { ok, ok ? k : M() };
 }
 
@@ -122,7 +138,8 @@ void RegFlow::summaries() {
             kill &= ~keeps[p]; if (kill != KILL[p]) { KILL[p] = kill; again = true; }
         }
     }
-    for (bool again = true; again;) { again = false; for (int p : procs) if (normal[p]) { const M u = backwards(body[p], [](int) { return (M)0; }, nullptr)[p]; if (u != USE[p]) { USE[p] = u; again = true; } } }
+    for (bool again = true; again;) { again = false; for (int p : procs) if (normal[p]) { const M u = backwards(body[p], [](int) { return (M)0; }, nullptr)[p]; if (u != USE[p]) { USE[p] = u; again = true; } }
+        if (closed) for (int p : procs) if (outside[p] && normal[p] && USE[p] & ~pointed) { pointed |= USE[p]; again = true; } }
 }
 
 std::vector<M> RegFlow::backwards(const std::vector<int>& blocks, const std::function<M(int)>& at_ret, const std::vector<M>* passed) {
@@ -130,7 +147,7 @@ std::vector<M> RegFlow::backwards(const std::vector<int>& blocks, const std::fun
     std::vector<int> work = blocks; auto of = [&](int x) { return x < 0 ? ALL : l[x]; };
     while (!work.empty()) {
         const int b = work.back(); work.pop_back(); const Block& x = B[b]; M o = 0; for (int y : x.sx) o |= of(y); const M behind = noreturn[b] ? 0 : of(x.cx);
-        if (x.kind == BAD) o = ALL; else if (returns(b)) o |= at_ret(b); else if (x.kind == STOP) o |= ARGS | behind; else if (x.kind == CALL) { const int t = known(b); o |= t >= 0 ? USE[t] | (behind & ~KILL[t]) : callee[b] == -1 ? ARGS | behind : ALL; }
+        if (x.kind == BAD) o = ALL; else if (returns(b)) o |= at_ret(b); else if (x.kind == STOP) o |= out | behind; else if (x.kind == CALL) { const int t = known(b); o |= t >= 0 ? USE[t] | (behind & ~KILL[t]) : callee[b] == -1 ? pointed | behind : ALL; }
         const M n = use[b] | (passed ? (*passed)[b] : 0) | (o & ~df[b]); if (n != l[b]) { l[b] = n; work.insert(work.end(), pred[b].begin(), pred[b].end()); }
     }
     return l;
@@ -138,13 +155,14 @@ std::vector<M> RegFlow::backwards(const std::vector<int>& blocks, const std::fun
 
 // ---- registers whose values may still be read, in the whole program
 void RegFlow::liveness() {
-    const auto& B = g.B; std::vector<int> every(B.size()); for (size_t b = 0; b < B.size(); b++) every[b] = (int)b; for (int p : procs) after[p] = !normal[p] ? ALL : outside[p] ? RESULT : 0;
+    const auto& B = g.B; std::vector<int> every(B.size()); for (size_t b = 0; b < B.size(); b++) every[b] = (int)b; for (int p : procs) after[p] = !normal[p] ? ALL : outside[p] ? RESULT & (out | SAVED) : 0;
     for (;;) {
         for (int b : every) if (returns(b)) { M o = inside[b].empty() ? ALL : 0; for (int p : inside[b]) o |= after[p]; at_return[b] = o; }
         // A register that is saved and restored passes through: where its value is read after the return, it has to be right where it is saved. (Callers see to that themselves, but not code that jumps here.)
         std::vector<M> passes(B.size()), through(B.size()); for (int p : procs) for (int b : body[p]) if (returns(b)) passes[p] |= at_return[b]; for (int b : every) if (saved[b]) { M o = 0; for (int p : inside[b]) o |= passes[p]; through[b] = saved[b] & o; }
         live = backwards(every, [&](int b) { return at_return[b]; }, &through); bool again = false;
-        for (int b : every) if (const int t = callee[b]; t >= 0 && !noreturn[b]) { const M n = after[t] | (B[b].cx < 0 ? ALL : live[B[b].cx]); if (n != after[t]) { after[t] = n; again = true; } } if (!again) return;
+        const auto read = [&](int t, M m) { const M n = after[t] | m; if (n != after[t]) { after[t] = n; again = true; } };
+        for (int b : every) if (!noreturn[b]) { const M behind = B[b].cx < 0 ? ALL : live[B[b].cx]; if (callee[b] >= 0) read(callee[b], behind); else if (callee[b] == -1 && closed) for (int p : procs) if (outside[p]) read(p, behind & RESULT); } if (!again) return;
     }
 }
 

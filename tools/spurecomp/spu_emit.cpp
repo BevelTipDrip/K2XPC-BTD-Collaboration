@@ -1,5 +1,6 @@
 // One SPU program -> C++: spurecomp.py (docs/SPU.md). Blocks, functions, the code of every instruction, runs of float instructions, and the files of a whole EBOOT.
 #include "spu_recomp.h"
+#include "../setup/digest.h"
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -18,6 +19,35 @@ static std::vector<Insn> generated(const Program& p, int at) { // mirrors the lo
     std::map<u32, u32> out; for (int n = 1; n < 20; n++) for (int k = 0; k < 4; k++) out[(u32)(0x3fec0 + 0x130 - 16 * n + 4 * k)] = (u32)(p.word(at + 4 * k) - 0x804 * n);
     std::vector<Insn> l; for (auto& [a, w] : out) { Insn i; if (!decode(w, a, i) || (i.n != I_stqa && i.n != I_lqa)) die("generated code that is not understood: " + h(w)); l.push_back(i); } return l;
 }
+
+// Functions written for the PC by hand (runtime/include/kz/spu_native.h): SHA-1 of the program, address, name. The translated one is kept as f_X_steps for what the native one refuses. No register that such a function leaves behind
+// may be used by its callers. For another version of the program the hash differs, and the translation is used as ever.
+struct Native { const char* hash; int at; const char* name; }; static const Native NATIVE[] = {
+    { "6c443a55cf7be935845a6a16e6844fab1f64ea08", 0x54c0, "skin3" }, // wws23 Anim.Skinning
+    { "d8bc14f3ab44e49c8694cbd74abbe86f24a5ea34", 0xc9c8, "mopp<kz::native::MoppAddresses{0xc9c8, 0x10ef0, 0x11ad0, 0x11640, 0x76f0, 0x107f8}, &f_076f0, &f_107f8>" }, // wws04 raycasts: the walk through the level's collision tree
+    { "8b071a7749a4fc62e6629ce39b5f7de291af86c5", 0x15860, "mopp<kz::native::MoppAddresses{0x15860, 0x19500, 0x19c90, 0x19d00, 0xe070, 0x13a00}, &f_0e070, &f_13a00>" }, // elf04 physics: the same
+    { "d8bc14f3ab44e49c8694cbd74abbe86f24a5ea34", 0x6c58, "tree<kz::native::TreeAddresses{0x6c58, 0x10ef0, 0x11a40, 0x11af0, 0x107f8}, &f_107f8>" }, // wws04: a line through the game's own tree of boxes
+    { "8b071a7749a4fc62e6629ce39b5f7de291af86c5", 0xd5d8, "tree<kz::native::TreeAddresses{0xd5d8, 0x19500, 0x1a100, 0x1a1a0, 0x13a00}, &f_13a00>" }, // elf04: the same
+    { "23721ced42579923d83dcb1c38418fe6d734bb69", 0x3f80, "lights_first<&f_0d098, &f_11c50>" }, // elf08 geometry: starts the lights and shadows first
+    { "fbd896b80062a44e6883c140fad79eb1e8d59767", 0x44b0, "light<&f_044b0_steps>" }, // wws05 light probes: what stands still keeps its light
+    { "9de83b69cfa0a4d83a54951134760b857b53a097", 0x4800, "resample" }, // elf19 sound mixer: the change of pitch
+    { "23721ced42579923d83dcb1c38418fe6d734bb69", 0xabc8, "Halves<&f_0abc8_steps, &f_08f38, &f_05310, &f_06c60>::run" }, // and does its long loop on two threads
+    { "dab3419822f11206943622278a355fbe13e2cca3", 0xcda8, "hull_support<&f_10c10>" }, // elf01 physics: the corners of a convex body
+    { "dab3419822f11206943622278a355fbe13e2cca3", 0xd120, "hull_corners<&f_10c10>" }, // elf01 physics: the corners of a convex body
+    { "f79ed4f610080face9a146a0a8c2bd0a29eddc6b", 0x6fb8, "ParticleHalves<&f_0a838, &f_06fb8_steps>::begin" }, // wws03 particle manager: the same for its loop
+    { "f79ed4f610080face9a146a0a8c2bd0a29eddc6b", 0xb768, "ParticleHalves<&f_0a838, &f_06fb8_steps>::hand" },
+    { "f79ed4f610080face9a146a0a8c2bd0a29eddc6b", 0x7b88, "ParticleHalves<&f_0a838, &f_06fb8_steps>::end" },
+};
+// Native code within a function: a macro of spu_native.h at the head of a block, which goes on at another one or falls into the translation (0: at the function's, for what the others share).
+constexpr int CALLS_ = -1; // every call out of this function through a macro
+struct NativeAt { const char* hash; int at; std::vector<std::pair<int, const char*>> macros; }; static const NativeAt NATIVE_AT[] = {
+    { "96e0abc037c9c5b63629bdc6491e2c108ca25026", 0x8fd0, { { 0, "KZ_PORTALS_HEAD" }, { 0x9148, "KZ_PORTALS_ITEMS" }, { 0x9368, "KZ_PORTALS_ZONES" }, { 0x9ae0, "KZ_PORTALS_CLEAR" }, { 0xa238, "KZ_PORTALS_PART" } } }, // elf13 visible surfaces: the loop over the things of the scene
+    { "d8bc14f3ab44e49c8694cbd74abbe86f24a5ea34", 0x49a0, { { 0, "KZ_RAYS_HEAD(f_049a0, 0x49a0, 0x4508, 0x11af0, 0x4000)" }, { 0x4d38, "KZ_RAYS_FIRST(L_04de0)" }, { 0x4f30, "KZ_RAYS_SECOND(L_051f0)" }, { 0x520c, "KZ_RAYS_END" } } }, // wws04 raycasts: both lists, one item after the other
+    { "8b071a7749a4fc62e6629ce39b5f7de291af86c5", 0x4a58, { { 0, "KZ_RAYS_HEAD(f_04a58, 0x4a58, 0x3470, 0x1a1a0, 0x3000)" }, { 0x4df0, "KZ_RAYS_FIRST(L_04e98)" }, { 0x4fe8, "KZ_RAYS_SECOND(L_052a8)" }, { 0x52c4, "KZ_RAYS_END" } } }, // elf04, the same function in a physics step
+    { "dab3419822f11206943622278a355fbe13e2cca3", 0x15688, { { 0, "KZ_TRIANGLES_HEAD" }, { 0x16448, "KZ_TRIANGLES_NEW" }, { 0x159f0, "KZ_TRIANGLES_NEXT" }, { 0x15ab0, "KZ_TRIANGLES_DONE" }, { 0x16a80, "KZ_TRIANGLES_END" }, { CALLS_, "KZ_TRIANGLES_CALL" } } }, // elf01 collisions: a body against a piece of a level
+    { "dab3419822f11206943622278a355fbe13e2cca3", 0x1af38, { { 0, "KZ_KNOWN_CALL" } } }, // and how far two bodies are apart
+};
+static const Native* native_of(const Program& p, int a) { for (auto& n : NATIVE) if (n.at == a && p.hash == n.hash) return &n; return nullptr; }
 
 static constexpr OpSet TWO("a ah sf sfh cg bg mpy mpyu mpyh mpys mpyhh mpyhhu avgb absdb sumb andc orc nand nor eqv shl rotm rotma rot shlh rothm rotmah roth rotqby rotqbybi rotqmby rotqmbybi shlqby shlqbybi rotqbi rotqmbi shlqbi "
     "cbx chx cwx cdx ceq ceqh ceqb cgt cgth cgtb clgt clgth clgtb fa fs fm fcgt fcmgt fceq fcmeq fi dfcgt dfceq dfcmgt dfcmeq and or xor"), TWO_T("addx sfx cgx bgx mpyhha mpyhhau"),
@@ -40,7 +70,7 @@ Gen::Gen(const Program& prog) : p(prog), an(prog), constant([this](int a) { retu
     }
     partition(); find_ro(); int k = 0; for (auto& [f, l] : funcs) fn_ids[f] = k++;
     // Registers that stay in host variables across calls. Not for programs with computed jumps to unknown places (the job manager).
-    if ((p.kind == ELF || p.kind == WWS) && an.unresolved.empty()) { flow = new RegFlow(*this); plan(); }
+    if ((p.kind == ELF || p.kind == WWS) && (an.unresolved.empty() || handed_wanted(p.name))) { flow = new RegFlow(*this); if (flow->odd) { delete flow; flow = nullptr; } else plan(); }
 }
 Gen::~Gen() { delete flow; }
 
@@ -136,7 +166,7 @@ void Gen::plan() {
             if (x.kind == CALL || x.kind == STOP) {
                 const Insn& i = x.ins.back(); const M after = F.noreturn[b] ? M() : live(x.cx); const int t = F.callee[b]; M pr, mo;
                 if (x.kind == STOP || special.count((int)i.pc) || i.n == I_bisled || (i.word & 0xc0000 && target(i) < 0) || (t < 0 && !F.compiled)) { pr = m; mo = ALL; }
-                else if (t < 0) { pr = m & (ARGS | 2 | (after & CLOBBERED)); mo = CLOBBERED; } else if (F.known(b) < 0) { pr = m; mo = ALL; } else { mo = F.MOD[t]; pr = m & (F.USE[t] | 2 | (after & mo & ~F.KILL[t])); }
+                else if (t < 0) { pr = m & (F.pointed | 2 | (after & CLOBBERED)); mo = CLOBBERED; } else if (F.known(b) < 0) { pr = m; mo = ALL; } else { mo = F.MOD[t]; pr = m & (F.USE[t] | 2 | (after & mo & ~F.KILL[t])); }
                 if (!own(x.cx) || F.noreturn[b]) return { x.kind == STOP || pr == m ? m : m & (pr | after), {}, {}, {} }; return { pr, mo, { x.cx }, m & ~pr & ~mo & after };
             }
             M pr; if (x.kind == BAD || ((x.kind == BI || x.kind == ICOND) && ((F.returns(b) && !normal_return(b)) || x.ins.back().n == I_iret))) pr = m; else if (F.returns(b)) pr = m & (F.at_return[b] | 2);
@@ -314,10 +344,29 @@ bool Gen::polls(const Block& b) { // a short backward loop that only loads may b
 // ---- files
 static Str json(const Str& s) { Str o = "\""; for (unsigned char c : s) if (c == '"' || c == '\\') { o += '\\'; o += (char)c; } else if (c < 32 || c > 126) { char b[8]; snprintf(b, sizeof b, "\\u%04x", c); o += b; } else o += (char)c; return o + "\""; }
 static const Str HEAD = "// Generated by port/tools/spurecomp. Do not edit.\n"; using File = std::function<void(const Str&, const Str&)>;
+// What is written by hand takes its place in a translated function, out[at..]
+void Gen::natives(int f, Lines& out, size_t at) {
+    const int a = B[f].a; const Str name = S("f_", x5(a)), head = S("uint32_t ", name, "(SpuContext& c, uint8_t* ls, uint32_t pc) {");
+    if (scalar_wanted(p.name)) { Str all; for (size_t k = at; k < out.size(); k++) { if (k > at) all += '\n'; all += out[k]; } out.resize(at); out.push_back(scalarize(*this, f, all)); }
+    for (auto& n : NATIVE_AT) if (n.at == a && p.hash == n.hash) for (auto& [b, macro] : n.macros) {
+        if (b == CALLS_) { // uint32_t n = spu_call..(.., 0xBACK); if
+            for (size_t k = at; k < out.size(); k++) { Str& s = out[k]; const Str from = "uint32_t n = spu_call"; for (size_t i = 0; (i = s.find(from, i)) != Str::npos;) {
+                const size_t call = i + from.size() - 8, end = s.find(';', call); if (end == Str::npos) break; const size_t hex = s.rfind(", 0x", end); if (s.compare(end, 4, "; if") || s[end - 1] != ')' || hex == Str::npos || hex < call) { i = end; continue; }
+                const Str with = S(macro, "(", s.substr(hex + 2, end - 1 - hex - 2), ", ", s.substr(call, end - call), ") if"); s.replace(call, end + 4 - call, with); i = call + with.size(); } }
+            continue; }
+        const Str mark = b ? S("L_", x5(b), ":;") : head; size_t k = at, i = 0; for (; k < out.size(); k++) { for (i = 0; (i = out[k].find(mark, i)) != Str::npos; i++) if (i + mark.size() == out[k].size() || out[k][i + mark.size()] == '\n') break; if (i != Str::npos) break; }
+        if (k == out.size()) die(S(p.name, ": no place for ", macro)); out[k].insert(i + mark.size(), S(" ", macro));
+    }
+    if (const Native* n = native_of(p, a)) {
+        size_t k = at; while (k < out.size() && out[k].compare(0, 9 + name.size() + 1, S("uint32_t ", name, "("))) k++; if (k == out.size()) die(S(p.name, ": no function for ", n->name)); out[k].insert(9 + name.size(), "_steps");
+        out.push_back(S("uint32_t ", name, "(SpuContext& c, uint8_t* ls, uint32_t pc) { if (pc == ", h(a), " && kz::native::", n->name, "(c, ls)) return spu_word0(c.r[0]) & 0x3fffc; return ", name, "_steps(c, ls, pc); }\n"));
+    }
+}
 std::vector<Str> Gen::write(const File& file) {
-    std::vector<Str> files; std::vector<Lines> chunks(1); int count = 0; for (auto& [f, blocks] : funcs) { if (count > INSNS_PER_FILE) { chunks.emplace_back(); count = 0; } if (flow) emit_flow(f, chunks.back()); else emit_plain(f, chunks.back()); for (int b : blocks) count += (int)B[b].ins.size(); }
-    Str s = S(HEAD, "#pragma once\n#include \"kz/spu_ops.h\"\n", "namespace kz::gen_", p.name, " {\n");
-    for (auto& [f, l] : funcs) add(s, S("uint32_t f_", x5(B[f].a), "(SpuContext& c, uint8_t* ls, uint32_t pc);\n")); file(p.name + ".h", s + "}\n");
+    std::vector<Str> files; std::vector<Lines> chunks(1); int count = 0; for (auto& [f, blocks] : funcs) { if (count > INSNS_PER_FILE) { chunks.emplace_back(); count = 0; } const size_t at = chunks.back().size(); if (flow) emit_flow(f, chunks.back()); else emit_plain(f, chunks.back()); natives(f, chunks.back(), at); for (int b : blocks) count += (int)B[b].ins.size(); }
+    bool own = false; for (auto& n : NATIVE) own |= p.hash == n.hash; for (auto& n : NATIVE_AT) own |= p.hash == n.hash;
+    Str s = S(HEAD, "#pragma once\n#include \"kz/spu_ops.h\"\n", own ? "#include \"kz/spu_native.h\"\n" : "", "namespace kz::gen_", p.name, " {\n");
+    for (auto& [f, l] : funcs) { add(s, S("uint32_t f_", x5(B[f].a), "(SpuContext& c, uint8_t* ls, uint32_t pc);\n")); if (native_of(p, B[f].a)) add(s, S("uint32_t f_", x5(B[f].a), "_steps(SpuContext& c, uint8_t* ls, uint32_t pc);\n")); } file(p.name + ".h", s + "}\n");
     for (size_t k = 0; k < chunks.size(); k++) { files.push_back(S(p.name, k < 10 ? "_0" : "_", k, ".cpp")); file(files.back(), S(HEAD, "#include \"", p.name, ".h\"\nnamespace kz::gen_", p.name, " {\nusing namespace kz::spu;\n\n", join(chunks[k], "\n"), "}\n")); }
     int lo = -1, hi = 0; for (size_t b = 0; b < B.size(); b++) if (enterable[b]) { if (lo < 0) lo = B[b].a; hi = B[b].a + 4; } const int n = (hi - lo) >> 2; s = S(HEAD, "#include \"", p.name, ".h\"\nnamespace kz {\nusing namespace gen_", p.name, ";\nstatic const uint16_t kIndex[", n, "] = {\n");
     for (int k = 0; k < n; k++) { const int b = block(lo + 4 * k); add(s, b >= 0 && enterable[b] ? 1 + fn_ids[owner[b]] : 0); s += k % 32 == 31 || k == n - 1 ? ",\n" : ","; } s += "};\nstatic const SpuFn kFns[] = {\n"; size_t k = 0; for (auto& [f, l] : funcs) { add(s, S("f_", x5(B[f].a))); k++; s += k % 8 == 0 || k == funcs.size() ? ",\n" : ", "; }
@@ -340,7 +389,7 @@ static Result translate(const Program& p, const File& file) {
 
 // Every SPU program of an EBOOT, by up to `jobs` threads. The files go to `file`, which several threads call at once
 int run(const std::vector<u8>& eboot, const File& file, unsigned jobs) {
-    const auto start = std::chrono::steady_clock::now(); const std::vector<Program> progs = scan(eboot); if (progs.empty()) die("no SPU programs in this EBOOT");
+    const auto start = std::chrono::steady_clock::now(); std::vector<Program> progs = scan(eboot); for (auto& p : progs) for (u8 x : digest::sha1(p.image.data(), p.image.size())) add(p.hash, Hex{ x, 2 }); if (progs.empty()) die("no SPU programs in this EBOOT");
     // The programs do not depend on each other. The largest first, so that no thread is left with one at the end; the results are kept in the order of the programs, so the output is the same with any number of threads.
     std::vector<int> order(progs.size()); for (size_t k = 0; k < order.size(); k++) order[k] = (int)k; std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return progs[a].image.size() > progs[b].image.size(); });
     std::vector<Result> done(progs.size()); std::atomic<size_t> next{ 0 }; std::mutex m; Str error; jobs = std::max(1u, std::min(jobs, (unsigned)progs.size()));

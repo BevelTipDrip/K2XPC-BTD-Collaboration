@@ -135,7 +135,7 @@ static void start() {
 }
 
 void entity_links_start(); // entity_links.cpp
-void ppu_native_start() {
+void kz::native_code_start() {
     entity_links_start();
     messages::start();
     refs::start();

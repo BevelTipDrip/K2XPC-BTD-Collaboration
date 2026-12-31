@@ -1,6 +1,12 @@
 // Faults of the game itself that the console never showed, mended here.
 #include "runtime.h"
+#include "gcm.h"
+#include "label_wait.h"
+#include "threads.h"
+#include "room.h"
+#include <algorithm>
 #include <atomic>
+#include <cstdlib>
 #include <cstring>
 
 // ---- animation jobs that work with the skeleton of the figure before (v1.29; The Cruiser's Landing Bay above 30 frames a second, docs/STATUS.md 19 December 2026)
@@ -66,6 +72,89 @@ PPU_FUNC(sub_004DCD38) { // (particle system): starts it anew
     }
     orig_004DCD38(ctx, base);
 }
+
+// ---- the main thread waited for the renderer longer than it had to (v1.29; docs/SPEED.md)
+// Having built a frame (sub_0053DBB8), the engine waits at the end (sub_00048AE8) until the renderer has let go of the frame before (label 0E00104B0): two frames share what the renderer reads,
+// and the next one will be written over the older. That was 0.8 to 3.9 ms of doing nothing in every frame of 22 December's timeline. But first comes the game's own work on the next frame, scripts,
+// animation and physics, which writes nothing the renderer reads: the first jobs that do (jm_default, jm_particles, jm_gfx) were sent off 4.3 to 7.3 ms after the frame, in all seven frames.
+// So the wait happens there, or before the next frame is built, whichever comes first; mostly nothing is left of it by then. One wait at most is ever put off.
+PPU_FUNC(orig_00048AE8); PPU_FUNC(sub_00048AE8); PPU_FUNC(orig_0053DBB8); PPU_FUNC(sub_0053DBB8);
+std::atomic<bool> late_wait{ true }; static struct { u32 label = 0, value = 0; } put_off; // put_off: the main thread's own
+void late_wait_now() { // on the main thread
+    if (!put_off.label) return; const u32 ea = put_off.label, v = put_off.value; put_off.label = 0; if (ld32(g_mem + ea) >= v) return;
+    WaitClock clock(&wait_main); const u64 t0 = gcm_time_ns(); while (ld32(g_mem + ea) < v) if (const u32 raw = std::atomic_ref<u32>(*(u32*)(g_mem + ea)).load(std::memory_order_seq_cst); !label_sleep()) sleep_us(30); else if (__builtin_bswap32(raw) < v) label_wait(ea, raw); timeline("late wait", v, (u32)(gcm_time_ns() - t0));
+}
+PPU_FUNC(sub_00048AE8) { // (renderer, number of the label, value)
+    static const bool allowed = [] { const char* e = getenv("KZ_LATE_WAIT"); return !e || *e != '0'; }(); late_wait_now();
+    if (!allowed || !late_wait || !thread_self() || thread_self()->name != "main") return orig_00048AE8(ctx, base);
+    put_off = { ld32(base + 0xFE1194) + (u32)ctx.r[4] * ld32(base + 0xFE1198), (u32)ctx.r[5] };
+}
+
+// ---- whom to wake when a body goes (v1.29; docs/SPEED.md)
+// sub_006ABD98 takes a body out of the world. Whatever lies on it or against it has to wake up, so it asks which entities touch a box around it (sub_004E7178, called from there alone), and wakes those of them that can move (+1C is 1). Havok
+// answers with every triangle that the box touches, and the level is one body with all of its triangles: in the big fight that was one frame of 12 to 14 ms each time it was played, 6 of them here, on the main thread. The level does not
+// move, so nothing is done with the answer. Bodies that would not be woken anyway are not looked at now. How the entity is found is taken from the engine's own collector (sub_00B5A66C, its table of functions at FB0F78).
+PPU_FUNC(orig_004E7178); PPU_FUNC(sub_004E7178); PPU_FUNC(orig_00856248); PPU_FUNC(sub_00856248);
+static thread_local bool to_wake = false; static std::atomic<u32> not_searched{ 0 };
+static bool can_wake(u8* base, u32 body) { // a collidable: its parents, the outermost one's kind and owner, the owner's entity
+    for (int i = 0; i < 8; i++) { const u32 up = ld32(base + body + 12); if (!up) break; body = up; } if (ld8(base + body + 24) != 1) return false;
+    const u32 owner = body + (u32)(s32)(s8)ld8(base + body + 16), entity = owner ? ld32(base + owner + 12) : 0; return entity && ld32(base + entity + 0x1C) == 1;
+}
+PPU_FUNC(sub_004E7178) {
+    static const bool on = [] { const char* e = getenv("KZ_WAKE_SKIP"); return !e || *e != '0'; }(); const bool was = to_wake; to_wake = on && (u32)ctx.lr == 0x6ABEF0; orig_004E7178(ctx, base); to_wake = was;
+}
+PPU_FUNC(sub_00856248) { // (body, another one made of many shapes, -, collector {functions, .., +C: the box})
+    if (to_wake) if (const u32 to = (u32)ctx.r[6], other = (u32)ctx.r[4]; ld32(base + to) == 0xFB0F78 && ld32(base + to + 12) != other && !can_wake(base, other)) { if (KZ_WATCHES && not_searched++ < 20) kz_log("physics: a body goes; one that cannot move (%08X) is not searched for what touches it", other); return; }
+    orig_00856248(ctx, base);
+}
+
+// ---- more tasks for a step of the physics (v1.29; docs/SPEED.md; spurs.cpp, physics_tasks)
+// sub_004E2380 sets them up with the number 4 in five places: the task set, an array with four words for each task {the world's data, the queue of work, a stream for measurements, the helper thread}, that array's length,
+// the number of tasks, and (sub_004E2B90 after it) the same for questions to the world, sub_004FB978. All that comes later goes by these: starting them, and waiting for as many to end. Only the stream belongs to one task; the
+// engine makes four (sub_004E5570). Nothing is measured in the finished game, a task only reads its 48 bytes and writes 8 back, so the others get copies.
+PPU_FUNC(orig_0080B880); PPU_FUNC(sub_0080B880); PPU_FUNC(orig_0080B500); PPU_FUNC(sub_0080B500); PPU_FUNC(orig_0080B298); PPU_FUNC(sub_0080B298); PPU_FUNC(orig_004FB978); PPU_FUNC(sub_004FB978);
+u32 physics_tasks(); static constexpr u32 STREAM = 0x30;
+static u32 physics_page(u32 streams) { // [0] an array's head, [10] six times four words, [100] the addresses of six streams, [200] the copies. streams: the engine's four addresses, or 0
+    static u32 page = 0; if (!page) { page = mem_alloc(0x10000, 0x10000); if (!page) kz_fatal(nullptr, "no memory for the tasks of the physics"); mem_charge(-0x10000); }
+    if (streams) for (u32 i = 0; i < 6; i++) { u32 at = ld32(g_mem + streams + (i & 3) * 4); if (i > 3 && at) { memcpy(g_mem + page + 0x200 + i * 0x80, g_mem + at, STREAM); at = page + 0x200 + i * 0x80; } st32(g_mem + page + 0x100 + i * 4, at); }
+    return page;
+}
+PPU_FUNC(sub_0080B880) { if ((u32)ctx.lr == 0x4E2444 && (u32)ctx.r[4] == 4) ctx.r[4] = physics_tasks(); orig_0080B880(ctx, base); } // (task set, how many at a time, program, name)
+PPU_FUNC(sub_0080B500) { // (task set, array of arguments {address, length, room}, program)
+    const u32 n = physics_tasks(), a = (u32)ctx.r[4];
+    if (n > 4 && (u32)ctx.lr == 0x4E253C && ld32(base + a + 4) == 4) {
+        const u32 have = ld32(base + 0x01007288) >= 4 ? ld32(base + 0x0100728C) : 0, page = physics_page(have), from = ld32(base + a);
+        for (u32 i = 0; i < n; i++) { memcpy(base + page + 0x10 + i * 16, base + from + (i & 3) * 16, 16); if (i > 3) st32(base + page + 0x18 + i * 16, have ? ld32(base + page + 0x100 + i * 4) : 0); }
+        st32(base + page, page + 0x10); st32(base + page + 4, n); st32(base + page + 8, 0x80000000 | n); ctx.r[4] = page; kz_log("physics: %u tasks for a step instead of 4", n);
+    }
+    orig_0080B500(ctx, base);
+}
+PPU_FUNC(sub_0080B298) { if ((u32)ctx.lr == 0x4E2548 && (u32)ctx.r[4] == 4) ctx.r[4] = physics_tasks(); orig_0080B298(ctx, base); } // (task set, how many tasks)
+PPU_FUNC(sub_004FB978) { // (queue, {world, -, number of tasks at +8, .., task set, addresses of the streams at +18}, new)
+    const u32 a = (u32)ctx.r[4]; if (physics_tasks() > 4 && (u32)ctx.lr == 0x4FBAC4 && ld32(base + a + 8) == 4) { const u32 s = ld32(base + a + 0x18), page = physics_page(s); st32(base + a + 8, physics_tasks()); if (s) st32(base + a + 0x18, page + 0x100); }
+    orig_004FB978(ctx, base);
+}
+
+// ---- memory to build frames in (v1.29; docs/SPEED.md)
+// Commands, patched programs and particle vertices of the frames under way share 90 blocks of 256 KB. Each block has a word that says from which value of the label E0010480 on it is free again. Whoever finds none
+// (sub_00A59C14, and the same loop in the SPU programs) looks again until the renderer has moved on. At 30 frames a second that is plenty. Here, in a fight, 0 to 10 of the 90 were free (recordings of
+// 22 December), the particle manager looked up to 1055 times, and some 25 times in ten minutes it, its workers and the main thread all stood still for 10 ms. So there are twice as many, in memory of the runtime's own:
+// the engine's 150 MB have no room for them. All programs take number, size, address and table from the pool's head, so nothing else changes. KZ_BLOCKS=90: as the engine has it.
+PPU_FUNC(orig_000450C0); PPU_FUNC(sub_000450C0); u32 gcm_more_memory(u32 size); static u32 blocks_at; // the pool: [+4] address, [+8] the GPU's address, [+C] label, [+10] number, [+14] size, [+0] table
+PPU_FUNC(sub_000450C0) { // (pool, number, size, address, label): sets it up
+    const u32 pool = (u32)ctx.r[3]; if ((u32)ctx.r[4] == 90 && (u32)ctx.r[5] == 0x40000) {
+        static const u32 want = [] { const char* e = getenv("KZ_BLOCKS"); return e ? std::clamp((u32)atoi(e), 90u, 400u) & ~3u : 180u; }();
+        if (const u32 ea = want > 90 ? gcm_more_memory(want << 18) : 0) { ctx.r[4] = want; ctx.r[6] = ea; }
+        blocks_at = pool; kz_log("frame memory: %u blocks of 256 KB at %08X", (u32)ctx.r[4], (u32)ctx.r[6]);
+    }
+    orig_000450C0(ctx, base);
+}
+static void blocks_watch(u8* base) { // how full it gets, looked at whenever a frame is begun
+    static u32 most = 0, frames = 0; static u64 sum = 0; if (!blocks_at || !KZ_WATCHES) return; const u32 n = ld32(base + blocks_at + 16), table = ld32(base + blocks_at), label = ld32(base + 0xE0010480), l = label >> 28; if (!table || n > 400) return;
+    u32 used = 0; for (u32 i = 0; i < n; i++) { const u32 v = ld32(base + table + i * 4), t = v >> 28, a = t > l ? l + 16 : l; used += a == t ? label < v : (s32)a - 10 > (s32)t; } // the test in sub_00A59C14
+    most = std::max(most, used); sum += used; if (++frames == 3000) { kz_log("frame memory: %.0f of %u blocks in use when a frame is begun, at most %u", sum / 3000.0, n, most); most = frames = 0; sum = 0; }
+}
+PPU_FUNC(sub_0053DBB8) { late_wait_now(); blocks_watch(base); if (static bool joined; !joined && thread_self() && thread_self()->name == "main") joined = true, room_join(true); /* it keeps off the cores of geometry and the queue thread (room.cpp) */ orig_0053DBB8(ctx, base); }
 
 // ---- surround sound: the channels of the mix (v1.29; docs/STATUS.md 21 December 2026)
 // The synth ("Snd.NextSynth") keeps its output channels in a block of 256 bytes at 01092D80: +14 their number, +1C and +20 a mask (42 front left and right,

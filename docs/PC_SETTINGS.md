@@ -1,4 +1,4 @@
-# PC SETTINGS in the main menu; PC DISPLAY, GRAPHICS, MOUSE AND KEYBOARD, CONTROLLER and CHEATS in the pause menu's OPTIONS
+# PC SETTINGS in the main menu; PC DISPLAY, GRAPHICS, MOUSE AND KEYBOARD, CONTROLLER and MODIFIERS in the pause menu's OPTIONS
 Code: `runtime/src/port_menu.cpp` (menu), `port_settings.cpp` (values), `gcm.cpp` and `display_sync.cpp` (frame rate), `gpu/state.cpp` `backend_height` (resolution).
 
 ## The menu
@@ -76,7 +76,11 @@ Looking around is never touched: sideways the view stays as it is drawn, up and 
 
 **VIBRATION STRENGTH** (`vibration_strength`, 0 to 100 % in steps of 5, 100 the default): both motors get that share. The game only switches the small motor on and off; controllers take a strength for it, but a PS3 controller does not: its small motor runs from half the strength on. 0 % is the same as VIBRATION OFF on the CONTROLLER page, and each shows the other; switched on again there, the last strength is back. `KZ_RUMBLE_LOG=1` logs what was asked for and what was sent.
 
-## CHEATS
+**RELOAD WHILE AIMING** (`aim_reload`, 0 OFF the default, 1 ON; kbm.cpp, `aim_reload`; GitHub issue 187, 31 December 2026). A reload while aiming lowers the weapon first and begins once it is down. With the aiming button HELD the engine (176040) asks for the sights again at each of its ticks, so the reload does not begin before the button is let go; with an empty magazine the same. ON: from the moment a reload is due (+13C bits 0 and 1 of the soldier's controls) until the weapon says it is over (its +294) the held button does not ask; then it does, and the engine raises the weapon with the sight it had. If no reload begins within two seconds, everything is as before. Mouse, CUSTOM CONTROLS and the game's own held aiming; with an aiming TOGGLE nothing changes: the game reloads at once there and stays at the hip. `KZ_RELOAD_LOG=1` logs each change.
+
+## MODIFIERS (called CHEATS until 31 December 2026)
+Only the page's name changed. The settings (`cheat_..`), `listPortCheats`, cheats.cpp and the second save folder `-CHEATS` keep their names: players have settings and saves with them.
+
 `listPortCheats`, rows from `GFX_CHEATS` on (cheats.cpp). In the pause menus it is the eighth entry of OPTIONS and stops before `GFX_LEVELS`: what is unlocked is only chosen in the main menu. No new hook, so nobody rebuilds the game code: four functions the game calls through tables only get ours in front (`cheats_init`, which first looks whether they are what they should be). Most of it is the engine's own, left over from its makers' tests.
 
 | Row | How |
@@ -85,6 +89,7 @@ Looking around is never touched: sideways the view stays as it is drawn, up and 
 | INFINITE GRENADES | The same question at the function for what is thrown or placed (A9AC14) |
 | GOD MODE | Profile +54 = 1, "cannot die", also in a vehicle; what a hit takes is given back in the same tick, so blood, shaking and sounds stay. That is WITH HIT EFFECTS. NO HIT EFFECTS writes 2, "hits do nothing": the engine drops the hit before it takes anything, throws blood on the screen or jolts view and weapon (its own test, CE7A0). An explosion close by would still shake the picture, so `effect` in cheats.cpp takes the players off the shake an effect (38EEA8) puts into the engine's list; the shake of the player's own weapon and of scenes stays. Who falls 40 m for more than 3 s has left the level and may die. The field is part of the save: `cheats_clean` writes it as 0 |
 | CROSSHAIR ON ELITE | 29A768 draws the crosshair; a weapon's resource has HideOnHighDifficulty (+25), which says no while it runs. DISPLAY CROSSHAIR still turns it off |
+| M82 MAGAZINE FLIP | `m82_flip`, reload_flip.cpp, GitHub issue 188 by Ash01Live. Every second reload of the M82, beginning with the first, turns the taped double magazine round and puts its other end in; sounds follow. The animation is made from the game's own once (1.4 ms, 110 KB) at the first such reload; nothing of the game is changed on disc. OFF: with the next reload everything is the game's own again |
 | UNLOCK ALL LEVELS | 84040, "is everything unlocked", says yes |
 | UNLOCK ELITE DIFFICULTY | `campaigndifficultyselect.jsp` asked the same question; it now asks `PORTY`, so that levels and Elite are separate |
 
@@ -92,13 +97,14 @@ Looking around is never touched: sideways the view stays as it is drawn, up and 
 
 For tests: `KZ_CHEAT_LOG=1` writes health, magazines and grenades twice a second; `section.py` takes `DIFF=3` for Elite; `trophies.py` takes steps like `set:cheat_levels=1` with `KZ_SET_LIVE`.
 
-## SKIRMISH: the options of Create Match, 16 bots (24 December 2026)
+## SKIRMISH: the options of Create Match, up to 31 bots (24 and 31 December 2026)
 
 `edit_skirmish()` in port_menu.cpp adds to `botzonecreategame.jsp` what the multiplayer page has: BOT FACTION, FACTION BALANCING, FRIENDLY FIRE, ENEMIES ON RADAR, BADGE COMBINATIONS, WEAPONS (12, ON or OFF), the five game types with minutes or OFF and their limits, SET TO DEFAULT; and a 16th bot. The defaults are the game's own. What differs from them is kept in `userdata/skirmish.txt`.
 
 - The page asks for its values through `ceTrace("PORTB5")`, sets them with `"PORTB5=2"` (weapons from 100 on); `rule_call()` answers.
 - **A rule of the engine's pages**: a tag's number may not be larger than the number of tags before it, or the page crashes (490A48/490B50). `list:Clear()/AddItem()` only reuses rows that the page has.
 - **16 bots**: the engine stops at 16 fighters in all (2DAAB8), so with the player only 15 joined. skirmish.cpp replaces 2DB4C0 and 2DB590 through the function table (no rebuild of the game code) and leaves the player out of that count, only when 16 bots are wanted. 17 fighters: one side has one more.
+- **17 to 31 bots** (31 December 2026, GitHub issue 191: 16 bots and the player are 9 against 8): the page's list goes on to 31, `SetMaxPlayerCount` gets the next even number of places, 32 at most, and the same function in skirmish.cpp fills up to the number wanted. 31 bots and the player are 16 against 16, the 32 places of the online game. With 15 or fewer nothing changed.
 - Checked: with 1 bot the match settings are byte for byte those of the game's own page; all 16 languages; matches of all five game types; a match to its end, the vote, the next map; on the Deck 60 fps. The six maps of the map packs with 16 bots: a minute of each match, all bots in, spawning, capturing and killing (24 December 2026). Not checked: a match longer than 7 minutes.
 - **Until the player chooses** everything is as on the game's own page, with 1 bot.
 - **The rules did nothing in 1.1.0** (GitHub issue 114, fixed 26 December 2026): the match got WEAPONS and BADGE COMBINATIONS, but the engine asks 7D678 ("is this the offline match with bots?", kind of network 5) in 22 places and then takes nothing as locked by rank **and nothing as taken out by the match**.
@@ -112,6 +118,7 @@ For tests: `KZ_CHEAT_LOG=1` writes health, magazines and grenades twice a second
   - The pages postgame_entry and quitgame are small and use the package's short form of sizes ({81, 16 bits}); `edit_package` knows it now, and `edit_packages` edits several pages of one package. The update took a blank out of them in most languages; both spellings are taken.
   - Tests: `rk.sh NAME 1` plays a match of a minute (skirrules.py); `KZ_RANK_TEST="8=12,5=1"` gives twelve kills and a win (not in the Windows player build). On the Deck: `linux/tools/skirtest.sh`.
 - **BADGES** (the online page's ALLOWED BADGES): the six badges, ON or OFF, `badge_1` .. `badge_6` in skirmish.txt (1 medic, 2 engineer, 3 tactician, 4 assault, 5 saboteur, 6 scout). A soldier without a badge can always be chosen, as online. A bot whose badge is out gets one that is left, in turn.
+- **Bots and the M224-A1** (GitHub issue 192, 31 December 2026): bots got it and put it away for the pistol within a second. What a bot can use is a list in his configuration (class FB38E4, +3C how many, +40 entries `WP_ONLINE_MP_BOT_..`, class FB45A0, the gun's name at +14), compared with the name in the gun's ejector (class F9240C, +6C). All guns of a match are in it but the M224 (`ISA_M1_LMG`): its name is `gun_assault_rifle`. A gap in the original game; its own Skirmish gave bots only the first weapon of their badge, so nobody saw it. Before a fighter gets his weapons, `guns_known()` gives the M224 the name `sta3_lmg`, the other machine gun, for which the list has near and far. Only in the offline match; the gun itself stays as it is. The old text is part of the level's data and must not be freed.
 - A badge has its own weapons: with only the shotgun left, engineers have it and all others the StA-18 pistol, which always stays.
 - Tests: `tools/bench/skirrules.py`; `KZ_LUA_LOG=1`, `KZ_SKIRMISH_PLAIN=1`, `KZ_SKIRMISH_PAGE_FREE=1` (the page allows everything, the spawn has to sort it out). The log says what each fighter enters with.
 

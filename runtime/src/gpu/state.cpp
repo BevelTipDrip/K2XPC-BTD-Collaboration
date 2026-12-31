@@ -1,5 +1,6 @@
 // The front end: RSX registers, draws, clears, reports and flips. Runs on the command-queue thread and never waits for the GPU except
 // where the engine asks for a result.
+#include "../label_wait.h"
 #include "state.h"
 #include <set>
 #include <immintrin.h>
@@ -66,7 +67,10 @@ u32 dma_ea(u32 dma, u32 off, const char* what) {
     if (dma == 0xFEED0001) { u32 e = gcm_io_to_ea(off); if (!e) { if (drawing) throw BadAddress{ what, off }; kz_fatal(nullptr, "gpu: %s at unmapped IO offset %08X", what, off); } return e; }
     kz_fatal(nullptr, "gpu: %s through unknown context %08X", what, dma);
 }
-void guest_write(u32 ea, u32 size) { if (watch_is_gpu_owned(ea, size)) surfaces_flush_pages(ea, size, "write"); watch_write_begin(ea, size); }
+// Is memory of the game as it was at an earlier draw? As long as the engine has sent nothing new (guest_tick), no label has told a job that it may write there again, and the queue itself has copied nothing. Most meshes are drawn several
+// times in a frame: into the shadow maps, the G-buffer, the lamps. Their indices and vertices are put into the upload memory once.
+static u32 copies_done; static u64 guest_stamp() { return (u64)guest_tick << 32 | copies_done; }
+void guest_write(u32 ea, u32 size) { copies_done++; if (watch_is_gpu_owned(ea, size)) surfaces_flush_pages(ea, size, "write"); watch_write_begin(ea, size); }
 
 // Mirror of video memory for static vertices, page by page.
 static constexpr u32 MIRROR_PAGES = 0x0F900000 >> 12; static u32 mirror_gen[MIRROR_PAGES]; static u64 mirror_used[MIRROR_PAGES]; static std::vector<VkBufferCopy> mirror_copies;
@@ -96,15 +100,17 @@ static void query_end() { if (query >= 0) { cur->cmds.push_back({ Cmd::QUERY_END
 static bool render_on = true; static s64 predicate = -1; static Buffer predicates; // conditional rendering: decided here, or by the GPU from a word in the predicate buffer
 void pass_end() { if (!in_pass) return; query_end(); if (predicate >= 0) cmd_fn([](VkCommandBuffer cb) { vk.EndConditional(cb); }); cur->cmds.push_back({ Cmd::END, 0 }); in_pass = false; }
 
-struct Release { u32 ea, value; std::shared_ptr<Tally> t; };           // t set: a report, otherwise a label
+struct Release { u32 ea, value; std::shared_ptr<Tally> t; u64 batch = 0; };           // t set: a report, otherwise a label
 static std::deque<Release> releases; // reports and labels in the order the engine asked for them
-static void store_word(u32 ea, u32 v) { std::atomic_ref<u32>(*(u32*)guest(ea)).store(__builtin_bswap32(v), std::memory_order_seq_cst); }
+static void store_word(u32 ea, u32 v) { std::atomic_ref<u32>(*(u32*)guest(ea)).store(__builtin_bswap32(v), std::memory_order_seq_cst); label_written(ea); }
 static std::atomic<u32> report_pending[4096];                        // per address: reports whose pixel count is still to come
 #ifndef _WIN32
 } void nap(u64 us); namespace rsx {
 #endif
 void report_wait(u32 ea) { // the engine's main thread is about to read one
-    auto& n = report_pending[ea >> 4 & 4095]; if (!n.load(std::memory_order_acquire)) return; const u64 t0 = gcm_time_ns(); bool told = false;
+    auto& n = report_pending[ea >> 4 & 4095]; if (!n.load(std::memory_order_acquire)) return;
+    // The engine asks how many pixels of each light can be seen, to fade its glare, and stood still here for up to 1.8 ms of its longest frames until the card had counted. The count that stands there is this light's of two frames ago; a new light starts from 0, as the engine writes it. Since 1.2.1 only KZ_NEWEST_COUNT=0 and 2 come here at all (gcm.cpp), and they are there to wait. KZ_REPORT_WAIT=0: not even then
+    static const bool waits = [] { const char* e = getenv("KZ_REPORT_WAIT"); return !e || *e != '0'; }(); if (!waits) return; const u64 t0 = gcm_time_ns(); bool told = false;
     for (u32 k = 0; n.load(std::memory_order_acquire); k++) {
 #ifndef _WIN32
         if (k >= 8) nap(20); else                       // the core has better things to do
@@ -115,7 +121,7 @@ void report_wait(u32 ea) { // the engine's main thread is about to read one
 }
 static bool deliver() { // in order, as far as the results exist
     while (!releases.empty()) {
-        Release& r = releases.front(); if (!r.t) { if (r.ea != RSX_USER_SIGNAL) timeline("late label", r.ea, r.value); if (r.ea == RSX_USER_SIGNAL) rsx_user_signal(r.value); else store_word(r.ea, r.value); releases.pop_front(); continue; }
+        Release& r = releases.front(); if (!r.t) { chores_settle(r.batch); guest_tick++; /* from here on the game may write there again */ if (r.ea != RSX_USER_SIGNAL) timeline("late label", r.ea, r.value); if (r.ea == RSX_USER_SIGNAL) rsx_user_signal(r.value); else store_word(r.ea, r.value); releases.pop_front(); continue; }
         if (!r.t->done()) return false;
         if (!r.ea) { releases.pop_front(); continue; }                 // only a barrier for the labels behind it
         u8* p = guest(r.ea); st32(p + 8, (u32)std::min<u64>((u64)(r.t->total() * res_x.den / res_x.num * res_y.den / res_y.num), 0xFFFFFFFF)); st32(p + 12, 0); report_pending[r.ea >> 4 & 4095]--; releases.pop_front();
@@ -141,7 +147,13 @@ static SurfaceFormat surface_format(u32 c) {
     default: kz_fatal(nullptr, "gpu: colour surface format %u is not implemented (RT_FORMAT %08X)", c, R(RT_FORMAT));
     }
 }
-static Targets targets(u32 color_slots, bool depth) { // color_slots: outputs that really write
+static Targets targets_find(u32 color_slots, bool depth);
+static Targets targets(u32 color_slots, bool depth) { // color_slots: outputs that really write. Draw after draw it is the same answer, as long as these registers are the same and no surface came or went (surface_epoch)
+    u32 k[22] = { color_slots | (u32)depth << 8 | post_scale << 16, R(RT_FORMAT), R(RT_HORIZ), R(RT_VERT), R(RT_ENABLE), R(AA_CONTROL), R(DMA_COLOR_A), R(OFFSET_A), R(PITCH_A), R(DMA_COLOR_B), R(OFFSET_B), R(PITCH_B), R(DMA_COLOR_C), R(OFFSET_C), R(PITCH_C), R(DMA_COLOR_D), R(OFFSET_D), R(PITCH_D), R(DMA_ZETA), R(OFFSET_ZETA), R(PITCH_ZETA), surface_epoch };
+    static struct { u32 k[22]{}; Targets t; bool on = false; } had[4]; auto& h = had[(color_slots ^ color_slots >> 2 ^ (u32)depth) & 3]; if (h.on && !memcmp(h.k, k, sizeof k)) { for (auto* c : h.t.color) if (c) c->used = cur->id; if (h.t.depth) h.t.depth->used = cur->id; return h.t; }
+    const Targets t = targets_find(color_slots, depth); k[21] = surface_epoch; h.on = true; memcpy(h.k, k, sizeof k); h.t = t; return t;
+}
+static Targets targets_find(u32 color_slots, bool depth) {
     Targets t; u32 f = R(RT_FORMAT), aa = f >> 12 & 15, type = f >> 8 & 15; t.w = R(RT_HORIZ) >> 16; t.h = R(RT_VERT) >> 16;
     if (R(RT_HORIZ) & 0xFFFF || R(RT_VERT) & 0xFFFF) kz_fatal(nullptr, "gpu: surface origin %08X %08X is not implemented", R(RT_HORIZ), R(RT_VERT));
     if (type != 1 && type != 2) kz_fatal(nullptr, "gpu: surface type %u (RT_FORMAT %08X)", type, f);
@@ -234,19 +246,35 @@ static bool still(Unit& u, u32 ep) {
     if (u.epoch != ep) { bool hot; if (watch_sum(u.ea, u.size, false, hot) != u.sum || (hot && !u.hot)) return false; u.epoch = ep; }
     u.surf = surface_epoch; return true;
 }
+// Pictures that were drawn are read by draw after draw as well (the G-buffer by each light, the depth by each puff of smoke), and what a unit makes of them holds as long as they are the same: nothing drawn to them since (version; of a
+// depth whose stencil is not looked at, only the depth), no surface came, went or changed hands (surface_epoch), and the image still in the state shaders read it in. Without this each was worked out anew, and a depth to compare with ended
+// the render pass each time: 40 to 50 passes a frame with one puff of smoke in each. KZ_DRAWN_KEPT=0: without.
+struct Drawn { Unit u; Surface* from = nullptr; u64 version = 0, depth_version = 0; VkImageLayout layout{}; u32 epoch = 0, used = 0, w = 0, h = 0, pw = 0, ph = 0; const Surface* depth = nullptr; bool writes = false, stencil = true, itself = false, pick = false; };
+static bool still_drawn(const Drawn& m, const u32* r, u32 c3, const Targets& t, Surface* const* bound, u32 nb, u32 used) {
+    if (!m.from || m.epoch != surface_epoch || !m.from->owned || m.from->pick != m.pick || m.used != used || m.u.c3 != c3 || memcmp(m.u.r, r, 32) || m.w != t.w || m.h != t.h || m.pw != t.pw || m.ph != t.ph || m.u.ss != t.ss || m.depth != t.depth || m.writes != t.writes_depth) return false;
+    if (m.stencil ? m.from->version != m.version : m.from->depth_version != m.depth_version) return false; const Image* const i = m.u.image; if (!m.from->lost.empty() || i->layout != m.layout || (i->written && m.layout != VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL) || rsx_capturing()) return false;
+    if (m.itself) for (u32 k = 0; k < nb; k++) if (bound[k] == m.from) return false; return true; // itself: the image that is drawn to, not a copy; the depth that a pass only tests against may be read all the same
+}
 static Unit units[16]; static Image* dummy;
+static Unit& unit_seen(const u32* r, u32 c3, u32& place) { // where a texture is remembered. Light probes have a place of their own: they pushed out what the next frames need again
+    static Unit memo[4096], probe_memo[1024]; place = ((r[0] >> 7) * 0x9E3779B1u ^ (r[1] + r[2] * 31 + r[3] * 0x2545F491u + r[5] * 17 + r[6] + c3) * 0x85EBCA77u) >> 20; // r[3]: how fine a level may be read, by distance. Without it all distances of a texture had one place and pushed each other out, 700 times a frame in a fight
+    return (r[1] >> 8 & 0xBF) == 0xA5 && r[6] == 0x80008 ? probe_memo[place & 1023] : memo[place]; }
+static void units_ahead(u32 mask) { // what the draw will look at for its textures, brought near while its indices and programs are found: these tables are larger than the caches close to the processor
+    for (; mask; mask &= mask - 1) { const u32 n = __builtin_ctz(mask); u32 place; const char* const p = (const char*)&unit_seen(&reg[(TEX + n * 0x20) >> 2], R(TEX_CONTROL3 + n * 4), place); for (u32 k = 0; k < sizeof(Unit); k += 64) _mm_prefetch(p + k, _MM_HINT_T0); } }
 static Surface* graded; // the picture with two samples that the draw of the colour grading replaces (grading_source)
 static void bind_texture(u32 n, const Targets& t, Surface* const* bound, u32 nb, u32 used) { // used: the components the program makes use of
     Unit& u = units[n]; const u32* r = &reg[(TEX + n * 0x20) >> 2]; u32 c3 = R(TEX_CONTROL3 + n * 4), ep = watch_epoch.load(std::memory_order_acquire);
     const bool itself = graded && !n; bool same = !itself && !memcmp(u.r, r, 32) && u.c3 == c3 && u.ss == t.ss; if (same && still(u, ep)) { u.image->last_batch = cur->id; return; }
     // Units are set up anew for almost every draw, but mostly to textures seen a moment ago. Only ordinary textures are remembered.
-    static Unit memo[4096]; Unit& seen = memo[((r[0] >> 7) * 0x9E3779B1u ^ (r[1] + r[2] * 31 + r[5] * 17 + r[6] + c3) * 0x85EBCA77u) >> 20];
+    u32 place; Unit& seen = unit_seen(r, c3, place);
     if (!itself && seen.plain && seen.c3 == c3 && seen.ss == t.ss && !memcmp(seen.r, r, 32) && still(seen, ep)) { u = seen; u.scale[2] = 1.f / t.pw; u.scale[3] = 1.f / t.ph; u.image->last_batch = cur->id; return; }
     // The same registers, but the memory has changed or may have: the light probes, whose memory the engine uses in turn. Only the picture is looked up again.
     if (!itself && seen.plain && seen.again && seen.c3 == c3 && seen.ss == t.ss && !memcmp(seen.r, r, 32) && seen.images == texture_epoch && (seen.surf == surface_epoch || !surface_near(seen.ea)) && !rsx_capturing()) {
         Image* i = texture_get(seen.desc); seen.sum = watch_sum(seen.ea, seen.size, false, seen.hot); i->last_batch = cur->id; seen.image = i; seen.gen = i->gen; seen.images = texture_epoch; seen.tick = guest_tick; seen.surf = surface_epoch; seen.epoch = watch_epoch.load(std::memory_order_acquire); if (seen.epoch != ep) seen.plain = false;
         seen.bind.view = image_view(i, VK_IMAGE_VIEW_TYPE_2D, seen.view, VK_IMAGE_ASPECT_COLOR_BIT, seen.order); seen.bind.uid = i->uid; u = seen; u.scale[2] = 1.f / t.pw; u.scale[3] = 1.f / t.ph; return;
     }
+    static const bool kept = [] { const char* e = getenv("KZ_DRAWN_KEPT"); return !e || *e != '0'; }(); static Drawn drawn[256]; Drawn& was = drawn[(place ^ t.w ^ used << 4) & 255];
+    if (kept && !itself && still_drawn(was, r, c3, t, bound, nb, used)) { u = was.u; was.from->used = cur->id; u.image->last_batch = cur->id; return; }
     memcpy(u.r, r, 32); u.c3 = c3; u.ss = t.ss; u.plain = u.drawn = u.again = false; u32 addr = r[2], ctl = r[3], remap = r[4], filter = r[5], fmt = r[1] >> 8 & 0xFF; SamplerKey sk;
     if (!(ctl >> 31)) { // disabled unit: reads as opaque black
         static u32 k; if (++k <= 5) kz_log("gpu: a fragment program samples texture unit %u, which is disabled; it reads black", n);
@@ -308,6 +336,7 @@ static void bind_texture(u32 n, const Targets& t, Surface* const* bound, u32 nb,
     if (direct && from->zfmt) u.bind = { image_view(i, vt, i->fmt, VK_IMAGE_ASPECT_DEPTH_BIT, SW_ID, 0, 1), sampler_get(sk), image_layout(i, VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL), i->uid };
     else u.bind = { image_view(i, vt, vf, f->depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT, f->depth || (bytes && vk.depth_ordered) ? SW_ID : sw(sel[1], sel[2], sel[3], sel[0])), sampler_get(sk), f->depth ? image_layout(i, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL) : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, i->uid };
     u.epoch = watch_epoch.load(std::memory_order_acquire); u.surf = surface_epoch; if (u.epoch != ep) u.plain = false; u.again = u.plain && !from && !made && !caps && !direct && !bytes && !f->depth && !d.cube && d.dim == 2 && !i->listed; if (u.again) { u.desc = d; u.view = vf; u.order = sw(sel[1], sel[2], sel[3], sel[0]); } if (u.plain) { u.images = texture_epoch; u.gen = i->gen; u.tick = guest_tick; seen = u; }
+    if (from && !itself && !made && !caps && d.ea >= LOCAL_EA) { was.u = u; was.from = from; was.version = from->version; was.depth_version = from->depth_version; was.layout = i->layout; was.epoch = surface_epoch; was.used = used; was.w = t.w; was.h = t.h; was.pw = t.pw; was.ph = t.ph; was.depth = t.depth; was.writes = t.writes_depth; was.pick = from->pick; was.stencil = !from->zfmt || stencil || f->depth; was.itself = i == from->native && i->layout != VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL; }
 }
 
 // ---- vertices
@@ -367,8 +396,12 @@ static bool gather(IndexOut& o, bool direct = true) { // which vertices, in whic
         if (!inline_index.empty()) scratch = inline_index;
         else { // the usual case in one pass: byte order, the restart index, and the range of the results
             if (const VkPrimitiveTopology plain = native_topology(prim); direct && !wide && batches_.size() == 1 && plain != VK_PRIMITIVE_TOPOLOGY_MAX_ENUM && batches_[0].count && direct_indices()) {
-                const u32 n = batches_[0].count, ea = dma_ea(R(INDEX_FORMAT) & 15 ? 0xFEED0001 : 0xFEED0000, R(INDEX_OFFSET) + batches_[0].first * 2, "index buffer"); guest_read(ea, n * 2); ring_room(n * 2 + 4, 0); const RingPtr r = ring_alloc(n * 2, 4); u32 lo, hi; const bool found = swap_indices(guest(ea), n, (u16)stop, (u16*)r.p, lo, hi);
-                if (!(restart && found) && hi < 0xFFFF && (u64)hi + base <= 0xFFFFFFFFull) { stat_index_direct++; o.topo = plain; o.lo = lo + base; o.hi = hi + base; o.count = n; o.bytes = 2; o.off = r.off; o.from = base; o.batch = cur->id; return true; }
+                const u32 n = batches_[0].count, ea = dma_ea(R(INDEX_FORMAT) & 15 ? 0xFEED0001 : 0xFEED0000, R(INDEX_OFFSET) + batches_[0].first * 2, "index buffer"); guest_read(ea, n * 2);
+                struct Put { u32 ea = 0, n = 0, lo = 0, hi = 0, off = 0; u16 stop = 0; bool found = false; u64 stamp = 0, head = 0; }; static Put puts[4096]; Put& q = puts[(ea >> 1 ^ n * 0x9E3779B1u >> 7) & 4095]; const u64 stamp = guest_stamp(); // KZ_INDEX_ONCE=0: for each draw again
+                static const bool once = [] { const char* e = getenv("KZ_INDEX_ONCE"); return !e || *e != '0'; }();
+                if (!once || q.ea != ea || q.n != n || q.stop != (u16)stop || q.stamp != stamp || ring_at() - q.head > INDEX_AGAIN) { ring_room((u64)n * 2 + 4, 0); const RingPtr r = ring_alloc(n * 2, 4); u32 lo, hi; const bool found = swap_indices(guest(ea), n, (u16)stop, (u16*)r.p, lo, hi); q = { ea, n, lo, hi, r.off, (u16)stop, found, stamp, ring_at() }; }
+                const u32 lo = q.lo, hi = q.hi; const bool found = q.found;
+                if (!(restart && found) && hi < 0xFFFF && (u64)hi + base <= 0xFFFFFFFFull) { stat_index_direct++; o.topo = plain; o.lo = lo + base; o.hi = hi + base; o.count = n; o.bytes = 2; o.off = q.off; o.from = base; o.batch = cur->id; return true; }
                 stat_index_again++;
             } else stat_index_other++;
             bool found = false; u32 lo = ~0u, hi = 0; for (auto& b : batches_) {
@@ -449,6 +482,7 @@ static void draw_now() {
         u32 stride = 0; if (use_inline) for (u32 n = 0; n < 16; n++) if (u32 f = R(VTXFMT + n * 4); f >> 4 & 15) stride += (attr_bytes(f & 15, f >> 4 & 15) + 3) & ~3u;
         u32 count = imm ? imm : stride ? (u32)inline_words.size() * 4 / stride : 0; if (!count) return; batches_.assign(1, { 0, count }); indexed_batches = false; inline_index.clear();
     }
+    if (fprog) units_ahead(fprog->info.tex_mask); // mostly the textures of the draw before are in the same units
     part_at = __rdtsc(); if (!gather(ix)) return;
     lap(0);
 
@@ -504,7 +538,10 @@ static void draw_now() {
         if (is_bare_blood() && at_block[0] == b && (R(VTXFMT) & 15) == VT_F && (R(VTXFMT) >> 4 & 15) >= 2 && bl[b].stride >= 8) { // a copy of our own, the outer ring moved
             static std::vector<u8> own; own.assign(guest(s), guest(s) + n); const u32 first = start[0] + ix.lo * bl[b].stride - s; widen_blood(own.data() + first, bl[b].stride, std::min(ix.hi - ix.lo + 1, (n - first - 8) / bl[b].stride + 1));
             RingPtr r = vring_alloc(n, s & 3); memcpy(r.p, own.data(), n); bl[b].off = r.off - s; continue; }
-        if (mirror(s, n)) { bl[b].off = 0u - LOCAL_EA; continue; } RingPtr r = vring_alloc(n, s & 3); if (n < 192) memcpy(r.p, guest(s), n); else chore({ [](const Chore& c) { memcpy(c.dst, c.src, c.n); }, r.p, guest(s), n }); bl[b].off = r.off - s; }
+        if (mirror(s, n)) { bl[b].off = 0u - LOCAL_EA; continue; }
+        struct Put { u32 ea = 0, n = 0, off = 0; u64 stamp = 0, head = 0; }; static Put puts[4096]; Put& q = puts[(s >> 4 ^ n * 0x9E3779B1u >> 9) & 4095]; const u64 stamp = guest_stamp(); static const bool once = [] { const char* e = getenv("KZ_VERTEX_ONCE"); return !e || *e != '0'; }();
+        if (once && q.ea == s && q.n == n && q.stamp == stamp && vring_at() - q.head < VERTEX_AGAIN) { bl[b].off = q.off - s; continue; } // copied for an earlier draw (guest_stamp)
+        RingPtr r = vring_alloc(n, s & 3); if (n < 192) memcpy(r.p, guest(s), n); else chore({ [](const Chore& c) { memcpy(c.dst, c.src, c.n); }, r.p, guest(s), n }); bl[b].off = r.off - s; q = { s, n, r.off, stamp, vring_at() }; }
     u32 imm_off = 0; if (imm) { RingPtr r = vring_alloc(imm * 256, 0); memcpy(r.p, immediate.data(), (size_t)imm * 256); imm_off = r.off; } else if (use_inline) { RingPtr r = vring_alloc((u32)inline_words.size() * 4, 0); memcpy(r.p, inline_words.data(), inline_words.size() * 4); imm_off = r.off; }
 
     // ASPECT RATIO (flat_draw above)
@@ -591,7 +628,7 @@ static void draw_now() {
     if (cur->query_count >= QUERIES_PER_BATCH) kz_fatal(nullptr, "gpu: more than %u pixel counts in one batch", QUERIES_PER_BATCH);
     pass_begin(t); count_pixels(); cur->cmds.push_back({ Cmd::DRAW, (u32)cur->draws.size() }); cur->draws.push_back(dc); pass_drawn(t, slots, z_write || (st_test && (s.st_write_mask[0] | s.st_write_mask[1])), s.scissor, !z_write); lap(5);
     // The GPU works on a frame while the rest of it is still being read: the engine's post effects wait for its first pictures.
-    static const u32 piece = [] { const char* e = getenv("KZ_PIECE"); return e ? (u32)atoi(e) : 100u; }(); if (cur->draws.size() >= piece && predicate < 0) batch_submit();
+    if (const u32 n = (u32)cur->draws.size(); n >= batch_least && predicate < 0 && (n >= batch_most || (!(n & 7) && batch_wanted()))) batch_submit();
 }
 
 // ---- reports
@@ -607,7 +644,7 @@ static bool aside_on, aside_playing; static std::shared_ptr<Tally> gate, aside_t
 // queue gets to the label. So these do not wait for the GPU, only for the part of a frame that is set aside, whose draws still read the game's memory. The one other thing the engine takes from
 // the GPU, pixel counts, waits for itself (report_wait). Frames do not pile up by this: a label is early only once the GPU is done with the frame before.
 static struct { std::deque<std::pair<u32, u32>> held; std::shared_ptr<Tally> last; u64 n = 0, late = 0; } early;
-static void early_deliver() { if (gate) return; for (auto& [ea, v] : early.held) { timeline("early label", ea, v); store_word(ea, v); } early.held.clear(); }
+static void early_deliver() { if (gate) return; if (!early.held.empty()) { chores_settle(); guest_tick++; } for (auto& [ea, v] : early.held) { timeline("early label", ea, v); store_word(ea, v); } early.held.clear(); }
 static bool early_label(u32 ea, u32 v) {
     static const bool on = [] { const char* e = getenv("KZ_EARLY_LABEL"); return !e || *e != '0'; }(); constexpr u32 FRAME_DONE = 0xE00104B0; if (!on || ea != FRAME_DONE) return false;
     if (early.last && !early.last->done()) { early.late++; return false; }
@@ -615,13 +652,14 @@ static bool early_label(u32 ea, u32 v) {
     auto t = std::make_shared<Tally>(); t->open = 1; cur->done.push_back([t] { t->open = 0; }); early.last = t; early.n++; early.held.push_back({ ea, v }); early_deliver(); return true;
 }
 static bool release(u32 ea, u32 v) { // true: the label is stored later, when the results before it exist
-    chores_settle();                                                     // after the label the game may use the memory of the draws before it again
+    // After the label the game may use the memory of the draws before it again. Nearly all labels wait for a pixel count and are stored later, by deliver(): the copies are due then, and the recorder has long made them. The queue thread
+    // made them itself right here, 9 MB of vertices a frame where much is drawn, at each of some 35 labels. KZ_LAZY_LABELS=0: as before.
+    static const bool lazy = [] { const char* e = getenv("KZ_LAZY_LABELS"); return !e || *e != '0'; }(); if (!lazy || ea == 0xE00104B0) { chores_settle(); guest_tick++; } // 4B0: the end of the frame, stored early
     if (ea == 0xE0010480) program_blocks++;
-    guest_tick++;                                                        // ... and may have done so by the time the queue gets to the next draw
     if (early_label(ea, v)) return true;
     batch_poll(); if (auto done = surfaces_flush_auto()) { auto t = std::make_shared<Tally>(); t->open = 1; *done = [t] { t->open = 0; deliver(); }; releases.push_back({ 0, 0, t }); batch_submit(); } // the label waits for the copies
-    if (deliver()) return false;
-    releases.push_back({ ea, v, nullptr }); static const u32 least = [] { const char* e = getenv("KZ_BATCH"); return e ? atoi(e) : 256; }(); if (cur->draws.size() > least) batch_submit(); // else when the queue idles or the batch fills up
+    if (deliver()) { chores_settle(); guest_tick++; return false; } // stored right now
+    releases.push_back({ ea, v, nullptr, cur->id }); static const u32 least = [] { const char* e = getenv("KZ_BATCH"); return e ? atoi(e) : 256; }(); if (cur->draws.size() > least && (cur->draws.size() >= batch_most || batch_wanted())) batch_submit(); // else when the queue idles or the batch fills up
     return true;
 }
 void backend_sync() { if (aside_on) aside_settle("sync", 0); if (!deliver()) { batch_wait(cur->id); if (!deliver()) kz_fatal(nullptr, "gpu: a pixel count never completed"); } }
@@ -712,6 +750,23 @@ void backend_methods(u32 m, const u32* w, u32 n, bool same) {
     }
     if (!same && plain[m >> 2] >= n) { words_swapped(&reg[m >> 2], w, n); return; }
     for (u32 i = 0; i < n; i++, m += same ? 0 : 4) { u32 v = __builtin_bswap32(w[i]), k = m >> 2; if (kind[k] == STATE && m != VP_START) reg[k] = v; else backend_method(m, v); }
+}
+// Plain packets straight from the command buffer, as many as follow each other: the time went to one call after another, not to the words. Returns how many words were done; it stops in front of anything that gcm.cpp has to look at
+// (jumps, a word that a job has yet to write, labels, reports), and in front of a packet that is not all there. KZ_RUNS=0: one packet at a time.
+u32 backend_run(const u32* from, u32 words) {
+    const u32* at = from, * const end = from + words; const __m256i order = _mm256_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12, 3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12);
+    while (at < end) {
+        const u32 c = __builtin_bswap32(__atomic_load_n(at, __ATOMIC_ACQUIRE)), n = c >> 18 & 0x7FF, m = c & 0xFFFC; if (c & 0xA0030003 || n >= (u32)(end - at)) break; if (!n) { at++; continue; }
+        const bool same = c & 0x40000000; const u32 last = same ? m : m + n * 4 - 4; if (m < 0x100 || last >= 0x2000 || (last >= 0x1D6C && m <= 0x1D74)) break;
+        const u32* const d = at + 1; at += n + 1; _mm_prefetch((const char*)(at + 128), _MM_HINT_T0);
+        if (n == 1) { const u32 v = __builtin_bswap32(*d), k = m >> 2; if (kind[k] == STATE && m != VP_START) reg[k] = v; else backend_method(m, v); continue; }
+        if (m == CONST_LOAD && !same && last < CONST_DATA + 0x80) { // vertex constants: the place, then the data
+            const u32 v = __builtin_bswap32(*d); if (v >= 512 || v * 4 + n - 1 > 2048) kz_fatal(nullptr, "gpu: vertex constant upload past the end"); reg[CONST_LOAD >> 2] = v; u32* o = (u32*)&consts[0][0] + v * 4; const u32* s = d + 1; u32 i = 0; const u32 k = n - 1; const_at = v * 4 + k;
+            for (; i + 8 <= k; i += 8) _mm256_storeu_si256((__m256i*)(o + i), _mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*)(s + i)), order));
+            for (; i + 4 <= k; i += 4) _mm_storeu_si128((__m128i*)(o + i), _mm_shuffle_epi8(_mm_loadu_si128((const __m128i*)(s + i)), _mm256_castsi256_si128(order))); for (; i < k; i++) o[i] = __builtin_bswap32(s[i]); continue; }
+        backend_methods(m, d, n, same);
+    }
+    return (u32)(at - from);
 }
 
 // ---- the end of a frame, set aside
@@ -804,7 +859,7 @@ void backend_flip(u32 offset, u32 pitch, u32 w, u32 h) {
         if (from >= 0) if (const double t = (gcm_time_ns() - t0) / 1e9; t >= from && t <= to) { char n[40]; snprintf(n, sizeof n, "/w%06llu.bmp", flip_count); image_to_bmp(i, (shot_dir + n).c_str()); }
     }
     image_use(i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, false); cur->present.src = i; cur->present.world = pace_flip_shows(); cur->present.rect = { { 0, 0 }, { std::min(drawn ? res_x.up(w) : w, i->w), std::min(drawn ? res_y.up(h) : h, i->h) } }; shown_image = i; shown_rect = cur->present.rect; flip_hidden(); saturation_present(cur->present); counter_present(cur->present); trophies_present(cur->present); if (conv_log() && flip_count % 600 == 0) conv_report(600);
-    static u64 earlier[2]; u64 id = cur->id; batch_submit(); if (earlier[0] > batch_finished()) batch_wait(earlier[0]); earlier[0] = earlier[1]; earlier[1] = id; // at most two frames ahead of the display
+    static u64 earlier[2]; u64 id = cur->id; batch_submit(); chores_settle(id); /* a frame that was shown is done with the game's memory */ guest_tick++; if (earlier[0] > batch_finished()) batch_wait(earlier[0]); earlier[0] = earlier[1]; earlier[1] = id; // at most two frames ahead of the display
     textures_trim(); total_draws += frame_stats.draws; u64 now = gcm_time_ns(); static u64 since, frames; frames++;
     if (now - since > 1000000000ull) { char t[160]; snprintf(t, sizeof t, "Killzone 2 - %.1f fps, %u draws, %u passes, %u batches%s", since ? frames * 1e9 / (now - since) : 0.0, frame_stats.draws, frame_stats.passes, frame_stats.batches, pipeline_pending() ? ", compiling" : ""); set_window_title(t); since = now; frames = 0; }
     static const double slow = [] { const char* e = getenv("KZ_SLOW"); return e ? atof(e) : 0.0; }(); if (slow) { // KZ_SLOW=ms: logs what was done in frames longer than that, next to the usual

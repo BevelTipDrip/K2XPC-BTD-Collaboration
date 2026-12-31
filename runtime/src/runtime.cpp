@@ -1,5 +1,8 @@
 // Guest memory, threads, call dispatch and fatal-error reporting.
 #include "runtime.h"
+#include "label_wait.h"
+#include "threads.h"
+#include "room.h"
 #include "cpus.h"
 #include "gcm.h"
 #define WIN32_LEAN_AND_MEAN
@@ -81,9 +84,10 @@ void kz_clock_stop(bool stop) {
     std::lock_guard g(clock_lock); const GuestClock* c = clock_now.load(); if (stop == (c->stopped != 0)) return; static u32 n = 0; GuestClock& next = clocks[++n % 64];
     next = stop ? GuestClock{ qpc(), c->lost } : GuestClock{ 0, c->lost + (qpc() - c->stopped) }; clock_now.store(&next, std::memory_order_release);
 }
-u64 kz_guest_us() { const u64 q = guest_qpc(); return q / qpc_hz * 1000000ull + q % qpc_hz * 1000000ull / qpc_hz; }
+u64 kz_guest_us() { const u64 q = guest_qpc(); if (qpc_hz == 10000000) return q / 10; return q / qpc_hz * 1000000ull + q % qpc_hz * 1000000ull / qpc_hz; }
 u64 kz_timebase() { // 79.8 MHz, the rate the engine is told by sys_time_get_timebase_frequency
-    const u64 q = guest_qpc(); return q / qpc_hz * 79800000ull + q % qpc_hz * 79800000ull / qpc_hz;
+    const u64 q = guest_qpc(); if (qpc_hz == 10000000) return q / 50 * 399 + (q % 50) * 399 / 50; // 79.8 of 10 MHz is 399/50: no division by a number that the compiler does not know
+    return q / qpc_hz * 79800000ull + q % qpc_hz * 79800000ull / qpc_hz;
 }
 
 // ---- memory
@@ -141,6 +145,7 @@ void section_unmap(u32 a, u32 n) {
 #include <dlfcn.h>
 #include <sys/mman.h>
 #include <sys/prctl.h>
+#include <sys/uio.h>
 #include <ctime>
 #include <sys/resource.h>
 #include <unistd.h>
@@ -179,8 +184,10 @@ u32 mem_alloc(u32 n, u32 align) {
     u64 at = HEAP_LO;
     for (auto& [a, s] : mem_blocks) { at = (at + align - 1) & ~(u64)(align - 1); if (at + n <= a) break; at = (u64)a + s; }
     at = (at + align - 1) & ~(u64)(align - 1);
-    if (at + n > HEAP_HI) return 0;
+    if (at + n > HEAP_HI) { static u32 k; if (++k <= 5) kz_log("memory: no %u KB left in one piece", n >> 10); return 0; }
     mem_blocks[(u32)at] = n; mem_used += n; mem_commit((u32)at, n);
+    // mem_used is what the game is told; gcm_more_memory takes more than that. So the log says when the 256 MB themselves run short.
+    { static u32 told = 192u << 20; u32 all = 0; for (auto& [a, s] : mem_blocks) all += s; if (all > told) { told = all + (16u << 20); kz_log("memory: %u of %u MB taken", all >> 20, HEAP_HI - HEAP_LO >> 20); } }
     return (u32)at;
 }
 bool mem_free(u32 a) {
@@ -244,6 +251,7 @@ static const bool load_log = getenv("KZ_LOAD_LOG") != nullptr; static thread_loc
 void game_sleep(PPUContext& ctx) {
     const u64 us = ctx.r[3];
     if (load_log && load_stop.from && gcm_time_ns() - load_stop.last > 12000000) { kz_log("load wait: %.0f ms (%X)", (load_stop.last - load_stop.from) / 1e6, load_stop.lr); load_stop.from = 0; }
+    if ((u32)ctx.lr == 0x47A68 && us == 30 && short_poll() && label_sleep()) return label_pause(ld32(g_mem + 0xFE11BC) + 8); // the main thread waits for the graphics card: label_wait.cpp
     if ((u32)ctx.lr == 0x627CC && us <= 1000 && short_poll()) {
         const u32 n = ld32(g_mem + 0x11F1460), table = ld32(g_mem + 0x11F1464); if (n && n <= 64 && table) {
             for (const u64 t0 = gcm_time_ns(); gcm_time_ns() - t0 < us * 1000;) { bool busy = false; for (u32 i = 0; i < n && !busy; i++) busy = ld32(g_mem + ld32(g_mem + table + i * 4) + 16) != 0; if (!busy) { main_loop_start = gcm_time_ns(); return; }
@@ -300,6 +308,23 @@ GuestThread* thread_new(u32 opd, u64 arg, s32 prio, u32 stack, const char* name,
     return t;
 }
 
+std::string host_place(const void* code) {
+    char b[300];
+#ifdef _WIN32
+    HMODULE m = nullptr; char n[MAX_PATH] = "?"; GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)code, &m); if (m) GetModuleFileNameA(m, n, MAX_PATH); const char* s = strrchr(n, '\\'); const void* base = m;
+#else
+    Dl_info at{}; dladdr(code, &at); const char* n = at.dli_fname ? at.dli_fname : "?", * s = strrchr(n, '/'); const void* base = at.dli_fbase;
+#endif
+    snprintf(b, sizeof b, "%s+%llX", s ? s + 1 : n, (unsigned long long)((const u8*)code - (const u8*)base)); return b;
+}
+bool host_read(const void* from, void* to, size_t n) {
+#ifdef _WIN32
+    SIZE_T got = 0; return ReadProcessMemory(GetCurrentProcess(), from, to, n, &got) && got == n;
+#else
+    iovec a{ to, n }, b{ (void*)from, n }; return process_vm_readv(getpid(), &a, 1, &b, 1, 0) == (ssize_t)n;
+#endif
+}
+
 static LONG CALLBACK on_fault(EXCEPTION_POINTERS* e) {
     auto& r = *e->ExceptionRecord;
     if (r.ExceptionCode == EXCEPTION_ACCESS_VIOLATION && tl_thread) {
@@ -312,7 +337,7 @@ static LONG CALLBACK on_fault(EXCEPTION_POINTERS* e) {
             Dl_info at{}; dladdr(r.ExceptionAddress, &at); const char* mn = at.dli_fname ? at.dli_fname : "?", * base_name = strrchr(mn, '/'); kz_fatal(&tl_thread->ctx, "guest %s of unmapped address %08llX (host code %s+%llX)", r.ExceptionInformation[0] ? "write" : "read", a, base_name ? base_name + 1 : mn, (u64)((u8*)r.ExceptionAddress - (u8*)at.dli_fbase));
 #endif
         }
-        kz_fatal(&tl_thread->ctx, "host access violation at %p, address %llX", r.ExceptionAddress, r.ExceptionInformation[1]);
+        kz_fatal(&tl_thread->ctx, "host access violation at %s, address %llX", host_place(r.ExceptionAddress).c_str(), r.ExceptionInformation[1]);
     }
     if (r.ExceptionCode == EXCEPTION_STACK_OVERFLOW) { fputs("FATAL: host stack overflow\n", stderr); TerminateProcess(GetCurrentProcess(), 3); }
     return EXCEPTION_CONTINUE_SEARCH;
@@ -333,6 +358,9 @@ static unsigned __stdcall thread_main(void* p) {
     auto* t = (GuestThread*)p; tl_thread = t; { std::wstring n(t->name.begin(), t->name.end()); SetThreadDescription(GetCurrentThread(), (n.empty() ? L"guest " + std::to_wstring(t->id) : n).c_str()); }
     ULONG guard = 0x8000; SetThreadStackGuarantee(&guard);
     if (t->name == "main") { thread_critical(); }
+    // The step of the physics, 30 times a second, is this thread's: it hands out the work to the tasks (spurs.cpp, physics_tasks) and does the rest itself, while the main thread sleeps until it is done. It was one of many: any
+    // worker could take its processor, for a time slice at worst, while six tasks waited awake for it. So it goes before them, and keeps off the cores of geometry and the queue thread. KZ_PHYSICS_FIRST=0: as before.
+    if (t->name == "Havok PPU Thread") if (const char* e = getenv("KZ_PHYSICS_FIRST"); !e || *e != '0') { thread_critical(); SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST); room_join(true); }
     guest_call(t->ctx, t->opd);
     thread_exit(t->ctx.r[3]);
 }
@@ -388,7 +416,7 @@ void kz_import(PPUContext& ctx, u8* base, u32 i) {
     import_fn[i](ctx, base);
 }
 void kz_syscall(PPUContext& ctx, u8* base) {
-    freeze_gate();
+    freeze_gate(); const u32 call = (u32)ctx.r[11]; WaitClock clock(call == 141 && short_poll() ? &wait_main : nullptr); // KZ_SPEED_LOG: sys_timer_usleep, how the main thread waits for jobs and the graphics card
     struct Note { u64 t0; u32 lr, n; bool on; ~Note() { if (on) if (const u64 d = gcm_time_ns() - t0; d > 15000) timeline("main call", n << 24 ^ (lr & 0xFFFFFF), (u32)d); } } note{ 0, (u32)ctx.lr, (u32)ctx.r[11], main_timeline() }; if (note.on) note.t0 = gcm_time_ns();
     u32 n = (u32)ctx.r[11]; static const bool slow_log = getenv("KZ_SLOW_CALLS") != nullptr; const u64 t0 = slow_log ? GetTickCount64() : 0; const u64 a3 = ctx.r[3], a4 = ctx.r[4], lr = ctx.lr;
     if (slow_log) { struct Done { u64 t0, a3, a4, lr; u32 n; ~Done() { u64 d = GetTickCount64() - t0; if (d >= 300) kz_log("slow call %u (%llX, %llX) from %08llX: %llu ms", n, a3, a4, lr, d); } } done{ t0, a3, a4, lr, n }; if (!syscall_dispatch(ctx, base, n)) kz_fatal(&ctx, "syscall not implemented: %u", n); return; }

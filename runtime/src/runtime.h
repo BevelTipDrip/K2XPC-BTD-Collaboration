@@ -1,5 +1,6 @@
 // Internal interface between the runtime's translation units.
 #pragma once
+#include "diag.h"
 #include <kz/ppu_ops.h>
 #include <atomic>   // the runtime keeps what ppu_ops.h used to bring along (it now uses compiler built-ins only)
 #include <bit>
@@ -27,6 +28,8 @@ struct GuestThread {
 };
 
 [[noreturn]] void kz_fatal(PPUContext* ctx, const char* fmt, ...);
+std::string host_place(const void* code);                    // "K2XPC.exe+2F7964": llvm-symbolizer finds the line with that build's PDB
+bool host_read(const void* from, void* to, size_t n);        // false where nothing can be read
 void kz_log(const char* fmt, ...);
 const char* kz_game_attach(const wchar_t* module);   // game_link.cpp: links the game module (nullptr: linked in) and builds kz_func_table; an error, or nullptr
 

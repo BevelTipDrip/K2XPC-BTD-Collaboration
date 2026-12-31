@@ -1,7 +1,7 @@
-// SKIRMISH with sixteen bots. The page's own script asks for sixteen when it opens, though its list ends at 15, and the game state takes any number; but the function that keeps the teams filled (2DAAB8, every tick of a match)
+// SKIRMISH with up to 31 bots, sixteen on each side with the player (GitHub issue 191). The page's own script asks for sixteen when it opens, though its list ends at 15, and the game state takes any number; but the function that keeps the teams filled (2DAAB8, every tick of a match)
 // stops at sixteen fighters in all, the player among them, and takes a bot out again when there are more. Everything else is made for the 32 of the online game.
-// The two functions that call it (2DB4C0, and 2DB590 for the same object seen as its second base class) are only reached through tables, so ours stand in front. With sixteen bots wanted and room for a seventeenth fighter they do
-// the same steps, except that the player is not one of the sixteen. Any other match goes the engine's own way.
+// The two functions that call it (2DB4C0, and 2DB590 for the same object seen as its second base class) are only reached through tables, so ours stand in front. With sixteen bots or more wanted and room for a seventeenth fighter they do
+// the same steps, except that the count of fighters ends at what the match has room for. Any other match goes the engine's own way.
 //
 // The rules of a match (WEAPONS, BADGES, BADGE COMBINATIONS). The engine keeps them for Skirmish too, but asks 7D678 first everywhere: "is this the offline match with bots?" (the kind of network, +20 of the network object, is 5), and
 // then nothing is locked by rank and nothing is taken out by the match either. The first is right, the second made the choices on our page do nothing (GitHub issue 114). Those functions call each other directly, so we stand
@@ -30,6 +30,7 @@ struct Calls { // calls functions of the engine; frame + 112 and on is room for 
     ~Calls() { ctx.r[1] = sp; ctx.lr = lr; }
     u32 operator()(u32 f, u64 a = 0, u64 b = 0, u64 c = 0, u64 d = 0) { ctx.r[3] = a; ctx.r[4] = b; ctx.r[5] = c; ctx.r[6] = d; code(f)(ctx, base); return (u32)ctx.r[3]; }
 };
+static bool heap(u32 a) { return a >= 0x20000000 && a < 0x40000000 && !(a & 3); } // where the engine's objects and the level's data lie
 static u32 rules() { const u32 a = ld32(P(GAME + 572)), r = ok(a) ? ld32(P(a + 60)) : 0; return ok(r) ? r : 0; } // +66 a byte for each weapon, +104 badge combinations, +160 + 80 badge + 20 ability a byte for each ability (1, 2)
 static u32 network() { const u32 n = ld32(P(GAME + 592)); return ok(n) ? n : 0; }
 static bool offline_bots() { const u32 n = network(); return n && ld32(P(n + 20)) == OFFLINE_BOTS && match(); }
@@ -92,9 +93,18 @@ static void round_trophies(PPUContext& ctx, u8* base) { // the engine looks when
 
 // A fighter enters the field: +180 / +184 are his badges, +188 / +192 the numbers of his two weapons; the player's come from his profile (+364 ..), which gets back what it had.
 static PPUFunc* fighter_orig;
+// The bots know how to use a gun by the name its bullets have for them (+6C of the ejector), and have a list of those they know (WP_ONLINE_MP_BOT_..). Every gun of a match is in it but the M224-A1: its name, gun_assault_rifle, is not, so that a bot
+// put it away for the pistol within a second. It never showed on the console, whose bots only ever got the first weapon of their badge. Here it gets the name of the other machine gun, the StA-3, which they know from near and from far.
+static void guns_known(PPUContext& ctx, u8* base) { // before anybody is given his weapons: a gun reads its name when it is made
+    static const u32 text = svc_alloc(32, 16); const PPUContext keep = ctx; Calls call(ctx, base); const u32 name = call.frame + 112; memcpy(P(text), "ISA_M1_LMG", 11); call(0x18708, name, text);
+    const u32 item = call(0x672BE8, 0xEEDF70, name) /* as A1D10 finds what a fighter is given */, gun = heap(item) && ld32(P(item)) == 0xF885D4 ? ld32(P(item + 0xB0)) : 0, bullets = heap(gun) ? ld32(P(gun + 0x1D8)) : 0; call(0x10BC8, name);
+    if (heap(bullets) && ld32(P(bullets)) == 0xF9240C) if (const u32 had = ld32(P(bullets + 0x6C)); heap(had) && !strcmp((const char*)P(had + 16), "gun_assault_rifle")) {
+        memcpy(P(text), "sta3_lmg", 9); call(0x18708, name, text); st32(P(bullets + 0x6C), ld32(P(name))); kz_log("skirmish: the bots know the M224-A1 now"); } // (the old text belongs to the level's data and is not given back)
+    ctx = keep;
+}
 static void fighter(PPUContext& ctx, u8* base) {
     const u32 self = (u32)ctx.r[3]; const bool enters = ld32(P(self + 152)) == 1 && ld32(P(self + 268)) == 1 && offline_bots(); const u32 list = enters ? badge_list(ctx, base) : 0;
-    if (!list) { fighter_orig(ctx, base); return; }
+    if (!list) { fighter_orig(ctx, base); return; } guns_known(ctx, base);
     if (P(self + 97)[0]) { AsOnline rule(weapons_out(list)); fighter_orig(ctx, base);
 #ifndef K2XPC_GUI
         kz_log("skirmish: a bot enters with badges %d %d, weapons %d %d", ld32(P(self + 180)), ld32(P(self + 184)), ld32(P(self + 188)), ld32(P(self + 192)));
@@ -118,10 +128,20 @@ static void bots_badges(PPUContext& ctx, u8* base) {
     Calls call(ctx, base); const u32 list = call(0x2520B8, ld32(P(WORLD))); u32 k = 0;
     for (u32 i = 0, n = ld32(P(list)); i < n; i++) { const u32 who = ld32(P(ld32(P(list + 4)) + i * 4)); if (!ok(who) || !P(who + 97)[0]) continue; const u32 b = ld32(P(who + 180)), turn = k++; if (b - 1 >= 6 || ability(b, 1)) continue; const u32 to = left.empty() ? 0 : left[turn / 2 % left.size()]; st32(P(who + 180), to); st32(P(who + 184), to); }
 }
+#ifndef K2XPC_GUI
+static void bots_hands(PPUContext& ctx, u8* base) { // tests, KZ_BOT_LOG=1: every second what the fighters carry (guns: the resource, in the gun/in reserve), * in the hands
+    static const bool log = getenv("KZ_BOT_LOG") != nullptr; static u64 last; if (!log || !offline_bots() || GetTickCount64() - last < 1000) return; last = GetTickCount64(); const PPUContext keep = ctx; Calls call(ctx, base); const u32 list = call(0x2520B8, ld32(P(WORLD))); std::string s; char b[64];
+    for (u32 i = 0, n = ld32(P(list)); i < n; i++) { const u32 who = ld32(P(ld32(P(list + 4)) + i * 4)), body = ok(who) ? ld32(P(who + 0x58)) : 0; if (!heap(body)) continue; s += P(who + 97)[0] ? " |" : " | me"; const u32 hand = ld32(P(body + 0x3FC)), its = ld32(P(body + 1012));
+        for (u32 k = 0, m = ld32(P(body + 1008)); k < m && k < 16 && ok(its); k++) { const u32 it = ld32(P(its + k * 4)); if (!heap(it)) continue; const u32 f = ld32(P(ld32(P(ld32(P(it)) + 536)))), a = f == 0x19B5B0 ? ld32(P(it + 0x1A4)) : 0, am = ok(a) ? ld32(P(a + 0x118)) : 0; snprintf(b, 64, " %s%X", it == hand ? "*" : "", ld32(P(it + 0xC4)) & 0xFFFFFF); s += b; if (ok(am)) { snprintf(b, 64, ":%d/%d", (int)ld32(P(am + 0x10)), (int)ld32(P(am + 0xC))); s += b; } } }
+    ctx = keep; kz_log("skirmish: carried%s", s.c_str());
+}
+#else
+static void bots_hands(PPUContext&, u8*) {}
+#endif
 static PPUFunc* ask_orig[4]; template <int I> static void ask(PPUContext& ctx, u8* base) { AsOnline rule; ask_orig[I](ctx, base); }
 
 static void ticked(PPUContext& ctx, u8* base, u32 self, PPUFunc* orig) {
-    const u32 rules = match(); if (!rules || ld32(P(rules + 748)) != 16 || (s32)ld32(P(rules + 736)) < 17) { orig(ctx, base); return; }
+    const u32 rules = match(); const int most = rules ? (int)ld32(P(rules + 748)) : 0, room = rules ? (int)ld32(P(rules + 736)) : 0; if (most < 16 || most > 31 || room < 17 || room > 32) { orig(ctx, base); return; }
     const u64 sp = ctx.r[1], lr = ctx.lr; const u32 frame = (u32)sp - 192; st64(P(frame), sp); ctx.r[1] = frame; // room for what is handed over by its place: +112 and on
     auto call = [&](u32 f, u64 a = 0, u64 b = 0, u64 c = 0, u64 d = 0) { ctx.r[3] = a; ctx.r[4] = b; ctx.r[5] = c; ctx.r[6] = d; code(f)(ctx, base); return (u32)ctx.r[3]; };
     auto method = [&](u32 of, u32 slot) { return call(ld32(P(ld32(P(ld32(P(of)) + slot)))), of); };
@@ -136,16 +156,18 @@ static void ticked(PPUContext& ctx, u8* base, u32 self, PPUFunc* orig) {
         const u32 list = call(0x2520B8, ld32(P(WORLD))); int all[2] = {}, bots[2] = {}; // {how many, who}
         auto count = [&] { all[0] = all[1] = bots[0] = bots[1] = 0; for (u32 i = 0, n = ld32(P(list)); i < n; i++) { const u32 who = ld32(P(ld32(P(list + 4)) + i * 4)), of = ok(who) ? ld32(P(who + 100)) : 0; if (!of) continue; const int s = call(0x571DA8, of, side[0]) ? 0 : call(0x571DA8, of, side[1]) ? 1 : -1; if (s >= 0) { all[s]++; bots[s] += P(who + 97)[0] != 0; } } };
         count(); const u32 want = ld32(P(rules + 752)); const bool even = want || std::abs(all[0] - all[1]) <= 1;
-        if (bots[0] + bots[1] > 16 || all[0] + all[1] < 16 || !even) call(0x2DAAB8, self);                   // as ever: fills up, or moves one to the smaller side
-        else if (bots[0] + bots[1] < 16 && all[0] + all[1] < (int)ld32(P(rules + 736))) call(0x2DA340, self, side[want == 1 ? 0 : want == 2 ? 1 : all[0] <= all[1] ? 0 : 1]); // the sixteenth
+        const int b = bots[0] + bots[1], n = all[0] + all[1], big = all[0] > all[1] ? 0 : 1;
+        if (n < 16) call(0x2DAAB8, self);                                                                                  // as ever: fills up, and takes one from the larger side
+        else if (!even || b > most || n > room) { if (bots[big] || bots[!big]) call(0x2DA740, self, side[bots[big] ? big : !big]); } // one leaves; the smaller side gets another at the next tick
+        else if (b < most && n < room) call(0x2DA340, self, side[want == 1 ? 0 : want == 2 ? 1 : all[0] <= all[1] ? 0 : 1]); // the sixteenth and on
 #ifndef K2XPC_GUI
         static int was = -1; if (const int now = bots[0] * 1000000 + bots[1] * 10000 + all[0] * 100 + all[1]; now != was) { was = now; kz_log("skirmish: %d and %d bots among %d ISA and %d Helghast", bots[0], bots[1], all[0], all[1]); }
 #endif
     }
     ctx.r[1] = sp; ctx.lr = lr;
 }
-static void tick(PPUContext& ctx, u8* base) { ticked(ctx, base, (u32)ctx.r[3], tick_orig); bots_badges(ctx, base); round_trophies(ctx, base); }
-static void tick_2(PPUContext& ctx, u8* base) { ticked(ctx, base, (u32)ctx.r[3] - 4, tick_2_orig); bots_badges(ctx, base); round_trophies(ctx, base); }
+static void tick(PPUContext& ctx, u8* base) { ticked(ctx, base, (u32)ctx.r[3], tick_orig); bots_hands(ctx, base); bots_badges(ctx, base); round_trophies(ctx, base); }
+static void tick_2(PPUContext& ctx, u8* base) { ticked(ctx, base, (u32)ctx.r[3] - 4, tick_2_orig); bots_hands(ctx, base); bots_badges(ctx, base); round_trophies(ctx, base); }
 void skirmish_init() {
     if (ld32(P(TICK)) != 0xF821FF71 || ld32(P(TICK_2)) != 0xF821FF71 || !code(TICK) || !code(TICK_2)) { kz_log("skirmish: %06X is not what it should be: 15 bots at most", TICK); return; }
     if (ld32(P(FIGHTER)) == 0xF821FEC1 && code(FIGHTER)) { fighter_orig = code(FIGHTER); code(FIGHTER) = fighter; PPUFunc* const with[4] = { ask<0>, ask<1>, ask<2>, ask<3> }; for (int i = 0; i < 4; i++) {

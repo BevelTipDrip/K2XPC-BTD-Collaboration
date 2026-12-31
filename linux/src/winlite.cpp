@@ -75,7 +75,7 @@ BOOL WaitOnAddress(volatile void* a, void* unlike, SIZE_T n, DWORD ms) { // may 
     if (n != 4) { fprintf(stderr, "WaitOnAddress: %zu bytes are not supported\n", (size_t)n); abort(); }
     sharp_timers(); timespec t{ (time_t)(ms / 1000), (long)(ms % 1000) * 1000000l }; if (futex(a, FUTEX_WAIT, *(uint32_t*)unlike, ms == INFINITE ? nullptr : &t) == -1 && errno == ETIMEDOUT) { last_error = ERROR_TIMEOUT; return FALSE; } return TRUE;
 }
-void WakeByAddressSingle(void* a) { futex(a, FUTEX_WAKE, 1); } void WakeByAddressAll(void* a) { futex(a, FUTEX_WAKE, INT_MAX); }
+int winlite_wake_one(void* a) { return (int)futex(a, FUTEX_WAKE, 1); } /* how many it woke */ void WakeByAddressSingle(void* a) { futex(a, FUTEX_WAKE, 1); } void WakeByAddressAll(void* a) { futex(a, FUTEX_WAKE, INT_MAX); }
 void FlushProcessWriteBuffers() { static const bool ok = syscall(SYS_membarrier, MEMBARRIER_CMD_REGISTER_PRIVATE_EXPEDITED, 0, 0) == 0; if (!ok || syscall(SYS_membarrier, MEMBARRIER_CMD_PRIVATE_EXPEDITED, 0, 0)) { fprintf(stderr, "membarrier is not available on this Linux: version 4.14 or newer is needed\n"); abort(); } }
 // A lock of one word: 0 free, 1 held, 2 held and somebody waits. Usable inside a fault handler, which a pthread mutex is not promised to be.
 void AcquireSRWLockExclusive(SRWLOCK* l) { int c = 0; if (__atomic_compare_exchange_n(&l->word, &c, 1, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return; for (int i = 0; i < 100; i++) { _mm_pause(); c = 0; if (!__atomic_load_n(&l->word, __ATOMIC_RELAXED) && __atomic_compare_exchange_n(&l->word, &c, 1, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return; } while (__atomic_exchange_n(&l->word, 2, __ATOMIC_ACQUIRE)) futex(&l->word, FUTEX_WAIT, 2); }

@@ -284,6 +284,18 @@ static void bench() {
     printf("bench: %u draws, %.1f method words each, 300 indices, 4 texture units set, 1 sampled: %.2f us per draw on the queue thread, %.2f us until the GPU has finished; %llu write faults, %llu waits, %u draws counted\n", N, (double)words / N, best / N, gpu / N, stat_write_faults.load(), stat_waits, frame_stats.draws - d0);
 }
 
+// Memory that is used again. A mesh stands in main memory and is drawn twice (as for a shadow map and for the picture: the second draw takes the copy of the first); then comes a label, stored late because a pixel count is
+// open; as soon as another thread sees it, it writes the next mesh over this one, vertices and indices, at the same address. Each mesh has a cell of the picture for itself: one that was copied too late, or not again, leaves its cell empty.
+static void memory_again() {
+    Rt r; use_rt(r); clear_all(); load(constant_color(.25f, .25f, .25f, .25f)); use_pass_vp({ { 0, 0 } }); M(BLEND_ENABLE, 1); M(BLEND_SRC, 0x00010001); M(BLEND_DST, 0x00010001); M(BLEND_EQUATION, 0x80068006);
+    constexpr u32 v = IO + 0x100000, ib = IO + 0x180000, label = 0xE0000200, N = 64, V = 256; std::atomic<u32> made{ 0 }; st32(g_mem + label, 0);
+    auto mesh = [&](u32 i) { const float x = i % 8 / 4.f - 1, y = 1 - i / 8 / 4.f; const u32 at = i * 7 % (V - 4); for (u32 k = 0; k < V; k++) { const u32 c = k - at; const bool in = c < 4; put_f32(v + k * 12, in ? x + (c == 1 || c == 2 ? .25f : 0) : 3); put_f32(v + k * 12 + 4, in ? y - (c >= 2 ? .25f : 0) : 3); put_f32(v + k * 12 + 8, 0); } for (u32 k = 0; k < V; k++) st16(g_mem + ib + k * 2, (u16)(k < 4 ? at + k : 0)); };
+    std::thread engine([&] { for (u32 i = 0; i < N; i++) { while (ld32(g_mem + label) != i) std::this_thread::yield(); mesh(i); made = i + 1; } });
+    M(VTXBUF, 1u << 31 | (v - IO)); M(VTXFMT, 2 | 3 << 4 | 12 << 8); M(INDEX_OFFSET, ib - IO); M(INDEX_FORMAT, 0x11); M(COUNT_ENABLE, 1);
+    for (u32 i = 0; i < N; i++) { while (made != i + 1) { backend_tick(RSX_IDLE); std::this_thread::yield(); } // no RSX_NEW_COMMANDS: the commands may have been there all along
+        for (int k = 0; k < 2; k++) { M(BEGIN_END, 8); M(INDEX_BATCH, (V - 1) << 24); M(BEGIN_END, 0); } M(GET_REPORT, 1u << 24 | 0xB0); if (!rsx_vulkan.release(label, i + 1)) st32(g_mem + label, i + 1); }
+    engine.join(); M(COUNT_ENABLE, 0); M(BLEND_ENABLE, 0); u32 wrong = 0, first = ~0u; for (u32 i = 0; i < N; i++) if (!near8(px(A, 256, i % 8 * 8 + 4, i / 8 * 8 + 4), 0x80808080, 2)) { wrong++; if (first == ~0u) first = i; } check(!wrong, "%u of %u meshes are missing, the first is %u: %08X", wrong, N, first, px(A, 256, first % 8 * 8 + 4, first / 8 * 8 + 4));
+}
 int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IONBF, 0); std::string mode = argc > 1 && argv[1][0] != '-' ? argv[1] : "scenes"; VulkanOptions o; o.window = false; o.validate = mode != "bench"; o.load_programs = false; for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--no-validate")) o.validate = false; if (const char* s = getenv("KZ_SCALE")) o.height = 720 * atoi(s);
     host_init(); backend_start(o); reset_state();
@@ -293,7 +305,7 @@ int main(int argc, char** argv) {
     }
     if (mode == "programs") { int bad = program_tests(argc > 2 ? argv[2] : "gamedata/shaders/programs.bin", argc > 3 && argv[3][0] != '-' ? atoi(argv[3]) : ~0u); backend_wait(); vk_shutdown(); printf("%u validation errors\n", vk_errors.load()); return bad || vk_errors; }
     if (mode == "bench") { bench(); vk_shutdown(); return 0; }
-    static const std::pair<const char*, void (*)()> all[] = { { "clears", clears }, { "depth bytes", depth_bytes }, { "interpolation", interpolation }, { "vertex formats", vertex_formats }, { "bad addresses", bad_addresses }, { "primitives", primitives }, { "blending", blending }, { "stencil", stencil }, { "depth state", depth_state }, { "textures", textures }, { "constants", constants }, { "program places", program_places }, { "operand limits", operand_limits }, { "targets", targets_ }, { "antialiasing", antialiasing }, { "surfaces", surfaces }, { "shared memory", shared_memory }, { "transfers", transfers } };
+    static const std::pair<const char*, void (*)()> all[] = { { "clears", clears }, { "depth bytes", depth_bytes }, { "interpolation", interpolation }, { "vertex formats", vertex_formats }, { "bad addresses", bad_addresses }, { "primitives", primitives }, { "blending", blending }, { "stencil", stencil }, { "depth state", depth_state }, { "textures", textures }, { "constants", constants }, { "program places", program_places }, { "operand limits", operand_limits }, { "targets", targets_ }, { "antialiasing", antialiasing }, { "surfaces", surfaces }, { "shared memory", shared_memory }, { "transfers", transfers }, { "memory again", memory_again } };
     for (auto [n, f] : all) { scene = n; u32 c = checks, b = failures; reset_state(); f(); printf("%-16s %3u checks, %u failed\n", n, checks - c, failures - b); }
     backend_wait(); vk_shutdown(); printf("%u checks, %u failures, %u validation errors\n", checks, failures, vk_errors.load());
 #ifndef _WIN32

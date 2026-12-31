@@ -598,7 +598,8 @@ PPU_FUNC(sub_006977E0) { // the player's camera hangs on the soldier like the we
     if (static const bool log = getenv("KZ_CAM_LOG") != nullptr; log) kz_log("%llu frame alpha %.4f yaw %.4f pitch %.4f mouse %.2f %.2f, eye %.4f %.4f %.4f turned %.3f %.3f roll %.4f aims %d", now_ms(), ldf(rep + 0x68), atan2f(b.m[3], b.m[4]) * 57.29578f, asinf(b.m[5]) * 57.29578f, turn_now.mx, turn_now.my, b.m[9], b.m[10], b.m[11], yaw, pitch, asinf(b.m[2]) * 57.29578f, (int)(aim_sight != 0));
 }
 void timeline(const char* what, u32 a = 0, u32 b = 0);
-static void shown_yaw(const Basis& b) { timeline("camera"); if (static const bool lat = getenv("KZ_LATENCY") != nullptr; lat) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("lat cam %lld %.4f", q.QuadPart, atan2f(b.m[3], b.m[4]) * 57.29578f); } } // KZ_LATENCY: the view each frame shows
+void frame_begins(); // spurs.cpp
+static void shown_yaw(const Basis& b) { timeline("camera"); frame_begins(); if (static const bool lat = getenv("KZ_LATENCY") != nullptr; lat) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("lat cam %lld %.4f", q.QuadPart, atan2f(b.m[3], b.m[4]) * 57.29578f); } } // KZ_LATENCY: the view each frame shows
 PPU_FUNC(orig_00685D70);
 static void exo_drawn(PPUContext& ctx, u8* base, u32 rep, u32 who) { // the player's exoskeleton as drawn, guns and camera with it: its newest heading (+90 of the entity) and not the blend of the last two, and what the mouse did since
     static Basis blended, ours; static u32 last; if (last == rep) { Basis b = basis(rep + 0xB0); if (!memcmp(&b, &ours, sizeof b)) for (int i = 0; i < 12; i++) stf(rep + 0xB0 + i / 3 * 16 + i % 3 * 4, blended.m[i]); } last = 0; // as below
@@ -626,9 +627,14 @@ static void ride_turned(u32 self, double by) { // a tick of a mounted gun: how m
 HOOK(00101CC0) { // a mounted gun: the same help at +104
     const u32 self = (u32)ctx.r[3]; const bool mouse = kbm_active(); const u32 help = ld32(P(self + 0x104)); if (mouse) st32(P(self + 0x104), 0); { const NoRise rise(help); const double was = ldf(self + 0x78) * 57.29578; orig_00101CC0(ctx, base); ride_turned(self, ldf(self + 0x78) * 57.29578 - was); } if (mouse && !ld32(P(self + 0x104))) st32(P(self + 0x104), help);
 }
+void reload_flip_load(); void reload_flip_tick(u32 soldier); // reload_flip.cpp
+static void aim_reload_due(PPUContext& ctx, u8* base, u32 self);
 HOOK(00174DD8) {
     soldier = (u32)ctx.r[3];
     const u32 self = (u32)ctx.r[3];
+    if (mem_ok(player_body) && ld32(P(self + 0x10)) == player_body) reload_flip_tick(player_body);
+    aim_reload_due(ctx, base, self);
+    if (static const bool log = getenv("KZ_RELOAD_LOG") != nullptr; log && mem_ok(player_body) && ld32(P(self + 0x10)) == player_body) { const u32 w = guest(ctx, base, sub_00135448, player_body); static std::string was; char s[200] = "none"; const u32 c = ld32(P(self + 0x13C)); if (mem_ok(w)) snprintf(s, sizeof s, "sight %d to %d (last %d) reloading %u asks %s%s%s busy %u", (int)ld32(P(w + 0x188)), (int)ld32(P(w + 0x18C)), (int)ld32(P(w + 0x190)), guest_virtual(ctx, base, w, 0x294) & 255, c & 3 ? "RELOAD " : "", c & 0x40 ? "ZOOM " : "", c & 0x100 ? "100 " : "", ld32(P(player_body + 0x464)) != 0); if (was != s) { was = s; kz_log("reload: weapon %08X %s", w, s); } }
     if (Joy* j = player_joy()) {
         if (!toggle_sprint && j->st[A_SPRINT] == 2) P(self + 0x402)[0] = 0; // +402: sprinting, which the stick button toggles. A key is held.
         if (pad_custom() && !pad_sprint_toggle() && !kbm_active() && pad_state(j->at, 4) == 2) P(self + 0x402)[0] = 0; // SPRINT: HOLD on a controller
@@ -647,10 +653,23 @@ static void wheel_zoom(PPUContext& ctx, u8* base, u32 self) {
     if (way) { want = std::min(std::max((want ? want : now) + way, 1), count - 1); tries = count; again = 0; } if (want == now) want = 0; if (want && now_ms() >= again) { if (tries-- <= 0) want = 0; else { j->push |= 1ull << 3; again = now_ms() + 200; } }
     if (static const bool log = getenv("KZ_KBM_LOG") != nullptr; log && (way || want)) kz_log("zoom: %d of %d, wanted %d", now, count, want);
 }
+// RELOAD WHILE AIMING (ACCESSIBILITY, OFF by default; GitHub issue 187). With the aiming button held, the game lowers the weapon for a reload but asks for the sights again at every tick, and the reload, which waits for the
+// weapon to be down, begins only when the button is let go. ON: from the moment a reload is due until it is over the held button does not ask. Then it does again, and the engine raises the weapon by itself.
+static struct { u32 weapon; int ticks; bool begun, hold; } aim_wait;
+static bool weapon_reloading(PPUContext& ctx, u8* base, u32 w) { return guest_virtual(ctx, base, w, 0x294) & 255; }
+static void aim_reload_due(PPUContext& ctx, u8* base, u32 self) { // after the controls were read: +13C bits 0 and 1 are a reload of the weapon's two magazines, by the button or because one is empty
+    const u32 who = ld32(P(self + 0x10)); if (!gfx_now(GFX_AIM_RELOAD) || !aim_wait.hold || !(ld32(P(self + 0x13C)) & 3) || !mem_ok(who)) return;
+    const u32 w = guest(ctx, base, sub_00135448, who); if (mem_ok(w) && !weapon_reloading(ctx, base, w)) aim_wait.weapon = w, aim_wait.ticks = 30, aim_wait.begun = false; // two seconds: one that has not begun by then does not come
+}
+static void aim_reload(PPUContext& ctx, u8* base, u32 self, bool hold) { // after 176040: bit 40 of +13C asks for the sights, or to leave them
+    aim_wait.hold = hold; if (!aim_wait.weapon) return; const u32 who = ld32(P(self + 0x10)), w = mem_ok(who) ? guest(ctx, base, sub_00135448, who) : 0; if (w != aim_wait.weapon || !hold || !gfx_now(GFX_AIM_RELOAD)) { aim_wait.weapon = 0; return; }
+    if (weapon_reloading(ctx, base, w)) aim_wait.begun = true; else if (aim_wait.begun || !aim_wait.ticks--) { aim_wait.weapon = 0; return; }
+    if (!ld32(P(w + 0x188))) st32(P(self + 0x13C), ld32(P(self + 0x13C)) & ~0x40u);
+}
 HOOK(00176040) { // profile +60: zoom while held, else the button toggles it
-    soldier = (u32)ctx.r[3];
+    const u32 self = (u32)ctx.r[3]; soldier = self;
     wheel_zoom(ctx, base, (u32)ctx.r[3]);
-    const u32 pr = ld32(P(MODES + 0x240)); if (!mem_ok(pr) || (!kbm_active() && !pad_custom())) { orig_00176040(ctx, base); return; } u8 was = P(pr + 0x60)[0]; P(pr + 0x60)[0] = kbm_active() ? !toggle_aim : !pad_aim_toggle(); orig_00176040(ctx, base); P(pr + 0x60)[0] = was;
+    const u32 pr = ld32(P(MODES + 0x240)); if (!mem_ok(pr) || (!kbm_active() && !pad_custom())) { orig_00176040(ctx, base); if (mem_ok(pr)) aim_reload(ctx, base, self, P(pr + 0x60)[0] != 0); return; } u8 was = P(pr + 0x60)[0]; P(pr + 0x60)[0] = kbm_active() ? !toggle_aim : !pad_aim_toggle(); const bool hold = P(pr + 0x60)[0] != 0; orig_00176040(ctx, base); P(pr + 0x60)[0] = was; aim_reload(ctx, base, self, hold);
 }
 // ---- things the console turns with the controller in the player's hands: valves and charges. Here the mouse goes round in circles, or left (anticlockwise) and right, or A and D are held.
 static double turning(Joy* j, double speed) { return j->spin + ((j->st[A_RIGHT] & 1) - (int)(j->st[A_LEFT] & 1)) * speed * ldf(DT); }
@@ -1152,7 +1171,7 @@ void kbm_init() {
     { int n = 0; for (auto [a, f] : { std::pair<u32, PPUFunc*>{ 0x1774E0, aim_soldier }, { 0x1017E0, aim_mounted }, { 0x14DC88, aim_vehicle<2> }, { 0x1502C8, aim_vehicle<3> }, { 0x22C7E8, aim_exo }, { 0xBF250, tank_camera } }) { aim_orig[n++] = kz_func_table[(a - kz_text_begin) / 4]; hook(a, f); }
       const u32 a = 0x19AB7C; if (!kz_func_table[(a - kz_text_begin) / 4] && !kz_func_table[(a + 4 - kz_text_begin) / 4]) { hook(a, no_shape); hook(a + 4, no_time); aim_none = svc_alloc(16, 16); st32(P(aim_none), a); st32(P(aim_none + 8), a + 4); } } // inside a function, where none begins
     exo_legs_orig = kz_func_table[(0x2291D0 - kz_text_begin) / 4]; hook(0x2291D0, exo_legs); gun_rep_orig = kz_func_table[(0x102E88 - kz_text_begin) / 4]; hook(0x102E88, ride_drawn); exo_rep_orig = kz_func_table[(0x22B558 - kz_text_begin) / 4]; hook(0x22B558, ride_drawn); gun_limits_orig = kz_func_table[(0xCEF60 - kz_text_begin) / 4]; hook(0xCEF60, gun_limits);
-    controls_load(); pad_map_load();
+    controls_load(); pad_map_load(); reload_flip_load();
 #ifdef _WIN32
     rsx::kz_window_message = on_message;
 #else

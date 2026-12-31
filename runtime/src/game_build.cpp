@@ -9,6 +9,7 @@
 #include <windows.h>
 #ifdef _WIN32
 #include <bcrypt.h>
+#include <intrin.h>
 #else
 #include "hashes.h"
 #include <fcntl.h>
@@ -45,11 +46,21 @@ struct Sha256 {
 bool read_all(const fs::path& p, std::vector<uint8_t>& d) { std::ifstream f(p, std::ios::binary); if (!f) return false; d.assign(std::istreambuf_iterator<char>(f), {}); return true; }
 uint64_t be(const uint8_t* p, int n) { uint64_t v = 0; for (int i = 0; i < n; i++) v = v << 8 | p[i]; return v; }
 
-constexpr int kSetupVersion = 1; // raise when the SPU recompiler (tools/spurecomp, inside this program) writes other code for the game: players then have it built again
+constexpr int kSetupVersion = 2; // raise when the SPU recompiler (tools/spurecomp, inside this program) writes other code for the game: players then have it built again
 
+// The SPU programs may use AVX-512 where the processor and Windows have it (Zen 4 and later: VBMI and BITALG): byte shuffles in one instruction instead of five. The parts of the game in PPU code stay as they are, and so does everything
+// on other processors. KZ_ZEN4_SPU=0: never. Part of the stamp, so a game module moved to another processor is built anew.
+static bool zen4_spu() {
+#ifdef _WIN32
+    if (const wchar_t* e = _wgetenv(L"KZ_ZEN4_SPU"); e && *e == L'0') return false; int r[4]; __cpuid(r, 0); if (r[2] != 0x444d4163) return false; /* "cAMD" */ __cpuid(r, 1); if (!(r[2] & 1 << 27) || (_xgetbv(0) & 0xe6) != 0xe6) return false;
+    __cpuidex(r, 7, 0); constexpr unsigned b = 1u << 16 | 1u << 30 | 1u << 31 /* F, BW, VL */, c = 1u << 1 | 1u << 12 /* VBMI, BITALG */; return (unsigned(r[1]) & b) == b && (unsigned(r[2]) & c) == c;
+#else
+    return false;
+#endif
+}
 // What was built from what: the EBOOT's segments, this K2XPC's game link and the bytes of everything the build uses. scripts: as up to 1.1.7, when the SPU recompiler was Python and its files counted too
 std::string stamp_of(const fs::path& root, const std::string& segments, bool scripts = false) {
-    Sha256 s; s.add(segments.data(), segments.size()); s.add(&kGameLinkVersion, sizeof kGameLinkVersion); if (!scripts) s.add(&kSetupVersion, sizeof kSetupVersion);
+    Sha256 s; s.add(segments.data(), segments.size()); s.add(&kGameLinkVersion, sizeof kGameLinkVersion); if (!scripts) s.add(&kSetupVersion, sizeof kSetupVersion); if (!scripts && zen4_spu()) s.add("zen4", 4);
     std::vector<fs::path> files;
     for (const char* d : { "sdk", "tools" }) for (auto& e : fs::recursive_directory_iterator(root / d, fs::directory_options::skip_permission_denied)) if (e.is_regular_file() && (scripts || (e.path().extension() != ".py" && e.path().extension() != ".pyc"))) files.push_back(e.path());
     for (const char* t : { CLANG, LINKER }) files.push_back(root / t);
@@ -268,7 +279,9 @@ bool game_build_run(GameBuild& b) {
     const std::wstring common = L" /nologo -TP /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++20 -MT -march=x86-64-v3 -clang:-ffp-contract=off -fno-strict-aliasing";
     const std::wstring game = L" /X -D__MM_MALLOC_H /clang:-fno-math-errno -Zl -I" + q(T / "sdk/include");
     const std::wstring ppu_flags = common + L" -DKZ_GAME_DLL -O2 -GS- -EHs-c- -Wno-unused-label -Wno-unused-variable /clang:-fno-slp-vectorize" + game;
-    const std::wstring spu_flags = common + L" -DKZ_GAME_DLL /O2 /arch:AVX2 /EHs-c- /GR- /GS- -Wno-unused-label /clang:-frounding-math /clang:-fdenormal-fp-math=preserve-sign /clang:-ffp-contract=off" + game;
+    const std::wstring spu_flags = common + L" -DKZ_GAME_DLL /O2 /arch:AVX2 /EHs-c- /GR- /GS- -Wno-unused-label /clang:-frounding-math /clang:-fdenormal-fp-math=preserve-sign /clang:-ffp-contract=off" + game
+        + (zen4_spu() ? L" /DKZ_ZEN4_SPU /clang:-mtune=znver4 /clang:-mavx512vbmi /clang:-mavx512bw /clang:-mavx512vl /clang:-mavx512bitalg /clang:-mprefer-vector-width=256" : L"")
+        + (fs::exists(T / "sdk/game/spu.profdata") ? L" -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date -Wno-backend-plugin /clang:-fprofile-use=" + q(T / "sdk/game/spu.profdata") : L""); // how often each path runs in a fight (tools/pgo)
     // Every file of the PPU part begins with the same 50,000 declarations: read once here, they save each of them a quarter of its time. The code that comes out is the same.
     const fs::path pch = work / "ppu_funcs.pch"; { std::ofstream(work / "ppu_pch.cpp") << "#include \"ppu_funcs.h\"\n"; }
     const std::wstring ppu_pch_flags = ppu_flags + L" -Yuppu_funcs.h -Fp" + q(pch) + L" -I" + q(ppu);

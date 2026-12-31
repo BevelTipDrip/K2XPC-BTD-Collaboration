@@ -11,6 +11,10 @@ and for every block the registers whose values may still be read by anything (li
 A function that stores $80..$127 in its frame only to load them back before it returns does not use them: what it stores may be anything, and the caller keeps them
 in host variables across the call.
 
+A call through a pointer goes to a procedure whose address the program knows ("outside"), or out of the program (the job manager, the task system call). So it reads what any of
+the former may read plus the few argument registers that calls out of the program have, and what such a procedure leaves behind is read by nobody but the places
+with such calls. Taking all of $2..$31 for arguments and results kept some 20 dead registers alive through most functions, stored and loaded at each call.
+
 Normal return: "bi" to the value the link register ($0) had at entry. That, and that $1 and $80..$127 come back unchanged, is proven by following the values through registers and the
 stack frame. Taken from the calling convention: stores through other pointers do not hit the places where a frame keeps saved registers; unknown callees preserve $1 and
 $80..$127, get their arguments in $2..$31 and return values in $3..$31. A build with --poison puts garbage into every register that is taken for dead, and checks the
@@ -22,8 +26,14 @@ from analyze import CALLS, HALTS
 
 ALL = (1 << 128) - 1
 SAVED = (ALL >> 80 << 80) | 2                                          # $1, $80..$127
-ARGS = (1 << 32) - 1                                                   # what an unknown callee may read
-RESULT = (ARGS & ~4) | SAVED                                           # what an unknown caller may read
+# The programs this is done for: the ones the frame waits for, where it was measured to help and compared with recordings of the game (tests/tape). For the others all of $2..$31 count.
+CLOSED = {'elf06', 'elf07', 'elf08', 'elf13', 'wws01'}
+# Programs with jumps out of a table of functions (see RegFlow, "handed") for which the analysis is used all the same: they were compared with recordings of the game, also with --poison. elf00, elf02, elf05, elf12, elf19 and
+# elf20 have such jumps too and are understood as well, but there is no recording of them yet: every register goes through the context there.
+HANDED = {'elf01'}
+ARGS = (1 << 32) - 1
+OUT = (1 << 13) - 4                                                    # what code outside of the program may read as arguments: $2..$12
+RESULT = (ARGS & ~4) | SAVED                                          # what a procedure called through a pointer may leave for its caller (calling convention)
 CLOBBERED = ALL & ~SAVED
 mask = lambda rs: sum(1 << r for r in set(rs))
 s32 = lambda v: (v & 0xffffffff) - ((v & 0x80000000) << 1)
@@ -63,7 +73,7 @@ def follow(i, R, M):
 class RegFlow:
     def __init__(f, g, external_all):
         f.g = g; B = f.B = g.blocks; an = g.an; f.compiled = g.p.kind == 'elf'
-        f.use, f.df, f.callee = {}, {}, {}
+        f.use, f.df, f.callee = {}, {}, {}; f.closed = g.p.name in CLOSED; f.out = OUT if f.closed else ARGS
         for b in B:
             u = d = 0
             for i in g.insns(b):
@@ -86,7 +96,18 @@ class RegFlow:
         f.refused = set()
         # A call right before the first instruction of another function does not return (exit, assertions): that function is not part of this one.
         f.noreturn = {b for b, (ins, kind, s, cont) in B.items() if kind in ('call', 'stop') and cont in called}
-        if not an.unresolved and not external_all:
+        # A jump to an address out of a table of functions (a virtual function called as the last thing) goes to the start of a procedure and not into the middle of one, if the frame is gone and the link register holds the
+        # return address again: code in the middle of a function has a frame. Then such a jump does not keep the others from being told apart either.
+        f.procs = sorted(called | outside); odd = set(an.unresolved)
+        if odd and not external_all:
+            handed = collections.defaultdict(list)
+            for p in f.procs:
+                f.walk(p)
+                for b, R in f.exits.items():
+                    if (pc := B[b][0][-1].pc) in odd: handed[pc].append(R.get(1) == ('s', 0) and R.get(0) == ('e', 0))
+            odd = {a for a in odd if not any(handed[a])}                # (entered in the middle of its function, the same code ends with another stack pointer)
+        f.odd = odd                                                    # jumps that nothing is known about: then nothing here can be relied on
+        if not odd and not external_all:
             for a in sorted((an.taken & outside) - set(an.roots) - set(g.extra)):
                 f.walk(a); off = {sp for sp in f.sp_at_exit if sp is not None}
                 if off and 0 not in off: f.refused.add(a); outside.discard(a)
@@ -165,6 +186,7 @@ class RegFlow:
                 for k in [k for k, v in r0.items() if R.get(k) != v]: del r0[k]
                 for k in [k for k, v in m0.items() if M.get(k) != v]: del m0[k]
                 if len(r0) + len(m0) != n: work.append(x)
+        f.exits = {b: R for b, (_, R) in EXIT.items()}
         keeps = SAVED; f.sp_at_exit = [v[1] if (v := R.get(1)) and v[0] == 's' else None for _, R in EXIT.values()]
         for b, (good, R) in EXIT.items():
             same = mask(r for r in range(128) if R.get(r) == (('s', 0) if r == 1 else ('e', r)))
@@ -217,12 +239,14 @@ class RegFlow:
                         if x not in IN or n != IN[x]: IN[x] = n; work.append(x)
                 kill &= ~f.keeps[p]
                 if kill != f.KILL[p]: f.KILL[p] = kill; again = True
-        again = True
+        again = True; f.pointed = f.out                                # what a call through a pointer may read
         while again:
             again = False
             for p in normal:
                 u = f.backwards(f.body[p], lambda b: 0)[p]
                 if u != f.USE[p]: f.USE[p] = u; again = True
+            for p in f.outside & set(normal) if f.closed else ():
+                if f.USE[p] & ~f.pointed: f.pointed |= f.USE[p]; again = True
 
     def backwards(f, blocks, at_return, passed=lambda b: 0):
         B = f.B; live = {b: 0 for b in blocks}; pred = collections.defaultdict(list)
@@ -235,17 +259,17 @@ class RegFlow:
             after = 0 if b in f.noreturn else live.get(cont, ALL)
             if kind == 'bad': o = ALL
             elif f.returns(b): o |= at_return(b)
-            elif kind == 'stop': o |= ARGS | after
+            elif kind == 'stop': o |= f.out | after
             elif kind == 'call':
-                t = f.known(b); o |= (ARGS | after if f.callee[b] is None else ALL) if t is None else f.USE[t] | (after & ~f.KILL[t])
+                t = f.known(b); o |= (f.pointed | after if f.callee[b] is None else ALL) if t is None else f.USE[t] | (after & ~f.KILL[t])
             n = f.use[b] | passed(b) | (o & ~f.df[b])
             if n != live[b]: live[b] = n; work += pred[b]
         return live
 
     # ---- registers whose values may still be read, in the whole program
     def liveness(f):
-        B = f.B; f.after = {p: ALL if not f.normal[p] else RESULT if p in f.outside else 0 for p in f.procs}
-        sites = [(b, t, B[b][3]) for b, t in f.callee.items() if t is not None and b not in f.noreturn]
+        B = f.B; f.after = {p: ALL if not f.normal[p] else RESULT & (f.out | SAVED) if p in f.outside else 0 for p in f.procs}
+        sites = [(b, q, B[b][3], ALL if t is not None else RESULT) for b, t in f.callee.items() if b not in f.noreturn for q in ([t] if t is not None else f.outside if f.closed else ())]
         while True:
             f.at_return = {}
             for b in B:
@@ -266,8 +290,8 @@ class RegFlow:
                     for p in f.inside[b]: o |= passes[p]
                     through[b] = f.saved[b] & o
             f.live = f.backwards(B, lambda b: f.at_return[b], lambda b: through.get(b, 0)); again = False
-            for b, t, cont in sites:
-                n = f.after[t] | f.live.get(cont, ALL)
+            for b, t, cont, m in sites:
+                n = f.after[t] | f.live.get(cont, ALL) & m
                 if n != f.after[t]: f.after[t] = n; again = True
             if not again: return
 
