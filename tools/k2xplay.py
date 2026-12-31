@@ -52,6 +52,7 @@ ap.add_argument('--save', default='', help='starts from a save kept in <captures
 ap.add_argument('--no-record', action='store_true', help='without the recording of the last minutes')
 ap.add_argument('--program', nargs='+', help='another program in place of the game, to test this script')
 ap.add_argument('--ticks', action='store_true', help='the test version that notes where the main thread is inside every logic tick over 5 ms (<captures>/stacks/NAME-ticks.txt; read with k2xticks.py)')
+ap.add_argument('--god', action='store_true', help='GOD MODE and endless ammunition, from your own checkpoint, on a copy made anew each time (<captures>/play-god): your settings and your save stay as they are, and what is saved there is thrown away')
 ap.add_argument('--test', action='store_true', help='as --release, but the version that is being tried just now (package play-names)')
 a = ap.parse_args()
 if a.test:
@@ -132,6 +133,16 @@ if a.save:
     shutil.copytree(spot, os.path.join(here, 'dev_hdd0'))
     user = here
     print('Starts from the save "%s", on a copy; what this session saves is thrown away.' % a.save)
+if a.god:
+    here = os.path.join(root, 'play-god', 'userdata')
+    if os.path.isdir(os.path.dirname(here)):
+        shutil.rmtree(os.path.dirname(here))
+    shutil.copytree(user, here, ignore=shutil.ignore_patterns('gpu', 'dev_hdd1', '*.log', '*.txt.gz', 'bug_reports'))
+    f, user = os.path.join(here, 'port_settings.txt'), here
+    rest = [l for l in open(f, encoding='utf-8').read().splitlines() if not l.startswith(('cheat_god ', 'cheat_ammo '))] if os.path.isfile(f) else []
+    with open(f, 'w', encoding='utf-8', newline='\n') as o:
+        o.write('\n'.join(rest + ['cheat_god 1', 'cheat_ammo 1']) + '\n')
+    print('GOD MODE, from your own checkpoint, on a copy; what this session saves is thrown away.')
 if a.cap:                                       # this script goes past the launcher: its CUSTOM CAP, written as there
     cap = round(float(a.cap.replace(',', '.')) * 1000)
     if not 30000 <= cap <= 1000000:

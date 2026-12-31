@@ -59,3 +59,9 @@ pointer there and very slightly moving the mouse agitated it. [...] If I had to 
       balcony, VRR 237, the user's session  ordinary 4.33     3.14  73 %      1.19           not recorded
                                          slowest 5 % 6.31     3.78  60 %      2.53
                                          slowest 1 % 7.36     4.82  65 %      2.54
+
+THE SESSION OF 06:15, with the way recorded (feature/card-watch 2f43fa4, LEVEL OF DETAIL 300, SHADOW DISTANCE 150, SOFT CLOSE, shadows 2048, VRR 237, GOD MODE; route and save "balcony"). The user: "I managed to find a view that maintains the spikes at the end there".
+18. There (68 to 79 s): 202 to 215 frames a second, 3,850 draws, the drawing thread busy 4.95 of 4.96 ms, the card works 3.3. Sets of textures made 0.0 to 0.2 a frame with 180 to 710 new probes: probe-homes does what it should, and it is not enough.
+   Inside draw() 3.2 to 3.3 ms, so 1.6 outside of it.
+19. 0.57 ms of that are the vertex copies that were put off (chores_settle in release(), state.cpp): 40 times a frame, before every label, "after the label the game may use the memory of the draws before it again". But 38.4 labels a frame are not
+   stored then: they are held until the card is done with the batch, and by then the recorder has made the copies (chores_run at the start of record()). Only 1.0 a frame is stored at once (E00104B0, the end of a frame). The recorder is busy 1.75 of 4.96 ms.

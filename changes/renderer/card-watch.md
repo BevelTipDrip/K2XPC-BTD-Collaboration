@@ -1,0 +1,58 @@
+---
+id: card-watch
+title: "KZ_CARD_WATCH: a thread waits for the card, the drawing thread only looks"
+digest: "Only the watching thread waits on a fence. A batch is taken back after done_id has passed it, in batch_wait too, or its fence is reset under a waiting thread."
+chapter: often
+plain: "The thread that draws asked the card some 200 times a frame whether it was done, each time through the system. Now another thread waits for the card and writes down how far it is."
+gain: "with probe-homes 0.13 of 2.33 ms a frame of the drawing thread (second level); asking was 7.5 % of its time"
+area: renderer
+status: active
+default: off
+origin: ours
+upstream: no
+files:
+  - runtime/src/gpu/vk.cpp
+symbols:
+  - card_watch
+  - card_sent
+  - batch_poll
+  - batch_wait
+settings:
+  - KZ_CARD_WATCH
+tests:
+  - tests/rsx (scenes; KZ_CARD_WATCH=1)
+docs:
+  - data/long-ticks-2026-12-31.txt
+  - data/beach-versions-2026-12-31.txt
+issues:
+  - "[[drawing-thread]]"
+depends_on: []
+related:
+  - "[[probe-homes]]"
+checked: 2026-12-31
+---
+## What it does
+
+`batch_poll` is called every 16 draws while a label or a pixel count is on its way, at each label and at each tick of the queue. It asked `vkGetFenceStatus`, which on Windows with NVIDIA goes into the system (ZwWaitForMultipleObjects). Upstream has a way round
+that for Mesa (`may_be_done`), not for Windows. Now "card watch" waits for the fences one after the other and stores the number of the last finished batch in `done_id`; the drawing thread compares numbers.
+
+## Invariants
+
+- One thread waits on fences while it is on. `batch_wait` waits for `done_id`, not for the fence.
+- The recorder tells of each batch only after its submit (`card_sent`).
+- Ten seconds without an end, with somebody waiting, or an error of the device: fatal, as before.
+
+## Interactions
+
+- Off on Linux: there the time stamp is looked at first.
+
+## Evidence
+
+- tests/rsx scenes with it, and with [[probe-homes]] as well three times: 762 checks, 0 failures, 0 validation errors.
+
+- In the game (second level, turning, VRR 237, one run each): the drawing thread busy 2.33 ms a frame before, 2.20 with it and [[probe-homes]]; lows at the cap in both ([data](../../docs/data/beach-versions-2026-12-31.txt)).
+- **Not tried yet:** the balcony, where that thread is the limit.
+
+## History and pitfalls
+
+- 2026-12-31: found with KZ_GPU_PROFILE (the exe's PDB has to lie beside it), built with the user's go in the test version (feature/card-watch, this PC only).

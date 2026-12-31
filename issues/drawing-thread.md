@@ -28,7 +28,11 @@ A session of the user in the battle at LEVEL OF DETAIL 300: the thread is busy a
 
 **F9 there (05:22), data 9 to 12:** while the view moves, all light probes change: 100 to 570 small textures a frame, up to 0.9 ms (the user: "very slightly moving the mouse agitated it"). 545 of 1,339 solid draws are hidden although [[hzb]] is on (the user's guess: "something that breaking culling"). Shadow maps are 1,443 of 3,470 draws. The vertex copies are spread over all kinds; only 100 of 1,046 are the same range again.
 
-**Proposed to the user, not built:** (1) the probes no longer on the drawing thread: our own wws05 ([[light-probes]]) puts them where the card reads them; (2) why hzb lets 545 hidden draws through; then (3) shadow casters whose shadow cannot be seen.
+**Proposed 2026-12-31, not built:** copies put off are made by the drawing thread before every label, 0.57 ms a frame at the bridge; nearly all labels are held until the card is done, so the recorder can make them (data, 19). To watch: KZ_CHORE_CHECK, as upstream switched such copies off once (water at a window). The way to the bridge is recorded (route and save `balcony`, last view with spikes); a series there waits for the user to leave the PC (ser/bal.sh).
+
+**Built with the user's go, only in the test version (feature/card-watch 2f43fa4, package play-names, `k2xplay.py --test`):** [[probe-homes]] (0.5 ms with every probe new), [[card-watch]], and boxes in pieces ([[hzb]], off: hides little on the beach). Next: the user records the way to the balcony (`--test --god --route balcony`), then all of it is measured there. The beach has not become dearer: [data](../docs/data/beach-versions-2026-12-31.txt).
+
+**Proposed before that:** (1) the probes no longer on the drawing thread: our own wws05 ([[light-probes]]) puts them where the card reads them; (2) why hzb lets 545 hidden draws through; then (3) shadow casters whose shadow cannot be seen.
 
 ## Before (2026-12-26, night): the index lists were it
 

@@ -1,0 +1,12 @@
+Has the beach become more expensive? 2026-12-31, 06:07 to 06:13. The user: "I was able to lock the 1% and .1% lowsat the cap fairly consistent on the beach with 250% level of detail not that long ago [...] So it does seem something got a decent bit
+more expensive." PC (RTX 4090), second level (heavy-level2), 4K, MSAA 4x, VRR 237, FULLSCREEN, SHADOW DISTANCE 150, shadows 2048, post effects 2160, STEADY SHADOWS on, 2 frames ahead (AUTO), 10 s a view, one run each. Pictures as handed to the screen.
+
+                                                              standing: 1 %  0.1 % longest | turning: 1 %  0.1 %  longest  | card, turning
+0.1.0 (tag btd-0.1.0 with the recorder; 30 Dec, before the drains)       237.0 233.4  4.3  |         231.6 195.6  5.7      | 368 W, 86 %
+release/btd-0.1 90b5067 (the start version), edges ORIGINAL              237.0 235.9  4.3  |         237.0 236.3  4.4      | 318 W, 70 %
+feature/card-watch 2f43fa4 (the test version), edges ORIGINAL            237.0 236.8  4.2  |         237.0 235.5  4.4      | 316 W, 70 %
+   the same, LEVEL OF DETAIL 300, SOFT CLOSE                                               |         236.0 198.6  5.3      | 325 W, 74 %
+   the same, LEVEL OF DETAIL 250, SHADOW DISTANCE 300, SOFT CLOSE                          |         237.0 237.0  4.4      | 333 W, 74 %
+All at LEVEL OF DETAIL 250 but the one that says 300.
+So: at 250 % it holds the cap, better than 0.1.0, with a fifth less of the card. What costs the lows today is LEVEL OF DETAIL 300 (and with SHADOW DISTANCE 300 and shadows 4096 on top: vr-0 of the night, 194.7 / 176.7).
+The drawing thread, turning: busy 2.33 of 4.22 ms in the start version, 2.20 in the test version (probe-homes and card-watch).
