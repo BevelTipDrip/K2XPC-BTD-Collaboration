@@ -16,6 +16,10 @@ int cap_read(const std::filesystem::path& settings);                   // the la
 bool cap_write(const std::filesystem::path& settings, int thousandths); // puts it there and leaves the rest of the file as it is
 int cap_parse(const std::wstring& text);                               // "59.997", "59,997", " 60 fps": thousandths; 0: not a number from 30 to 1000
 std::string cap_text(double fps);                                      // "59.997", "60"
+// Menus, loading screens and films: at most `most` frames a second, whatever FRAME RATE says (0: no such limit). A rate that is no higher stays as it is. display: the screen's refresh rate, 0 when it is not known; custom: custom_fps()
+inline int menu_rate(int fps, double display, double custom, int most) {
+    const double rate = fps == -1 || fps == FPS_VRR ? 1e9 : fps == FPS_CUSTOM ? custom : fps == 0 || fps == -2 ? (display > 1 ? display : 60) / (fps ? 2 : 1) : fps; return most > 0 && rate > most + 1 ? most : fps; // + 1: a screen of 60.1 Hz goes on being followed
+}
 inline double vrr_rate(double hz) { return hz > 40 ? std::floor(hz * .9875 + .01) : 60; } // 240: 237, 165: 162, 144: 142
 PortSettings port_settings();                                          // any thread
 void port_settings_load();

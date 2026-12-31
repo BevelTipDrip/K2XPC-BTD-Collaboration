@@ -82,9 +82,16 @@ static std::atomic<bool> one_blank{ false }; static bool counts_two(int fps) { r
 // CUTSCENE FRAME RATE ORIGINAL (cut_fps 30): cut scenes, and 2 s after one ends, run at the console's 30 frames a second whatever FRAME RATE says. The game was
 // only ever run so; faster, the Landing Bay scenes of The Cruiser freed something a character still held (docs/STATUS.md, 19 December 2026). The 2 s cover the
 // moment between two cut scenes in which the game plays for a few frames. UNLOCKED (1): cut scenes at FRAME RATE.
+// MENUS: with nothing to do the engine makes a thousand frames a second of a menu or a loading screen. While no mission is played (the game is not on top of the engine's own list of modes: main menu, pause menu, loading, films) and has not been for half a
+// second, FRAME RATE is at most KZ_MENU_FPS (60 in defaults.cpp; 0: no limit). A single long frame in play is shorter than that; the first frame of play has the chosen rate again.
+static int menu_fps(int fps, u64 now) {
+    static const int most = [] { const char* e = getenv("KZ_MENU_FPS"); const int v = e ? atoi(e) : 0; if (v && v != 30 && v != 45 && (v < 60 || v > 1000)) kz_fatal(nullptr, "KZ_MENU_FPS=%s: 0, 30, 45 or 60 to 1000", e); return v; }(); if (!most) return fps;
+    static std::atomic<u64> played{ 0 }, asked{ 0 }; static std::atomic<double> hz{ 0 }; if (kbm_in_play()) played = now; if (played && now - played < 500) return fps;
+    if ((fps == 0 || fps == -2) && (!asked || now - asked > 1000)) { asked = now; hz = display_hz(); } return menu_rate(fps, hz, custom_fps(), most); // the screen's rate once a second: Windows can be slow to tell it
+}
 static int game_fps() {
     const PortSettings p = port_settings(); static std::atomic<u64> last_cut{ 0 }; const u64 now = GetTickCount64(); if (p.cut_fps == 30 && p.fps != 30 && kbm_cut_scene()) last_cut = now;
-    const bool cut = p.cut_fps == 30 && p.fps != 30 && now - last_cut < 2000; if (static std::atomic<bool> was{ false }; was.exchange(cut) != cut) kz_log("frame rate: %s", cut ? "30 for a cut scene" : "as chosen again"); return cut ? 30 : p.fps == FPS_VRR ? -1 : p.fps; // VRR: for the engine as UNCAPPED; the thread that presents holds the pictures (gpu/vk.cpp)
+    const bool cut = p.cut_fps == 30 && p.fps != 30 && now - last_cut < 2000; const int fps = cut ? 30 : menu_fps(p.fps, now), why = cut ? 1 : fps != p.fps ? 2 : 0; if (static std::atomic<int> was{ 0 }; was.exchange(why) != why) { if (why == 2) kz_log("frame rate: %d in menus and while loading", fps); else kz_log("frame rate: %s", why ? "30 for a cut scene" : "as chosen again"); } return fps == FPS_VRR ? -1 : fps; // VRR: for the engine as UNCAPPED; the thread that presents holds the pictures (gpu/vk.cpp)
 }
 // ---- INPUT DELAY: REDUCED, input read just in time (as NVIDIA's Reflex does)
 // The engine starts a frame when the GPU is done with the last one, reads the mouse or stick for its camera, and its commands are complete 1 to 2 ms later. The queue thread starts on them at
@@ -109,7 +116,7 @@ static bool jit_on() { static const bool off = [] { const char* e = getenv("KZ_J
 static bool jit_log() { static const bool log = getenv("KZ_JIT_LOG") != nullptr; return log; }
 static void jit_blank() { // a blank on which the engine lets the newest frame go: called just before it does. The time and the leave change together, under the lock: the camera is often reached within a millisecond of a blank, and with one of them old
     // and the other new it did not wait at all, or a blank too long
-    std::lock_guard g(jit_lock); leaves.fetch_or(1); const double now = qpc_ms(); if (last_release > 0) { const double gap = now - last_release; if (gap > 3 && gap < 60) period = period > 0 ? period * .9 + gap * .1 : gap; } last_release = now;
+    const int fps = game_fps(); std::lock_guard g(jit_lock); leaves.fetch_or(1); const double now = qpc_ms(); if (static int was = fps; was != fps) { was = fps; period = last_release = 0; } /* another rate, as after a menu or a cut scene: measured afresh. The mean of the old times made the first 30 frames wait for blanks that had gone by */ if (last_release > 0) { const double gap = now - last_release; if (gap > 3 && gap < 60) period = period > 0 ? period * .9 + gap * .1 : gap; } last_release = now;
     if (camera_at == 0) return; const bool late = last_game_flip < camera_at; // this frame's flip had not come yet
     lates += late; if (++frames == 60) { margin = lates > 3 ? std::min(margin + .3, 3.0) : lates == 0 ? std::max(margin - .05, .4) : margin; lates = frames = 0; } // more margin when more than 5% come late
     if (jit_log()) kz_log("jit: %s %.2f ms before the blank, margin %.2f ms", late ? "late, camera" : "flip", now - (late ? camera_at : last_game_flip), margin); camera_at = 0;
