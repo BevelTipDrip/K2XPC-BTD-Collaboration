@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**53 changes in use**, 31 built but not used, 8 tried and dropped, 8 for measuring. Last card changed: 2026-12-31.
+**53 changes in use**, 31 built but not used, 9 tried and dropped, 8 for measuring. Last card changed: 2026-12-31.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -200,6 +200,7 @@ Built, tested, and not used. Before you try one of these again, read its page.
 <!-- cards: dropped -->
 | Change | What was wrong, and what we did | Measured |
 |---|---|---|
+| [copies-later](../changes/renderer/copies-later.md) | Before each signal to the game, the thread that draws copied all vertices it had put off. Nearly all signals wait for the card anyway, and by then another thread has made the copies. | 0.1 ms a frame of the drawing thread, not the 0.57 hoped for; lows unchanged |
 | [frame-ahead](../changes/spurs/frame-ahead.md) | Begin the next frame while the draw lists of this one are still being written. | none: it crashed, and the frames were no shorter, as all workers were busy anyway |
 | [main-core](../changes/runtime/main-core.md) | A core of its own for the main thread, which shares one with SPU work almost half of the time. | none: the main thread gains 0.22 ms, but the workers lose a core, and the 0.1 % low falls by 12 fps |
 | [particles-late](../changes/spurs/particles-late.md) | Begin the draw lists without waiting for the particles, with no copy of the old state. | none: all smoke flashed, as half of the state was old and half new. particles-before is what came of it |
