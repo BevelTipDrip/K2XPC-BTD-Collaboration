@@ -67,3 +67,4 @@ are copied.
 
 - 2026-12-31: built (feature/probe-homes, this PC only). First thought was to take the upload off the drawing thread; the log's times showed that the sets cost twice as much as the upload.
 - A replay of two frames in turn shows many "new" probes with it on where there are none in the game: the two frames take each other's layers.
+- **2026-12-31, 12:06, in the version the user starts** (the user: "Yes, got can put those in the normal version."): `release/btd-0.1` d62aea1 (this PC only, not pushed; package play-release, the exe before it kept as K2XPC.before-probes.exe), without the boxes in pieces. Once at the bridge: 187.7 / 174.5 at the screen (1 % / 0.1 % low), 164.6 / 148.1 before. Not on the Deck.

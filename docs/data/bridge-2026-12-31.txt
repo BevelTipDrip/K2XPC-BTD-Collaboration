@@ -5,6 +5,7 @@ SOFT CLOSE, STEADY SHADOWS, post effects 2160, 2 frames ahead (AUTO). The view h
 b-rel   release/btd-0.1 90b5067, the start version      164.6    148.1     6.9 ms    22.1 %     332 W, 77 %
 b-new   feature/card-watch 2f43fa4 (probe-homes, card-watch)   180.0    169.6     6.7        7.5 %     345 W, 80 %
 b-pc    the same, KZ_HZB_PIECES=3                       179.0    162.0     6.8       10.2 %     341 W, 79 %       nothing gained
+r-new   release/btd-0.1 d62aea1, 12:08: the start version with probe-homes and card-watch, no boxes in pieces   187.7    174.5     6.2        3.4 %     348 W, 80 %, 3,739 draws
 In the user's own session before (06:15, card-watch): 156.4 / 142.9 held, 160.3 / 144.2 panning.
 
 What the slow frames have more of (user's session, held view, slowest 5 % against the middle): not draws (3,919 and 3,859), not vertex uploads, not the tick; every part of the frame takes 28 % longer, often two frames or more in a row (r 0.58 from one to the next).
@@ -33,3 +34,10 @@ t-cl   as now                  216.7    189.5     5.8 ms   42 of 11,349     3.78
 t-cp   own core                237.0    190.0     6.0      13 of 10,659     3.32 to 3.35 ms, 3,613 draws
 The view is the same, the battle is not: the runs before (b-new 180.0 / 169.6) had 3,794 draws.
 The 13 that are left: four times in 48 s some ten frames in a row of 5.2 to 6.0 ms, the thread without a pause, the line of finished frames runs empty (9 to 1 ms). Slower for 30 to 60 ms although no thread of ours shares the core. Why is not known.
+
+WHAT THE DRAWING THREAD'S TIME IS (the user, 2026-12-31: "What makes the draw thread so expensive? Is there a way we can make it significantly cheaper?"). Two frames in a row of the bad direction (bug_20261231_052209), compared draw by draw, without the game (tools/k2xrepeat.py):
+   3,472 draws, 306,162 commands of the game. Sun shadow maps, farthest first: 718, 579, 88, 19 draws (all with a camera of their own); the two far ones are 37 % of all draws, 288 of them with vertices that the SPUs write.
+   The same object as in the frame before (index list and range): 1,400 of 1,404 in the shadow maps; 1,084 of them with the vertices at the same address. In the rest 1,761 of 2,068 and 1,329.
+   Same target, state, programs and textures as the draw just before: 1,982 of 3,472 (57 %; shadow maps 1,399 of 1,404, the rest 583 of 2,067); 1,045 of these with new vertex constants.
+In play there (x-mv, 3,571 draws, thread busy 4.2 ms), the port's own clock inside draw(), us a frame: state and pass 634, textures 564, vertices 394, targets 345, programs 317, indices 220: 2,474, 0.7 us a draw. Put-off vertex copies before labels: some 550 (measured before). The rest, some 1.2 ms, is registers, constants and what lies between [by subtraction].
+   So the fit in long-ticks 7 (2.1 ms per 1,000 vertex uploads) must not be read as the copies' own cost: the parts that belong to the vertices add up to 0.9 ms of 4.2. Draws with new vertices are dearer in other parts too.

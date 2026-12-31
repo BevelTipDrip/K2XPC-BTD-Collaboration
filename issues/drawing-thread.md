@@ -1,7 +1,7 @@
 ---
 id: drawing-thread
 kind: issue
-title: "The drawing thread sets the pace in heavy places: 2,500 draws and 560 small textures, one by one"
+title: "The drawing thread sets the pace in heavy places: 3,500 draws, one by one"
 state: open
 priority: high
 opened: 2026-12-24
@@ -22,7 +22,15 @@ docs:
   - data/f9-recorder-2026-12-24.txt
   - data/series-second-half-2026-12-24.txt
 ---
-## Now (2026-12-31): the vertex uploads are half of it
+## Now (2026-12-31, noon): many draws, each done in full
+
+The user: "What makes the draw thread so expensive? Is there a way we can make it significantly cheaper? Or a better way to handle these things?" [Data](../docs/data/bridge-2026-12-31.txt), last part. No single part stands out: some 3,500 draws at 1.1 to 1.2 us, one after the other on one thread. **The vertex copies are not half of it** (corrects the next section): some 0.9 of 4.2 ms.
+**Proposed, not begun; gains are estimates from the fit, not measured:**
+1. The two far sun shadow maps in turns, each every second frame (718 and 579 of 3,472 draws): some 650 draws and 140 vertex copies fewer a frame, about 0.6 ms. The picture must then be read with the camera the map was drawn with. Not at low frame rates.
+2. A short way for draws that differ from the one before only in mesh and constants (57 %): targets, programs, textures and state are looked up again for each now. Some 0.4 to 0.5 ms.
+3. The shadow maps prepared by a thread of their own beside the rest of the frame. The largest and riskiest.
+
+## Before (2026-12-31, morning): the vertex uploads are half of it
 
 A session of the user in the battle at LEVEL OF DETAIL 300: the thread is busy all of 4.6 ms a frame. Cost by a fit over all frames (r 0.98): 0.46 ms per 1,000 draws, **2.1 ms per 1,000 vertex uploads**, 0.16 per 100 small textures ([data](../docs/data/long-ticks-2026-12-31.txt), 7; tools/k2xdrawcost.py). 1,070 uploads, 3,800 draws. To find out with an F9 of the place: whose they are, how many are the same object again in another pass, and whether they can be seen. Ideas, not built: copy each changed range once a frame for all passes; copies on a helper thread; the SPU writes straight into video memory.
 
@@ -30,7 +38,7 @@ A session of the user in the battle at LEVEL OF DETAIL 300: the thread is busy a
 
 **At the bridge, by the lows ([data](../docs/data/bridge-2026-12-31.txt)):** start version 164.6 / 148.1, with [[probe-homes]] and [[card-watch]] 180.0 / 169.6. [[copies-later]] and boxes in pieces bring nothing. **The thread shares its core:** alone on one (tools/k2xpin.py, from outside) it needs 3.3 instead of 3.8 ms a frame, and the 1 % low is at the cap (237.0 against 216.7 in 48 s of the same view). Proposed to the user: built into the test version, only with eight cores or more ([[main-core]]: for the main thread it did not pay).
 
-**Built with the user's go, only in the test version (feature/card-watch 2f43fa4, package play-names, `k2xplay.py --test`):** [[probe-homes]] (0.5 ms with every probe new), [[card-watch]], and boxes in pieces ([[hzb]], off: hides little on the beach). Next: the user records the way to the balcony (`--test --god --route balcony`), then all of it is measured there. The beach has not become dearer: [data](../docs/data/beach-versions-2026-12-31.txt).
+**Since 12:06 the first two are in the version the user starts** (release/btd-0.1 d62aea1): 187.7 / 174.5 there. **Before that, in the test version (feature/card-watch 2f43fa4, package play-names, `k2xplay.py --test`):** [[probe-homes]] (0.5 ms with every probe new), [[card-watch]], and boxes in pieces ([[hzb]], off: hides little on the beach). Next: the user records the way to the balcony (`--test --god --route balcony`), then all of it is measured there. The beach has not become dearer: [data](../docs/data/beach-versions-2026-12-31.txt).
 
 **Proposed before that:** (1) the probes no longer on the drawing thread: our own wws05 ([[light-probes]]) puts them where the card reads them; (2) why hzb lets 545 hidden draws through; then (3) shadow casters whose shadow cannot be seen.
 
