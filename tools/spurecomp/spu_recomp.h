@@ -48,6 +48,7 @@ constexpr M ALL = ~M(), SAVED = ~below(80) | 2;                        // $1, $8
 constexpr M ARGS = below(32);                                          // what an unknown callee may read
 constexpr M RESULT = (ARGS & ~M(4)) | SAVED;                           // what an unknown caller may read
 constexpr M CLOBBERED = ~SAVED;
+constexpr M OUT = below(13) & ~below(2);                               // what code outside of the program may read as arguments: $2..$12
 template <class Fn> void each_bit(M m, Fn fn) { for (int w = 0; w < 2; w++) for (u64 x = w ? m.b : m.a; x; x &= x - 1) fn(w * 64 + __builtin_ctzll(x)); }
 
 // ---- instructions (spu_program.cpp)
@@ -87,7 +88,7 @@ inline int imm16(const Insn& i) { return i.imm & 0x8000 ? i.imm - 65536 : i.imm;
 // ---- programs (spu_program.cpp)
 enum Kind { ELF, WWS, SPURSJOB, POLICY };
 struct Program {
-    std::string name, label; Kind kind = ELF; u32 file_off = 0, file_end = 0, base = 0, entry = 0, mem_size = 0, img_off = 0; bool pic = false;
+    std::string name, label, hash /* SHA-1 of the image */; Kind kind = ELF; u32 file_off = 0, file_end = 0, base = 0, entry = 0, mem_size = 0, img_off = 0; bool pic = false;
     std::vector<u8> image, guid; std::vector<std::pair<s64, s64>> text, ro; std::vector<s64> roots;
     s64 word(s64 a) const { const s64 o = a - base; return o >= 0 && o <= (s64)image.size() - 4 ? (s64)((u32)image[o] << 24 | image[o + 1] << 16 | image[o + 2] << 8 | image[o + 3]) : -1; } // -1: outside
     bool in_text(s64 a) const { for (auto& t : text) if (t.first <= a && a < t.second) return true; return false; }
@@ -124,6 +125,11 @@ struct Limits {                                                        // which 
 };
 struct Run { int K = 0, checks = 0; M regs = 0; std::vector<char> at, fast; Run(const std::vector<Insn>& run, const Facts& facts, const Const& c); }; // looks at registers that come in, at results; comparisons that can be the host's
 
+// ---- numbers of one word in host integer registers (spu_scalar.cpp)
+struct Gen;
+bool scalar_wanted(const std::string& program);
+std::string scalarize(Gen& g, int f, const std::string& function);     // a translated function, rewritten
+
 // ---- one program, translated (spu_emit.cpp)
 enum End : u8 { BAD, CALL, HALT, STOP, BR, CBI, TABLE, ICOND, BI, COND, FALL };
 struct Block { int a = 0; std::vector<Insn> ins; End kind = BAD; std::vector<int> s; int cont = -1; std::vector<int> sx; int cx = -1; }; // s, cont: addresses; sx, cx: the blocks there, or -1
@@ -137,13 +143,14 @@ struct Gen {
     int block(s64 a) const { return a >= 0 && !(a & 3) && (size_t)(a >> 2) < block_at.size() ? block_at[a >> 2] : -1; }
     const std::vector<Insn>& insns(int b) const { return with_generated.empty() || with_generated[b].empty() ? B[b].ins : with_generated[b]; }
     std::vector<std::string> write(const std::function<void(const std::string&, const std::string&)>& file); // the files' names
+    std::map<int, Facts> constants(int f);
 private:
     std::array<u32, 4> held{}; const std::array<u32, 4>* constant_(int a);
     struct { char k = 0; u8 ra = 0; } est[128]; Facts facts{}; M opaque = 0; using Lines = std::vector<std::string>;
-    void build_blocks(); Block succ(int a, const std::vector<char>& leader); void partition(); void find_ro(); void plan(); std::map<int, Facts> constants(int f);
+    void build_blocks(); Block succ(int a, const std::vector<char>& leader); void partition(); void find_ro(); void plan();
     std::string addr(s64 a) const { return p.pic ? S("(B + ", h(a), ")") : h(a); }
     std::string expr(const Insn& i, M plain); std::string expr1(const Insn& i, M plain); std::string unsupported(const Insn& i); M denormal_consts(const std::vector<int>& blocks);
-    void begin_function(int f, M regs, Lines& out); void emit_plain(int f, Lines& out); void emit_flow(int f, Lines& out);
+    void begin_function(int f, M regs, Lines& out); void natives(int f, Lines& out, size_t at); void emit_plain(int f, Lines& out); void emit_flow(int f, Lines& out);
     void emit_body(const std::vector<Insn>& ins, size_t count, M& plain, Lines& w); void emit_run(const std::vector<Insn>& run, M& plain, Lines& w); void emit_insn(const Insn& i, M& plain, Lines& w);
     std::vector<std::pair<int, std::string>> table_switch(const Insn& i, const std::vector<int>& targets); bool polls(const Block& b); bool normal_return(int b) const;
 };
@@ -155,6 +162,8 @@ struct RegFlow {
     Gen& g; bool compiled; std::vector<M> use, df, saved, keeps, MOD, USE, KILL, live, at_return, after; std::vector<int> callee, link; // callee: -2 no call, -1 not known
     std::vector<char> outside, noreturn, normal; bool started = false; std::vector<int> procs; std::vector<std::vector<int>> body, inside; std::map<std::pair<int, int>, M> restored; std::unordered_map<int, bool> saves;
     std::vector<int> sp_at_exit;                                       // INT_MIN: not known
+    bool closed = false, odd = false; M out = ARGS, pointed = ARGS;    // closed: calls through pointers go to procedures that the program knows; out: arguments of code outside of the program; pointed: what a call through a pointer may read; odd: a jump that nothing is known about, so nothing here can be relied on
+    std::vector<std::pair<int, bool>> exits;                           // of the last walk: blocks where it ends; is the frame gone, with the return address in $0?
     explicit RegFlow(Gen& g); using Note = std::function<void(const Insn&, const State&)>;
     int known(int b) const { const int t = callee[b]; return t >= 0 && normal[t] ? t : -1; } bool returns(int b) const { const Block& x = g.B[b]; return x.kind == BI || (x.kind == ICOND && x.s.size() < 2); }
     M returned(int b) const;
@@ -163,5 +172,6 @@ private:
     std::vector<M> backwards(const std::vector<int>& blocks, const std::function<M(int)>& at_return, const std::vector<M>* passed);
 };
 
+bool handed_wanted(const std::string& program);                        // spu_flow.cpp
 int run(const std::vector<u8>& eboot, const std::function<void(const std::string&, const std::string&)>& file, unsigned jobs); // spu_emit.cpp
 }

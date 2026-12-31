@@ -1,4 +1,4 @@
-// The page CHEATS of PC SETTINGS (cheats.cpp). The switches themselves are settings like all others (port_settings.h, GFX_AMMO on).
+// The page MODIFIERS of PC SETTINGS, called CHEATS up to 1.2.1 (cheats.cpp; its M82 MAGAZINE FLIP: reload_flip.cpp). The switches themselves are settings like all others (port_settings.h, GFX_AMMO on).
 #pragma once
 #include <string>
 #include <vector>

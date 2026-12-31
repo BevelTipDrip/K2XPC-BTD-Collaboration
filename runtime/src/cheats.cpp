@@ -1,4 +1,4 @@
-// The page CHEATS. The engine has most of it itself, left over from its makers' tests, and nothing here changes the game's code: functions the game only calls through tables get ours in front.
+// The page MODIFIERS, called CHEATS up to 1.2.1 (its M82 MAGAZINE FLIP is in reload_flip.cpp). The engine has most of it itself, left over from its makers' tests, and nothing here changes the game's code: functions the game only calls through tables get ours in front.
 //  - INFINITE AMMO, INFINITE GRENADES: every tick the engine tells each thing the player carries whether ammunition is without end (253E18, from the profile's +A44, which nothing in the finished game
 //    ever sets). It arrives at one function for guns and rocket launchers (19B5B0, a flag on both of the gun's ammunitions: the reserve fills itself up again on reloading) and at another for what is thrown
 //    or placed (A9AC14: throwing does not count down). So each gets the answer of its own switch. Only the player's own things are asked, never an enemy's or a comrade's.

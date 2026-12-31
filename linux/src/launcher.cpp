@@ -84,7 +84,8 @@ void restart_updated() { // the new AppImage in this process' place, so that Ste
     syscall(436 /* close_range */, 3u, ~0u, 4u /* when the new one starts */); char* const a[] = { (char*)at.c_str(), nullptr }; execv(at.c_str(), a); kz_log("update: the new version does not start (%d): start K2XPC again", errno);
 }
 
-// ---- a text to read: what changed
+// ---- a text to read: what changed, how to play online
+fs::path howto_file() { std::error_code ec; return fs::read_symlink("/proc/self/exe", ec).parent_path() / "how to play online.txt"; } // in the AppImage (linux/tree.sh): the Deck's players get no loose files
 void read_text(Ui& u, const std::wstring& title, const fs::path& file) {
     std::ifstream f(file, std::ios::binary); std::vector<std::wstring> l; std::string s; const float room = 1100;
     while (std::getline(f, s)) { while (!s.empty() && (s.back() == '\r' || s.back() == ' ')) s.pop_back(); if (s.find_first_not_of('=') == s.npos && !s.empty()) continue; const std::wstring w = wide(s); std::wstring line; size_t i = 0; if (w.empty()) { l.push_back(L""); continue; }
@@ -214,6 +215,7 @@ struct Page {
     bool types = false;
     void attach() {
         online::Host h; h.refresh = [this](const wchar_t* choose) { refill(choose); }; h.start = [this] { std::lock_guard g(info_lock); choice = ready_choice(); quit = true; }; h.save = [] { save_folder(); }; h.ready = [] { std::lock_guard g(info_lock); return info.status == Status::ready; }; h.call = [this] { u.call(); };
+        if (std::error_code ec; fs::exists(howto_file(), ec)) h.howto = [this] { read_text(u, L"HOW TO PLAY ONLINE", howto_file()); };
         h.pick = [this](const std::wstring& t, const wchar_t* kinds) { std::wstring up = t; for (wchar_t& c : up) c = towupper(c); fs::path p; const bool ok = browse(u, p, up, narrow(kinds), home()); u.changed = true; return ok ? p : fs::path(); };
         h.place = [this](const std::wstring& t, const fs::path& name) { fs::path p; const bool ok = browse(u, p, t, "", home()); u.changed = true; return ok ? p / (name.extension() == ".k2account" ? name : fs::path(name.string() + ".k2account")) : fs::path(); };
         if (!game_mode) h.show = [](const fs::path& f) { std::error_code ec; open_folder(fs::is_regular_file(f, ec) ? f.parent_path() : f); }; online::attach(std::move(h)); // Game Mode has nothing to show a folder with

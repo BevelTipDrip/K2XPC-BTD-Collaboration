@@ -36,19 +36,16 @@ struct SpuThread {
     void (*line_stored)(SpuThread&, u32 line) = nullptr;   // after a conditional store to watch_line
     u32 watch_line = 0; const u8* wrote = nullptr;          // what that store put there (null: not a conditional store); res_data is what was there before
     void* owner = nullptr;
-
-    // What the job manager loads (spu.cpp, "loads"): 0 everything as it says, 1 programs without what nobody reads, 2 also: large inputs only when a job may read them
-    int loads = 0; const kz::SpuProgram* image = nullptr; u32 image_ea = 0, image_ls = 0; // the program being loaded
-    struct Later { u32 ls, ea, size; } later[16]; u32 later_n = 0; // inputs that are still only in main memory
-    struct Tape* tape = nullptr;                           // KZ_JOBCHECK
+    u64 waited = 0; u32 looks = 0;                         // KZ_SPEED_LOG: ns that it waited for a line, and how often it looked at one, in this run
+    bool behind = false;                                   // it waits for a line and lets those with work go first (spu.cpp, stand_back)
+    u64 poll_from = 0;                                     // since when it looks at that unchanged line (spu.cpp, poll_line)
+    // Locks with numbers (spu.cpp, Number). numbers: this program's are looked after; holds: the one that it has; number_from: since when it has wanted one; put_off: events for the engine that go out when it gives the lock back
+    bool numbers = false; struct Number* holds = nullptr; u64 number_from = 0; u32 put_off_n = 0; struct { u32 v, d1; } put_off[4];
     void (*got)(SpuThread&, u32 lsa, u32 ea, u32 size) = nullptr; // after data of more than 16 bytes was loaded (needs c.mem = nullptr: every transfer through the runtime)
     struct { float scale, console, plane[6][4], eye[3], times, plus; u32 chunk; bool loose; u8* mem; } detail; // LEVEL OF DETAIL above 100 % (spurs.cpp, detail_got)
+    bool loads = false; const kz::SpuProgram* image = nullptr; u32 image_ea = 0, image_ls = 0; // the job manager is loading (spu.cpp, "loads"): programs come without what nobody reads; the program being loaded
+    struct Share* dry = nullptr;                           // it works something out for another one and must not change main memory (shares.cpp)
 };
-void spu_settle(SpuThread& t);                             // brings those inputs into the local store
-extern bool spu_probes_in_place;                           // spu_native.cpp: the light probe program finds its large input in main memory
-u32 spu_job_check(SpuThread& t, const kz::SpuProgram& p, u32 base, u32 target, u32 ret); // KZ_JOBCHECK: spu_run, twice
-extern const bool spu_jobs_checked;
-extern u8* spu_direct;                                      // SpuContext::mem while a program runs: main memory, or null when every transfer is to be counted
 
 SpuThread* spu_new(const char* name);                      // allocates local store; zeroed
 void spu_delete(SpuThread* t);
@@ -74,6 +71,8 @@ inline bool guest_cas32(u32 ea, u32& expect, u32 value) {
     auto& w = kz::res_word(ea); u32 v = kz::res_lock(w);
     bool ok = std::atomic_ref<u32>(*(u32*)(g_mem + ea)).compare_exchange_strong(expect, value); kz::res_unlock(w, v, ok); return ok;
 }
+// A cellSync mutex at ea, seen by the engine's side: it exists (init), a thread of the engine has it now, or no longer (spu.cpp, Number).
+enum class NumberSeen { EXISTS, TAKEN, GIVEN }; void number_seen(u32 ea, NumberSeen what); void number_log();
 // Provided by imports.cpp: sends an event to an lv2 event queue as if from one of its ports.
 u32 event_queue_push(u32 id, u64 source, u64 d1, u64 d2, u64 d3);
 // System calls on SPU threads (spurs.cpp). False when n is none of them.

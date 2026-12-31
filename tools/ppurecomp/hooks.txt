@@ -26,12 +26,21 @@ C49B0 hints: the words, before they are laid out
 54CE18 post effects: hands the frame's list of effect jobs to the SPUs
 7A84E0 job commands: an input filled by a transfer list (the skeleton of an animation job is not kept for the next job: game_fixes.cpp)
 4DCD38 particles: (re)starts a particle system
+48AE8 renderer: waits until the picture before is drawn
+53DBB8 renderer: builds a frame
+450C0 renderer: sets up the blocks that a frame is built in (game_fixes.cpp)
+80B880 physics: sets up the task set (game_fixes.cpp)
+80B500 physics: takes over the arguments of its tasks (game_fixes.cpp)
+80B298 physics: how many tasks (game_fixes.cpp)
+4FB978 physics: the queue for questions to the world, the same tasks (game_fixes.cpp)
 9BC6C0 sound: starts the job that mixes the voices
 2772E8 the shape of the picture, 16:9 (aspect.cpp)
 2F6750 the angle from top to bottom of the one from side to side (aspect.cpp)
 66F688 a view: matrices and planes of a frustum (aspect.cpp)
 27FB88 HUD: draws it (aspect.cpp)
 2D93B8 script: is the joystick idle (the palace courtyard starts when it is not)
+4E7178 physics: which entities touch a box (game_fixes.cpp)
+856248 physics: which triangles of a body touch another one (game_fixes.cpp)
 4B1118 online: leaves the party and joins another player's (game_fixes.cpp)
 4CA098 online: the server's answer to the sign-in (net.cpp)
 4B1EC8 online: asks for the list of servers (net.cpp)

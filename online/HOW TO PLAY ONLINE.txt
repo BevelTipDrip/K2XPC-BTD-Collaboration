@@ -1,0 +1,122 @@
+HOW TO PLAY ONLINE
+
+Killzone 2's online mode, WARZONE, works in K2XPC. It needs a server that a
+player runs, because Sony closed the old ones. The public server is:
+
+    kz2.kxpc.online
+
+It is run by fans. It has nothing to do with Sony or PSN, and you do not need a
+PSN account or a password. Online play is off until you join a server.
+
+
+WHAT YOU NEED
+
+  - K2XPC, ready to play: PLAY is there in the launcher.
+  - An internet connection. You do not have to open ports on your router.
+
+
+JOIN THE SERVER (ONLY ONCE)
+
+  1. Open K2XPC and press ONLINE.
+  2. If the page offers you a server with a JOIN button, press JOIN and go on
+     with step 5.
+  3. If not, press MORE, then ADD BY ADDRESS.
+  4. Type  kz2.kxpc.online  and confirm.
+  5. The page JOIN THIS SERVER? opens. SERVER should say KXPC Killzone 2.
+     Read the rules if there are any, then press PLAY.
+  6. Choose your name. The other players see it. 3 to 16 letters, digits,
+     - or _. If somebody has that name already, take another one.
+
+The game starts. K2XPC remembers the server and your name.
+
+Another way, with a link. Copy this whole line, then press ONLINE and LOOK:
+
+https://github.com/dodoflump/K2XPC#join=kz2.kxpc.online/ba7c551b94666c37cf4b617c16afeae53488ba4e3d778530400abec5783e578e
+
+If K2XPC does not ask about the link: ONLINE, OPEN INVITATION, PASTE LINK.
+
+
+PLAY A MATCH
+
+  1. Press PLAY in the launcher.
+  2. In the main menu choose WARZONE. The first time, the server shows its
+     rules: accept them to go on.
+  3. Choose JOIN GAME. You see the open matches. Pick one.
+
+  Nobody there? You have three choices:
+  - START WITH BOTS, in JOIN GAME, puts you in a match with bots at once.
+    Other players can find it and join you.
+  - CREATE GAME makes a match with your own maps and rules.
+  - In the launcher, ONLINE, WAIT FOR PLAYERS. Leave the window open and do
+    something else. It calls you with a sound when somebody comes.
+
+
+PLAY WITH FRIENDS
+
+  1. Both of you join the server as above.
+  2. In the launcher press ONLINE, FRIENDS, ADD BY NAME, and type your
+     friend's name. Your friend has to add you too.
+  3. One of you starts a match. The other chooses WARZONE, JOIN GAME,
+     JOIN FRIEND.
+
+  Only for you and your friends: in CREATE GAME, under OPTIONS, give the match
+  a password. Whoever runs the server can see it, so never use a password that
+  you use anywhere else.
+
+
+STEAM DECK
+
+  The steps are the same. Names and addresses are typed on the keyboard on the
+  screen. ADD BY ADDRESS is easier there than the link.
+  A Deck can join servers, but it cannot run one.
+  To play on your PC and your Deck at the same time, use a different name on
+  each.
+
+
+SAVE YOUR ACCOUNT
+
+  There is no password. The server knows you by a key on your device. If you
+  lose it, your name, rank and clan are gone.
+  1. In the launcher: ONLINE, MORE, MY ACCOUNT, SAVE MY ACCOUNT.
+  2. Keep the file somewhere safe, for example on a USB drive.
+  3. On a new PC choose I HAVE AN ACCOUNT when K2XPC asks for your name.
+
+  Never send this file to anybody. Whoever has it can play as you.
+
+
+TURN ONLINE PLAY OFF
+
+  ONLINE, MORE, ONLINE PLAY: ON. Press it and it says OFF. The same button
+  turns it on again. The campaign and Skirmish always work without a server.
+
+
+IF SOMETHING DOES NOT WORK
+
+  "ONLINE IS OFF: TURN IT ON IN THE LAUNCHER"
+      See TURN ONLINE PLAY OFF above.
+  "What you copied is not an invitation link."
+      The link was not copied whole. Copy the line again, or use
+      ADD BY ADDRESS.
+  "No server answers." or "CONNECTION LOST"
+      The server is off, or your internet is down. Try again later.
+  "This server is newer than your K2XPC"
+      Press CHECK FOR UPDATES in the launcher.
+  "YOUR ACCOUNT IS PLAYING ALREADY"
+      The game is open somewhere else with your account. Close it there, or
+      try again in a minute.
+  "THE PASSWORD IS INVALID."
+      The match has a password. Ask the player who made it.
+  You removed the server with REMOVE
+      Join it again with the steps at the top.
+  Something else
+      Close the game and send userdata\k2xpc.log to whoever helps you.
+
+
+GOOD TO KNOW
+
+  - The server sees your internet address, as with any online game.
+  - Rank, points and clan are kept by the server. They are not your Skirmish
+    rank, and another server does not know them.
+  - MODIFIERS and AIM ASSIST for the mouse do nothing in online matches.
+  - Voice chat and text chat in a match do not work yet.
+  - You can change your name once in 30 days: ONLINE, MORE, MY ACCOUNT.

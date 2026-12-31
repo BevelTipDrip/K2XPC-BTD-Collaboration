@@ -33,7 +33,7 @@ Then press SCAN AGAIN in K2XPC (or start it again). K2XPC only reads these files
 EOT
 cp "$B/K2XPC.lib" "$O/sdk/lib/"
 cp runtime/include/kz/*.h "$O/sdk/include/kz/"
-cp runtime/game/game_module.cpp runtime/game/fltused.cpp runtime/game/k2xpc_game.def "$O/sdk/game/"
+cp runtime/game/game_module.cpp runtime/game/fltused.cpp runtime/game/k2xpc_game.def "$O/sdk/game/"; cp tools/pgo/spu_windows.profdata "$O/sdk/game/spu.profdata"
 cp build/tools/ppurecomp.exe tools/ppurecomp/hooks.txt "$O/tools/"
 cp runtime/game/shaders/pipelines.k2x "$O/sdk/shaders/"     # render states and program hashes: tools/shaders/pipeline_list.py
 cp -r "$TC/llvm/." "$O/toolchain/llvm/"
@@ -51,6 +51,7 @@ Online play, inside K2XPC.exe, from K2XPC-MP by Palamartchuk
 K2XPC contains nothing of the game: no data, no code. You need your own copy.
 EOT
 { printf '\nOnline play\n\n'; cat online/LICENSE.txt; } >> "$O/THIRD_PARTY.txt"
+tr -d '\r' < "online/HOW TO PLAY ONLINE.txt" | sed 's/$/\r/' > "$O/HOW TO PLAY ONLINE.txt"
 cat > "$O/README.txt" <<'EOT'
 K2XPC - Killzone 2 on PC, from your own copy
 
@@ -76,6 +77,7 @@ Put this folder somewhere you can write to (not Program Files).
 4. PLAY.
 
 ONLINE is for WARZONE and off by default. It needs a server that somebody runs: a public one from the list on that page, or one you got a link for.
+HOW TO PLAY ONLINE.txt says how, step by step.
 
 DESKTOP SHORTCUT in the launcher puts a shortcut on your desktop that starts the game straight away, without the launcher. If
 something is missing it opens the launcher instead. In Steam, add K2XPC.exe and write  --play  in its launch options for the same.
@@ -86,7 +88,7 @@ K2XPC downloads it, installs it, starts again and shows "what changed.txt". Your
 the question off, add the line  update_check 0  to k2xpc.cfg. CHECK FOR UPDATES at the top asks at any time.
 
 LANGUAGE is in the main menu under PC SETTINGS: 16 languages; French, Italian, German, Spanish, Polish and Russian also have voices.
-Settings are in the game: PC SETTINGS in the main menu, and PC DISPLAY, GRAPHICS, MOUSE AND KEYBOARD, CONTROLLER and CHEATS under
+Settings are in the game: PC SETTINGS in the main menu, and PC DISPLAY, GRAPHICS, MOUSE AND KEYBOARD, CONTROLLER and MODIFIERS under
 OPTIONS in the pause menu. Saves and the logs are in the userdata folder (SAVES in the launcher opens it):
 k2xpc.log is the latest run, k2xpc.1.log to k2xpc.4.log the four before it.
 Something looks wrong (colours, flicker, missing things)? Press F9 while you see it. The game stands still for a few seconds and writes a

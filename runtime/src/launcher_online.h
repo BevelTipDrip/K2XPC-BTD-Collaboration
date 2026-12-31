@@ -15,7 +15,7 @@ std::filesystem::path launcher_user_folder();      // this player's
 
 namespace online {
 struct Host { void* window = nullptr; std::function<void(const wchar_t* choose)> refresh; std::function<void()> start, save; std::function<bool()> ready;
-    std::function<std::filesystem::path(const std::wstring& title, const wchar_t* kinds)> pick; std::function<std::filesystem::path(const std::wstring& title, const std::filesystem::path& name)> place; std::function<void(const std::filesystem::path&)> show; std::function<void()> call; }; // Linux, where the launcher has them: a file to open, a place to save one, a folder or page of the web to show, a sound and a sign that somebody came
+    std::function<std::filesystem::path(const std::wstring& title, const wchar_t* kinds)> pick; std::function<std::filesystem::path(const std::wstring& title, const std::filesystem::path& name)> place; std::function<void(const std::filesystem::path&)> show; std::function<void()> call, howto; }; // Linux; howto: HOW TO PLAY ONLINE, where no text file lies beside the program, where the launcher has them: a file to open, a place to save one, a folder or page of the web to show, a sound and a sign that somebody came
     // window: HWND; refresh: the buttons anew, with the one called `choose` chosen; start: the game; save: k2xpc.cfg; ready: the game can be started
 using Add = std::function<void(const std::wstring& label, std::function<void()> act)>;
 using Row = std::function<void(const wchar_t* label, const std::wstring& text, uint32_t color)>;

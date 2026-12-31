@@ -6,6 +6,8 @@ where this page says otherwise.
 
 ## Native routines (`spu_native.cpp`, `replace.h`)
 
+**Since the speed patches (SPEED.md) the SPU routines below are gone from the exe.** Their work is done inside the game code itself: `runtime/include/kz/spu_native.h`, called from what `tools/spurecomp` writes, with the translated original beside each as the way back. What follows describes 1.2.1.
+
 When the game module has been loaded, the first bytes of a recompiled function become a jump to one written for this processor. It leaves in the local
 store and in the registers a caller may read what the recompiled one would have left. If its input is unusual (numbers beyond the host's range, addresses
 outside the local store) it hands the call to the recompiled one.

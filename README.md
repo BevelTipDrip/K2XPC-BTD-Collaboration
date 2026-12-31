@@ -16,7 +16,7 @@ The whole campaign has been played through on K2XPC, from the first mission to t
 > K2XPC contains nothing of the game: no code, no data, no pictures, no sound. You need your own copy of Killzone 2 and its
 > updates. K2XPC never decrypts anything.
 
-**[Download K2XPC 1.2.1](../../releases/latest)** · **[How to set it up (video)](https://youtu.be/cZdSGMUft-o)** · **[Showcase (video)](https://www.youtube.com/watch?v=HRAVSuuN7tU)**
+**[Download K2XPC 1.3.0](../../releases/latest)** · **[How to set it up (video)](https://youtu.be/cZdSGMUft-o)** · **[Showcase (video)](https://www.youtube.com/watch?v=HRAVSuuN7tU)**
 
 ---
 
@@ -30,8 +30,8 @@ the Steam Deck, so you can play your own copy on modern hardware.
 - It takes the game files you provide and builds a native version of the game from them, once, on your own PC or Steam Deck.
 - It plays the whole campaign, and Skirmish against bots on every map, including the map packs.
 - It keeps the original look, sound and gameplay, and adds what you expect on a PC: higher resolutions and frame rates, wide
-  screens, HDR, mouse and keyboard, remappable controllers, gyro aiming, graphics options and cheats.
-- The extras, like cheats, HDR, custom controls and gyro aiming, start off or at the original game's value.
+  screens, HDR, mouse and keyboard, remappable controllers, gyro aiming, graphics options and modifiers.
+- The extras, like modifiers, HDR, custom controls and gyro aiming, start off or at the original game's value.
 
 **What it doesn't do**
 
@@ -88,9 +88,12 @@ K2XPC was optimised from the ground up. Corinth Sands, the heaviest stretch of t
 
 | Resolution | Average fps | 1 % low |
 |---|---|---|
-| 1280x720 | 245 | 155 |
-| 2560x1440 | 234 | 146 |
-| 3840x2160 | 208 | 146 |
+| 1280x720 | 352 | 204 |
+| 2560x1440 | 336 | 200 |
+| 3840x2160 | 253 | 171 |
+
+Since 1.3.0 that is up to 40 % more than before, thanks to the speed work of [@Ash01Live](https://github.com/Ash01Live)
+([issue 184](https://github.com/dodoflump/K2XPC/issues/184)).
 
 - **Native code, no interpreter**: both the main game code and all of its SPU programs are translated ahead of time, once, on your PC.
 - **Multithreaded from top to bottom**: the PS3's SPU work runs on up to six worker threads, plus helpers for the engine's tasks,
@@ -146,7 +149,7 @@ K2XPC was optimised from the ground up. Corinth Sands, the heaviest stretch of t
 
 ## Skirmish options
 
-Skirmish has the match options of multiplayer's Create Match: up to 16 bots, which game types are played with their time and score
+Skirmish has the match options of multiplayer's Create Match: up to 31 bots (16 against 16), which game types are played with their time and score
 limits, friendly fire, enemies on radar, bot faction, faction balancing, badge combinations, and 12 weapons
 and the six badges to switch on or off, for a match with only Scouts, for example.
 
@@ -156,12 +159,15 @@ With RANKS AND UNLOCKS, matches against bots earn multiplayer points, ranks, unl
 
 - **Head bob**: on as in the original, or off, which holds the view still while you walk, run and reload.
 - **Vibration strength**: 0 % to 100 %.
+- **Reload while aiming**: with the aim button held, the gun reloads right away and then goes back to the sights. Off by default.
 
-## Cheats
+## Modifiers
 
-A CHEATS page with infinite ammo, infinite grenades, god mode (with or without blood and screen shake), the crosshair on Elite, all levels unlocked and Elite difficulty
+A MODIFIERS page (called CHEATS before 1.3.0) with infinite ammo, infinite grenades, god mode (with or without blood and screen shake), the crosshair on Elite, all levels unlocked and Elite difficulty
 unlocked. Everything is off until you turn it on. The two unlocks use a separate copy of your campaign save, so your own progress
 stays as it is.
+
+M82 MAGAZINE FLIP is there too, also by [@Ash01Live](https://github.com/Ash01Live): every second reload of the M82 turns the taped magazine around, as in the first Killzone.
 
 ## Also included
 
@@ -228,11 +234,8 @@ What K2XPC can't do, or hasn't been tested with. Some of this may change, but no
 
 **Not included**
 
-- **Online multiplayer (Warzone).** This port was originally designed only to make the full campaign playable, not multiplayer. The
-  official servers are gone, and playing on fan servers would need a sign-in system and the cooperation of the people who run them.
-  As of now, that's beyond me. If you have experience with this, **I'd be more than happy to see a forked version with working
-  multiplayer.** Everything else works so well that it would be great to have this too. Until then, Skirmish against bots works, with
-  all maps.
+- **A server for online play.** WARZONE is off by default and works with a server that somebody runs ([Online play](docs/ONLINE.md)). The
+  official servers are gone, and a fan server may close one day. Skirmish against bots always works, with all maps.
 - **PSN features**: friends, messages, clans, voice chat and syncing trophies. Trophies are kept on your PC only.
 - **A macOS version.** A player made a fork for the Mac, [K2XMac](https://github.com/sub0x0ne/K2XMac/). It isn't made or tested by me.
 - **Save states, DLSS/FSR/XeSS and texture packs.**
@@ -266,7 +269,7 @@ What K2XPC can't do, or hasn't been tested with. Some of this may change, but no
 
 ## Setup on Windows
 
-1. Download **K2XPC 1.2.1** from [Releases](../../releases/latest) and unzip it somewhere you can write to (not Program Files).
+1. Download **K2XPC 1.3.0** from [Releases](../../releases/latest) and unzip it somewhere you can write to (not Program Files).
 2. Put the game, update 1.29 and update 1.28's data in the folder **UPDATE AND GAME DATA HERE**, in folders of any name.
    A decrypted .iso of the disc can go in as it is. The text file in that folder shows an example. Your decrypted DLC files can go in there too.
 3. Start **K2XPC.exe**. It checks the folder, then **BUILD GAME CODE** builds the game for your PC, once.
@@ -295,7 +298,7 @@ SteamOS's own service, gives the clock back when you stop playing, and can be sw
 
 ## Source code
 
-The source of K2XPC is in this repository, and comes with each release (*K2XPC-source-1.2.1.zip*). It is built locally with
+The source of K2XPC is in this repository, and comes with each release (*K2XPC-source-1.3.0.zip*). It is built locally with
 CMake, Ninja and clang-cl; see [docs/BUILD.md](docs/BUILD.md), and [docs/STEAMDECK.md](docs/STEAMDECK.md) for Linux. The game itself is never part of it.
 
 ---

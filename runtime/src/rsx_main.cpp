@@ -8,6 +8,7 @@
 #endif
 #include "rsx_backend.h"
 #include "gcm.h"
+#include "threads.h"
 #pragma comment(lib, "dbghelp.lib")
 #include <cstdio>
 #include <cstdlib>
@@ -127,6 +128,11 @@ void rsx_methods(u32 m, const u32* w, u32 n, bool same) {
     now_m.store(m, std::memory_order_relaxed); beat.store(beat.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed); if (cap_path && !replaying && !(m < 0x2000 && be->state)) shadow_methods(m, w, n, same); // (a packet is on one side of 2000: gcm.cpp)
     be->methods(m, w, n, same);
 }
+namespace rsx { u32 backend_run(const u32* w, u32 words); }
+u32 rsx_run(const u32* w, u32 words) { // plain packets in one go (gpu/state.cpp); returns how many words that were, 0: one packet at a time
+    static const bool on = [] { const char* e = getenv("KZ_RUNS"); return !e || *e != '0'; }(); if (!on || cap || be != &rsx_vulkan || (cap_path && !be->state)) return 0;
+    now_m.store(0xFFFD, std::memory_order_relaxed); beat.store(beat.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed); return rsx::backend_run(w, words);
+}
 bool rsx_aside_begin(const u32* mv, u32 n) {
     if (!be->aside_begin || cap || (cap_path && !bug_dir) || rsx::kz_bug_key) return false; if (!be->aside_begin(mv, n)) return false;
     if (cap_path) for (u32 i = 0; i < n; i++) shadow_method(mv[i * 2], mv[i * 2 + 1]); return true;
@@ -134,7 +140,7 @@ bool rsx_aside_begin(const u32* mv, u32 n) {
 void rsx_aside_play(bool begin) { replaying = begin; be->aside_play(begin); }
 void rsx_sync() { be->sync(); if (cap) rec(REC_SYNC, 0, 0); }
 static void frame_time() { // the same measure for every renderer
-    static u64 last; static std::vector<float> times; u64 now = gcm_time_ns(); if (last) times.push_back((now - last) / 1e6f); last = now; if (times.size() < 300) return;
+    static u64 last; static std::vector<float> times; u64 now = gcm_time_ns(); if (last) { times.push_back((now - last) / 1e6f); threads_flip(times.back()); } last = now; if (times.size() < 300) return;
     std::sort(times.begin(), times.end()); double sum = 0; for (float x : times) sum += x;
     kz_log("gpu: last 300 frames: %.2f ms on average (%.1f fps), median %.2f, 95%% %.2f, 99%% %.2f, longest %.1f; flip %u", sum / 300, 300000 / sum, times[150], times[285], times[297], times[299], flips_seen); times.clear();
 }

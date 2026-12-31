@@ -10,7 +10,7 @@ using PPUFuncLinked = void(PPUContext& __restrict ctx, uint8_t* base);
 
 // Changes whenever this description or the meaning of the generated code changes: the launcher rebuilds a module whose
 // number differs, and the runtime refuses it.
-constexpr uint32_t kGameLinkVersion = 3;
+constexpr uint32_t kGameLinkVersion = 4;
 
 struct KzRuntimeLink {                     // from the runtime
     uint32_t version;

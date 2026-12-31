@@ -51,26 +51,38 @@ struct Workload {
     u32 cont = 0;                    // SPUs running it or about to
     u32 claiming = 0;                // tasksets: workers on their way that have not taken a task yet
     u32 idle_request = 0, name_ea = 0, cls_ea = 0;
+    bool gpu_data = false;           // jobs that write what the renderer reads (all but animation, physics and sound)
+    bool anim = false;               // jm_anim (spurs.cpp, anim_spus)
+    bool rays = false;               // jm_havok, the ray casts: behind the frame's own jobs (spurs.cpp, rays_wait)
+    bool helped = false;             // threads of the physics lend a hand while they have nothing to do (spurs.cpp, ring_helper). It is shared, then
+    bool shared = false; u32 nums = 0; // idle task workers help with it (jm_gfx). Then the SPU numbers, unique within a workload, are lent for a visit: those in use
     u64 open_since = 0;              // since when somebody waits for those (ms)
 };
 struct PortSem { std::mutex m; std::condition_variable cv; u64 n = 0; };
 struct Port { u32 queue = 0; std::shared_ptr<PortSem> sem; bool used = false; };
 enum After { A_EXIT, A_YIELD, A_WAIT };
-enum Group : u32 { G_SPU, G_TASKS, GROUPS }; // the SPUs the engine asked for; tasks, and the jobs that are set aside
+enum Group : u32 { G_SPU, G_TASKS, G_PHYSICS, GROUPS }; // the SPUs the engine asked for; tasks, and the jobs that are set aside; the tasks of the physics
+u32 physics_tasks();             // how many of them work at a time: 4, the engine's number, or more on threads of their own
 struct Worker {                      // one virtual SPU
-    Inst* in = nullptr; u32 index = 0, id = 0; u32 group = G_SPU, num = 0; /* num: the SPU number programs see, unique within the group, below 6 */ SpuThread* spu = nullptr; std::atomic<SpuThread*> active{ nullptr }; void* thread = nullptr; void* fiber = nullptr; u32 tid = 0; // Windows' thread id
+    Inst* in = nullptr; u32 index = 0, id = 0; u32 group = G_SPU, own = 0, num = 0, next_num = 0; /* num: the SPU number programs see, unique within the group, below 6 */ SpuThread* spu = nullptr; std::atomic<SpuThread*> active{ nullptr }; void* thread = nullptr; void* fiber = nullptr; u32 tid = 0; // Windows' thread id
+    struct Seat* seat = nullptr;         // room.h
     int wid = -1, next = -1;         // workload it runs; workload a poll has decided on
+    bool leaving = false;            // a thread of the physics that makes room for geometry (spurs.cpp, most_help)
+    u64 awake_until = 0;             // a thread of the physics that has just been of help elsewhere, or been called for it, stays awake for a while
     After after = A_EXIT; const kz::SpuProgram* policy = nullptr; const kz::SpuProgram* job = nullptr; u32 job_base = 0, rotate = 0;
     struct Plugin { const kz::SpuProgram* p = nullptr; u32 base = 0; } plugins[4]; u32 plugin_next = 0; // modules that a job has loaded beside itself
+    const kz::SpuProgram* job_again = nullptr; // the same as job, always (issue 185, job_damaged in spurs.cpp)
 };
 struct Inst {
-    u32 ea = 0, nspus = 0, task_workers = 0; s32 spu_prio = 0, ppu_prio = 0; bool exit_if_no_work = false; std::string prefix;
+    u32 ea = 0, nspus = 0, task_workers = 0, physics_workers = 0; s32 spu_prio = 0, ppu_prio = 0; bool exit_if_no_work = false; std::string prefix;
     std::mutex m; std::condition_variable changed;          // m guards workloads and scheduling decisions
-    Workload w[WKL_MAX]; u32 unique = 0;
+    Workload w[WKL_MAX]; u32 unique = 0; u32 idle[GROUPS] = {}; /* workers that looked for work and found none */
     std::atomic<u32> fed_by[WKL_MAX] = {};                    // for each workload, the job lists and tasksets whose programs have added jobs to it (a bit for each)
     std::atomic<u64> feeders[16] = {};                        // the tasks among them: workload fed << 32 | address of the task's program. A taskset also runs others for which nobody has to wait
     std::vector<std::unique_ptr<Worker>> workers;
-    struct Bell { alignas(64) std::atomic<u32> epoch{ 0 }; std::atomic<u32> sleepers{ 0 }; } bells[GROUPS]; // one per group: work for one does not wake the others
+    struct Bell { alignas(64) std::atomic<u32> epoch{ 0 }; std::atomic<u32> sleepers{ 0 }, hot{ 0 }; /* idle workers that stay awake for a while */ } bells[GROUPS]; // one per group: work for one does not wake the others
+    std::atomic<bool> called{ false };                        // one of them has been woken to have a look, and has not yet
+    std::atomic<u32> helpers{ 0 };                            // those of the physics who are awake and look out for something to help with
     std::atomic<bool> quit{ false };
     std::atomic<u64> jobs{ 0 }, tasks_run{ 0 };
     std::mutex port_lock; Port ports[64];

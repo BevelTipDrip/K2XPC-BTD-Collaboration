@@ -9,8 +9,8 @@ cp build/linux/rt_use/K2XPC $K/; llvm-objcopy --strip-debug $K/K2XPC; cp build/l
 cp runtime/include/kz/*.h $K/sdk/include/kz/; cp runtime/game/game_module.cpp runtime/game/k2xpc_game.def build/linux/gen/exports.cpp linux/game/prefix.h linux/game/setjmp.h $K/sdk/game/; cp runtime/game/shaders/pipelines.k2x $K/sdk/shaders/
 cp build/linux/ppurecomp $K/tools/; llvm-objcopy --strip-debug $K/tools/ppurecomp; cp tools/ppurecomp/hooks.txt $K/tools/
 C=build/linux/clang-full; mkdir -p $K/toolchain/llvm/{bin,lib,libexec}; cp $C/bin/{clang,clang-19,ld.lld,lld} $K/toolchain/llvm/bin/; cp -r $C/lib/clang $K/toolchain/llvm/lib/; cp $C/libexec/*.so* $K/toolchain/llvm/libexec/; cp -r $C/distro-info/licenses $K/licenses/clang
-cp build/linux/ffmpeg/libffh264.so $K/lib/; cp linux/package/licenses/*.txt $K/licenses/; cp online/LICENSE.txt $K/licenses/K2XPC-MP.txt; cp linux/package/THIRD_PARTY.txt $K/
+cp build/linux/ffmpeg/libffh264.so $K/lib/; cp linux/package/licenses/*.txt $K/licenses/; cp online/LICENSE.txt $K/licenses/K2XPC-MP.txt; python linux/tools/howto.py "online/HOW TO PLAY ONLINE.txt" "$K/how to play online.txt"; cp linux/package/THIRD_PARTY.txt $K/
 cp linux/package/AppRun linux/package/k2xpc.desktop $O/; python linux/tools/icon.py runtime/res/k2xpc_1024.png $O/k2xpc.png 256; cp $O/k2xpc.png $O/.DirIcon
 if find $K -type f | grep -iE "\.(py|pyc|sh)$|python"; then echo "scripts in the package"; exit 1; fi
-python tools/package/stamp.py $K | tail -1 | grep -q c189595dd97ac62e9b2aa6585b2369f1c582f1a2438367878c6529d26bf6b443 || echo "NOTE: sdk, tools or the compiler differ from 1.1.7: every player builds the game again"
+python tools/package/stamp.py $K | tail -1 | grep -q 54ae8ac1dd29b7809e54eecfa818fab9d8613956c90e69123a5fbb3ea0cf6a48 || echo "NOTE: sdk, tools or the compiler differ from the build of 31 December 2026 (online play): every player builds the game again"
 du -sm $K $K/* | sort -n

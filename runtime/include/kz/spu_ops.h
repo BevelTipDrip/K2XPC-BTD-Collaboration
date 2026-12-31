@@ -32,6 +32,19 @@ SPUOP V pref(uint32_t v) { return spu_pref(v); }
 SPUOP V rev(V a) { return _mm_shuffle_epi8(a, _mm_set_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)); }
 SPUOP V ld(const uint8_t* ls, uint32_t a) { return rev(_mm_load_si128((const V*)(ls + (a & 0x3fff0)))); }
 SPUOP void st(uint8_t* ls, uint32_t a, V v) { _mm_store_si128((V*)(ls + (a & 0x3fff0)), rev(v)); }
+// Numbers in local store, for word 0 kept in an integer register (tools/spurecomp/scalar.py). q: address of a quadword, n: bytes it is rotated by.
+SPUOP uint32_t word(const uint8_t* ls, uint32_t a) { uint32_t v; __builtin_memcpy(&v, ls + a, 4); return __builtin_bswap32(v); }
+SPUOP uint32_t part_at(const uint8_t* ls, uint32_t q, uint32_t n) { // byte by byte, as it may wrap around; the compiler leaves out the bytes that are masked away
+    return (uint32_t)ls[q + (n & 15)] << 24 | (uint32_t)ls[q + (n + 1 & 15)] << 16 | (uint32_t)ls[q + (n + 2 & 15)] << 8 | ls[q + (n + 3 & 15)];
+}
+SPUOP uint32_t word_at(const uint8_t* ls, uint32_t q, uint32_t n) { n &= 15; if (n > 12) [[unlikely]] return part_at(ls, q, n); return word(ls, q + n); }
+SPUOP uint32_t eq16(uint32_t a, uint32_t b) { a ^= b; return (a >> 16 ? 0 : 0xffff0000u) | (a & 0xffff ? 0 : 0xffffu); }
+SPUOP uint32_t eq8(uint32_t a, uint32_t b) { a ^= b; return (~((a & 0x7f7f7f7fu) + 0x7f7f7f7fu | a | 0x7f7f7f7fu) >> 7) * 255; }
+SPUOP uint32_t sx8(uint32_t a) { return (uint32_t)(int32_t)(int8_t)(a >> 16) << 16 | (uint16_t)(int16_t)(int8_t)a; }
+SPUOP uint32_t shl32(uint32_t a, uint32_t n) { return (uint32_t)((uint64_t)a << (n & 63)); }
+SPUOP uint32_t shr32(uint32_t a, uint32_t n) { return (uint32_t)((uint64_t)a >> (n & 63)); }
+SPUOP uint32_t sar32(uint32_t a, uint32_t n) { return (uint32_t)((int64_t)(int32_t)a >> (n & 63)); }
+SPUOP uint32_t rol32(uint32_t a, uint32_t n) { return a << (n & 31) | a >> (-n & 31); }
 // Stops the compiler from caching local store in polling loops.
 SPUOP void poll() { __atomic_signal_fence(__ATOMIC_SEQ_CST); }   // (an asm statement here makes clang add x87 wait instructions)
 SPUOP void hide(V& a) { __asm__("" : "+x"(a)); }  // keeps the compiler from treating a as a constant
@@ -95,6 +108,9 @@ SPUOP V clz(V a) {
     return _mm_max_epi32(_mm_min_epi32(_mm_sub_epi32(s32(158), e), s32(32)), _mm_setzero_si128());
 }
 SPUOP V cntb(V a) {
+#if defined(KZ_ZEN4_SPU)
+    return _mm_popcnt_epi8(a);
+#endif
     const V t = _mm_set_epi8(4, 3, 3, 2, 3, 2, 2, 1, 3, 2, 2, 1, 2, 1, 1, 0), m = s8(15);
     return _mm_add_epi8(_mm_shuffle_epi8(t, _mm_and_si128(a, m)),
                         _mm_shuffle_epi8(t, _mm_and_si128(_mm_srli_epi16(a, 4), m)));
@@ -245,6 +261,9 @@ SPUOP V cwx(V a, V b) { return ins_w(w0(a) + w0(b)); }
 SPUOP V cdx(V a, V b) { return ins_d(w0(a) + w0(b)); }
 // Control bytes known to have bit 7 clear.
 SPUOP V shufb_plain(V a, V b, V c) {
+#if defined(KZ_ZEN4_SPU)
+    return _mm_permutex2var_epi8(a, _mm_xor_si128(c, s8(15)), b);
+#endif
     V x = _mm_xor_si128(c, s8(15));
     V pa = _mm_shuffle_epi8(a, _mm_and_si128(x, s8(15))), pb = _mm_shuffle_epi8(b, _mm_and_si128(x, s8(15)));
     return _mm_blendv_epi8(pa, pb, _mm_slli_epi16(c, 3));

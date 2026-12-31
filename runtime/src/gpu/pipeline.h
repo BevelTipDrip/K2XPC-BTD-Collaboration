@@ -46,6 +46,7 @@ struct SamplerKey {
 };
 VkSampler sampler_get(const SamplerKey& k);
 struct TexBind { VkImageView view; VkSampler sampler; VkImageLayout layout; u32 uid; };
+void texture_sets_write(const Batch& b);                                // by the recorder, before it draws with them
 VkDescriptorSet texture_set(const TexBind* t, u32 mask);               // t[unit] for each unit in mask
 
 // Fixed helper pipelines. Layouts and sets are the same as for engine draws; parameters are push constants.

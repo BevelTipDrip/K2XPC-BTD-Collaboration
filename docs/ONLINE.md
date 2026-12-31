@@ -8,7 +8,7 @@ This comes from [K2XPC-MP](https://github.com/Palamartchuk/K2XPC-MP) by Palamart
 K2XPC has no server in it. The public ones it offers are in `online/server.txt`. Whoever wants to run one finds a server and its source at K2XPC-MP.
 
 **To play:** ONLINE in the launcher, a name, then a server: a public one from the list, a link that somebody sent (copy it, OPEN INVITATION), or HOST ON THIS PC where a server lies beside K2XPC.exe.
-After that PLAY, and in the game WARZONE, JOIN GAME.
+After that PLAY, and in the game WARZONE, JOIN GAME. For players the steps are in `online/HOW TO PLAY ONLINE.txt`, which the Windows package has beside K2XPC.exe.
 
 ## Settings
 The launcher's ONLINE page (`launcher_online.cpp`) lists the servers the player has added, this PC first if it hosts. PLAY uses the marked one. The other
@@ -289,8 +289,8 @@ Ports are the server's: universe 10071, sign-in 10075, lobby 10078, matches 1007
   finished left some players at "DISCONNECTING FROM THE NETWORK..." or kept WARZONE from opening again.
 - When the host of a party leaves, the game waits 3 seconds and joins another player's. If the server went down in between, the party was gone and the game
   read address 0 and closed. `game_fixes.cpp` (0x4B1118) leaves that step out when there is no party. Seen once in play; checked by calling the function without a party.
-- The page CHEATS (PC_SETTINGS.md) has no effect online: `net_online` in `net.cpp` says whether the game is signed in at a server or in a match
-  with others. The campaign and SKIRMISH keep the cheats.
+- The page MODIFIERS (PC_SETTINGS.md) has no effect online: `net_online` in `net.cpp` says whether the game is signed in at a server or in a match
+  with others. The campaign and SKIRMISH keep them.
 - AIM ASSIST (keyboard and mouse) and GYRO AIMING are off online by the same test (`aim_assist_now`, `gyro_now` in `kbm.cpp`), on Windows, Linux and the Deck.
   Their rows say OFF there and do not change; what the player has set stays for the campaign and SKIRMISH, also after SET TO DEFAULT or another INPUT DELAY online. A controller keeps the aim assist of the PS3 game.
 - SKIRMISH with RANKS AND UNLOCKS and a server keep points, ribbons and wins in the same place of the profile, and after a sign-in the server's page writes its own there and saves. `career.cpp` lends the place out: online it has the server's,

@@ -7,7 +7,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # embedded Pytho
 from spu_isa import *
 from programs import scan
 from analyze import Analysis, HALTS, CALLS, END, PAD
-from regflow import RegFlow, ALL, ARGS, SAVED, CLOBBERED
+from scalar import SCALAR, scalarize
+from regflow import RegFlow, ALL, SAVED, CLOBBERED, HANDED
 from floatrun import Plan, advance, bound, is_mask, FAST, COMPARE
 
 INSNS_PER_FILE = 4000
@@ -18,6 +19,31 @@ EXTRA_ENTRIES = {'spursjob': range(0x114, 0x134, 4)}
 # save and restore $0..$75. The generated words are a fixed function of a template quadword, so they are
 # translated here: pc of the brasl -> address of the template.
 GENERATED_CALLS = {'policy0': {0xa80: 0xa40, 0xacc: 0xad0}}
+
+# Functions written for the PC by hand (runtime/include/kz/spu_native.h): (SHA-1 of the program, address) -> name. The translated one is kept as f_X_steps for what the native one refuses.
+# No register that such a function leaves behind may be used by its callers. For another version of the program the hash differs, and the translation is used as ever.
+def MOPP(*a): return "mopp<kz::native::MoppAddresses{" + ", ".join(map(hex, a)) + "}, &f_%05x, &f_%05x>" % a[4:]
+def TREE(*a): return "tree<kz::native::TreeAddresses{" + ", ".join(map(hex, a)) + "}, &f_%05x>" % a[4]
+WWS03, ELF01 = 'f79ed4f610080face9a146a0a8c2bd0a29eddc6b', 'dab3419822f11206943622278a355fbe13e2cca3'
+NATIVE = {('6c443a55cf7be935845a6a16e6844fab1f64ea08', 0x54c0): 'skin3',                                                    # wws23 Anim.Skinning
+          ('d8bc14f3ab44e49c8694cbd74abbe86f24a5ea34', 0xc9c8): MOPP(0xc9c8, 0x10ef0, 0x11ad0, 0x11640, 0x76f0, 0x107f8),   # wws04 raycasts: the walk through the level's collision tree
+          ('8b071a7749a4fc62e6629ce39b5f7de291af86c5', 0x15860): MOPP(0x15860, 0x19500, 0x19c90, 0x19d00, 0xe070, 0x13a00), # elf04 physics: the same
+          ('d8bc14f3ab44e49c8694cbd74abbe86f24a5ea34', 0x6c58): TREE(0x6c58, 0x10ef0, 0x11a40, 0x11af0, 0x107f8),            # wws04: a line through the game's own tree of boxes
+          ('8b071a7749a4fc62e6629ce39b5f7de291af86c5', 0xd5d8): TREE(0xd5d8, 0x19500, 0x1a100, 0x1a1a0, 0x13a00),           # elf04: the same
+          ('23721ced42579923d83dcb1c38418fe6d734bb69', 0x3f80): 'lights_first<&f_0d098, &f_11c50>',                                    # elf08 geometry: starts the lights and shadows first
+          ('fbd896b80062a44e6883c140fad79eb1e8d59767', 0x44b0): 'light<&f_044b0_steps>',                                               # wws05 light probes: what stands still keeps its light
+          ('9de83b69cfa0a4d83a54951134760b857b53a097', 0x4800): 'resample',                                                    # elf19 sound mixer: the change of pitch
+          ('23721ced42579923d83dcb1c38418fe6d734bb69', 0xabc8): 'Halves<&f_0abc8_steps, &f_08f38, &f_05310, &f_06c60>::run',           # and does its long loop on two threads
+          (ELF01, 0xcda8): 'hull_support<&f_10c10>', (ELF01, 0xd120): 'hull_corners<&f_10c10>',                                  # elf01 physics: the corners of a convex body
+          (WWS03, 0x6fb8): 'ParticleHalves<&f_0a838, &f_06fb8_steps>::begin',                                                  # wws03 particle manager: the same for its loop
+          (WWS03, 0xb768): 'ParticleHalves<&f_0a838, &f_06fb8_steps>::hand', (WWS03, 0x7b88): 'ParticleHalves<&f_0a838, &f_06fb8_steps>::end'}
+
+# Native code within a function: a macro of spu_native.h at the head of a block, which goes on at another one or falls into the translation (0: at the function's, for what the others share).
+NATIVE_AT = {('96e0abc037c9c5b63629bdc6491e2c108ca25026', 0x08fd0): {0: 'KZ_PORTALS_HEAD', 0x09148: 'KZ_PORTALS_ITEMS', 0x09368: 'KZ_PORTALS_ZONES', 0x09ae0: 'KZ_PORTALS_CLEAR', 0x0a238: 'KZ_PORTALS_PART'}, # elf13 visible surfaces: the loop over the things of the scene
+             ('d8bc14f3ab44e49c8694cbd74abbe86f24a5ea34', 0x049a0): {0: 'KZ_RAYS_HEAD(f_049a0, 0x49a0, 0x4508, 0x11af0, 0x4000)', 0x04d38: 'KZ_RAYS_FIRST(L_04de0)', 0x04f30: 'KZ_RAYS_SECOND(L_051f0)', 0x0520c: 'KZ_RAYS_END'}, # wws04 raycasts: both lists, one item after the other
+             ('8b071a7749a4fc62e6629ce39b5f7de291af86c5', 0x04a58): {0: 'KZ_RAYS_HEAD(f_04a58, 0x4a58, 0x3470, 0x1a1a0, 0x3000)', 0x04df0: 'KZ_RAYS_FIRST(L_04e98)', 0x04fe8: 'KZ_RAYS_SECOND(L_052a8)', 0x052c4: 'KZ_RAYS_END'}, # elf04, the same function in a physics step
+             ('dab3419822f11206943622278a355fbe13e2cca3', 0x15688): {0: 'KZ_TRIANGLES_HEAD', 0x16448: 'KZ_TRIANGLES_NEW', 0x159f0: 'KZ_TRIANGLES_NEXT', 0x15ab0: 'KZ_TRIANGLES_DONE', 0x16a80: 'KZ_TRIANGLES_END', 'calls': 'KZ_TRIANGLES_CALL'}, # elf01 collisions: a body against a piece of a level
+             ('dab3419822f11206943622278a355fbe13e2cca3', 0x1af38): {0: 'KZ_KNOWN_CALL'}} # and how far two bodies are apart
 
 def generated_words(p, template):
     """Mirrors the loop at policy0:0xa60: word = template - n * 0x804, stored downwards from 0x3ffe0."""
@@ -54,7 +80,8 @@ class Gen:
         g.fn_ids = {f: k for k, f in enumerate(sorted(g.funcs))}
         g.special_calls = GENERATED_CALLS.get(p.name, {})
         # Registers that stay in host variables across calls. Not for programs with computed jumps to unknown places (the job manager).
-        g.flow = RegFlow(g, False) if FLOW and p.kind in ('elf', 'wws') and not an.unresolved else None
+        g.flow = RegFlow(g, False) if FLOW and p.kind in ('elf', 'wws') and (not an.unresolved or p.name in HANDED) else None
+        if g.flow and g.flow.odd: g.flow = None
         if g.flow: g.plan()
 
     # ---- control flow
@@ -255,7 +282,7 @@ class Gen:
                 if kind in ('call', 'stop'):
                     after = 0 if b in F.noreturn else F.live.get(cont, ALL); t = F.callee.get(b)
                     if kind == 'stop' or i.pc in g.special_calls or i.name == 'bisled' or i.word & 0xc0000 and target(i) is None or (t is None and not F.compiled): pre, mod = m, ALL
-                    elif t is None: pre, mod = m & (ARGS | 2 | after & CLOBBERED), CLOBBERED
+                    elif t is None: pre, mod = m & (F.pointed | 2 | after & CLOBBERED), CLOBBERED
                     elif F.known(b) is None: pre, mod = m, ALL
                     else: mod = F.MOD[t]; pre = m & (F.USE[t] | 2 | after & mod & ~F.KILL[t])
                     if cont not in own or b in F.noreturn: return m if kind == 'stop' or pre == m else m & (pre | after), 0, 0, [], 0
@@ -710,13 +737,23 @@ class Gen:
         p, files, chunks, cur, count = g.p, [], [], [], 0
         for f in sorted(g.funcs):
             if count > INSNS_PER_FILE: chunks.append(cur); cur, count = [], 0
-            g.emit_function(f, cur)
+            at = len(cur); g.emit_function(f, cur)
+            if p.name in SCALAR: scalarize(g, f, cur, at)
+            for b, macro in NATIVE_AT.get((p.hash, f), {}).items():
+                if b == 'calls': # every call out of this function through a macro
+                    for k in range(at, len(cur)): cur[k] = re.sub(r"uint32_t n = (spu_call\w*\([^;]*, (0x[0-9a-f]+)\)); if", rf"uint32_t n = {macro}(\2, \1) if", cur[k])
+                    continue
+                mark = f"L_{b:05x}:;\n" if b else f"uint32_t f_{f:05x}(SpuContext& c, uint8_t* ls, uint32_t pc) {{\n"; k = next(k for k in range(at, len(cur)) if mark in cur[k] + "\n"); cur[k] = (cur[k] + "\n").replace(mark, mark[:-1] + " " + macro + "\n", 1)[:-1]
+            if native := NATIVE.get((p.hash, f)):
+                name, k = f"f_{f:05x}", next(k for k in range(at, len(cur)) if cur[k].startswith(f"uint32_t f_{f:05x}("))
+                cur[k] = cur[k].replace(name, name + "_steps", 1)
+                cur.append(f"uint32_t {name}(SpuContext& c, uint8_t* ls, uint32_t pc) {{ if (pc == {h(f)} && kz::native::{native}(c, ls)) return spu_word0(c.r[0]) & 0x3fffc; return {name}_steps(c, ls, pc); }}\n")
             count += sum(len(g.blocks[b][0]) for b in g.funcs[f])
         chunks.append(cur)
         head = "// Generated by port/tools/spurecomp. Do not edit.\n"
         with open(os.path.join(outdir, f"{p.name}.h"), 'w', newline='\n') as o:
-            o.write(head + '#pragma once\n#include "kz/spu_ops.h"\nnamespace kz::gen_' + p.name + " {\n")
-            for f in sorted(g.funcs): o.write(f"uint32_t f_{f:05x}(SpuContext& c, uint8_t* ls, uint32_t pc);\n")
+            o.write(head + '#pragma once\n#include "kz/spu_ops.h"\n' + ('#include "kz/spu_native.h"\n' if any(x == p.hash for x, _ in (*NATIVE, *NATIVE_AT)) else '') + 'namespace kz::gen_' + p.name + " {\n")
+            for f in sorted(g.funcs): o.write(f"uint32_t f_{f:05x}(SpuContext& c, uint8_t* ls, uint32_t pc);\n" + (f"uint32_t f_{f:05x}_steps(SpuContext& c, uint8_t* ls, uint32_t pc);\n" if (p.hash, f) in NATIVE else ""))
             o.write("}\n")
         for k, c in enumerate(chunks):
             fn = f"{p.name}_{k:02d}.cpp"; files.append(fn)

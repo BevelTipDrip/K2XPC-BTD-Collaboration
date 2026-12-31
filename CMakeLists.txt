@@ -81,6 +81,11 @@ add_dependencies(kz2 k2xpc_game_import)
 set_target_properties(kz2 PROPERTIES ENABLE_EXPORTS ON)
 target_link_libraries(kz2 PRIVATE kz_gpu ${CMAKE_BINARY_DIR}/k2xpc_game_import.lib delayimp.lib)
 target_compile_options(kz2 PRIVATE -O2 -EHsc -W3 -D_CRT_SECURE_NO_WARNINGS)
+option(KZ_SPEED_LOG "lines in the log about how the work of a frame is spread (runtime/src/diag.h)" OFF)
+if(KZ_SPEED_LOG)
+  target_compile_definitions(kz2 PRIVATE KZ_SPEED_LOG)
+  target_compile_definitions(kz_gpu PRIVATE KZ_SPEED_LOG)
+endif()
 # Profile-guided optimisation of the runtime, with inlining across its files (docs/BUILD.md): "gen" builds an exe that counts how often each path runs (KZ_PGO_OUT, tools/bench/sands.py),
 # "use" builds with those counts. The exe ships finished, so players need nothing for it. For the game code the same gave nothing.
 set(KZ_PGO_RT "" CACHE STRING "empty, gen or use")

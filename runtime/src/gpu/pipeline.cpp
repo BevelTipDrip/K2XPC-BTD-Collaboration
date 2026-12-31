@@ -388,6 +388,15 @@ VkSampler sampler_get(const SamplerKey& k) {
     if (k.compare) { ci.compareEnable = VK_TRUE; ci.compareOp = (VkCompareOp)(k.compare - 1); }
     VKC(vkCreateSampler(vk.dev, &ci, nullptr, &s)); return s;
 }
+// The driver takes 1 to 2 us to fill a set, and with a light probe of its own nearly every draw of an object needs a new one: the recorder does it, not the queue thread. A set is in no earlier batch that is not done.
+void texture_sets_write(const Batch& b) {
+    if (b.set_writes.empty()) return;
+    // A template: the driver gets one packed list instead of sixteen separate writes. The engine's light probes need several hundred new sets per frame.
+    static const VkDescriptorUpdateTemplate all16 = [] { VkDescriptorUpdateTemplateEntry e{ 0, 0, 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 0, sizeof(VkDescriptorImageInfo) }; VkDescriptorUpdateTemplateEntry es[16]; for (u32 i = 0; i < 16; i++) { es[i] = e; es[i].dstBinding = i; es[i].offset = i * sizeof(VkDescriptorImageInfo); }
+        VkDescriptorUpdateTemplateCreateInfo ci{ VK_STRUCTURE_TYPE_DESCRIPTOR_UPDATE_TEMPLATE_CREATE_INFO }; ci.descriptorUpdateEntryCount = 16; ci.pDescriptorUpdateEntries = es; ci.templateType = VK_DESCRIPTOR_UPDATE_TEMPLATE_TYPE_DESCRIPTOR_SET; ci.descriptorSetLayout = set_tex;
+        VkDescriptorUpdateTemplate t; VKC(vkCreateDescriptorUpdateTemplate(vk.dev, &ci, nullptr, &t)); return t; }();
+    for (auto& w : b.set_writes) vkUpdateDescriptorSetWithTemplate(vk.dev, w.set, all16, w.images);
+}
 VkDescriptorSet texture_set(const TexBind* t, u32 mask) {
     if (!mask) return VK_NULL_HANDLE;
     // Sets that no draw has used for a while are given out again. To look through all of them for those took 1 ms, about once a second while the view turns. So each new set looks at the oldest few, in the
@@ -404,14 +413,10 @@ VkDescriptorSet texture_set(const TexBind* t, u32 mask) {
             std::vector<VkDescriptorSetLayout> l(PER_POOL, set_tex); spare.resize(PER_POOL); VkDescriptorSetAllocateInfo ai{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO }; ai.descriptorPool = p; ai.descriptorSetCount = PER_POOL; ai.pSetLayouts = l.data(); VKC(vkAllocateDescriptorSets(vk.dev, &ai, spare.data()));
         }
     }
-    // A template: the driver gets one packed list instead of sixteen separate writes. The engine's light probes need several hundred new sets per frame.
-    static const VkDescriptorUpdateTemplate all16 = [] { VkDescriptorUpdateTemplateEntry e{ 0, 0, 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 0, sizeof(VkDescriptorImageInfo) }; VkDescriptorUpdateTemplateEntry es[16]; for (u32 i = 0; i < 16; i++) { es[i] = e; es[i].dstBinding = i; es[i].offset = i * sizeof(VkDescriptorImageInfo); }
-        VkDescriptorUpdateTemplateCreateInfo ci{ VK_STRUCTURE_TYPE_DESCRIPTOR_UPDATE_TEMPLATE_CREATE_INFO }; ci.descriptorUpdateEntryCount = 16; ci.pDescriptorUpdateEntries = es; ci.templateType = VK_DESCRIPTOR_UPDATE_TEMPLATE_TYPE_DESCRIPTOR_SET; ci.descriptorSetLayout = set_tex;
-        VkDescriptorUpdateTemplate t; VKC(vkCreateDescriptorUpdateTemplate(vk.dev, &ci, nullptr, &t)); return t; }();
-    VkDescriptorSet s = spare.back(); spare.pop_back(); VkDescriptorImageInfo ii[16]; u32 c = 0;
+    VkDescriptorSet s = spare.back(); spare.pop_back(); auto& write = cur->set_writes.emplace_back(); write.set = s; VkDescriptorImageInfo* const ii = write.images; u32 c = 0;
     // Every binding is written, the unused ones with a view this set needs anyway: a recycled set must not keep views that were destroyed since.
     for (u32 any = __builtin_ctz(mask); c < 16; c++) { const TexBind& b = t[mask >> c & 1 ? c : any]; ii[c] = { b.sampler, b.view, b.layout }; }
-    vkUpdateDescriptorSetWithTemplate(vk.dev, s, all16, ii); Entry& e = sets[k]; e = { s, cur->id }; fr.k = k; fr.e = &e; made.push_back(k); return s;
+    Entry& e = sets[k]; e = { s, cur->id }; fr.k = k; fr.e = &e; made.push_back(k); return s;
 }
 
 // ---- helper pipelines
