@@ -431,3 +431,5 @@ void kz_syscall(PPUContext& ctx, u8* base) {
     if (slow_log) { struct Done { u64 t0, a3, a4, lr; u32 n; ~Done() { u64 d = GetTickCount64() - t0; if (d >= 300) kz_log("slow call %u (%llX, %llX) from %08llX: %llu ms", n, a3, a4, lr, d); } } done{ t0, a3, a4, lr, n }; if (!syscall_dispatch(ctx, base, n)) kz_fatal(&ctx, "syscall not implemented: %u", n); return; }
     if (!syscall_dispatch(ctx, base, n)) kz_fatal(&ctx, "syscall not implemented: %u, args %llX %llX %llX %llX", n, ctx.r[3], ctx.r[4], ctx.r[5], ctx.r[6]);
 }
+
+unsigned long long guest_lr() { return tl_thread ? (unsigned long long)tl_thread->ctx.lr : 0; } // TEST

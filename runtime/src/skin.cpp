@@ -2,11 +2,15 @@
 // mesh was made in, and one to work in. The list: meshes, each with a scale and an offset (for positions stored as 16-bit numbers), where the vertices are and go, what they have, how many, and what is added to
 // them first (faces: "morphs", for every 256 vertices a list of moves). A vertex goes with three bones. It comes out as 32 bytes: position, how far it has moved since the frame before, normal, and for some two
 // more directions packed into 11, 11 and 10 bits.
+#define NOMINMAX
+#include <windows.h>
+#include "thread_lr.inc"
 #include "skin.h"
 #include "audit.h"
 #include "skin_card.h"
 #include <algorithm>
 #include <atomic>
+#include <mutex>
 #include <cmath>
 #include <cstring>
 #include <immintrin.h>
@@ -73,6 +77,22 @@ void mesh_run(const Mesh& e, u8* out, const Matrix* now, const Matrix* old) {
 }
 }
 
+// TEST KZ_SKIN_READERS=1: who still reads where skinned vertices would be? The whole pages inside a mesh are closed until somebody touches them; each touch is told and opens the page.
+namespace {
+std::atomic<u8> closed[1u << 20]; std::atomic<u64> reads, writes, closings; struct Seen { std::atomic<u64> at; std::atomic<u32> n; }; Seen seen[256];
+LONG CALLBACK touched_fault(EXCEPTION_POINTERS* x) {
+    auto& r = *x->ExceptionRecord; if (r.ExceptionCode != STATUS_GUARD_PAGE_VIOLATION) return EXCEPTION_CONTINUE_SEARCH; const u64 a = r.ExceptionInformation[1] - (u64)g_mem; if (a >= 1ull << 32) return EXCEPTION_CONTINUE_SEARCH;
+    const u32 pg = (u32)(a >> 12); if (!closed[pg].exchange(0)) return EXCEPTION_CONTINUE_EXECUTION;
+    const bool w = r.ExceptionInformation[0] == 1; (w ? writes : reads)++;
+    if (!w && reads.load() < 200) { HMODULE h = nullptr; GetModuleHandleExW(6, (LPCWSTR)r.ExceptionAddress, &h); PWSTR d = nullptr; GetThreadDescription(GetCurrentThread(), &d); void* f[12]{}; const int n = CaptureStackBackTrace(0, 12, f, nullptr); char t[300]; int m = 0; for (int i = 0; i < n; i++) m += snprintf(t + m, sizeof t - m, " %llX", (u64)f[i] - (u64)GetModuleHandleW(nullptr)); kz_log("SKIN READ: %08llX by %ls, module %llX + %llX, guest lr %08llX, stack%s; there now: %08X %08X %08X %08X", a, d ? d : L"?", (u64)h, (u64)r.ExceptionAddress - (u64)h, guest_lr(), t, ld32(g_mem + (a & ~15ull)), ld32(g_mem + (a & ~15ull) + 4), ld32(g_mem + (a & ~15ull) + 8), ld32(g_mem + (a & ~15ull) + 12)); }
+    const u64 at = (u64)r.ExceptionAddress | (u64)w << 63; for (u32 k = (u32)((at * 0x9E3779B97F4A7C15ull) >> 56), t = 0; t < 256; t++, k = (k + 1) & 255) { u64 none = 0; if (seen[k].at.load() == at || seen[k].at.compare_exchange_strong(none, at)) { if (seen[k].n++ == 0) { HMODULE h = nullptr; GetModuleHandleExW(6, (LPCWSTR)r.ExceptionAddress, &h); wchar_t n[260] = L"?"; if (h) GetModuleFileNameW(h, n, 260); const wchar_t* b = wcsrchr(n, L'\\'); PWSTR d = nullptr; GetThreadDescription(GetCurrentThread(), &d);
+        kz_log("SKIN TOUCHED: %s %08llX by %ls at %ls+%llX, guest lr %08llX", w ? "write" : "READ", a, d ? d : L"?", b ? b + 1 : n, (u64)r.ExceptionAddress - (u64)h, guest_lr()); } break; } }
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+const bool readers = [] { const char* e = getenv("KZ_SKIN_READERS"); return e && *e == '1'; }();
+void open_up(u32 ea, u32 size) { for (u32 p = ea >> 12; p <= (ea + size - 1) >> 12; p++) if (closed[p].exchange(0)) { DWORD old; VirtualProtect(g_mem + ((u64)p << 12), 4096, PAGE_READWRITE, &old); } }
+void close_up(u32 ea, u32 size) { static std::once_flag first; std::call_once(first, [] { AddVectoredExceptionHandler(1, touched_fault); }); const u32 a = (ea + 32 + 4095) >> 12, e = (ea + size) >> 12; if (a >= e) return; DWORD old; for (u32 p = a; p < e; p++) closed[p] = 1; VirtualProtect(g_mem + ((u64)a << 12), (u64)(e - a) << 12, PAGE_READWRITE | PAGE_GUARD, &old); if (const u64 n = closings += e - a; n / 200000 != (n - (e - a)) / 200000) { kz_log("SKIN TOUCHED: %llu pages closed, %llu reads, %llu writes", n, reads.load(), writes.load()); for (auto& q : seen) if (q.n) kz_log("SKIN TOUCHED:   %s at %llX: %u times", q.at >> 63 ? "write" : "READ", q.at & ~(1ull << 63), q.n.load()); } }
+}
 SkinJob::SkinJob(SpuThread& s, const kz::SpuProgram& p, u32 offset) : s(s) { if (skin_mode && offset == 0x30 && !strcmp(p.name, "wws23")) { cx = kz::spu_word0(s.c.r[3]) & kSpuLsMask; if (cx & 15 || cx > kSpuLsSize - 0x80) cx = 0; } }
 
 void SkinJob::work() {
@@ -95,7 +115,8 @@ void SkinJob::work() {
     if (skin_card.map && n && bones) { // KZ_SKIN_CARD: only what the card needs. Faces (moves) stay here
         const u64 at = skin_card.room(bones * SkinCard::BONE); float* to = (float*)(skin_card.map + at % skin_card.size); for (u32 i = 0; i < bones; i++) for (const Matrix* m : { &now[i], &old[i] }) { __m128 a = col(*m, 0), b = col(*m, 1), c = col(*m, 2), d = col(*m, 3); _MM_TRANSPOSE4_PS(a, b, c, d); _mm_storeu_ps(to, a); _mm_storeu_ps(to + 4, b); _mm_storeu_ps(to + 8, c); to += 12; }
         for (u32 i = 0; i < n; i++) { const Mesh& e = all[i]; if (e.morphs || !e.count || skin_card.mode == 2) mesh_run(e, g_mem + e.dst, now, old); if (e.morphs || !e.count) continue;
-            SkinMesh m; _mm_storeu_ps(m.scale, e.scale); _mm_storeu_ps(m.offset, e.offset); m.dst = e.dst; m.src = e.src; m.type = e.type; m.count = e.count; m.bones = bones; m.rows = at; skin_card.hand(m, g_mem); }
+            if (readers) open_up(e.dst, e.count * 32);
+            SkinMesh m; _mm_storeu_ps(m.scale, e.scale); _mm_storeu_ps(m.offset, e.offset); m.dst = e.dst; m.src = e.src; m.type = e.type; m.count = e.count; m.bones = bones; m.rows = at; skin_card.hand(m, g_mem); if (readers) close_up(e.dst, e.count * 32); }
     } else
     for (u32 i = 0; i < n; i++) mesh_run(all[i], g_mem + all[i].dst, now, old);
     ls_w32(s, sp + 80, 0); ls_w32(s, list + 20, 0); // no bones, no meshes: only the end is left
