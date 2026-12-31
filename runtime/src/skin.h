@@ -20,4 +20,4 @@ private:
     void work();
 };
 extern const int skin_mode;
-struct SkinNote { u32 dst, src, count, type, morphs, bones, job; }; extern SkinNote skin_notes[1 << 16]; extern std::atomic<u32> skin_noted; // TEST
+struct SkinNote { u32 dst, src, count, type, morphs, bones, job; u64 head[4], tail[4]; }; extern SkinNote skin_notes[1 << 16]; extern std::atomic<u32> skin_noted; // TEST

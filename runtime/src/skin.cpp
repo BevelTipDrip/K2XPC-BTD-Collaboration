@@ -93,7 +93,7 @@ void SkinJob::work() {
     static bool said; if (!said) { said = true; kz_log("KZ_SKIN=%d%s", skin_mode, check ? ", checked" : ""); }
     if (check) { for (u32 i = 0; i < n; i++) { moved_meshes += all[i].morphs != 0; two_dirs += all[i].type; meshes++; } u32 size = 0; for (u32 i = 0; i < n; i++) size += all[i].count * 32; made.resize(size); u32 to = 0; for (u32 i = 0; i < n; i++) { mesh_run(all[i], made.data() + to, now, old); parts.push_back({ all[i].dst, all[i].count * 32 | all[i].type << 31 }); to += all[i].count * 32; } return; }
     for (u32 i = 0; i < n; i++) mesh_run(all[i], g_mem + all[i].dst, now, old);
-    { static std::atomic<u32> jobs; const u32 j = jobs++; for (u32 i = 0; i < n; i++) { const u32 k = skin_noted.fetch_add(1); skin_notes[k & 0xFFFF] = { all[i].dst, all[i].src, all[i].count, all[i].type, all[i].morphs, bones, j }; } } // TEST
+    { static std::atomic<u32> jobs; const u32 j = jobs++; for (u32 i = 0; i < n; i++) { const u32 k = skin_noted.fetch_add(1); skin_notes[k & 0xFFFF] = { all[i].dst, all[i].src, all[i].count, all[i].type, all[i].morphs, bones, j }; SkinNote& w = skin_notes[k & 0xFFFF]; if (all[i].count) { memcpy(w.head, g_mem + all[i].dst, 32); memcpy(w.tail, g_mem + all[i].dst + all[i].count * 32 - 32, 32); } } } // TEST
     ls_w32(s, sp + 80, 0); ls_w32(s, list + 20, 0); // no bones, no meshes: only the end is left
 }
 
