@@ -17,7 +17,7 @@ constexpr Switch ALL[] = {
     { "KZ_ASIDE", "1" }, { "KZ_TASK_SLOTS", "1" }, { "KZ_LIGHTS_EARLY", "1" }, { "KZ_RAY_SPLIT", "32" }, { "KZ_RAY_MEMORY", "33" }, { "KZ_SOUND_RAYS", "33" }, { "KZ_LIST_HALVES", "4" }, { "KZ_SHADOW_PARTS", "3" },
     { "KZ_TICK_SPREAD", "16" }, { "KZ_DECALS_FIRST", "1" }, { "KZ_PARTICLES_BEFORE", "2" }, { "KZ_PARTICLES_HALF", "1" }, { "KZ_PARTICLE_FEEDERS", "1" },
     // the renderer
-    { "KZ_HZB", "1" }, { "KZ_QUEUE_STAGES", "1" }, { "KZ_INDEX_KEEP", "1" }, { "KZ_VERTEX_KEEP", "2" }, { "KZ_MEMORY_AHEAD", "1" },
+    { "KZ_HZB", "1" }, { "KZ_QUEUE_STAGES", "1" }, { "KZ_INDEX_KEEP", "1" }, { "KZ_VERTEX_KEEP", "2" }, { "KZ_MEMORY_AHEAD", "1" }, { "KZ_PASS_ONCE", "1" },
     // the mouse: a reader of its own, and one frame's time of its way in each picture
 #ifdef _WIN32
     { "KZ_MOUSE_READER", "2" },
@@ -26,7 +26,7 @@ constexpr Switch ALL[] = {
     // when a frame is handed over
     { "KZ_PRESENT_THREAD", "1" }, { "KZ_POST_AT_ONCE", "1" }, { "KZ_PRESENT_RESERVE", "auto" }, { "KZ_QUEUE_DRAIN", "1" },
 #ifdef _WIN32
-    { "KZ_BEAT", "2" }, { "KZ_VERTEX_VRAM", "1" }, { "KZ_FRAMES_AHEAD", "auto" },
+    { "KZ_BEAT", "2" }, { "KZ_VERTEX_VRAM", "1" }, { "KZ_FRAMES_AHEAD", "auto" }, { "KZ_PIECE", "100000" },
 #else
     { "KZ_BEAT", "3" }, { "KZ_LEAD", "auto" }, { "KZ_ARRIVE", "auto" }, { "KZ_LEAVE_OUT", "2" },
 #endif

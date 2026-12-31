@@ -344,7 +344,9 @@ VkRenderPass render_pass(const TargetKey& k) {
     const VkPipelineStageFlags st = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
     const VkAccessFlags wr = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, rd = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
     VkSubpassDependency d[2] = { { VK_SUBPASS_EXTERNAL, 0, st, st, wr, wr | rd, 0 }, { 0, VK_SUBPASS_EXTERNAL, st, st, wr, wr | rd, 0 } };
-    VkRenderPassCreateInfo ci{ VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO }; ci.attachmentCount = n; ci.pAttachments = a; ci.subpassCount = 1; ci.pSubpasses = &s; ci.dependencyCount = 2; ci.pDependencies = d;
+    VkRenderPassCreateInfo ci{ VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO }; ci.attachmentCount = n; ci.pAttachments = a; ci.subpassCount = 1; ci.pSubpasses = &s; ci.pDependencies = d;
+    // KZ_PASS_ONCE=1: only what the pass waits for before it begins. The one behind it said the same to the next pass a second time; whatever reads the picture otherwise has a barrier of its own (image_use). Some 80 of 250 times a frame that the card ran empty
+    static const bool once = [] { const char* e = getenv("KZ_PASS_ONCE"); return e && *e == '1'; }(); ci.dependencyCount = once ? 1 : 2;
     VKC(vkCreateRenderPass(vk.dev, &ci, nullptr, &r)); return r;
 }
 struct FbKey { VkRenderPass rp; VkImageView v[5]; u32 w, h; bool operator<(const FbKey& o) const { return memcmp(this, &o, sizeof *this) < 0; } };

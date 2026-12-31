@@ -670,6 +670,7 @@ static void draw_now() {
     pass_begin(t); count_pixels(); cur->cmds.push_back({ Cmd::DRAW, (u32)cur->draws.size() }); cur->draws.push_back(dc); pass_drawn(t, slots, z_write || (st_test && (s.st_write_mask[0] | s.st_write_mask[1])), s.scissor, !z_write); lap(5);
     if (seen_now) [[unlikely]] seen_draw(t, slots, z_write, (k.blend[0] | k.blend[1] | k.blend[2] | k.blend[3]) & 1, dc);
     // The GPU works on a frame while the rest of it is still being read: the engine's post effects wait for its first pictures.
+    // KZ_PIECE=draws: with KZ_POST_AT_ONCE they do not, and the card has the frame before to work on. Each new batch cuts the open pass in two: the scene went to the card in eleven pieces, and that took 8 % of its time (kb, fewer-batches)
     static const u32 piece = [] { const char* e = getenv("KZ_PIECE"); return e ? (u32)atoi(e) : 100u; }(); if (cur->draws.size() >= piece && predicate < 0) batch_submit();
 }
 
