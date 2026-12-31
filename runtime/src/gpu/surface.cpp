@@ -54,6 +54,17 @@ static void blit(Image* s, VkRect2D a, Image* d, VkRect2D b, VkFilter f) {
         VkImageBlit c{}; c.srcSubresource = c.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }; c.srcOffsets[0] = { a.offset.x, a.offset.y, 0 }; c.srcOffsets[1] = { a.offset.x + (s32)a.extent.width, a.offset.y + (s32)a.extent.height, 1 }; c.dstOffsets[0] = { b.offset.x, b.offset.y, 0 }; c.dstOffsets[1] = { b.offset.x + (s32)b.extent.width, b.offset.y + (s32)b.extent.height, 1 };
         vkCmdBlitImage(cb, si, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, di, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c, f); }, mk.name, mk.id);
 }
+// KZ_DEPTH_STRAIGHT=1: from one 16-bit depth picture to another without the way over their texels. The engine's shadow map lies where its small depth picture was, and only a part of it is cleared; with SHADOW QUALITY on a number of
+// its own the two are pictures of different scales, and all 4096x4096 were turned into texels and back for it, 0.2 ms a frame. What lies beside the cleared part is needed: a few pixels at the edge of a shadow look at it
+static bool depth_straight(const Surface* s, const Surface* o) {
+    static const bool on = [] { const char* e = getenv("KZ_DEPTH_STRAIGHT"); return e && *e == '1'; }(); if (!on || s->zfmt != 1 || o->zfmt != 1 || s->native->fmt != o->native->fmt || s->native->samples != 1 || o->native->samples != 1 || s->ax * s->ay != 1 || o->ax * o->ay != 1) return false;
+    static std::map<VkFormat, bool> can; auto [i, fresh] = can.emplace(s->native->fmt, false); if (fresh) { VkFormatProperties f; vkGetPhysicalDeviceFormatProperties(vk.phys, s->native->fmt, &f); const VkFormatFeatureFlags both = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT; i->second = (f.optimalTilingFeatures & both) == both; } return i->second; }
+static void depth_blit(Image* s, VkRect2D a, Image* d, VkRect2D b) {
+    audit::count(audit::GPU_BLIT, (u64)b.extent.width * b.extent.height); pass_end(); image_use(s, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, false); image_use(d, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, true); VkImage si = s->i, di = d->i;
+    if (trace) kz_log("trace: depth straight near %08X into %ux%u: %ux%u to %ux%u", mark_ea, d->w, d->h, a.extent.width, a.extent.height, b.extent.width, b.extent.height);
+    cmd_fn([=](VkCommandBuffer cb) { VkImageBlit c{}; c.srcSubresource = c.dstSubresource = { VK_IMAGE_ASPECT_DEPTH_BIT, 0, 0, 1 }; c.srcOffsets[0] = { a.offset.x, a.offset.y, 0 }; c.srcOffsets[1] = { a.offset.x + (s32)a.extent.width, a.offset.y + (s32)a.extent.height, 1 }; c.dstOffsets[0] = { b.offset.x, b.offset.y, 0 }; c.dstOffsets[1] = { b.offset.x + (s32)b.extent.width, b.offset.y + (s32)b.extent.height, 1 };
+        vkCmdBlitImage(cb, si, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, di, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c, VK_FILTER_NEAREST); });
+}
 // Texels of the guest -> texels of the image. Samples of a pixel stay neighbours, so it is pixels that are scaled.
 static u32 up_x(const Surface* s, u32 v) { return s->up_x(v / s->ax) * s->ax + v % s->ax; } static u32 up_y(const Surface* s, u32 v) { return s->up_y(v / s->ay) * s->ay + v % s->ay; }
 static VkRect2D fine(const Surface* s, u32 x, u32 y, u32 w, u32 h) { u32 x0 = up_x(s, x), y0 = up_y(s, y); return { { (s32)x0, (s32)y0 }, { up_x(s, x + w) - x0, up_y(s, y + h) - y0 } }; }
@@ -155,7 +166,6 @@ Surface* surface_replaced(Surface* s) {
     if (s->owned || s->samples() != 1 || s->zfmt || s->swizzled) return nullptr; Surface* o = nullptr; for (auto& q : all) if (q.get() != s && q->owned && q->overlaps(s->ea, s->size())) { if (o) return nullptr; o = q.get(); }
     return o && o->valid && o->lost.empty() && o->ea == s->ea && o->pitch == s->pitch && o->bpp == s->bpp && !o->zfmt && !o->swizzled && o->ax == 2 && o->ay == 1 && o->w * 2 == s->w && o->h == s->h && o->own == s->own && o->native->samples == 2 && o->native->fmt == s->native->fmt && o->native->w * 2 == s->native->w && o->native->h == s->native->h ? o : nullptr;
 }
-bool surface_unlike(const Surface* s) { bool any = false; for (auto& o : all) if (o.get() != s && o->owned && o->overlaps(s->ea, s->size())) { if (!s->zfmt || o->zfmt != s->zfmt || (o->w == s->w && o->h == s->h)) return false; any = true; } return any; }
 static u64 stamps; u64 stat_takeovers;
 void surface_prepare(Surface* s, bool overwrite) {
     s->used = cur->id; if (s->pending) { if (trace) kz_log("trace: %08X is drawn to while its copy is under way", s->ea); batch_wait(s->pending); } // the guest gets what was drawn before, not what comes now
@@ -179,7 +189,10 @@ void surface_prepare(Surface* s, bool overwrite) {
         static const bool straight = [] { const char* e = getenv("KZ_STRAIGHT"); return !e || *e != '0'; }();
         // Two samples on one side, one on the other: the texels go straight from image to image. With old contents of s in place only the shared rectangle is written.
         bool direct = straight && !s->zfmt && !others.empty(); for (auto& x : others) direct &= !x.o->zfmt && x.o->own == s->own && x.o->native->fmt == s->native->fmt && x.o->samples() * s->samples() == 2 && x.o->ax <= 2 && s->ax <= 2 && !(x.here.x % s->ax) && !(x.there.x % x.o->ax) && !(x.here.w % 2);
-        if (direct) {
+        bool depths = !others.empty(); for (auto& x : others) depths &= depth_straight(s, x.o);
+        if (depths) { for (auto& x : others) if (x.here.w && x.here.h) { mark_ea = s->ea; stat_takeovers++; depth_blit(x.o->native, fine(x.o, x.there.x, x.there.y, x.there.w, x.there.h), s->native, fine(s, x.here.x, x.here.y, x.here.w, x.here.h)); any = true; }
+            if (any) { s->version++; s->depth_version++; s->channels = 15; s->dx0 = s->dy0 = 0; s->dx1 = s->dy1 = ~0u; } any = false; }
+        else if (direct) {
             for (auto& x : others) if (x.here.w && x.here.h) {
                 UtilPush p; p.ax = 2; p.ay = 1; const bool to_ms = s->samples() == 2; p.flags |= to_ms ? (s32)s->native->samples << 8 : 8; VkRect2D a = fine(x.o, x.there.x, x.there.y, x.there.w, x.there.h), b = fine(s, x.here.x, x.here.y, x.here.w, x.here.h); mark_ea = s->ea; stat_takeovers++; // in texels of the images
                 if (to_ms) { b.offset.x /= 2; b.extent.width /= 2; } p.color[0] = (float)(a.offset.x - b.offset.x * (to_ms ? 2 : 1)); p.color[1] = (float)(a.offset.y - b.offset.y);
