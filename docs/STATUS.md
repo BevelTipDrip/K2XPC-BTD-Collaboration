@@ -1,11 +1,11 @@
 # Status (2026-12-14)
 
-## CHOOSE FOLDER on the game's own folder (K3XPC issue 61, which names K2XPC too), 30 December 2026 (installed on the PC and the Deck the same day, about 23:00, not released; installs before: build/snapshots/install-before-stick-folder; before: build/snapshots/before-choose-folder)
+## CHOOSE FOLDER on the game's own folder (K3XPC issue 61, which names K2XPC too), 30 December 2026 (installed on the PC and the Deck the same day, about 23:00, released in 1.2.1 the same day; installs before: build/snapshots/install-before-stick-folder; before: build/snapshots/before-choose-folder)
 - True here as well, confirmed with the public 1.2.0: only what lay inside the picked folder was found. Whoever picked the game's folder had to put the updates into it; PS3_GAME, a USRDIR or an update's folder found nothing at all.
 - Now `whole`, `beside`, `find_beside` and `all_there` (launcher_data.inc, both launchers; as in K3XPC) look two folders deep beside such a folder too: update 1.29, 1.28's data, the map packs, the game, an .iso. What is inside comes first, and with the disc, 1.29 and 1.28's data all inside nothing changes. K2XPC's own data folder is searched as before.
 - Tested: `tools/bench/foldertest.py EXE NAME` (18 choices, old and new; other PS3 games beside it are not used; its copies need 8 GB in build/runs/i61); with only the game's folder chosen PLAY started the game, 60 fps, three map packs; five choices on the Deck. **Not tested**: a real .iso beside an update, a new build of the game code from such a choice. Picking a folder that holds only map packs still finds only them.
 
-## Right stick stopping and jumping (issue 122), 30 December 2026 (installed on the PC and the Deck the same day, about 23:00, not released; installs before: build/snapshots/install-before-stick-folder; source: build/snapshots/stick-122, before: build/snapshots/before-stick-122)
+## Right stick stopping and jumping (issue 122), 30 December 2026 (installed on the PC and the Deck the same day, about 23:00, released in 1.2.1 the same day; installs before: build/snapshots/install-before-stick-folder; source: build/snapshots/stick-122, before: build/snapshots/before-stick-122)
 - **Our bug, two causes found.** One count of the mouse (a desk that shakes, a sensitive mouse beside the controller) took the view away from the stick for up to a tick, and its speed began again at nothing; after it a push under 37 % did nothing at all until the stick was pushed further or a button pressed. That happened with CUSTOM CONTROLS off too, but LINEAR and DYNAMIC turn at 11 and 25 % of the top speed there, the game's own curve next to nothing: so it shows with them. And they hand each tremble of the stick to the view.
 - Now (runtime/src/stick_use.h, kbm.cpp, input.cpp; K2XPC.exe and the AppImage only, the game code is not built again): beside a controller in use the mouse takes over only when it goes 20 counts somewhere within 0.1 s, its movement still counts from the first count on; its buttons and the keyboard take over at once. A stick in a hand goes on steering beside the mouse. A gentle push takes over again 0.3 s after the mouse stopped. A stick that lay still for 2.5 s is left out while the mouse is used. Trembling is calmed (never more than 3 % of the way behind). An Xbox controller that misses an answer keeps its last one for 0.1 s: before, it was gone for a second.
 - Found on the way: with the mouse, the view jumped by up to 4 degrees whenever the sights went up or down (the picture took the new zoom for a movement that the engine had made with the old one). Gone.
@@ -49,6 +49,10 @@
 - Vibration: a grenade's 254 becomes 127 at 50 %, 13 at 5 %, 0 at OFF, in the numbers sent to the controller. Pad suite 0 wrong, text suite 0 wrong.
 - **Found on the way**: the main menu's list had one place too few (PC_SETTINGS.md); fixed before anything was installed.
 - **Not tested**: vibration felt in the hand on any controller; head bob in vehicles, the exo suit and at valves (it is off there by design); a whole playthrough.
+
+## 4096 SOFT for lamps, 30 December 2026 (issue 180; installed on the PC and the Deck the same day; released in 1.2.1 the same day; before it: build/snapshots/install-before-soft-lamps)
+- The player was right: 4096 SOFT only changed the sun's shadows, and lamps throw most of the game's. Now both. RENDERER.md, "Soft shadows of the sun". K2XPC.exe / the AppImage only. Sources: build/snapshots/soft-lamps, before: before-soft-lamps.
+- **Not tested**: AMD on Windows, Intel, Skirmish, a whole playthrough; the player's very spot.
 
 ## 4096 SOFT and CHARACTER DETAIL, 30 December 2026 (issues 174 and 173; installed on the PC and the Deck the same day, released in 1.1.9)
 - SHADOW QUALITY has a value above 4096: 4096 SOFT. RENDERER.md, last section. CHARACTER DETAIL, 100 to 300 %, is a new row of GRAPHICS, which has 14 rows now and scrolls. PC_SETTINGS.md. Both off on a first start (AUTO, 100 %).

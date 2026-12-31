@@ -62,7 +62,7 @@ struct FpOptions {
     u16 centroid = 0;                                                   // TEXn sampled at the centroid
     u8 samples = 1;                                                     // of the target. SAMPLES_MORE: the images read with TK_MS have more than two. A program that reads them into a target with more than two runs once for each two samples: see Fp::pair
     bool stipple = false;                                               // drop pixels by a 32x32 pattern, appended to the uniform block as 32 words
-    u8 soft = 0; u16 sun_m[3] = {}, sun_taps[12] = {};                    // SOFT SHADOWS on a program of the sun (pipeline.cpp, sun_programs): the matrix and the offsets of the samples
+    u8 soft = 0; u16 sun_m[4] = {}, sun_taps[12] = {}, lamp = 0;                    // SOFT SHADOWS on a program of the sun (pipeline.cpp, sun_programs): the matrix and the offsets of the samples
     bool srgb = false;                                                  // encode the colour outputs as sRGB
     // Round each write to a half register to fp16. The packed bits go through an integer XOR with a uniform that is always zero,
     // because NVIDIA's compiler turns both unpackHalf2x16(packHalf2x16(x)) and a conversion to a real fp16 type and back into plain x.
