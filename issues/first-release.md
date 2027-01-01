@@ -23,7 +23,7 @@ docs:
 - The text, the README and the launcher still say "a version to test".
 - Upstream is at 1.3.1 since 2027-01-01. **Compared the same night** in the same scenes on both machines: [data](../docs/data/upstream-1.3.1-2027-01-01.txt). The release's text has the table since then (the user: "Yes, update the release text with the comparison table"), with the delay, where upstream is quicker as delivered. FRAMES AHEAD 0 at VRR was as even as AUTO (2) in these scenes and 4 ms quicker. **Decided: AUTO stays** (the user, 2027-01-01: "Leave frames ahead as it is, people can choose to trade latency for better frame pacing if they choose. [...] the registered inputs are more consistent").
 - The Deck still misses 213 of some 6,000 refreshes at the bridge at 90 Hz, and 25 in the fight.
-- For the next version: [[physics-lock]] (feature/physics-lock, local).
+- For the next version: [[physics-lock]] (feature/physics-lock, on GitHub) and, if the user keeps it after trying it on the Deck, [[present-mode]] (feature/present-mode, local).
 
 ## Before (2026-12-31)
 

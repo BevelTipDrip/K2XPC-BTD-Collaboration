@@ -5,8 +5,9 @@ title: "The Steam Deck at 60: refreshes missed behind the game, its echo in ours
 state: in progress
 priority: high
 opened: 2026-12-29
-updated: 2026-12-29
+updated: 2027-01-01
 cards:
+  - "[[present-mode]]"
   - "[[present-thread]]"
   - "[[screen-rate]]"
   - "[[steady-clock]]"
@@ -72,6 +73,10 @@ At 8 misses a minute a setting needs five minutes and more: that shows a halving
 
 - The beat at a fixed FRAME RATE (`KZ_BEAT=2`): even, 3 ms of delay; to become the usual way for players without a limiter. The game's own 237 is not as steady as RTSS yet (0.1 % lows 201 to 238 against 236), and in the light view frames pile up again: why is open.
 - Reflex (`KZ_REFLEX=1`) works and is no more even than our own wait. To save delay it would have to hold the game's start, not the done frame. Anti-Lag 2 has never run.
+
+## To try (2027-01-01): MAILBOX against FIFO on the Deck
+
+The user: "If be more intered in seeing if FIFO helps on the steam deck." Their frame limit was on in every run so far, and then both are FIFO. The menu has PRESENT MODE for it now ([[present-mode]]): the user compares with the Deck's limit OFF. No runs of ours there without their word.
 
 ## Timeline
 

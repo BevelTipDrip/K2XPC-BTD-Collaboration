@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-116 card(s).
+117 card(s).
 
 ## runtime
 
@@ -118,6 +118,7 @@ _the RSX command stream to Vulkan: shaders, surfaces, textures, pipelines, MSAA,
 | [newest-count](renderer/newest-count.md) | active | on | candidate | KZ_NEWEST_COUNT: the main thread takes the newest pixel count of a light that is there, and does not wait |
 | [occlusion-old-counts](renderer/occlusion-old-counts.md) | active | off | candidate | KZ_OCCLUSION: 1 the card does not stop for conditional lights, 2 also no label and no thread waits for a pixel count; the engine reads the one of two frames before |
 | [post-at-once](renderer/post-at-once.md) | active | on | candidate | KZ_POST_AT_ONCE: the post effects are started without waiting for the picture |
+| [present-mode](renderer/present-mode.md) | active | off | candidate | PRESENT MODE: the player chooses between MAILBOX and FIFO |
 | [present-thread](renderer/present-thread.md) | active | off | candidate | KZ_PRESENT_THREAD=1: a thread of its own presents and sleeps in the limiter |
 | [probe-homes](renderer/probe-homes.md) | active | off | no | KZ_PROBE_HOMES: a material's light probes keep a few layers of their own |
 | [program-table](renderer/program-table.md) | active | on | submitted | Programs by address in a table of fixed size, not in two maps that only grow (KZ_PROGRAM_TABLE=0: the maps) |

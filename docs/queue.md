@@ -8,8 +8,8 @@ newest update. Change a record, not this page.
 ## In progress (7)
 
 - [deck-battle](../issues/deck-battle.md) [high]: Steam Deck: in the tank battle single frames take 30 to 42 ms, and the processor is the limit (updated 2027-01-01)
+- [deck-pacing](../issues/deck-pacing.md) [high]: The Steam Deck at 60: refreshes missed behind the game, its echo in ours, and the drops to 30 in explosions (updated 2027-01-01)
 - [gpu-underused](../issues/gpu-underused.md) [high]: The card is busy but under-used: 98 % usage at as little as 350 W (updated 2026-12-30)
-- [deck-pacing](../issues/deck-pacing.md) [high]: The Steam Deck at 60: refreshes missed behind the game, its echo in ours, and the drops to 30 in explosions (updated 2026-12-29)
 - [mouse-window](../issues/mouse-window.md) [high]: Pans judder on even pictures: the mouse is read at uneven moments (updated 2026-12-29)
 - [gpu-half-busy-uneven-frames](../issues/gpu-half-busy-uneven-frames.md) [high]: In a level: about 115 fps, 0.1 % lows 66 and highs over 150, with the GPU only about 50 % busy (updated 2026-12-23)
 - [build-setup](../issues/build-setup.md) [high]: Build and run K2XPC on this PC: toolchain, game files, folder layout, first runs (updated 2026-12-22)

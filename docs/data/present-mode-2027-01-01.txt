@@ -1,0 +1,18 @@
+PRESENT MODE (AUTO, MAILBOX, FIFO), 2027-01-01. Our own measurements on the PC (RTX 4090, 4K, 240 Hz with G-Sync, fullscreen), standing in Corinth River; feature/present-mode 09a71e9 (pm-120, pm-vrr, sq-*: with a test
+switch that changes settings while the game runs), pm-120b and sq-vrr-after with 062ef57 as well (feature/look-anew). The Deck: not measured.
+
+1. THE MODES IN TURN, 6.5 s each, the last 4.5 s counted (pm-120, pm-vrr)
+   limit 120   call to call, ms: sd 0.01 to 0.03 in every mode, longest 8.5; frames never seen: 0 of 535 in every mode
+               AUTO and MAILBOX: the monitor stays at a fixed 240. FIFO: G-Sync follows the frames (found 1.7 s after the switch, from then on the timer of 119.88)
+   VRR (237)   sd 0.00, longest 4.3, never seen 0 of 1055 in every mode. AUTO (IMMEDIATE) and FIFO: G-Sync follows. MAILBOX: a fixed 240, a refresh repeated now and then (pictures apart sd 0.46 against 0.06)
+2. FIFO FROM THE START AT 120 (pm-fifo, 20 s): hand to screen 21.3 ms, worst 1 % 25.5, 0.1 % 25.7. AUTO (first stretch of pm-120, 4.5 s): 23.6, worst 1 % 27.8. One run each.
+3. AFTER ANY SWITCH the presenting thread holds the pictures for longer and works it off: flip to call at 120 from 13 to 19 ms down to 4 within 4 to 5 s, whatever was changed, also VRR to 120. So the last 4.5 s of a
+   stretch measure mostly this, not the mode: 38 to 41 ms from hand to screen there is no property of a mode. Two conclusions drawn from it on the way were wrong and are not in the card.
+4. feature/look-anew (062ef57): Windows' verdict "its refresh is variable" is never taken back (the Deck's is). Starting at VRR it falls while the menu loads; 120 then runs on a timer of 119.88 instead of following.
+   Mended, 120 follows again, and the delay is the same as without (see 3). Gain: no slip of one refresh every 8 s or so at 120. Loss: a switch to FIFO ran at 98 frames a second for 3 s (before 1.7 s), because the
+   count began anew while the blanks already followed our own frames. Not taken in.
+5. Windows' screenshots (GDI) keep showing the last picture from before a live switch to FIFO in fullscreen. The game's own pictures go on, and the monitor's refreshes follow our frames: only the screenshot stands still.
+6. THE SLOW DRIFT AT 60 (fl-our-60, fl-up-60 of the comparison with 1.3.1), second by second, ms:
+   our cut before the read     9.3 7.5 5.3 3.4 2.2 1.9 1.8 2.0 2.0 1.7 1.5 1.6 1.7 2.0 1.9 1.7 1.7 1.9 2.0 1.8 1.9
+   flip to call                7.0 7.1 7.4 7.7 7.5 7.4 7.4 7.4 7.4 7.6 7.6 7.6 7.3 7.3 7.5 7.8 7.6 7.4 7.2 7.3 7.4
+   upstream's has no cut (0.0). G-Sync followed in both (call to refresh a constant 5.0 ms in ours), so it is not two clocks: the cut lags after a disturbance and catches up within 5 s. 1.9 ms from then on.
