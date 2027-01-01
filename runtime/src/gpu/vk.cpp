@@ -607,11 +607,27 @@ static void first_in_line() { // Linux raises no thread for a player by itself. 
     char c[300]; snprintf(c, sizeof c, "env -u LD_LIBRARY_PATH -u LD_PRELOAD busctl --system call org.freedesktop.RealtimeKit1 /org/freedesktop/RealtimeKit1 org.freedesktop.RealtimeKit1 MakeThreadHighPriorityWithPID -- tti %d %d -10 > /dev/null 2>&1", (int)getpid(), tid);
     const int r = system(c); errno = 0; const int nice = getpriority(PRIO_PROCESS, tid); kz_log("gpu: the thread that presents: rtkit %s, nice %d", r ? "refused" : "asked", nice); }
 #endif
+#ifndef _WIN32
+}
+void nap(uint64_t us); // runtime.cpp
+namespace rsx {
+#endif
+// One step of a wait for a moment `left` ns away: asleep at first, awake for the rest. Windows ends a sleep up to half a millisecond late. Linux is right to some 20 us (nap), and as no sleep here is longer than 500 us the
+// processor does not take the state it needs 350 us to come back from (the Steam Deck's C3, which is for 700 us and more). Looking at the clock for the last 1.2 ms of each frame was nearly all that this thread did there:
+// 1.7 ms a frame, out of 15 watts for everything. KZ_AWAKE_US: how long before the moment it stays awake.
+static void doze(double left) {
+#ifdef _WIN32
+    constexpr double AWAKE = 1e6, LEAST = 2e5; const auto sleep = [](u64 us) { sleep_us(us); };
+#else
+    static const double AWAKE = [] { const char* e = getenv("KZ_AWAKE_US"); return 1e3 * std::clamp(e ? atof(e) : 120., 0., 2000.); }(); constexpr double LEAST = 3e4; const auto sleep = [](u64 us) { nap(us); };
+#endif
+    if (left > AWAKE + LEAST) sleep((u64)std::min((left - AWAKE) / 1000, 500.)); else _mm_pause();
+}
 static void presenter_for_limiter() {
 #ifndef _WIN32
     first_in_line();
 #endif
-    double last_beat = 0; u64 handed = 0; u32 beats = 0, beats_late = 0; // handed: when the last picture was handed over, on a beat
+    double last_beat = 0; u64 handed = 0; u32 beats = 0, beats_late = 0, late_awake = 0; // handed: when the last picture was handed over, on a beat
     SetThreadDescription(GetCurrentThread(), L"gpu presenter"); thread_critical(); SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); double passes = 0, next = 0; u64 last_back = 0; int held_by = 0; double rough = 1; bool regular = false; /* do the pictures come at a pace even though nothing holds them? With a limiter the game cannot quite reach, it holds some and lets others pass: a pace that went and came with it was worse than none (the user's session of 29 December 2026: the mouse's cut on in 13 % of the pictures, 35 % of them off, 13 without, 7 with it always on) */ u32 shown = 0, empty = 0;
     for (;;) {
         ToShow f; bool waited = false; { std::unique_lock g(swap_mutex);
@@ -619,9 +635,9 @@ static void presenter_for_limiter() {
             g.unlock(); pace_images(); g.lock(); if (to_show.empty()) { waited = true; swap_cv.wait_for(g, std::chrono::microseconds(500)); if (to_show.empty()) continue; } f = to_show.front(); }
         while (vkWaitForFences(vk.dev, 1, &image_done[f.image], VK_TRUE, 300000) == VK_TIMEOUT) pace_images(); const double was_done = (double)gcm_time_ns(); // done, before the call: an overlay (RTSS) draws into the image inside of it, on this queue, and does not wait for the other one. With a reserve it is done long since
         if (pace_lock && wait_shown && present_id >= (u64)pace_lock) for (int n = 0; n < 8 && wait_shown(vk.dev, swap, present_id + 1 - pace_lock, 8000000) == VK_TIMEOUT; n++) pace_images();
-        if (double due = beat_for(last_beat); due > 0) { const double every = (double)kz_beat_blank.load(std::memory_order_relaxed) * kz_beat_count.load(std::memory_order_relaxed); if (beat_kind == 3 && kz_refresh_ns.load(std::memory_order_relaxed)) due += line_right(due, was_done); u64 now = gcm_time_ns(); beats++; beats_late += (double)now > due + 3e5; const double from = kz_beat_moves.load(std::memory_order_relaxed) && handed ? std::max(due, (double)handed + CATCH_UP * every) : due; while ((double)(now = gcm_time_ns()) < from) { pace_images(); if (from - (double)now > 1200000) sleep_us((u64)std::min((from - (double)now - 1000000) / 1000, 500.)); else _mm_pause(); } handed = now; last_beat = beat_kind == 2 || (beat_kind == 3 && !kz_refresh_ns.load(std::memory_order_relaxed)) ? due + beat_steer(due, was_done, every) : due; } else last_beat = 0;
+        if (double due = beat_for(last_beat); due > 0) { const double every = (double)kz_beat_blank.load(std::memory_order_relaxed) * kz_beat_count.load(std::memory_order_relaxed); if (beat_kind == 3 && kz_refresh_ns.load(std::memory_order_relaxed)) due += line_right(due, was_done); u64 now = gcm_time_ns(); beats++; beats_late += (double)now > due + 3e5; const double from = kz_beat_moves.load(std::memory_order_relaxed) && handed ? std::max(due, (double)handed + CATCH_UP * every) : due; const bool early = (double)now < from; while ((double)(now = gcm_time_ns()) < from) { pace_images(); doze(from - (double)now); } late_awake += early && (double)now > from + 1e5; handed = now; last_beat = beat_kind == 2 || (beat_kind == 3 && !kz_refresh_ns.load(std::memory_order_relaxed)) ? due + beat_steer(due, was_done, every) : due; } else last_beat = 0;
         const u32 vrr = kz_vrr_ns.load(std::memory_order_relaxed); const double cap = vrr ? vrr : port_settings().fps == -1 ? lag_cap() : 0; const bool held = lag_hold(cap); /* only UNCAPPED: at a rate of its own the engine has a clock already, and two of them drift against each other */ if (!cap) next = 0;
-        if (cap > 0 && !held) { u64 now = gcm_time_ns(); if (next == 0 || (double)now - next > cap) next = (double)now; while ((double)(now = gcm_time_ns()) < next) { pace_images(); if (next - (double)now > 1200000) sleep_us((u64)std::min((next - (double)now - 1000000) / 1000, 500.)); else _mm_pause(); } next = std::max(next + cap, (double)now + cap * .99); } // after one that came late the next is a whole step later: two pictures closer together than its shortest refresh a screen with a variable one cannot show
+        if (cap > 0 && !held) { u64 now = gcm_time_ns(); if (next == 0 || (double)now - next > cap) next = (double)now; while ((double)(now = gcm_time_ns()) < next) { pace_images(); doze(next - (double)now); } next = std::max(next + cap, (double)now + cap * .99); } // after one that came late the next is a whole step later: two pictures closer together than its shortest refresh a screen with a variable one cannot show
         VkPresentInfoKHR p{ VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; p.waitSemaphoreCount = 1; p.pWaitSemaphores = &sem_render[f.image]; p.swapchainCount = 1; p.pSwapchains = &swap; p.pImageIndices = &f.image; Timed times; p.pNext = timed(times, f.frame); VkPresentIdKHR named{ VK_STRUCTURE_TYPE_PRESENT_ID_KHR }; const u64 id = ++lag_id; const bool marks = held && lag_how == 1 && !p.pNext; if (marks) { named.swapchainCount = 1; named.pPresentIds = &id; p.pNext = &named; lag_marker(id, VK_LATENCY_MARKER_PRESENT_START_NV); } const u64 call = gcm_time_ns(); VkResult r;
         { audit::Span s(audit::PRESENT, f.frame); if (present_alone) r = vkQueuePresentKHR(present_queue, &p); else { std::lock_guard g(queue_mutex); r = vkQueuePresentKHR(vk.queue, &p); } }
         const u64 back = gcm_time_ns(); empty += waited; if (marks) lag_marker(id, VK_LATENCY_MARKER_PRESENT_END_NV);
@@ -629,7 +645,7 @@ static void presenter_for_limiter() {
         last_back = back; if (pace_file) pace_row({ 1, f.frame, f.flip, 0, 0, call, back }); shown_rows(f.frame);
         { std::lock_guard g(swap_mutex); gate_back = back; gate_frame = passes >= 1e6 && passes < 60e6 ? passes : 0; to_show.pop_front(); images_held--; if (r == VK_ERROR_SURFACE_LOST_KHR) surface_gone = swap_stale = true; else if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) swap_stale = true; else if (r < 0) VKC(r); else surface_lost_in_a_row = 0; } swap_cv.notify_all();
         if (++shown == 200) std::thread([] { for (int n = 0; n < 6; n++) { raise_driver(); sleep_us(5000000); } }).detach();
-        if (shown % 6000 == 0) { kz_log("gpu: a thread presents: %.2f ms a frame, none in reserve %u times in the last 6000", passes / 1e6, empty); empty = 0; if (beats) { kz_log("KZ_BEAT: %u frames on the grid, %u of them done too late for it", beats, beats_late); beats = beats_late = 0; } if (leave_at) kz_log("KZ_LEAVE_OUT: %u frames left out so far", left_out.load()); }
+        if (shown % 6000 == 0) { kz_log("gpu: a thread presents: %.2f ms a frame, none in reserve %u times in the last 6000", passes / 1e6, empty); empty = 0; if (beats) { kz_log("KZ_BEAT: %u frames on the grid, %u of them done too late for it, %u handed over more than 0.1 ms after their time", beats, beats_late, late_awake); beats = beats_late = late_awake = 0; } if (leave_at) kz_log("KZ_LEAVE_OUT: %u frames left out so far", left_out.load()); }
     }
 }
 static void presenter_main() {
