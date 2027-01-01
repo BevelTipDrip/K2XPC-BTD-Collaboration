@@ -1,0 +1,2 @@
+# storm.sh TAPE VAR=..: eight workers
+W=${W:-$(cd "$(dirname "$0")/../../../.." && pwd -W)}; t=$1; shift; cd "$(dirname "$0")"; env KZ_NATIVE=0 KZ_GAME_MODULE="$W/K2XPC-upstream/build/package/test-tapes/game/k2xpc_game.dll" KZ_UPDATE_NATIVE=1 KZ_PARTICLE_GROUPS=0 KZ_TAPE_NEAR=0 KZ_STORM_ALL=1 "$@" timeout 95 ./mut/K2XPC.exe --play-tapes "$W/captures/tapes/$t.tapes" wws02 2>&1 | grep -v "native code\|messages: each\|whole jobs"

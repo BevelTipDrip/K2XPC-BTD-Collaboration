@@ -27,7 +27,7 @@ related:
   - "[[particles-half]]"
   - "[[particles-before]]"
   - "[[particle-vertex]]"
-checked: 2026-12-31
+checked: 2027-01-01
 ---
 ## What it does
 
@@ -51,12 +51,15 @@ Formats (system 384 bytes, effect 3,408, emitter 4,128 + 80 of state, particle 1
 - **The sound's list** (parameters +8): +8 bytes used of 16 KB, +C count, +10 where, +14 address of the next number, +18 lock. An emitter's message, 48 bytes: 1, size, what (0 begins, 1 goes on, 2 over), number, name, emitter, +20 where it was. A hit's, 80 bytes: 2, size, +10 where, +20 wall,
   +30 direction, +40 the effect's sound (+C7C). A hit is heard if +C80 and +C7C are set and the speed is over +C84.
 - **Requests to the scene:** 96 bytes each from scene +160, counted at +30160: +0 what, +10 whom. 2 (+C4) and 6 (+D0) when an object ends, 5 a system has new ones (+7C), 8 move, with a matrix at +20. What the main thread does with 2, 5 and 6 is not known.
+- **Effect +A20, with objects:** place, speed and turn are in the system's space. At the end of each step the object's matrix (+E0) is put into the world with the system's own (object +20); the one at birth (+80), the rays and the hits stay as they are, the program does not turn them.
+- **Requests 4 and 3:** what belongs to an object at +C8 goes on for a step (+14 its length; directly after that object's 8), and the object has ended. Order for one object: 2, 3, 6.
+- **Time stands still** (+E0 equal to +D0, the pause menu): the whole job is done, but nothing ages or ends, the places before are not written again, and each emitter leaves out two draws of random numbers. What ends where it hits (+C69) stays in the list as dead until time goes on.
 - **New object:** +C0 is the next entry of the effect's list (+88 count, +8C address), in turn; +80 its matrix at birth. It asks for a ray at once.
 
 ## Interactions
 
 - [[particles-before]]: what is overwritten has to be kept for the draw lists first (`keep`). With [[particles-half]] there are half as many of these jobs.
-- **Left to the translated program since the evening of 31 December: nothing that the game has shown.** What no tape shows goes back: an emitter with a sound and spots (+CA8), objects that own something at +C8, effects with (+A20), objects without a ray each, emitters with (+C: 40), more than 16 emitters, vertices of kind 2, time standing still. The log line `KZ_UPDATE_NATIVE: n left to the program` names the reasons.
+- **Left to the translated program since the evening of 31 December: nothing that the game has shown.** What no tape shows goes back: an emitter with a sound and spots (+CA8), objects without a ray each, emitters with (+C: 40), more than 16 emitters, vertices of kind 2, time that runs backwards. (Objects with an owner at +C8, effects with (+A20) and time standing still are native since 1 January 2027: Blood Meridian and the pause menu.) The log line `KZ_UPDATE_NATIVE: n left to the program` names the reasons.
 - `KZ_TAPE_RARE=1` records only updates that would be given back ([[job-tapes]]).
 
 ## Evidence
@@ -71,5 +74,7 @@ Formats (system 384 bytes, effect 3,408, emitter 4,128 + 80 of state, particle 1
 - 2026-12-28: written by a sub-agent from the translated program.
 - 2026-12-31: the rest, by a sub-agent, after the count of what is given back ([data](../../docs/data/cheaper-work-2026-12-31.txt), 2 and 4e; each such job loads 150 KB of program). Six tapes, tolerance 0: as often right as the translated program (blast-rare 2,468 of 2,500, bridge-rare 2,291 of 2,500, bridge-updates 3,905 of 4,000, particles, level2, tasks as before), 8 to 11 us to 1.2 to 2.0. 30,000 changed jobs: one differs, in a number nobody uses. Eight workers on the same lists, 324,000 runs: 0 wrong.
 - Found with it: an object that stays where it hits (+C68) got the place of the hit as its place before the step. No older tape had one.
+- 2027-01-01: **objects with an owner (+C8), effects in their system's space (+A20), and time standing still**, by a sub-agent ("Yes, you can work on those three rewrites"). In Blood Meridian one job in five went back for the first two ([data](../../docs/data/blood-meridian-2026-12-31.txt)). Tape `blood-updates`: 2,500 of 2,500 natively, as often right as translated (2,412), 6.8 to 1.4 us. Changed jobs 42,000, groups with their vertices 241, eight workers 530,000 runs: 0 wrong. In the game on the PC (a fight there, then the pause menu): nothing given back.
+- Pitfall: the fourth numbers of places and of a ray's way hold anything, also what is no number for the processor.
 - At first it read lines that others change plainly (`j.in`) and counted past `line_update`: 890 of 1,200 right in the player that writes again what others wrote. In the game such reads would mostly have been fine; the tape could not tell.
 - The tag calls to the job manager are left out: the bit is touched only by the two calls themselves, and what giving back a tag also does, the job manager does twice between two jobs anyway.

@@ -1,0 +1,4 @@
+# many.sh SEED [VAR=..]: changed jobs of the tapes at once, each some 80 s; the sums
+D=${D:-$(cd "$(dirname "$0")" && pwd)}; s=$1; shift
+i=0; for a in "blood-updates 40 11" "blood-updates 40 11" "blood-updates 40 11" "blast-rare 40 11" "bridge-rare 40 11" "particles 40 7" "bridge-updates 40 17"; do set -- $a "${@:4}"; i=$((i+1)); (MAX=97 LINES=900 py -3.14 $D/m.py $1 $2 $((s+i*1000)) KZ_MUT_STEP=$3 KZ_MUT_PHASE=$(((s+i)%$3)) $EXTRA > $D/many-$i.txt) & done; wait
+cat $D/many-*.txt | grep "^mutants\|stopped"; cat $D/many-*.txt | grep differs | awk '{a[$2]+=$3} END {for(k in a) print "  ",k,a[k]}' | sort -k2nr | head -20; cat $D/many-*.txt | grep "reached:" | sed 's/.*reached: //' | awk '{n=$NF; $NF=""; a[$0]+=n} END {for(k in a) printf "%s%d; ",k,a[k]; print ""}'; grep -h "^job" $D/many-*.txt | head -${SHOW:-12} | cut -c1-300; grep -h "left to the program:" $D/many-*.txt | tail -3
