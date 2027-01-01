@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-111 card(s).
+112 card(s).
 
 ## runtime
 
@@ -99,6 +99,7 @@ _the RSX command stream to Vulkan: shaders, surfaces, textures, pipelines, MSAA,
 
 | ID | Status | Default | To upstream | Title |
 |---|---|---|---|---|
+| [ahead-auto](renderer/ahead-auto.md) | active | off | no | FRAMES AHEAD on AUTO: 2 on the Steam Deck while the chip needs most of a frame's time (KZ_AHEAD_TIGHT) |
 | [card-watch](renderer/card-watch.md) | active | off | no | KZ_CARD_WATCH: a thread waits for the card, the drawing thread only looks |
 | [copies-later](renderer/copies-later.md) | rejected | off | no | KZ_COPIES_LATER: copies before a label only when it is stored |
 | [custom-cap](renderer/custom-cap.md) | active | on | candidate | FRAME RATE: CUSTOM: any cap to a thousandth, on a beat that gives way to a late frame |

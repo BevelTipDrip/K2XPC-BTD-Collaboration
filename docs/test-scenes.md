@@ -8,7 +8,7 @@ this PC only (they hold data of the game). `tools/k2xauto.py` knows the same lis
 | What it is for | Save | View | How long | Notes |
 |---|---|---|---|---|
 | **An explosion**: the canisters in the guard tower | `route-canisters` | `route/blast` | about 36 s, then the view is held | trimmed from the user's recording. Read it with `tools/k2xblast.py` (it finds the explosion by its rays). With a recorder: `KZ_WAITS_LAST=150` or more, else the start fills it. God mode on. On the Deck: `--views route` |
-| **The bridge** (balcony): the drawing thread, frame spikes | `route-balcony` | `route/balcony` | some 2 min, then the view is held for `--seconds` | God mode on. 48 s of the held view for a judgement, 12 s are too few |
+| **The bridge** (balcony): the drawing thread, frame spikes | `route-balcony` | `route/balcony` | some 2 min, then the view is held for `--seconds` | God mode on. 48 s of the held view for a judgement, 12 s are too few. **Also on the Deck** (the user, 2026-12-31): `k2xdeck.py run NAME --save route-balcony --route balcony --views route,still`; there the way itself is the test, the card is full on it |
 | **The mounted gun and the burning building**: a battle | `route-spikes` | `route/spikes` | some 75 s, then the view is held | the fight goes differently each time |
 
 **Not for tests:** `canisters.raw`, `canisters.route` (the user's whole recording: more than three times as long as `blast`), `balcony.raw`, `spikes.raw`, `spikes-asplayed.txt` (recordings as they came), `aim`, `walk`, `selftest` (steps on the way to the others).

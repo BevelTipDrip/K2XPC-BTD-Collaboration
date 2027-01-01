@@ -53,12 +53,17 @@ def setup():
 PACING = {'fps': '0', 'frames_ahead': '0', 'input_wait': '0', 'frame_reserve': '0', 'refresh_lead': '0', 'input_delay': '0'}
 
 
+ROUTES = {'blast': 'route-canisters', 'balcony': 'route-balcony', 'spikes': 'route-spikes'}      # the known good ones and the save each begins from: docs/test-scenes.md
+
+
 def run(a):
+    if 'route' in a.views.split(',') and ROUTES.get(a.route) != a.save:
+        sys.exit('the route %s begins from the save %s, not %s: docs/test-scenes.md' % (a.route, ROUTES.get(a.route, '? (not a known good one)'), a.save))
     if ssh('pgrep -x K2XPC >/dev/null || pgrep -f "[S]teamLaunch AppId" >/dev/null; echo $?') == '0':
         sys.exit('a game runs on the Deck: left alone')
     number = shortcut()
     pairs = lambda t: dict(x.split('=', 1) for x in t.split(',') if x)
-    job = {'name': a.name, 'set': pairs(a.set), 'settings': dict(PACING, **pairs(a.settings)), 'seconds': a.seconds, 'views': a.views.split(','), 'save': a.save, 'gpu': a.gpu, 'player': a.player, 'jobs': a.jobs, 'program': a.program, 'pin': a.pin, 'cores': [int(x) for x in a.cores.split(',') if x], 'nice': a.nice}
+    job = {'name': a.name, 'set': pairs(a.set), 'settings': dict(PACING, **pairs(a.settings)), 'seconds': a.seconds, 'views': a.views.split(','), 'save': a.save, 'gpu': a.gpu, 'player': a.player, 'jobs': a.jobs, 'program': a.program, 'pin': a.pin, 'route': a.route + '.route', 'cores': [int(x) for x in a.cores.split(',') if x], 'nice': a.nice}
     ssh('rm -f %s/out/%s.json' % (THERE, a.name))                 # an earlier run of that name is not this one's result
     ssh('cat > %s/next.json' % THERE, data=json.dumps(job))
     ssh(SESSION + 'timeout 15 steam steam://rungameid/%d >/dev/null 2>&1 < /dev/null' % number)
@@ -120,6 +125,7 @@ q.add_argument('--settings', default='')
 q.add_argument('--seconds', type=float, default=20)
 q.add_argument('--views', default='still,swing')
 q.add_argument('--save', default='heavy-level2')
+q.add_argument('--route', default='blast', help='which one the view "route" plays: blast (save route-canisters), balcony (route-balcony), spikes (route-spikes); "--views route,still" also measures the view it ends in')
 q.add_argument('--player', action='store_true', help='the build without tools for development')
 q.add_argument('--cores', default='', help='the game on these processors only, from the first view on: 0,1,2,3,4,5 leaves one core (6 and 7 are its halves) to the compositor')
 q.add_argument('--nice', type=int, default=0, help='all threads of the game that much further back in the queue (1 to 19), from the first view on')

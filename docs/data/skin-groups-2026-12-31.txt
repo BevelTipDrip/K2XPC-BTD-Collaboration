@@ -58,3 +58,17 @@ THE DECK'S FRAME LIMIT AND THE PACING AT 80 Hz (18:25 to 18:40; limiter switched
 - The limiter's 25 ms: with it every swapchain is made FIFO (docs/steam-deck.md). It is the limiter, not the tearing switch, which stood at off in all of these.
 - Standing still at AUTO refreshes are missed in small clusters. The pictures are called for in time, but the chip needs some 10 of the 12.5 ms (1,040 MHz, 99 % busy), so some are hardly done then [inferred: more lead helps a little, one more frame ahead does it].
 - A lead of 2 ms is too late for the next refresh: each picture waits for the one after it (12.1 ms), 5 ms more than AUTO, for nothing once two frames are ahead.
+
+THE WAY TO THE BRIDGE ON THE DECK (18:45 to 19:10; the user: "You should use the replay from my desktop that's on the bridge with God mode"; save route-balcony, balcony.route, 64 s, ends 0.19 m from its place; then the view it ends in, held). 80 Hz, limiter
+off, FRAME RATE AUTO. Refreshes without a new picture, way | held view (20 s):
+  1 ahead (br-auto)                     133 | (0)     1 / 0.1 % low 39 / 35         age of the picture 31 ms       ((0): another scene stood there in this run, 525 draws and not 2,300: does not count)
+  2 ahead (br-two)                       20 | 2       56 / 40                       44
+  1, input wait 4 ms to spare (br-w4)   174 | 40      39 / 38     no help, and the user: "The input latency here is a non issue, holding a stable 80 FPS is way more impactful on player experience"
+  1, input wait 8 (br-w8)               143 | 24      39 / 34
+  AUTO as built (feature/ahead-auto 3443b6a; recording build): goes to 2 at 24.2 s, a second into play (79 and 80 %)
+     bq-1    23 | 0      54 / 40          bq-2    55 | 10     42 / 38          bq-long 29 | 12 (55 s, 10 of them in its first 5 s)     50 / 39
+- The card needs 11.0 to 11.4 of 12.5 ms on the way, and 10.5 to 11.3 in the held view: AUTO rightly stays at 2 there. (First written as 7.6 to 8.2: that was br-auto's other scene.)
+     bq-back (line at 85 %, to see it go back)   41 | 12     went to 2 at 60.5 s (91 %), and had no reason to go back
+- The way back to 1 is tested with made-up frames only (tools/linux/deck/aheadtest.py, 16 cases, 0 wrong).
+- What is left on the way: from its twelfth second on the Deck stands at its 15 W, chip and processor together. The misses lie all over that stretch. That is for less work, not for pacing.
+- At 60 Hz nothing of this was tried with the new build; by the earlier runs (card at 50 to 70 %) it stays at 1 there.
