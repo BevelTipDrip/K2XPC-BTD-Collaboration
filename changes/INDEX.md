@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-112 card(s).
+114 card(s).
 
 ## runtime
 
@@ -103,6 +103,7 @@ _the RSX command stream to Vulkan: shaders, surfaces, textures, pipelines, MSAA,
 | [card-watch](renderer/card-watch.md) | active | off | no | KZ_CARD_WATCH: a thread waits for the card, the drawing thread only looks |
 | [copies-later](renderer/copies-later.md) | rejected | off | no | KZ_COPIES_LATER: copies before a label only when it is stored |
 | [custom-cap](renderer/custom-cap.md) | active | on | candidate | FRAME RATE: CUSTOM: any cap to a thousandth, on a beat that gives way to a late frame |
+| [draw-records](renderer/draw-records.md) | active | off | no | KZ_DRAW_RECORDS: a draw's vertex constants are found by a number that comes with it (1), and equal draws in a row are one call (2) |
 | [draw-unchanged](renderer/draw-unchanged.md) | active | off | no | KZ_DRAW_SAME: a draw works out again only what has changed since the one before |
 | [early-block-labels](renderer/early-block-labels.md) | active | off | no | KZ_EARLY_BLOCKS: the label that gives a 256 KB block of frame memory back (E0010480) is stored when the queue reaches it, not behind pixel counts |
 | [f9-recorder](renderer/f9-recorder.md) | active | on | submitted | The F9 recorder takes the registers from the renderer when a recording starts, instead of following every command |
@@ -127,6 +128,14 @@ _the RSX command stream to Vulkan: shaders, surfaces, textures, pipelines, MSAA,
 | [textures-stay](renderer/textures-stay.md) | active | on | submitted | Textures stay on the card for 20 seconds, up to an eighth of its memory; four times as many texture sets are kept |
 | [vertex-keep](renderer/vertex-keep.md) | active | off | submitted | KZ_VERTEX_KEEP: the level's geometry stays in video memory until it changes; a range drawn twice in a batch is sent once |
 | [vertex-vram](renderer/vertex-vram.md) | active | off | submitted | KZ_VERTEX_VRAM: vertex memory in video memory written through the PCIe BAR; the vertex ring is written in place, with no copy or barrier per batch |
+
+## present
+
+_presenting a frame: frame pacing, display sync, frame limit, V-sync, input-to-picture latency_
+
+| ID | Status | Default | To upstream | Title |
+|---|---|---|---|---|
+| [less-spinning](present/less-spinning.md) | active | on | no | Linux: the presenting thread sleeps until 0.12 ms before its call, instead of watching the clock for 1.2 ms |
 
 ## launcher
 

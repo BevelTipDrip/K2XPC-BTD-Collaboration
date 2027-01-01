@@ -1,10 +1,10 @@
 ---
 id: ray-memory
 title: "KZ_RAY_MEMORY: particle rays answered from surfaces hit lately and from one long ray along a particle's way"
-digest: "Only hits are kept as surfaces, never 'nothing there'. A job's first ray is always cast by the job itself. Check a change with KZ_RAY_MEMORY_CHECK=1 first."
+digest: "Off since ray casts are native: it costs more than it saves. Only hits are kept as surfaces. Check a change with KZ_RAY_MEMORY_CHECK=1 first."
 chapter: often
 plain: "Every particle asked the world what it hits in every frame: 230 times a second instead of the console's 30. Now it asks about every 33 ms; in between, the surface it hit last or one longer ray answers."
-gain: "about 64 % fewer rays; SPU work 49 → 42 ms a frame, 1 % low 126 → 133 fps in a heavy view, none in a light one"
+gain: "with translated ray casts about 64 % fewer rays, SPU work 49 → 42 ms a frame; with native ones none, off since 31 December"
 area: spurs
 status: active
 default: off
@@ -33,7 +33,7 @@ depends_on:
   - "[[ray-split]]"
 related:
   - "[[particle-rays]]"
-checked: 2026-12-23
+checked: 2026-12-31
 ---
 ## What it does
 
@@ -91,3 +91,4 @@ Every particle casts a ray in every drawn frame, about 1,000 a frame at 10 us ea
 - 2026-12-23: built, run, merged into `work`.
 - A check mode must not learn from the rays it only casts to compare, or every answer is one frame old and old ones are never tested.
 - `min`, `max`, `far` and `near` are macros of the Windows headers.
+- 2026-12-31: **off by default.** The user: "Is it even necessary with the SPU re-writes? It looks like it's technically cheaper to turn it off now." In an explosion on the PC the ray jobs take 1.58 ms a frame without it, 1.87 with it ([data](../../docs/data/cheaper-work-2026-12-31.txt), 1); on the Deck's way to the bridge no difference. The sounds' rays (`KZ_SOUND_RAYS`) and [[ray-split]] are switches of their own and stay on. Still to check: the explosion on the Deck.

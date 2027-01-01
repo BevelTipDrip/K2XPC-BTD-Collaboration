@@ -6,7 +6,9 @@ state: in progress
 priority: high
 opened: 2026-12-31
 updated: 2026-12-31
-cards: []
+cards:
+  - "[[less-spinning]]"
+  - "[[draw-records]]"
 issues:
   - "[[deck-pacing]]"
   - "[[first-release]]"
@@ -16,7 +18,12 @@ docs:
   - data/long-ticks-2026-12-31.txt
   - data/particle-crash-2026-12-31.txt
 ---
-## Now (2026-12-31, 20:00): at 80 Hz the 15 watts are the limit, and the processor takes half of them
+## Now (2026-12-31, 20:40): the candidates are being built, the Deck has still to measure them
+
+The user: "The first two fixes make sense [...] I also think the native job manager and cheaper drawing are worth it." Built: [[less-spinning]], the ray memory off ([[ray-memory]]), draws with numbers ([[draw-records]], off). Being written: the kinds of particle updates that
+are still given back ([[particle-update]]; by frequency in the data) and a native way through the job manager for jobs that are native themselves. [Data](../docs/data/cheaper-work-2026-12-31.txt): the PC only, the Deck was asleep.
+
+## Before (2026-12-31, 20:00): at 80 Hz the 15 watts are the limit, and the processor takes half of them
 
 [Data](../docs/data/deck-cpu-2026-12-31.txt). On the way to the bridge the cores take 7 to 8 W, the graphics chip 3 to 4 at 1,050 of 1,600 MHz; a chip fixed at 1,400 takes 2 W from the cores and misses four times as many refreshes. 51 ms of processor time a frame: SPU workers
 22, drawing 16, main thread 9. Candidates, by what they might bring (ms a frame, estimated) and risk: the presenting thread's spinning (1.5, low); the particle updates that are given back, five a frame in a fight (1, medium); a native job manager (1.5 to 2, high);

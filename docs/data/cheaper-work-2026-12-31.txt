@@ -1,0 +1,24 @@
+LESS WAITING AWAKE, NO RAY MEMORY, THE REASONS FOR UPDATES THAT ARE GIVEN BACK, AND DRAWS WITH NUMBERS, 2026-12-31, 20:05 to 20:35
+Branches feature/less-spinning and feature/draw-records, on top of feature/ahead-auto. The Deck was asleep: everything here is the PC (Ryzen 7 7800X3D, RTX 4090). What was made for the Deck is not measured there yet.
+
+1. THE RAY MEMORY IN AN EXPLOSION (save route-canisters, route blast, 60 fps, every job recorded; tools/k2xblast.py; runs rmx-on, rmx-off; one each)
+                                 with (33)      without
+     rays a frame                 1,336          1,371       of these answered from memory: 420, 0
+     ray jobs, wws04, ms a frame   1.87           1.58       in 38.8 and 38.9 jobs
+     all jobs, worker-ms           6.7            6.5
+     longest frame, ms             18.1           18.2
+   Without it more rays are cast and the jobs are shorter all the same. On the Deck's way to the bridge it made no difference (deck-cpu-2026-12-31.txt, 4). Off by default since.
+
+2. WHY UPDATES OF PARTICLES ARE GIVEN BACK (KZ_UPDATE_NATIVE's line in the log)
+     explosion, 8,192 in all: an emitter's first step 4,710; an emitter that is heard 1,998; new ones with (+7C) 696; an object that owns something ends 540; new objects 226; an object that hits, heard 22
+     the way to the bridge, 1,024 in a sample: an emitter that is heard 580; new objects 275; first step 91; an object that hits, heard 39; an object that owns something ends 26; new ones of an emitter with (+C: 2) 13
+   Recorded at 60 fps, translated: 7,929 given back in the explosion's run, 57,660 on the way to the bridge.
+
+3. DRAWS WITH NUMBERS (KZ_DRAW_RECORDS), a picture recording of the battle on the beach (F9 of 05:22, 3,471 draws a frame), replayed
+     pictures of 0, 1 and 2: the same to the last bit, both frames. Vulkan's checks: 0 errors
+     draws with indices handed over in one call each: 100,097; with 2: 66,312 calls; with equal fragment constants kept as one copy, too: 53,907. In the second level 6.43 million draws in 3.52 million calls
+     what ends a row (of 200,000 ends, before the last step; several can hold): other fragment constants 187,780 (43,246 of them nothing else), other textures 132,315, another pipeline 129,855, other state 16,524, another kind of index 2,961
+     recorder on NVIDIA's driver, us a draw, by turns: 0: 0.445, 0.447 | 1: 0.439, 0.436 | 2: 0.455, 0.442. In the second level: 0: 0.280, 2: 0.270. So nothing to gain there, as worked out before (issues/drawing-thread.md)
+     renderer tests, scenes, six ways (1; 2; 2 without dynamic state; 2 with KZ_DRAW_SAME, KZ_VERTEX_KEEP, KZ_INDEX_KEEP; 2 with D32 and KZ_SKIN_CARD): 762 and 778 checks, 0 failures, 0 validation errors
+   What it is for is Mesa's driver: 4.5 ms a frame of the Deck's recorder for some 2,400 draws, 1.9 us each, nearly all inside the driver. Not measured yet.
+   Tried for that on the PC: Mesa's driver for AMD without a card. 26.1 no longer has that mode, 25.0.7 stops at the first image. The replayer for Linux is built; on the Deck it can measure the recorder without the game.

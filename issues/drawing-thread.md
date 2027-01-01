@@ -24,7 +24,11 @@ docs:
   - data/f9-recorder-2026-12-24.txt
   - data/series-second-half-2026-12-24.txt
 ---
-## Now (2026-12-31, 16:00): at the bridge it is not the limit any more
+## Now (2026-12-31, 20:40): the buffer and the merged draws are built, for the Deck
+
+[[draw-records]]: a draw's constants by a number in one buffer, and draws in a row that differ in nothing else as one call: 100,000 draws in 54,000 calls, the same picture. On the PC nothing gained (0.28 to 0.27 us a draw), as worked out before. To be measured on the Steam Deck, whose driver takes 1.9 us a draw.
+
+## Before (2026-12-31, 16:00): at the bridge it is not the limit any more
 
 With [[draw-unchanged]] and [[skin-card]] it needs 3.1 to 3.3 ms a frame there, not 4.0; on the screen 1 % / 0.1 % low 193 / 176 and 192 / 172 to 237 / 207 and 237 / 226 ([data](../docs/data/skin-card-2026-12-31.txt), 6). In the PC's test version (setup/skin-and-sound-2026-12-31 b51151a), waiting for the user's own try.
 Later, agreed with the user: one buffer for the data of all draws ("we can attack the buffer later"), then the shadow maps' draws merged.
