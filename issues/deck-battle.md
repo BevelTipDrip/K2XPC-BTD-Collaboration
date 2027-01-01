@@ -9,6 +9,7 @@ updated: 2027-01-01
 cards:
   - "[[less-spinning]]"
   - "[[draw-records]]"
+  - "[[physics-lock]]"
 issues:
   - "[[deck-pacing]]"
   - "[[first-release]]"
@@ -23,8 +24,10 @@ docs:
 [Data](../docs/data/blood-meridian-2026-12-31.txt), 6: in the user's fight 2 and 2 refreshes missed, not 7 to 37, 1 % / 0.1 % low 80 / 60, not 47 to 73 / 28 to 49; all jobs 13.0 ms a frame, not 17. Most of it is the visibility ([[visibility-native]], the level's hiders), then [[particle-update]] and [[reverb-native]]. Branch setup/blood-2026-12-31.
 
 **The physics** (the user: "start with making the heavy physics steps cheaper, I don't think we want to mess with when the game gets the physics results": so the results stay when they are). It is not heavy: a step is stalled when a worker loses its core while it holds the lock of Havok's queue (data, 7).
-**Decided (the user, 2027-01-01): the queue and its lock natively** ("#2 is the "correct" fix in my opinion, so I'd go for that"): a third of the workers' time in the physics is waiting in front of it. Comes after the release 0.2.0 ([[first-release]]).
+**Decided (the user, 2027-01-01): the queue and its lock natively** ("#2 is the "correct" fix in my opinion, so I'd go for that"). **The lock is done: [[physics-lock]]** (feature/physics-lock, local, on by default there; not in 0.2.0). With four busy programs beside the game the main thread's waits over 4 ms halve (429 and 477 to 211 and 236), the longest from 14 and 23 to 7 and 10 ms; the missed refreshes stay (some 700), because such a load takes the time from everything. Without load: no wait over 4 ms, 9 refreshes missed.
+**The rest of the queue is not worth it by these numbers**: the lock is held for 0.07 ms a frame in all. The user has not been asked about that yet.
 Not chosen: the game's threads before other programs on the Deck (rtkit, as [[less-spinning]] does for the pictures).
+Open: most of the workers' waiting (30 % of their time in the physics) is for work that is not there yet, not for the lock.
 
 ## Before (2026-12-31, 23:35): Blood Meridian hands work back; three rewrites begun
 

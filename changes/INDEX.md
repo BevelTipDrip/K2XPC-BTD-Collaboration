@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-115 card(s).
+116 card(s).
 
 ## runtime
 
@@ -66,6 +66,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [particles-late](spurs/particles-late.md) | rejected | off | no | KZ_PARTICLES_LATE: the draw lists begin without waiting for the particle update (rejected) |
 | [physics-awake](spurs/physics-awake.md) | rejected | n/a | no | KZ_PHYSICS_AWAKE=us: the physics' tasks look longer for their next job before they sleep |
 | [physics-first](spurs/physics-first.md) | active | off | candidate | KZ_PHYSICS_FIRST=1: Havok's tasks and the ray casts before all other jobs, as the main thread waits for them |
+| [physics-lock](spurs/physics-lock.md) | active | on | no | KZ_PHYSICS_LOCK: the lock of Havok's job queue, taken natively: who waits stops nobody |
 | [physics-native](spurs/physics-native.md) | active | off | candidate | KZ_COLLIDE_WHOLE, KZ_INTEGRATE_NATIVE: the common part of the physics (elf01, elf00) natively |
 | [physics-tasks](spurs/physics-tasks.md) | rejected | n/a | no | KZ_PHYSICS_TASKS=6: Havok's collisions on six SPU workers instead of the four the game asks for |
 | [probes-native](spurs/probes-native.md) | active | off | candidate | KZ_PROBES_NATIVE: the light at the place of an object (wws05) in C++, as a job or without one |
