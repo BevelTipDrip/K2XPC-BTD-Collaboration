@@ -40,7 +40,26 @@ HOW: upstream's official download as it is (up-*), and the same source (tag v1.3
    explosion            77.4  40 / 33 | 14.0 %          -                                        88.8  58 / 30 | 1.3 %
    Upstream holds the chip at 1000 MHz while playing unless one switches it off; ours leaves it alone. That is not what makes the difference.
 
-3. THE MOUSE (PC, second level, turning; a test mouse of some 1000 reports a second). How far the time that the turn in a picture stands for is off from the time between the pictures: over 1 ms in 16 % of upstream's pictures (22 % in the official download), worst 1 % 2.1 and 3.7 ms; in ours 0.0 %, worst 1 % 0.02 ms (20.9 % without our cut).
-   Upstream takes all that has arrived when the camera asks (`hand()`); ours cuts at an even time by the reports' own times ([[mouse-cut]]). Upstream's record allows it for about half of its pictures only. tools/k2xhand_upstream.py, k2xhand.py.
+3. FROM THE HAND TO THE SCREEN (PC; tools/k2xe2e.py, 03:12 to 03:34). From any moment the hand moves until the first picture with the movement begins to be drawn on the panel; ms, middle / worst 1 %. Not in it, the same for both: mouse and USB, Windows' way to the game, the panel's way from top to bottom (4.2 ms) and its response
+                                   upstream 1.3.1          ours 0.2.0, FRAMES AHEAD AUTO     1              0
+   bridge, MONITOR / VRR           18.6 / 25.3             23.0 / 25.8                      22.4 / 25.3    19.1 / 21.9
+   bridge, UNCAPPED                16.0 / 22.3             17.2 / 23.6
+   second level, a steady turn     18.2 / 22.7             22.6 / 24.9                                     18.4 / 20.7
+   the same, FRAME RATE 120        20.9 / 26.9             24.8 / 29.0
+   the same, FRAME RATE 60         35.4 / 43.7             39.5 / 52.0
+   How even ours is with fewer frames ahead at VRR, 1 % / 0.1 % low, longest: bridge AUTO 237 / 229, 1: 237 / 236, 0: 237 / 230; second level turning AUTO 237 / 237, 1: 225 / 118, 0: 237 / 236 (one run each). So 0 costs nothing in these scenes, and is as quick as upstream.
+   PROOF, from the picture itself: a program of its own watched the monitor (tools/capture/screenwatch.cpp, Desktop Duplication) while single real mouse reports (SendInput) turned the view; the first picture that changes, against what k2xe2e.py says for that report (tools/k2xwatch.py), middle:
+     upstream MONITOR 16.5 ms after the hand, 18 of 18, 0.4 later than said; ours AUTO 21.0, 19 of 19, 0.3 earlier; ours 0 ahead 16.0, 18 of 18, 0.5 earlier. At 60 with the script's own movement: 29 of 29 in both, 0.3 and 0.2 later.
+     If a picture showed the read of one frame later it would be 4 ms off at full speed and 16 at 60: ruled out.
+   k2xlatency.py is WRONG for these runs (upstream's mark is 1.4 ms before its call since its presenting thread; at a fixed rate it credits a picture with the refresh before its own; it sorts our cut into the frame before): use k2xe2e.py. One run of upstream with the script's own movement at MONITOR (fl-up-mon)
+     showed 49 ms: the thread that reads the script's file ran only every 16 ms there. A test's fault; real reports do not go that way.
 
-Not compared: how the picture looks, delay from the hand to the screen, a processor or card of another kind, AMD and Intel cards on Windows, online play.
+4. THE MOUSE (PC, second level, a pan of 49 degrees a second sent through Windows; tools/k2xturn.py): how far the turn between two pictures, as the game drew it, is off from the time between them on the screen
+                                   upstream 1.3.1                              ours 0.2.0 (AUTO)                 ours, 0 ahead
+   1,000 reports a second          over 1 ms 17.8 %, worst 1 % 3.35 ms         0.0 %, 0.15 ms                    0.0 %, 0.14 ms
+   8,000 reports a second          over 1 ms 17.7 %, worst 1 % 3.88 ms         0.1 %, 0.28 ms                    0.0 %, 0.27 ms
+   At 3840 wide and 95 degrees a picture should move by 6.5 pixels; the worst 1 % are 5 to 6 pixels off in upstream's, 0.2 to 0.4 in ours.
+   Upstream takes all that has arrived when the camera asks (`hand()`); ours cuts at an even time by the reports' own times ([[mouse-cut]]).
+
+The page made of this: <workspace>/captures/compare-1.3.1 (build.py fills page.html from the recordings).
+Not compared: how the picture looks, a processor or card of another kind, AMD and Intel cards on Windows, online play.

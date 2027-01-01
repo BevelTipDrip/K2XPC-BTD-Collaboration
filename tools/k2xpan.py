@@ -36,6 +36,19 @@ def pan(counts, reports, seconds):
     print('sent %d counts in %d reports, %d of them over 0.3 ms late' % (sent, n, late))
 
 
+def nudge(seconds):
+    """single reports of 200 counts to and fro at random gaps; when each was sent goes to the file K2X_NUDGE, in ns of QueryPerformanceCounter (k2xwatch.py)"""
+    import os, random
+    ctypes.windll.kernel32.SetPriorityClass(ctypes.c_void_p(-1), 0x80); send(0); T, end, n = [], time.perf_counter_ns() + seconds * 1e9, 0
+    while True:
+        at = time.perf_counter_ns() + int((.45 + random.random() * .3) * 1e9)
+        if at > end: break
+        time.sleep(.4)
+        while (now := time.perf_counter_ns()) < at: pass
+        send(200 if n % 2 == 0 else -200); T.append(now); n += 1
+    open(os.environ['K2X_NUDGE'], 'w').write('\n'.join(map(str, T))); print('%d nudges' % n)
+
+
 def read(path):
     s = open(path, encoding='utf-8', errors='replace').read(); L = [(int(a) / 1e4, float(b)) for a, b in re.findall(r'lat cam (\d+) (-?[\d.]+)', s)]
     a = np.array(L); d = (np.diff(a[:, 1]) + 540) % 360 - 180; t = a[1:, 0]
@@ -49,6 +62,7 @@ if __name__ == '__main__':
     if len(sys.argv) < 2 or sys.argv[1] in ('-h', '--help'): sys.exit(__doc__)
     if sys.argv[1] == 'read':
         for p in sys.argv[2:]: read(p)
+    elif sys.argv[1] == 'nudge': nudge(float(sys.argv[3]))
     elif sys.argv[-1] == 'clicks':
         for f, d in ((2, 0), (4, 0), (8, 0), (16, 0), (0x800, 120), (0x800, -120)): send(0, f, d); time.sleep(.15)
     else: pan(float(sys.argv[1]), float(sys.argv[2]) if len(sys.argv) > 2 else 1000, float(sys.argv[3]) if len(sys.argv) > 3 else 12)

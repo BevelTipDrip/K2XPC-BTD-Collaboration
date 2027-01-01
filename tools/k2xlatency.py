@@ -1,5 +1,7 @@
 """From the hand to the screen: how late a turn of the view is seen, and how even the pictures come. For the author's build and ours alike.
 
+**Since 2027-01-01 use k2xe2e.py**: this one is wrong for upstream from 1.1.7 on, for a screen at a fixed rate, and for ours with KZ_MOUSE_CUT (docs/data/upstream-1.3.1-2027-01-01.txt, 3).
+
     py -3.14 kb/tools/k2xlatency.py RUN [RUN ..]    runs of k2xauto.py with K2X_REFRESH=1 and KZ_LATENCY=1,KZ_PRESENT_LOG=1 (ours with the presenting thread: KZ_PACE_LOG=<captures>/auto/RUN.pace, too)
     py -3.14 kb/tools/k2xlatency.py --test          made-up runs whose answer is known
 
