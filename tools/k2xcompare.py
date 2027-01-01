@@ -2,6 +2,8 @@
 
 PC (k2xauto.py with K2X_REFRESH=1, KZ_PACE_LOG): the time between the calls that present (what RTSS shows), and the refreshes of the monitor, seen from outside: those without a new call since the one before show the same picture again. Refreshes alone say nothing:
 with a fixed rate they are even whatever the game does. Deck (k2xdeck.py): the calls, and when each picture was on the screen (present-wait). Ours writes 48-byte rows (kinds 1 and 4), upstream's KZ_PACE_LOG 24-byte rows (9; 20 is our addition in branch test/upstream-131)."""
+import json, re, sys
+import numpy as np
 a=sys.argv[1:]; deck=a[0]=='deck'; a=a[1:] if deck else a; B='../captures/deck/' if deck else '../captures/auto/'; ROW=np.dtype([('kind','<u4'),('frame','<u4'),('v','<u8',(5,))])
 def rows(n,ours):
     raw=open(B+n+'.pace','rb').read()
