@@ -2,7 +2,8 @@
 // finds is what the draw lists (elf08, elf07, elf06) are made of. visible.cpp does two functions of the translated program instead; runs that are given back from here still use that.
 //
 // 1. From the volume (or volumes) that the view begins in it goes through the portals from volume to volume, and cuts the view down at each: what comes out are views, each into one volume (walk).
-// 2. All things of the level lie in a tree of boxes. Its leaves that the whole view reaches are looked at box by box: beside the view, in which volumes, in which of the views into those (Look::piece).
+//    In two levels of the game walls and floors hide what is behind them (Hiders). For the picture only, never for a shadow: a portal whose whole opening is behind one is not gone through.
+// 2. All things of the level lie in a tree of boxes. Its leaves that the whole view reaches are looked at box by box: beside the view, behind a hider, in which volumes, in which of the views into those (Look::piece).
 // 3. A thing with meshes has a small program that says which of them are drawn, by distance (Steps). Each of those has a box of its own.
 //    The program holds that against the openings again. They are flat, laid by hand and somewhat smaller than the real windows: the large box of a building always reaches into one, a single plate of it beside the edge does not, and is
 //    missing though one can see it. On the console a building is one mesh from some 20 m on, so it hardly showed; with LEVEL OF DETAIL above 100 % the near version, of up to 100 meshes, is there at 50 m (issue 164). So here what an
@@ -17,7 +18,9 @@
 //   size, +F4 the bits that a thing must have (200: a shadow's); +100 the eye that distances are taken from, +110 by what they are multiplied, +114 which meshes, +118 number of the frame, +11C all is new (no fading); +120 the task to start,
 //   +130 its arguments.
 // Results (30): +0 how many things, +4 where, +8 room; +C, +10, +14 others; +18, +1C, +20 meshes; +24 1 when all is there.
-// The level (30): +0, +4 tree of boxes, address and size; +8, +C volumes that hide what is in them; +10, +14 volumes and portals.
+// The level (30): +0, +4 tree of boxes, address and size; +8, +C what hides, 0 in most levels; +10, +14 volumes and portals.
+// What hides: flat pieces, laid by hand into walls and floors, in a tree that is cut at their own planes. +4 how many places in the tree (0: nothing hides), +8 how many pieces (above 400: nothing hides), +C -> the first place. A place: +0 plane, +10 number of
+//   its piece (one that others cut stands in several places), +12 how many areas, +14 -> those, +18 -> what is before the plane, +1C -> what is behind it. An area, 20: +0 middle, +10 how many corners, +14 -> those, +1C how large.
 // Volumes: +8 how many, +C -> the first, A0 each: +0 middle and radius, +10 planes, +70 how many, +80 its level (small rooms lie in large ones), +84 how many portals, +88 not to be entered, +90 how many it is joined to, +94 -> those, +98 -> its
 //   portals. A portal: +0 plane, +10 middle, +20 how many corners, +24 -> those, +28 how large, +2C closed, +34, +38 -> the volumes on either side.
 // Tree of boxes, 10 each: +0 where it is cut, +4, +6 the lower and the upper part (-1: none), +8 how many boxes, +C where they are; the lowest two bits: across which axis it is cut.
@@ -81,19 +84,53 @@ u32 cut(const V* from, u32 n, V* to, u32 room, V plane) { // a polygon at a plan
     return m;
 }
 
+// ---- eight planes at once
+struct Box8 { // a box against eight planes: for each the corner that lies furthest along it (behind: all of the box is), or the nearest (cut)
+    __m256 lo[3], hi[3];
+    Box8(__m128 l, __m128 h_) { for (u32 k = 0; k < 3; k++) { const __m128i i = _mm_set1_epi32((int)k); lo[k] = _mm256_broadcastss_ps(_mm_permutevar_ps(l, i)); hi[k] = _mm256_broadcastss_ps(_mm_permutevar_ps(h_, i)); } }
+};
+struct Eight { // planes side by side. The sums are made in the program's order and with its rounding
+    __m256 a, b, c, d;
+    static __m256 along(const Eight& p, const __m256* neg, const __m256* pos) {
+        const __m256 x = _mm256_mul_ps(p.a, _mm256_blendv_ps(pos[0], neg[0], p.a)), y = _mm256_mul_ps(p.b, _mm256_blendv_ps(pos[1], neg[1], p.b)), z = _mm256_mul_ps(p.c, _mm256_blendv_ps(pos[2], neg[2], p.c));
+        return _mm256_cmp_ps(_mm256_add_ps(_mm256_add_ps(_mm256_add_ps(x, y), z), p.d), _mm256_setzero_ps(), _CMP_LT_OQ);
+    }
+    u32 behind(const Box8& q) const { return (u32)_mm256_movemask_ps(along(*this, q.lo, q.hi)); }
+    u32 cut(const Box8& q) const { return (u32)_mm256_movemask_ps(along(*this, q.hi, q.lo)); }
+    void set(u32 k, V p) { alignas(16) float f[4]; _mm_store_si128((V*)f, p); ((float*)&a)[k] = f[3]; ((float*)&b)[k] = f[2]; ((float*)&c)[k] = f[1]; ((float*)&d)[k] = f[0]; }
+    void none() { a = b = c = _mm256_setzero_ps(); d = _mm256_set1_ps(1); } // everything is in front of these
+};
+
+// What hides, as the eye sees it: of each area the planes through the eye and its edges, and its own, turned away from the eye (Walk::through). What lies in front of all of them is behind the area as a whole. Eight areas side by side, as most
+// of them say no at once
+struct Hiders {
+    static constexpr u32 MOST = 32; u32 n = 0, deep[MOST / 8]; Eight side[MOST / 8][SIDES];
+    void add(const V* p, u32 count) { const u32 g = n / 8, k = n++ & 7; if (!k) { deep[g] = 0; for (Eight& e : side[g]) e.none(); } deep[g] = std::max(deep[g], count); for (u32 i = 0; i < count; i++) side[g][i].set(k, p[i]); }
+    u32 all() const { return (u32)((1ull << n) - 1); }
+    bool hide(const Box8& box) const { for (u32 g = 0; g * 8 < n; g++) { u32 open = ~(all() >> g * 8) & 255; for (u32 i = 0; i < deep[g] && open != 255; i++) open |= side[g][i].cut(box); if (open != 255) return true; } return false; } // all of it behind one of them
+    bool hide(const u8* corners, u32 count) const { // an opening (one without corners: always)
+        for (u32 g = 0; g * 8 < n; g++) { u32 open = ~(all() >> g * 8) & 255; for (u32 c = 0; c < count && open != 255; c++) { const __m128 at = floats(corners + c * 16); const Box8 point(at, at); for (u32 i = 0; i < deep[g] && open != 255; i++) open |= side[g][i].cut(point); } if (open != 255) return true; } return false;
+    }
+    bool hide(const Box8& box, u32& near_) const { // a part of the tree. near_: those that reach it at all: nobody else is asked for what is in it
+        for (u32 g = 0; g * 8 < n; g++) if (const u32 these = near_ >> g * 8 & 255) { u32 open = ~these & 255, away = 0; for (u32 i = 0; i < deep[g]; i++) { open |= side[g][i].cut(box); away |= side[g][i].behind(box); } if (open != 255) return true; near_ &= ~(away << g * 8); } return false;
+    }
+};
+
 // ---- 1. from volume to volume
 struct View { V plane[SIDES]; u32 n, volume; };
-struct Level { // the volumes and portals. What the program notes in its copy of them is noted beside them
-    const u8* at; u32 size, first, count; bool odd = false; // odd: something is not as it always is, and the program shall do it
-    u8 closed[IN_FILE], used[FILE_MOST / 16];
+struct Data { // of the level, its pointers counted from where they stand
+    const u8* at; u32 size; bool odd = false; // odd: something is not as it always is, and the program shall do it
     u32 to(u32 p) { if (p + 4 > size) { odd = true; return 0; } const u32 d = w(at + p); if (!d) return 0; const u32 q = p + d; if (q >= size || q & 15) { odd = true; return 0; } return q; }
     u32 list(u32 p) { const u32 d = w(at + p), q = p + d; if (!d || q >= size) { odd = true; return 0; } return q; }
+};
+struct Level : Data { // the volumes and portals. What the program notes in its copy of them is noted beside them
+    u32 first, count; u8 closed[IN_FILE], used[FILE_MOST / 16];
     u32 volume(u32 p) { const u32 k = (p - first) / 0xA0; if (!p || p < first || k >= count || (p - first) % 0xA0) { odd = true; return 0; } return k; }
     const u8* operator[](u32 v) const { return at + first + v * 0xA0; }
     s32 level(u32 v) const { return (s32)w((*this)[v] + 0x80); }
 };
 struct Walk {
-    Level& l; const bool sun; const V eye, ahead, sine, reach; View* const views; u32 n = 0, steps = 0;
+    Level& l; const bool sun; const V eye, ahead, sine, reach; View* const views; const Hiders* hiders = nullptr; u32 n = 0, steps = 0;
     u32 other_side(u32 portal, u32 volume_) { const u32 here = l.first + volume_ * 0xA0, a = l.to(portal + 0x34), b = a == here ? l.to(portal + 0x38) : a; return l.volume(b); }
     // the edges of the opening as planes through the eye (or along the sun's rays), the opening itself in front of them
     u32 through(const V* p, u32 count, V plane, V* to) {
@@ -117,6 +154,7 @@ struct Walk {
             const s32 corners = (s32)w(g + 0x20); const u32 points = l.to(p + 0x24); if (l.odd || (u32)corners > 4096 || (corners > 0 && (!points || points + (u32)corners * 16 > l.size))) { l.odd = true; break; }
             if (sun) { bool any = false; for (s32 k = 0; k < corners && !any; k++) any = !negative(spu::fa(sum(spu::fm(planes[0], quad(l.at + points + k * 16))), all(planes[0], 3))); if (!any) continue; }
             else { const V to = spu::fs(quad(g + 0x10), eye), s = sum(spu::fm(to, to)), far_ = over(s, _mm_set1_epi32(0x00800000)) ? spu::fm(root_below(s), s) : NOTHING; if (over(spu::fm(far_, reach), _mm_set1_epi32((int)w(g + 0x28)))) continue; }
+            if (hiders && hiders->hide(l.at + points, (u32)corners)) continue;
             l.used[p >> 4] = 1; if (over(number(0.00999999978f), spu::mag(d)) || corners > (s32)CORNERS) go(planes, count, next, depth + 1); // it stands in the opening
             else if (corners > 0) {
                 V poly[2][CORNERS + 1]; for (s32 k = 0; k < corners; k++) poly[1][k] = quad(l.at + points + k * 16); u32 m = cut(poly[1], (u32)corners, poly[0], CORNERS, planes[1]), at = 0;
@@ -142,16 +180,17 @@ u32 mouth(const V* planes, u32 n, V* out) {
 
 struct Batch { u32 ea, n; bool inside; };
 struct Tree { // of all boxes: the leaves that the view reaches
-    const u8* at; u32 nodes; const V* planes; u32 n; Batch* to; u32 count = 0, most; bool odd = false;
+    const u8* at; u32 nodes; const V* planes; u32 n; Batch* to; u32 count = 0, most; const Hiders* hiders; bool odd = false;
     int side(V least, V largest) const { // 0 outside, 1 cut, 2 inside
         bool cut_ = false; for (u32 i = 0; i < n; i++) { const V p = planes[i], neg = spu::fcgt(NOTHING, p); if (negative(spu::fa(sum(spu::fm(p, spu::selb(largest, least, neg))), all(p, 3)))) return 0; }
         for (u32 i = 0; i < n && !cut_; i++) { const V p = planes[i], neg = spu::fcgt(NOTHING, p); cut_ = negative(spu::fa(sum(spu::fm(p, spu::selb(least, largest, neg))), all(p, 3))); } return cut_ ? 1 : 2;
     }
-    void go(u32 node, V least, V largest, int in, u32 depth) {
+    void go(u32 node, V least, V largest, int in, u32 depth, u32 near_) { // near_: what may hide something in here
         if (node >= nodes || depth > DEEP || odd) { odd = true; return; } const u8* const p = at + node * 16; if (in != 2 && !(in = side(least, largest))) return;
+        if (near_ && hiders->hide(Box8(_mm_castsi128_ps(_mm_shuffle_epi32(least, 0x1B)), _mm_castsi128_ps(_mm_shuffle_epi32(largest, 0x1B))), near_)) return;
         const u32 where = w(p + 12), axis = where & 3; u32 ea = where & ~3u; for (u32 left = (u32)h(p + 8) & 0xFFFF; left;) { const u32 k = std::min(left, BATCH); if (count == most) { odd = true; return; } to[count++] = { ea, k, in == 2 }; ea += k * 32; left -= k; }
-        alignas(16) u32 q[4]; const u32 split = w(p); if (const s32 a = h(p + 4); a != -1) { _mm_store_si128((V*)q, largest); q[3 - axis] = split; go((u32)a & 0xFFFF, least, _mm_load_si128((const V*)q), in, depth + 1); }
-        if (const s32 b = h(p + 6); b != -1) { _mm_store_si128((V*)q, least); q[3 - axis] = split; go((u32)b & 0xFFFF, _mm_load_si128((const V*)q), largest, in, depth + 1); }
+        alignas(16) u32 q[4]; const u32 split = w(p); if (const s32 a = h(p + 4); a != -1) { _mm_store_si128((V*)q, largest); q[3 - axis] = split; go((u32)a & 0xFFFF, least, _mm_load_si128((const V*)q), in, depth + 1, near_); }
+        if (const s32 b = h(p + 6); b != -1) { _mm_store_si128((V*)q, least); q[3 - axis] = split; go((u32)b & 0xFFFF, _mm_load_si128((const V*)q), largest, in, depth + 1, near_); }
     }
 };
 
@@ -177,21 +216,6 @@ struct Hand { // what one worker reads and writes with. While the next update of
 };
 
 // ---- 2. the boxes
-struct Box8 { // a box against eight planes: for each the corner that lies furthest along it (behind: all of the box is), or the nearest (cut)
-    __m256 lo[3], hi[3];
-    Box8(__m128 l, __m128 h_) { for (u32 k = 0; k < 3; k++) { const __m128i i = _mm_set1_epi32((int)k); lo[k] = _mm256_broadcastss_ps(_mm_permutevar_ps(l, i)); hi[k] = _mm256_broadcastss_ps(_mm_permutevar_ps(h_, i)); } }
-};
-struct Eight { // planes side by side. The sums are made in the program's order and with its rounding
-    __m256 a, b, c, d;
-    static __m256 along(const Eight& p, const __m256* neg, const __m256* pos) {
-        const __m256 x = _mm256_mul_ps(p.a, _mm256_blendv_ps(pos[0], neg[0], p.a)), y = _mm256_mul_ps(p.b, _mm256_blendv_ps(pos[1], neg[1], p.b)), z = _mm256_mul_ps(p.c, _mm256_blendv_ps(pos[2], neg[2], p.c));
-        return _mm256_cmp_ps(_mm256_add_ps(_mm256_add_ps(_mm256_add_ps(x, y), z), p.d), _mm256_setzero_ps(), _CMP_LT_OQ);
-    }
-    u32 behind(const Box8& q) const { return (u32)_mm256_movemask_ps(along(*this, q.lo, q.hi)); }
-    u32 cut(const Box8& q) const { return (u32)_mm256_movemask_ps(along(*this, q.hi, q.lo)); }
-    void set(u32 k, V p) { alignas(16) float f[4]; _mm_store_si128((V*)f, p); ((float*)&a)[k] = f[3]; ((float*)&b)[k] = f[2]; ((float*)&c)[k] = f[1]; ((float*)&d)[k] = f[0]; }
-    void none() { a = b = c = _mm256_setzero_ps(); d = _mm256_set1_ps(1); } // everything is in front of these
-};
 struct Planes { // of one view
     Eight e[2]; u32 groups;
     void set(const V* p, u32 n) { groups = (n + 7) / 8; for (auto& q : e) q.none(); for (u32 i = 0; i < n; i++) e[i / 8].set(i & 7, p[i]); }
@@ -253,7 +277,7 @@ template <bool NOTED> struct Steps {
 
 // What does not change while the boxes of a run are looked at: workers with nothing to do may take pieces of them (KZ_VIEW_SHARE). follow: a mesh is shown where its thing is (KZ_VISIBILITY_PIECES)
 struct Look {
-    Planes whole; bool sun, only_things, fresh, follow; u32 bits, wanted, frame, before; __m128 eye, scale; const hzb::Hide* hide;
+    Planes whole; bool sun, only_things, fresh, follow; u32 bits, wanted, frame, before; __m128 eye, scale; const hzb::Hide* hide; Hiders hiders;
     u32 volumes; u16 level_start[VOLUMES], level_end[VOLUMES]; Eight volume[(VOLUMES + 7) / 8][6], walls[VOLUMES]; u8 full[(VOLUMES + 7) / 8]; struct Set { alignas(32) u64 b[4]; } into[VOLUMES]; // the volumes that the view reaches, larger levels first; for each the views into it
     u32 views; Planes view[VIEWS];
 
@@ -294,8 +318,8 @@ template <bool NOTED> void Look::piece(const Candidate* c, u32 n, Found& f, Hand
         Thing things[MANY]; u32 m = 0; const Candidate* const stop = std::min(c + MANY, end); for (const Candidate* q = c; q < stop; q++) if (q->record) { const char* const r = (const char*)g_mem + q->record; _mm_prefetch(r + 0x14, _MM_HINT_T0); _mm_prefetch(r + 0x3F, _MM_HINT_T0); }
         for (; c < stop; c++) {
             if (hide && !(c->kind >> 28) && hide->hidden(c->lo, c->hi)) { if constexpr (NOTED) { const Box8 b(c->lo, c->hi); Set s; bool in; f.wholes_behind += reaches(b, s) && !seen(b, s, in); } f.behind++; hzb::gone(*hide, c->lo, c->hi); continue; } // KZ_HZB
-            const Box8 box(c->lo, c->hi); Thing& t = things[m]; bool some; if (c->kind >> 28 == 1 && c->kind >> 16 & 1) { u8 b[16]; Hand::on_tape(c->record, 64); const __m128 at = floats(hand.take(c->record + 0x30, 16, b)); if constexpr (NOTED) hand.notes->add(Notes::RECORD, c->record + 0x30, b, 16); some = reaches(Box8(at, at), t.views); } else some = reaches(box, t.views);
-            t.inside = false; if (!some || !seen(box, t.views, t.inside)) { if constexpr (NOTED) f.wholes += some && !(c->kind >> 28); continue; } if (c->kind >> 28) { if (!only_things) f.others.add(c->record); continue; } t.c = c; f.things.add(c->record); m++;
+            const Box8 box(c->lo, c->hi); Thing& t = things[m]; bool some; if (c->kind >> 28 == 1 && c->kind >> 16 & 1) { if (hiders.n && hiders.hide(box)) continue; /* (before its record is read: the program does not read it then) */ u8 b[16]; Hand::on_tape(c->record, 64); const __m128 at = floats(hand.take(c->record + 0x30, 16, b)); if constexpr (NOTED) hand.notes->add(Notes::RECORD, c->record + 0x30, b, 16); some = reaches(Box8(at, at), t.views); } else some = reaches(box, t.views);
+            t.inside = false; if (!some || !seen(box, t.views, t.inside)) { if constexpr (NOTED) f.wholes += some && !(c->kind >> 28); continue; } if (hiders.n && hiders.hide(box)) continue; /* (last: of nine hundred boxes the openings leave some eighty. The order makes no difference to who is left) */ if (c->kind >> 28) { if (!only_things) f.others.add(c->record); continue; } t.c = c; f.things.add(c->record); m++;
         }
         // ---- their records, then their programs in turns
         Steps<NOTED> steps[MANY]; u8 going[MANY]; u32 on = 0; drawn.n = parts.n = 0; copies.clear(); u32 programs[MANY];
@@ -340,7 +364,7 @@ template <bool NOTED> void Look::piece(const Candidate* c, u32 n, Found& f, Hand
 constexpr u32 BLOCK = 0x140, RESULTS = 0x30, LEAVES = 1024, PIECE = 64, ENOUGH = 256; 
 struct Rounding { const u32 was = _mm_getcsr(); Rounding() { _mm_setcsr(kz::kSpuMxcsr); } ~Rounding() { _mm_setcsr(was); } };
 struct Run final : Sights { // of one worker, used again and again
-    Level level; View views[VIEWS]; Look look; Batch leaves[LEAVES]; std::vector<Candidate> candidates; std::vector<std::unique_ptr<Found>> found; std::vector<u8> own_level, own_tree, own_boxes; u32 n_views = 0, n_candidates = 0, pieces = 0;
+    Level level; View views[VIEWS]; Look look; Batch leaves[LEAVES]; std::vector<Candidate> candidates; std::vector<std::unique_ptr<Found>> found; std::vector<u8> own_level, own_tree, own_boxes, own_hiders; u32 n_views = 0, n_candidates = 0, pieces = 0;
     u8 block[BLOCK], results[RESULTS], where[0x30];
 
     // The program's sort of the views: by level, larger first, then by volume. Several into one volume may come in any order, and which is the first counts: so it is the same sort, with the same numbers drawn
@@ -351,16 +375,16 @@ struct Run final : Sights { // of one worker, used again and again
         std::swap(order[up], order[last]); sort(first, up - 1, seed); sort(up + 1, last, seed);
     }
     const char* why = nullptr; bool no(const char* what) { why = what; return false; } // for the log
-    bool begin(const Hand& hand), whole(const V* planes, u32 n, V eye, V ahead_), prepare(const Hand& hand);
+    bool begin(const Hand& hand), whole(const Hand& hand, const V* planes, u32 n, V eye, V ahead_), prepare(const Hand& hand), hides(const Hand& hand, Walk& walk, const V* planes, u32 n);
     u32 starts(const V* planes, u32 n, V eye, V ahead_, u32* start); void look_all(SpuThread& t, Hand& hand);
     void piece(SpuThread&, SightsAt&, u32 first, u32 n, bool other) override; bool more() const override { return false; } // KZ_VIEW_SHARE
 };
 
 bool Run::begin(const Hand& hand) { // false: something that the program shall do
-    n_views = n_candidates = pieces = 0; const u32 n = w(block + 0xC0), size = w(where + 0x14); if (w(where + 8) || !n || n > SIDES || !w(where + 4) || !size || size > FILE_MOST) return no(w(where + 8) ? "volumes that hide what is in them" : "a view or a level of an unusual size");
+    n_views = n_candidates = pieces = 0; const u32 n = w(block + 0xC0), size = w(where + 0x14); if (!n || n > SIDES || !w(where + 4) || !size || size > FILE_MOST) return no("a view or a level of an unusual size");
     if (own_level.size() < size) own_level.resize(size); Hand::on_tape(w(where + 0x10), size); level.at = hand.see(w(where + 0x10), size, own_level.data()); if (hand.notes) hand.notes->add(Notes::LEVEL, w(where + 0x10), level.at, size); level.size = size; level.odd = false; level.count = w(level.at + 8); level.first = level.count ? level.list(0xC) : 0; if (level.odd || level.count > IN_FILE || level.first + (u64)level.count * 0xA0 > size) return no("a level of an unusual form");
     for (u32 v = 0; v < level.count; v++) { level.closed[v] = w(level[v] + 0x88) != 0; if (w(level[v] + 0x70) > 6) return no("a volume with more than six sides"); } memset(level.used, 0, size / 16 + 1);
-    V planes[SIDES]; for (u32 i = 0; i < n; i++) planes[i] = quad(block + i * 16); const V eye = quad(block + 0xD0), towards = one_long(planes[0]); return whole(planes, n, eye, towards) && (!n_views || prepare(hand));
+    V planes[SIDES]; for (u32 i = 0; i < n; i++) planes[i] = quad(block + i * 16); const V eye = quad(block + 0xD0), towards = one_long(planes[0]); return whole(hand, planes, n, eye, towards) && (!n_views || prepare(hand));
 }
 // The volumes that the view begins in: the smallest around the eye, or those that its mouth lies in
 u32 Run::starts(const V* planes, u32 n, V eye, V towards, u32* start) {
@@ -386,12 +410,33 @@ u32 Run::starts(const V* planes, u32 n, V eye, V towards, u32* start) {
     }
     for (u32 i = 0; i < m; i++) level.closed[start[i]] = 0; return m;
 }
-bool Run::whole(const V* planes, u32 n, V eye, V towards) { // all views
+// What of the level hides something from this eye: the pieces from the nearest to the farthest, as far as the view reaches, each area of them that is in the view, looks large enough and is not itself behind one of those before it. 32 at most
+bool Run::hides(const Hand& hand, Walk& walk, const V* planes, u32 n) {
+    const u32 ea = w(where + 8), size = w(where + 0xC); if (ea & 15 || size < 16 || size > FILE_MOST) return false; if (own_hiders.size() < size) own_hiders.resize(size); Hand::on_tape(ea, size); Data d{ hand.see(ea, size, own_hiders.data()), size }; if (hand.notes) hand.notes->add(Notes::LEVEL, ea, d.at, size);
+    const u32 pieces_ = w(d.at + 8); if (!w(d.at + 4) || (s32)pieces_ > 1024) return true; if ((s32)pieces_ < 0) return false; const u32 most = std::min(pieces_, Hiders::MOST); u32 order_[Hiders::MOST], m = 0, steps = 0; u64 known[1024 / 64] = {};
+    auto go = [&](auto& self, u32 p, u32 depth) -> void { while (p && !d.odd) {
+        if (p + 0x20 > size || depth > DEEP || ++steps > 20000) { d.odd = true; return; } const V plane = quad(d.at + p), slope = sum(spu::fm(walk.ahead, plane)); const bool back = negative(before_plane(plane, walk.eye)); self(self, d.to(p + (back ? 0x1C : 0x18)), depth + 1);
+        if (d.odd || !over(walk.sine, back ? spu::fneg(slope) : slope)) return; // nothing of the view is on the other side
+        const u32 k = (u32)h(d.at + p + 0x10) & 0xFFFF; if (k >= 1024) { d.odd = true; return; } if (!(known[k / 64] >> (k & 63) & 1)) { if (m == most) return; known[k / 64] |= 1ull << (k & 63); order_[m++] = p; } p = d.to(p + (back ? 0x18 : 0x1C)); } };
+    go(go, d.to(0xC), 0); Planes view; view.set(planes, n); Hiders& all = look.hiders;
+    for (u32 i = 0; i < m && all.n < Hiders::MOST && !d.odd; i++) {
+        const V plane = quad(d.at + order_[i]); const u32 areas = (u32)h(d.at + order_[i] + 0x12) & 0xFFFF; u32 p = areas ? d.to(order_[i] + 0x14) : 0; if (areas && !p) return false;
+        for (u32 a = 0; a < areas && all.n < Hiders::MOST; a++, p += 32) {
+            if (p + 32 > size) return false; const u8* const g = d.at + p; const u32 corners = w(g + 0x10); if (!corners) continue; const u32 at = d.to(p + 0x14); V c[64]; if (!at || corners > std::size(c) || at + corners * 16 > size) return false;
+            u32 out[2] = { 255, 255 }, some = 0; for (u32 k = 0; k < corners; k++) { c[k] = quad(d.at + at + k * 16); const __m128 f = floats(d.at + at + k * 16); const Box8 point(f, f); some |= view.e[0].behind(point); for (u32 q = 0; q < 2; q++) out[q] &= view.e[q].behind(point); } if (out[0] | out[1] | (walk.sun ? some & 1 : 0)) continue; // beside the view; for the sun also one that stands partly before it
+            if (!walk.sun) { const V to = spu::fs(quad(g), walk.eye), s = sum(spu::fm(to, to)); if (over(s, number(0.0999999940f))) { const V r = root_below(s), turned = spu::mag(sum(spu::fm(plane, spu::fm(r, to)))); if (over(number(0.00999999978f), spu::fm(spu::fm(spu::fm(_mm_set1_epi32((int)w(g + 0x1C)), turned), r), r))) continue; } }
+            if (all.hide(d.at + at, corners)) continue; V to[SIDES]; all.add(to, walk.through(c, corners, plane, to));
+        }
+    }
+    return !d.odd;
+}
+bool Run::whole(const Hand& hand, const V* planes, u32 n, V eye, V towards) { // all views
     const bool sun = w(block + 0xE0); V sine = NOTHING; if (!sun) { // of half the angle, as the cosine of what is left to 90 degrees
         const V a = spu::fnms(_mm_set1_epi32((int)w(block + 0xEC)), number(.5f), number(1.57079625f)), q = spu::fm(a, number(0.636619747f)), k = spu::cflts<0>(spu::fa(q, spu::selb(number(.5f), q, SIGN))), kf = spu::csflt<0>(k), r = spu::fnms(kf, number(7.54978942e-08f), spu::fnms(kf, number(1.57079613f), a)), s = spu::fm(r, r);
         const u32 turn = ((u32)_mm_cvtsi128_si32(k) & 3) + 1; sine = turn & 1 ? spu::fma(spu::fma(spu::fma(s, number(-0.00136022479f), number(0.0416566916f)), s, number(-0.499999017f)), s, spu::fone()) : spu::fma(spu::fma(spu::fma(s, number(-0.000195072687f), number(0.00833207555f)), s, number(-0.166666523f)), spu::fm(s, r), r);
         if (turn & 2) sine = spu::fneg(sine); }
     u32 start[VOLUMES]; const u32 m = starts(planes, n, eye, towards, start); Walk walk{ level, sun, eye, towards, sine, _mm_set1_epi32((int)w(block + 0xF0)), views };
+    look.hiders.n = 0; if (w(where + 8) && !w(block + 0xE4)) { if (!hides(hand, walk, planes, n)) return no("something that hides, of an unusual form"); if (look.hiders.n) walk.hiders = &look.hiders; }
     for (u32 i = 0; i < m && !level.odd; i++) {
         const u32 v = start[i]; for (u32 k = 0; k < m; k++) level.closed[start[k]] = k != i; const s32 joined = (s32)w(level[v] + 0x90); const u32 list = joined > 0 ? level.list(level.first + v * 0xA0 + 0x94) : 0; if (joined > (s32)VOLUMES) level.odd = true;
         auto close = [&](u8 on) { for (s32 k = 0; k < joined && !level.odd; k++) level.closed[level.volume(level.to(list + (u32)k * 4))] = on; }; close(1); walk.go(planes, n, v, 0); close(0);
@@ -408,7 +453,7 @@ bool Run::prepare(const Hand& hand) { // what the boxes are held against, and th
     }
     for (u32 i = first; i < k.volumes; i++) k.level_end[i] = (u16)k.volumes;
     for (u32 i = 0; i < n_views; i++) { const View& v = views[order[i]]; const u32 at = as[v.volume]; if (at == 0xFFFF) { if (level.closed[v.volume]) return no("a view into a closed volume"); continue; } k.view[k.views].set(v.plane, v.n); k.into[at].b[k.views / 64] |= 1ull << (k.views & 63); k.views++; } // (into a volume that is not in view: nothing is seen by it)
-    const u32 size = w(where + 4); if (own_tree.size() < size) own_tree.resize(size); Hand::on_tape(w(where), size); Tree tree{ hand.see(w(where), size, own_tree.data()), size / 16, planes, n, leaves, 0, LEAVES }; if (hand.notes) hand.notes->add(Notes::TREE, w(where), tree.at, size); tree.go(0, number(-1e+10f), number(1e+10f), 1, 0); if (tree.odd) return no("an unusual tree of boxes");
+    const u32 size = w(where + 4); if (own_tree.size() < size) own_tree.resize(size); Hand::on_tape(w(where), size); Tree tree{ hand.see(w(where), size, own_tree.data()), size / 16, planes, n, leaves, 0, LEAVES, &k.hiders }; if (hand.notes) hand.notes->add(Notes::TREE, w(where), tree.at, size); tree.go(0, number(-1e+10f), number(1e+10f), 1, 0, k.hiders.all()); if (tree.odd) return no("an unusual tree of boxes");
     u32 boxes = 0; for (u32 i = 0; i < tree.count; i++) boxes += leaves[i].n; if (candidates.size() < boxes) candidates.resize(boxes); Candidate* to = candidates.data(); own_boxes.resize(BATCH * 32);
     const u32 full = tree.count & ~3u, late = tree.count > 4 ? tree.count - 4 : 0; auto take = [&](u32 i) { const Batch& b = leaves[i]; Candidate* const from = to; Hand::on_tape(b.ea, b.n * 32); k.gather(g_mem + b.ea, b.n, b.inside, to); if (hand.kept(b.ea, b.n * 32) || hand.notes) [[unlikely]] { to = from; k.gather(hand.take(b.ea, b.n * 32, own_boxes.data()), b.n, b.inside, to); if (hand.notes) hand.notes->add(Notes::BOXES, b.ea, own_boxes.data(), b.n * 32); } }; // the program has four buffers. The last four it goes through in the order of the buffers, not in that of the leaves
     for (u32 i = 0; i < late; i++) take(i); for (u32 b = 0; b < 4; b++) { const u32 i = full + b < tree.count ? full + b : full >= 4 ? full - 4 + b : tree.count; if (i < tree.count) take(i); }
@@ -478,7 +523,7 @@ std::string at_box(const Run& r, const Notes& notes, u32 record) { // what is kn
     char b[400]; for (auto& q : notes.list) if (q.what == Notes::BOXES) for (u32 i = 0; i < q.n; i += 32) if (const u8* const p = notes.bytes.data() + q.at + i; w(p + 12) == record + 4) {
         const Look& k = r.look; const u32 kind = w(p + 28); bool inside = false; for (auto& l : r.leaves) if (l.ea == q.ea) { inside = l.inside; break; } float x[6], least = 1e30f; for (u32 e = 0; e < 6; e++) { const u32 v = w(p + e * 4 + (e > 2 ? 4 : 0)); memcpy(&x[e], &v, 4); }
         for (u32 e = 0; e < w(r.block + 0xC0); e++) { float n[4]; for (u32 z = 0; z < 4; z++) { const u32 v = w(r.block + e * 16 + z * 4); memcpy(&n[z], &v, 4); } least = std::min(least, n[0] * x[n[0] < 0 ? 0 : 3] + n[1] * x[n[1] < 0 ? 1 : 4] + n[2] * x[n[2] < 0 ? 2 : 5] + n[3]); }
-        static volatile int asked; auto how = [&]() -> const char* { asked = 1; /* (so that both calls are made) */ Candidate c[1], *to = c; k.gather(p, 1, inside, to); if (to == c) return "beside the view"; const Box8 box(c->lo, c->hi); Look::Set s; bool in; return k.hide && !(kind >> 28) && k.hide->hidden(c->lo, c->hi) ? "hidden" : !k.reaches(box, s) ? "in no volume with a view" : !k.seen(box, s, in) ? "in none of the views" : "seen"; };
+        static volatile int asked; auto how = [&]() -> const char* { asked = 1; /* (so that both calls are made) */ Candidate c[1], *to = c; k.gather(p, 1, inside, to); if (to == c) return "beside the view"; const Box8 box(c->lo, c->hi); Look::Set s; bool in; return k.hide && !(kind >> 28) && k.hide->hidden(c->lo, c->hi) ? "hidden" : k.hiders.n && k.hiders.hide(box) ? "behind a wall or floor that hides" : !k.reaches(box, s) ? "in no volume with a view" : !k.seen(box, s, in) ? "in none of the views" : "seen"; };
         const char* const here = how(); _mm_setcsr(0x1F80); const char* const rounded = how(); _mm_setcsr(kz::kSpuMxcsr);
         snprintf(b, sizeof b, " Its box at %08X: %.3f %.3f %.3f to %.3f %.3f %.3f, bits %08X, %.6f before the plane of the view that it is least before%s: %s%s%s.", q.ea + i, x[0], x[1], x[2], x[3], x[4], x[5], kind, least, inside ? " (not asked, all of its part of the level is in view)" : "", here, here == rounded ? "" : "; with numbers rounded to the nearest: ", here == rounded ? "" : rounded); return b; }
     return " It is in none of the boxes read here.";
