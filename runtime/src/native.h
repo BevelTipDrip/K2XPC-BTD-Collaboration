@@ -70,6 +70,8 @@ struct Whole { const char* program; u32 entry; const char *setting, *name; bool 
     u32 from = 0, to = ~0u; // a task only: the part of its image that run reads in the local store (from == to: nothing). The rest is brought there, and the room behind it cleared, only for a run that is given back: some 220 KB for each run of a draw list. Default: all of it, as always
 };
 struct AddJob { AddJob(const Whole& w); };
+const Whole* whole(const kz::SpuProgram& p, u32 entry); // the one that is switched on for this program, or null
+bool run(const Whole& w, SpuThread& t, u32 base); // false: given back
 bool job(SpuThread& t, const kz::SpuProgram& p, u32 base, u32 target); // true: it was done natively
 bool takes(const kz::SpuProgram& p);          // is one of those switched on for this program? Then the job manager does not bring its inputs into the local store
 bool image(const kz::SpuProgram& p, u32& from, u32& to); // true: a task that needs only this part of its image, as long as it is not given back

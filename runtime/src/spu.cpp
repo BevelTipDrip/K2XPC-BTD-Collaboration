@@ -223,7 +223,7 @@ static const Unread& unread(const SpuProgram& p) {
     return all.at(&p);
 }
 const bool spu_jobs_checked = getenv("KZ_JOBCHECK");
-static const SpuProgram* image_at(u32 ea) { // is this the beginning of a program?
+const SpuProgram* spu_image_at(u32 ea) { // is this the beginning of a program?
     struct Seen { u32 ea; u8 id[16]; const SpuProgram* p; }; static thread_local Seen seen[64]; Seen& s = seen[(ea >> 7 ^ ea >> 13) & 63]; if (s.ea != ea || memcmp(s.id, g_mem + ea, 16)) { s.ea = ea; memcpy(s.id, g_mem + ea, 16); s.p = spu_find_program(s.id); } return s.p;
 }
 static void copy_image(SpuThread& t, u32 lsa, u32 ea, u32 size) {
@@ -272,7 +272,7 @@ static bool load(SpuThread& t, bool put, u32 lsa, u32 ea, u32 size) {
     }
     for (u32 k = t.later_n; k--;) if (auto& l = t.later[k]; lsa < l.ls + l.size && l.ls < lsa + size) { if ((l.used && !settle_all) || (!put && lsa <= l.ls && lsa + size >= l.ls + l.size)) l = t.later[--t.later_n]; else settle(t, k); } // (used: something else comes to its place, so nobody looks for it there any more. It was brought first, 183 KB each time, to have a piece of it written over)
     if (!t.loads || put || size < 256) return false;
-    if (!(t.image && ea - t.image_ea < t.image->mem_size && ea - t.image_ea == lsa - t.image_ls)) { t.image = image_at(ea); t.image_ea = ea; t.image_ls = lsa; }
+    if (!(t.image && ea - t.image_ea < t.image->mem_size && ea - t.image_ea == lsa - t.image_ls)) { t.image = spu_image_at(ea); t.image_ea = ea; t.image_ls = lsa; }
     if (t.image) { // a program done natively (native.h, "whole jobs") needs of itself only its head, by which it is known; and what is loaded after it is its input
         t.loading = t.image; t.in_place = native::takes(*t.image); if (!t.in_place || !put_off(t, lsa, ea, size)) copy_image(t, lsa, ea, size); else if (ea == t.image_ea) memcpy(t.ls + lsa, g_mem + ea, 64); return true;
     }
