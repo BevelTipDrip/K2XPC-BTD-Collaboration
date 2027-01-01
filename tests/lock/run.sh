@@ -1,0 +1,2 @@
+# bash tests/lock/run.sh [seconds]: the physics' lock, taken natively and as the library does it, by many threads at once. Nothing of the game is needed.
+cd "$(dirname "$0")/../.." && . ./env.sh && mkdir -p build/tests/lock && clang-cl -nologo -std:c++20 -O2 -EHsc -march=x86-64-v3 -w -DKZ_RUNTIME -D_CRT_SECURE_NO_WARNINGS -Iruntime/include -Iruntime/src tests/lock/test.cpp -Febuild/tests/lock/test.exe -Fobuild/tests/lock/ && build/tests/lock/test.exe "$@"
