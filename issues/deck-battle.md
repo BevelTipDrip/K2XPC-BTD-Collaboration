@@ -18,11 +18,13 @@ docs:
   - data/long-ticks-2026-12-31.txt
   - data/particle-crash-2026-12-31.txt
 ---
-## Now (2027-01-01, 00:35): the dips in a fight are bursts of physics
+## Now (2027-01-01, 00:50): the fight holds 90 Hz with the three rewrites
 
-In the fight that the user recorded, 29 of 50 late pictures come in four bursts of 0.1 to 0.2 s, and three of the four are physics steps of 40 to 66 ms of processor time (2.8 at the median) for which the main thread waits up to 18 ms ([data](../docs/data/blood-meridian-2026-12-31.txt), 7). Two ways, neither begun: (1) what such a step
-does made cheaper (what of elf00 and elf01 is still translated in one: [[physics-native]], tape physics-ragdolls); (2) the main thread does not wait: the step's result a frame later. A step is made some 30 times a second, so there would be time.
-Particles and reverb are native in Blood Meridian now ([[particle-update]], [[reverb-native]]): all jobs 17.2 to 15.8 ms a frame in that fight. The visibility is being finished.
+[Data](../docs/data/blood-meridian-2026-12-31.txt), 6: in the user's fight 2 and 2 refreshes missed, not 7 to 37, 1 % / 0.1 % low 80 / 60, not 47 to 73 / 28 to 49; all jobs 13.0 ms a frame, not 17. Most of it is the visibility ([[visibility-native]], the level's hiders), then [[particle-update]] and [[reverb-native]]. Branch setup/blood-2026-12-31.
+
+**The physics** (the user: "start with making the heavy physics steps cheaper, I don't think we want to mess with when the game gets the physics results": so the results stay when they are). It is not heavy: a step is stalled when a worker loses its core while it holds the lock of Havok's queue (data, 7). Next, in this order:
+1. The game's threads before other programs on the Deck (rtkit, as [[less-spinning]] does for the pictures): then nobody takes the core from the one with the lock.
+2. The queue and its lock natively: a third of the workers' time in the physics is waiting in front of it.
 
 ## Before (2026-12-31, 23:35): Blood Meridian hands work back; three rewrites begun
 

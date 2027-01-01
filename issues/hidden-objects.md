@@ -59,7 +59,7 @@ wondering if Occlusion culling isn't actually working? that could potentially ad
 | start of the second level | 1,169 | 697 (60 %) | 47 % | 772, 428 |
 | the same, turned round | 311 | 126 (41 %) | 24 % | 712, 53 |
 
-- **The engine can hide only by volumes placed in the level** (elf13, [[visible-native]]): none held a single object in 440,000 batches there. Pixel counts (occlusion queries) serve lights and glows, not objects.
+- **The engine can hide only by volumes placed in the level** (elf13, [[visible-native]]; what they are: [[visibility-native]], the level's hiders): none held a single object in 440,000 batches there. Pixel counts (occlusion queries) serve lights and glows, not objects.
 - **What it costs** (wall against turned round): drawing thread 3.72 against 1.36 ms a frame, elf08 4.67 against 1.23 ms, card 3.06 against 2.48.
 - **The long frames of that view**: the main thread's work +1.0 ms against its middle frames (the logic tick, [inferred] from its size and [[main-thread-waits]]), on a frame that the hidden scene has filled already. Turned round the
   same tick stays inside the frame: 1 % low 203 fps, not 162.

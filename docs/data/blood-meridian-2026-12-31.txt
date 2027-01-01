@@ -15,19 +15,19 @@ The scene: save blood-meridian (docs/test-scenes.md): the mission's start, its s
 5. "TIME STANDS STILL" (4.1 million updates given back in the user's session) is the pause menu: it begins with "60 in menus" each time. It costs battery there, not frames.
 What is not in it: a heavy fight. At the start nobody shoots at the player.
 
-6. THE USER'S FIGHT (route blood-fight, 45 s; Steam Deck, 90 Hz, AUTO, MSAA 2X; 2027-01-01, 00:06 to 00:30). Before: setup/lean-manager. After: setup/blood-2026-12-31 5146e43: particles with owners and the whole reverb natively (the visibility not yet). j: every job recorded, p: plain.
-                                                  before (bd0-j)     after (bd1-j)
-     all jobs, ms a frame (seconds 2 to 46)            17.2              15.8
-     particle updates wws02                            2.93 (31)         2.33 (21)
-     visits with native jobs                           1.23              1.01
-     visibility: own 1.4, its share of the pieces 1.8, helped 2.0: 5.3 and 5.2, not changed yet
-     refreshes missed: j 37 and 12, p 7 and 18: chance, as on the way to the bridge. Given back of the particles: 65,536 by 82 s, and none.
-7. THE DIPS ARE THE PHYSICS, IN BURSTS (bd0-j; tools/linux/deck/read/burst.py, burstall.py, lateby.py)
-   50 pictures came late (over 13 ms after the last), 29 of them in four bursts of seven or eight in 0.1 to 0.2 s; the others one or two at a time.
-     20.36 s: one physics step with 66 ms of processor time on all workers (elf01 13 ms, elf00 15 ms the longest), the main thread waits 18 ms in a frame of 28
-     21.43 s: two steps; the main thread waits for them (4FBEB8) 6.5 and 9.8 ms, after two other long waits
-     35.31 s: a step of 43 ms; the main thread waits 15 in a frame of 20
-     36.24 s: a logic tick of 10 ms, not 4.5, and particle updates of 10
-   A step takes 2.8 ms at the median, 5.8 in one of ten, 11.5 in one of a hundred. 46 % of the late pictures have a step over 15 ms in the 45 ms before them; by chance it would be 1 %.
-   In bd1-j no step was over 17 ms, and there was no burst: 15 late, one to three at a time. The fight goes differently each time.
-   So the user's "heavy fight [...] heavy particle effects/shooting" is right about when; what costs then is what falls and breaks [inferred: bodies and debris], not the effects.
+6. THE USER'S FIGHT (route blood-fight, 45 s; Steam Deck, 90 Hz, AUTO, MSAA 2X; 2027-01-01, 00:06 to 00:44). j: every job recorded, p: plain.
+   Before: setup/lean-manager. Half: particles with owners and the whole reverb natively (5146e43). New: the visibility, too (setup/blood-2026-12-31 a82c21e).
+                                        before (bd0-j, on-old1, on-old2; p: bd0-p)     half (bd1-j; p: bd1-p)      new (on-new1; p: on-new2)
+     refreshes missed                            37, 11, 18; 7                             12; 18                         2; 2
+     1 % low shown                               47, 66, 61; 73                            67; 59                         79; 80
+     0.1 % low shown                             28, 45, 45; 49                            45; 39                         60; 61
+     all jobs, ms a frame (2 to 46 s)            17.2, 16.5, 16.8                          15.8                           13.0
+       visibility (elf13 in all)                 5.3, 5.1, 5.2                             5.2                            2.0
+       particle updates (wws02)                  2.9, 2.8, 2.9                             2.3                            2.3
+     longest wait for the physics                17.8, 4.9, 5.0                            3.3                            under 4
+   Every run of the new version is better than every one before; two and four runs.
+7. THE PHYSICS: STALLS, NOT WORK (bd0-j, bd1-j, bf-who, bf-w1 to w3, on-*; tools/linux/deck/read/burst.py, burstall.py, lateby.py; who ran: tools/linux/deck/perftime.sh)
+   CORRECTED: this part first said "the dips are the physics, in bursts" and gave 43 and 66 ms of processor time for a step. Those were the lengths of the workers' runs, and most of each was sleeping and spinning.
+   In bd0-j, the first run after the Deck had woken up, 29 of 50 late pictures came in four bursts of 0.1 to 0.2 s; in three of them the main thread waits for the physics (4FBEB8), up to 17.8 ms, while all workers in it wait: in front of a lock in Havok's job queue (each handing over 0.3 to 1.9 ms), or asleep for work, in steps of 1 ms.
+   No such burst in the eight other recorded runs of that fight (bd1-p, without a recording, had 15 late pictures within five seconds: of what is not known). With four busy programs beside the game (on-load): 291 waits over 4 ms, the longest 11.9, at 68 pictures a second. So a worker that loses its core while it holds the lock stops all others; that something else was busy in bd0-j is likely, not shown.
+   Ordinarily: the main thread waits for the physics 30 times a second, median 0.9 to 1.1 ms, p90 1.3 to 1.8, at most 3.3 to 5.9. elf00, elf01 and elf04 together 1.7 to 2.0 ms a frame, 29 to 33 % of it waiting, nearly all of that on two lines (the lock, and the signal for work). If all four worked all the time, the wait would be half as long.
