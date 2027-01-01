@@ -166,46 +166,46 @@ void words(u32* to, const u8* p, u32 n) { for (u32 i = 0; i < n; i++) to[i] = wo
 
 bool decode(native::Job& j) {
     // ---- is it a job as we know it? Nothing is written yet, and nothing asked
-    const u32 room = j.buffer(1), base = room + SETTINGS + HEAP; if (room < 0x4000 || room > kSpuLsSize - SETTINGS - STATE) return false; const u8* const s = j.input(room + SETTINGS, STATE), * const h = s + HEAP, * const info = s + INFO, * const b = s + RING, * const d = s + DEC, * const m = s + MAIN, * const a = d + 0x2324, * const t = s + STREAM;
-    const bool six = word(s + 0x1C) == 2; const u32 ch = six ? 2 : 1, ea = word(s + 0x5C), to = word(s + 0x58); if (word(s + 0x1C) != (six ? 2u : 0u) || word(s + 0x24) != (six ? 6u : 1u) || word(s + 0x34) != base || word(s + 0x54) || !ea || ea & 15 || !to || to & 15 || j.buffer(2) != room + 0xDC00) return false;
-    if (word(h) != base + 0x257C || word(h + 8) != (six ? base + 0xAD0C : 0) || word(h + 0x10) != base + 0xACF4 || word(h + 0x14) != 1 || word(h + 0x2424) || (six && word(h + 0x2418) != 0x2400) || word(info) != 0x73697200 || word(info + 4) != base + 0x2584) return false;
-    if (word(b + 4) || word(b + 8) != 0x2000 || word(b + 12) != 0x10000 || b[0x20] || word(b + 0x24) != base + 0x8CF4 || word(b + 0x90) || word(d + 0x2374) != base + 0x25B8 || word(d + 0x5E8C) || word(d + 0x5E94) || word(d + 0x130C) || word(d + 0x2314) != base + 0x499C || word(d + 0x2318) || word(d + 0x2320) || word(info + 8 + 0x6760) || word(info + 8 + 0x6764) || word(info + 8 + 0x6768)) return false;
-    if ((word(a + 12) & 0xFFFF) != 0x101 || word(a + 16) != (six ? 0x10001u : 0u) || word(a + 20) || word(a + 24) || word(a + 28) || word(a + 36) || (six && word(a + 40) != 1) || word(m + 8) != 0x800 || word(m + 12) != 0x4000 || word(m + 0x24) != base + 0x84E4) return false;
+    const u32 room = j.buffer(1), base = room + SETTINGS + HEAP; if (room < 0x4000 || room > kSpuLsSize - SETTINGS - STATE) return native::no("buffers"); const u8* const s = j.input(room + SETTINGS, STATE), * const h = s + HEAP, * const info = s + INFO, * const b = s + RING, * const d = s + DEC, * const m = s + MAIN, * const a = d + 0x2324, * const t = s + STREAM;
+    const bool six = word(s + 0x1C) == 2; const u32 ch = six ? 2 : 1, ea = word(s + 0x5C), to = word(s + 0x58); if (word(s + 0x1C) != (six ? 2u : 0u) || word(s + 0x24) != (six ? 6u : 1u) || word(s + 0x34) != base || word(s + 0x54) || !ea || ea & 15 || !to || to & 15 || j.buffer(2) != room + 0xDC00) return native::no("arguments");
+    if (word(h) != base + 0x257C || word(h + 8) != (six ? base + 0xAD0C : 0) || word(h + 0x10) != base + 0xACF4 || word(h + 0x14) != 1 || word(h + 0x2424) || (six && word(h + 0x2418) != 0x2400) || word(info) != 0x73697200 || word(info + 4) != base + 0x2584) return native::no("its heap");
+    if (word(b + 4) || word(b + 8) != 0x2000 || word(b + 12) != 0x10000 || b[0x20] || word(b + 0x24) != base + 0x8CF4 || word(b + 0x90) || word(d + 0x2374) != base + 0x25B8 || word(d + 0x5E8C) || word(d + 0x5E94) || word(d + 0x130C) || word(d + 0x2314) != base + 0x499C || word(d + 0x2318) || word(d + 0x2320) || word(info + 8 + 0x6760) || word(info + 8 + 0x6764) || word(info + 8 + 0x6768)) return native::no("the reader's state");
+    if ((word(a + 12) & 0xFFFF) != 0x101 || word(a + 16) != (six ? 0x10001u : 0u) || word(a + 20) || word(a + 24) || word(a + 28) || word(a + 36) || (six && word(a + 40) != 1) || word(m + 8) != 0x800 || word(m + 12) != 0x4000 || word(m + 0x24) != base + 0x84E4) return native::no("the decoder's state");
 
     // ---- the frame: what lies in the ring, and the new bytes behind it
-    const u32 had = word(b + 16), write = word(b + 20), read = word(b + 28), from_ = word(s + 0x28), new_ = word(s + 0x2C); if (had > 0x10000 || had & 7 || read >= 0x10000 || read & 7 || write != ((read + had) >> 3 & 0x1FFF)) return false; const u32 got = std::min(new_, (0x10000 - had) / 8); if (from_ > 0x2000 || got > 0x2000 - from_) return false;
+    const u32 had = word(b + 16), write = word(b + 20), read = word(b + 28), from_ = word(s + 0x28), new_ = word(s + 0x2C); if (had > 0x10000 || had & 7 || read >= 0x10000 || read & 7 || write != ((read + had) >> 3 & 0x1FFF)) return native::no("the stream's ring"); const u32 got = std::min(new_, (0x10000 - had) / 8); if (from_ > 0x2000 || got > 0x2000 - from_) return native::no("what is new in the stream");
     const u8* const fresh = got ? j.input(room + from_, got) : nullptr, * const ring = h + 0x8CF4; const u32 have = had / 8 + got; static thread_local Work& w = *new (_mm_malloc(sizeof(Work), 64)) Work; const auto bytes = [&](u8* p, u32 at, u32 n) { const u32 o = at < had / 8 ? std::min(n, had / 8 - at) : 0; bytes_of(p, ring, 0x2000, read / 8 + at, o); if (n > o) memcpy(p + o, fresh + at + o - had / 8, n - o); };
-    if (have < 4) return false; bytes(w.frame, 0, 4); const u32 head_ = word(w.frame), rate = head_ >> 12 & 15, mode = head_ >> 6 & 3, ext = head_ >> 4 & 3; if ((head_ & 0xFFFE0C00) != word(b + 0x84) || (head_ & 0xFFFF0C00) != 0xFFFB0000 || !rate || rate == 15 || (mode == 3 ? 1u : 2u) != ch || (mode == 1 && ext & 1)) return false; // MPEG-1, layer III, 44100 Hz, no sum, no loudness from the angle
-    static const u16 rates[15] = { 0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320 }; const u32 long_ = rates[rate] * 1000 / 8 * 1152 / 44100 + (head_ >> 9 & 1), before = ch == 1 ? 17 : 32, n = long_ - 4 - before; if (have < long_ || long_ < 4 + before + 1) return false; bytes(w.frame, 0, long_); memset(w.frame + long_, 0, 16);
-    const u32 checks = word(b + 0x88); if (checks && have >= long_ + 4) { u8 next[4]; bytes(next, long_, 4); if ((word(next) & 0xFFFE0C00) != word(b + 0x84)) return false; } // (the first frames of a stream: is there one more behind it)
+    if (have < 4) return native::no("too little of the stream"); bytes(w.frame, 0, 4); const u32 head_ = word(w.frame), rate = head_ >> 12 & 15, mode = head_ >> 6 & 3, ext = head_ >> 4 & 3; if ((head_ & 0xFFFE0C00) != word(b + 0x84) || (head_ & 0xFFFF0C00) != 0xFFFB0000 || !rate || rate == 15 || (mode == 3 ? 1u : 2u) != ch || (mode == 1 && ext & 1)) return native::no("a frame's head"); // MPEG-1, layer III, 44100 Hz, no sum, no loudness from the angle
+    static const u16 rates[15] = { 0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320 }; const u32 long_ = rates[rate] * 1000 / 8 * 1152 / 44100 + (head_ >> 9 & 1), before = ch == 1 ? 17 : 32, n = long_ - 4 - before; if (have < long_ || long_ < 4 + before + 1) return native::no("less than a frame"); bytes(w.frame, 0, long_); memset(w.frame + long_, 0, 16);
+    const u32 checks = word(b + 0x88); if (checks && have >= long_ + 4) { u8 next[4]; bytes(next, long_, 4); if ((word(next) & 0xFFFE0C00) != word(b + 0x84)) return native::no("the frame behind"); } // (the first frames of a stream: is there one more behind it)
 
     // ---- side information, and the main data: it begins up to 511 bytes before the frame
     words(w.side, s + SIDE, 2 + 2 * GRAIN); Bits q{ w.frame, 32 }; const u32 back_ = w.side[0] = q.read(9); w.side[1] = q.read(ch == 1 ? 5 : 3); for (u32 c = 0; c < ch; c++) for (u32 i = 0; i < 4; i++) w.side[2 + c * GRAIN + i] = q.read(1);
     for (u32 g = 0; g < 2; g++) for (u32 c = 0; c < ch; c++) {
-        u32* const p = w.part(c, g); p[LEN] = q.read(12); p[BIG] = q.read(9); p[GAIN] = q.read(8); p[SIZES] = q.read(4); p[SWITCHED] = q.read(1); if (p[BIG] > 288) return false;
-        if (p[SWITCHED]) { p[KIND] = q.read(2); p[MIXED] = q.read(1); p[TABLE] = q.read(5); p[TABLE + 1] = q.read(5); p[TABLE + 2] = 0; for (u32 i = 0; i < 3; i++) p[LESS + i] = q.read(3); if (!p[KIND] || p[MIXED]) return false; p[FIRST] = p[KIND] == 2 ? 8 : 7; p[SECOND] = 20 - p[FIRST]; }
+        u32* const p = w.part(c, g); p[LEN] = q.read(12); p[BIG] = q.read(9); p[GAIN] = q.read(8); p[SIZES] = q.read(4); p[SWITCHED] = q.read(1); if (p[BIG] > 288) return native::no("more lines than there are");
+        if (p[SWITCHED]) { p[KIND] = q.read(2); p[MIXED] = q.read(1); p[TABLE] = q.read(5); p[TABLE + 1] = q.read(5); p[TABLE + 2] = 0; for (u32 i = 0; i < 3; i++) p[LESS + i] = q.read(3); if (!p[KIND] || p[MIXED]) return native::no("a block of kind 0, or mixed"); p[FIRST] = p[KIND] == 2 ? 8 : 7; p[SECOND] = 20 - p[FIRST]; }
         else { for (u32 i = 0; i < 3; i++) p[TABLE + i] = q.read(5); p[FIRST] = q.read(4); p[SECOND] = q.read(3); p[KIND] = 0; } p[MORE] = q.read(1); p[COARSE] = q.read(1); p[SMALL] = q.read(1); for (u32 i = 18; i < PART; i++) p[i] = 0;
     }
-    const u32 left = word(m + 16), put = word(m + 20), taken = word(m + 28); if (left > 0x4000 || put >= 0x800 || taken >= 0x4000 || (taken + left & 0x3FFF) != put * 8 || n > (0x4000 - left) / 8 || back_ > left / 8) return false; const u32 aside = left / 8 - back_, avail = back_ + n; if (!six && aside) return false; // what the last frame did not use: bytes for the surround half
+    const u32 left = word(m + 16), put = word(m + 20), taken = word(m + 28); if (left > 0x4000 || put >= 0x800 || taken >= 0x4000 || (taken + left & 0x3FFF) != put * 8 || n > (0x4000 - left) / 8 || back_ > left / 8) return native::no("bits of the frames before"); const u32 aside = left / 8 - back_, avail = back_ + n; if (!six && aside) return native::no("bits left over"); // what the last frame did not use: bytes for the surround half
     const u8* const mains = h + 0x84E4; bytes_of(w.main, mains, 0x800, put - back_, back_); memcpy(w.main + back_, w.frame + 4 + before, n); bytes_of(w.main + avail, mains, 0x800, put + n, 16);
     for (u32 c = 0; c < ch; c++) words(w.scale[c], d + 0x257C + c * 0x188, SCALES);
 
     // ---- what is kept from the last frame. Numbers beyond ours: the program takes them
-    static const Known k(j.input(0x16800, 0x6EC0) - 0x16800); I most = _mm256_setzero_si256(); const auto see = [&](W v) { most = _mm256_max_epi32(most, _mm256_and_si256(_mm256_castps_si256(v), _mm256_set1_epi32(0x7FFFFFFF))); return v; }; const u32 at = word(d + 0x1310); if (at > 511 || at & 31) return false; // (as whole numbers, so one that is none counts as large)
+    static const Known k(j.input(0x16800, 0x6EC0) - 0x16800); I most = _mm256_setzero_si256(); const auto see = [&](W v) { most = _mm256_max_epi32(most, _mm256_and_si256(_mm256_castps_si256(v), _mm256_set1_epi32(0x7FFFFFFF))); return v; }; const u32 at = word(d + 0x1310); if (at > 511 || at & 31) return native::no("a place in the window"); // (as whole numbers, so one that is none counts as large)
     for (u32 c = 0; c < ch; c++) {
         const u8* const o = d + 0x10C + c * 0x900, * const v = d + 0x1314 + c * 0x800; for (u32 i = 0; i < 480; i += 8) _mm256_store_ps(w.v[c] + 36 * BANDS + i, see(eight(v + (at + i & 511) * 4)));
         for (u32 g = 0; g < BANDS; g += 8) for (u32 z = 0; z < 3; z++) { W r[8]; const u32 i0 = z == 2 ? 10 : z * 8; for (u32 i = 0; i < 8; i++) r[i] = see(eight(o + ((g + i) * STEPS + i0) * 4)); turned(r); for (u32 i = 0; i < 8; i++) _mm256_store_ps(w.kept[c][i0 + i] + g, r[i]); }
     }
-    if (_mm256_movemask_epi8(_mm256_cmpgt_epi32(most, _mm256_set1_epi32(0x5F800000)))) return false; // 2^64
+    if (_mm256_movemask_epi8(_mm256_cmpgt_epi32(most, _mm256_set1_epi32(0x5F800000)))) return native::no("numbers too large"); // 2^64
 
     // ---- both granules
     Bits z{ w.main, 0 }; Reader r{ word(d + 0x10), word(d + 0x20), word(d + 0x28), word(d + 0x2C) }; u32 last = 0;
     for (u32 g = 0; g < 2; g++) {
         bool brief[2]; for (u32 c = 0; c < ch; c++) {
-            u32* const p = w.part(c, g), * const f = w.scale[c]; brief[c] = p[SWITCHED] && p[KIND] == 2; const u32 start = z.at; if (start + p[LEN] > avail * 8) return false; last = 32 + p[SMALL];
+            u32* const p = w.part(c, g), * const f = w.scale[c]; brief[c] = p[SWITCHED] && p[KIND] == 2; const u32 start = z.at; if (start + p[LEN] > avail * 8) return native::no("more bits than there are"); last = 32 + p[SMALL];
             if (brief[c]) { for (u32 b_ = 0; b_ < 12; b_++) for (u32 i = 0; i < 3; i++) f[23 + i * 13 + b_] = z.read(k.sizes[b_ >= 6][p[SIZES]]); for (u32 i = 0; i < 3; i++) f[23 + i * 13 + 12] = 0; for (u32 i = 0; i < 13; i++) f[85 + i] = 7; }
             else { static const u8 to_[5] = { 0, 6, 11, 16, 21 }; for (u32 i = 0; i < 4; i++) if (!g || !w.side[2 + c * GRAIN + i]) for (u32 b_ = to_[i]; b_ < to_[i + 1]; b_++) f[b_] = z.read(k.sizes[i > 1][p[SIZES]]); f[21] = f[22] = 0; for (u32 i = 0; i < 23; i++) f[62 + i] = 7; }
-            Bits y = z; const u32 used = z.at - start, len = p[LEN]; if (used > len) return false; p[LEN] = len - used; const bool fine = numbers(w, k, y, p, r, brief[c]); p[LEN] = len; if (!fine) return false; z = y; steps(w, k, p, f, w.line[c], brief[c]);
+            Bits y = z; const u32 used = z.at - start, len = p[LEN]; if (used > len) return native::no("more bits than there are"); p[LEN] = len - used; const bool fine = numbers(w, k, y, p, r, brief[c]); p[LEN] = len; if (!fine) return native::no("lines behind their bits"); z = y; steps(w, k, p, f, w.line[c], brief[c]);
         }
         if (mode == 1) { u32* const p = w.part(0, g), * const o = w.part(1, g); if (ext & 2) apart(w, brief[0] ? 3 * k.narrow[std::max(p[NARROW], o[NARROW])] : k.wide[std::max(p[WIDE], o[WIDE])]); for (u32 i : { u32(LAST), u32(WIDE), u32(NARROW), u32(EACH), EACH + 1u, EACH + 2u }) p[i] = o[i] = std::max(p[i], o[i]); }
         for (u32 c = 0; c < ch; c++) {
@@ -217,7 +217,7 @@ bool decode(native::Job& j) {
 
     // ---- the first and the last samples of a stream are left out (of one channel; for six the surround half does it)
     u32 count = LINES * 2 * ch; const u32 total = word(t + 4), skip = word(t + 12), done = word(t + 16); bool over_ = false, trims = false; if (!six && total && total != ~0u) {
-        if (word(t + 8) || word(t + 20) == 1 || skip >= count) return false; trims = true; over_ = total <= count + done; if (over_ && (skip || total < done)) return false; count = over_ ? total - done : count - skip; if (skip) memmove(w.out, w.out + skip, count * 4);
+        if (word(t + 8) || word(t + 20) == 1 || skip >= count) return native::no("the stream's beginning"); trims = true; over_ = total <= count + done; if (over_ && (skip || total < done)) return native::no("the stream's end"); count = over_ ? total - done : count - skip; if (skip) memmove(w.out, w.out + skip, count * 4);
     }
 
     // ---- it is. What the program asks of the job manager; then the state, where it lies. What lives only within a job stays as it was
@@ -236,6 +236,7 @@ bool decode(native::Job& j) {
     const u32 size = count * 4 + 15 & ~15u; into(j.out(to, size), w.out, size / 4); j.wrote(to, size); if (six) { u8* const p = j.out(to + 0x2400, 0x4400); bytes_of(p, mains, 0x800, put - back_ - aside, aside); memset(p + aside, 0, 0x2000 - aside); j.unread(to + 0x4400, 0x2400); j.wrote(to + 0x2400, 0x4400); } return true; // (behind the bytes the program leaves what lay there)
 }
 __declspec(noinline) bool as_the_console(native::Job& j) { return decode(j); }
-bool run(native::Job& j) { const u32 was = _mm_getcsr(); _mm_setcsr(kz::kSpuMxcsr); const bool done = as_the_console(j); _mm_setcsr(was); return done; } // numbers are cut off, not rounded
+constinit native::Reasons given_back{ "KZ_MP3_NATIVE" };
+bool run(native::Job& j) { const u32 was = _mm_getcsr(); _mm_setcsr(kz::kSpuMxcsr); const bool done = as_the_console(j); _mm_setcsr(was); return given_back.done(done); } // numbers are cut off, not rounded
 const native::AddJob mine({ "elf21", 0x12040, "KZ_MP3_NATIVE", "MP3", run });
 }

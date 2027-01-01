@@ -80,33 +80,33 @@ struct List {
     bool module_run(u32 a, u32 b); bool music(int to, u32 n); bool frame(Tune& t, const u8* p, const u8* say, Block* in, Block* s); bool louder(int on, u32 channels, bool counts); bool look(native::Job& j, const u8* c, u32 n);
 };
 bool List::louder(int on, u32 channels, bool counts) { // both modules hold a loudness when no fade goes on. Settings: 0 its number. State: 0 the same, 1C the loudness to come to, 20 the one it has, 2C how far the fade is, 30 how long it is; 38 where the next one begins, 3C where we are
-    const u8* p = slot[4].ea ? g_mem + slot[4].ea : nullptr; Block* s = block(3); if (!p || !s || s->size < 0x80 || slot[4].size < 0x80 || word(p) != word(s->d)) return false;
-    const u32 place_ = word(s->d + 0x3C); if (counts && (s32)word(s->d + 0x38) <= (s32)(place_ + N)) return false; const s32 done = (s32)word(s->d + 0x2C), length = (s32)word(s->d + 0x30); if (done < 0 || done > 0x7FFFF000 || length > done) return false;
-    const float g = num(s->d + 0x1C); if (!small(g) || !channels || channels * PART > room(on)) return false; memcpy(s->d + 0x20, s->d + 0x1C, 4); if (counts) set(s->d + 0x3C, place_ + N); s->changed = true;
+    const u8* p = slot[4].ea ? g_mem + slot[4].ea : nullptr; Block* s = block(3); if (!p || !s || s->size < 0x80 || slot[4].size < 0x80 || word(p) != word(s->d)) return native::no("a fade's blocks");
+    const u32 place_ = word(s->d + 0x3C); if (counts && (s32)word(s->d + 0x38) <= (s32)(place_ + N)) return native::no("a fade that begins"); const s32 done = (s32)word(s->d + 0x2C), length = (s32)word(s->d + 0x30); if (done < 0 || done > 0x7FFFF000 || length > done) return native::no("a fade that goes on");
+    const float g = num(s->d + 0x1C); if (!small(g) || !channels || channels * PART > room(on)) return native::no("a fade's loudness"); memcpy(s->d + 0x20, s->d + 0x1C, 4); if (counts) set(s->d + 0x3C, place_ + N); s->changed = true;
     Step& t = add(TIMES); t.from = t.to = (u8)on; t.channels = (u8)channels; t.by = g; return true;
 }
 // The music. Settings: 0 its number, 14 channels * 2 (and the pitch it was made at). State: 0 the same, 10 the last four samples of each channel; 90 how far one of our samples is in its own, 94 the place between two of them, 98 01: does it have to be brought to
 // our pitch, 9C how many are kept for the next time, A0 how many were for this one; A4 how many are decoded, A8 how many of them are used, B0 where they lie, 16-bit numbers, for each channel. Block 1: 10 so many samples of silence first. Block 2: whether it goes on
 bool List::music(int to, u32 n) {
-    const u8 *const p = slot[4].ea ? g_mem + slot[4].ea : nullptr, *const say = slot[2].ea ? g_mem + slot[2].ea : nullptr; Block *const s = block(3), *const in = block(1); if (!p || !say || !s || !in || slot[4].size < 0x80 || slot[2].size < 0x20 || s->size != BLOCK || in->size < 0x80 || n != N || tunes == std::size(w.tune)) return false;
-    u8* const d = s->d; const u32 channels = word(p + 0x14) >> 1 & 127; if (word(p) != word(d) || word(in->d) != word(say) || (s32)word(in->d) > 2 || (word(in->d + 0x14) ^ word(say + 0x1C)) & 0xFFFF || word(in->d + 0x10) || !channels || channels > CHANNELS || channels * PART > room(to) || !d[0x98]) return false;
-    Tune& t = w.tune[tunes]; t.own = d; t.step = num(d + 0x90); t.between = num(d + 0x94); t.kept = word(d + 0xA0); if (!(t.step > 0) || !(t.step < 3.9f) || !(t.between >= 0) || !(t.between < 1.f) || (t.kept != 3 && t.kept != 4)) return false;
-    const float end = fused((float)N, t.step, t.between), whole = (float)(int)end; t.needed = (u32)(int)end; const u32 all_ = word(d + 0xA4); t.used = word(d + 0xA8); t.keep = end - whole > 0 ? 4 : 3; if (t.needed < t.keep || t.needed + 40 > MOST || t.used > all_ || all_ > mp3s::FRAME) return false; t.there = std::min(all_ - t.used, t.needed);
-    if (t.kept == 3 && (t.between != 0 || (float)(N - 1) * t.step >= (float)t.needed)) return false; // (it would look at one more)
-    for (u32 c = 0; c < channels; c++) { t.have[c] = word(d + 0xB0 + c * 4); if (t.have[c] < 0x10000 || t.have[c] & 1 || t.have[c] >= 0xE0000000) return false; for (u32 i = 0; i < 16; i += 4) if (!small(num(d + 0x10 + c * 16 + i))) return false; }
+    const u8 *const p = slot[4].ea ? g_mem + slot[4].ea : nullptr, *const say = slot[2].ea ? g_mem + slot[2].ea : nullptr; Block *const s = block(3), *const in = block(1); if (!p || !say || !s || !in || slot[4].size < 0x80 || slot[2].size < 0x20 || s->size != BLOCK || in->size < 0x80 || n != N || tunes == std::size(w.tune)) return native::no("music: its blocks");
+    u8* const d = s->d; const u32 channels = word(p + 0x14) >> 1 & 127; if (word(p) != word(d) || word(in->d) != word(say) || (s32)word(in->d) > 2 || (word(in->d + 0x14) ^ word(say + 0x1C)) & 0xFFFF || word(in->d + 0x10) || !channels || channels > CHANNELS || channels * PART > room(to) || !d[0x98]) return native::no("music that begins or ends, or with silence first");
+    Tune& t = w.tune[tunes]; t.own = d; t.step = num(d + 0x90); t.between = num(d + 0x94); t.kept = word(d + 0xA0); if (!(t.step > 0) || !(t.step < 3.9f) || !(t.between >= 0) || !(t.between < 1.f) || (t.kept != 3 && t.kept != 4)) return native::no("music: its pitch or its place");
+    const float end = fused((float)N, t.step, t.between), whole = (float)(int)end; t.needed = (u32)(int)end; const u32 all_ = word(d + 0xA4); t.used = word(d + 0xA8); t.keep = end - whole > 0 ? 4 : 3; if (t.needed < t.keep || t.needed + 40 > MOST || t.used > all_ || all_ > mp3s::FRAME) return native::no("music: how many samples it needs"); t.there = std::min(all_ - t.used, t.needed);
+    if (t.kept == 3 && (t.between != 0 || (float)(N - 1) * t.step >= (float)t.needed)) return native::no("music: one sample more"); // (it would look at one more)
+    for (u32 c = 0; c < channels; c++) { t.have[c] = word(d + 0xB0 + c * 4); if (t.have[c] < 0x10000 || t.have[c] & 1 || t.have[c] >= 0xE0000000) return native::no("music: where its samples are"); for (u32 i = 0; i < 16; i += 4) if (!small(num(d + 0x10 + c * 16 + i))) return native::no("music: its last samples"); }
     t.decodes = t.there < t.needed; if (t.decodes && !frame(t, p, say, in, s)) return false;
     set(d + 0x94, end - whole); set(d + 0x9C, t.keep); set(d + 0xA0, t.keep); if (t.decodes) { set(d + 0xA4, mp3s::FRAME - (t.needed - t.there)); set(d + 0xA8, 0u); } else set(d + 0xA8, t.used + t.needed); s->changed = in->changed = true; Step& q = add(MUSIC); q.to = (u8)to; q.channels = (u8)channels; q.count = tunes++; q.ea = code; return true;
 }
 // The next frame. Settings: 10 its size, 1C the decoder's tables, 20 what the song is, 24 and 28 tables of the surround part. State: AC, CC what goes on in both parts. Where the song is read: block 1: 4 which piece (they go round), 20 for each {how far we are, its size, .., 4: it has begun};
 // block 2: 8 how many pieces go round, C how many there have been, 20 for each 20 {.., where it is, ..}
 bool List::frame(Tune& t, const u8* p, const u8* say, Block* in, Block* s) {
-    if (decoding) return false; const u32 round = word(say + 8), turn = word(in->d + 4); if (!round || round > 4 || word(say + 12) == turn || slot[2].size < 0x20 + round * 32) return false; u8* const e = in->d + 0x20 + turn % round * 16; const u32 at = word(e), size = word(p + 0x10) & 0xFFFFFF, piece = word(say + 0x24 + turn % round * 32);
-    if (!(word(e + 12) & 4) || word(e + 12) & ~15u || size < 0x200 || size > 0x1000 || at + size >= word(e + 4) || piece < 0x10000 || word(p + 0x14) != 0xAC440D) return false; const u32 where[] = { word(p + 0x1C), word(p + 0x20), word(p + 0x24), word(p + 0x28), word(s->d + 0xAC), word(s->d + 0xCC) }; for (u32 a : where) if (a < 0x10000 || a & 127) return false;
+    if (decoding) return native::no("music: two frames in a run"); const u32 round = word(say + 8), turn = word(in->d + 4); if (!round || round > 4 || word(say + 12) == turn || slot[2].size < 0x20 + round * 32) return native::no("music: no more pieces"); u8* const e = in->d + 0x20 + turn % round * 16; const u32 at = word(e), size = word(p + 0x10) & 0xFFFFFF, piece = word(say + 0x24 + turn % round * 32);
+    if (!(word(e + 12) & 4) || word(e + 12) & ~15u || size < 0x200 || size > 0x1000 || at + size >= word(e + 4) || piece < 0x10000 || word(p + 0x14) != 0xAC440D) return native::no("music that goes on in the next piece, or of another kind"); const u32 where[] = { word(p + 0x1C), word(p + 0x20), word(p + 0x24), word(p + 0x28), word(s->d + 0xAC), word(s->d + 0xCC) }; for (u32 a : where) if (a < 0x10000 || a & 127) return native::no("music: its tables");
     t.song = { g_mem + piece + at, g_mem + where[1], g_mem + where[0], g_mem + where[2], g_mem + where[3], g_mem + code, size, g_mem + where[4], g_mem + where[5], s->d }; if (!mp3s::read(t.song)) return false; set(e, at + size); decoding = true; return true;
 }
 bool List::module_run(u32 a, u32 b) {
-    if (loaded == MUSIC_) { const int to = place(a >> 16 & 63); return to >= 0 && music(to, b & 0xFFFF); }
-    const int on = place(a >> 22 & 63); if (on < 0 || (a & 0xFFF) << 4 != N) return false; return loaded == RISE ? louder(on, a >> 12 & 15, true) : loaded == FALL && louder(on, a >> 12 & 15, false);
+    if (loaded == MUSIC_) { const int to = place(a >> 16 & 63); return to >= 0 ? music(to, b & 0xFFFF) : native::no("music: where it goes"); }
+    const int on = place(a >> 22 & 63); if (on < 0 || (a & 0xFFF) << 4 != N) return native::no("a fade: of what"); return loaded == RISE ? louder(on, a >> 12 & 15, true) : loaded == FALL ? louder(on, a >> 12 & 15, false) : native::no("no module to run");
 }
 bool List::look(native::Job& j, const u8* c, u32 n) {
     for (u32 k = 0; k < n; k++, c += 8) {
@@ -114,28 +114,28 @@ bool List::look(native::Job& j, const u8* c, u32 n) {
         switch (a >> 28) {
         case 0: depth = 0; last = ~0u; popped = false; memset(seen, 0, sizeof seen); break;
         case 2: {
-            const u32 bytes = (a >> 10 & 0x3FF) << 7, id = a >> 20 & 255; if (depth == LEVELS || !bytes || bytes > BUS || bytes % PART) return false; size[depth] = bytes; Step& s = add(NEW); s.to = (u8)depth; s.channels = (u8)(bytes / PART); s.ea = id;
-            if (id != 255) { if (seen[id >> 5] >> (id & 31) & 1) { bool ours = false; for (u32 i = 0; i < put; i++) ours |= puts[i].ea == b && puts[i].size == bytes; if (!ours) return false; s.kind = FROM; s.ea = b; } seen[id >> 5] |= 1u << (id & 31); } last = depth++; popped = false; break; }
+            const u32 bytes = (a >> 10 & 0x3FF) << 7, id = a >> 20 & 255; if (depth == LEVELS || !bytes || bytes > BUS || bytes % PART) return native::no("a bus"); size[depth] = bytes; Step& s = add(NEW); s.to = (u8)depth; s.channels = (u8)(bytes / PART); s.ea = id;
+            if (id != 255) { if (seen[id >> 5] >> (id & 31) & 1) { bool ours = false; for (u32 i = 0; i < put; i++) ours |= puts[i].ea == b && puts[i].size == bytes; if (!ours) return native::no("a bus from memory that is not of this list"); s.kind = FROM; s.ea = b; } seen[id >> 5] |= 1u << (id & 31); } last = depth++; popped = false; break; }
         case 3: {
-            if (!depth) return false; last = --depth; popped = true; const u32 bytes = (a & 0x3FF) << 7; if ((a >> 20 & 255) == 255 || !b) break;
-            if (b & 127 || b < 0x10000 || bytes > size[depth] || !bytes || bytes % PART || put == std::size(puts)) return false; Step& s = add(INTO); s.from = (u8)depth; s.channels = (u8)(bytes / PART); s.ea = b; puts[put++] = { b, bytes }; break; }
-        case 4: { const u32 many = a & 0xFFFF; if (from < 0 || to < 0 || !many || many % N || many * 4 > std::min(room(from), room(to))) return false; Step& s = add(CUT); s.from = (u8)from; s.to = (u8)to; s.channels = (u8)(many / N); break; }
+            if (!depth) return native::no("no bus to take away"); last = --depth; popped = true; const u32 bytes = (a & 0x3FF) << 7; if ((a >> 20 & 255) == 255 || !b) break;
+            if (b & 127 || b < 0x10000 || bytes > size[depth] || !bytes || bytes % PART || put == std::size(puts)) return native::no("a bus into memory"); Step& s = add(INTO); s.from = (u8)depth; s.channels = (u8)(bytes / PART); s.ea = b; puts[put++] = { b, bytes }; break; }
+        case 4: { const u32 many = a & 0xFFFF; if (from < 0 || to < 0 || !many || many % N || many * 4 > std::min(room(from), room(to))) return native::no("command 4"); Step& s = add(CUT); s.from = (u8)from; s.to = (u8)to; s.channels = (u8)(many / N); break; }
         case 5: case 6: {
-            const u32 bytes = (a >> 6 & 0x3FFFF) << 4, at = a & 63; if (at < 1 || at > 4 || bytes > BLOCK || !bytes || b & 15 || b < 0x10000) return false;
-            if (a >> 28 == 5) { for (u32 i = 0; i < blocks; i++) if (w.block[i].ea == b && w.block[i].changed && !w.block[i].put) return false; for (u32 i = 0; i < put; i++) if (b < puts[i].ea + puts[i].size && puts[i].ea < b + bytes) return false; slot[at] = { b, bytes }; }
-            else { if (slot[at].ea != b || slot[at].size != bytes) return false; for (u32 i = 0; i < blocks; i++) if (w.block[i].ea == b) w.block[i].put = true; } break; }
+            const u32 bytes = (a >> 6 & 0x3FFFF) << 4, at = a & 63; if (at < 1 || at > 4 || bytes > BLOCK || !bytes || b & 15 || b < 0x10000) return native::no("a block");
+            if (a >> 28 == 5) { for (u32 i = 0; i < blocks; i++) if (w.block[i].ea == b && w.block[i].changed && !w.block[i].put) return native::no("a block got again before it was put"); for (u32 i = 0; i < put; i++) if (b < puts[i].ea + puts[i].size && puts[i].ea < b + bytes) return native::no("a block out of a bus"); slot[at] = { b, bytes }; }
+            else { if (slot[at].ea != b || slot[at].size != bytes) return native::no("a block put where it was not got"); for (u32 i = 0; i < blocks; i++) if (w.block[i].ea == b) w.block[i].put = true; } break; }
         case 7: break;
-        case 8: if (from < 0 || to < 0 || from == to || channels != CHANNELS || wide != N || room(from) != BUS || room(to) != BUS) return false; { Step& s = add(SIDE); s.from = (u8)from; s.to = (u8)to; } break;
-        case 11: { const u32 many = a & 0xFFFF; const float g = std::bit_cast<float>(b); if (from < 0 || to < 0 || !many || many % N || many * 4 > std::min(room(from), room(to)) || !small(g)) return false; Step& s = add(TIMES); s.from = (u8)from; s.to = (u8)to; s.channels = (u8)(many / N); s.by = g; break; }
+        case 8: if (from < 0 || to < 0 || from == to || channels != CHANNELS || wide != N || room(from) != BUS || room(to) != BUS) return native::no("command 8"); { Step& s = add(SIDE); s.from = (u8)from; s.to = (u8)to; } break;
+        case 11: { const u32 many = a & 0xFFFF; const float g = std::bit_cast<float>(b); if (from < 0 || to < 0 || !many || many % N || many * 4 > std::min(room(from), room(to)) || !small(g)) return native::no("command B"); Step& s = add(TIMES); s.from = (u8)from; s.to = (u8)to; s.channels = (u8)(many / N); s.by = g; break; }
         case 12: {
-            if (from < 0 || to < 0 || from == to || !channels || wide != N || channels * PART > room(from)) return false; const u32 at = b >> 12 & 15; Step& s = add(ADD); s.from = (u8)from; s.to = (u8)to; s.channels = (u8)channels; const u32 there = room(to) / PART;
-            if (at) { if (at > 4 || !slot[at].ea || slot[at].size < channels * 32) return false; s.gains = g_mem + slot[at].ea; for (u32 i = 0; i < channels * 8; i++) if (const float g = num(s.gains + i * 4); !small(g) || (g != 0 && (i & 7) >= there)) return false; } else if (channels != 6 || there < 6) return false; break; } // (what goes to which channel by itself was only seen with six)
-        case 13: loaded = module(b); code = b; if (loaded == NONE) return false; break;
+            if (from < 0 || to < 0 || from == to || !channels || wide != N || channels * PART > room(from)) return native::no("command C"); const u32 at = b >> 12 & 15; Step& s = add(ADD); s.from = (u8)from; s.to = (u8)to; s.channels = (u8)channels; const u32 there = room(to) / PART;
+            if (at) { if (at > 4 || !slot[at].ea || slot[at].size < channels * 32) return native::no("command C: its loudnesses"); s.gains = g_mem + slot[at].ea; for (u32 i = 0; i < channels * 8; i++) if (const float g = num(s.gains + i * 4); !small(g) || (g != 0 && (i & 7) >= there)) return native::no("command C: its loudnesses"); } else if (channels != 6 || there < 6) return native::no("command C without loudnesses"); break; } // (what goes to which channel by itself was only seen with six)
+        case 13: loaded = module(b); code = b; if (loaded == NONE) return native::no("another module"); break;
         case 14: if (!module_run(a, b)) return false; break;
-        default: return false;
+        default: return native::no("another command");
         }
     }
-    for (u32 i = 0; i < blocks; i++) if (w.block[i].changed && !w.block[i].put) return false; return true;
+    for (u32 i = 0; i < blocks; i++) if (w.block[i].changed && !w.block[i].put) return native::no("a block changed and not put"); return true;
 }
 
 // ---- the work
@@ -186,7 +186,7 @@ struct Doing {
 };
 
 bool mix(native::Job& j) {
-    const u32 user = j.ls32(j.context + 0x20) & (kSpuLsSize - 1), count = j.ls32(user), took = j.ls32(user + 8), begin = j.buffer(1); if (!count || count > COMMANDS || took & 127 || (took && took < 0x10000) || begin < 0x4000 || begin + count * 8 > kSpuLsSize) return false;
+    const u32 user = j.ls32(j.context + 0x20) & (kSpuLsSize - 1), count = j.ls32(user), took = j.ls32(user + 8), begin = j.buffer(1); if (!count || count > COMMANDS || took & 127 || (took && took < 0x10000) || begin < 0x4000 || begin + count * 8 > kSpuLsSize) return native::no("arguments");
     Work& w = work(); List l(w); if (!l.look(j, j.input(begin, count * 8), count)) return false; const u32 t0 = took ? kz::spu_rdch(j.c, 8) : 0;
 
     // ---- it is. What the program asks of the job manager, in its order: the commands, its room (as it asks for it, from its stack), where that lies, two numbers for transfers; and that it has what it needs
@@ -198,6 +198,7 @@ bool mix(native::Job& j) {
     j.manager(0x44, {}); if (took) { set(j.out(took, 4), (t0 - kz::spu_rdch(j.c, 8)) * 40); j.unread(took, 128); j.wrote(took, 4); } j.manager(0x40, { one }); j.manager(0x40, { two }); return true;
 }
 __declspec(noinline) bool as_the_console(native::Job& j) { return mix(j); }
-bool run(native::Job& j) { const u32 was = _mm_getcsr(); _mm_setcsr(kz::kSpuMxcsr); const bool done = as_the_console(j); _mm_setcsr(was); return done; } // numbers are cut off, not rounded
+constinit native::Reasons given_back{ "KZ_MIX_NATIVE" };
+bool run(native::Job& j) { const u32 was = _mm_getcsr(); _mm_setcsr(kz::kSpuMxcsr); const bool done = as_the_console(j); _mm_setcsr(was); return given_back.done(done); } // numbers are cut off, not rounded
 const native::AddJob mine({ "wws27", 0x30, "KZ_MIX_NATIVE", "mixer", run });
 }
