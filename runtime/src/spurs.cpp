@@ -421,12 +421,13 @@ struct ByHand { Worker& me; SpuThread& s; const u32 wid, list; manager::Plan pla
     ~ByHand() { s.later_n = 0; s.c.program = nullptr; man_count.visits.fetch_add(1, std::memory_order_relaxed); if (!n) return; me.in->jobs += n; for (u32 i = 0; i < std::size(COVERS); i++) if (did[i]) man_count.native_[i].fetch_add(did[i], std::memory_order_relaxed); man_tell(n); }
     bool known(const manager::Entry& e) { u8* const c = s.ls + manager::AT_COMMANDS; memcpy(c, g_mem + e.commands, e.size); me.man.why = judge(c, e.size, plan, k); if (me.man.why == FINE && !manager::lay_out(s, plan, k.p)) me.man.why = FORM; return me.man.why == FINE; }
     bool run(const manager::Entry& e) { // as in policy_ext, for a job whose inputs are only noted down
-        if (memcmp(s.ls + manager::AT_COMMANDS, g_mem + e.commands, e.size)) return false; // (what was looked at is what was taken: a list is not emptied while a worker is at it. If ever it is, the translated manager reads the commands for itself)
-        if (static thread_local u32 test; manager_way() == 2 && ++test % 16 == 0) return false;
+        me.man.refused = false; if (memcmp(s.ls + manager::AT_COMMANDS, g_mem + e.commands, e.size)) return false; // (what was looked at is what was taken: a list is not emptied while a worker is at it. If ever it is, the translated manager reads the commands for itself)
+        // KZ_MANAGER_NATIVE=2: each 16th is given back for a test. Not a job with several particle systems (particle_groups.h): the translated program knows only the first of them, and the main thread would wait for the others for ever
+        if (static thread_local u32 test; manager_way() == 2 && ++test % 16 == 0 && !(!strcmp(k.p->name, "wws02") && ls32(s, manager::AT_COMMANDS + plan.arguments + 12))) { me.man.refused = true; return false; }
         ls_w32(s, manager::AT_CONTEXT + 0x10, wid << 16 | e.taken); ls_w32(s, manager::AT_CONTEXT + 0x20, manager::AT_COMMANDS + plan.arguments); s.c.r[1] = spu_pref(manager::STACK); s.c.r[3] = spu_pref(manager::AT_CONTEXT); s.c.r[4] = _mm_setzero_si128(); me.man.tags = 0xFF;
         const SpuProgram& p = *k.p; const u64 t0 = jobs_on ? gcm_time_ns() : 0, a0 = audit::on ? audit::now() : 0; s.name = p.name; if (trace) kz_log("SPU %08X.%u workload %d: job %s, natively", me.in->ea, me.index, me.wid, p.name); bool done;
         { RayJob rays(me, s, p, k.w->entry); BeforeRun kept(s, p.name); TouchRun touch(s, me, p.name); JobSpan span(me, p.name); if (raycast::on) rays.share(); done = native::run(*k.w, s, plan.room[plan.program].page << 10); if (!done) RayJob::put_back(me, s); span.end(); }
-        if (audit::on) audit::count(audit::SPU_RUN_NS, audit::now() - a0); s.name = me.policy->name; s.later_n = 0; if (!done) return false; n++; did[k.which]++; if (jobs_on) { const u64 ns = gcm_time_ns() - t0; if (job_stats) job_count(p.name, ns); timeline(p.name, me.index | GetCurrentProcessorNumber() << 16, (u32)ns); } return true;
+        if (audit::on) audit::count(audit::SPU_RUN_NS, audit::now() - a0); s.name = me.policy->name; s.later_n = 0; if (!done) { me.man.refused = true; return false; } n++; did[k.which]++; if (jobs_on) { const u64 ns = gcm_time_ns() - t0; if (job_stats) job_count(p.name, ns); timeline(p.name, me.index | GetCurrentProcessorNumber() << 16, (u32)ns); } return true;
     }
     bool stay() { const u64 now = kz_timebase(); if (now < me.man.look_at) return true; me.man.look_at = now + 0x3000; return poll_workload(me) == wid; } // the scheduler is asked as often as the original does it: after the first job, and then every 154 us
     void wake(u32 ready) { kick(*me.in, hands_wanted(*me.in, wid, ready), 1u << me.in->w[wid].group); }
@@ -507,7 +508,7 @@ static void run_policy(Worker& me, u32 wid) {
     const Workload& w = me.in->w[wid]; if (!(me.man.on = manager_fits(me, w))) return translated_manager(me, wid, nullptr);
     for (bool more = true; more;) {
         manager::Entry e; manager::End end; { ByHand h(me, wid, *me.policy); end = manager::jobs(h, h.list, me.in->ea, wid, me.num, e); } if (end == manager::EMPTY || end == manager::LEAVE) break;
-        me.man.again = false; me.man.given = end == manager::BACK; me.man.look_at = 0; translated_manager(me, wid, me.man.given ? &e : nullptr); more = me.man.again;
+        me.man.again = false; me.man.given = end == manager::BACK && me.man.refused; me.man.look_at = 0; translated_manager(me, wid, end == manager::BACK ? &e : nullptr); more = me.man.again;
     }
     me.man.on = false;
 }
