@@ -136,8 +136,8 @@ def main(program):
     spec = os.path.join(AUTO, 'next.json')
     job = json.load(open(spec, encoding='utf-8'))
     program += '-player' if job.get('player') else '-' + job['program'] if job.get('program') else ''      # program: up, the author's version; prs, the pull requests. Both with the author's game code, and none of our switches
-    rel = os.path.expanduser('~/K2XPC-BTD-reltest') if job.get('program') == 'rel' else ''        # a release as others get it: its AppImage in a folder of its own, with its own game code and none of our switches
-    program = os.path.join(rel, 'K2XPC-BTD-x86_64.AppImage') if rel else program
+    rel = os.path.expanduser({'rel': '~/K2XPC-BTD-reltest', 'uprel': '~/K2XPC-up131'}[job['program']]) if job.get('program') in ('rel', 'uprel') else ''        # a release as others get it: its AppImage in a folder of its own, with its own game code and none of our switches
+    program = os.path.join(rel, 'K2XPC-x86_64.AppImage' if job['program'] == 'uprel' else 'K2XPC-BTD-x86_64.AppImage') if rel else program
     here = os.path.dirname(program)
     os.replace(spec, os.path.join(AUTO, 'current.json'))        # one start only: the next one is the user's again
     os.makedirs(OUT, exist_ok=True)

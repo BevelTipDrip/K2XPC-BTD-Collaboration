@@ -130,7 +130,7 @@ q.add_argument('--player', action='store_true', help='the build without tools fo
 q.add_argument('--cores', default='', help='the game on these processors only, from the first view on: 0,1,2,3,4,5 leaves one core (6 and 7 are its halves) to the compositor')
 q.add_argument('--nice', type=int, default=0, help='all threads of the game that much further back in the queue (1 to 19), from the first view on')
 q.add_argument('--pin', default='', choices=['', 'main', 'both', 'pair'], help='every 9 s, by turns, the main thread gets a core of its own (deckrun.py, PINS); then: k2xdeckpins.py')
-q.add_argument('--program', default='', choices=['', 'up', 'prs', 'lean', 'rel'], help='rel: a release\'s AppImage in ~/K2XPC-BTD-reltest; up: the author\'s version, prs: the pull requests, lean: those and what is being tried on top; all with the author\'s game code and without our switches')
+q.add_argument('--program', default='', choices=['', 'up', 'prs', 'lean', 'rel', 'uprel'], help='uprel: the author\'s 1.3.1 as an AppImage in ~/K2XPC-up131; rel: a release\'s AppImage in ~/K2XPC-BTD-reltest; up: the author\'s version, prs: the pull requests, lean: those and what is being tried on top; all with the author\'s game code and without our switches')
 q.add_argument('--jobs', action='store_true', help='every job of the SPUs and every wait as well: <captures>/deck/NAME.waits')
 q.add_argument('--gpu', default='', help='the graphics clock of this run: auto or MHz (200 to 1600); else as the user has it. Put back after it')
 sub.add_parser('show').add_argument('names', nargs='+')

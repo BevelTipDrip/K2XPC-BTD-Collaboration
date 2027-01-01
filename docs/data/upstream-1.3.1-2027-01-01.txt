@@ -1,0 +1,46 @@
+OURS (0.2.0) AGAINST UPSTREAM'S 1.3.1, 2027-01-01, 01:12 to 03:02
+
+HOW: upstream's official download as it is (up-*), and the same source (tag v1.3.1) with nothing but our route player, on the Deck also with the time a picture was on the screen (upr-*, up-* on the Deck; branch test/upstream-131, this PC only). Ours: the code of 0.2.0 with the recorder. One run each, nobody at the machines,
+   game code built by each version itself. Measured at the same place in both: the time right before vkQueuePresentKHR (upstream's own KZ_PACE_LOG, record 9; read in its code), and from outside the monitor's refreshes. tools/k2xcompare.py.
+   Is the added version as fast as the official one? PC, second level, 1 % / 0.1 % low official 153 / 143, 152 / 66, 211 / 197 (smoky, swing, fire), added 165 / 150, 199 / 156, 230 / 214; Deck, standing, 52.6 a second official, 56.6 added. Not slower.
+   Settings the same by both logs; what upstream has not (shadow_edges and others) it says it ignores.
+
+1. PC (7800X3D, RTX 4090, 4K, MSAA 4x, fullscreen, G-Sync on, 240 Hz). Calls: average, 1 % / 0.1 % low, longest ms, frames over 5 ms | refreshes with the picture before again
+   Upstream at FRAME RATE: MONITOR (240), ours at VRR (237). LEVEL OF DETAIL 300, SHADOW QUALITY 2048, DISTANCE 150, STEADY, edges original, post effects 2160
+                        upstream 1.3.1                              ours 0.2.0
+   smoky                227.6  165 / 150   7.0   169 |  5.8 %       237.0  237 / 237   4.2   0 | 0
+   swing                238.8  199 / 156   7.0    36 |  1.0 %       237.0  237 / 237   4.2   0 | 0
+   fire                 240.0  230 / 214   5.2     1 |  0           237.0  237 / 234   4.5   0 | 0
+   Blood Meridian       239.9  215 / 155   7.1    53 |  0.9 %       237.0  237 / 237   4.2   0 | 0
+   bridge               204.6  127 /  99  25.3 4,707 | 15.8 %       237.0  237 / 229   4.8   0 | 0
+   explosion            238.0  165 / 135  14.8   250 |  2.1 %       237.0  237 / 236   4.4   0 | 0
+   Both UNCAPPED
+   smoky                232.1  173 / 155   6.6   167                316.2  308 / 291   3.5   0
+   swing                297.9  189 / 164   8.9    90                335.9  287 / 231   4.8   0
+   fire                 345.8  265 / 225   5.2     1                358.6  313 / 309   3.4   0
+   bridge               215.8  133 / 106  21.8 3,926                286.3  231 / 184  11.5  31      the card 74 and 96 % busy
+   Light: LEVEL OF DETAIL 100, SHADOW QUALITY 1024, DISTANCE 100
+   smoky                239.7  206 / 155   7.2    20 |  1.1 %       237.0  237 / 236   4.2   0 | 0
+   swing                239.9  216 / 171   6.4     8 |  0.5 %       237.0  237 / 236   4.5   0 | 0.0 %
+   bridge               231.2  138 /  84  15.4 1,801 | 10.6 %       237.0  237 / 237   4.5   0 | 0
+   Soft shadows, bridge: upstream 4096 SOFT, ours 2048 SOFT CLOSE (not the same)
+                        204.9  137 / 106  27.9 4,660 | 15.1 %       237.0  237 / 236   5.5   6 | 0.0 %
+   Everything at its maximum but MSAA (4x): DETAIL, DISTANCE and CHARACTER DETAIL 300, shadows 4096, soft everywhere, bridge
+                        193.1  131 / 107  15.2 7,137 | 19.7 %       236.1  212 / 193   6.1  40 | 0.1 %      the card 83 and 89 % busy
+   So the settings move upstream's average (193 to 231 at the bridge), hardly its lows. Where it falls short the card is 74 to 83 % busy: the processor's side is the limit.
+   The monitor at MONITOR: 240.0 refreshes a second, even, while 205 new pictures a second came at the bridge. So G-Sync does not follow the pictures there; at UNCAPPED it does (209 Hz).
+
+2. STEAM DECK (OLED, 90 Hz, MSAA 2x, LEVEL OF DETAIL 100, all at AUTO). Average of the calls, 1 % / 0.1 % low of them | refreshes without a new picture
+                        upstream 1.3.1                  the same, STEADY GRAPHICS CLOCK off      ours 0.2.0
+   still                56.6  41 / 38 | 37.1 %          56.1  28 / 25 | 37.6 %                   90.0  90 / 90 | 0
+   swing                68.7  38 / 34 | 23.7 %          67.5  28 / 24 | 25.1 %                   89.8  90 / 47 | 0.2 %
+   fire                 84.1  55 / 50 |  6.4 %          83.3  46 / 37 |  7.3 %                   90.0  90 / 90 | 0
+   Blood Meridian       62.4  41 / 37 | 30.7 %          63.5  38 / 32 | 29.5 %                   89.4  86 / 37 | 0.6 %
+   bridge               45.8  31 / 28 | 49.1 %          48.6  23 / 21 | 46.0 %                   86.8  47 / 28 | 3.5 %
+   explosion            77.4  40 / 33 | 14.0 %          -                                        88.8  58 / 30 | 1.3 %
+   Upstream holds the chip at 1000 MHz while playing unless one switches it off; ours leaves it alone. That is not what makes the difference.
+
+3. THE MOUSE (PC, second level, turning; a test mouse of some 1000 reports a second). How far the time that the turn in a picture stands for is off from the time between the pictures: over 1 ms in 16 % of upstream's pictures (22 % in the official download), worst 1 % 2.1 and 3.7 ms; in ours 0.0 %, worst 1 % 0.02 ms (20.9 % without our cut).
+   Upstream takes all that has arrived when the camera asks (`hand()`); ours cuts at an even time by the reports' own times ([[mouse-cut]]). Upstream's record allows it for about half of its pictures only. tools/k2xhand_upstream.py, k2xhand.py.
+
+Not compared: how the picture looks, delay from the hand to the screen, a processor or card of another kind, AMD and Intel cards on Windows, online play.
