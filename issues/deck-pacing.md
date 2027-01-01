@@ -78,6 +78,8 @@ At 8 misses a minute a setting needs five minutes and more: that shows a halving
 
 The user: "If be more intered in seeing if FIFO helps on the steam deck." Their frame limit was on in every run so far, and then both are FIFO. The menu has PRESENT MODE for it now ([[present-mode]]): the user compares with the Deck's limit OFF. No runs of ours there without their word.
 
+**First try (the user, 2027-01-01, 43 minutes on the version with the option):** "They seemed more or less the same, but it's hard to tell, I will have to do some more testing". Their log: FRAME RATE 90 while they switched, FIFO from then on; no error. Battery at 90 FPS: "shown at around 3 hours".
+
 ## Timeline
 
 - 2026-12-28, evening: first runs on the Deck; the user finds the graphics clock held at 1,000 MHz.

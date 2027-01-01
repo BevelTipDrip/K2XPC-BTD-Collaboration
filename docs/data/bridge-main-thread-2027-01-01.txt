@@ -1,0 +1,17 @@
+WHERE THE TIME GOES AT THE BRIDGE ON THE STEAM DECK, 2027-01-01, from recordings of 31 December (no new run). Steam Deck OLED, MSAA 2x, LEVEL OF DETAIL 100, everything at AUTO, screen at 80 Hz, jobs recorded, which makes the frames longer.
+ln-bridge: feature code before the native job manager; mc-1: with it. Both before the three rewrites of Blood Meridian (visibility, particle update, rest of the reverb), which take work from the SPU programs, not from the main thread.
+Read with tools/linux/deck/read/mainframe.py, blocks.py and a calculation from the same events.
+
+1. THE MAIN THREAD, mc-1, seconds 43 to 66 of the way, 1,383 frames, ms: on a processor middle 7.7, mean 9.8, 95 % 15.8; waiting for work mean 3.7; waiting for the picture 0.3. So it is the one that does not fit.
+2. WAITING FOR A FREE BLOCK OF COMMAND MEMORY (system call 141, naps of 30 us that take 36; each run of naps is one wait). The ring of 256 KB blocks is full, and the label E0010480 that gives the oldest one back comes only when the card is done.
+   Ms a frame; needs = the frame without the waits that only pace it:
+                       frames  needs now: mean, 95 %, over 11.1 ms   this wait: mean, 95 %, frames over 2 ms   without it: mean, 95 %, over 11.1 ms   change of it from frame to frame
+     mc-1  bridge       3,343       10.98  18.63  41.4 %                  1.38  5.52  28.5 %                        9.60  15.09  25.2 %                       1.50
+     ln-bridge          3,379       12.10  19.83  54.9 %                  2.05  6.40  41.6 %                       10.05  16.00  30.9 %                       2.09
+     pk-held1  fight    2,249        8.44  12.83  16.4 %                  0.27  0.92   4.1 %                        8.17  12.11  12.9 %                       0.46
+     pk-calm1  fight    2,258        8.25  12.53  13.8 %                  0.28  0.80   4.0 %                        7.97  11.84  10.6 %                       0.44
+     mc-blast  blast    2,249        6.61  10.22   2.3 %                  0.24  1.71   3.7 %                        6.37  10.08   2.0 %                       0.48
+   The last columns are worked out, not measured: the frame behind such a wait may then wait for something else.
+   mc-1: 4,390 waits, middle 0.43 ms, 99 % 5.2, longest 10.0. E0010480 was stored within 0.09 ms of the end in 2,917 of the 3,438 longer than 0.15 ms; 28.7 times a frame, held back 14.8 ms (middle).
+   PC (7800X3D, RTX 4090, limit 237): auto-nb-new (the bridge) 1.00 ms a frame, held 6.2; auto-nc-level2 0.98, held 7.3. Under a limit part of it would only be waiting elsewhere.
+3. THE PHYSICS in the fight (physeff.py): the main thread waits 1,350 times in 45 s, middle 1.0 and 0.9 ms, longest 2.9 and 2.3; all workers' work in that time 2.3 and 1.9 ms: with four always at work half of the wait.

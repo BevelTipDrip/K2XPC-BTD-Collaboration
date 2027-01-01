@@ -1,10 +1,10 @@
 ---
 id: early-block-labels
 title: "KZ_EARLY_BLOCKS: the label that gives a 256 KB block of frame memory back (E0010480) is stored when the queue reaches it, not behind pixel counts"
-digest: "Widens the opcode-35 window (a program in a returned block): watch the kept-copy and left-out counts at exit. Never pass an older value or a copy barrier."
+digest: "The main thread waits for this label: 1.4 to 2 ms a frame at the bridge on the Deck. Stored too soon, a draw can lose its program (opcode 35): one block behind."
 chapter: renderer
 plain: "Give frame memory back to the game a little sooner."
-gain: "1 % low moving 205 → 213, shooting 179 → 196 fps; not played with, as a draw could be lost"
+gain: "PC in December: 1 % low moving 205 → 213, shooting 179 → 196 fps; the Deck not measured, where up to 2 ms a frame are at stake"
 area: renderer
 status: active
 default: off
@@ -21,12 +21,14 @@ settings:
 tests: []
 docs:
   - study-medievil-performance.md
+  - data/bridge-main-thread-2027-01-01.txt
 issues:
   - "[[gpu-half-busy-uneven-frames]]"
+  - "[[deck-battle]]"
 depends_on: []
 related:
   - "[[frame-transfers]]"
-checked: 2026-12-22
+checked: 2027-01-01
 ---
 ## What it does
 
@@ -55,6 +57,9 @@ block. An experiment for the user's point that the CPU side "could easily be wai
   no such gate: blocks come back as fast as the queue consumes them, as on the console, where the chip had read ahead.
 
 ## Evidence
+
+- **2027-01-01, from recordings of 31 December ([data](../../docs/data/bridge-main-thread-2027-01-01.txt)): the wait is on the main thread, not in SPU programs.** When the ring of blocks is full, sub_457B0 naps 30 us at a time until this label comes. On the Deck at the bridge 1.4 and 2.0 ms a frame, over 2 ms in 28 and 42 % of the frames, up to 10 ms; the label is held 14.8 ms, until the card is done. On the PC 1.0 ms a frame, held 6.2 ms (1 ms in December: since then we run further ahead). Not run with the switch on since.
+- Proposed, not built: store the label one block later, when the queue reaches the next one. By then every draw of the block that could use a program in the old one has been read, so the window of opcode 35 should be closed [inferred from upstream's description], and it is still some 14 ms sooner.
 
 - **2026-12-26** ([data](../../docs/data/one-by-one-2026-12-26.txt)): 1 % low standing 204 to 207 and 203 fps, moving 205 to 215 and 211, shooting 179 to 199 and 193 (two runs). On top of [[vertex-vram]] and without [[physics-first]] little is left of it: 221 to 222, 212 to 218, 201. Kept copies used: 0, draws left out: 0. Not in what we play,
   as a program in a block given back too soon can cost a draw: first a long play test of the rest.

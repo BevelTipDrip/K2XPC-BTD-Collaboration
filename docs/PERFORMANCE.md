@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**56 changes in use**, 43 built but not used, 9 tried and dropped, 8 for measuring. Last card changed: 2027-01-01.
+**56 changes in use**, 44 built but not used, 9 tried and dropped, 8 for measuring. Last card changed: 2027-01-01.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -225,7 +225,7 @@ These work, but are not in the set we use, because the gain was too small or was
 | [decals-native](../changes/spurs/decals-native.md) | The marks that shots leave on walls are worked over in every frame; now by code of our own. | 8 to 11 → 2 to 3.5 us a job (on tape) |
 | [draw-records](../changes/renderer/draw-records.md) | For every draw the recorder told the driver anew where that draw's numbers lie. Now they are one big table, and the draw brings its place in it. Draws that differ in nothing else, as most of those into the shadow maps, go to the driver as one. | Steam Deck: recorder 1.01 → 0.88 us a draw, 65 % fewer calls; PC none |
 | [draw-unchanged](../changes/renderer/draw-unchanged.md) | Each of some 3,500 draws a frame worked out its targets, its state and its textures from scratch, though they are mostly those of the draw before. Now what has not changed is used again. | 0.2 to 0.7 of 3.7 to 4.2 ms of the drawing thread at the bridge; 1 % / 0.1 % low on the screen 182 / 161 and 203 / 179 to 212 / 188 and 237 / 198 |
-| [early-block-labels](../changes/renderer/early-block-labels.md) | Give frame memory back to the game a little sooner. | 1 % low moving 205 → 213, shooting 179 → 196 fps; not played with, as a draw could be lost |
+| [early-block-labels](../changes/renderer/early-block-labels.md) | Give frame memory back to the game a little sooner. | PC in December: 1 % low moving 205 → 213, shooting 179 → 196 fps; the Deck not measured, where up to 2 ms a frame are at stake |
 | [feeder-native](../changes/spurs/feeder-native.md) | One job hands out the 400 to 600 small jobs of each particle update, and every frame waits for it. It copied 4 MB in 10,000 pieces for that. | 880 → 107 us a run (on tape) |
 | [fewer-batches](../changes/renderer/fewer-batches.md) | The game's commands went to the graphics card in some thirty small parcels a frame, and at each border the card ran empty. Now they go in a few large ones, and the card has something to do all the time. | 4K, MSAA 4x, heavy view, uncapped: 260 to 287 frames a second, 0.1 % low 242 to 255; the card draws 429 W instead of 395 |
 | [forward-native](../changes/spurs/forward-native.md) | The list of transparent things to draw, made on the game's memory instead of copies. | 447 → 67 us a run (on tape) |
@@ -246,6 +246,7 @@ These work, but are not in the set we use, because the gain was too small or was
 | [physics-first](../changes/spurs/physics-first.md) | In the physics step the main thread waits for Havok's jobs and ray casts while other jobs are ahead of them in line. Now they go first. | 3 fps when it was built; with everything else in it costs 11 to 15 fps of the 1 % low, so it is off again |
 | [physics-native](../changes/spurs/physics-native.md) | What falls, flies and collides is worked out by two programs that the main thread waits for. Their common part is done in C++ now; in an explosion the wait is shorter. | Steam Deck, an explosion: collisions 3.0 → 1.6 ms a frame; with all rays native, too, no missed refresh |
 | [plain-jump](../changes/runtime/plain-jump.md) | Switching from one game object to the next unwound the whole stack. Now it only sets the registers. | 0.1 ms of a logic tick at most |
+| [present-mode](../changes/renderer/present-mode.md) | A finished picture can replace one that is still waiting for the screen (MAILBOX), or each waits for a refresh of its own (FIFO). The first is younger, the second never throws a picture away. The player can now try both. | not measured on the Deck; on the PC at 120 FIFO lets G-Sync follow: 21.3 ms from hand to screen against 23.6, as even as before |
 | [probe-homes](../changes/renderer/probe-homes.md) | Each movement of the view changes the light probe of every object. Each new probe got a new place on the card, and every draw with it a new table of its textures. Now they take turns in fixed places, and the tables stay right. | 0.17 ms a frame of the drawing thread while the view turns (second level), 0.49 with every probe new |
 | [probes-native](../changes/spurs/probes-native.md) | Some 540 tiny jobs a frame work out how light falls on objects; starting them costs about as much as the work. | 1.7 → 0.25 ms a frame, 511 → 112 jobs |
 | [queue-drain](../changes/runtime/queue-drain.md) | At a fixed frame rate one finished frame stayed in the line for good, and every picture came a whole frame late. Now each frame waits for the beat that is really its own. | from the hand to the screen, PC: 51 → 35 ms at 60, 28 → 20 at 120; CUSTOM 237 about 18 → 13 |
