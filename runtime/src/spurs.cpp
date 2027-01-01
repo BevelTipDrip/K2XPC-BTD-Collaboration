@@ -9,6 +9,7 @@
 #include "cpus.h"
 #include "gcm.h"
 #include "audit.h"
+#include "particle_groups.h"
 #include "ray_memory.h"
 #include "raycast_job.h"
 #include "halves.h"
@@ -425,8 +426,8 @@ struct ByHand { Worker& me; SpuThread& s; const u32 wid, list; manager::Plan pla
     bool known(const manager::Entry& e) { u8* const c = s.ls + manager::AT_COMMANDS; memcpy(c, g_mem + e.commands, e.size); me.man.why = judge(c, e.size, plan, k); if (me.man.why == FINE && !manager::lay_out(s, plan, k.p)) me.man.why = FORM; return me.man.why == FINE; }
     bool run(const manager::Entry& e) { // as in policy_ext, for a job whose inputs are only noted down
         me.man.refused = false; if (memcmp(s.ls + manager::AT_COMMANDS, g_mem + e.commands, e.size)) return false; // (what was looked at is what was taken: a list is not emptied while a worker is at it. If ever it is, the translated manager reads the commands for itself)
-        // KZ_MANAGER_NATIVE=2: each 16th is given back for a test. Not a job with several particle systems (particle_groups.h): the translated program knows only the first of them, and the main thread would wait for the others for ever
-        if (static thread_local u32 test; manager_way() == 2 && ++test % 16 == 0 && !(!strcmp(k.p->name, "wws02") && ls32(s, manager::AT_COMMANDS + plan.arguments + 12))) { me.man.refused = true; return false; }
+        // KZ_MANAGER_NATIVE=2: each 16th is given back for a test. Not where several particle systems share a job (particle_groups.h): the translated update knows only the first of them, and the main thread would wait for the others for ever; the translated manager of the particles (wws03) makes jobs that the native update takes for such ones
+        if (static thread_local u32 test; manager_way() == 2 && ++test % 16 == 0 && !(particle_groups::how && (!strcmp(k.p->name, "wws02") || !strcmp(k.p->name, "wws03")))) { me.man.refused = true; return false; }
         ls_w32(s, manager::AT_CONTEXT + 0x10, wid << 16 | e.taken); ls_w32(s, manager::AT_CONTEXT + 0x20, manager::AT_COMMANDS + plan.arguments); s.c.r[1] = spu_pref(manager::STACK); s.c.r[3] = spu_pref(manager::AT_CONTEXT); s.c.r[4] = _mm_setzero_si128(); me.man.tags = 0xFF;
         const SpuProgram& p = *k.p; const u64 t0 = jobs_on ? gcm_time_ns() : 0, a0 = audit::on ? audit::now() : 0; s.name = p.name; if (trace) kz_log("SPU %08X.%u workload %d: job %s, natively", me.in->ea, me.index, me.wid, p.name); bool done;
         { RayJob rays(me, s, p, k.w->entry); BeforeRun kept(s, p.name); TouchRun touch(s, me, p.name); JobSpan span(me, p.name); if (raycast::on) rays.share(); done = native::run(*k.w, s, plan.room[plan.program].page << 10); if (!done) RayJob::put_back(me, s); span.end(); }
