@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**53 changes in use**, 41 built but not used, 9 tried and dropped, 8 for measuring. Last card changed: 2026-12-31.
+**53 changes in use**, 42 built but not used, 9 tried and dropped, 8 for measuring. Last card changed: 2026-12-31.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -216,6 +216,7 @@ These work, but are not in the set we use, because the gain was too small or was
 <!-- cards: unused -->
 | Change | What was wrong, and what we did | Measured |
 |---|---|---|
+| [ahead-auto](../changes/renderer/ahead-auto.md) | On a full Steam Deck at 80 Hz some pictures came a refresh late. AUTO now keeps one more frame in hand while the graphics chip is nearly full, and lets it go when there is room again. | 133 → 20 to 55 missed refreshes on the way to the bridge (Steam Deck, 80 Hz) |
 | [animation-native](../changes/spurs/animation-native.md) | The jobs that work out every figure's pose copied their data in and out and ran as translated SPU code. Now they are written in C++ and work where the data lies. | 63 → 11 us a job |
 | [card-watch](../changes/renderer/card-watch.md) | The thread that draws asked the card some 200 times a frame whether it was done, each time through the system. Now another thread waits for the card and writes down how far it is. | with probe-homes 0.13 of 2.33 ms a frame of the drawing thread (second level); asking was 7.5 % of its time |
 | [decals-native](../changes/spurs/decals-native.md) | The marks that shots leave on walls are worked over in every frame; now by code of our own. | 8 to 11 → 2 to 3.5 us a job (on tape) |

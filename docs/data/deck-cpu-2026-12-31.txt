@@ -1,0 +1,28 @@
+WHERE THE STEAM DECK'S 15 WATTS AND ITS PROCESSOR TIME GO ON THE WAY TO THE BRIDGE, 2026-12-31, 19:15 to 19:50 (feature/ahead-auto 3443b6a; save route-balcony, balcony.route, God mode; 80 Hz, limiter off, all pacing at AUTO, MSAA 2X).
+The user: "The GPU isn't anywhere near its max clock from what I've seen, but the CPU usage can nearly double when there's lota of action/particles. [...] I saw it go from 3w to 7w."
+
+1. WATTS (tools/linux/deck/watts.py: the driver's gpu_metrics, 20 times a second; read/wattread.py), pw-3:
+     second of the way      all     cores   chip    chip MHz   cores MHz   threads busy
+     0 to 4                10.0      3.4     3.2       966       2,558        3.5
+     12 to 62        14.4 to 15.1   7.0 to 8.1   3.2 to 4.2   960 to 1,110   3,010 to 3,200   4.4 to 5.7
+   From second 12 on the driver says "held back" by the package's power limits (bits 5 and 6) in 89 to 100 % of the looks. What is saved does not show in the watts: the cores take it as a higher clock. So count work, not watts.
+
+2. GRAPHICS CLOCK FIXED (seconds 12 to 62; read/wsum.py)          cores W / MHz     chip W / MHz    chip ms a frame   refreshes missed in 50 s
+     automatic (pw-3, pm-on)                                      7.4 / 3,115       3.7 / 1,040        11.1             25, 12
+     1200 (pg-1200)                                               7.1 / 3,052       4.1 / 1,200        10.1             14
+     1400 (pg-1400)                                               5.5 / 2,770       5.6 / 1,400         9.5             47
+   At 1400 the chip takes from the cores, and it gets worse: the processor is the bottleneck. 1200 costs it next to nothing.
+
+3. PROCESSOR TIME A FRAME: 4.1 threads busy x 12.5 ms = 51 ms (pf-1: the players' build, 114,718 samples of all threads, tools/linux/deck/perfall.sh):
+     SPU workers 22.4 ms | drawing: queue 7.0, recorder 4.5 (nearly all the driver's), reader 4.3 = 15.8 for some 2,400 draws | main thread 8.8 (its translated code 8.0) | presenter 1.7 | rest 2.7
+   SPU programs (pw-1, seconds 46 to 62, without what is nested; with the recorder 25.0 ms): particles' update 4.1, ray casts 3.5, job managers 3.1, elf08 2.8, elf09 1.2, animation 1.2, elf07 1.1, visibility 2.6 in three parts, physics 1.7, skinning 0.6.
+   Not work for the game:
+     - the presenting thread: 1.7 ms, nearly all of it looking at the clock for the last 1.2 ms before each call
+     - a worker spins before it sleeps: 0.5 ms
+     - job managers, translated code: 1.1 ms, with their transfers some 2
+     - what particles looked like before this update (before::keep, show_kept, add_kept): 1.3 ms
+     - particle updates that the native version gives back: 5 a frame (none to speak of where we stood before); their program is loaded each time, 750 of the 1,450 KB a frame that the workers transfer; 0.5 ms of translated code besides
+   The system library's share of the workers (copying memory, 2 ms) is not traced: the transfers of 1.5 MB do not explain it. perf finds no callers in this build.
+4. THE RAY MEMORY (KZ_RAY_MEMORY) is the largest single function (3.8 %, 2 ms) and brings nothing here any more: off (pm-off) 1.75 workers busy and 7 missed, on (pm-on, pw-3) 1.76, 1.81 and 12, 25. Ray casts are native now.
+5. THE LONG FRAMES BEFORE THE SCREEN (pw-1, read/longvs.py; the user: "the pre-screen frametime graph had spikes on it"): 3 % of the game's steps take 17.2 ms instead of 12.2; 65 % of them come a multiple of 66 ms apart: the logic tick, 15 a second. The
+   animation jobs take 3.8 ms in such a frame, not 0.9, and the main thread does more. One frame in hand swallows them.

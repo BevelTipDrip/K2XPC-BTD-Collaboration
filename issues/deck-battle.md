@@ -11,11 +11,18 @@ issues:
   - "[[deck-pacing]]"
   - "[[first-release]]"
 docs:
+  - data/deck-cpu-2026-12-31.txt
   - data/deck-battle-2026-12-31.txt
   - data/long-ticks-2026-12-31.txt
   - data/particle-crash-2026-12-31.txt
 ---
-## Now (2026-12-31, 16:00): a third less work for the SPU programs; the battle itself is still to be played
+## Now (2026-12-31, 20:00): at 80 Hz the 15 watts are the limit, and the processor takes half of them
+
+[Data](../docs/data/deck-cpu-2026-12-31.txt). On the way to the bridge the cores take 7 to 8 W, the graphics chip 3 to 4 at 1,050 of 1,600 MHz; a chip fixed at 1,400 takes 2 W from the cores and misses four times as many refreshes. 51 ms of processor time a frame: SPU workers
+22, drawing 16, main thread 9. Candidates, by what they might bring (ms a frame, estimated) and risk: the presenting thread's spinning (1.5, low); the particle updates that are given back, five a frame in a fight (1, medium); a native job manager (1.5 to 2, high);
+the ray memory off (nothing lost, simpler); cheaper draws (16 ms in all, [[drawing-thread]]). None is built.
+
+## Before (2026-12-31, 16:00): a third less work for the SPU programs; the battle itself is still to be played
 
 [[skin-card]], [[mix-native]], [[mp3-native]], [[decals-native]], [[lights-list-native]], [[schedule-native]], [[list-start]]: in the second level 23.6 to 15.3 ms a frame before the last two ([data](../docs/data/skin-card-2026-12-31.txt), 5). Next: the user plays the tank battle with it.
 Left, and larger than any program: the time between the jobs (some 6 ms a frame, [[spu-work-on-the-gpu]]). **Built for that the same evening: [[particle-groups]]**, the particles' some 770 jobs of an update in some 40. On the PC jobs and job
