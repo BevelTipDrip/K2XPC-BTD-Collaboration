@@ -11,6 +11,7 @@
 #endif
 #ifndef _WIN32
 #include <cerrno>
+#include <csignal>
 #include <sched.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
@@ -602,10 +603,17 @@ static double beat_for(double last) { // when the frame after the one of `last` 
         double t = at + std::round((want - at) / T) * T; if (last > 0 && t - last < every - T * .5) t += T; return t; } // never two for one refresh
     double due = last > 0 ? last + every : now; if (kz_beat_moves.load(std::memory_order_relaxed)) return now - due > every ? now : due; /* CUSTOM: late: at once (the caller keeps the next one off it); more than a step: a new beat */ if (beat_kind >= 2 && now - due > every * .6 && now - due < every * 3.6) due += std::ceil((now - due) / every - .06) * every; /* a frame was left out, or took two: the beat goes on */ if (now - due > every * .6) due = now; if (beat_kind >= 2) return due; const double k = std::round((due - base) / blank); double t = base + k * blank; if (last > 0 && t - last < every - blank * .5) t += blank; return t; }
 #ifndef _WIN32
-static void first_in_line() { // Linux raises no thread for a player by itself. Realtime where it is allowed, else through rtkit, which gives the person at the screen a better place
-    const sched_param one{ 1 }; if (!sched_setscheduler(0, SCHED_RR | SCHED_RESET_ON_FORK, &one)) { kz_log("gpu: the thread that presents runs in real time"); return; } const int tid = (int)syscall(SYS_gettid); if (!setpriority(PRIO_PROCESS, tid, -10)) { kz_log("gpu: the thread that presents has a better place (nice -10)"); return; }
-    char c[300]; snprintf(c, sizeof c, "env -u LD_LIBRARY_PATH -u LD_PRELOAD busctl --system call org.freedesktop.RealtimeKit1 /org/freedesktop/RealtimeKit1 org.freedesktop.RealtimeKit1 MakeThreadHighPriorityWithPID -- tti %d %d -10 > /dev/null 2>&1", (int)getpid(), tid);
-    const int r = system(c); errno = 0; const int nice = getpriority(PRIO_PROCESS, tid); kz_log("gpu: the thread that presents: rtkit %s, nice %d", r ? "refused" : "asked", nice); }
+static int rt_thread; // the thread below, while it runs in real time
+static void first_in_line() { // Linux raises no thread for a player by itself. This one sleeps until just before each call (doze), and with every core busy a thread that wakes waits for its turn: 4 in 100 calls came more than 0.1 ms late.
+    // One in real time is let in at once. rtkit gives that to the person at the screen, if the process says that no such thread works longer than 0.2 s without a break (the system ends it otherwise: at half of that it gives its place back);
+    // else a better place among the others. KZ_PRESENT_RT=0: only that one.
+    const sched_param one{ 1 }; if (!sched_setscheduler(0, SCHED_RR | SCHED_RESET_ON_FORK, &one)) { kz_log("gpu: the thread that presents runs in real time"); return; } const int tid = (int)syscall(SYS_gettid); static const bool rt = [] { const char* e = getenv("KZ_PRESENT_RT"); return !e || *e != '0'; }();
+    const auto ask = [&](const char* what, const char* place) { char c[360]; snprintf(c, sizeof c, "env -u LD_LIBRARY_PATH -u LD_PRELOAD busctl --system call org.freedesktop.RealtimeKit1 /org/freedesktop/RealtimeKit1 org.freedesktop.RealtimeKit1 %s %d %d %s > /dev/null 2>&1", what, (int)getpid(), tid, place); return system(c); };
+    if (rt) { rlimit most{}; getrlimit(RLIMIT_RTTIME, &most); most.rlim_max = std::min<rlim_t>(most.rlim_max, 200000); most.rlim_cur = most.rlim_max / 2; // microseconds
+        rt_thread = tid; signal(SIGXCPU, [](int) { const sched_param none{ 0 }; sched_setscheduler(rt_thread, SCHED_OTHER, &none); }); if (!setrlimit(RLIMIT_RTTIME, &most)) ask("MakeThreadRealtimeWithPID ttu", "5");
+        if (const int how = sched_getscheduler(0) & ~SCHED_RESET_ON_FORK; how == SCHED_RR || how == SCHED_FIFO) { kz_log("gpu: the thread that presents runs in real time (rtkit)"); return; } }
+    if (!setpriority(PRIO_PROCESS, tid, -10)) { kz_log("gpu: the thread that presents has a better place (nice -10)"); return; }
+    const int r = ask("MakeThreadHighPriorityWithPID -- tti", "-10"); errno = 0; const int nice = getpriority(PRIO_PROCESS, tid); kz_log("gpu: the thread that presents: rtkit %s, nice %d", r ? "refused" : "asked", nice); }
 #endif
 #ifndef _WIN32
 }
