@@ -3,9 +3,13 @@
 // What it is: a network of 16 delay lines that feed each other. The input goes into a ring first ("before"). Four taps of that ring, made duller by a filter, are the early echoes. They are heard, and go into the lines. What comes out of the
 // 16 lines goes through three filters each (one makes up for the part of a sample in the line's length, which is moved up and down slowly; one takes away what does not swing; one takes away the highs), gets weaker by what the
 // line's length asks for, is mixed (each with each, a Hadamard matrix) and goes back into the lines. Four of the 16 are heard. Two last filters, then it is added to the channels of the mix, each with its loudness.
+// The other way round (settings + 10: 1; Blood Meridian): the input goes into the lines as it is. Those four, added up, go into the first ring, with the input and the fourth echo, and what is heard are the echoes alone.
 //
 // The rings (the first one second long, the 16 lines 600 to 1450 samples each; 260 KB in all) are read and written where they lie; the program copied a piece of each into its local store and back. So is the state, 6400 bytes, if it was not loaded.
 // The arithmetic is the console's: cut off instead of rounded, in the program's order. What it makes is the same to the last bit, so nothing can add up over time.
+//
+// Settings, from + 10: 0 the way round, 4 how loud in all, 8 and C when the echoes come: the first after so many seconds, the others over so many, 10 how loud the echoes are, 14 how much of the fourth goes round, 18 how dull they are, 1C seconds until a
+// thousandth is left, 20 how loud the lines are, 24 how dull, 2C and 30 the last two filters. The other way round, 20 is for what is heard and for what goes from the lines into the ring (half of it), 10 for the input on its way there.
 //
 // The job's parameters (context + 20): .., .., where the state begins behind the settings, the state in main memory, its size, .., which of the eight buses it listens to. Buffers of the job: 1 the mix, eight channels of 256 numbers; 2 the
 // buses, likewise; 3 the settings (780) and behind them the state (1900); 5 the synthesiser's block: how many channels, which, and at what angle they stand.
@@ -29,6 +33,7 @@ void set(u8* p, u32 v) { st32(p, v); }
 void set(u8* p, float v) { st32(p, std::bit_cast<u32>(v + 0.f)); }                  // (+ 0: the console knows no -0)
 V four(const u8* p) { return _mm_castsi128_ps(_mm_shuffle_epi8(_mm_loadu_si128((const __m128i*)p), _mm256_castsi256_si128(TURN))); }
 void four(u8* p, V v) { _mm_storeu_si128((__m128i*)p, _mm_shuffle_epi8(_mm_castps_si128(_mm_add_ps(v, _mm_setzero_ps())), _mm256_castsi256_si128(TURN))); }
+void as_is(u8* p, V v) { _mm_storeu_si128((__m128i*)p, _mm_shuffle_epi8(_mm_castps_si128(v), _mm256_castsi256_si128(TURN))); } // what the program only copies
 void same(u8* p, float v) { four(p, _mm_set1_ps(v)); }
 W eight(const u8* p) { return _mm256_castsi256_ps(_mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*)p), TURN)); }
 void eight(u8* p, W v) { _mm256_storeu_si256((__m256i*)p, _mm256_shuffle_epi8(_mm256_castps_si256(_mm256_add_ps(v, _mm256_setzero_ps())), TURN)); }
@@ -78,19 +83,34 @@ const u8* piece(const Ring& r, u32 at, u8* room) { if (at + PART <= r.end) retur
 struct Line { u32 whole, read, write, filled; float length, rest; u32 left[4]; };  // left: numbers that the original keeps in the state and nobody needs
 struct Work { alignas(64) W x[N][2]; alignas(64) V early[N], heard[N]; alignas(64) u8 room[LINES][PART]; alignas(64) float in[N]; };
 
+// Mixed, each with each; the early echoes come in, or the other way round the input; back into the lines. The third four are heard, or go with the input and the fourth echo into the first ring
+template <bool ROUND> void mixed(Work& w, u8* const* to, const W* fade, const W* first_by, const W heard, u8* const ring, float lines_by, float input_by, float echo_by) {
+    const W quarter = _mm256_set1_ps(.25f), from_lines = _mm256_set1_ps(lines_by), from_input = _mm256_set1_ps(input_by), from_echo = _mm256_set1_ps(echo_by);
+    for (u32 i = 0; i < N; i += 8) {
+        W a[16], c[16], z[4]; for (u32 h = 0; h < 2; h++) { for (u32 k = 0; k < 8; k++) a[h * 8 + k] = _mm256_mul_ps(w.x[i + k][h], fade[h]); turned(a + h * 8); }
+        auto step = [](const W* x, W* y) { for (u32 k = 0; k < 8; k++) { y[k] = _mm256_add_ps(x[k * 2], x[k * 2 + 1]); y[k + 8] = _mm256_sub_ps(x[k * 2], x[k * 2 + 1]); } }; step(a, c); step(c, a); step(a, c); step(c, a); for (W& x : a) x = _mm256_mul_ps(quarter, x);
+        for (u32 k = 0; k < 4; k++) z[k] = _mm256_set_m128(w.early[i + k + 4], w.early[i + k]); turned4(z);
+        if constexpr (ROUND) {
+            const W x = _mm256_load_ps(w.in + i); W sum = _mm256_mul_ps(from_lines, a[8]); for (u32 k = 9; k < 12; k++) sum = _mm256_add_ps(sum, _mm256_mul_ps(from_lines, a[k])); eight(ring + i * 4, _mm256_add_ps(_mm256_fmadd_ps(x, from_input, sum), _mm256_mul_ps(from_echo, z[3])));
+            for (u32 k = 0; k < 4; k++) { eight(to[k] + i * 4, _mm256_add_ps(a[k], x)); eight(to[k + 4] + i * 4, _mm256_sub_ps(a[k + 4], x)); eight(to[k + 8] + i * 4, a[k + 8]); eight(to[k + 12] + i * 4, a[k + 12]); z[k] = _mm256_mul_ps(first_by[k], z[k]); }
+        } else for (u32 k = 0; k < 4; k++) { eight(to[k] + i * 4, _mm256_add_ps(z[k], a[k])); eight(to[k + 4] + i * 4, _mm256_sub_ps(a[k + 4], z[k])); eight(to[k + 8] + i * 4, a[k + 8]); eight(to[k + 12] + i * 4, a[k + 12]); z[k] = _mm256_fmadd_ps(heard, a[k + 8], _mm256_mul_ps(first_by[k], z[k])); }
+        turned4(z); for (u32 k = 0; k < 4; k++) { w.heard[i + k] = _mm256_castps256_ps128(z[k]); w.heard[i + k + 4] = _mm256_extractf128_ps(z[k], 1); }
+    }
+}
+
 const char* reverb(native::Job& j) { // null: done; else why it is left to the program
     // ---- is it a job as we know it? Nothing is written yet, and nothing asked
     const u32 user = j.ls32(j.context + 0x20) & (kSpuLsSize - 1), state_ea = j.ls32(user + 12), bus = j.ls32(user + 24); if (j.ls32(user + 8) != SETTINGS || j.ls32(user + 16) != STATE || bus > 7 || !state_ea || state_ea & 127) return "arguments";
     const u32 mix = j.buffer(1), buses = j.buffer(2), settings = j.buffer(3), block = j.buffer(5); if (std::max({ mix, buses, settings }) > kSpuLsSize - 0x2400 || std::min({ mix, buses, settings, block }) < 0x4000) return "buffers";
     const u8 *const p = j.input(settings, SETTINGS), *const s0 = j.input(settings + SETTINGS, STATE), *const b = j.input(block, 0x100), *const q = p + 0x10, *const r = s0 + 0x10; auto P = [&](u32 o) { return num(q + o); };
     for (u32 o = 0; o < 0x34; o += 4) if (!small(P(o))) return "settings that are no numbers";
-    if (word(p + 4) != word(s0 + 4)) return "another length of the lines: all is laid out anew"; if (!word(s0 + 8)) return "not laid out"; if (word(q)) return "another way to mix"; if (P(4) == 0) return "switched off";
+    if (word(p + 4) != word(s0 + 4)) return "another length of the lines: all is laid out anew"; if (!word(s0 + 8)) return "not laid out"; const bool round = word(q) == 1; if (word(q) > 1) return "a third way round"; if (P(4) == 0) return "switched off";
     const float tap_from = P(8), tap_by = P(12), early = P(4) * P(0x10), late = P(4) * P(0x20), seconds = P(0x1C); if (tap_from + tap_by - 1.f > 0) return "echoes later than a second"; if (!(tap_from > 0 || tap_by > 0)) return "no time before the echoes"; if (!(late > 0) || !(P(0x20) > 0)) return "no reverb after the echoes"; if (!(seconds > 0) || !(seconds < 10)) return "how long it lasts"; if (!(P(0x14) > 0)) return "no echo that goes round";
     for (u32 o = 0; o < 32; o += 4) if (word(p + 0x6C0 + o) || word(s0 + 0x17A0 + o)) return "sent to other buses";            // what goes to other buses: not seen
     for (u32 o = 0; o < 16; o += 4) if (word(p + 0x700 + o)) return "a filter on the output";                                  // one more filter at the end: not seen
     const u32 speakers = word(b + 0x20), standing = word(b + 0x1C); { // where it is heard: only from all around
         const u8* a = p + 0x6E0; const float at = num(a), width = num(a + 4); if (!small(at) || !small(width) || !small(num(a + 16)) || !small(num(a + 20))) return "no direction"; if (word(a + 8) != 2) return "another way to spread it"; if (word(a + 24) != 0xE4969569) return "loudness given for each speaker"; if (speakers & ~0x7Fu) return "an eighth speaker"; if (standing != ((word(a + 12) == ~0u ? speakers : word(a + 12)) & speakers)) return "not all speakers";
-        const float low = fused(width, -0.5f, at), high = fused(width, 0.5f, at), round = bits(0x40C90FDA); auto in = [&](float v) { if (v < 0) v = v + round; return v > round ? v - round : v; };
+        const float low = fused(width, -0.5f, at), high = fused(width, 0.5f, at), circle = bits(0x40C90FDA); auto in = [&](float v) { if (v < 0) v = v + circle; return v > circle ? v - circle : v; };
         if (word(b + 0x18) > 1) for (u32 k = 0; k < 7; k++) if (standing >> k & 1) { const float t = num(b + 0x30 + k * 4), x = in(high - t), y = in(t - low), sum = y + x; if (!small(t) || sum - bits(0x358637BD) > width) return "a narrow direction"; }
     }
     __m256i most = _mm256_setzero_si256(); const __m256i plain = _mm256_set1_epi32(0x7FFFFFFF); auto see = [&](W v) { most = _mm256_max_epi32(most, _mm256_and_si256(_mm256_castps_si256(v), plain)); }; // (as whole numbers: so one that is none counts as large)
@@ -132,9 +152,9 @@ const char* reverb(native::Job& j) { // null: done; else why it is left to the p
     set(s, word(p)); memset(s + 0x17C0, 0, 32); keep(s + 0x1840, Pass());
 
     // the early echoes, and what goes into the first ring
-    const Pass dull = pass(false, rate * (P(8 + 0x10) * P(8 + 0x10) * 0.5f)); keep(o + 0x260, dull); Second<V> e = second(o + 0x260); for (u32 i = 0; i < N; i++) w.early[i] = next(dull, e, w.early[i]); second(o + 0x260, e);
+    const Pass dull = pass(false, rate * (P(8 + 0x10) * P(8 + 0x10) * 0.5f)); keep(o + 0x260, dull); Second<V> e = second(o + 0x260); for (u32 i = 0; i < N; i++) w.early[i] = next(dull, e, w.early[i]); second(o + 0x260, e); as_is(o + 0x2B0, e.x2); as_is(o + 0x2C0, e.x1); // (samples of the ring)
     { V a = _mm_set1_ps(bits(0x3F7FF972)); __asm__("" : "+x"(a)); const V b0 = _mm_mul_ps(_mm_add_ps(a, _mm_set1_ps(1.f)), _mm_set1_ps(.5f)), no = _mm_set1_ps(-0.f), want[3] = { _mm_xor_ps(a, no), b0, _mm_xor_ps(b0, no) }; for (u32 k = 0; k < 3; k++) four(o + 0x350 + k * 16, _mm_mul_ps(_mm_sub_ps(want[k], four(o + 0x320 + k * 16)), _mm_set1_ps(1.f / N))); } // (one more filter, which is never used)
-    { u8* const to = j.out(at, PART); const W by = _mm256_set1_ps(P(0x14)); for (u32 i = 0; i < N; i += 8) { const W a = _mm256_set_m128(_mm_unpackhi_ps(w.early[i + 4], w.early[i + 5]), _mm_unpackhi_ps(w.early[i], w.early[i + 1])), c = _mm256_set_m128(_mm_unpackhi_ps(w.early[i + 6], w.early[i + 7]), _mm_unpackhi_ps(w.early[i + 2], w.early[i + 3])); eight(to + i * 4, _mm256_add_ps(_mm256_load_ps(w.in + i), _mm256_mul_ps(by, _mm256_shuffle_ps(a, c, 0xEE)))); } j.wrote(at, PART); } // the fourth echo goes round
+    if (!round) { u8* const to = j.out(at, PART); const W by = _mm256_set1_ps(P(0x14)); for (u32 i = 0; i < N; i += 8) { const W a = _mm256_set_m128(_mm_unpackhi_ps(w.early[i + 4], w.early[i + 5]), _mm_unpackhi_ps(w.early[i], w.early[i + 1])), c = _mm256_set_m128(_mm_unpackhi_ps(w.early[i + 6], w.early[i + 7]), _mm_unpackhi_ps(w.early[i + 2], w.early[i + 3])); eight(to + i * 4, _mm256_add_ps(_mm256_load_ps(w.in + i), _mm256_mul_ps(by, _mm256_shuffle_ps(a, c, 0xEE)))); } j.wrote(at, PART); } // the fourth echo goes round
     for (u32 k = 0; k < 4; k++) {
         if (tap_new[k]) { set(o + 0xA0 + k * 4, tap[k]); set(o + 0xE0 + k * 4, tap_rest[k]); set(o + 0x120 + k * 4, tap_long[k]); set(o + 0x20 + k * 4, tap_read[k] & 15); set(o + 0x60 + k * 4, tap_read[k] & 127); }
         set(o + 0x160 + k * 4, before.on(tap_read[k])); for (u32 z : { 0x1A0, 0x1E0, 0x220 }) set(o + z + k * 4, 0u);
@@ -174,16 +194,10 @@ const char* reverb(native::Job& j) { // null: done; else why it is left to the p
         }
     }
 
-    // mixed, each with each; the early echoes come in; back into the lines. The third four are heard
+    // mixed, and back into the lines
     u8* to[LINES]; for (u32 k = 0; k < LINES; k++) { const Ring ring(r + 0x3D0 + k * 0x80); to[k] = line[k].write + PART <= ring.end ? j.out(line[k].write, PART) : w.room[k]; }
-    const W quarter = _mm256_set1_ps(.25f), heard = _mm256_set1_ps(late); W first_by[4]; for (u32 k = 0; k < 4; k++) first_by[k] = _mm256_mul_ps(_mm256_set1_ps(k == 0 || k == 3 ? bits(0x3F6B851E) : bits(0xBF1EB851)), _mm256_set1_ps(early));
-    for (u32 i = 0; i < N; i += 8) {
-        W a[16], c[16], z[4]; for (u32 h = 0; h < 2; h++) { for (u32 k = 0; k < 8; k++) a[h * 8 + k] = _mm256_mul_ps(w.x[i + k][h], fade[h]); turned(a + h * 8); }
-        auto step = [](const W* x, W* y) { for (u32 k = 0; k < 8; k++) { y[k] = _mm256_add_ps(x[k * 2], x[k * 2 + 1]); y[k + 8] = _mm256_sub_ps(x[k * 2], x[k * 2 + 1]); } }; step(a, c); step(c, a); step(a, c); step(c, a); for (W& x : a) x = _mm256_mul_ps(quarter, x);
-        for (u32 k = 0; k < 4; k++) z[k] = _mm256_set_m128(w.early[i + k + 4], w.early[i + k]); turned4(z);
-        for (u32 k = 0; k < 4; k++) { eight(to[k] + i * 4, _mm256_add_ps(z[k], a[k])); eight(to[k + 4] + i * 4, _mm256_sub_ps(a[k + 4], z[k])); eight(to[k + 8] + i * 4, a[k + 8]); eight(to[k + 12] + i * 4, a[k + 12]); z[k] = _mm256_fmadd_ps(heard, a[k + 8], _mm256_mul_ps(first_by[k], z[k])); }
-        turned4(z); for (u32 k = 0; k < 4; k++) { w.heard[i + k] = _mm256_castps256_ps128(z[k]); w.heard[i + k + 4] = _mm256_extractf128_ps(z[k], 1); }
-    }
+    const W heard = _mm256_set1_ps(late); W first_by[4]; for (u32 k = 0; k < 4; k++) first_by[k] = _mm256_mul_ps(_mm256_set1_ps(k == 0 || k == 3 ? bits(0x3F6B851E) : bits(0xBF1EB851)), _mm256_set1_ps(round ? late : early));
+    if (round) { u8* const ring = j.out(at, PART); mixed<true>(w, to, fade, first_by, _mm256_setzero_ps(), ring, late * .5f, early, P(0x14)); j.wrote(at, PART); } else mixed<false>(w, to, fade, first_by, heard, nullptr, 0, 0, 0);
     for (u32 k = 0; k < LINES; k++) {
         u8* d = o + 0x3D0 + k * 0x80; const Ring ring(d); const Line& l = line[k]; if (to[k] == w.room[k]) { const u32 a = ring.end - l.write; memcpy(j.out(l.write, a), to[k], a); memcpy(j.out(ring.begin, PART - a), to[k] + a, PART - a); j.wrote(l.write, a); j.wrote(ring.begin, PART - a); } else j.wrote(l.write, PART);
         set(d + 0x14, l.length); set(d + 0x18, l.rest); set(d + 0x20, l.whole); set(d + 0x24, ring.begin > l.write - l.whole * 4 ? l.write - l.whole * 4 + ring.bytes : l.write - l.whole * 4); set(d + 0x28, ring.on(l.write)); set(d + 0x2C, std::min(l.filled + N, ring.samples));
