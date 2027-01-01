@@ -48,6 +48,15 @@ Branches feature/less-spinning and feature/draw-records, on top of feature/ahead
         wws04 ray casts          3.49 (29)                  1.38 (27)      the ray memory is off, too, and the battle is never quite the same
         job managers             3.13 (185)                 3.51 (253)     more runs of wws23 (81, 51)
         the rest                14.3                       14.7
-      Of 6,000 frames not ready for their moment: 202 (650 to 830 in the four runs of part 4c). Handed over more than 0.1 ms late: 0. Missed: 12 on the way, 2 in the view held.
+      Handed over more than 0.1 ms late: 0 of 6,000. Missed: 12 on the way, 2 in the view held.
+      CORRECTED 21:50: of 6,000 frames 202 were not ready for their moment, which looked like a gain against 628 to 833 in part 4c. Two more runs of the same version (mb-1, mb-2) had 981 and 850: chance. What does repeat: jobs 22.6 ms a frame again in mb-1, and 0 handed over late in both.
+      Calls more than 13.5 ms after the last, by ten seconds of the way, lie elsewhere in each run (rt-120 14 in all, ln-bridge 54, mb-1 63, mb-2 10), with AUTO at 2 ahead in all: one run of this way cannot tell versions apart by how even they are, only by the time of the jobs.
    The explosion (ln-blast against rb-off): all jobs 20.7 and 20.4 ms a frame, updates 3.22 and 3.32: no gain there. Missed in the whole run 0 and 2.
    PC (up-blast, up-bridge): 0 given back in both, 8,000 and more before; pictures of the explosion looked at: right.
+
+6. THE JOB MANAGER NATIVELY (KZ_MANAGER_NATIVE=1, setup/lean-manager; 21:29 to 21:55)
+   PC, second level at 60, every job recorded (mg-0, mg-1), ms a frame:   smoky: jobs 2.74, managers 0.47 | 2.61, 0.26      swing: 0.99, 0.19 | 0.81, 0.09
+   Steam Deck, way to the bridge, seconds 46 to 62 (mb-1 without, mc-1 with), ms a frame (runs):
+        job managers 3.38 (242) | 2.10 (264)        all 22.6 | 21.4        the rest 19.2 | 19.3        workers' cores 1.77 (ln-bridge 1.73) | 1.64
+      1,048,576 jobs, 653,244 without the translated manager; of the others 286,000 are the sound's (elf19 to 22), which have no native version of the whole job.
+   The explosion on the Deck with it (mc-blast): no error, 3 refreshes missed in 37 s. With forced give-backs (=2; md-2, md-blast2): the bridge and the explosion without an error.
