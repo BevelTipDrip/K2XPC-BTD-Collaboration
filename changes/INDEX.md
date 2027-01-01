@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-114 card(s).
+115 card(s).
 
 ## runtime
 
@@ -57,6 +57,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [mix-native](spurs/mix-native.md) | active | off | no | KZ_MIX_NATIVE: the sound mixer (wws27) with its MP3 module as a whole job in C++ |
 | [mp3-native](spurs/mp3-native.md) | active | off | no | KZ_MP3_NATIVE: the MP3 decoders (elf21 stereo, elf22 surround) as whole jobs in C++ |
 | [native-functions](spurs/native-functions.md) | active | on | submitted | native.h: write a function of an SPU program in C++, and check it against the original in the game |
+| [native-manager](spurs/native-manager.md) | active | off | no | KZ_MANAGER_NATIVE: jobs that are native themselves go from list to list without the translated job manager (being written) |
 | [particle-feeders](spurs/particle-feeders.md) | active | off | submitted | KZ_PARTICLE_FEEDERS: two programs hand out the particle update's jobs, each from its own part of the list |
 | [particle-groups](spurs/particle-groups.md) | active | off | no | KZ_PARTICLE_GROUPS: up to sixteen particle systems in one job, with their light and their vertices |
 | [particle-rays](spurs/particle-rays.md) | active | off | no | KZ_PARTICLE_RAYS=0: the particles' rays (wws04) hit nothing, without a look: a test of how much the frames wait for them |
@@ -103,7 +104,7 @@ _the RSX command stream to Vulkan: shaders, surfaces, textures, pipelines, MSAA,
 | [card-watch](renderer/card-watch.md) | active | off | no | KZ_CARD_WATCH: a thread waits for the card, the drawing thread only looks |
 | [copies-later](renderer/copies-later.md) | rejected | off | no | KZ_COPIES_LATER: copies before a label only when it is stored |
 | [custom-cap](renderer/custom-cap.md) | active | on | candidate | FRAME RATE: CUSTOM: any cap to a thousandth, on a beat that gives way to a late frame |
-| [draw-records](renderer/draw-records.md) | active | off | no | KZ_DRAW_RECORDS: a draw's vertex constants are found by a number that comes with it (1), and equal draws in a row are one call (2) |
+| [draw-records](renderer/draw-records.md) | active | mixed | no | KZ_DRAW_RECORDS: a draw's constants are found by a number that comes with it (1), equal draws in a row are one call (2), depth-only ones are sorted first (3) |
 | [draw-unchanged](renderer/draw-unchanged.md) | active | off | no | KZ_DRAW_SAME: a draw works out again only what has changed since the one before |
 | [early-block-labels](renderer/early-block-labels.md) | active | off | no | KZ_EARLY_BLOCKS: the label that gives a 256 KB block of frame memory back (E0010480) is stored when the queue reaches it, not behind pixel counts |
 | [f9-recorder](renderer/f9-recorder.md) | active | on | submitted | The F9 recorder takes the registers from the renderer when a recording starts, instead of following every command |
@@ -135,7 +136,7 @@ _presenting a frame: frame pacing, display sync, frame limit, V-sync, input-to-p
 
 | ID | Status | Default | To upstream | Title |
 |---|---|---|---|---|
-| [less-spinning](present/less-spinning.md) | active | on | no | Linux: the presenting thread sleeps until 0.12 ms before its call, instead of watching the clock for 1.2 ms |
+| [less-spinning](present/less-spinning.md) | active | on | no | Linux: the presenting thread runs in real time and sleeps until 0.12 ms before its call, instead of watching the clock for 1.2 ms |
 
 ## launcher
 

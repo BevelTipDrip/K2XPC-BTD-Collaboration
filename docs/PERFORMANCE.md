@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**53 changes in use**, 42 built but not used, 9 tried and dropped, 8 for measuring. Last card changed: 2026-12-31.
+**54 changes in use**, 43 built but not used, 9 tried and dropped, 8 for measuring. Last card changed: 2026-12-31.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -93,7 +93,7 @@ to move in every frame, so this only fits work behind the picture, or work that 
 | [loads-used](../changes/spurs/loads-used.md) | The lighting jobs read their large input where it lies. Afterwards it was copied all the same, 183 KB at a time, only to be written over at once. That copy is gone. | copied per frame: 43.9 → 26 MB; Steam Deck 52.8 → 56.7 fps | always on |
 | [particles-half](../changes/spurs/particles-half.md) | The particles were worked out in every frame. Now an update starts in every second one, with the time of both, and has two frames to finish, so the work is spread evenly. | SPU work 27 → 20 ms a frame; on six cores 1 % low 118 → 149 fps | `KZ_PARTICLES_HALF=1` |
 | [quality-keep](../changes/spurs/quality-keep.md) | In every frame the game worked out anew how detailed each of some 1,200 objects should be. It nearly always comes to the same, so the answer is kept until something changes. | The visibility step 11 to 22 % shorter, its long runs after a logic tick 9 to 17 %; exact in 21 million cases. The frame rate alone shows nothing | always on |
-| [ray-memory](../changes/spurs/ray-memory.md) | Every particle asked the world what it hits in every frame: 230 times a second instead of the console's 30. Now it asks about every 33 ms; in between, the surface it hit last or one longer ray answers. | about 64 % fewer rays; SPU work 49 → 42 ms a frame, 1 % low 126 → 133 fps in a heavy view, none in a light one | `KZ_RAY_MEMORY=33` |
+| [ray-memory](../changes/spurs/ray-memory.md) | Every particle asked the world what it hits in every frame: 230 times a second instead of the console's 30. Now it asks about every 33 ms; in between, the surface it hit last or one longer ray answers. | with translated ray casts about 64 % fewer rays, SPU work 49 → 42 ms a frame; with native ones none, off since 31 December | `KZ_RAY_MEMORY=33` |
 | [sound-rays](../changes/runtime/sound-rays.md) | To know what muffles each sound, the game casts some 145 rays through the level in every frame. Now as often as on the console, 30 times a second. | SPU work 38 → 31 ms a frame; six cores, moving the camera: 1 % low 144 → 159 fps | `KZ_SOUND_RAYS=33` |
 | [tick-spread](../changes/runtime/tick-spread.md) | The game's logic runs 15 times a second, in four pieces that were spread over 67 ms on the console. At 240 fps they fell into frames right after one another. Now they come a quarter of a tick apart. | long frames 7.2 → 3.9 a second, 1 % low 178 → 188 fps | `KZ_TICK_SPREAD=16` |
 <!-- end -->
@@ -175,6 +175,7 @@ translated code still does. C++ can read the game's memory where it is, and use 
 | Change | What was wrong, and what we did | Measured | Switch |
 |---|---|---|---|
 | [f9-recorder](../changes/renderer/f9-recorder.md) | The recorder for bug reports followed every graphics command, for every player, in case somebody presses F9. Now it copies the state when a recording starts. | 0.76 ms a frame | always on |
+| [less-spinning](../changes/present/less-spinning.md) | The thread that hands over the pictures looked at the clock without a break for the last 1.2 ms of every frame. On the Steam Deck, where everything shares 15 watts, that was 1.7 ms of processor time a frame for nothing. Now it sleeps nearly to the end. | Steam Deck: 0.16 to 0.09 cores; 1 of 6,000 pictures handed over late, 33 before | always on |
 | [log-memory](../changes/runtime/log-memory.md) | Each log line was written to the disk while the game waited. Now lines stay in memory until the game ends. | 242 us a line → 0.4 | always on |
 | [main-waits](../changes/runtime/main-waits.md) | The mouse code asked Windows for every address whether it is valid. Now it remembers. | about 0.45 ms of each logic tick | always on |
 | [menu-cap](../changes/runtime/menu-cap.md) | Menus and loading screens ran at up to 1,100 frames a second with nothing to show for it. They have a limit of 60 of their own now; in play the chosen frame rate is back at once. | menus: 1,100 → 60 frames a second; loading takes as long as before (5.8 s) | always on |
@@ -220,6 +221,7 @@ These work, but are not in the set we use, because the gain was too small or was
 | [animation-native](../changes/spurs/animation-native.md) | The jobs that work out every figure's pose copied their data in and out and ran as translated SPU code. Now they are written in C++ and work where the data lies. | 63 → 11 us a job |
 | [card-watch](../changes/renderer/card-watch.md) | The thread that draws asked the card some 200 times a frame whether it was done, each time through the system. Now another thread waits for the card and writes down how far it is. | with probe-homes 0.13 of 2.33 ms a frame of the drawing thread (second level); asking was 7.5 % of its time |
 | [decals-native](../changes/spurs/decals-native.md) | The marks that shots leave on walls are worked over in every frame; now by code of our own. | 8 to 11 → 2 to 3.5 us a job (on tape) |
+| [draw-records](../changes/renderer/draw-records.md) | For every draw the recorder told the driver anew where that draw's numbers lie. Now they are one big table, and the draw brings its place in it. Draws that differ in nothing else, as most of those into the shadow maps, go to the driver as one. | Steam Deck: recorder 1.01 → 0.88 us a draw, 65 % fewer calls; PC none |
 | [draw-unchanged](../changes/renderer/draw-unchanged.md) | Each of some 3,500 draws a frame worked out its targets, its state and its textures from scratch, though they are mostly those of the draw before. Now what has not changed is used again. | 0.2 to 0.7 of 3.7 to 4.2 ms of the drawing thread at the bridge; 1 % / 0.1 % low on the screen 182 / 161 and 203 / 179 to 212 / 188 and 237 / 198 |
 | [early-block-labels](../changes/renderer/early-block-labels.md) | Give frame memory back to the game a little sooner. | 1 % low moving 205 → 213, shooting 179 → 196 fps; not played with, as a draw could be lost |
 | [feeder-native](../changes/spurs/feeder-native.md) | One job hands out the 400 to 600 small jobs of each particle update, and every frame waits for it. It copied 4 MB in 10,000 pieces for that. | 880 → 107 us a run (on tape) |

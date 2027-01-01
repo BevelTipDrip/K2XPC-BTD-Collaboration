@@ -1,5 +1,5 @@
 LESS WAITING AWAKE, NO RAY MEMORY, THE REASONS FOR UPDATES THAT ARE GIVEN BACK, AND DRAWS WITH NUMBERS, 2026-12-31, 20:05 to 20:35
-Branches feature/less-spinning and feature/draw-records, on top of feature/ahead-auto. The Deck was asleep: everything here is the PC (Ryzen 7 7800X3D, RTX 4090). What was made for the Deck is not measured there yet.
+Branches feature/less-spinning and feature/draw-records, on top of feature/ahead-auto. Parts 1 to 3: the PC (Ryzen 7 7800X3D, RTX 4090). Part 4: the Steam Deck, 20:40 to 21:03.
 
 1. THE RAY MEMORY IN AN EXPLOSION (save route-canisters, route blast, 60 fps, every job recorded; tools/k2xblast.py; runs rmx-on, rmx-off; one each)
                                  with (33)      without
@@ -22,3 +22,20 @@ Branches feature/less-spinning and feature/draw-records, on top of feature/ahead
      renderer tests, scenes, six ways (1; 2; 2 without dynamic state; 2 with KZ_DRAW_SAME, KZ_VERTEX_KEEP, KZ_INDEX_KEEP; 2 with D32 and KZ_SKIN_CARD): 762 and 778 checks, 0 failures, 0 validation errors
    What it is for is Mesa's driver: 4.5 ms a frame of the Deck's recorder for some 2,400 draws, 1.9 us each, nearly all inside the driver. Not measured yet.
    Tried for that on the PC: Mesa's driver for AMD without a card. 26.1 no longer has that mode, 25.0.7 stops at the first image. The replayer for Linux is built; on the Deck it can measure the recorder without the game.
+
+4. ON THE STEAM DECK (80 Hz, limiter off, all pacing at AUTO, MSAA 2X, God mode; one run each)
+   a. Draws with numbers, the same picture recording replayed (rsxreplay for Linux, Mesa 26.2.0-devel), recorder, us a draw, by turns:
+        0: 1.276, 1.289 | 2 merged: 1.188, 1.294 | 3 sorted and merged: 1.156, 1.173      pictures of 1, 2, 3 the same as 0 to the last bit (after the correction below); graphics chip 11.1 to 11.2 ms a frame with each
+      At first 1 and 2 looked as if the chip needed 7.8 ms and not 11.4: the picture was wrong. A block began at a multiple of 4 bytes, which is all that Mesa asks for; its number counts 16. NVIDIA asks for 64, so the PC had not shown it.
+      Where the recorder's time goes (KZ_RECORD_CLOCK=2, 100,016 draws, as before): draws 38 %, pipelines 24 % (44,040 x 0.76 us), other work 11 %, sets 10 %, state 8 %, passes 8 %, counts 1 %.
+      What differs between neighbours: depth only, 42,909 draws, 4,814 other pipelines, nearly all by the vertices' format alone. The scene, 40,022 draws, 32,508 other pipelines: really other programs (30,487 another vertex program).
+   b. In the game, the way to the bridge: recorder 1.01 us a draw (rc-0) to 0.88 (rc-3), mean of the last 12 lines; 6,405,657 draws in 2,222,370 calls.
+   c. The presenting thread            cores busy   handed over over 0.1 ms after their time, of 6,000   refreshes missed in 50 s of the way
+        awake for 1 ms (aw-old)           0.16                 33                                               29
+        awake for 0.12 ms (aw-new)        0.09                257                                               25
+        awake for 0.4 ms (rc-0, rc-3)     0.11                120, not read                                      9, 27
+        0.12 ms, in real time (rt-120)    0.09                  1                                               14
+      In the view held at the end rt-120 and rc-3 missed none of 1,200 refreshes. The same version's misses on the way lie between 9 and 55 in this evening's runs: they do not tell versions apart.
+      Frames that were not ready for their moment: 654 to 833 of 6,000 in each: that is what is left.
+   d. The ray memory in the explosion (route-canisters, blast; rb-off, rb-on): ray jobs 5.41 ms a frame without, 6.56 with it; all jobs 20.4 and 21.2; missed 2 and 3 in the whole run.
+   e. Updates of particles given back on the way to the bridge: 131,072 in a run of two minutes: an emitter that is heard 82,000, new objects 28,500, first step 13,000, an object that hits, heard 4,500.
