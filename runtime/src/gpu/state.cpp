@@ -805,20 +805,28 @@ void post_wait() { // the handler's thread, before the SPUs do a frame's effects
     const u32 n = signals_early.load(); const u64 t0 = gcm_time_ns(); while ((s32)(signals_done.load(std::memory_order_acquire) - n) < 0) { if (gcm_time_ns() - t0 > 2000000000ull) { kz_log("gpu: the card is not done with the picture after 2 s"); return; } sleep_us(50); }
 }
 static u64 stat_early_blocks; extern u64 stat_programs_kept, stat_programs_lost; // KZ_EARLY_BLOCKS; pipeline.cpp
+// The engine writes its commands into a ring of 256 KB blocks, and the label E0010480 at the start of a block gives the one before it back (docs/STATUS.md, "opcode 35"). Kept behind the pixel counts, as every label, it came when the
+// card was done with them: 15 ms later on the Steam Deck. By then the ring was full, and the engine's main thread slept 30 us at a time until a block was free: 1.4 to 2 ms a frame in a fight, in some frames nothing and in others 10.
+// KZ_EARLY_BLOCKS=2: the label is stored when the queue gets to the next one. All commands, vertices and programs of the block it gives back have been read by then (chores_settle), and so has the whole block after it, whose draws may
+// still use a program in the old one. 1 (an experiment): at once. 0: as it was. Never past copies to the game's memory that labels wait for; it may pass pixel counts, which the engine waits for by itself (report_wait).
+static int early_blocks() { static const int how = [] { const char* e = getenv("KZ_EARLY_BLOCKS"); const int v = e ? atoi(e) : 0; if (v) kz_log("gpu: KZ_EARLY_BLOCKS=%d: a block of commands goes back to the engine %s", v, v == 1 ? "when the queue reaches its label" : "when the queue has read the next one"); return v; }(); return how; }
+constexpr u32 BLOCK_LABEL = 0xE0010480;
+static void blocks_back() { // the queue has got to the label of the next block
+    for (auto i = releases.begin(); i != releases.end();) {
+        if (i->t && !i->ea) return;                                    // a barrier
+        if (i->t || i->ea != BLOCK_LABEL) { ++i; continue; }
+        timeline("early block", i->ea, i->value); if (audit::on) audit::put(audit::LABEL_EARLY, i->at, audit::now(), i->ea, i->value); store_word(i->ea, i->value); stat_early_blocks++; i = releases.erase(i);
+    }
+}
 static bool release(u32 ea, u32 v) { // true: the label is stored later, when the results before it exist
     const u64 settle_from = audit::on ? audit::now() : 0; chores_settle(); if (audit::on) audit::count(audit::SETTLE_NS, audit::now() - settle_from); // after the label the game may use the memory of the draws before it again
-    if (ea == 0xE0010480) program_blocks++; else if (ea == 0xE0000048 && rsx_depth_ready) { farthest_frame(v); solid_depth = nullptr; } // the end of the frame's commands: its number
+    if (ea == BLOCK_LABEL) { program_blocks++; if (early_blocks() > 1) blocks_back(); } else if (ea == 0xE0000048 && rsx_depth_ready) { farthest_frame(v); solid_depth = nullptr; } // the end of the frame's commands: its number
     guest_tick++;                                                        // ... and may have done so by the time the queue gets to the next draw
     if (early_label(ea, v)) return true;
     if (ea == RSX_USER_SIGNAL && signal_at_once()) { if (cur->draws.size() > 256) batch_submit(); return false; } // else when the queue idles, at the gate behind it
     batch_poll(); if (auto done = surfaces_flush_auto()) { auto t = std::make_shared<Tally>(); t->open = 1; *done = [t] { t->open = 0; deliver(); }; releases.push_back({ 0, 0, t }); batch_submit(); } // the label waits for the copies
     if (deliver()) { if (audit::on) { const u64 a0 = audit::now(); audit::put(audit::LABEL_NOW, a0, a0, ea, v); } return false; }
-    // KZ_EARLY_BLOCKS=1 (an experiment, off unless set): the label with which the engine gets a 256 KB block of its frame memory back (docs/STATUS.md, "opcode 35")
-    // is stored now, as the end of a frame is (early_label), instead of after the pixel counts before it have come back from the GPU (about 1 ms each time, 22 a
-    // frame): by the time the queue gets here, all of the old block has been read and copied (chores_settle above). Never past an older value of the same label
-    // or past copies to the guest that labels wait for; it may pass reports, which the engine waits for by itself (report_wait).
-    static const bool early_blocks = [] { const char* e = getenv("KZ_EARLY_BLOCKS"); const bool on = e && *e == '1'; if (on) kz_log("gpu: KZ_EARLY_BLOCKS: block labels are stored when the queue reaches them"); return on; }();
-    if (early_blocks && ea == 0xE0010480 && std::none_of(releases.begin(), releases.end(), [&](const Release& r) { return r.ea == ea || !r.ea; })) { timeline("early block", ea, v); if (audit::on) { const u64 a0 = audit::now(); audit::put(audit::LABEL_EARLY, a0, a0, ea, v); } stat_early_blocks++; return false; }
+    if (early_blocks() == 1 && ea == BLOCK_LABEL && std::none_of(releases.begin(), releases.end(), [&](const Release& r) { return r.ea == ea || !r.ea; })) { timeline("early block", ea, v); if (audit::on) { const u64 a0 = audit::now(); audit::put(audit::LABEL_EARLY, a0, a0, ea, v); } stat_early_blocks++; return false; }
     releases.push_back({ ea, v, nullptr }); static const u32 least = [] { const char* e = getenv("KZ_BATCH"); return e ? atoi(e) : 256; }(); if (cur->draws.size() > least) batch_submit(); // else when the queue idles or the batch fills up
     return true;
 }
