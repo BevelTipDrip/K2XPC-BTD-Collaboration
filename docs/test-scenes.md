@@ -7,11 +7,12 @@ this PC only (they hold data of the game). `tools/k2xauto.py` knows the same lis
 
 | What it is for | Save | View | How long | Notes |
 |---|---|---|---|---|
-| **An explosion**: the canisters in the guard tower | `route-canisters` | `route/blast` | about 36 s, then the view is held | trimmed from the user's recording. Read it with `tools/k2xblast.py` (it finds the explosion by its rays). With a recorder: `KZ_WAITS_LAST=150` or more, else the start fills it. God mode on. On the Deck: `--views route` |
+| **An explosion**: the canisters in the guard tower | `route-canisters` | `route/blast` | about 36 s, then the view is held | trimmed from the user's recording. Read it with `tools/k2xblast.py` (it finds the explosion by its rays). With a recorder: `KZ_WAITS_LAST=150` (megabytes, not seconds: 11 s at 237 fps, some 20 on the Deck, with jobs) or more, else the start fills it. God mode on. On the Deck: `--views route` |
 | **The bridge** (balcony): the drawing thread, frame spikes | `route-balcony` | `route/balcony` | some 2 min, then the view is held for `--seconds` | God mode on. 48 s of the held view for a judgement, 12 s are too few. **Also on the Deck** (the user, 2026-12-31): `k2xdeck.py run NAME --save route-balcony --route balcony --views route,still`; there the way itself is the test, the card is full on it |
 | **The mounted gun and the burning building**: a battle | `route-spikes` | `route/spikes` | some 75 s, then the view is held | the fight goes differently each time |
+| **A heavy fight with effects and sound** (Blood Meridian) | `route-blood-fight` | `route/blood-fight` | 45 s, then the view is held | the street at the mission's start; the first 45 of the user's 130 s (2026-12-31, 23:27), as the work is heaviest there: 6.4 to 7.8 ms of SPU work a frame on the PC at 60, 5.2 to 7.3 after it. God mode on; both scripts skip the scene before it. Replayed within 0.9 m of the recorded way. On the desktop all of it at the cap; the user's dips were on the Deck |
 
-**Not for tests:** `canisters.raw`, `canisters.route` (the user's whole recording: more than three times as long as `blast`), `balcony.raw`, `spikes.raw`, `spikes-asplayed.txt` (recordings as they came), `aim`, `walk`, `selftest` (steps on the way to the others).
+**Not for tests:** `canisters.raw`, `canisters.route` (the user's whole recording: more than three times as long as `blast`), `balcony.raw`, `spikes.raw`, `spikes-asplayed.txt`, `blood-fight-full.txt` (recordings as they came), `aim`, `walk`, `selftest` (steps on the way to the others).
 
 ## Saves with fixed views
 

@@ -259,7 +259,7 @@ def stacks(pid, to):
             pass
 
 
-ROUTES = {'blast': 'route-canisters', 'balcony': 'route-balcony', 'spikes': 'route-spikes'}      # the known good ones and the save each begins from: docs/test-scenes.md
+ROUTES = {'blast': 'route-canisters', 'balcony': 'route-balcony', 'spikes': 'route-spikes', 'blood-fight': 'route-blood-fight'}      # the known good ones and the save each begins from: docs/test-scenes.md
 
 
 def right_route(views):  # before the game is started: the others there are recordings as they came, or steps on the way
@@ -428,7 +428,7 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
                 raise Stuck('the menus: the level never loaded')
         k = 0 if os.environ.get('K2X_MISSION') else wait(r'CHECKPNT\.DAT, [0-9]{6,} bytes', 5, 'loading')[0]
         wait(r'\] me (?!0\.00 0\.00 0\.00)', 120, 'loading the level', k)      # the player stands somewhere
-        for _ in range(8 if os.path.basename(os.environ.get('K2X_SAVE') or '') == 'blood-meridian' else 0):      # the same scene, from the save kept of it
+        for _ in range(8 if os.path.basename(os.environ.get('K2X_SAVE') or '') in ('blood-meridian', 'route-blood-fight') else 0):      # the same scene, from the save kept of it
             tap('enter', 2.0)
         if os.environ.get('K2X_MISSION'):                      # a mission begins with a scene (Blood Meridian's lasts over a minute): skipped until the frame rate is no longer that of one
             for _ in range(20):

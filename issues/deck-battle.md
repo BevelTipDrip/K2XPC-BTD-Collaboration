@@ -18,7 +18,12 @@ docs:
   - data/long-ticks-2026-12-31.txt
   - data/particle-crash-2026-12-31.txt
 ---
-## Now (2026-12-31, 21:55): all five candidates are built and measured on the Deck
+## Now (2026-12-31, 23:35): Blood Meridian hands work back; three rewrites begun
+
+The user after a long session on the Deck: "it can now hold 90 FPS with only the occasional dip in a heavy fight. The dips seem to be seeing heavy particle effects/shooting." [Data](../docs/data/blood-meridian-2026-12-31.txt): in that level particle updates with two special kinds, every visibility run and 4 in 10 reverb jobs go back to the
+translated programs. Being made native with the user's go ("Yes, you can work on those three rewrites"), each by a helper on a branch of its own: feature/update-owners, feature/visible-hiders, feature/reverb-rest. The user recorded a fight there for the tests (route blood-fight).
+
+## Before (2026-12-31, 21:55): all five candidates are built and measured on the Deck
 
 The user: "The first two fixes make sense [...] I also think the native job manager and cheaper drawing are worth it." On the Deck ([data](../docs/data/cheaper-work-2026-12-31.txt), 4), test version setup/lean-2026-12-31:
 - [[less-spinning]]: 0.9 ms of processor time a frame less, and the calls are more exact than ever: 1 of 6,000 late.
