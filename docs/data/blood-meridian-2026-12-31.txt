@@ -14,3 +14,20 @@ The scene: save blood-meridian (docs/test-scenes.md): the mission's start, its s
 4. THE JOB MANAGERS (bl-jobs, shooting): native visits 1.28 ms (72 a frame, 17.7 us each), empty ones 0.25 (48), the old way 0.20.
 5. "TIME STANDS STILL" (4.1 million updates given back in the user's session) is the pause menu: it begins with "60 in menus" each time. It costs battery there, not frames.
 What is not in it: a heavy fight. At the start nobody shoots at the player.
+
+6. THE USER'S FIGHT (route blood-fight, 45 s; Steam Deck, 90 Hz, AUTO, MSAA 2X; 2027-01-01, 00:06 to 00:30). Before: setup/lean-manager. After: setup/blood-2026-12-31 5146e43: particles with owners and the whole reverb natively (the visibility not yet). j: every job recorded, p: plain.
+                                                  before (bd0-j)     after (bd1-j)
+     all jobs, ms a frame (seconds 2 to 46)            17.2              15.8
+     particle updates wws02                            2.93 (31)         2.33 (21)
+     visits with native jobs                           1.23              1.01
+     visibility: own 1.4, its share of the pieces 1.8, helped 2.0: 5.3 and 5.2, not changed yet
+     refreshes missed: j 37 and 12, p 7 and 18: chance, as on the way to the bridge. Given back of the particles: 65,536 by 82 s, and none.
+7. THE DIPS ARE THE PHYSICS, IN BURSTS (bd0-j; tools/linux/deck/read/burst.py, burstall.py, lateby.py)
+   50 pictures came late (over 13 ms after the last), 29 of them in four bursts of seven or eight in 0.1 to 0.2 s; the others one or two at a time.
+     20.36 s: one physics step with 66 ms of processor time on all workers (elf01 13 ms, elf00 15 ms the longest), the main thread waits 18 ms in a frame of 28
+     21.43 s: two steps; the main thread waits for them (4FBEB8) 6.5 and 9.8 ms, after two other long waits
+     35.31 s: a step of 43 ms; the main thread waits 15 in a frame of 20
+     36.24 s: a logic tick of 10 ms, not 4.5, and particle updates of 10
+   A step takes 2.8 ms at the median, 5.8 in one of ten, 11.5 in one of a hundred. 46 % of the late pictures have a step over 15 ms in the 45 ms before them; by chance it would be 1 %.
+   In bd1-j no step was over 17 ms, and there was no burst: 15 late, one to three at a time. The fight goes differently each time.
+   So the user's "heavy fight [...] heavy particle effects/shooting" is right about when; what costs then is what falls and breaks [inferred: bodies and debris], not the effects.

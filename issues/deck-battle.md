@@ -18,7 +18,13 @@ docs:
   - data/long-ticks-2026-12-31.txt
   - data/particle-crash-2026-12-31.txt
 ---
-## Now (2026-12-31, 23:35): Blood Meridian hands work back; three rewrites begun
+## Now (2027-01-01, 00:35): the dips in a fight are bursts of physics
+
+In the fight that the user recorded, 29 of 50 late pictures come in four bursts of 0.1 to 0.2 s, and three of the four are physics steps of 40 to 66 ms of processor time (2.8 at the median) for which the main thread waits up to 18 ms ([data](../docs/data/blood-meridian-2026-12-31.txt), 7). Two ways, neither begun: (1) what such a step
+does made cheaper (what of elf00 and elf01 is still translated in one: [[physics-native]], tape physics-ragdolls); (2) the main thread does not wait: the step's result a frame later. A step is made some 30 times a second, so there would be time.
+Particles and reverb are native in Blood Meridian now ([[particle-update]], [[reverb-native]]): all jobs 17.2 to 15.8 ms a frame in that fight. The visibility is being finished.
+
+## Before (2026-12-31, 23:35): Blood Meridian hands work back; three rewrites begun
 
 The user after a long session on the Deck: "it can now hold 90 FPS with only the occasional dip in a heavy fight. The dips seem to be seeing heavy particle effects/shooting." [Data](../docs/data/blood-meridian-2026-12-31.txt): in that level particle updates with two special kinds, every visibility run and 4 in 10 reverb jobs go back to the
 translated programs. Being made native with the user's go ("Yes, you can work on those three rewrites"), each by a helper on a branch of its own: feature/update-owners, feature/visible-hiders, feature/reverb-rest. The user recorded a fight there for the tests (route blood-fight).
