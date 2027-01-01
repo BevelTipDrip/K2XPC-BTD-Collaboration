@@ -78,31 +78,31 @@ const u8* piece(const Ring& r, u32 at, u8* room) { if (at + PART <= r.end) retur
 struct Line { u32 whole, read, write, filled; float length, rest; u32 left[4]; };  // left: numbers that the original keeps in the state and nobody needs
 struct Work { alignas(64) W x[N][2]; alignas(64) V early[N], heard[N]; alignas(64) u8 room[LINES][PART]; alignas(64) float in[N]; };
 
-bool reverb(native::Job& j) {
+const char* reverb(native::Job& j) { // null: done; else why it is left to the program
     // ---- is it a job as we know it? Nothing is written yet, and nothing asked
-    const u32 user = j.ls32(j.context + 0x20) & (kSpuLsSize - 1), state_ea = j.ls32(user + 12), bus = j.ls32(user + 24); if (j.ls32(user + 8) != SETTINGS || j.ls32(user + 16) != STATE || bus > 7 || !state_ea || state_ea & 127) return false;
-    const u32 mix = j.buffer(1), buses = j.buffer(2), settings = j.buffer(3), block = j.buffer(5); if (std::max({ mix, buses, settings }) > kSpuLsSize - 0x2400 || std::min({ mix, buses, settings, block }) < 0x4000) return false;
+    const u32 user = j.ls32(j.context + 0x20) & (kSpuLsSize - 1), state_ea = j.ls32(user + 12), bus = j.ls32(user + 24); if (j.ls32(user + 8) != SETTINGS || j.ls32(user + 16) != STATE || bus > 7 || !state_ea || state_ea & 127) return "arguments";
+    const u32 mix = j.buffer(1), buses = j.buffer(2), settings = j.buffer(3), block = j.buffer(5); if (std::max({ mix, buses, settings }) > kSpuLsSize - 0x2400 || std::min({ mix, buses, settings, block }) < 0x4000) return "buffers";
     const u8 *const p = j.input(settings, SETTINGS), *const s0 = j.input(settings + SETTINGS, STATE), *const b = j.input(block, 0x100), *const q = p + 0x10, *const r = s0 + 0x10; auto P = [&](u32 o) { return num(q + o); };
-    for (u32 o = 0; o < 0x34; o += 4) if (!small(P(o))) return false;
-    if (word(p + 4) != word(s0 + 4) || !word(s0 + 8) || word(q) || P(4) == 0) return false;                                    // another length of the lines: all is laid out anew; switched off; another way to mix
-    const float tap_from = P(8), tap_by = P(12), early = P(4) * P(0x10), late = P(4) * P(0x20), seconds = P(0x1C); if (tap_from + tap_by - 1.f > 0 || !(tap_from > 0 || tap_by > 0) || !(late > 0) || !(P(0x20) > 0) || !(seconds > 0) || !(seconds < 10) || !(P(0x14) > 0)) return false;
-    for (u32 o = 0; o < 32; o += 4) if (word(p + 0x6C0 + o) || word(s0 + 0x17A0 + o)) return false;                             // what goes to other buses: not seen
-    for (u32 o = 0; o < 16; o += 4) if (word(p + 0x700 + o)) return false;                                                     // one more filter at the end: not seen
+    for (u32 o = 0; o < 0x34; o += 4) if (!small(P(o))) return "settings that are no numbers";
+    if (word(p + 4) != word(s0 + 4)) return "another length of the lines: all is laid out anew"; if (!word(s0 + 8)) return "not laid out"; if (word(q)) return "another way to mix"; if (P(4) == 0) return "switched off";
+    const float tap_from = P(8), tap_by = P(12), early = P(4) * P(0x10), late = P(4) * P(0x20), seconds = P(0x1C); if (tap_from + tap_by - 1.f > 0) return "echoes later than a second"; if (!(tap_from > 0 || tap_by > 0)) return "no time before the echoes"; if (!(late > 0) || !(P(0x20) > 0)) return "no reverb after the echoes"; if (!(seconds > 0) || !(seconds < 10)) return "how long it lasts"; if (!(P(0x14) > 0)) return "no echo that goes round";
+    for (u32 o = 0; o < 32; o += 4) if (word(p + 0x6C0 + o) || word(s0 + 0x17A0 + o)) return "sent to other buses";            // what goes to other buses: not seen
+    for (u32 o = 0; o < 16; o += 4) if (word(p + 0x700 + o)) return "a filter on the output";                                  // one more filter at the end: not seen
     const u32 speakers = word(b + 0x20), standing = word(b + 0x1C); { // where it is heard: only from all around
-        const u8* a = p + 0x6E0; const float at = num(a), width = num(a + 4); if (!small(at) || !small(width) || !small(num(a + 16)) || !small(num(a + 20)) || word(a + 8) != 2 || word(a + 24) != 0xE4969569 || speakers & ~0x7Fu || standing != ((word(a + 12) == ~0u ? speakers : word(a + 12)) & speakers)) return false;
+        const u8* a = p + 0x6E0; const float at = num(a), width = num(a + 4); if (!small(at) || !small(width) || !small(num(a + 16)) || !small(num(a + 20))) return "no direction"; if (word(a + 8) != 2) return "another way to spread it"; if (word(a + 24) != 0xE4969569) return "loudness given for each speaker"; if (speakers & ~0x7Fu) return "an eighth speaker"; if (standing != ((word(a + 12) == ~0u ? speakers : word(a + 12)) & speakers)) return "not all speakers";
         const float low = fused(width, -0.5f, at), high = fused(width, 0.5f, at), round = bits(0x40C90FDA); auto in = [&](float v) { if (v < 0) v = v + round; return v > round ? v - round : v; };
-        if (word(b + 0x18) > 1) for (u32 k = 0; k < 7; k++) if (standing >> k & 1) { const float t = num(b + 0x30 + k * 4), x = in(high - t), y = in(t - low), sum = y + x; if (!small(t) || sum - bits(0x358637BD) > width) return false; }
+        if (word(b + 0x18) > 1) for (u32 k = 0; k < 7; k++) if (standing >> k & 1) { const float t = num(b + 0x30 + k * 4), x = in(high - t), y = in(t - low), sum = y + x; if (!small(t) || sum - bits(0x358637BD) > width) return "a narrow direction"; }
     }
     __m256i most = _mm256_setzero_si256(); const __m256i plain = _mm256_set1_epi32(0x7FFFFFFF); auto see = [&](W v) { most = _mm256_max_epi32(most, _mm256_and_si256(_mm256_castps_si256(v), plain)); }; // (as whole numbers: so one that is none counts as large)
     for (u32 o = 0x260; o < 0x3C0; o += 32) see(eight(r + o)); for (u32 o = 0xBD0; o < 0x1790; o += 32) see(eight(r + o));
 
     // ---- the ring before the lines: its four taps
     const Ring before(r); const u32 at = word(r + 0x10), filled = word(r + 0x1C); u32 tap_read[4], tap_long[4]; float tap[4], tap_rest[4]; bool tap_new[4]; static_assert(N * 4 == 0x400);
-    if (!before.good() || before.bytes & 127 || at < before.begin || at + PART > before.end || at & 15) return false; const u8* const places = j.input(0xF170, 16); // (constants of the program)
+    if (!before.good() || before.bytes & 127 || at < before.begin || at + PART > before.end || at & 15) return "the first ring"; const u8* const places = j.input(0xF170, 16); // (constants of the program)
     for (u32 k = 0; k < 4; k++) {
         float t = fused(tap_by, num(places + k * 4), tap_from); t = bits(0x3BAEC33E) > t ? bits(0x3BAEC33E) : t > 1.f ? 1.f : t; tap[k] = t; tap_read[k] = word(r + 0x160 + k * 4); tap_long[k] = word(r + 0x120 + k * 4); tap_new[k] = num(r + 0xA0 + k * 4) != t;
         if (tap_new[k]) { const float n = t * 48000.f; const int w = (int)n; tap_rest[k] = 1.f - (n - (float)w); tap_long[k] = n > (float)w ? w + 1 : w; const u32 a = at - tap_long[k] * 4; tap_read[k] = before.begin > a ? a + before.bytes : a; }
-        if (tap_long[k] > filled || tap_read[k] < before.begin || tap_read[k] >= before.end || tap_read[k] & 3) return false;
+        if (tap_long[k] > filled) return "the first ring is not full yet"; if (tap_read[k] < before.begin || tap_read[k] >= before.end || tap_read[k] & 3) return "a tap of the first ring";
     }
 
     // ---- the lines: how long each is this time. A slow sine moves them by up to 6 samples, one sine for each
@@ -112,7 +112,7 @@ bool reverb(native::Job& j) {
         alignas(16) float want[4]; _mm_store_ps(want, _mm_fmadd_ps(four(m), n, four(m + 0x10)));
         for (u32 k = 0; k < 4; k++) {
             const u8* d = r + 0x3D0 + (g * 4 + k) * 0x80; const Ring ring(d); Line& l = line[g * 4 + k]; const float last = num(d + 0x1C), least = last - 128.f; l.write = word(d + 0x28); l.filled = word(d + 0x2C);
-            if (!ring.good() || l.filled < ring.samples || l.write < ring.begin || l.write >= ring.end || l.write & 3 || !(least >= N) || !(last <= (float)ring.samples) || !(std::fabs(want[k]) < 1e6f)) return false;
+            if (!ring.good()) return "a line"; if (l.filled < ring.samples) return "lines not full yet"; if (l.write < ring.begin || l.write >= ring.end || l.write & 3 || !(least >= N) || !(last <= (float)ring.samples) || !(std::fabs(want[k]) < 1e6f)) return "a line's place or length";
             l.length = least > want[k] ? least : want[k] > last ? last : want[k]; l.whole = (u32)(int)l.length; l.rest = l.length - (float)(int)l.length; const u32 a = l.write - l.whole * 4; l.read = ring.begin > a ? a + ring.bytes : a;
             const u32 over = ring.bytes - l.whole * 4, end = ring.end - l.write, count = ring.samples - l.whole + N; // what stands where it was read from: the original fetches one piece from the place to write to the place to read, or two
             if (over + PART > end) { l.left[0] = end / 4; l.left[1] = count - end / 4; l.left[2] = end > over ? end / 4 - over / 4 : 0; l.left[3] = N - l.left[2]; if (end <= over) l.read = ring.begin + (l.read & 127); } else { l.left[0] = count; l.left[1] = 0; l.left[2] = N; l.left[3] = 0; } // (& 127: as the original does it)
@@ -124,7 +124,7 @@ bool reverb(native::Job& j) {
     for (u32 i = 0; i < N; i += 8) for (u32 h = 0; h < 2; h++) { W v[8]; for (u32 k = 0; k < 8; k++) { v[k] = eight(from[h * 8 + k] + i * 4); see(v[k]); } turned(v); for (u32 k = 0; k < 8; k++) w.x[i + k][h] = v[k]; }
     u8 room[4][PART]; const u8* t[4]; for (u32 k = 0; k < 4; k++) t[k] = piece(before, tap_read[k], room[k]); const u8* const in = j.input(buses + bus * PART, PART); u8* const channels = j.inout(mix, 8 * PART);
     for (u32 i = 0; i < N; i += 8) { W v[4]; for (u32 k = 0; k < 4; k++) { v[k] = eight(t[k] + i * 4); see(v[k]); } turned4(v); for (u32 k = 0; k < 4; k++) { w.early[i + k] = _mm256_castps256_ps128(v[k]); w.early[i + k + 4] = _mm256_extractf128_ps(v[k], 1); } const W x = eight(in + i * 4); see(x); _mm256_store_ps(w.in + i, x); }
-    if (_mm256_movemask_epi8(_mm256_cmpgt_epi32(most, _mm256_set1_epi32(BIG)))) return false;
+    if (_mm256_movemask_epi8(_mm256_cmpgt_epi32(most, _mm256_set1_epi32(BIG)))) return "numbers too large";
 
     // ---- it is. What the program asks of the job manager, in its order
     j.manager(0x34, { 0, 5, 0, 0 }); j.manager(0x34, { 0, 3, 0, 1 }); j.manager(0x44, { j.word(3) }); j.manager(0x34, { 0, 1, 0, 0 }); j.manager(0x34, { 0, 2, 0, 0 }); j.manager(0x34, { 0, 4, 0, 1 });
@@ -203,9 +203,10 @@ bool reverb(native::Job& j) {
             for (u32 i = 0; i < N; i += 4) { const V x = _mm_setr_ps(((float*)&w.heard[i])[lane], ((float*)&w.heard[i + 1])[lane], ((float*)&w.heard[i + 2])[lane], ((float*)&w.heard[i + 3])[lane]); four(c + i * 4, _mm_add_ps(four(c + i * 4), _mm_mul_ps(l, x))); l = _mm_add_ps(l, more); } set(g + k * 4, _mm_cvtss_f32(l));
         }
     }
-    j.wrote(state_ea, STATE); return true;
+    j.wrote(state_ea, STATE); return nullptr;
 }
-__declspec(noinline) bool as_the_console(native::Job& j) { return reverb(j); }
-bool run(native::Job& j) { const u32 was = _mm_getcsr(); _mm_setcsr(kz::kSpuMxcsr); const bool done = as_the_console(j); _mm_setcsr(was); return done; } // numbers are cut off, not rounded
+constinit native::Reasons given_back{ "KZ_REVERB_NATIVE" };
+__declspec(noinline) const char* as_the_console(native::Job& j) { return reverb(j); }
+bool run(native::Job& j) { const u32 was = _mm_getcsr(); _mm_setcsr(kz::kSpuMxcsr); const char* const why = as_the_console(j); _mm_setcsr(was); return given_back.done(why); } // numbers are cut off, not rounded
 const native::AddJob mine({ "elf20", 0x80, "KZ_REVERB_NATIVE", "reverb", run });
 }
