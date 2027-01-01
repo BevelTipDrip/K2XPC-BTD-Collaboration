@@ -9,7 +9,7 @@
 //
 //   KZ_TAPE_NEAR=0.00001                 for a program that is (in part) done natively: not run exactly as it went, as it reads and writes in an order of its own; and a number may be off by so much of itself. KZ_ROUNDS=12: how often for the time. KZ_TAPE_COLD=1: each time with nothing of the job in the cache. KZ_TAPE_EACH=1: a line for each job. KZ_TAPE_DIFFERS=1: each word that is not right. KZ_TAPE_PROFILE=1: where the time goes, by function (tape_profile.cpp). KZ_TAPE_WHY=1: each job that is not right, and each that is not done natively.
 //
-//   KZ_TAPE_RARE=1                       in the game: of the particles' updates (wws02) only those that the native version would give back (particle_update.cpp): some 5 in 100, so a tape of all of them shows few of each kind.
+//   KZ_TAPE_RARE=1                       in the game: of the particles' updates (wws02) only those that the native version would give back (particle_update.cpp, unknown): of these a tape of all of them shows few or none.
 //
 // A tape holds data of the game: it stays with whoever has the game, and never goes into a repository. To record, everything that is done natively has to be off (kb/tools/k2xtapes.py): what a native function reads straight from
 // memory would not be on the tape.

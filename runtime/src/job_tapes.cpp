@@ -134,7 +134,7 @@ template <class F> static void put_back(const u8* ls, F f) { const auto w = [&](
 // only written (by the listing), the stack below where the job begins.
 static const struct Room { const char* program; u32 from, to; } rooms[] = {
     { "wws02", 0x22200, 0x24200 }, // rays that it asks for: 14 of the 64 bytes (+21, +28, +31), and whole records after the last one
-    { "wws02", 0x3E010, 0x3F000 }, // its stack: words of a request to the main thread and of the job for the rays
+    { "wws02", 0x3E010, 0x3F990 }, // its stack, from where a job begins: words of a request to the main thread, of the job for the rays and of what the sound is told
 };
 // The physics' programs make messages of 32 and 64 bytes on their stack and set a part of each. So these functions get a stack full of rubbish, too (native::aside); in the player only, which always has KZ_ROUNDS
 #define PLAIN(program, at) native::Function{ program, at, "KZ_ROUNDS", "", [](native::Call&) { return false; } }
