@@ -9,6 +9,7 @@
 //
 // What we do not know (read() says no, before anything is written, and the original does it): bits kept back from the frame before, other rates and numbers of channels, a frame in two pieces.
 #include "mp3s.h"
+#include "native.h"
 #include <immintrin.h>
 #include <algorithm>
 #include <bit>
@@ -176,9 +177,9 @@ bool spectrum(const Known& k, const u8* p, u32& at, u32 over_, Granule& g, u32 s
     memset(x, 0, LINES * 4); const u32 parts[3] = { std::min(g.values, g.from[0]), g.values > g.from[0] ? std::min(g.values, g.from[1]) - g.from[0] : 0, g.values > g.from[1] ? g.values - g.from[1] : 0 };
     for (u32 r = 0; r < 3; r++) {
         const Tree& t = k.tree[g.table[r]]; for (u32 n = parts[r]; n; n--) {
-            if (!left) next_band(); left--; u64 v = b.next(); u32 used, e = t.quick[v >> 56]; if (e & 0x8000) { const u8* q = k.tables + (e & 0x7FFF) * 2; s32 h = half(q); used = 8; while (h < 0) { q += 2; if (v << used >> 63) q -= 2 * h; h = half(q); used++; if (used > 24) return false; } e = (u32)h; } else { used = e >> 8; e &= 255; }
+            if (!left) next_band(); left--; u64 v = b.next(); u32 used, e = t.quick[v >> 56]; if (e & 0x8000) { const u8* q = k.tables + (e & 0x7FFF) * 2; s32 h = half(q); used = 8; while (h < 0) { q += 2; if (v << used >> 63) q -= 2 * h; h = half(q); used++; if (used > 24) return native::no("music: a code that is too long"); } e = (u32)h; } else { used = e >> 8; e &= 255; }
             v <<= used; if (e) last[which] = now; const u32 two[2] = { e >> 4, e & 15 };
-            for (u32 m : two) { if (m == 15 && t.more) { m += (u32)(v >> (64 - t.more)); v <<= t.more; used += t.more; } float y = m > 255 ? large(m) : k.power[m]; if (m) { if (v >> 63) y = -y; v <<= 1; used++; } *x = y * gain; x += apart; } b.at += used; if (b.at > over_) return false; // (behind the frame)
+            for (u32 m : two) { if (m == 15 && t.more) { m += (u32)(v >> (64 - t.more)); v <<= t.more; used += t.more; } float y = m > 255 ? large(m) : k.power[m]; if (m) { if (v >> 63) y = -y; v <<= 1; used++; } *x = y * gain; x += apart; } b.at += used; if (b.at > over_) return native::no("music: lines behind the frame"); // (behind the frame)
         }
     }
     // the quarters: four lines, each 0 or 1, until the bits or the lines are used up
@@ -186,16 +187,16 @@ bool spectrum(const Known& k, const u8* p, u32& at, u32 over_, Granule& g, u32 s
         if (out = (s32)(end - b.at) <= 0; out) break;
         u64 v = b.next(); u32 some; if (g.second) { b.at += 4; some = ~(u32)(v >> 60) & 15; } else { static const u8 code[32] = { 0xB6, 0xF6, 0xD6, 0xE6, 0x76, 0x56, 0x95, 0x95, 0x65, 0x65, 0x35, 0x35, 0xA5, 0xA5, 0xC5, 0xC5, 0x24, 0x24, 0x24, 0x24, 0x14, 0x14, 0x14, 0x14, 0x44, 0x44, 0x44, 0x44, 0x84, 0x84, 0x84, 0x84 }; const u32 e = v >> 63 ? 1 : code[v >> 58]; b.at += e & 15; some = e >> 4; }
         if (out = (g.second || three) && (s32)(end - b.at) <= 0; out) break; v = b.next();
-        for (u32 q = 0; q < 4; q++) { if (!(q & 1)) { if (!left) next_band(); left--; } if (some & 8 >> q) { if ((s32)(end - b.at) <= 0) return false; *x = v >> 63 ? -gain : gain; v <<= 1; b.at++; last[which] = now; } x += apart; } // (the bits end within a quarter: that was not seen)
+        for (u32 q = 0; q < 4; q++) { if (!(q & 1)) { if (!left) next_band(); left--; } if (some & 8 >> q) { if ((s32)(end - b.at) <= 0) return native::no("music: bits that end within a quarter"); *x = v >> 63 ? -gain : gain; v <<= 1; b.at++; last[which] = now; } x += apart; } // (the bits end within a quarter: that was not seen)
     }
     at = end + (!out && b.at > end && b.at - end & 7 ? 8 : 0); // (where the next one begins. If this one took more bits than it has and did not notice, the original is off by a byte)
-    const s32 most = std::max({ last[0], last[1], last[2] }); g.bands = word(k.tables + (three && most >= 0 ? 0x30B8 + (most + 1) * 4 : 0x2D7C + (last[3] + 1) * 4)); return g.bands <= BANDS;
+    const s32 most = std::max({ last[0], last[1], last[2] }); g.bands = word(k.tables + (three && most >= 0 ? 0x30B8 + (most + 1) * 4 : 0x2D7C + (last[3] + 1) * 4)); return g.bands <= BANDS || native::no("music: more bands than there are");
 }
 
 // The cues: numbers -8 to 8 in pairs, by a tree for each largest number (2, 4, 6, 8) and each way they were made
 bool pairs(Bits& b, const u8* tree, u32 most, s32* to, u32 count, u32 each) {
     static const u8 from[5] = { 0, 0, 16, 64, 160 }; tree += from[most / 2]; for (u32 k = 0; k < count; k += each, to += each * 2) {
-        s32 n = 0; do { const u32 at = n * 2 + b.get(1); n = most == 8 ? half(tree + at * 2) : (s8)tree[at]; } while (n > 0); if (!n) return false; // (0: a pair for which there is no code)
+        s32 n = 0; do { const u32 at = n * 2 + b.get(1); n = most == 8 ? half(tree + at * 2) : (s8)tree[at]; } while (n > 0); if (!n) return native::no("music: a cue without a code"); // (0: a pair for which there is no code)
         const s32 a = ~n >> 4, c = ~n & 15, sum = a + c, diff = a - c; s32 x = sum, y = diff; if (sum > (s32)most) { x = 2 * most - sum + 1; y = -diff; } if (x + y && b.get(1)) { x = -x; y = -y; } if (x != y && b.get(1)) std::swap(x, y); to[0] = x; to[1] = y;
     } return true;
 }
@@ -210,7 +211,7 @@ bool cues(Bits& b, Work& w, const u8* module, u32 parts) {
     }
     for (u32 i = 0; i < 2; i++) { // steps from band to band, or from the moment before (or behind)
         const u32 f = backwards ? 1 - i : i; for (u32 j = 0; j < CUES; j++) if (!plain[j]) { const u32 n = j == 2 ? 1 : parts; s32* const q = w.cue[f][j]; const s32* const d = w.step[f][j];
-            if (!how[f][j]) { s32 v = 4; for (u32 p = 0; p < n; p++) q[p] = v += d[p]; } else if (backwards) { if (f) return false; for (u32 p = 0; p < n; p++) q[p] = w.cue[1][j][p] - d[p]; } else { const s32* const a = f ? w.cue[0][j] : w.before[j]; for (u32 p = 0; p < n; p++) q[p] = a[p] + d[p]; } for (u32 p = 0; p < n; p++) if ((u32)q[p] > 8) return false; }
+            if (!how[f][j]) { s32 v = 4; for (u32 p = 0; p < n; p++) q[p] = v += d[p]; } else if (backwards) { if (f) return native::no("music: cues from behind"); for (u32 p = 0; p < n; p++) q[p] = w.cue[1][j][p] - d[p]; } else { const s32* const a = f ? w.cue[0][j] : w.before[j]; for (u32 p = 0; p < n; p++) q[p] = a[p] + d[p]; } for (u32 p = 0; p < n; p++) if ((u32)q[p] > 8) return native::no("music: a cue out of range"); }
     }
     for (u32 j = 0; j < CUES; j++) memcpy(w.before[j], w.cue[1][j], (j == 2 ? 1 : parts) * 4);
     for (auto& c : w.cue) { // twice as fine: a bit for each that is not in the middle
@@ -223,32 +224,32 @@ bool cues(Bits& b, Work& w, const u8* module, u32 parts) {
 
 static const Known& known(const mp3s::Song& s) { static const Known k(s.tables, s.module); return k; }
 bool mp3s::read(const Song& s) {
-    const Known& k = known(s); Work& w = work(); const u8 *const f = s.frame, *const kind = s.kind; if (!k.of(s)) return false;
+    const Known& k = known(s); Work& w = work(); const u8 *const f = s.frame, *const kind = s.kind; if (!k.of(s)) return native::no("music: other tables");
     // the song: six channels, 44100, how fast each channel's loudness and the cues follow, 3 .., spectra every 576 samples, two channels and one more
-    if (word(kind) != CHANNELS || word(kind + 4) != 44100 || word(kind + 0x10) != 3 || word(kind + 0x14) != HOP || word(kind + 0x1C) != HOP || word(kind + 0x20) != 2 || word(s.bands + 0x110C) != PARTS) return false;
-    const u32 h = word(f); if (h >> 17 != 0x7FFD || !(h >> 16 & 1) || (h >> 10 & 3) || (h >> 12 & 15) == 15 || !(h >> 12 & 15) || (h >> 6 & 3) == 3) return false; // MPEG 1, layer 3, no check sum, 44100, two channels
-    const u32 joint = (h >> 6 & 3) == 1 ? h >> 4 & 3 : 0; if (joint & 1) return false; // (2: their sum and their difference)
-    w.sum = joint; static const u16 rates[15] = { 0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320 }; const u32 size = 144000 * rates[h >> 12 & 15] / 44100 + (h >> 9 & 1); if (size > s.size || size < 0x204) return false;
-    Bits b{ f, 32 }; if (b.get(9)) return false; b.get(3); u32 same[2]; for (u32& v : same) v = b.get(4); u32 total = 0; const u8* const edge = s.module + 0x112F0;
+    if (word(kind) != CHANNELS || word(kind + 4) != 44100 || word(kind + 0x10) != 3 || word(kind + 0x14) != HOP || word(kind + 0x1C) != HOP || word(kind + 0x20) != 2 || word(s.bands + 0x110C) != PARTS) return native::no("music of another kind");
+    const u32 h = word(f); if (h >> 17 != 0x7FFD || !(h >> 16 & 1) || (h >> 10 & 3) || (h >> 12 & 15) == 15 || !(h >> 12 & 15) || (h >> 6 & 3) == 3) return native::no("music: a frame's head"); // MPEG 1, layer 3, no check sum, 44100, two channels
+    const u32 joint = (h >> 6 & 3) == 1 ? h >> 4 & 3 : 0; if (joint & 1) return native::no("music: loudness from an angle"); // (2: their sum and their difference)
+    w.sum = joint; static const u16 rates[15] = { 0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320 }; const u32 size = 144000 * rates[h >> 12 & 15] / 44100 + (h >> 9 & 1); if (size > s.size || size < 0x204) return native::no("music: a frame's size");
+    Bits b{ f, 32 }; if (b.get(9)) return native::no("music: bits of the frame before"); b.get(3); u32 same[2]; for (u32& v : same) v = b.get(4); u32 total = 0; const u8* const edge = s.module + 0x112F0;
     for (u32 g = 0; g < 2; g++) for (u32 c = 0; c < 2; c++) {
         Granule& p = w.part[g][c]; p = {}; p.bits = b.get(12); p.values = b.get(9); p.gain = b.get(8); p.how = b.get(4);
-        if (b.get(1)) { p.kind = b.get(2); p.mixed = b.get(1); if (!p.kind) return false; for (u32 t = 0; t < 2; t++) p.table[t] = b.get(5); for (u32& t : p.softer) t = b.get(3); p.from[0] = 18; p.from[1] = LINES / 2; }
+        if (b.get(1)) { p.kind = b.get(2); p.mixed = b.get(1); if (!p.kind) return native::no("music: a block of kind 0"); for (u32 t = 0; t < 2; t++) p.table[t] = b.get(5); for (u32& t : p.softer) t = b.get(3); p.from[0] = 18; p.from[1] = LINES / 2; }
         else { for (u32& t : p.table) t = b.get(5); const u32 r0 = b.get(4), r1 = b.get(3); p.from[0] = half(edge + 2 * (r0 + 1)) >> 1; p.from[1] = half(edge + 2 * (r0 + r1 + 2)) >> 1; } p.pre = b.get(1); p.shift = b.get(1) + 1; p.second = b.get(1);
-        if (p.values > LINES / 2) return false; total += p.bits;
+        if (p.values > LINES / 2) return native::no("music: more lines than there are"); total += p.bits;
     }
-    if (b.at != 36 * 8 || 36 + (total + 7 >> 3) + 8 > s.size) return false; const u8* const core = s.core; __m256i most = _mm256_setzero_si256(); const __m256i plain = _mm256_set1_epi32(0x7FFFFFFF);
-    for (u32 i = 0; i < 0x900; i += 8) { const W v = eight(core + i * 4); _mm256_store_ps(w.core + i, v); most = _mm256_max_epi32(most, _mm256_and_si256(_mm256_castps_si256(v), plain)); } if (_mm256_movemask_epi8(_mm256_cmpgt_epi32(most, _mm256_set1_epi32(0x53800000)))) return false;
+    if (b.at != 36 * 8 || 36 + (total + 7 >> 3) + 8 > s.size) return native::no("music: more bits than the frame has"); const u8* const core = s.core; __m256i most = _mm256_setzero_si256(); const __m256i plain = _mm256_set1_epi32(0x7FFFFFFF);
+    for (u32 i = 0; i < 0x900; i += 8) { const W v = eight(core + i * 4); _mm256_store_ps(w.core + i, v); most = _mm256_max_epi32(most, _mm256_and_si256(_mm256_castps_si256(v), plain)); } if (_mm256_movemask_epi8(_mm256_cmpgt_epi32(most, _mm256_set1_epi32(0x53800000)))) return native::no("music: numbers too large");
     // each channel's part: how loud 21 bands are (or 12 for each of three short blocks), with so many bits each; of the second half perhaps the same as before; then its lines
     u8 part[40] = {}; for (u32 g = 0, at = 36 * 8; g < 2; g++) for (u32 c = 0; c < 2; c++) {
         Granule& p = w.part[g][c]; const u32 one = s.module[0x112E0 + p.how], two = s.module[0x112D0 + p.how]; b.at = at; static const u8 group[5] = { 0, 6, 11, 16, 21 };
         if (p.kind == 2) { const u32 low = p.mixed ? 17 : 18; for (u32 i = 0; i < low + 18; i++) { const u32 n = i < low ? one : two; part[i] = n ? (u8)b.get(n) : 0; } part[low + 18] = part[low + 19] = part[low + 20] = 0; }
         else { part[21] = 0; for (u32 q = 0; q < 4; q++) if (!g || !(same[c] & 8 >> q)) for (u32 i = group[q]; i < group[q + 1]; i++) { const u32 n = i < 11 ? one : two; part[i] = n ? (u8)b.get(n) : 0; } }
-        p.bits -= b.at - at; at = b.at; if ((s32)p.bits < 0 || !spectrum(k, f, at, s.size * 8, p, joint, part, w.line[g][c])) return false;
+        p.bits -= b.at - at; at = b.at; if ((s32)p.bits < 0) return native::no("music: fewer bits than its bands take"); if (!spectrum(k, f, at, s.size * 8, p, joint, part, w.line[g][c])) return false;
     }
     // behind it: CF 3x .. .., then the cues
-    w.after = f + size - 0x200; const u8* const q = f + 36 + (total + 7 >> 3); if (q[0] != 0xCF || q[1] >> 4 != 3) return false; b = { q + 4 }; b.get(1); w.turned_ = b.get(1); if (w.turned_ != word(s.own + 0xEC)) return false; w.first = b.get(1); if (w.first) { if (b.get(3)) return false; w.second = b.get(6); if (w.second == 1 || w.second == 2) return false; } else return false;
+    w.after = f + size - 0x200; const u8* const q = f + 36 + (total + 7 >> 3); if (q[0] != 0xCF || q[1] >> 4 != 3) return native::no("music: no surround part"); b = { q + 4 }; b.get(1); w.turned_ = b.get(1); if (w.turned_ != word(s.own + 0xEC)) return native::no("music: the surround part turned"); w.first = b.get(1); if (w.first) { if (b.get(3)) return native::no("music: the surround part's beginning"); w.second = b.get(6); if (w.second == 1 || w.second == 2) return native::no("music: the surround part's beginning"); } else return native::no("music: the surround part's beginning");
     const u8* const r = s.room; for (u32 i = 0; i < 2 * CUES * PARTS; i++) { w.cue[0][0][i] = (s32)word(r + 0x2088 + i * 4); w.step[0][0][i] = (s32)word(r + 0x23A8 + i * 4); } for (u32 i = 0; i < CUES * PARTS; i++) w.before[0][i] = (s32)word(r + 0x26C8 + i * 4);
-    return cues(b, w, s.module, PARTS) && b.p + (b.at + 7 >> 3) <= f + s.size;
+    return cues(b, w, s.module, PARTS) && (b.p + (b.at + 7 >> 3) <= f + s.size || native::no("music: cues behind the frame"));
 }
 
 namespace {

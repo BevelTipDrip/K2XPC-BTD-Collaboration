@@ -97,6 +97,11 @@ u32 Job::next(bool (*wanted)(const u8*, u32, void*), void* what) { // docs/SPURS
 }
 bool takes(const SpuProgram& p) { for (u32 k = 0; k < whole_count; k++) if (whole_on[k] && !strcmp(p.name, wholes[k].program)) return true; return false; }
 bool image(const SpuProgram& p, u32& from, u32& to) { for (u32 k = 0; k < whole_count; k++) if (whole_on[k] && wholes[k].to != ~0u && !strcmp(p.name, wholes[k].program)) { from = wholes[k].from; to = wholes[k].to; return true; } return false; }
+bool Reasons::done(const char* why) {
+    if (!why) return true; for (auto& o : of) { const char* is = nullptr; if (o.why.compare_exchange_strong(is, why) || is == why) { o.n++; break; } }
+    if (const u32 n = ++all; !(n & n - 1)) { std::string t; for (auto& o : of) if (const char* w = o.why.load()) t += std::string(t.empty() ? " " : ", ") + std::to_string(o.n.load()) + " " + w; kz_log("%s: %u left to the program:%s", setting, n, t.c_str()); }
+    return false;
+}
 const Whole* whole(const SpuProgram& p, u32 entry) { for (u32 k = 0; k < whole_count; k++) if (whole_on[k] && entry == wholes[k].entry && !strcmp(p.name, wholes[k].program)) return &wholes[k]; return nullptr; }
 bool run(const Whole& w, SpuThread& t, u32 base) {
     static std::atomic<bool> said[ROOM]; if (auto& s = said[&w - wholes]; !s.load(std::memory_order_relaxed) && !s.exchange(true)) kz_log("%s=1: %s, whole jobs", w.setting, w.name);

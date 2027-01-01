@@ -62,8 +62,8 @@ float hyperbolic_sine(float x) { // of numbers below WIDE. The last division is 
     const u32 was = _mm_getcsr(); _mm_setcsr(kz::kSpuDpMxcsr); __m128d a = _mm_cvtps_pd(_mm_set_ss(n)), b = _mm_cvtps_pd(_mm_set_ss(d)); __asm__ volatile("" : "+x"(a), "+x"(b)); __m128 q = _mm_cvtpd_ps(_mm_div_sd(a, b)); __asm__ volatile("" : "+x"(q)); _mm_setcsr(was); return _mm_cvtss_f32(q);
 }
 bool filter_known(const u8* p) {
-    const u32 kind = word(p); const float gain = num(p + 4), hertz = num(p + 8), Q = num(p + 12); if (!kind) return true; if (kind > 8 || !small(gain) || !small(hertz) || !small(Q) || !(hertz >= 0) || !(Q > 1e-6f) || (kind > 5 && !(gain > 1e-6f))) return false;
-    return kind < 4 || (kind > 6 ? fused(gain + 1.f, over(Q) - 1.f, 2 * root(gain)) > 1e-3f : wide(angle(hertz), Q) < WIDE); // (below 0: it would not be a filter but swing by itself)
+    const u32 kind = word(p); const float gain = num(p + 4), hertz = num(p + 8), Q = num(p + 12); if (!kind) return true; if (kind > 8) return native::no("a filter of another kind"); if (!small(gain) || !small(hertz) || !small(Q) || !(hertz >= 0) || !(Q > 1e-6f) || (kind > 5 && !(gain > 1e-6f))) return native::no("a filter's numbers");
+    return kind < 4 || (kind > 6 ? fused(gain + 1.f, over(Q) - 1.f, 2 * root(gain)) > 1e-3f : wide(angle(hertz), Q) < WIDE) || native::no("a filter that is too wide"); // (below 0: it would not be a filter but swing by itself)
 }
 struct Pass { float a1 = 0, a2 = 0, b0 = 1.f, b1 = 0, b2 = 0; };
 Pass pass(const u8* p) { // 0 none, 1 low pass, 2 high pass, 3 all pass, 4 band pass, 5 without a band, 6 a band, 7 the lows, 8 the highs louder or softer: the usual ones
@@ -96,8 +96,8 @@ float power(float x) { // e ^ x, as the console's library works it out
     return n < -255 || p < 0 || y == 0 ? 0.f : bits((u & 0x807FFFFF) | (u32)p << 23);
 }
 bool envelope_known(const u8* e, const u8* p, bool let_go) { // (what comes next has to be a piece there is; the original takes what it finds)
-    u32 k = word(e + 4); if (k > 7 && !let_go) return false; for (u32 i = 0; i < 8; i++) if (word(p + i * 16 + 12) > 8 || !small(num(p + i * 16)) || !(std::fabs(num(p + i * 16 + 4)) < 60.f) || !(num(p + i * 16 + 8) >= 0) || !(num(p + i * 16 + 8) < 10000.f)) return false;
-    for (u32 n = 0; !let_go && n < 20; n++) { k = word(p + k * 16 + 12); if (k == 8 || num(p + k * 16 + 8) != 0) return true; } return let_go;
+    u32 k = word(e + 4); if (k > 7 && !let_go) return native::no("an envelope that is over"); for (u32 i = 0; i < 8; i++) if (word(p + i * 16 + 12) > 8 || !small(num(p + i * 16)) || !(std::fabs(num(p + i * 16 + 4)) < 60.f) || !(num(p + i * 16 + 8) >= 0) || !(num(p + i * 16 + 8) < 10000.f)) return native::no("an envelope's numbers");
+    for (u32 n = 0; !let_go && n < 20; n++) { k = word(p + k * 16 + 12); if (k == 8 || num(p + k * 16 + 8) != 0) return true; } return let_go || native::no("an envelope without an end");
 }
 void envelope_next(u8* e, const u8* p, bool begin, bool let_go) { // the piece is over
     if (let_go && word(e + 4) != 7) { set(e, 0u); set(e + 4, 7u); } if (word(e)) return;
@@ -138,16 +138,16 @@ struct Voice {
     bool look(); float* samples; // samples: the first new one; before it those left over
 };
 bool Voice::look() { // what has to be unpacked this time, and whether that is something we know
-    const u32 kind = word(p), loop = word(p + 0x14), end_ = word(p + 0x18); if (kind > 1 || (word(p + 0x2C) && word(p + 0x34))) return false; pcm = kind == 1; const u32 in_block = pcm ? 16 : 28, block = pcm ? 32 : 16; // (2C and 34: samples that come in pieces from somewhere)
-    const float pitch = num(p + 4), between = begin ? 0.f : num(s + 4); if (!(pitch >= 0) || !(pitch < 4.f) || !(between >= 0) || !(between < 4.f)) return false;
-    const float to = fused(256.f, pitch, between); passed = (u32)(int)to; needed = passed + (to - (float)(int)to > pitch); kept = begin ? 0 : word(s + 0x24); place = begin ? 0 : word(s + 0x10); at = begin ? word(p + 0x1C) : word(s + 0x14); if (needed + 40 > MOST || kept > 28) return false;
+    const u32 kind = word(p), loop = word(p + 0x14), end_ = word(p + 0x18); if (kind > 1) return native::no("a voice of kind 2 to 4"); if (word(p + 0x2C) && word(p + 0x34)) return native::no("samples that arrive in pieces"); pcm = kind == 1; const u32 in_block = pcm ? 16 : 28, block = pcm ? 32 : 16; // (2C and 34: samples that come in pieces from somewhere)
+    const float pitch = num(p + 4), between = begin ? 0.f : num(s + 4); if (!(pitch >= 0) || !(pitch < 4.f) || !(between >= 0) || !(between < 4.f)) return native::no("its pitch");
+    const float to = fused(256.f, pitch, between); passed = (u32)(int)to; needed = passed + (to - (float)(int)to > pitch); kept = begin ? 0 : word(s + 0x24); place = begin ? 0 : word(s + 0x10); at = begin ? word(p + 0x1C) : word(s + 0x14); if (needed + 40 > MOST || kept > 28) return native::no("more samples than we have room for");
     used = std::min(needed, kept); int more = (int)(needed - used); end = loop == ~0u && end_ <= place + used; if (more <= 0 || end) return true;
     for (bool last = false;;) {
         u32 n = (u32)more; if (end_ <= place + n) { n = end_ - place; if ((int)n <= 0) { end = true; break; } last = true; }
-        const u32 k = (n + in_block - 1) / in_block; if (pieces == std::size(piece) || !at || at & 15) return false; piece[pieces++] = { at, k }; place += k * in_block; more -= (int)(k * in_block); unpacked += k * in_block; at += k * block;
+        const u32 k = (n + in_block - 1) / in_block; if (pieces == std::size(piece) || !at || at & 15) return native::no("where its samples are"); piece[pieces++] = { at, k }; place += k * in_block; more -= (int)(k * in_block); unpacked += k * in_block; at += k * block;
         if (loop != ~0u && end_ <= place) { place = loop; at = word(p + 0x20); last = false; } if (more <= 0 || last) { end = last; break; }
     }
-    return unpacked + 32 <= MOST;
+    return unpacked + 32 <= MOST || native::no("more samples than we have room for");
 }
 
 struct Work {
@@ -196,10 +196,10 @@ W decibel(W v) { // 10 log10, as the console's library works it out
 }
 W root(W v) { const W r = _mm256_div_ps(all(1.f), _mm256_sqrt_ps(v)), e = _mm256_fnmadd_ps(v, _mm256_mul_ps(r, r), all(1.f)); return _mm256_and_ps(_mm256_mul_ps(_mm256_fmadd_ps(e, _mm256_mul_ps(r, all(0.5f)), r), v), _mm256_cmp_ps(v, _mm256_setzero_ps(), _CMP_GT_OQ)); }
 bool last(native::Job& j, u32 user) {
-    const u32 to = j.ls32(user), mix = j.buffer(1), settings = j.buffer(3), block = j.buffer(5); if (!to || to & 127 || std::max(mix, settings) > kSpuLsSize - 0x2000 || std::min({ mix, settings, block }) < 0x4000 || (word(j.input(block, 0x100) + 0x20) & 0xFF) != 0x42) return false;
-    const u8 *const p = j.input(settings, 0x80), *const kept = j.input(settings + 0x80, 0x700), *const in = j.input(mix, 2 * PART); const u32 ea = word(kept); if (!ea || ea & 127 || word(p + 8) & 1) return false; for (u32 k = 1; k < 6; k++) if (!filter_known(p + k * 16)) return false;
+    const u32 to = j.ls32(user), mix = j.buffer(1), settings = j.buffer(3), block = j.buffer(5); if (!to || to & 127 || std::max(mix, settings) > kSpuLsSize - 0x2000 || std::min({ mix, settings, block }) < 0x4000) return native::no("the end of a mix: buffers"); if ((word(j.input(block, 0x100) + 0x20) & 0xFF) != 0x42) return native::no("the end of a mix that is not stereo");
+    const u8 *const p = j.input(settings, 0x80), *const kept = j.input(settings + 0x80, 0x700), *const in = j.input(mix, 2 * PART); const u32 ea = word(kept); if (!ea || ea & 127 || word(p + 8) & 1) return native::no("the end of a mix: settings"); for (u32 k = 1; k < 6; k++) if (!filter_known(p + k * 16)) return false;
     const __m256i plain = _mm256_set1_epi32(0x7FFFFFFF); __m256i most = _mm256_setzero_si256(); auto see = [&](W v) { most = _mm256_max_epi32(most, _mm256_and_si256(_mm256_castps_si256(v), plain)); }; for (u32 k = 0; k < 4; k++) for (u32 i = 0xA0; i < 0x120; i += 32) see(eight(kept + 0xB0 + k * 0x180 + i));
-    W* const x = work().side; const W none = _mm256_setzero_ps(); for (u32 i = 0; i < N; i += 8) { W r[8] = { eight(in + i * 4), eight(in + PART + i * 4), none, none, none, none, none, none }; see(r[0]); see(r[1]); turned(r); memcpy(x + i, r, sizeof r); } if (_mm256_movemask_epi8(_mm256_cmpgt_epi32(most, _mm256_set1_epi32(BIG)))) return false;
+    W* const x = work().side; const W none = _mm256_setzero_ps(); for (u32 i = 0; i < N; i += 8) { W r[8] = { eight(in + i * 4), eight(in + PART + i * 4), none, none, none, none, none, none }; see(r[0]); see(r[1]); turned(r); memcpy(x + i, r, sizeof r); } if (_mm256_movemask_epi8(_mm256_cmpgt_epi32(most, _mm256_set1_epi32(BIG)))) return native::no("the end of a mix: numbers too large");
     j.manager(0x44, {}); j.manager(0x34, { 0, 5, 0, 0 }); j.manager(0x34, { 0, 3, 0, 1 }); j.manager(0x34, { 0, 1, 0, 1 }); j.manager(0x34, { 0, 4, 0, 1 });
     u8* const s = j.out(ea, 0x700); if (s != kept) memcpy(s, kept, 0x700); const Pass deep = pass(p + 0x50); Filter f[4]; u8* where[4]; bool upper[4]; u32 n = 0;
     for (u32 k = 0; k < 4; k++) {
@@ -214,19 +214,19 @@ bool last(native::Job& j, u32 user) {
 
 bool synth(native::Job& j) {
     // ---- is it a job as we know it? Nothing is written yet, and nothing asked
-    const u32 user = j.ls32(j.context + 0x20) & (kSpuLsSize - 1), count = j.ls32(user + 8), flags = j.ls32(user + 12); if (flags & 4) return last(j, user); if (count > VOICES) return false;
-    const u32 mix = j.buffer(1), buses = j.buffer(2), voices = j.buffer(3), block = j.buffer(5); if (std::max({ mix, buses, voices }) > kSpuLsSize - 0x2800 || std::min({ mix, buses, voices, block }) < 0x4000) return false; const u32 speakers = word(j.input(block, 0x100) + 0x20) & 0xFF;
+    const u32 user = j.ls32(j.context + 0x20) & (kSpuLsSize - 1), count = j.ls32(user + 8), flags = j.ls32(user + 12); if (flags & 4) return last(j, user); if (count > VOICES) return native::no("more than eight voices");
+    const u32 mix = j.buffer(1), buses = j.buffer(2), voices = j.buffer(3), block = j.buffer(5); if (std::max({ mix, buses, voices }) > kSpuLsSize - 0x2800 || std::min({ mix, buses, voices, block }) < 0x4000) return native::no("buffers"); const u32 speakers = word(j.input(block, 0x100) + 0x20) & 0xFF;
     Voice voice[VOICES]; const u8* kept[VOICES]; __m256i most = _mm256_setzero_si256(), loud = most;
     for (u32 i = 0; i < count; i++) {
-        Voice& v = voice[i]; v.p = j.input(voices + i * 0x200, 0x200); const u8* s = kept[i] = j.input(voices + 0x1000 + i * STATE, STATE); v.s = const_cast<u8*>(s); const u32 f = word(v.p + 0x80), ea = word(s + 0x100); if (!ea || ea & 127) return false;
+        Voice& v = voice[i]; v.p = j.input(voices + i * 0x200, 0x200); const u8* s = kept[i] = j.input(voices + 0x1000 + i * STATE, STATE); v.s = const_cast<u8*>(s); const u32 f = word(v.p + 0x80), ea = word(s + 0x100); if (!ea || ea & 127) return native::no("a voice without a place");
         v.begin = f & 1; v.let_go = f & 2; v.plays = v.begin || (word(s + 0x104) && !(f & 4)); if (!v.plays) continue; if (!v.look()) return false;
-        for (u32 k = i & ~3u; k < i; k++) if (voice[k].plays && voice[k].pcm != v.pcm) return false; // (the original unpacks four at a time, all alike)
-        if (word(v.p + 0xA8) == 0xE4969569) return false;                                          // (that number: how loud it is in each channel is to be worked out from an angle. Not seen)
+        for (u32 k = i & ~3u; k < i; k++) if (voice[k].plays && voice[k].pcm != v.pcm) return native::no("two formats within four voices"); // (the original unpacks four at a time, all alike)
+        if (word(v.p + 0xA8) == 0xE4969569) return native::no("loudness from an angle");                                          // (that number: how loud it is in each channel is to be worked out from an angle. Not seen)
         for (u32 k = 0; k < 5; k++) if (!filter_known(v.p + 0x150 + k * 16)) return false;
-        for (u32 k = 0x90; k < 0xD0; k += 32) loud = _mm256_max_epi32(loud, _mm256_and_si256(_mm256_castps_si256(eight(v.p + k)), _mm256_set1_epi32(0x7FFFFFFF))); if (word(v.p + 0x1A0)) for (u32 k = 4; k < 0x30; k += 4) if (!small(num(v.p + 0x1A0 + k))) return false;
+        for (u32 k = 0x90; k < 0xD0; k += 32) loud = _mm256_max_epi32(loud, _mm256_and_si256(_mm256_castps_si256(eight(v.p + k)), _mm256_set1_epi32(0x7FFFFFFF))); if (word(v.p + 0x1A0)) for (u32 k = 4; k < 0x30; k += 4) if (!small(num(v.p + 0x1A0 + k))) return native::no("a curve's numbers");
         static const u8 fresh[0x30] = {}; const u8* e = v.begin ? fresh : s + 0x190; if ((!word(e) || v.let_go) && !envelope_known(e, v.p + 0xD0, v.let_go)) return false; if (!v.begin) for (u32 k = 0x40; k < STATE; k += 32) if (k != 0x100) most = _mm256_max_epi32(most, _mm256_and_si256(_mm256_castps_si256(eight(s + k)), _mm256_set1_epi32(0x7FFFFFFF)));
     }
-    if (_mm256_movemask_epi8(_mm256_or_si256(_mm256_cmpgt_epi32(most, _mm256_set1_epi32(BIG)), _mm256_cmpgt_epi32(loud, _mm256_set1_epi32(0x4E000000))))) return false;
+    if (_mm256_movemask_epi8(_mm256_or_si256(_mm256_cmpgt_epi32(most, _mm256_set1_epi32(BIG)), _mm256_cmpgt_epi32(loud, _mm256_set1_epi32(0x4E000000))))) return native::no("numbers too large");
     static const Known known(j.input(0x104F0, 4096), j.input(0x11970, 256)); Work& w = work(); u8 *const out = j.inout(mix, 8 * PART), *const send = j.inout(buses, 8 * PART);
 
     // ---- it is. What the program asks of the job manager, in its order
@@ -272,6 +272,7 @@ bool synth(native::Job& j) {
     for (u32 i = 0; i < count; i++) j.wrote(word(voice[i].s + 0x100), STATE); return true;
 }
 __declspec(noinline) bool as_the_console(native::Job& j) { return synth(j); }
-bool run(native::Job& j) { const u32 was = _mm_getcsr(); _mm_setcsr(kz::kSpuMxcsr); const bool done = as_the_console(j); _mm_setcsr(was); return done; } // numbers are cut off, not rounded
+constinit native::Reasons given_back{ "KZ_SYNTH_NATIVE" };
+bool run(native::Job& j) { const u32 was = _mm_getcsr(); _mm_setcsr(kz::kSpuMxcsr); const bool done = as_the_console(j); _mm_setcsr(was); return given_back.done(done); } // numbers are cut off, not rounded
 const native::AddJob mine({ "elf19", 0x80, "KZ_SYNTH_NATIVE", "synthesiser", run });
 }

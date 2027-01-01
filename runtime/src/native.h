@@ -75,6 +75,10 @@ const Whole* whole(const kz::SpuProgram& p, u32 entry); // the one that is switc
 bool run(const Whole& w, SpuThread& t, u32 base); // false: given back
 bool job(SpuThread& t, const kz::SpuProgram& p, u32 base, u32 target); // true: it was done natively
 bool takes(const kz::SpuProgram& p);          // is one of those switched on for this program? Then the job manager does not bring its inputs into the local store
+// Why a program of ours gave jobs back, counted for each reason; in the log whenever their number is a power of two, so the log of a long game says what was missing, and how often. why: a text, known by its address; null: the job was done. Returns whether it was
+// no(why): false, for a look that goes down through several functions: each hands the false on, and done(false) finds what was said last
+inline constinit thread_local const char* said_no = nullptr; inline bool no(const char* why) { said_no = why; return false; }
+struct Reasons { const char* const setting; struct One { std::atomic<const char*> why; std::atomic<u32> n; } of[64]; std::atomic<u32> all; bool done(const char* why); bool done(bool was) { const char* const why = said_no; said_no = nullptr; return was || done(why ? why : "no reason given"); } };
 bool image(const kz::SpuProgram& p, u32& from, u32& to); // true: a task that needs only this part of its image, as long as it is not given back
 
 void install();                               // puts those that are switched on in their places; before upstream's own (spu_native.cpp), so that ours is the one where both have the same function
