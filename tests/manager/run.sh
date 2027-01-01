@@ -1,0 +1,2 @@
+# bash tests/manager/run.sh [rounds]: the job manager's lists, taken from natively and as the translated manager does it, by several workers at once. Nothing of the game is needed.
+cd "$(dirname "$0")/../.." && . ./env.sh && mkdir -p build/tests/manager && clang-cl -nologo -std:c++20 -O2 -EHsc -march=x86-64-v3 -w -DKZ_RUNTIME -D_CRT_SECURE_NO_WARNINGS -Iruntime/include -I"${HEADER:-runtime/src}" -Iruntime/src tests/manager/test.cpp -Febuild/tests/manager/test.exe -Fobuild/tests/manager/ && ./build/tests/manager/test.exe "$@"

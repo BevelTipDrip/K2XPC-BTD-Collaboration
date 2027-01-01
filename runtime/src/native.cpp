@@ -97,15 +97,13 @@ u32 Job::next(bool (*wanted)(const u8*, u32, void*), void* what) { // docs/SPURS
 }
 bool takes(const SpuProgram& p) { for (u32 k = 0; k < whole_count; k++) if (whole_on[k] && !strcmp(p.name, wholes[k].program)) return true; return false; }
 bool image(const SpuProgram& p, u32& from, u32& to) { for (u32 k = 0; k < whole_count; k++) if (whole_on[k] && wholes[k].to != ~0u && !strcmp(p.name, wholes[k].program)) { from = wholes[k].from; to = wholes[k].to; return true; } return false; }
-bool job(SpuThread& t, const SpuProgram& p, u32 base, u32 target) {
-    for (u32 k = 0; k < whole_count; k++) {
-        if (!whole_on[k] || target - base != wholes[k].entry || strcmp(p.name, wholes[k].program)) continue;
-        static std::atomic<bool> said[ROOM]; if (!said[k].exchange(true)) kz_log("%s=1: %s, whole jobs", wholes[k].setting, wholes[k].name);
-        alignas(64) SpuVec kept[50]; memcpy(kept, &t.c.r[80], 48 * sizeof(SpuVec)); kept[48] = t.c.r[0]; kept[49] = t.c.r[1]; Job j(t, base); if (!wholes[k].run(j)) { if (t.c.r[0][0] != kept[48][0] || memcmp(&t.c.r[80], kept, 48 * sizeof(SpuVec))) spu_die(t, "native: %s was given back, but not as it came", wholes[k].name); return false; }
-        memcpy(&t.c.r[80], kept, 48 * sizeof(SpuVec)); t.c.r[0] = kept[48]; t.c.r[1] = kept[49]; return true;
-    }
-    return false;
+const Whole* whole(const SpuProgram& p, u32 entry) { for (u32 k = 0; k < whole_count; k++) if (whole_on[k] && entry == wholes[k].entry && !strcmp(p.name, wholes[k].program)) return &wholes[k]; return nullptr; }
+bool run(const Whole& w, SpuThread& t, u32 base) {
+    static std::atomic<bool> said[ROOM]; if (auto& s = said[&w - wholes]; !s.load(std::memory_order_relaxed) && !s.exchange(true)) kz_log("%s=1: %s, whole jobs", w.setting, w.name);
+    alignas(64) SpuVec kept[50]; memcpy(kept, &t.c.r[80], 48 * sizeof(SpuVec)); kept[48] = t.c.r[0]; kept[49] = t.c.r[1]; Job j(t, base); if (!w.run(j)) { if (t.c.r[0][0] != kept[48][0] || memcmp(&t.c.r[80], kept, 48 * sizeof(SpuVec))) spu_die(t, "native: %s was given back, but not as it came", w.name); return false; }
+    memcpy(&t.c.r[80], kept, 48 * sizeof(SpuVec)); t.c.r[0] = kept[48]; t.c.r[1] = kept[49]; return true;
 }
+bool job(SpuThread& t, const SpuProgram& p, u32 base, u32 target) { const Whole* const w = whole(p, target - base); return w && run(*w, t, base); }
 
 void install() {
     for (u32 k = 0; k < slot_count; k++) {

@@ -61,6 +61,7 @@ const u8* spu_input(SpuThread& t, u32 ls, u32 size);       // where what belongs
 extern bool spu_probes_in_place;                           // spu_native.cpp: the light probe program finds its large input in main memory
 u32 spu_job_check(SpuThread& t, const kz::SpuProgram& p, u32 base, u32 target, u32 ret); // KZ_JOBCHECK: spu_run, twice
 extern const bool spu_jobs_checked;
+const kz::SpuProgram* spu_image_at(u32 ea);                // the program whose image begins there in main memory, or null
 extern u8* spu_direct;                                      // SpuContext::mem while a program runs: main memory, or null when every transfer is to be counted
 
 SpuThread* spu_new(const char* name);                      // allocates local store; zeroed
