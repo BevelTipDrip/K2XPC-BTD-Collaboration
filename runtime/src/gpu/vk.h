@@ -99,6 +99,7 @@ struct Batch {
     u64 id = 0; VkCommandPool pool = VK_NULL_HANDLE; VkCommandBuffer pre_cb, cb; VkFence fence = VK_NULL_HANDLE; std::atomic<bool> submitted{ false }, shown{ true }; // shown: false while the shower still waits for the fence
     std::vector<Cmd> cmds; std::vector<DrawCmd> draws; std::vector<PassBegin> passes; std::vector<Fn> fns, pre; std::vector<Upload> uploads; struct SetWrite { VkDescriptorSet set; VkDescriptorImageInfo images[16]; }; std::vector<SetWrite> set_writes; /* texture_set: the recorder tells the driver */ bool pre_waits = false; /* pre overwrites vertices that an earlier batch may still read */
     VkQueryPool queries = VK_NULL_HANDLE, times = VK_NULL_HANDLE; u64 sent_ns = 0; u32 query_count = 0; std::vector<u64> marks; std::vector<std::pair<const char*, u32>> fn_names; /* what each time stamp behind the first two ends */
+    std::atomic<u64> times_were[2]{};                                  // those of the batch that was here before (stuck_told)
     Present present;
     std::vector<std::function<void()>> done;                           // run on the front end once the GPU has finished the batch
     u64 ring_end = 0, vring_begin = 0, vring_end = 0;

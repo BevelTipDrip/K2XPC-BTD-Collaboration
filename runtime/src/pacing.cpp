@@ -68,10 +68,41 @@ static std::atomic<u64> cap_ns{ 0 }; static std::atomic<s64> cap_shift{ 0 };
 u64 pace_outside(s64* shift) { const u64 c = cap_ns; if (c && shift) *shift = cap_shift.exchange(0); return c; }
 static std::atomic<u32> later_ns{ 0 }; // the test runs: by how much
 u32 pace_later() { static u32 n; const u32 d = later_ns; if (!d) { n = 0; return 0; } return n++ / 4 % 2 ? 0 : d; } // the recorder, once a picture: how much later it is handed over, before the submit and before the present
-void pace_shown(u64 back, u64 held, u32 later) { // the present came back at `back`, after `held` ns; it was handed over `later` on purpose
+// Some drivers hold a limit only on average: a handful of pictures goes out as fast as they come, then one waits for all of them (GitHub issue 198: 117 a second, half the frames in 4.4 ms, every 5th to 8th in 25 to 38). What is
+// above looks for a wait in nearly every picture and never sees that. Here: when the waits come like that and the average stays the same, the engine keeps evenly to the average, and then nothing waits any more. If that does not
+// help it is left alone; and the rhythm gets a little faster all the time until something waits again, so that it ends when the limit does. KZ_BURSTS=0: without.
+std::atomic<bool> pace_short{ false }; // the shower gives the driver no more than two pictures then (vk.cpp, gate): more would pile up there unseen
+bool pace_hidden = false; // the shower's: this picture waited because more than one lay in the driver, not in the call that shows it
+std::atomic<bool> pace_new_display{ false }; // another swapchain: a limit that was there may be gone (a window instead of fullscreen), so all is looked for anew
+static bool pace_bursts(u64 back, u64 wait, bool other) { // true: it has the rhythm
+    constexpr u32 N = 64; static const bool on = [] { const char* e = getenv("KZ_BURSTS"); return !e || *e != '0'; }(); static u64 last, banned, ban = 10000000000ull; static double sum, waits, before, keep, first, kept; static u32 n, big, row, since, shifts, calm, tries, slow, told; // since: pictures since the last wait; kept: the sum of the rhythm over them
+    static u64 from, to; static u32 at, from_at, to_at; // the first and the last long wait: between them lie whole bursts, so that gives the limit to a thousandth
+    const u64 took = back - last; last = back; auto fresh = [&] { n = big = 0; sum = waits = 0; }; auto none = [&] { row = 0; from = to = 0; };
+    auto off = [&](const char* why, bool failed) { keep = 0; cap_ns = 0; cap_shift = 0; pace_short = false; none(); fresh(); pace_note(10, 0); if (failed) { banned = back + ban; ban = std::min<u64>(ban * 4, 600000000000ull); } if (told++ < 20) kz_log("pacing: %s", why); };
+    if (!on || other) { none(); fresh(); return false; } if (took > 150000000) { if (keep) off("a long frame: do the bursts come back?", false); none(); fresh(); return false; }
+    n++; at++; sum += (double)took; if (wait > 300000) waits += (double)wait; if (wait > 3000000 && wait > took / 2) { big++; if (!from) { from = back; from_at = at; } to = back; to_at = at; }
+    if (!keep) {
+        if (n < N) return false; const double m = sum / N, part = waits / sum; const u32 b = big; fresh(); const u64 own = gcm_frame_ns();
+        if (b < 4 || b > N / 2 || part < .2 || back < banned || m > 5e7 || (row && std::fabs(m / before - 1) > .12)) { none(); return false; } // some wait, and long; the others go by
+        before = m; if (++row < 4) return false; const double limit = (double)(to - from) / (to_at - from_at); none(); if (own && limit < own * 1.001) return false;
+        keep = first = limit; since = shifts = calm = tries = slow = 0; kept = 0; cap_shift = 0; cap_ns = (u64)keep; pace_short = true; pace_note(10, (u64)keep); if (told++ < 20) kz_log("pacing: pictures go out in bursts, %.1f a second on average (%u of %u waited, %.0f %% of the time): a frame limit from outside; frames keep to the average", 1e9 / keep, b, N, part * 100); return true;
+    }
+    // One picture may always lie in the driver unseen; the one after it waits only for what is more than that. So a wait means: a frame and that much behind. All of it is let go once, and by the number of pictures it took to gather,
+    // this rhythm was faster than the limit's.
+    static double most; static u32 k; since++; kept += keep; static bool pace_hidden_most; if ((double)wait > most) { most = (double)wait; pace_hidden_most = pace_hidden; } if (++k >= 16) { const double w = most; most = 0; k = 0;
+        if (w > 1500000 && since > 16) { const double late = (pace_hidden_most ? keep : 0) + std::min(w, 2 * keep); // a present takes up to half a millisecond on its own
+             if (since >= 48) { const double is = std::clamp((kept + late) / since, first * .97, first * 1.03); first = tries && std::fabs(is / first - 1) < .004 ? (first + is) / 2 : is; } tries = 0; keep = first * 1.0005; /* just slower than the limit: then nothing waits */ cap_ns = (u64)keep; cap_shift = (s64)late; since = calm = 0; kept = 0; fresh(); if (++shifts >= 24) { off("keeping to the average does not stop the bursts", true); return false; } return true; } }
+    if (n < N) return true; const double m = sum / N, part = waits / sum; fresh(); if (shifts && calm > 2) shifts--;
+    slow = m > keep * 1.05 && part < .05 ? slow + 1 : 0; if (slow >= 3) { slow = 0; off("slower than the limit: nothing to keep to", false); return false; }
+    if (++calm > 16) { if (!tries) { since = 0; kept = 0; } if (++tries > 3) { off("no bursts any more, also faster: the limit is gone", false); return false; } keep *= .985; } // is it still there? Every 1,000 pictures or so a little faster: then something waits after some 75 more, or never
+    cap_ns = (u64)keep;
+    return true;
+}
+void pace_shown(u64 back, u64 held, u32 later, u64 starved) { // the present came back at `back`, after `held` ns; it was handed over `later` on purpose
     constexpr u32 N = 32; constexpr double WAIT = 900000, SOME = 400000, LATER = 800000; static double h[N]; static u64 t[N]; static u32 n, waited; static double cap; static u64 banned, ban = 2000000000ull; // h, t: of the last pictures; waited: one bit for each
     static double with[16], without[16], base; static u32 withs, withouts, same, last_later, since, next, bad, good; static bool testing; // base: what a present takes although nothing waits
-    const u64 was = n ? t[(n - 1) % N] : 0; pace_note(11, held); static const bool say = getenv("KZ_PACE_SAY") != nullptr;
+    const u64 was = n ? t[(n - 1) % N] : 0; pace_note(11, held); if (pace_new_display.exchange(false)) { if (cap) { cap = 0; cap_ns = 0; cap_shift = 0; pace_note(10, 0); } n = bad = good = 0; testing = false; later_ns = 0; withs = withouts = 0; pace_bursts(back + 1000000000, 0, false); }
+    if (pace_bursts(back, std::max(held, starved), cap != 0 || testing)) { n = 0; return; } static const bool say = getenv("KZ_PACE_SAY") != nullptr;
     auto test = [&](bool on) { testing = on; withs = withouts = same = 0; last_later = ~0u; later_ns = on ? (u32)LATER : 0; };
     auto off = [&](const char* why) { cap = 0; cap_ns = 0; cap_shift = 0; n = 0; test(false); pace_note(10, 0); static u32 told; if (told++ < 20) kz_log("pacing: %s", why); };
     if (n && back - was > 150000000) { n = 0; if (cap) off("a long frame: is there still a frame limit from outside?"); else if (testing) test(false); } // loading: from the start
@@ -84,6 +115,7 @@ void pace_shown(u64 back, u64 held, u32 later) { // the present came back at `ba
             const bool yes = less > .5 * LATER; if (!cap) {
                 if (n < N) return; good = yes ? good + 1 : 0; bad = yes ? 0 : bad + 1; if (good < 2) { if (bad < 2) test(true); else { bad = 0; banned = back + ban; ban = std::min<u64>(ban * 2, 60000000000ull); } return; } // twice, for the frames before may still have been catching up. Until then nothing is slowed down
                 double a[N - 1]; for (u32 i = 0; i + 1 < N; i++) a[i] = (double)(t[(n + i + 1) % N] - t[(n + i) % N]); std::nth_element(a, a + N / 2, a + N - 1);
+                if (const u64 own = gcm_frame_ns(); own && a[N / 2] < own * 1.001) { good = 0; return; } // that is the engine's own rhythm
                 cap = a[N / 2]; since = bad = good = 0; base = 0; cap_shift = 0; cap_ns = (u64)cap; pace_note(10, (u64)cap); static u32 told; if (told++ < 20) kz_log("pacing: a frame limit from outside, %.2f a second: frames keep to it", 1e9 / cap); return;
             }
             if (yes) base = std::min(base * .8, std::max(0., usually - LATER)); else if (less < .25 * LATER && usually < 6000000) base = usually; // nothing waited: all of it is the present's own. That is looked for from below, for it may get less
