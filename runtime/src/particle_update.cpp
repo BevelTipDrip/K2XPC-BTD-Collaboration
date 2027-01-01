@@ -13,7 +13,7 @@
 // With KZ_PARTICLE_GROUPS a job is up to sixteen of them, with their light and their vertices (particle_groups.h).
 // What it takes from the job manager is only the call that ends its input (+44): it needs no tags for transfers, and nobody misses them (a bit is set and cleared that only those two calls look at; giving one back also carries on with
 // fetching the next job, which the job manager does anyway before it starts it).
-// Left to the program: objects (particles of 352 bytes) whose hits are heard, and what no tape has shown.
+// Left to the program: what no tape has shown (see unknown).
 #include "job_tapes.h"
 #include "particle_groups.h"
 #include "probes.h"
@@ -162,6 +162,7 @@ void ready(native::Job& j, u32 which, u8 n) { // SPURS wakes a worker for that l
 }
 
 // What the sound is told: a list of 16 KB. +8 how much of it is in use, +C how many there are, +10 where, +14 the place of the next number, +18 its lock (it is held while one writes)
+//   80 bytes, an object that hits something: +0 2, +4 the size, +10 where, +20 the wall, +30 which way it flew, +40 its sound (the effect's, +C7C), +42 what it hit (the answer's +18)
 //   48 bytes, what an emitter does: +0 1, +4 the size (a byte), +8 0 it begins, 1 it goes on, 2 it is over, +C its number, +10 a name made of that, +14 the emitter, +20 where it was. The emitter's state knows: +40 1 (the sound has it), +44 the number, +48 the name
 u8* tell(native::Job& j, u32 list, u32 kind, u32 size) { // one more. Returns where it is to go; null: no room
     u8* const h = g_mem + list; const u32 used = word(h + 8), at = word(h + 16) + used; if ((int)(used + size) > 0x4000) return nullptr;
@@ -172,7 +173,7 @@ void heard(native::Job& j, u32 list, u8* state, u32 emitter) { // an emitter wit
     enter(j, list + 0x18); const u8* const h = j.get(list, 32); const u32 st = word(state); const bool has = state[0x40]; u32 number = word(state + 0x44), name = word(state + 0x48); // (the program looks at the list even if there is nothing to tell)
     if (st == 0) number = count(j, word(h + 20), 1), name = name_of(number);
     if (st == 0 || (st < 4 && has)) {
-        u8* const e = tell(j, list, 1, 48); if (e) { st32(e + 8, std::min(st, 2u)); st32(e + 12, number); st32(e + 16, name); st32(e + 20, emitter); memcpy(e + 32, state + 32, 16); j.wrote((u32)(e - g_mem), 48); }
+        u8* const e = tell(j, list, 1, 48); if (e) { st32(e + 8, std::min(st, 2u)); st32(e + 12, number); st32(e + 16, name); st32(e + 20, emitter); memcpy(e + 32, state + 32, 16); const u32 ea = (u32)(e - g_mem); j.wrote(ea, 48); j.unread(ea + 5, 3); j.unread(ea + 24, 8); }
         if (st == 0 && e) { state[0x40] = 1; st32(state + 0x44, number); st32(state + 0x48, name); } else if (st > 1) { state[0x40] = 0; st32(state + 0x44, 0); st32(state + 0x48, 0xAC85E9BD); }
     }
     leave(j, list + 0x18);
@@ -223,7 +224,7 @@ u32 aged(u32 state, float life, float step) { // 15 bits of its life
 }
 // Particles that are objects of their own have 352 bytes: +C4, +C8, +D0 what belongs to it in the scene, +E0 its matrix, +120 what pushed it last, +130 the wall that it touches, +140 how far its ray looks ahead,
 // +150 the part of that which it moves itself, +154 1: it touches something, 2: it lies still, 4: it has asked for a ray. Those rays are the next update's answers: 80 bytes each, the wall's direction and how far away (+10)
-struct Rays { native::Job& j; bool ask; u8* ray; u32 answers, n; u32 scene; };
+struct Rays { native::Job& j; bool ask; u8* ray; u32 answers, n; u32 scene, told; }; // told: the sound's list, if hits are heard
 // What the main thread is asked to do in the scene: 96 bytes each from +160 of it on, counted at +30160. +0 what: 2 and 6: an object has ended, what belongs to it (+C4, +D0) may go; 5: this system has new ones (an effect with +7C); 8: what belongs to it (+D0) moves, +20 its
 // matrix (only here). +10 whom it is about
 void ask(native::Job& j, u32 scene, u32 what, u32 whom, const u8* matrix = nullptr) {
@@ -234,10 +235,14 @@ bool hit(const u8* answer) { const float t = num(answer + 0x10); return t > 0 &&
 void ends(const Rays& r, const u8* p, u32 n, float step) { // what belongs to those that are over goes: the main thread is asked, for all of these before the first of them moves
     for (; n; n--, p += BIG) { const u32 a = word(p + 0xC4), b = word(p + 0xD0); if (!(a | b) || aged(ld16((u8*)p + 0x76), num(p + 0x20), step) != 0x7FFF) continue; if (a) ask(r.j, r.scene, 2, a); if (b) ask(r.j, r.scene, 6, b); }
 }
-void struck(const Moves& m, I& seed, u8* p, u32 n, const u8*& answer, const u8* end) {
-    for (; n; n--, p += BIG) {
+void struck(const Rays& r, const Moves& m, I& seed, u8* p, u32 n, const u8*& answer, const u8* end) {
+    bool telling = false; for (; n; n--, p += BIG) {
         if (!(p[0x154] & 4)) continue; const u8* const a = answer; if (a != end) answer += 80; if (a == end || !hit(a)) { p[0x154] &= ~1; continue; }
         const F q = quad(a), wall = _mm_permute_ps(q, 0xA4), v = quad(p + 0x10);
+        if (r.told && length(v) > num(m.p + 0x244)) { // heard, if it is fast enough. The list is this job's from the first one until all are done
+            if (!telling) { enter(r.j, r.told + 0x18); r.j.get(r.told, 32); telling = true; }
+            if (u8* const e = tell(r.j, r.told, 2, 80)) { put(e + 16, fma(quad(p + 0x140), all(num(a + 0x10)), quad(p))); put(e + 32, wall); put(e + 48, mul(v, all(root_over(dot3(v, v))))); memcpy(e + 64, m.p + 0x23C, 2); memcpy(e + 66, a + 0x1A, 2); const u32 ea = (u32)(e - g_mem); r.j.wrote(ea, 80); r.j.unread(ea + 5, 11); r.j.unread(ea + 68, 12); }
+        }
         if (m.p[0x229]) st16(p + 0x76, DEAD); else if (m.p[0x228]) { put(p, fma(quad(p + 0x140), all(num(a + 0x10)), quad(p))); put(p + 0x10, _mm_setzero_ps()); }
         else if (length(v) > 0) { // it bounces, more or less, and loses some of its speed
             const F to = flip(v, all(-0.f)); const float into = dot3(wall, to), d = -dot3(v, wall), stays = 1.f - slip_of(m.p, p); seed = next(seed); const F slides = mul(fma(wall, all(d > 0 ? d : 0.f), v), all(1.f - stays)), back = _mm_fmsub_ps(wall, all(into * 2.f), to);
@@ -245,6 +250,7 @@ void struck(const Moves& m, I& seed, u8* p, u32 n, const u8*& answer, const u8* 
         }
         put(p + 0x130, wall); p[0x154] = (u8)(p[0x154] | (m.p[0x228] ? 3 : 1));
     }
+    if (telling) leave(r.j, r.told + 0x18);
 }
 void matrix_of(u8* p, F at, F q, float size) {
     const F d = add(q, q), a = _mm_permute_ps(q, 0x09), b = _mm_permute_ps(q, 0x12), w = lane<3>(d), one = xyz(less(b, _mm_permute_ps(d, 0x12), less(a, _mm_permute_ps(d, 0x09), all(1)))), minus = xyz(less(b, w, mul(a, d))), plus = xyz(fma(b, d, mul(a, w))), s = all(size);
@@ -264,14 +270,14 @@ void object(Rays& r, const Moves& m, u8* p, F at, F v, F q, float size, u32 age,
     put(ray, _mm_blend_ps(at, _mm_setzero_ps(), 8)); put(ray + 16, _mm_blend_ps(to, _mm_setzero_ps(), 8)); st32(ray + 32, 0); st32(ray + 36, 12); st32(ray + 40, 0); st32(ray + 44, 0); st32(ray + 48, 0); st32(ray + 52, r.answers + r.n++ * 80); st32(ray + 56, 1); st32(ray + 60, 0);
     put(p + 0x140, all_of_it); put(p + 0x150, over(length(all_of_it)) * length(step)); p[0x154] = (u8)(p[0x154] | 4);
 }
-// Returns how many are left; the dead are left out. born: new ones, which move for the part of the step that they have lived (their age) and grow no older; all stay where they are.
-template <u32 SIZE> u32 move(const Moves& m, I& seed, const u8* in, u8* out, u32 n, Box& box, bool born, Rays* rays = nullptr) {
-    const float step = m.dt * 32767.f, dt = born ? 0 : m.dt; u8* to = out;
+// Returns how many are left; the dead are left out. born: new ones, which move for the part of the step that they have lived (their age) and grow no older; all stay where they are. was: objects as they were before they hit something, which can have moved them.
+template <u32 SIZE> u32 move(const Moves& m, I& seed, const u8* in, u8* out, u32 n, Box& box, bool born, Rays* rays = nullptr, const u8* was = nullptr) {
+    const float step = m.dt * 32767.f, dt = born ? 0 : m.dt; u8* to = out; const ptrdiff_t to_was = SIZE == BIG && was ? was - in : 0;
     for (; n; n--, in += SIZE) {
         const u32 state = ld16((u8*)in + 0x76), age = state >> 1; const bool fresh = state & 1; const float life = num(in + 0x20), old = (float)(int)age * OF_LIFE;
         const bool moves = m.what & 1 && (SIZE == SMALL || !(in[0x154] & 2)); F blown = _mm_setzero_ps(); if (moves && m.wild) { seed = next(seed); const F r = both_ways(seed); const float d = dot3(r, r); if (d > std::bit_cast<float>(0x0DA2425Fu)) blown = mul(mul(mul(r, all(root_over(d))), m.turmoil), all(slope(m.p + 0x1A8, old))); }
         const u32 now = born ? age : aged(state, life, step); const bool dead = now * 2 == DEAD; if (dead && !born) continue;
-        F at = quad(in), v = quad(in + 0x10); const F q = quad(in + 0x30); const I was_at = _mm_loadu_si128((const I*)in), was_turned = _mm_loadu_si128((const I*)(in + 0x30)); u32 colour; memcpy(&colour, in + 0x2C, 4); float size = num(in + 0x28);
+        F at = quad(in), v = quad(in + 0x10); const F q = quad(in + 0x30); const I was_at = _mm_loadu_si128((const I*)(in + to_was)), was_turned = _mm_loadu_si128((const I*)(in + 0x30)); u32 colour; memcpy(&colour, in + 0x2C, 4); float size = num(in + 0x28);
         if (m.what & 4) {
             const float k = old * 31.f; const int i = (int)k; auto four = [&](int i) { return mul(_mm_cvtepi32_ps(_mm_cvtepu8_epi32(_mm_loadu_si32(m.p + 0x6C + i * 4))), all(0.00392156839f)); }; const F a = four(i), b = i == 31 ? a : four(i + 1); const float w = k - (float)i;
             const F c = mul(_mm_max_ps(_mm_min_ps(fma(a, all(1.f - w), mul(b, all(w))), all(1)), _mm_setzero_ps()), all(255)); const I x = _mm_cvttps_epi32(c); colour = (u32)_mm_cvtsi128_si32(_mm_shuffle_epi8(x, _mm_setr_epi8(0, 4, 8, 12, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1)));
@@ -373,12 +379,8 @@ Place moved_to(const Spot& s, const Place& p, const u8* spot) {
 // ---- the job
 struct Sys { u32 before, after, shared, vertices; const u8 *was, *is, *par, *effect, *object, *from; const u8* spots; u32 object_ea, emitters, parts, born, extra; const u8* emitter[16]; };
 const char* objects(native::Job& j, const Sys& s) { // those of 352 bytes: is there anything that is not done here?
-    const u8 *e = s.effect, *m = e + 0xA40, *p = j.in(word(s.was + 0xA4)); const bool rays = m[3] & 0x40, sound = rays && m[0x240] && ld16((u8*)m + 0x23C); if (word(s.is + 0x90) != 1 || word(s.is + 0x94) != BIG || (s.born && (word(s.was + 0x90) != 1 || word(s.was + 0x94) != BIG))) return "objects of another kind"; if (e[0xA20]) return "objects with (+A20)"; if (rays && word(s.is + 0x150) < s.parts) return "objects, more than rays"; if (sound && !word(s.was + 0x158)) return "objects that are heard, without answers"; // (+158: the answers are there)
-    const u8 *a = rays ? j.in(word(s.was + 0x164)) : nullptr, *const end = rays ? a + word(s.was + 0x154) * 80 : nullptr;
-    for (u32 n = s.parts - s.born; n; n--, p += BIG) {
-        if (word(p + 0xC8)) return "an object that owns (+C8)";
-        if (a != end && p[0x154] & 4) { if (sound && hit(a) && length(quad(p + 0x10)) > num(m + 0x244)) return "an object that hits, heard"; a += 80; }
-    }
+    const u8 *e = s.effect, *m = e + 0xA40, *p = j.in(word(s.was + 0xA4)); const bool rays = m[3] & 0x40; if (word(s.is + 0x90) != 1 || word(s.is + 0x94) != BIG || (s.born && (word(s.was + 0x90) != 1 || word(s.was + 0x94) != BIG))) return "objects of another kind"; if (e[0xA20]) return "objects with (+A20)"; if (rays && word(s.is + 0x150) < s.parts) return "objects, more than rays"; if (rays && m[0x240] && ld16((u8*)m + 0x23C) && !word(s.par + 8)) return "objects that are heard, and no list for it";
+    for (u32 n = s.parts - s.born; n; n--, p += BIG) if (word(p + 0xC8)) return "an object that owns (+C8)";
     return nullptr;
 }
 void soon(const u8* p, std::initializer_list<u32> at) { for (const u32 a : at) _mm_prefetch((const char*)p + a, _MM_HINT_T0); } // all that a job reads lies in some 40 places: asked for together they come together, one after another they take most of its time
@@ -415,7 +417,7 @@ void work(native::Job& j, const Sys& s, Later* later) { // the count of what sti
     for (j.get(s.before + 0x158, 4); !std::atomic_ref<const u32>(*(const u32*)(s.was + 0x158)).load();) look_again(j, s.before + 0x158); // the answers to its rays
     I seed = words(o + 0x150); Spot at{ e, o, num(o + 0xE0), 0, quad(s.par + 0x10), {}, e[0xA20] != 0 }; at.dt = at.now - num(o + 0xD0); if (!at.in_world) at.body_turn = to_turn(o + 0x20);
     const bool big = s.parts && word(s.is + 0x90); const u32 one = big ? BIG : SMALL, CHUNK = 0x10000 / one, born_ea = word(s.is + 0xA4); u8* const born = s.born ? j.out(born_ea, s.born * one) : nullptr; u32 made = 0; if (born) j.get(born_ea, s.born * one); Moves moves; if (s.parts) moves.read(e, s.par, at.dt); // (the program has room for so many at a time, and moves them when it is full)
-    Rays rays{ j, hits, hits && s.parts ? j.out(word(s.is + 0x160), s.parts * 64) : nullptr, word(s.is + 0x164), 0, word(o + 0x12C) }; Things things{ j.in(word(e + 0x8C)), word(e + 0x88) };
+    Rays rays{ j, hits, hits && s.parts ? j.out(word(s.is + 0x160), s.parts * 64) : nullptr, word(s.is + 0x164), 0, word(o + 0x12C), hits && e[0xC80] && ld16((u8*)e + 0xC7C) ? word(s.par + 8) : 0 }; Things things{ j.in(word(e + 0x8C)), word(e + 0x88) };
     Box emitters, box; u32 due = 0, going = 0; const bool off = e[0xCA8]; { const u32 ea = word(s.is + 0x84), size = s.emitters * 80; u8* to = j.out(ea, size); for (u32 i = 0; i < s.emitters; i++, to += 80) { const u8* from = s.from + i * 80; const Place p = place(at, seed, s.emitter[i], from, emitters); going += word(from) != 3 && !o[0x121]; memcpy(to, from, 80); if (const u32 told = word(s.par + 8); told && word(s.emitter[i] + 0x1010)) heard(j, told, to, (u32)(s.emitter[i] - g_mem));
         auto bear = [&](const Place& p, u32 n) { if (made == s.born || !n) return; Births b(at, seed, s.emitter[i], p, n);
             for (u32 k = 0; k < n && made < s.born; k++) { u8* const q = born + made++ * one; b.one(q); if (big) begin(q, things); if (made % CHUNK && made != s.born) continue; const u32 of = (made - 1) / CHUNK * CHUNK; u8* const c = born + of * one; if (big) move<BIG>(moves, seed, c, c, made - of, box, true, &rays); else move<SMALL>(moves, seed, c, c, made - of, box, true); } };
@@ -428,7 +430,7 @@ void work(native::Job& j, const Sys& s, Later* later) { // the count of what sti
         if (!big) left = move<SMALL>(moves, seed, from, to, old, box, false);
         else { const float step = moves.dt * 32767.f;
             const u8* answer = hits ? j.in(word(s.was + 0x164)) : nullptr, * const end = hits ? answer + word(s.was + 0x154) * 80 : nullptr; // (what they hit comes first, for as many as the program has at a time: the random numbers come in that order)
-            const bool met = answer != end; for (u32 at = 0, n; at < old; at += n) { n = std::min(old - at, CHUNK); const u8* c = from + at * BIG; u8* const t = to + left * BIG; if (met) { memcpy(t, c, n * BIG); struck(moves, seed, t, n, answer, end); c = t; } ends(rays, c, n, step); left += move<BIG>(moves, seed, c, t, n, box, false, &rays); }
+            const bool met = answer != end; for (u32 at = 0, n; at < old; at += n) { n = std::min(old - at, CHUNK); const u8 *const was = from + at * BIG, *c = was; u8* const t = to + left * BIG; if (met) { memcpy(t, c, n * BIG); struck(rays, moves, seed, t, n, answer, end); c = t; } ends(rays, c, n, step); left += move<BIG>(moves, seed, c, t, n, box, false, &rays, was); }
         }
         j.wrote(ea, left * one);
     }
