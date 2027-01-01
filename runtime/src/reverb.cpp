@@ -122,7 +122,7 @@ const char* reverb(native::Job& j) { // null: done; else why it is left to the p
     for (u32 k = 0; k < 4; k++) {
         float t = fused(tap_by, num(places + k * 4), tap_from); t = bits(0x3BAEC33E) > t ? bits(0x3BAEC33E) : t > 1.f ? 1.f : t; tap[k] = t; tap_read[k] = word(r + 0x160 + k * 4); tap_long[k] = word(r + 0x120 + k * 4); tap_new[k] = num(r + 0xA0 + k * 4) != t;
         if (tap_new[k]) { const float n = t * 48000.f; const int w = (int)n; tap_rest[k] = 1.f - (n - (float)w); tap_long[k] = n > (float)w ? w + 1 : w; const u32 a = at - tap_long[k] * 4; tap_read[k] = before.begin > a ? a + before.bytes : a; }
-        if (tap_long[k] > filled) return "the first ring is not full yet"; if (tap_read[k] < before.begin || tap_read[k] >= before.end || tap_read[k] & 3) return "a tap of the first ring";
+        if (tap_read[k] < before.begin || tap_read[k] >= before.end || tap_read[k] & 3) return "a tap of the first ring";
     }
 
     // ---- the lines: how long each is this time. A slow sine moves them by up to 6 samples, one sine for each
@@ -142,7 +142,7 @@ const char* reverb(native::Job& j) { // null: done; else why it is left to the p
     // ---- what is in the rings, all of it before anything is written
     static thread_local Work& w = *new (_mm_malloc(sizeof(Work), 64)) Work; const u8* from[LINES]; for (u32 k = 0; k < LINES; k++) from[k] = piece(Ring(r + 0x3D0 + k * 0x80), line[k].read, w.room[k]);
     for (u32 i = 0; i < N; i += 8) for (u32 h = 0; h < 2; h++) { W v[8]; for (u32 k = 0; k < 8; k++) { v[k] = eight(from[h * 8 + k] + i * 4); see(v[k]); } turned(v); for (u32 k = 0; k < 8; k++) w.x[i + k][h] = v[k]; }
-    u8 room[4][PART]; const u8* t[4]; for (u32 k = 0; k < 4; k++) t[k] = piece(before, tap_read[k], room[k]); const u8* const in = j.input(buses + bus * PART, PART); u8* const channels = j.inout(mix, 8 * PART);
+    u8 room[4][PART]; const u8* t[4]; static const u8 silence[PART] = {}; for (u32 k = 0; k < 4; k++) t[k] = tap_long[k] > filled ? silence : piece(before, tap_read[k], room[k]); /* (the ring has not run for so long yet) */ const u8* const in = j.input(buses + bus * PART, PART); u8* const channels = j.inout(mix, 8 * PART);
     for (u32 i = 0; i < N; i += 8) { W v[4]; for (u32 k = 0; k < 4; k++) { v[k] = eight(t[k] + i * 4); see(v[k]); } turned4(v); for (u32 k = 0; k < 4; k++) { w.early[i + k] = _mm256_castps256_ps128(v[k]); w.early[i + k + 4] = _mm256_extractf128_ps(v[k], 1); } const W x = eight(in + i * 4); see(x); _mm256_store_ps(w.in + i, x); }
     if (_mm256_movemask_epi8(_mm256_cmpgt_epi32(most, _mm256_set1_epi32(BIG)))) return "numbers too large";
 
