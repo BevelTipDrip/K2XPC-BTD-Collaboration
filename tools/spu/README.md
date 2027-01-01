@@ -18,3 +18,5 @@ they put out does: never into git.
 | `mix/` | wws27 (2026-12-31): `flat.py`, `emit.py`: straight SPU code to formulas to AVX2; `mutate27.inc`, `fuzz27.py`: changed jobs; `spui.cpp`: snapshots, counts by module |
 | `mp3/` | elf21 and elf22 (2026-12-31): changed frames in chains (`on.py` puts `fuzz.inc` into a checkout's `job_tapes.cpp`; do not commit that) |
 | `lights/` | elf09 and elf11 (2026-12-31): `ssa.py`, `all.py`: a decompiler for whole SPU functions; changed runs (`fuzz9.*`, `fuzz11.inc`, `mkf.sh`, `fz.sh`) and which code they reach (`cov.sh`) |
+| `reverb/` | elf20 (2026-12-31): chains (`on.py` puts `chain.inc` into the `job_tapes.cpp` of the checkout named by `CODE`; do not commit that; `c.sh`): the result of each job goes into the next, translated and native side by side; `tape.py` reads tapes in Python |
+| `ssa.py` | the decompiler of `lights/`, set up for elf20; its first pass no longer hangs on large functions |
