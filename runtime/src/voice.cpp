@@ -20,9 +20,11 @@
 #include "mic.h"
 #include "hle.h"
 #include "kbm.h"
+#include "port_text.h"
 #include "services.h"
 #include "gpu/notice.h"
 #include <opus.h>
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <bit>
@@ -32,6 +34,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <thread>
 #include <vector>
 #define WIN32_LEAN_AND_MEAN
@@ -39,13 +42,14 @@
 #include <windows.h>
 
 constexpr u32 WORLD = 0xEFCF3C; constexpr int VOICE = 1, RADIO = 1; // the versions of the two that this copy knows
-int pad_prompts(); bool steam_hid_live(); // input.cpp, steam_hid.cpp
+int pad_prompts(); bool steam_hid_live(); bool net_online(); // input.cpp, steam_hid.cpp, net.cpp
 constexpr PeerMessage SOUND{ 'k', 'V', 'o', 1 };
 constexpr float LOUD = 1.5f, FULL = 5, FAR_AWAY = 40, RADIO_FROM = 16; constexpr int NEAREST = 8, FRAME = 960, PACKET = 160, SPEAKERS = 32; enum : u8 { NEAR_VOICE = 0, RADIO_VOICE = 1, LAST = 0x80, HELD = 0x40 /* with LAST: silence, but the key is down */ };
 static bool testing() { return !mic_test_files().empty(); } static bool speaks_alone() { return testing() && !getenv("KZ_VOICE_KEY"); } /* sound files are the microphones: only then may anything speak by itself */ static const bool say = getenv("KZ_VOICE_LOG") != nullptr;
 static std::atomic<bool> hear{ false }, on{ false }, used{ false };                    // on: the microphone. used: voice was on at some time
 static std::atomic<int> volume{ 100 }; static std::atomic<bool> masks{ true }, radios{ true };
 static u64 ms() { return GetTickCount64(); }
+static const bool bots_speak = getenv("KZ_VOICE_BOTS") != nullptr; // tests: bots count as people with voice chat, for the page, and above 1 so many more rows are made up
 static bool ok(u32 a) { return a >= 0x10000 && a < 0xE0000000 && !(a & 3); }
 static float f(u32 a) { return std::bit_cast<float>(ld32(P(a))); }
 
@@ -60,10 +64,10 @@ void voice_tick() {
     const u32 world = ld32(P(WORLD)); if (!ok(world)) return; const u32 n = ld32(P(world + 80)), list = ld32(P(world + 84)); if (!n || n > 64 || !ok(list)) return;
     std::vector<Who> all; Who mine; bool found = false; float e[3]{}, rx = 1, ry = 0;
     for (u32 i = 0; i < n; i++) {
-        const u32 p = ld32(P(list + i * 4)); if (!ok(p) || P(p + 97)[0]) continue; Who w; w.number = (int)ld32(P(p + 84)); w.side = side_of(p); if (const u32 a = ld32(P(p + 80)); ok(a) && readable(a)) w.name.assign((const char*)P(a + 16), strnlen((const char*)P(a + 16), 40)); // bots do not talk
+        const u32 p = ld32(P(list + i * 4)); if (!ok(p) || (P(p + 97)[0] && !bots_speak)) continue; Who w; w.number = (int)ld32(P(p + 84)); w.side = side_of(p); if (const u32 a = ld32(P(p + 80)); ok(a) && readable(a)) w.name.assign((const char*)P(a + 16), strnlen((const char*)P(a + 16), 40)); // bots do not talk
         const u32 body = ld32(P(p + 88));
         if (ok(body)) { w.has_place = true; w.up = ld32(P(body + 0x5C4)) == 1; w.x = f(body + 0xB0); w.y = f(body + 0xB4); w.z = f(body + 0xB8) + (w.up ? 1.6f : .4f); }
-        if (!P(p + 96)[0]) { all.push_back(w); continue; }
+        if (!P(p + 96)[0] || P(p + 97)[0]) { all.push_back(w); continue; } // a bot is one of this machine too
         mine = w; found = true; const u32 k = ld32(P(p + 112)), cams = ld32(P(p + 116)); if (k && k < 32 && ok(cams)) if (const u32 c = ld32(P(cams + k * 4 - 4)); ok(c)) { for (int a = 0; a < 3; a++) e[a] = f(c + 176 + a * 4); rx = f(c + 128); ry = f(c + 132); }
     }
     if (!found) return; std::lock_guard g(lock); others = std::move(all); me = mine; memcpy(ear, e, sizeof ear); const float l = sqrtf(rx * rx + ry * ry); ear_x = l > .01f ? rx / l : 1; ear_y = l > .01f ? ry / l : 0; seen = ms();
@@ -106,9 +110,28 @@ static struct Air { // what goes out. One thread
 struct Speaker {
     OpusDecoder* dec = nullptr; std::map<u16, std::string> wait; u16 next = 0; bool playing = false; u64 first = 0, last = 0; int filled = 0, at = FRAME, credit = 60; u64 credited = 0; u8 kind = 0; float pcm[FRAME]{}, left = 0, right = 0, far_radio = 0; bool begun = false, held = false, was_held = false, on_radio = false, no_end = false; u64 told = 0, since = 0, last_click = 0; // held: their key is down, as was told then; on_radio: and it is heard as a radio
     VoiceHelghast helmet; VoiceIsaClose close; VoiceRadio radio; VoiceHelghastRadio hgh_radio; VoiceKey key; ~Speaker() { if (dec) opus_decoder_destroy(dec); } };
-static std::mutex hearing; static std::map<int, std::unique_ptr<Speaker>> speakers; static std::map<std::string, bool> muted;
+static std::mutex hearing; static std::map<int, std::unique_ptr<Speaker>> speakers; 
+// MUTE PLAYERS, a page in the pause menu of an online match (port_menu.cpp): whose voice this player does not hear. By name, as numbers are given anew in each match, and kept in userdata/voice_muted.txt, one name in a line. The one who is muted is not told.
+// The rows stand still while the page is open: a name that leaves keeps its row, so nobody else is muted in its place. Who was heard last stands first. All of it under `lock`
+static std::set<std::string> muted; static std::map<std::string, u64> heard_at; static std::vector<std::string> rows;
+static std::filesystem::path muted_file() { return fs_user_root() / "voice_muted.txt"; }
+static void muted_read() { std::ifstream in(muted_file()); std::string l; std::lock_guard g(lock); while (muted.size() < 1000 && std::getline(in, l)) { if (!l.empty() && l.back() == '\r') l.pop_back(); if (!l.empty() && l.size() <= 40) muted.insert(l); } }
+static void muted_write() { // under lock
+    std::error_code bad; auto f = muted_file(), t = f; t += ".tmp"; { std::ofstream o(t, std::ios::trunc); for (auto& n : muted) if (std::none_of(n.begin(), n.end(), [](char c) { return (u8)c < 32; })) o << n << "\n"; if (!o.flush()) { kz_log("voice: who is muted cannot be kept: userdata cannot be written"); return; } }
+    std::filesystem::rename(t, f, bad); if (bad) kz_log("voice: who is muted cannot be kept: userdata cannot be written"); }
+bool voice_rows_can() { return hear || used ? net_online() || bots_speak : false; }
+void voice_rows_open() {
+    std::vector<Who> all; { std::lock_guard g(lock); all = others; } std::erase_if(all, [](const Who& w) { return w.name.empty() || !(bots_speak || peers_can(w.number, "voice", VOICE)); }); std::lock_guard g(lock);
+    rows.clear(); for (auto& w : all) if (std::find(rows.begin(), rows.end(), w.name) == rows.end()) rows.push_back(w.name); if (bots_speak) for (int i = 1, n = atoi(getenv("KZ_VOICE_BOTS")); i < n; i++) rows.push_back("Tester" + std::to_string(i));
+    std::erase_if(heard_at, [](auto& h) { return std::find(rows.begin(), rows.end(), h.first) == rows.end(); });
+    std::stable_sort(rows.begin(), rows.end(), [](auto& a, auto& b) { auto at = [](const std::string& n) { const auto i = heard_at.find(n); return i == heard_at.end() ? 0 : i->second; }; const u64 x = at(a), y = at(b); return x != y ? x > y : a < b; }); if (rows.size() > VOICE_ROWS) rows.resize(VOICE_ROWS); }
+std::string voice_row(int r, bool state) { // the name, or whether it is muted; " " nobody
+    std::lock_guard g(lock); if (r == 0 && rows.empty() && !state) return tr(hear ? "NOBODY ELSE WITH VOICE CHAT" : "VOICE CHAT IS OFF"); if (r < 0 || r >= (int)rows.size()) return " "; return !state ? rows[(size_t)r] : tr(muted.contains(rows[(size_t)r]) ? "MUTED" : "NOT MUTED"); }
+void voice_row_press(int r) {
+    std::vector<int> quiet; { std::lock_guard g(lock); if (r < 0 || r >= (int)rows.size()) return; const std::string& n = rows[(size_t)r]; const bool was = muted.erase(n); if (!was) { muted.insert(n); for (auto& w : others) if (w.name == n) quiet.push_back(w.number); } kz_log("voice: a player is %s, %zu in all", was ? "heard again" : "muted", muted.size()); muted_write(); }
+    std::lock_guard g(hearing); for (int k : quiet) speakers.erase(k); } // at once, not after what has come already
 static void voice_heard(int from, const u8* d, int n) {                      // {kind, u16 number, Opus}: from anybody in the match, so nothing in it is trusted
-    if (!hear || n < 4 || n > 3 + PACKET + 40) return; { static std::map<int, int> told; std::lock_guard g(lock); if (say && told[from]++ == 0) kz_log("voice: first packet from player %d (this one is %d)", from, me.number); if (told.size() > 64) told.clear(); bool known = false; for (auto& w : others) known |= w.number == from; if (!known || !match()) return; }
+    if (!hear || n < 4 || n > 3 + PACKET + 40) return; { static std::map<int, int> told; std::lock_guard g(lock); if (say && told[from]++ == 0) kz_log("voice: first packet from player %d (this one is %d)", from, me.number); if (told.size() > 64) told.clear(); const Who* w = nullptr; for (auto& o : others) if (o.number == from) w = &o; if (!w || !match()) return; if (heard_at.size() < 64 || heard_at.contains(w->name)) heard_at[w->name] = ms(); if (muted.contains(w->name)) return; }
     const u8 kind = d[0]; const u16 number = (u16)(d[1] << 8 | d[2]); d += 3; n -= 3; if (opus_packet_get_nb_samples(d, n, 48000) != FRAME || opus_packet_get_nb_channels(d) != 1) return;
     std::lock_guard g(hearing); auto& s = speakers[from]; if (!s) { if (speakers.size() > SPEAKERS) { speakers.erase(from); return; } s = std::make_unique<Speaker>(); int bad; s->dec = opus_decoder_create(48000, 1, &bad); }
     if (!s->dec) return; const u64 t = ms(); if (t - s->credited >= 1000) { s->credited = t; s->credit = 60; } if (s->credit-- <= 0) return; // 60 packets a second at most
@@ -156,7 +179,7 @@ void voice_mix(float* bus, int frames) {
 }
 
 static rsx::Voices shown() { // on the screen: this player, and who of the own side is heard. Not the enemies': a voice behind a wall is enough
-    rsx::Voices r; if (!hear) return r; if (const int t = talking) r.push_back({ t == 2 ? L"YOU, ON THE RADIO" : L"YOU", true });
+    rsx::Voices r; if (!hear) return r; if (const int t = talking) r.push_back({ text_wide((t == 2 ? tr("YOU") + (" (" + std::string(tr("RADIO")) + ")") : std::string(tr("YOU"))).c_str()), true });
     std::vector<int> n; { std::lock_guard g(hearing); for (auto& [k, s] : speakers) if (s->playing && s->left + s->right > .02f) n.push_back(k); } std::lock_guard g(lock);
     for (auto& w : others) if (together(w, me) && r.size() < 5) for (int k : n) if (k == w.number) { std::wstring s(w.name.size(), L'?'); const int c = MultiByteToWideChar(CP_UTF8, 0, w.name.data(), (int)w.name.size(), s.data(), (int)s.size()); s.resize((size_t)std::max(0, c)); r.push_back({ s, false }); }
     return r; }
@@ -173,15 +196,19 @@ static void tally(bool in) {
     std::vector<int> n; if (in) { std::lock_guard g(lock); for (auto& w : others) n.push_back(w.number); } size_t h = 0, m = 0; for (int k : n) h += peers_can(k, "voice", VOICE), m += peers_can(k, "mic", 1); std::lock_guard g(tally_lock);
     if (in) { if (!counting) { counting = true; most = most_hear = most_mic = 0; opened = 0; sent_packets = got_packets = lost_packets = late_packets = talked = 0; } last_in = ms(); most = std::max(most, n.size()); most_hear = std::max(most_hear, h); most_mic = std::max(most_mic, m); } else if (counting && ms() - last_in > 4000) tell_match(); }
 void voice_over() { std::lock_guard g(tally_lock); tell_match(); }
-static std::string key_for(int act) { const int k = kbm_binding(act); return k ? kbm_key_name(k) : "(NO KEY)"; } // as it is printed on this player's keyboard: Y is Z on a German one
+static std::string key_for(int act) { const int k = kbm_binding(act); return k ? kbm_key_name(k) : "(" + std::string(tr("NO KEY")) + ")"; } // as it is printed on this player's keyboard: Y is Z on a German one
+static std::string filled(std::string s, const char* mark, const std::string& what) { if (const size_t i = s.find(mark); i != s.npos) s.replace(i, strlen(mark), what); return s; }
+static std::string then(const std::string& a, const std::string& b) { const int l = text_lang(); return a + (l == LANG_JA || l == LANG_ZH ? "\u3002" : ". ") + b; } // two sentences
 // What the player reads about the buttons, for the device used last
 static std::string words(int what) { // 0 it is on, 1 it is off, 2 a voice button was pressed while the microphone is closed
-    if (kbm_active()) { const std::string f7 = kbm_voice_f7() ? kbm_key_name(0x41) : ""; return what == 0 ? "VOICE CHAT IS ON. HOLD " + key_for(A_TALK) + " TO TALK TO EVERYBODY NEAR YOU, " + key_for(A_RADIO) + " FOR THE RADIO" + (f7.empty() ? "" : ". " + f7 + ": OFF") : what == 1 ? "VOICE CHAT IS OFF: YOU DO NOT HEAR THE OTHERS EITHER" + (f7.empty() ? "" : ". " + f7 + ": ON") : f7.empty() ? "YOUR MICROPHONE IS OFF. SWITCH IT ON IN THE LAUNCHER: ONLINE, MORE, VOICE CHAT" : "YOUR MICROPHONE IS OFF. PRESS " + f7 + " TO SWITCH IT ON AND TALK"; }
-    if (pad_back_wanted && pad_prompts() == 3) return what == 0 ? "VOICE CHAT IS ON. HOLD R4 TO TALK TO EVERYBODY NEAR YOU, L4 FOR THE RADIO. BOTH FOR A SECOND: OFF" : what == 1 ? "VOICE CHAT IS OFF: YOU DO NOT HEAR THE OTHERS EITHER. HOLD L4 AND R4 FOR A SECOND: ON" : "YOUR MICROPHONE IS OFF. HOLD L4 AND R4 FOR A SECOND TO SWITCH IT ON";
-    return what == 0 ? "VOICE CHAT IS ON. HOLD THE D-PAD UP TO TALK TO EVERYBODY NEAR YOU" : what == 1 ? "VOICE CHAT IS OFF: YOU DO NOT HEAR THE OTHERS EITHER" : "YOUR MICROPHONE IS OFF. SWITCH IT ON IN THE LAUNCHER: ONLINE, MORE, VOICE CHAT"; }
+    const bool keys = kbm_active(), back = !keys && pad_back_wanted && pad_prompts() == 3; const std::string f7 = keys && kbm_voice_f7() ? kbm_key_name(0x41) : "", both = tr("HOLD L4 AND R4 FOR A SECOND");
+    std::string s = what == 0 ? then(tr("VOICE CHAT IS ON"), keys || back ? filled(filled(tr("HOLD {TALK} TO TALK TO EVERYBODY NEAR YOU, {RADIO} FOR THE RADIO"), "{TALK}", keys ? key_for(A_TALK) : "R4"), "{RADIO}", keys ? key_for(A_RADIO) : "L4") : tr("HOLD THE D-PAD UP TO TALK TO EVERYBODY NEAR YOU"))
+        : what == 1 ? then(tr("VOICE CHAT IS OFF"), tr("YOU DO NOT HEAR THE OTHERS EITHER")) : tr("YOUR MICROPHONE IS OFF");
+    if (what == 2) return then(s, back ? both + ": " + tr("SWITCH ON") : f7.empty() ? tr("SWITCH IT ON IN THE LAUNCHER: ONLINE, MORE, VOICE CHAT") : filled(tr("PRESS {KEY} TO SWITCH IT ON AND TALK"), "{KEY}", f7));
+    return back || !f7.empty() ? then(s, (back ? both : f7) + ": " + tr(what == 0 ? "SWITCH OFF" : "SWITCH ON")) : s; }
 static void turn() { // it holds for this match at once, whether it can be kept or not
     const VoiceSettings::State to = on ? VoiceSettings::OFF : VoiceSettings::ON; chosen.state = to; chosen.used = true; take(to); if (!on) air.stop(); /* before the file, which can take a moment */ offer(); kz_log("voice: %s", on ? "on" : "off");
-    const bool kept = voice_settings_change(fs_user_root(), [&](VoiceSettings& s) { s.state = to; s.used = true; }); rsx::notice_online(kept ? words(!on).c_str() : on ? "VOICE CHAT IS ON, BUT ONLY THIS TIME: THE USERDATA FOLDER CANNOT BE WRITTEN" : "VOICE CHAT IS OFF, BUT ONLY THIS TIME: THE USERDATA FOLDER CANNOT BE WRITTEN"); }
+    const bool kept = voice_settings_change(fs_user_root(), [&](VoiceSettings& s) { s.state = to; s.used = true; }); rsx::notice_online((kept ? words(!on) : then(tr(on ? "VOICE CHAT IS ON" : "VOICE CHAT IS OFF"), tr("ONLY THIS TIME: THE USERDATA FOLDER CANNOT BE WRITTEN"))).c_str()); }
 static std::atomic<u32> switches{ 0 };
 static void microphone_main() {
     VoiceBack back; unsigned rises[16]{}, was_back = 0, spent = 0, away = 0; std::vector<u32> pressed(KEY_COUNT); VoiceBack::Out b;
@@ -191,7 +218,7 @@ static void microphone_main() {
         bool with, body; { std::lock_guard g(lock); in = match(); with = in && !others.empty(); body = me.has_place; } const bool front = testing() || kbm_front(), may = front && kbm_listening(); voice_takes_up = with && on && body && may && pad_up_free(); // may: this window is in front, and the game takes the player's controls, no menu
         pad_back_wanted = in && chosen.used; if (pad_back_wanted) { // the Deck's back buttons, and what goes down at the same time
             const u64 t = ms(); for (int i = 0; i < 16; i++) if (const unsigned n = pad_rises[i]; n != rises[i]) { rises[i] = n; back.rose(i, t); } for (int k = 1; k < KEY_COUNT; k++) if (const u32 n = kbm_presses(k); n != pressed[(size_t)k]) { pressed[(size_t)k] = n; back.rose(100 + k, t); }
-            const unsigned now = pad_back.ask(voice_pad_ms()); if (now & ~was_back) kbm_pad_used(); was_back = now; if (!may) spent |= now; spent &= now; /* held into a menu: over until it is let go */ if (!front) away |= now; away &= now; b = back.tick(front ? now & ~away : 0, t); if (b.held & (int)spent) b.held = 0; if (b.toggled) turn(); if (b.taken) { kz_log("voice: Steam uses %s for something else", b.taken == 1 ? "R4" : "L4"); rsx::notice_online(b.taken == 1 ? "STEAM USES R4 FOR SOMETHING ELSE, SO IT DOES NOT TALK" : "STEAM USES L4 FOR SOMETHING ELSE, SO IT IS NO RADIO"); }
+            const unsigned now = pad_back.ask(voice_pad_ms()); if (now & ~was_back) kbm_pad_used(); was_back = now; if (!may) spent |= now; spent &= now; /* held into a menu: over until it is let go */ if (!front) away |= now; away &= now; b = back.tick(front ? now & ~away : 0, t); if (b.held & (int)spent) b.held = 0; if (b.toggled) turn(); if (b.taken) { kz_log("voice: Steam uses %s for something else", b.taken == 1 ? "R4" : "L4"); rsx::notice_online(filled(tr("STEAM USES {KEY} FOR SOMETHING ELSE: NOT FOR VOICE CHAT"), "{KEY}", b.taken == 1 ? "R4" : "L4").c_str()); }
         } else b = {};
         static u64 last_with; const bool really = with; if (with) last_with = ms(); with = last_with && ms() - last_with < 4000; // while a match loads the others are gone for up to two seconds: one that is open stays open, but none is opened
         static bool was_in = false; if (static u64 at; in != was_in || ms() - at > 250) { was_in = in; at = ms(); tally(in); } // at once when a match begins: before the microphone is opened, which is counted
@@ -200,8 +227,8 @@ static void microphone_main() {
         if (!with || !on) { air.stop(); if (mic.is_open()) { mic.close(); kz_log("voice: microphone closed"); } x.clear(); again = 0; continue; } // open only during a match, and not while nobody else is there
         if (mic.other() && chosen.mic.empty()) { air.stop(); mic.close(); x.clear(); again = ms() + 200; } // the system's default one is another now
         if (!mic.is_open()) {
-            if (!really || ms() < again) continue; const auto f = mic.open(chosen.mic); again = ms() + (f == MicSource::GONE ? 2000 : 5000); if (f != told) { if (f == MicSource::GONE) { kz_log("voice: the chosen microphone is not there: closed until it is"); rsx::notice_online("YOUR MICROPHONE IS GONE: NOBODY HEARS YOU. PLUG IT IN, OR CHOOSE ANOTHER ONE IN THE LAUNCHER"); was.clear(); } const bool back_again = told == MicSource::GONE; told = f; if (back_again && mic.is_open()) was = "?"; if (f == MicSource::REFUSED) rsx::notice_online(mic_system_refused); if (f == MicSource::NONE) rsx::notice_online("NO MICROPHONE FOUND. YOU STILL HEAR THE OTHERS"); }
-            if (!mic.is_open()) continue; { std::lock_guard g(tally_lock); opened++; } kz_log("voice: microphone \"%s\"", mic.now.name.c_str()); if (!was.empty() && was != mic.now.id) rsx::notice_online(("MICROPHONE: " + mic.now.name).c_str()); was = mic.now.id; }
+            if (!really || ms() < again) continue; const auto f = mic.open(chosen.mic); again = ms() + (f == MicSource::GONE ? 2000 : 5000); if (f != told) { if (f == MicSource::GONE) { kz_log("voice: the chosen microphone is not there: closed until it is"); rsx::notice_online(tr("YOUR MICROPHONE IS GONE: NOBODY HEARS YOU. PLUG IT IN, OR CHOOSE ANOTHER ONE IN THE LAUNCHER")); was.clear(); } const bool back_again = told == MicSource::GONE; told = f; if (back_again && mic.is_open()) was = "?"; if (f == MicSource::REFUSED) rsx::notice_online(tr(mic_system_refused)); if (f == MicSource::NONE) rsx::notice_online(tr("NO MICROPHONE FOUND. YOU STILL HEAR THE OTHERS")); }
+            if (!mic.is_open()) continue; { std::lock_guard g(tally_lock); opened++; } kz_log("voice: microphone \"%s\"", mic.now.name.c_str()); if (!was.empty() && was != mic.now.id) rsx::notice_online((tr("MICROPHONE") + (": " + mic.now.name)).c_str()); was = mic.now.id; }
         if (!mic.read(x)) { air.stop(); mic.close(); x.clear(); again = ms() + 500; continue; }
         const u64 now = voice_pad_ms(); const bool up = voice_up_held.ask(now) && may; if (b.both) { air.quiet(); air.take(x, NOBODY, now); continue; } // both back buttons: nothing goes out
         const int hand = always ? NEAR_BY : !may ? NOBODY : kbm_holds(A_RADIO) ? BY_RADIO : kbm_holds(A_TALK) ? NEAR_BY : NOBODY, pad = b.held == 2 ? BY_RADIO : b.held == 1 || up ? NEAR_BY : NOBODY;
@@ -212,6 +239,6 @@ static void begin() { static std::once_flag o; std::call_once(o, [] { std::threa
 void voice_switch() { if (!getenv("KZ_NET")) return; switches++; begin(); }
 void voice_init() {
     if (!getenv("KZ_NET")) return; // no online play (net.cpp)
-    chosen = voice_settings_read(fs_user_root()); if (speaks_alone()) chosen.state = VoiceSettings::ON; take(chosen.state); volume = chosen.volume; masks = chosen.masks; radios = chosen.radio;
+    chosen = voice_settings_read(fs_user_root()); if (speaks_alone()) chosen.state = VoiceSettings::ON; take(chosen.state); volume = chosen.volume; muted_read(); masks = chosen.masks; radios = chosen.radio;
     used = used || chosen.used; peers_listen(SOUND, voice_heard); offer(); if (hear || used) begin(); // else the first F7 begins it
 }

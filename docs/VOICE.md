@@ -8,6 +8,10 @@ In an online match whoever is near you hears you, enemies too. It is **off** unt
 | T, held | talk to everybody within 40 m, the 8 nearest at most |
 | Y (Z on German and Swiss keyboards), held | radio to your own side, wherever it is |
 
+**To mute somebody:** pause menu, OPTIONS, MUTE PLAYERS. Everybody who is here and has voice chat is on the page, whoever you heard last at the top; pressing a row mutes that player or lets you hear them again. They are not told, and still hear you. It is kept by name, in `userdata/voice_muted.txt`, for later matches too; somebody who changes their name has to be muted again.
+
+What voice chat says in the game is in the game's language. The launcher is English.
+
 Keys are places on the keyboard, and the program names them as your keyboard does. T and Y can be changed: PC SETTINGS, MOUSE AND KEYBOARD. If you give F7 to something else there, voice is switched in the launcher only (and with the back buttons of a Steam Deck). In the launcher, MORE, VOICE CHAT has the same switch, the loudness, the sounds of the two sides, a third state in which you only hear, and CHECK YOUR MIC: hold the button, speak, and hear yourself as the others do.
 
 On the screen you see "YOU" while you talk, and the names of those of your own side who are talking. Enemies are only heard. When you are shot your voice breaks off; lying wounded you can press again and call.
@@ -37,7 +41,7 @@ Linux knows a microphone by its name, as SDL numbers them anew at every start. T
 What was chosen is in `userdata/voice.txt`, always written as a whole. When a match ends the log has one line about it: whether voice was on, how much was sent and received, how many of the others could hear. No names in it.
 
 ## Tests
-`bash tests/voice/run.sh SPEECH.f32` needs no game, and no microphone is opened. `tests/voice/launcher.sh` goes through the launcher's page off screen. SPEECH.f32 is any speech as 48 kHz, one channel, 32-bit float: `ffmpeg -i speech.wav -ar 48000 -ac 1 -f f32le SPEECH.f32`.
+`KZ_VOICE_BOTS=20` with online play on opens MUTE PLAYERS in a SKIRMISH as well: the bots stand in for players, and 19 more rows are made up. `bash tests/voice/run.sh SPEECH.f32` needs no game, and no microphone is opened. `tests/voice/launcher.sh` goes through the launcher's page off screen. SPEECH.f32 is any speech as 48 kHz, one channel, 32-bit float: `ffmpeg -i speech.wav -ar 48000 -ac 1 -f f32le SPEECH.f32`.
 
 On Linux: `bash linux/build.sh build/linux/voice_tests build/linux/mic_tests`, then the same `voice_tests SPEECH.f32 1` (2, 3) there, and `linux/tests/mic.sh pipewire` or `pulseaudio` for the microphone. `back_tests pipe` and, on a Deck, `back_tests deck` try the back buttons. `mic.sh` starts sound servers of its own with pretended microphones that are plugged in and out.
 

@@ -24,6 +24,7 @@
 #include "services.h"
 #include "trophy.h"
 #include "trophy_rows.h"
+#include "voice.h"
 #include "warzone.h"
 #include <ctime>
 #include <atomic>
@@ -98,6 +99,15 @@ static std::string keys_functions() {
     return f + "function KV()" + nl + all + "for i = 0, " + std::to_string(ROW_COUNT - 1) + nl + "do" + nl + "gBrowser:GetTagByName(\"b\" .. i):SetValue(ceTrace(\"PORTV\" .. i))" + nl + "end" + nl + "end" + nl;
 }
 static std::string keys_listen(const std::string& script) { std::string f; for (int s = 0; s < SLIDE_COUNT; s++) f += "gBrowser:GetTagByName(\"sliderPort" + std::to_string(s) + "\"):SetOnChange(\"" + script + ".KS" + std::to_string(s) + "\")" + nl; return f; }
+// MUTE PLAYERS, in the pause menu of a match, only with online play (voice.cpp): a row for each player with voice chat, pressed it mutes or unmutes. Rows without a name cannot be chosen. Tags: the list gets g, the rows g + 1 ..
+static std::string mute_list(const std::string& script, int g) {
+    std::string list = " <_l name=\"listPortMute\" c=\"TransparentListScroll\" p=\"16,-12,620,401\" a=\"true\" bn=\"DOWN_BUTTON\" bp=\"UP_BUTTON\" g=\"" + std::to_string(g) + "\" m=\"true\" sa=\"300\" sh=\"false\" />";
+    for (int i = 0; i < VOICE_ROWS; i++) { const std::string n = std::to_string(i), at = std::to_string(g + 1 + i); list += " <_i name=\"mi" + n + "\" c=\"_Medium\" p=\"," + (i ? std::to_string(i * 29) : "") + ",600,29\" g=\"" + at + "\" h=\"static://script." + script + ".MK(" + n + ")\" /> <_t name=\"mn" + n + "\" c=\"_Medium\" > </_t> <_t name=\"mv" + n + "\" c=\"_Medium\" p=\"400,,,\" a=\"true\" > </_t> " + tag("i", g + 1 + i); }
+    return list + " " + tag("l", g); }
+static std::string mute_functions() {
+    return "function MK(n)" + nl + "ceTrace(\"PORTm\" .. n)" + nl + "MV()" + nl + "end" + nl + "function MV()" + nl + "for i = 0, " + std::to_string(VOICE_ROWS - 1) + nl + "do" + nl + "local n = ceTrace(\"PORTh\" .. i)" + nl + "gBrowser:GetTagByName(\"mn\" .. i):SetValue(n)" + nl + "gBrowser:GetTagByName(\"mv\" .. i):SetValue(ceTrace(\"PORTq\" .. i))" + nl
+        + "gBrowser:GetTagByName(\"listPortMute\"):GetItem(i):SetSelectable(n ~= \" \")" + nl + "end" + nl + "end" + nl; }
+static bool mute_page() { static const bool on = getenv("KZ_NET") != nullptr; return on; } // without online play the pages are as they were
 // QUIT TO DESKTOP, in the main and in the pause menu: the game's own question, then the same request to quit as closing the window (PORTQ)
 static std::string quit_item(const std::string& script, int y, int g) { return " <_i name=\"itemQuitDesktop\" c=\"_Medium\" p=\"," + std::to_string(y) + ",,29\" g=\"" + std::to_string(g) + "\" h=\"static://script." + script + ".QD()\" t=\"" + T("QUIT TO DESKTOP") + "\" />" + tag("i", g); }
 static std::string quit_functions(const std::string& script) {
@@ -206,22 +216,22 @@ static bool edit_page(std::string& s) { // the main menu
 }
 // The pause menu: PC DISPLAY, GRAPHICS, MOUSE AND KEYBOARD and CONTROLLER are the fourth to seventh of its OPTIONS, ACCESSIBILITY the eighth and MODIFIERS the ninth. The one of a mission and the one of a match (SKIRMISH, GitHub issue 56) are nearly the
 // same page: they differ in the numbers of the CONTROLS list, of the last place for an entry and of the item OPTIONS, and in how many items the menu has before ours.
-static bool edit_paused(std::string& s, int controls_g, int place_g, int options_g, int items) {
-    const std::string hide = "gBrowser:GetTagByName(\"listPortDisplay\"):SetVisible(false)" + nl + "gBrowser:GetTagByName(\"listPortGraphics\"):SetVisible(false)" + nl + "gBrowser:GetTagByName(\"listPortPad\"):SetVisible(false)" + nl + "gBrowser:GetTagByName(\"listPortAccess\"):SetVisible(false)" + nl + "gBrowser:GetTagByName(\"listPortCheats\"):SetVisible(false)" + nl + "gBrowser:GetTagByName(\"listPortKeys\"):SetVisible(false)" + nl, go = "function ShowOptionsSubMenu(subMenuIdx)" + nl; // the descriptions are in the player's language, so the line is found by its list
+static bool edit_paused(std::string& s, int controls_g, int place_g, int options_g, int items, bool mute = false) { // mute: with MUTE PLAYERS as the tenth
+    const std::string hide = "gBrowser:GetTagByName(\"listPortDisplay\"):SetVisible(false)" + nl + "gBrowser:GetTagByName(\"listPortGraphics\"):SetVisible(false)" + nl + "gBrowser:GetTagByName(\"listPortPad\"):SetVisible(false)" + nl + "gBrowser:GetTagByName(\"listPortAccess\"):SetVisible(false)" + nl + "gBrowser:GetTagByName(\"listPortCheats\"):SetVisible(false)" + nl + "gBrowser:GetTagByName(\"listPortKeys\"):SetVisible(false)" + nl + (mute ? "gBrowser:GetTagByName(\"listPortMute\"):SetVisible(false)" + nl : ""), go = "function ShowOptionsSubMenu(subMenuIdx)" + nl; // the descriptions are in the player's language, so the line is found by its list
     const size_t from = s.find("sub_menu_list=\"listControlSettings\""), to = from == s.npos ? from : s.find("links = {}}," + nl, from); if (to == s.npos || to - from > 1000) { kz_log("port menu: the options of the pause menu are not where they should be"); return false; } const std::string controls = s.substr(from, to - from) + "links = {}}," + nl;
-    const int d = numbers_after(s, 62), keys = 63 + GFX_NUMBERS + d, pads = keys + KEY_NUMBERS, quit_g = pads + PAD_NUMBERS; // after the graphics list's numbers, then after the key list's
-    return replace_once(s, tag("l", controls_g), tag("l", controls_g) + gfx_list("ingameoptionsscript", 63 + d, 63 + GFX_OWN + d, false, pads) + keys_list("ingameoptionsscript", keys))
-        && replace_once(s, controls, controls + port_entries("ingameoptionsscript", 4, false))
-        && replace_once(s, tag("i", place_g), tag("i", place_g) + " <_i name=\"item6\" c=\"_Medium\" p=\",174,,29\" g=\"" + std::to_string(quit_g + 1) + "\" />" + tag("i", quit_g + 1) + " <_i name=\"item7\" c=\"_Medium\" p=\",203,,29\" g=\"" + std::to_string(quit_g + 2) + "\" />" + tag("i", quit_g + 2) + " <_i name=\"item8\" c=\"_Medium\" p=\",232,,29\" g=\"" + std::to_string(quit_g + 3) + "\" />" + tag("i", quit_g + 3)) // the page has six places for the entries of OPTIONS; these are the seventh to the ninth
+    const int d = numbers_after(s, 62), keys = 63 + GFX_NUMBERS + d, pads = keys + KEY_NUMBERS, quit_g = pads + PAD_NUMBERS, mute_g = quit_g + 5; // after the graphics list's numbers, then after the key list's
+    return replace_once(s, tag("l", controls_g), tag("l", controls_g) + gfx_list("ingameoptionsscript", 63 + d, 63 + GFX_OWN + d, false, pads) + keys_list("ingameoptionsscript", keys) + (mute ? mute_list("ingameoptionsscript", mute_g) : ""))
+        && replace_once(s, controls, controls + port_entries("ingameoptionsscript", 4, false) + (mute ? "{ " + entry_text("MUTE PLAYERS", "Choose whose voice you hear") + ", disabled = ceTrace(\"PORTo\"), link = \"static://script.ingameoptionsscript.ShowOptionsSubMenu(10)\", sub_menu_list=\"listPortMute\", links = {}}," + nl : ""))
+        && replace_once(s, tag("i", place_g), tag("i", place_g) + " <_i name=\"item6\" c=\"_Medium\" p=\",174,,29\" g=\"" + std::to_string(quit_g + 1) + "\" />" + tag("i", quit_g + 1) + " <_i name=\"item7\" c=\"_Medium\" p=\",203,,29\" g=\"" + std::to_string(quit_g + 2) + "\" />" + tag("i", quit_g + 2) + " <_i name=\"item8\" c=\"_Medium\" p=\",232,,29\" g=\"" + std::to_string(quit_g + 3) + "\" />" + tag("i", quit_g + 3) + (mute ? " <_i name=\"item9\" c=\"_Medium\" p=\",261,,29\" g=\"" + std::to_string(quit_g + 4) + "\" />" + tag("i", quit_g + 4) : "")) // the page has six places for the entries of OPTIONS; these are the seventh to the ninth
         && replace_once(s, tag("i", options_g), tag("i", options_g) + quit_item("ingameoptionsscript", items * 29, quit_g)) && replace_once(s, "global gPanel = nil", "gMenu[" + std::to_string(items + 1) + "] = " + quit_menu() + nl + "global gPanel = nil")
         && replace_once(s, "function OnPopupClose(id, value)" + nl, "function OnPopupClose(id, value)" + nl + quit_answer)
         && replace_once(s, "function HideAllSettingOptions()" + nl, "function HideAllSettingOptions()" + nl + hide)
-        && replace_once(s, go, go + "GV()" + nl + "PV()" + nl + "KV()" + nl + keys_listen("ingameoptionsscript"))
-        && replace_once(s, "function DebugMenu()" + nl, gfx_functions(false) + pad_functions() + keys_functions() + quit_functions("ingameoptionsscript") + cut_functions("ingameoptionsscript") + "function DebugMenu()" + nl)
+        && replace_once(s, go, go + "GV()" + nl + "PV()" + nl + "KV()" + nl + (mute ? "ceTrace(\"PORTu\")" + nl + "MV()" + nl : "") + keys_listen("ingameoptionsscript"))
+        && replace_once(s, "function DebugMenu()" + nl, gfx_functions(false) + pad_functions() + keys_functions() + quit_functions("ingameoptionsscript") + cut_functions("ingameoptionsscript") + (mute ? mute_functions() : "") + "function DebugMenu()" + nl)
         && replace_once(s, "function OnUpdatePage()" + nl + "if (gMenuSelectChange", "function OnUpdatePage()" + nl + "if ceTrace(\"PORTC\") then" + nl + "KV()" + nl + "PV()" + nl + "GV()" + nl + "end" + nl + gfx_poll + "if (gMenuSelectChange");
 }
 static bool edit_pause(std::string& s) { return edit_paused(s, 29, 15, 5, 4); }       // RESUME, RESTART, QUIT, OPTIONS
-static bool edit_match_pause(std::string& s) { return edit_paused(s, 27, 13, 4, 3); } // RESUME, QUIT, OPTIONS
+static bool edit_match_pause(std::string& s) { return edit_paused(s, 27, 13, 4, 3, mute_page()); } // RESUME, QUIT, OPTIONS
 // The title screen of update 1.29: "Press START button" (in each language) says "Press ENTER to start" while the keyboard or the mouse was
 // used last (asked with ceTrace("PORTP") as the page updates), MENU for START with an Xbox controller, and the game's own text with any other.
 // Other languages get ENTER for START in their own sentence; a text without START (en-gb's placeholder) stays as it is.
@@ -817,7 +827,8 @@ static void trace_call(PPUContext& ctx, u8* base) { // "PORTK5": row 5 of the co
     case 'Z': text = skirmish_booked(ctx, base) ? "1" : "0"; break; // a Skirmish match is over (edit_match_end)
     case 'Y': text = cheats_elite() ? "1" : "0"; break;       // the page of the difficulties: may Elite be chosen
     case 'P': text = kbm_active() ? "1" : pad_prompts() ? "2" : "0"; break; // used last: keyboard or mouse, an Xbox controller or a Steam Deck (both have MENU), any other
-    case 'C': case 'D': case 'X': case 'A': case 'g': ctx.r[3] = state; ctx.r[4] = t[4] == 'C' ? (int)kbm_rows_changed() | (int)pad_rows_changed() : t[4] == 'A' ? cheats_menu() : t[4] == 'X' ? gfx_cut_warning() : t[4] == 'g' ? net_online() : kbm_menu_side(false) != 0; call(0x3FD650); ctx.r[3] = 1; return; // X: CUTSCENE FRAME RATE became UNLOCKED
+    case 'm': voice_row_press(atoi(t + 5)); ctx.r[3] = 0; return; case 'u': voice_rows_open(); ctx.r[3] = 0; return; case 'h': case 'q': text = voice_row(atoi(t + 5), t[4] == 'q'); break; // MUTE PLAYERS: a row pressed, the page opens, a row's name, whether it is muted
+    case 'o': case 'C': case 'D': case 'X': case 'A': case 'g': ctx.r[3] = state; ctx.r[4] = t[4] == 'C' ? (int)kbm_rows_changed() | (int)pad_rows_changed() : t[4] == 'A' ? cheats_menu() : t[4] == 'X' ? gfx_cut_warning() : t[4] == 'g' ? net_online() : t[4] == 'o' ? !voice_rows_can() : kbm_menu_side(false) != 0; call(0x3FD650); ctx.r[3] = 1; return; // X: CUTSCENE FRAME RATE became UNLOCKED
     case 'W': trophy_rows_prepare(); ctx.r[3] = 0; return; // the main menu opened: the trophies' icons get ready behind it
     case 'O': trophy_rows_prepare(); /* some may have been completed since */ text = std::string(tr("TROPHIES")) + " " + std::to_string(trophy_done()) + " / " + std::to_string(trophy_count()); break;
     case 'N': case 'E': case 'M': { TrophyLine l; if (!trophy_line(atoi(t + 5), l)) { text = " "; break; } text = t[4] == 'N' ? l.name : t[4] == 'E' ? l.detail : trophy_state(l); if (text.empty()) text = " "; break; }
