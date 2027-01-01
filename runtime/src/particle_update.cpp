@@ -13,7 +13,7 @@
 // With KZ_PARTICLE_GROUPS a job is up to sixteen of them, with their light and their vertices (particle_groups.h).
 // What it takes from the job manager is only the call that ends its input (+44): it needs no tags for transfers, and nobody misses them (a bit is set and cleared that only those two calls look at; giving one back also carries on with
 // fetching the next job, which the job manager does anyway before it starts it).
-// Left to the program: new objects of their own (particles of 352 bytes), those that go with something in the scene when they end, what is told to the sound, and what no tape has shown.
+// Left to the program: new objects of their own (particles of 352 bytes), those that go with something in the scene when they end, those whose hits are heard, and what no tape has shown.
 #include "job_tapes.h"
 #include "particle_groups.h"
 #include "probes.h"
@@ -159,6 +159,23 @@ void add_job(native::Job& j, u32 list, u32 job, u32 kind) { // to a list of the 
 }
 void ready(native::Job& j, u32 which, u8 n) { // SPURS wakes a worker for that list: through the program's own commands, as the runtime watches this line
     const u32 ea = j.ls32(0x1C4) & ~127u; do { j.c.mfc = { 0x100, 0, ea, 128, 0 }; spu_mfc_command(j.c, 0xD0); spu_rdch(j.c, 27); *j.at(0x100 + (which & 15)) = n; j.c.mfc = { 0x100, 0, ea, 128, 0 }; spu_mfc_command(j.c, 0xB4); } while (spu_rdch(j.c, 27));
+}
+
+// What the sound is told: a list of 16 KB. +8 how much of it is in use, +C how many there are, +10 where, +14 the place of the next number, +18 its lock (it is held while one writes)
+//   48 bytes, what an emitter does: +0 1, +4 the size (a byte), +8 0 it begins, 1 it goes on, 2 it is over, +C its number, +10 a name made of that, +14 the emitter, +20 where it was. The emitter's state knows: +40 1 (the sound has it), +44 the number, +48 the name
+u8* tell(native::Job& j, u32 list, u32 kind, u32 size) { // one more. Returns where it is to go; null: no room
+    u8* const h = g_mem + list; const u32 used = word(h + 8), at = word(h + 16) + used; if ((int)(used + size) > 0x4000) return nullptr;
+    j.out(list + 8, 8); st32(h + 8, used + size); st32(h + 12, word(h + 12) + 1); j.wrote(list + 8, 8); if (!at) return nullptr; u8* const e = j.out(at, size); memset(e, 0, size); st32(e, kind); e[4] = (u8)size; return e; // (what is not named above the program leaves as it lay on its stack)
+}
+u32 name_of(u32 n) { n += ~(n << 16); n ^= n >> 5; n += n << 3; n ^= n >> 13; n += ~(n << 9); return n ^ n >> 17; }
+void heard(native::Job& j, u32 list, u8* state, u32 emitter) { // an emitter with a sound: its state as it was before this step
+    enter(j, list + 0x18); const u8* const h = j.get(list, 32); const u32 st = word(state); const bool has = state[0x40]; u32 number = word(state + 0x44), name = word(state + 0x48); // (the program looks at the list even if there is nothing to tell)
+    if (st == 0) number = count(j, word(h + 20), 1), name = name_of(number);
+    if (st == 0 || (st < 4 && has)) {
+        u8* const e = tell(j, list, 1, 48); if (e) { st32(e + 8, std::min(st, 2u)); st32(e + 12, number); st32(e + 16, name); st32(e + 20, emitter); memcpy(e + 32, state + 32, 16); j.wrote((u32)(e - g_mem), 48); }
+        if (st == 0 && e) { state[0x40] = 1; st32(state + 0x44, number); st32(state + 0x48, name); } else if (st > 1) { state[0x40] = 0; st32(state + 0x44, 0); st32(state + 0x48, 0xAC85E9BD); }
+    }
+    leave(j, list + 0x18);
 }
 
 // ---- particles
@@ -357,7 +374,7 @@ const char* unknown(native::Job& j, Sys& s, u32 before, u32 after, u32 shared) {
     const u8* list = j.in(word(e + 0xCB0)); u32 due = 0; for (u32 i = 0; i < s.emitters; i++) soon(j.in(word(list + i * 4)), { 0, 0x50, 0x120, 0x2B0, 0x440, 0x46F, 0x750, 0x77F, 0xA60, 0xBF0, 0xF00, 0xF60, 0xFD0, 0xFF4, 0x1010 });
     if (s.parts) { soon(e, { 0xA80, 0xAC0, 0xB00, 0xB40, 0xB80, 0xBC0, 0xC00, 0xC40 }); soon(j.in(word(s.was + 0xA4)), { 0, 64, 128, 192 }); soon(j.in(word(s.is + 0xA4)), { 0, 64, 128, 192 }); soon(j.in(word(s.is + 4)), { 8, 0x58, 0x80 }); soon(j.in(word(s.is + 8)), { 0x80, 0xC0 }); }
     soon(j.in(word(s.is + 12)), { 8 }); soon(j.in(word(s.par + 0x70)), { 0 });
-    for (u32 i = 0; i < s.emitters; i++) { const u8 *r = s.emitter[i] = j.in(word(list + i * 4)), *st = s.from + i * 80; if (word(r + 0xC) & 0x40) return "an emitter with (+C: 40)"; if (word(r + 0x1010) && word(s.par + 8) && (st[0x40] || !word(st))) return "an emitter that is heard"; if (s.born && (word(r + 0xC) & 0x22) == 2) return "new ones of an emitter with (+C: 2)"; if (!s.born) continue; if (!e[0xCA8]) due += (u32)std::max((int)num(st + 12), 0); else for (u32 k = 0; k < s.extra; k++) { const u32 n = at_spot(r, s.spots + k * 48); if (!n) return "a spot with none"; due += n; } } if (due < s.born) return "more new ones than are due"; // (+1010: it tells the sound what it does)
+    for (u32 i = 0; i < s.emitters; i++) { const u8 *r = s.emitter[i] = j.in(word(list + i * 4)), *st = s.from + i * 80; if (word(r + 0xC) & 0x40) return "an emitter with (+C: 40)"; if (word(r + 0x1010) && word(s.par + 8) && e[0xCA8]) return "an emitter that is heard at spots"; if (s.born && (word(r + 0xC) & 0x22) == 2) return "new ones of an emitter with (+C: 2)"; if (!s.born) continue; if (!e[0xCA8]) due += (u32)std::max((int)num(st + 12), 0); else for (u32 k = 0; k < s.extra; k++) { const u32 n = at_spot(r, s.spots + k * 48); if (!n) return "a spot with none"; due += n; } } if (due < s.born) return "more new ones than are due"; // (+1010: it has a sound)
     if (!word(s.is + 8) || !word(s.is + 4) || !o[0x124] || !s.parts) { s.vertices = 0; return nullptr; }
     s.vertices = word(e + 0x9E4) == 1 ? 12 : 4; return nullptr;
 }
@@ -382,7 +399,7 @@ void work(native::Job& j, const Sys& s, Later* later) { // the count of what sti
     for (j.get(s.before + 0x158, 4); !std::atomic_ref<const u32>(*(const u32*)(s.was + 0x158)).load();) look_again(j, s.before + 0x158); // the answers to its rays
     I seed = words(o + 0x150); Spot at{ e, o, num(o + 0xE0), 0, quad(s.par + 0x10), {}, e[0xA20] != 0 }; at.dt = at.now - num(o + 0xD0); if (!at.in_world) at.body_turn = to_turn(o + 0x20);
     const u32 CHUNK = 0x10000 / SMALL, born_ea = word(s.is + 0xA4); u8* const born = s.born ? j.out(born_ea, s.born * SMALL) : nullptr; u32 made = 0; if (born) j.get(born_ea, s.born * SMALL); Moves moves; if (s.parts) moves.read(e, s.par, at.dt); // (the program has room for so many at a time, and moves them when it is full)
-    Box emitters, box; u32 due = 0, going = 0; const bool off = e[0xCA8]; { const u32 ea = word(s.is + 0x84), size = s.emitters * 80; u8* to = j.out(ea, size); for (u32 i = 0; i < s.emitters; i++, to += 80) { const u8* from = s.from + i * 80; const Place p = place(at, seed, s.emitter[i], from, emitters); going += word(from) != 3 && !o[0x121]; memcpy(to, from, 80); if (const u32 told = word(s.par + 8); told && word(s.emitter[i] + 0x1010)) { enter(j, told + 0x18); j.get(told, 32); leave(j, told + 0x18); } // (nothing to tell the sound, but it looks)
+    Box emitters, box; u32 due = 0, going = 0; const bool off = e[0xCA8]; { const u32 ea = word(s.is + 0x84), size = s.emitters * 80; u8* to = j.out(ea, size); for (u32 i = 0; i < s.emitters; i++, to += 80) { const u8* from = s.from + i * 80; const Place p = place(at, seed, s.emitter[i], from, emitters); going += word(from) != 3 && !o[0x121]; memcpy(to, from, 80); if (const u32 told = word(s.par + 8); told && word(s.emitter[i] + 0x1010)) heard(j, told, to, (u32)(s.emitter[i] - g_mem));
         auto bear = [&](const Place& p, u32 n) { if (made == s.born || !n) return; Births b(at, seed, s.emitter[i], p, n);
             for (u32 k = 0; k < n && made < s.born; k++) { b.one(born + made++ * SMALL); if (made % CHUNK == 0 || made == s.born) { u8* c = born + (made - 1) / CHUNK * CHUNK * SMALL; move<SMALL>(moves, seed, c, c, (u32)(born + made * SMALL - c) / SMALL, box, true); } } };
         if (!off) bear(p, (u32)std::max((int)num(from + 12), 0)); else if (s.born) for (u32 k = 0; k < s.extra; k++) bear(moved_to(at, p, s.spots + k * 48), at_spot(s.emitter[i], s.spots + k * 48));
