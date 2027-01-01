@@ -13,7 +13,7 @@
 // With KZ_PARTICLE_GROUPS a job is up to sixteen of them, with their light and their vertices (particle_groups.h).
 // What it takes from the job manager is only the call that ends its input (+44): it needs no tags for transfers, and nobody misses them (a bit is set and cleared that only those two calls look at; giving one back also carries on with
 // fetching the next job, which the job manager does anyway before it starts it).
-// Left to the program: objects (particles of 352 bytes) that go with something in the scene when they end, those whose hits are heard, and what no tape has shown.
+// Left to the program: objects (particles of 352 bytes) whose hits are heard, and what no tape has shown.
 #include "job_tapes.h"
 #include "particle_groups.h"
 #include "probes.h"
@@ -227,10 +227,13 @@ struct Rays { native::Job& j; bool ask; u8* ray; u32 answers, n; u32 scene; };
 // What the main thread is asked to do in the scene: 96 bytes each from +160 of it on, counted at +30160. +0 what: 2 and 6: an object has ended, what belongs to it (+C4, +D0) may go; 5: this system has new ones (an effect with +7C); 8: what belongs to it (+D0) moves, +20 its
 // matrix (only here). +10 whom it is about
 void ask(native::Job& j, u32 scene, u32 what, u32 whom, const u8* matrix = nullptr) {
-    const u32 ea = scene + 0x160 + count(j, scene + 0x30160, 1) * 96; u8* t = j.out(ea, 96); memset(t, 0, 32); st32(t, what); st32(t + 16, whom); if (matrix) memcpy(t + 32, matrix, 64); j.wrote(ea, 96);
+    const u32 ea = scene + 0x160 + count(j, scene + 0x30160, 1) * 96; u8* t = j.out(ea, 96); memset(t, 0, 32); st32(t, what); st32(t + 16, whom); if (matrix) memcpy(t + 32, matrix, 64); j.wrote(ea, 96); j.unread(ea + 4, 12); j.unread(ea + 20, 12); if (!matrix) j.unread(ea + 32, 64); // (there the program leaves what lay on its stack)
 }
 float slip_of(const u8* m, const u8* p) { const float v = fma(num(m + 0x21C), (float)(s16)ld16((u8*)p + 0x74) * OF_LIFE, num(m + 0x218)), w = v > 1.f ? 1.f : v; return 0 > w ? 0.f : w; }
 bool hit(const u8* answer) { const float t = num(answer + 0x10); return t > 0 && 1.f > t; }
+void ends(const Rays& r, const u8* p, u32 n, float step) { // what belongs to those that are over goes: the main thread is asked, for all of these before the first of them moves
+    for (; n; n--, p += BIG) { const u32 a = word(p + 0xC4), b = word(p + 0xD0); if (!(a | b) || aged(ld16((u8*)p + 0x76), num(p + 0x20), step) != 0x7FFF) continue; if (a) ask(r.j, r.scene, 2, a); if (b) ask(r.j, r.scene, 6, b); }
+}
 void struck(const Moves& m, I& seed, u8* p, u32 n, const u8*& answer, const u8* end) {
     for (; n; n--, p += BIG) {
         if (!(p[0x154] & 4)) continue; const u8* const a = answer; if (a != end) answer += 80; if (a == end || !hit(a)) { p[0x154] &= ~1; continue; }
@@ -370,10 +373,10 @@ Place moved_to(const Spot& s, const Place& p, const u8* spot) {
 // ---- the job
 struct Sys { u32 before, after, shared, vertices; const u8 *was, *is, *par, *effect, *object, *from; const u8* spots; u32 object_ea, emitters, parts, born, extra; const u8* emitter[16]; };
 const char* objects(native::Job& j, const Sys& s) { // those of 352 bytes: is there anything that is not done here?
-    const u8 *e = s.effect, *m = e + 0xA40, *p = j.in(word(s.was + 0xA4)); const bool rays = m[3] & 0x40, sound = rays && m[0x240] && ld16((u8*)m + 0x23C); const float step = (num(s.object + 0xE0) - num(s.object + 0xD0)) * 32767.f; if (word(s.is + 0x90) != 1 || word(s.is + 0x94) != BIG || (s.born && (word(s.was + 0x90) != 1 || word(s.was + 0x94) != BIG))) return "objects of another kind"; if (e[0xA20]) return "objects with (+A20)"; if (rays && word(s.is + 0x150) < s.parts) return "objects, more than rays"; if (sound && !word(s.was + 0x158)) return "objects that are heard, without answers"; // (+158: the answers are there)
+    const u8 *e = s.effect, *m = e + 0xA40, *p = j.in(word(s.was + 0xA4)); const bool rays = m[3] & 0x40, sound = rays && m[0x240] && ld16((u8*)m + 0x23C); if (word(s.is + 0x90) != 1 || word(s.is + 0x94) != BIG || (s.born && (word(s.was + 0x90) != 1 || word(s.was + 0x94) != BIG))) return "objects of another kind"; if (e[0xA20]) return "objects with (+A20)"; if (rays && word(s.is + 0x150) < s.parts) return "objects, more than rays"; if (sound && !word(s.was + 0x158)) return "objects that are heard, without answers"; // (+158: the answers are there)
     const u8 *a = rays ? j.in(word(s.was + 0x164)) : nullptr, *const end = rays ? a + word(s.was + 0x154) * 80 : nullptr;
     for (u32 n = s.parts - s.born; n; n--, p += BIG) {
-        if (word(p + 0xC8) || ((word(p + 0xC4) || word(p + 0xD0)) && (aged(ld16((u8*)p + 0x76), num(p + 0x20), step) == 0x7FFF || m[0x229]))) return word(p + 0xC8) ? "an object that owns (+C8)" : "an object that owns something ends"; // it gives back what belongs to it
+        if (word(p + 0xC8)) return "an object that owns (+C8)";
         if (a != end && p[0x154] & 4) { if (sound && hit(a) && length(quad(p + 0x10)) > num(m + 0x244)) return "an object that hits, heard"; a += 80; }
     }
     return nullptr;
@@ -423,9 +426,9 @@ void work(native::Job& j, const Sys& s, Later* later) { // the count of what sti
     u32 left = 0; const u32 old = s.parts - s.born; if (old) {
         const u32 ea = born_ea + s.born * one; const u8* const from = j.get(word(s.was + 0xA4), old * one); u8* const to = j.out(ea, old * one);
         if (!big) left = move<SMALL>(moves, seed, from, to, old, box, false);
-        else {
+        else { const float step = moves.dt * 32767.f;
             const u8* answer = hits ? j.in(word(s.was + 0x164)) : nullptr, * const end = hits ? answer + word(s.was + 0x154) * 80 : nullptr; // (what they hit comes first, for as many as the program has at a time: the random numbers come in that order)
-            if (answer == end) left = move<BIG>(moves, seed, from, to, old, box, false, &rays); else for (u32 at = 0, n; at < old; at += n) { n = std::min(old - at, 0x10000 / BIG); u8* t = to + left * BIG; memcpy(t, from + at * BIG, n * BIG); struck(moves, seed, t, n, answer, end); left += move<BIG>(moves, seed, t, t, n, box, false, &rays); }
+            const bool met = answer != end; for (u32 at = 0, n; at < old; at += n) { n = std::min(old - at, CHUNK); const u8* c = from + at * BIG; u8* const t = to + left * BIG; if (met) { memcpy(t, c, n * BIG); struck(moves, seed, t, n, answer, end); c = t; } ends(rays, c, n, step); left += move<BIG>(moves, seed, c, t, n, box, false, &rays); }
         }
         j.wrote(ea, left * one);
     }
