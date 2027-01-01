@@ -12,6 +12,7 @@
 #include "ray_memory.h"
 #include "raycast_job.h"
 #include "halves.h"
+#include "manager.h"
 #include "skin.h"
 #include "hzb.h"
 #include "services.h"
@@ -366,6 +367,86 @@ static bool help_rays(Worker& me) { // a worker that has nothing to do: a piece 
     ((const RayJob*)j->what)->cast(me, a, c); Shares::done(*j); return true;
 }
 
+// ---- KZ_MANAGER_NATIVE=1 (off unless set): the job manager natively, for jobs that are done natively themselves. The list, and how it is left for others: manager.h. Here is what goes round a job, and who is at it when.
+// run_policy begins with the native loop, before the translated manager is even loaded. At an entry that is not for it the translated manager starts as always, and takes that entry itself. Where it would take one more (a job's call of +44) it
+// asks the scheduler whether somebody else needs the worker, and if the next entry is one for here it is told so: it then finishes its job, puts everything back and leaves, as it does many times a frame anyway, and the loop goes on.
+// A job that the native program gives back has been taken already. So the translated manager is started where it has just taken an entry, with this one (taken_already).
+// =2, a test of that way out: every 16th job is given back, whether the native program could do it or not.
+static int manager_way() { static const int way = [] { const char* e = getenv("KZ_MANAGER_NATIVE"); return e && !plain_loads && !job_tapes::on && !spu_jobs_checked && !spu_loads_checked ? atoi(e) : 0; }(); return way; }
+namespace {
+// The programs that it does, how many bytes of arguments they read, which rooms they ask for (a bit each), and from which they read an input. Looked at for each: of the job manager they ask for no more than native_ext knows, and nothing is
+// left to it to be put back. (Not wws27 and the other sound programs: they hand buffers on in the local store, and have some put back; they are few.)
+constexpr struct Cover { const char* program; u32 arguments, rooms, inputs; } COVERS[] = { { "wws00", 16, 7, 2 }, { "wws01", 12, 1, 0 }, { "wws02", 16, 1, 0 }, { "wws03", 4, 1, 0 }, { "wws04", 112, 3, 0 }, { "wws05", 80, 0x13, 0x12 }, { "wws23", 12, 0x1F, 0x1E }, { "wws24", 12, 15, 0 } };
+struct Known { const SpuProgram* p = nullptr; const native::Whole* w = nullptr; u32 which = 0; };
+enum Why : u32 { LATER, NO_NATIVE, FORM, GIVEN_BACK, WHYS, FINE }; constexpr const char* WHY[WHYS] = { "the translated manager had it already", "no native version", "of a form that is not known", "given back" };
+struct { std::atomic<u64> all{ 0 }, visits{ 0 }, native_[std::size(COVERS)]{}, others[128][WHYS]{}; } man_count;
+}
+static Known covered(u32 image) { // which program lies there in main memory, and its native version, if that is switched on
+    static thread_local struct { u32 ea = 0; Known k; } seen[32]; auto& s = seen[image >> 7 & 31]; const SpuProgram* const p = spu_image_at(image); if (s.ea == image && s.k.p == p) return s.k;
+    s.ea = image; s.k = { p }; if (p) for (u32 i = 0; i < std::size(COVERS); i++) if (!strcmp(p->name, COVERS[i].program)) s.k = { p, native::whole(*p, ld32(g_mem + image + 0x10)), i }; return s.k;
+}
+static Why judge(const u8* commands, u32 size, manager::Plan& plan, Known& k) { // can this job be done here?
+    if (!manager::read(commands, size, plan)) return FORM; const manager::Room& r = plan.room[plan.program]; k = covered(r.ea); if (!k.w) return NO_NATIVE; const Cover& c = COVERS[k.which];
+    if (size - plan.arguments < c.arguments || ~plan.made & c.rooms || (!k.p->pic && r.page << 10 != k.p->link_base)) return FORM; for (u32 left = c.inputs; left; left &= left - 1) if (const u32 i = (u32)std::countr_zero(left); !(plan.filled >> i & 1) || !(plan.room[i].how & manager::LOADED)) return FORM; return FINE;
+}
+static bool next_is_ours(Worker& me, u32 list) { manager::Entry e; manager::Plan plan; Known k; const manager::Found f = manager::look(list, e); me.man.why = f == manager::JOB ? judge(g_mem + e.commands, e.size, plan, k) : f == manager::OTHER ? FORM : LATER; return me.man.why == FINE; }
+static void man_tell(u64 more) { // how many jobs went which way, each time that their number has doubled
+    const u64 was = man_count.all.fetch_add(more), now = was + more; if (now < 1024 || std::bit_width(was) == std::bit_width(now)) return; std::string a, b; u64 ours = 0; char s[120];
+    for (u32 i = 0; i < std::size(COVERS); i++) if (const u64 n = man_count.native_[i].load()) { ours += n; snprintf(s, sizeof s, " %s %llu", COVERS[i].program, (unsigned long long)n); a += s; }
+    for (u32 i = 0; i < kSpuProgramCount && i < 128; i++) for (u32 w = 0; w < WHYS; w++) if (const u64 n = man_count.others[i][w].load()) { snprintf(s, sizeof s, " %s %llu (%s)", kSpuPrograms[i]->name, (unsigned long long)n, WHY[w]); b += s; }
+    kz_log("KZ_MANAGER_NATIVE: %llu jobs, %llu of them without the translated manager, in %llu visits:%s; with it:%s", (unsigned long long)now, (unsigned long long)ours, (unsigned long long)man_count.visits.load(), a.c_str(), b.empty() ? " none" : b.c_str());
+}
+static void man_other(Worker& me, const SpuProgram& p, bool given) { // the translated manager runs a job
+    u32 why = NO_NATIVE; for (auto& c : COVERS) if (!strcmp(p.name, c.program) && native::takes(p)) why = given ? GIVEN_BACK : me.man.why == FORM ? FORM : LATER; me.man.why = LATER;
+    for (u32 i = 0; i < kSpuProgramCount && i < 128; i++) if (kSpuPrograms[i] == &p) man_count.others[i][why].fetch_add(1, std::memory_order_relaxed); man_tell(1);
+}
+// What a native job asks of the job manager (Job::manager): the addresses in its context are the places of the questions themselves. No job is loaded meanwhile, so most of it needs no more than an answer.
+static u32 native_ext(SpuThread& s, u32 target) {
+    Worker& me = *(Worker*)s.owner; SpuContext& c = s.c; RayJob::put_back(me, s);
+    switch (target) {
+    case 0x34: { const u32 k = spu_word0(c.r[4]) & 15, e = ls32(s, manager::AT_ROOMS + k * 4), d = manager::AT_BUFFERS + k * 8; if (!e) spu_die(s, "asks for room %u, which the job does not have", k); c.r[3] = _mm_set_epi32((int)(k << 24), (int)((e >> 24) << 24 | (e >> 16 & 255) << 8), (int)(ls32(s, d + 4) & ~15u), (int)((ls32(s, d) & 0x3FFF00) >> 4)); break; } // {which, where / 4 and how large / 4, what it is filled from, how much of it}
+    case 0x3C: { const u32 k = 31 - (u32)std::countl_zero(~me.man.tags); if (me.man.tags == ~0u) spu_die(s, "wants more numbers for transfers than there are"); me.man.tags |= 1u << k; c.r[3] = spu_pref(k); break; } // the highest that is free. No transfer of a native job needs one
+    case 0x40: me.man.tags &= ~(1u << (spu_word0(c.r[3]) & 31)); break;
+    case 0x44: break;                                        // it has what it needs: the next may be loaded. Nothing is, here: one that is taken and waits for this one to end is a job that nobody else can do
+    default: spu_die(s, "a native job asks the job manager for +%X, which the native one does not know", target);
+    }
+    return spu_word0(c.r[0]) & kSpuLsMask;
+}
+namespace {
+struct ByHand { Worker& me; SpuThread& s; const u32 wid, list; manager::Plan plan; Known k; u32 n = 0, did[std::size(COVERS)]{};
+    ByHand(Worker& me, u32 wid, const SpuProgram& policy) : me(me), s(*me.spu), wid(wid), list((u32)me.in->w[wid].arg) {
+        spu_reset(s); kernel_area(s, me, wid); s.name = policy.name; s.ext = native_ext; s.stop = nullptr; s.event = port_event; s.c.program = &policy; s.loads = 0; s.later_n = 0; s.in_place = false; s.image = nullptr; me.job = nullptr; me.man.look_at = 0;
+        u8* const c = s.ls + manager::AT_CONTEXT; memset(c, 0, 0x80); st32(c, me.num); st32(c + 4, KERNEL_TAG); st32(c + 12, me.in->ea); for (u32 k = 0x30; k <= 0x50; k += 4) st32(c + k, k); ls_w32(s, manager::AT_LIST, list); ls_w32(s, manager::AT_JOB, 0);
+    }
+    ~ByHand() { s.later_n = 0; s.c.program = nullptr; man_count.visits.fetch_add(1, std::memory_order_relaxed); if (!n) return; me.in->jobs += n; for (u32 i = 0; i < std::size(COVERS); i++) if (did[i]) man_count.native_[i].fetch_add(did[i], std::memory_order_relaxed); man_tell(n); }
+    bool known(const manager::Entry& e) { u8* const c = s.ls + manager::AT_COMMANDS; memcpy(c, g_mem + e.commands, e.size); me.man.why = judge(c, e.size, plan, k); if (me.man.why == FINE && !manager::lay_out(s, plan, k.p)) me.man.why = FORM; return me.man.why == FINE; }
+    bool run(const manager::Entry& e) { // as in policy_ext, for a job whose inputs are only noted down
+        if (memcmp(s.ls + manager::AT_COMMANDS, g_mem + e.commands, e.size)) return false; // (what was looked at is what was taken: a list is not emptied while a worker is at it. If ever it is, the translated manager reads the commands for itself)
+        if (static thread_local u32 test; manager_way() == 2 && ++test % 16 == 0) return false;
+        ls_w32(s, manager::AT_CONTEXT + 0x10, wid << 16 | e.taken); ls_w32(s, manager::AT_CONTEXT + 0x20, manager::AT_COMMANDS + plan.arguments); s.c.r[1] = spu_pref(manager::STACK); s.c.r[3] = spu_pref(manager::AT_CONTEXT); s.c.r[4] = _mm_setzero_si128(); me.man.tags = 0xFF;
+        const SpuProgram& p = *k.p; const u64 t0 = jobs_on ? gcm_time_ns() : 0, a0 = audit::on ? audit::now() : 0; s.name = p.name; if (trace) kz_log("SPU %08X.%u workload %d: job %s, natively", me.in->ea, me.index, me.wid, p.name); bool done;
+        { RayJob rays(me, s, p, k.w->entry); BeforeRun kept(s, p.name); TouchRun touch(s, me, p.name); JobSpan span(me, p.name); if (raycast::on) rays.share(); done = native::run(*k.w, s, plan.room[plan.program].page << 10); if (!done) RayJob::put_back(me, s); span.end(); }
+        if (audit::on) audit::count(audit::SPU_RUN_NS, audit::now() - a0); s.name = me.policy->name; s.later_n = 0; if (!done) return false; n++; did[k.which]++; if (jobs_on) { const u64 ns = gcm_time_ns() - t0; if (job_stats) job_count(p.name, ns); timeline(p.name, me.index | GetCurrentProcessorNumber() << 16, (u32)ns); } return true;
+    }
+    bool stay() { const u64 now = kz_timebase(); if (now < me.man.look_at) return true; me.man.look_at = now + 0x3000; return poll_workload(me) == wid; } // the scheduler is asked as often as the original does it: after the first job, and then every 154 us
+    void wake(u32 ready) { kick(*me.in, hands_wanted(*me.in, wid, ready), 1u << me.in->w[wid].group); }
+};
+}
+static bool manager_fits(Worker& me, const Workload& w) { // a list that this can work on? (me.policy is set)
+    if (!manager_way() || me.num > 5 || w.arg >> 32 /* where the jobs are to be recorded: nowhere, in the game */ || w.arg & 127 || !w.arg || !(me.policy = spu_image_at(w.module)) || strcmp(me.policy->name, "policy0") || !spu_lookup(*me.policy, 0, 0x30A8)) return false;
+    static const bool any = [] { std::string t; for (auto& c : COVERS) for (u32 i = 0; i < kSpuProgramCount; i++) if (!strcmp(kSpuPrograms[i]->name, c.program)) if (const auto* n = native::whole(*kSpuPrograms[i], 0x30)) t += std::string(t.empty() ? " " : ", ") + n->name + " (" + c.program + ")";
+        kz_log("KZ_MANAGER_NATIVE=%d: %s%s", manager_way(), t.empty() ? "no program that it could do is switched on" : "these jobs go without the translated job manager:", t.c_str()); return !t.empty(); }(); return any;
+}
+// The translated manager asks what to run next, before it takes one more. The scheduler itself every 154 us, as always; in between only: is the next one for the native loop?
+static u32 man_select(Worker& me, SpuThread& s) { const u64 now = kz_timebase(); u32 to = (u32)me.wid; if (now >= me.man.look_at) { me.man.look_at = now + 0x3000; to = poll_workload(me); } if (to != (u32)me.wid || !next_is_ours(me, ls32(s, manager::AT_LIST))) return to; me.man.again = true; return WKL_SYSTEM; }
+// The local store and the registers as the translated manager has them when it has just taken an entry (at 030A8): what it does at its start (00A10, 02C40), and what the function that takes one (02468) answers
+static u32 taken_already(SpuThread& s, const Worker& me, u32 wid, const manager::Entry& e) {
+    const auto quad = [&](u32 at, u32 a, u32 b, u32 c, u32 d) { st32(s.ls + at, a); st32(s.ls + at + 4, b); st32(s.ls + at + 8, c); st32(s.ls + at + 12, d); }; const Workload& w = me.in->w[wid]; const u32 list = (u32)w.arg, sp = ls32(s, 0x1540), room = ls32(s, 0x1544); const u8* const l = g_mem + list;
+    quad(sp, sp + 32, room + 32, 32, 32); quad(sp + 16, 0, 0, 0, 0); quad(sp + 32, 0, 0, 0, 0); quad(0, 0x30014580, 0x30014580, 0x30014580, 0x30014580); quad(0x3E000, 0x71077345, 0x71077345, 0x71077345, 0x71077345); // its stack; where interrupts go: to 00A2C; a mark at the end of the jobs' stack
+    quad(0x14E0, 0, list, 0, 0); quad(0x13F0, list, 0, 0, 0); quad(0x1330, me.num, KERNEL_TAG, 0, me.in->ea); quad(0x1400, wid, 0, w.module, w.unique); quad(0xD80, 0xB00, 0xB00, 0xB00, 0xB00); quad(0x1570, 0x2D48, 0x2D48, 0x2D48, 0x2D48); spu_wrch(s.c, 1, SPU_EV_STALL);
+    s.c.r[1] = _mm_set_epi32((int)sp, (int)room, 0, 0); s.c.r[3] = pref64(e.value); s.c.r[4] = spu_pref(e.taken); s.c.r[5] = _mm_set_epi32((int)e.kind, (int)ld32((u8*)l + 12), (int)ld32((u8*)l), (int)ld32((u8*)l + 4)); return 0x30A8;
+}
+
 // Policy module. Everything outside the running program ends up in policy_ext: kernel calls, jobs, and jobs calling back.
 static u32 policy_ext(SpuThread& s, u32 target) {
     Worker& me = *(Worker*)s.owner; SpuContext& c = s.c; const SpuProgram& pm = *me.policy; u32 ret = spu_word0(c.r[0]) & kSpuLsMask;
@@ -376,9 +457,10 @@ static u32 policy_ext(SpuThread& s, u32 target) {
     if (target == KERNEL_EXIT) return kSpuExit;
     if (target == KERNEL_SELECT) {
         if (spu_word0(c.r[3]) != 1) spu_die(s, "SPURS kernel select with argument %X", spu_word0(c.r[3]));
-        { u32 to = 0; extern bool spu_on_tape(SpuThread&, u32&, bool); if (me.answers) to = me.answered < me.answers->size() ? (*me.answers)[me.answered++] : 0; else if (!spu_on_tape(s, to, false)) { to = poll_workload(me); spu_on_tape(s, to, true); } c.r[3] = spu_pref(to); } return ret;
+        { u32 to = 0; extern bool spu_on_tape(SpuThread&, u32&, bool); if (me.answers) to = me.answered < me.answers->size() ? (*me.answers)[me.answered++] : 0; else if (!spu_on_tape(s, to, false)) { to = me.man.on ? man_select(me, s) : poll_workload(me); spu_on_tape(s, to, true); } c.r[3] = spu_pref(to); } return ret;
     }
     if (target - LS_POLICY < pm.mem_size) { // a job uses the job API
+        if (me.man.on && target == ls32(s, manager::AT_CONTEXT + 0x44)) ls_w32(s, 0x1530, 0); // the scheduler is to be asked now, not only when 154 us are over (man_select)
         u8* const mem = c.mem; const int loads = s.loads; if (!plain_loads) { s.loads = 1; c.mem = nullptr; } RayJob::put_back(me, s); auto run = [&] { return spu_run(c, pm, LS_POLICY, target, ret); }; const u32 r = me.skin ? me.skin->call(target, run) : run(); s.loads = loads; c.mem = mem; return r;
     }
     // A job. The job manager keeps the module's address at 0x1320.
@@ -389,12 +471,12 @@ static u32 policy_ext(SpuThread& s, u32 target) {
         spu_settle(s); auto* p = g->p; const char* caller = s.name; s.name = p->name; u32 r = spu_run(c, *p, g->base, target, ret); s.name = caller; return r;
     }
     if (!me.job || target - base >= me.job->mem_size) spu_die(s, "branch to %05X, which belongs to no known module (job module at %05X)", target, base);
-    s.name = me.job->name; me.in->jobs++; if (trace) kz_log("SPU %08X.%u workload %d: job %s", me.in->ea, me.index, me.wid, s.name);
+    const bool given = std::exchange(me.man.given, false); if (me.man.on) man_other(me, *me.job, given); s.name = me.job->name; me.in->jobs++; if (trace) kz_log("SPU %08X.%u workload %d: job %s", me.in->ea, me.index, me.wid, s.name);
      static const u32 dbg_post = getenv("KZ_DBG_POST") ? atoi(getenv("KZ_DBG_POST")) : 0; extern thread_local std::string* dbg_dma; std::string dbg_text; const bool dbg = dbg_post && gcm_flips() >= dbg_post && gcm_flips() < dbg_post + 3 && me.job->name[0] == 'w' && atoi(me.job->name + 3) >= 6 && atoi(me.job->name + 3) <= 22;
      if (dbg) { char b[64]; snprintf(b, sizeof b, "POST flip %u spu %u %s r3 %X:", gcm_flips(), me.index, me.job->name, spu_word0(c.r[3])); dbg_text = b; const u32 cx = spu_word0(c.r[3]) & kSpuLsMask; for (u32 i = 0; i < 0x40; i += 4) { snprintf(b, sizeof b, " %08X", ls32(s, cx + i)); dbg_text += b; } const u32 u = ls32(s, cx + 0x20) & kSpuLsMask; dbg_text += " USER"; for (u32 i = 0; i < 0x100; i += 4) { snprintf(b, sizeof b, " %08X", ls32(s, u + i)); dbg_text += b; } dbg_text += " DMA"; c.mem = nullptr; dbg_dma = &dbg_text; }
      const SpuProgram* ran = me.job; const u64 a0 = audit::on ? audit::now() : 0; static const SpuProgram* probes = [] { for (u32 i = 0; i < kSpuProgramCount; i++) if (!strcmp(kSpuPrograms[i]->name, "wws05")) return kSpuPrograms[i]; return (const SpuProgram*)nullptr; }();
      spu_forget_used(s, *ran); const u32 had = s.later_no; const bool ours = s.later_n && native::takes(*ran); if (s.later_n && !spu_jobs_checked && !(spu_probes_in_place && ran == probes) && !ours) spu_settle_for(s, *ran); if (spu_loads_checked) spu_loads_check(s, *ran); const int loads = s.loads; if (loads) c.mem = spu_direct; s.loads = 0; // what the job itself loads it wants at once
-     u32 r; if (job_tapes::on && (!job_tapes::rare || (!strcmp(me.job->name, "wws02") && job_tapes::update_rare(s, base))) && job_tapes::due(s, *me.job)) r = job_tapes::record(s, *me.job, base, target, ret); else if (spu_jobs_checked && loads) r = spu_job_check(s, *me.job, base, target, ret); else { RayJob rays(me, s, *ran, target - base); SkinJob skin(s, *ran, target - base); if (skin.on()) me.skin = &skin; struct Off { Worker& w; ~Off() { w.skin = nullptr; } } off{ me }; BeforeRun kept(s, ran->name); TouchRun touch(s, me, ran->name); JobSpan span(me, ran->name); if (raycast::on) rays.share(); if (!skin.on() && native::job(s, *me.job, base, target)) r = ret; else { if (ours) spu_settle_for(s, *ran); if (!raycast::on) rays.share(); r = spu_run(c, *me.job, base, target, ret); } span.end(); } for (u32 k = 0; k < s.later_n; k++) if ((s32)(s.later[k].no - had) < 0) s.later[k].used = true; if (audit::on) audit::count(audit::SPU_RUN_NS, audit::now() - a0); s.loads = loads; if (loads) c.mem = nullptr; if (dbg) { dbg_dma = nullptr; c.mem = g_mem; static FILE* const f = fopen("build/runs/post.txt", "w"); dbg_text += "\n"; fwrite(dbg_text.data(), 1, dbg_text.size(), f); fflush(f); } s.name = pm.name; if (jobs_on) { u64 n = gcm_time_ns() - t0; if (job_stats) job_count(ran->name, n); timeline(ran->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); } return r;
+     u32 r; if (job_tapes::on && (!job_tapes::rare || (!strcmp(me.job->name, "wws02") && job_tapes::update_rare(s, base))) && job_tapes::due(s, *me.job)) r = job_tapes::record(s, *me.job, base, target, ret); else if (spu_jobs_checked && loads) r = spu_job_check(s, *me.job, base, target, ret); else { RayJob rays(me, s, *ran, target - base); SkinJob skin(s, *ran, target - base); if (skin.on()) me.skin = &skin; struct Off { Worker& w; ~Off() { w.skin = nullptr; } } off{ me }; BeforeRun kept(s, ran->name); TouchRun touch(s, me, ran->name); JobSpan span(me, ran->name); if (raycast::on) rays.share(); if (!skin.on() && !given && native::job(s, *me.job, base, target)) r = ret; else { if (ours) spu_settle_for(s, *ran); if (!raycast::on) rays.share(); r = spu_run(c, *me.job, base, target, ret); } span.end(); } for (u32 k = 0; k < s.later_n; k++) if ((s32)(s.later[k].no - had) < 0) s.later[k].used = true; if (audit::on) audit::count(audit::SPU_RUN_NS, audit::now() - a0); s.loads = loads; if (loads) c.mem = nullptr; if (dbg) { dbg_dma = nullptr; c.mem = g_mem; static FILE* const f = fopen("build/runs/post.txt", "w"); dbg_text += "\n"; fwrite(dbg_text.data(), 1, dbg_text.size(), f); fflush(f); } s.name = pm.name; if (jobs_on) { u64 n = gcm_time_ns() - t0; if (job_stats) job_count(ran->name, n); timeline(ran->name, me.index | GetCurrentProcessorNumber() << 16, (u32)n); } return r;
 }
 // job_tapes.h: a worker that plays jobs from a tape, and tasks that run to their end without a wait (the engine's five)
 static u32 task_ext(SpuThread& s, u32 target); static u32 task_stop(SpuThread& s, u32 signal, u32 pc);
@@ -409,7 +491,7 @@ SpuThread& stage_set(Stage& g, const job_tapes::Job& j, const std::vector<u32>* 
 bool stage_skin(SpuThread& t, const job_tapes::Job& j, u32& back) { // KZ_SKIN on tape: as the game runs it (policy_ext), or the player would time the translated program
     Worker& w = *(Worker*)t.owner; SkinJob skin(t, *j.program, j.target - j.base); if (!skin.on()) return false; w.skin = &skin; struct Off { Worker& w; ~Off() { w.skin = nullptr; } } off{ w }; back = spu_run(t.c, *j.program, j.base, j.target, j.ret); return true;
 }
-static void run_policy(Worker& me, u32 wid) {
+static void translated_manager(Worker& me, u32 wid, const manager::Entry* given) { // given: it has this one already
     SpuThread& s = *me.spu; Workload& w = me.in->w[wid];
     if (w.size > LS_IMAGE + 0x1000 - LS_POLICY) kz_fatal(nullptr, "SPURS policy module %08X is too large (%X)", w.module, w.size);
     memcpy(s.ls + LS_POLICY, P(w.module), w.size);
@@ -418,8 +500,16 @@ static void run_policy(Worker& me, u32 wid) {
     s.later_n = 0; s.in_place = false; s.image = nullptr; static const bool turns = [] { const char* e = getenv("KZ_LOADS"); return e && *e == '2'; }(); // KZ_LOADS=0: load everything; 2: every other two seconds, to compare the frame times (tools/bench/turns.py)
     s.loads = plain_loads || (turns && gcm_time_ns() / 2000000000 % 2) || strcmp(me.policy->name, "policy0") ? 0 : spu_probes_in_place ? 2 : 1; if (s.loads) s.c.mem = nullptr;
     s.c.r[0] = spu_pref(KERNEL_EXIT); s.c.r[3] = spu_pref(0x100); s.c.r[4] = pref64(w.arg);
-    spu_run(s.c, *me.policy, LS_POLICY, me.policy->entry, KERNEL_EXIT); s.later_n = 0; s.loads = 0;
+    spu_run(s.c, *me.policy, LS_POLICY, given ? taken_already(s, me, wid, *given) : me.policy->entry, KERNEL_EXIT); s.later_n = 0; s.loads = 0;
     if (!s.held.empty()) spu_die(s, "the policy module left with stalled DMA lists");
+}
+static void run_policy(Worker& me, u32 wid) {
+    const Workload& w = me.in->w[wid]; if (!(me.man.on = manager_fits(me, w))) return translated_manager(me, wid, nullptr);
+    for (bool more = true; more;) {
+        manager::Entry e; manager::End end; { ByHand h(me, wid, *me.policy); end = manager::jobs(h, h.list, me.in->ea, wid, me.num, e); } if (end == manager::EMPTY || end == manager::LEAVE) break;
+        me.man.again = false; me.man.given = end == manager::BACK; me.man.look_at = 0; translated_manager(me, wid, me.man.given ? &e : nullptr); more = me.man.again;
+    }
+    me.man.on = false;
 }
 
 // Tasks
