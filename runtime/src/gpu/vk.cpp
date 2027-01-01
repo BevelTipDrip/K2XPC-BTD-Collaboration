@@ -696,24 +696,25 @@ static u32 pace_take(VkSemaphore& acquire, u64& held) { // the recorder: an imag
 
 // ---- recorder
 static struct { u64 draws = 0, calls = 0, say = 100000; } merged; // (the recorder's alone)
+static struct { bool on = false; u64 at = 0, t[8]{}, n[8]{}; void lap(int k) { if (on) { const u64 x = __rdtsc(); t[k] += x - at; n[k]++; at = x; } } } rec_part; // KZ_RECORD_CLOCK=2: by kind of command. 0 a pass begins, 1 ends, 2 other work, 3 pixel counts, 4 a draw's pipeline, 5 its sets, 6 its state, 7 the draw itself
 static void record_draws(VkCommandBuffer cb, Batch& b) {
     u32 pass_index = 0, draws_seen = 0, pass_draws = 0; auto mark = [&](u64 what) { if (b.marks.size() < MARKS - 2) { vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, b.times, 2 + (u32)b.marks.size()); b.marks.push_back(what); } }; if (marks_on) mark(0); // uploads and vertices
     VkPipeline pipe = VK_NULL_HANDLE; VkDescriptorSet tex = VK_NULL_HANDLE; u32 vs = ~0u, fs = ~0u; DrawState s; bool fresh = true; u32 ix_kind = 0, pass_w = 0, pass_h = 0; float vz0 = -1, vz1 = -1; bool in_pass = false;
     for (size_t at = 0; at < b.cmds.size(); at++) { const Cmd& c = b.cmds[at]; switch (c.type) {
     case Cmd::PASS: {
         const PassBegin& p = b.passes[c.index]; VkRenderPassBeginInfo bi{ VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO }; bi.renderPass = p.rp; bi.framebuffer = p.fb; bi.renderArea = { { 0, 0 }, { p.w, p.h } };
-        vkCmdBeginRenderPass(cb, &bi, VK_SUBPASS_CONTENTS_INLINE); in_pass = true; pass_index = c.index; pass_draws = draws_seen; pass_w = p.w; pass_h = p.h; vz0 = -1; break; }
-    case Cmd::END: vkCmdEndRenderPass(cb); in_pass = false; if (marks_on) mark(1ull << 63 | (u64)(draws_seen - pass_draws) << 16 | pass_index); break;
-    case Cmd::FN: b.fns[c.index](cb); if (marks_on && !in_pass) mark(1ull << 62 | c.index); pipe = VK_NULL_HANDLE; tex = VK_NULL_HANDLE; vs = fs = ~0u; fresh = true; vz0 = -1; break; // may have bound its own state
-    case Cmd::QUERY: vkCmdBeginQuery(cb, b.queries, c.index, vk.feat.occlusionQueryPrecise ? VK_QUERY_CONTROL_PRECISE_BIT : 0); break;
-    case Cmd::QUERY_END: vkCmdEndQuery(cb, b.queries, c.index); break;
+        vkCmdBeginRenderPass(cb, &bi, VK_SUBPASS_CONTENTS_INLINE); rec_part.lap(0); in_pass = true; pass_index = c.index; pass_draws = draws_seen; pass_w = p.w; pass_h = p.h; vz0 = -1; break; }
+    case Cmd::END: vkCmdEndRenderPass(cb); rec_part.lap(1); in_pass = false; if (marks_on) mark(1ull << 63 | (u64)(draws_seen - pass_draws) << 16 | pass_index); break;
+    case Cmd::FN: b.fns[c.index](cb); rec_part.lap(2); if (marks_on && !in_pass) mark(1ull << 62 | c.index); pipe = VK_NULL_HANDLE; tex = VK_NULL_HANDLE; vs = fs = ~0u; fresh = true; vz0 = -1; break; // may have bound its own state
+    case Cmd::QUERY: vkCmdBeginQuery(cb, b.queries, c.index, vk.feat.occlusionQueryPrecise ? VK_QUERY_CONTROL_PRECISE_BIT : 0); rec_part.lap(3); break;
+    case Cmd::QUERY_END: vkCmdEndQuery(cb, b.queries, c.index); rec_part.lap(3); break;
     case Cmd::DRAW: {
         const DrawCmd& d = b.draws[c.index]; const DrawState& n = d.s; draws_seen++;
         VkPipeline p = d.pipe->ready.load(std::memory_order_acquire) ? d.pipe->p.load() : pipeline_wait(d.pipe);
-        if (p != pipe) { vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p); pipe = p; }
+        if (p != pipe) { vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p); pipe = p; rec_part.lap(4); }
         if ((!vk.records && d.vs_off != vs) || d.fs_off != fs) { u32 dyn[2] = { vk.records ? 0 : vs = d.vs_off, fs = d.fs_off }; vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe_layout, SET_STATE, 1, &state_set, 2, dyn); }
         if (d.tex && d.tex != tex) vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe_layout, SET_TEX, 1, &(tex = d.tex), 0, nullptr);
-        auto differs = [&](auto& x, auto& y) { return fresh || memcmp(&x, &y, sizeof x); };
+        rec_part.lap(5); auto differs = [&](auto& x, auto& y) { return fresh || memcmp(&x, &y, sizeof x); };
         if (n.z_min != vz0 || n.z_max != vz1) { VkViewport v{ 0, 0, (float)pass_w, (float)pass_h, vz0 = n.z_min, vz1 = n.z_max }; vkCmdSetViewport(cb, 0, 1, &v); }
         if (differs(n.scissor, s.scissor)) vkCmdSetScissor(cb, 0, 1, &n.scissor);
         if (fresh || n.bias_const != s.bias_const || n.bias_slope != s.bias_slope) vkCmdSetDepthBias(cb, n.bias_const, 0, n.bias_slope);
@@ -738,8 +739,8 @@ static void record_draws(VkCommandBuffer cb, Batch& b) {
             if (fresh || n.bounds_test != s.bounds_test) vk.SetDepthBoundsTestEnable(cb, n.bounds_test);
             if (fresh || n.stencil_test != s.stencil_test) vk.SetStencilTestEnable(cb, n.stencil_test);
         }
-        s = n; if (fresh) ix_kind = 0; fresh = false;
-        const u32 record = vk.records ? d.vs_off / 16 : 0;
+        s = n; if (fresh) ix_kind = 0; fresh = false; rec_part.lap(6);
+        const u32 record = vk.records ? d.vs_off / 16 : 0; if (vk.records && d.vs_off & 15) kz_fatal(nullptr, "gpu: the constants of a draw at %08X", d.vs_off);
         if (!d.index) { if (vk.records) vkCmdDraw(cb, d.count, 1, record, d.first); else vkCmdDraw(cb, d.count, 1, d.first, 0); }
         else { if (const u32 kind = d.index | d.kept << 4; ix_kind != kind) { vkCmdBindIndexBuffer(cb, d.kept ? kept_indices.b : ring.b, 0, d.index == 2 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32); ix_kind = kind; }
             u32 more = 0; if (vk.multi_most) { // those after it that differ only in where their vertices, constants and indices lie
@@ -749,6 +750,7 @@ static void record_draws(VkCommandBuffer cb, Batch& b) {
                     vk.DrawMultiIndexed(cb, more + 1, all.data(), 1, 0, sizeof all[0], nullptr); draws_seen += more; at += more; } }
             if (!more) vkCmdDrawIndexed(cb, d.count, 1, d.index_off / d.index, (s32)record, 0);
             merged.draws += more + 1; merged.calls++; }
+        rec_part.lap(7);
         break; }
     } }
     if (const u64 n = merged.draws; vk.multi_most && n >= merged.say) { merged.say = n * 4; kz_log("KZ_DRAW_RECORDS: %llu draws with indices in %llu calls", (unsigned long long)n, (unsigned long long)merged.calls); }
@@ -792,8 +794,9 @@ static void record(Batch& b) {
     if (calibrated && !marks_on) vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, b.times, 2); if (b.pre_waits) audit::count(audit::PRE_WAITS); if (audit::on) for (auto& u : b.uploads) if (u.waits) audit::count(audit::UPLOAD_WAITS);
     VKC(vkEndCommandBuffer(cb)); cb = b.cb; VKC(vkBeginCommandBuffer(cb, &bi));
     if (static const bool timed = getenv("KZ_RECORD_CLOCK") != nullptr; timed) { // what the draws cost the recorder, with what the driver does in its calls
-        static u64 ns = 0, draws = 0, say = 50000; const u64 t = gcm_time_ns(); record_draws(cb, b); ns += gcm_time_ns() - t; draws += b.draws.size();
-        if (draws >= say) { kz_log("KZ_RECORD_CLOCK: %llu draws, %.3f us each", (unsigned long long)draws, ns / 1e3 / draws); ns = draws = 0; say = std::min<u64>(say * 2, 400000); }
+        static u64 ns = 0, draws = 0, say = 50000; static const bool parts = *getenv("KZ_RECORD_CLOCK") == '2'; const u64 t = gcm_time_ns(); rec_part.on = parts; rec_part.at = __rdtsc(); const u64 c0 = rec_part.at; static u64 cycles = 0; record_draws(cb, b); cycles += __rdtsc() - c0; ns += gcm_time_ns() - t; draws += b.draws.size();
+        if (draws >= say) { kz_log("KZ_RECORD_CLOCK: %llu draws, %.3f us each", (unsigned long long)draws, ns / 1e3 / draws); if (parts) { static const char* const name[8] = { "begin pass", "end pass", "other work", "counts", "pipelines", "sets", "state", "draws" }; std::string s; char q[80]; for (int k = 0; k < 8; k++) { snprintf(q, sizeof q, "%s%s %.0f x %.2f us = %.0f %%", k ? ", " : "", name[k], (double)rec_part.n[k], rec_part.n[k] ? rec_part.t[k] * (ns / 1e3 / cycles) / rec_part.n[k] : 0., 100. * rec_part.t[k] / cycles); s += q; } kz_log("KZ_RECORD_CLOCK: %s", s.c_str()); memset(rec_part.t, 0, sizeof rec_part.t); memset(rec_part.n, 0, sizeof rec_part.n); cycles = 0; }
+            ns = draws = 0; say = std::min<u64>(say * 2, 400000); }
     } else record_draws(cb, b);
     VkSubmitInfo si{ VK_STRUCTURE_TYPE_SUBMIT_INFO }; VkCommandBuffer cbs[2] = { b.pre_cb, b.cb }; si.commandBufferCount = 2; si.pCommandBuffers = cbs; u32 image = ~0u; VkSemaphore acquire = VK_NULL_HANDLE; static u32 acquire_at, frame; u64 held = 0;
     if (b.present.src && surface) {
