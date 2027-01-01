@@ -39,3 +39,15 @@ Branches feature/less-spinning and feature/draw-records, on top of feature/ahead
       Frames that were not ready for their moment: 654 to 833 of 6,000 in each: that is what is left.
    d. The ray memory in the explosion (route-canisters, blast; rb-off, rb-on): ray jobs 5.41 ms a frame without, 6.56 with it; all jobs 20.4 and 21.2; missed 2 and 3 in the whole run.
    e. Updates of particles given back on the way to the bridge: 131,072 in a run of two minutes: an emitter that is heard 82,000, new objects 28,500, first step 13,000, an object that hits, heard 4,500.
+
+5. NO UPDATE OF PARTICLES IS GIVEN BACK ANY MORE (setup/lean-2026-12-31 1c8b4fb: part 4's version with feature/update-whole; 21:13 to 21:23)
+   Steam Deck, the way to the bridge, seconds 46 to 62, every job recorded (read/progtime.py), ms a frame (runs):
+                              pw-1, 19:15                ln-bridge
+        all                     25.0                       22.6
+        wws02 updates            4.05 (40)                  2.98 (29)
+        wws04 ray casts          3.49 (29)                  1.38 (27)      the ray memory is off, too, and the battle is never quite the same
+        job managers             3.13 (185)                 3.51 (253)     more runs of wws23 (81, 51)
+        the rest                14.3                       14.7
+      Of 6,000 frames not ready for their moment: 202 (650 to 830 in the four runs of part 4c). Handed over more than 0.1 ms late: 0. Missed: 12 on the way, 2 in the view held.
+   The explosion (ln-blast against rb-off): all jobs 20.7 and 20.4 ms a frame, updates 3.22 and 3.32: no gain there. Missed in the whole run 0 and 2.
+   PC (up-blast, up-bridge): 0 given back in both, 8,000 and more before; pictures of the explosion looked at: right.

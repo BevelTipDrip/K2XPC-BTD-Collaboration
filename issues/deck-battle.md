@@ -18,14 +18,14 @@ docs:
   - data/long-ticks-2026-12-31.txt
   - data/particle-crash-2026-12-31.txt
 ---
-## Now (2026-12-31, 21:05): three of the candidates are built and measured on the Deck, two are being written
+## Now (2026-12-31, 21:30): four of the candidates are built and measured on the Deck, the job manager is being written
 
-The user: "The first two fixes make sense [...] I also think the native job manager and cheaper drawing are worth it." On the Deck ([data](../docs/data/cheaper-work-2026-12-31.txt), 4), test version feature/draw-records:
+The user: "The first two fixes make sense [...] I also think the native job manager and cheaper drawing are worth it." On the Deck ([data](../docs/data/cheaper-work-2026-12-31.txt), 4), test version setup/lean-2026-12-31:
 - [[less-spinning]]: 0.9 ms of processor time a frame less, and the calls are more exact than ever: 1 of 6,000 late.
 - [[ray-memory]] off: 1.1 ms a frame less in an explosion.
 - [[draw-records]]: 0.3 ms less for the recorder.
-What keeps calls from their moment now is frames that are not ready: 650 to 830 of 6,000 on the way to the bridge. Being written: the kinds of particle updates that are still given back (more than thought: 131,000 in two minutes, [[particle-update]]) and a native way through
-the job manager.
+- [[particle-update]]: nothing is given back any more (131,000 in two minutes before). With it all of the above on the way to the bridge (data, 5): jobs 25.0 to 22.6 ms a frame, and only 202 of 6,000 frames are not ready for their moment (650 to 830 before). No gain in the explosion.
+Being written: a native way through the job manager ([[native-manager]]); the managers are the largest item now, 3.5 ms.
 
 ## Before (2026-12-31, 20:00): at 80 Hz the 15 watts are the limit, and the processor takes half of them
 

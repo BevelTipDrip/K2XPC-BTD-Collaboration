@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**54 changes in use**, 43 built but not used, 9 tried and dropped, 8 for measuring. Last card changed: 2026-12-31.
+**54 changes in use**, 44 built but not used, 9 tried and dropped, 8 for measuring. Last card changed: 2026-12-31.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -238,6 +238,7 @@ These work, but are not in the set we use, because the gain was too small or was
 | [mix-native](../changes/spurs/mix-native.md) | The mixer that puts music, speech and effects together, now code of our own. | 82 → 9 us a mix (on tape) |
 | [mouse-cut](../changes/runtime/mouse-cut.md) | Pans juddered on even pictures, because each showed whatever mouse movement had arrived when the game asked. Now every picture gets the movement of exactly one frame's time. | a steady pan at 237: pictures off by over 1 ms of movement 22.9 % → 0.1 %, worst 1 % 5.5 → 1.2 pixels; the hand 1.3 ms older, 3.2 where the card is full |
 | [mp3-native](../changes/spurs/mp3-native.md) | Music and speech are MP3. Unpacking them was a tenth of all the work beside the main program on a Steam Deck; now it is code of our own. | 279 → 9 us a frame of sound, surround 481 → 21 us (on tape) |
+| [native-manager](../changes/spurs/native-manager.md) | The game's job manager copies program and data of every job into a small memory first. Nearly all jobs are done natively now and need none of that. Those are to be taken straight from the list. | none yet: being written |
 | [occlusion-old-counts](../changes/renderer/occlusion-old-counts.md) | The card stopped about eight times a frame to decide by a pixel count whether a light is drawn. With this it uses the counts of two frames ago, or draws the light anyway. | none shown |
 | [particle-groups](../changes/spurs/particle-groups.md) | The particles were moved in some 770 tiny jobs a frame, and going from one job to the next took longer than most of the jobs. Now sixteen of them are done in one go. | SPU work with its job managers 22.1 → 17.7 ms a frame (Steam Deck), 5.1 → 3.6 (PC at 60) |
 | [particle-update](../changes/spurs/particle-update.md) | Every particle system is moved on by a job that copied up to 9 KB in for a few particles, half of the time for none. Now it is C++ that works where the data lies. | 5.1 → 0.8 us a job |
