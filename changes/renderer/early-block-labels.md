@@ -56,6 +56,17 @@ block. An experiment for the user's point that the CPU side "could easily be wai
 - Upstream's `early_label` (KZ_EARLY_LABEL) does the same for the end of a frame, gated to one frame ahead; this has
   no such gate: blocks come back as fast as the queue consumes them, as on the console, where the chip had read ahead.
 
+## What MediEvil found (read 2027-01-01, asked for by the user)
+
+The user: "look into MediEvils lock-free memory frees, as well as other memory related improvements, there was a lot of work done to prevent this exact type of stall." Its notes, and what each means here:
+
+- **A label goes to the game once the data before it has been read and copied, not once the card is done.** That is its default. Tied to the card as a trial (its U5-2): the Deck 64.0 to 41.2 fps, dropped. Its card is done 15.6 ms after recording on the Deck, 0.44 on the PC; ours holds this label 14.8 and 6.2. So this one label is in the state it dropped.
+- **Never before the copies** (its async fences: flicker and a broken heap), **and never further ahead than 2 frames** (its early frame label). Here: `chores_settle` before it, and the frame's own label keeps its limit (`frames_ahead`).
+- **Memory the game winds back while the port still reads it** was its danger too: only labels where nothing is wound back go early. Here that is the program in the old block: one block behind.
+- Cheap and lock-free frees (keep the access of freed pages, look addresses up without the lock, keep temporary blocks 127 frames): nothing to gain in play here. In 3,426 frames at the bridge the main thread made no call that frees or takes memory, and no thread waited for a page.
+- The driver's memory calls away from the drawing thread: done for taking ([[memory-ahead]]; none in that recording). Frees wait until the card is done, on the thread that notices it.
+- Locks under one global lock (11.8 % of its main thread): the game's light mutexes are already taken with one atomic operation here. Fences in the translated main code: 413 full ones (`sync`), the 135 light ones cost nothing already; how often the full ones run is not measured.
+
 ## Evidence
 
 - **2027-01-01, from recordings of 31 December ([data](../../docs/data/bridge-main-thread-2027-01-01.txt)): the wait is on the main thread, not in SPU programs.** When the ring of blocks is full, sub_457B0 naps 30 us at a time until this label comes. On the Deck at the bridge 1.4 and 2.0 ms a frame, over 2 ms in 28 and 42 % of the frames, up to 10 ms; the label is held 14.8 ms, until the card is done. On the PC 1.0 ms a frame, held 6.2 ms (1 ms in December: since then we run further ahead). Not run with the switch on since.
