@@ -31,6 +31,7 @@ static u32 page_of(const u8* p) { // lock held. The local store of most jobs is 
     auto [a, b] = by_sum.equal_range(s); for (; a != b; ++a) if (!memcmp(pages[a->second].data(), p, PAGE)) return a->second;
     memcpy(pages.emplace_back().data(), p, PAGE); by_sum.emplace(s, (u32)pages.size() - 1); return (u32)pages.size() - 1;
 }
+const bool rare = getenv("KZ_TAPE_RARE") != nullptr;
 bool named(const SpuProgram& p) { return strstr(one, p.name) != nullptr; }
 bool due(const SpuThread& t, const SpuProgram& p) { static thread_local std::unordered_map<const SpuProgram*, u32> n; return !t.tape && t.held.empty() && (!*one || named(p)) && ++n[&p] % every == 0; }
 u32 record(SpuThread& t, const SpuProgram& p, u32 base, u32 target, u32 ret, bool waits) {

@@ -14,6 +14,7 @@
 // What it takes from the job manager is only the call that ends its input (+44): it needs no tags for transfers, and nobody misses them (a bit is set and cleared that only those two calls look at; giving one back also carries on with
 // fetching the next job, which the job manager does anyway before it starts it).
 // Left to the program: new objects of their own (particles of 352 bytes), those that go with something in the scene when they end, an emitter's first step, what is told to the sound, and what no tape has shown.
+#include "job_tapes.h"
 #include "particle_groups.h"
 #include "probes.h"
 #include "kz/spu_ops.h"
@@ -440,6 +441,7 @@ bool update(native::Job& j) {
 }
 const native::AddJob mine({ "wws02", 0x30, "KZ_UPDATE_NATIVE", "particle update", update });
 }
+bool job_tapes::update_rare(SpuThread& t, u32 base) { native::Job j(t, base); const u8* a = j.at(j.ls32(j.context + 0x20)); Sys s; return unknown(j, s, word(a), word(a + 4), word(a + 8)) != nullptr; }
 namespace particle_groups {
 const u32 how = [] { // whoever makes such a job and whoever does it have to be native, both
     const auto on = [](const char* name) { const char* e = getenv(name); return e && *e && *e != '0'; }; const char* e = getenv("KZ_PARTICLE_GROUPS"); u32 v = e ? (u32)atoi(e) & 3 : 0;
