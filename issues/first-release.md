@@ -2,10 +2,10 @@
 id: first-release
 kind: issue
 title: "A release of our own for people to test, Windows and Linux"
-state: done
+state: in progress
 priority: high
 opened: 2026-12-29
-updated: 2026-12-30
+updated: 2027-01-01
 cards:
   - "[[release-defaults]]"
 issues:
@@ -16,7 +16,14 @@ docs:
   - setup-all-native.md
   - licence-statement.md
 ---
-## Now (2026-12-29)
+## Now (2027-01-01)
+
+**0.2.0 is staged, not published** (the user: "lets stage a new release with all of our performance fixes"). Branch release/btd-0.2 (95ac46e, local) from setup/blood-2026-12-31; zip, AppImage, checksums and text in `<workspace>/captures/release/0.2.0`. Suites without the game passed, both packages tried as they go out, measured against 0.1.1 in the same scenes: [data](../docs/data/release-0.2.0-2027-01-01.txt).
+- To do with the user's go: push release/btd-0.2, tag `btd-0.2.0`, a pre-release "K2XPC BTD Edition 0.2.0" with the three files. Then: the update from 0.1.1's launcher, which only works once it is out.
+- Upstream is at 1.3.0 since 2026-12-31 (its page: "MASSIVE FPS BOOST"). Not compared; the text says so.
+- The Deck still misses 213 of some 6,000 refreshes at the bridge at 90 Hz, and 25 in the fight; next for that: [[deck-battle]].
+
+## Before (2026-12-31)
 
 **2026-12-31, 02:31: 0.1.1 is OUT** (tag btd-0.1.1, 9d152f3; the user: "Yes, you can publish 0.1.1"). The packages started once each, the Deck's through the cut scene that crashed. The launcher of 0.1.0 found it, downloaded and installed it, and the settings stayed (tried off screen in a copy).
 

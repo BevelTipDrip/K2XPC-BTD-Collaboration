@@ -3,11 +3,12 @@
 The live work items, one record each in `issues/`. Order: the user's (`order`), then priority, then the
 newest update. Change a record, not this page.
 
-31 record(s): 7 in progress, 22 open, 0 queued, 0 parked, 2 done, 0 dropped.
+31 record(s): 8 in progress, 22 open, 0 queued, 0 parked, 1 done, 0 dropped.
 
-## In progress (7)
+## In progress (8)
 
-- [deck-battle](../issues/deck-battle.md) [high]: Steam Deck: in the tank battle single frames take 30 to 42 ms, and the processor is the limit (updated 2026-12-31)
+- [deck-battle](../issues/deck-battle.md) [high]: Steam Deck: in the tank battle single frames take 30 to 42 ms, and the processor is the limit (updated 2027-01-01)
+- [first-release](../issues/first-release.md) [high]: A release of our own for people to test, Windows and Linux (updated 2027-01-01)
 - [gpu-underused](../issues/gpu-underused.md) [high]: The card is busy but under-used: 98 % usage at as little as 350 W (updated 2026-12-30)
 - [deck-pacing](../issues/deck-pacing.md) [high]: The Steam Deck at 60: refreshes missed behind the game, its echo in ours, and the drops to 30 in explosions (updated 2026-12-29)
 - [mouse-window](../issues/mouse-window.md) [high]: Pans judder on even pictures: the mouse is read at uneven moments (updated 2026-12-29)

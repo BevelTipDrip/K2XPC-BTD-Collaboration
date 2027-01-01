@@ -1,0 +1,35 @@
+RELEASE 0.2.0 AGAINST 0.1.1, 2027-01-01, 01:03 to 01:25
+
+0.1.1: tag btd-0.1.1 (9d152f3); 0.2.0: release/btd-0.2 (95ac46e), code as setup/blood-2026-12-31 (a82c21e) but for the version. Builds with the recorder, one run each, nobody at the machines. Game code and its stamp are the same for both: nobody who updates builds it again.
+
+1. STEAM DECK (OLED, 90 Hz, MSAA 2x, SHADOW QUALITY 0, LEVEL OF DETAIL 100, everything at AUTO; no --jobs). Refreshes without a new picture (read/shown.py), then 1 % / 0.1 % low shown (mean of the worst)
+   scene (length)                      0.1.1                    0.2.0
+   the way to the bridge (67 s)        1,509   29 / 26          213   36 / 19
+   Blood Meridian, the fight (47 s)      359   39 / 30           25   54 / 29
+   explosion (37 s)                       77   36 / 21           43   38 / 21
+   second level: still                   258   42 / 33            0   82 / 79
+                 swing                   275   29 / 18            5   72 / 45
+                 fire                     43   41 / 23            0   87 / 85
+   Calls a second: bridge 66.8 to 86.8, fight 82.2 to 89.4, second level still 81.4 to 90.0.
+   When (read/misswhen.py): the 25 of the fight: 11 in the seconds 19 to 21, 11 in 33 to 35, 3 others: bursts, as the stalls of the physics (blood-meridian-2026-12-31, 7); that it is those was not recorded in this run. on-new1 and on-new2, the same code half an hour before: 2 and 2.
+   At the bridge they are spread over the whole way (most in the seconds 33 to 34 and 43 to 44): there 90 Hz is too much for the processor.
+   0.1 % low at the bridge 19, not 26: the longest gaps did not get shorter.
+
+2. PC (7800X3D, RTX 4090; 4K, MSAA 4x, LEVEL OF DETAIL 300, SHADOW QUALITY 2048, DISTANCE 150, STEADY on, EDGES ORIGINAL, FRAME RATE VRR = 237, fullscreen). Frames handed over, over the route itself (tools/k2xroutelows.py): 1 % / 0.1 % low, longest ms, frames over 5 ms
+   scene (length)                      0.1.1                            0.2.0
+   the way to the bridge (64 s)        173.3 / 155.1   7.1   1,335      237.0 / 228.9   4.8   0
+   Blood Meridian, the fight (45 s)    215.3 / 187.6   5.9      38      237.0 / 236.9   4.2   0
+   explosion (36 s)                    237.0 / 235.1   5.1       1      237.0 / 236.1   4.4   0
+   second level: smoky (12 s)          237.0 / 236.9   4.2       0      237.0 / 236.9   4.2   0
+                 swing                 200.4 / 179.9   5.7      25      237.0 / 236.7   4.2   0
+                 fire                  237.0 / 229.5   4.5       0      237.0 / 234.4   4.5   0
+   k2xauto.py measures only the seconds after a route; the numbers of 2026-12-31 for explosion and bridge may be those. Over the whole route the new version holds as well.
+
+3. SUITES on release/btd-0.2 (no game code): text 254,230 cases, pad 707, mouse, renderer 17 variants (762 to 778 checks, 0 failures, 0 validation errors), job manager 19,156,941 checks: all passed. tests/spurs and tests/services, which run the game's code: not run.
+
+4. THE PACKAGES AS THEY GO OUT
+   Zip against 0.1.1's: K2XPC.exe and README.txt changed, K2XPC Skip Launcher.exe gone, 325 other files the same. Nothing private and nothing of the game in the zip or the AppImage (searched).
+   PC, empty folder: the launcher finds the game, says 0.2.0, BUILD GAME CODE: done after 81 s. Unpacked over the folder of 0.1.1: no new build, second level, no error.
+   Frames finished (the players' build does not record hand-overs), smoky: 1 % / 0.1 % low 158 / 147, the build with the recorder 159 / 141.
+   Deck: the AppImage plays the fight, no error; it is the user's app there since 01:23 (the one before it: K2XPC-BTD-x86_64.AppImage.before-0.2.0).
+   Not tried: the update from the launcher of 0.1.1 (only possible once the release is out).

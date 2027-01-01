@@ -12,6 +12,8 @@ this PC only (they hold data of the game). `tools/k2xauto.py` knows the same lis
 | **The mounted gun and the burning building**: a battle | `route-spikes` | `route/spikes` | some 75 s, then the view is held | the fight goes differently each time |
 | **A heavy fight with effects and sound** (Blood Meridian) | `route-blood-fight` | `route/blood-fight` | 45 s, then the view is held | the street at the mission's start; the first 45 of the user's 130 s (2026-12-31, 23:27), as the work is heaviest there: 6.4 to 7.8 ms of SPU work a frame on the PC at 60, 5.2 to 7.3 after it. God mode on; both scripts skip the scene before it. Replayed within 0.9 m of the recorded way. On the desktop all of it at the cap; the user's dips were on the Deck |
 
+**`k2xauto.py` measures only the seconds after a route.** For the route itself: `tools/k2xroutelows.py RUN` (PC, needs `KZ_PACE_LOG`), `tools/linux/deck/read/shown.py` and `misswhen.py` (Deck).
+
 **Not for tests:** `canisters.raw`, `canisters.route` (the user's whole recording: more than three times as long as `blast`), `balcony.raw`, `spikes.raw`, `spikes-asplayed.txt`, `blood-fight-full.txt` (recordings as they came), `aim`, `walk`, `selftest` (steps on the way to the others).
 
 ## Saves with fixed views

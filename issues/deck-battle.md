@@ -5,7 +5,7 @@ title: "Steam Deck: in the tank battle single frames take 30 to 42 ms, and the p
 state: in progress
 priority: high
 opened: 2026-12-31
-updated: 2026-12-31
+updated: 2027-01-01
 cards:
   - "[[less-spinning]]"
   - "[[draw-records]]"
@@ -22,9 +22,9 @@ docs:
 
 [Data](../docs/data/blood-meridian-2026-12-31.txt), 6: in the user's fight 2 and 2 refreshes missed, not 7 to 37, 1 % / 0.1 % low 80 / 60, not 47 to 73 / 28 to 49; all jobs 13.0 ms a frame, not 17. Most of it is the visibility ([[visibility-native]], the level's hiders), then [[particle-update]] and [[reverb-native]]. Branch setup/blood-2026-12-31.
 
-**The physics** (the user: "start with making the heavy physics steps cheaper, I don't think we want to mess with when the game gets the physics results": so the results stay when they are). It is not heavy: a step is stalled when a worker loses its core while it holds the lock of Havok's queue (data, 7). Next, in this order:
-1. The game's threads before other programs on the Deck (rtkit, as [[less-spinning]] does for the pictures): then nobody takes the core from the one with the lock.
-2. The queue and its lock natively: a third of the workers' time in the physics is waiting in front of it.
+**The physics** (the user: "start with making the heavy physics steps cheaper, I don't think we want to mess with when the game gets the physics results": so the results stay when they are). It is not heavy: a step is stalled when a worker loses its core while it holds the lock of Havok's queue (data, 7).
+**Decided (the user, 2027-01-01): the queue and its lock natively** ("#2 is the "correct" fix in my opinion, so I'd go for that"): a third of the workers' time in the physics is waiting in front of it. Comes after the release 0.2.0 ([[first-release]]).
+Not chosen: the game's threads before other programs on the Deck (rtkit, as [[less-spinning]] does for the pictures).
 
 ## Before (2026-12-31, 23:35): Blood Meridian hands work back; three rewrites begun
 
