@@ -72,5 +72,17 @@ HOW: upstream's official download as it is (up-*), and the same source (tag v1.3
    At 3840 wide and 95 degrees a picture should move by 6.5 pixels; the worst 1 % are 5 to 6 pixels off in upstream's, 0.2 to 0.4 in ours.
    Upstream takes all that has arrived when the camera asks (`hand()`); ours cuts at an even time by the reports' own times ([[mouse-cut]]).
 
-The page made of this: <workspace>/captures/compare-1.3.1 (build.py fills page.html from the recordings).
+   COUNTS A FRAME (the user, 2027-01-01: "if there's a consistent mouse input, say 1000 counts in a second, how are the counts actually getting distributed per frame?"). For an even mouse of 12,000 counts a second, from the moments up to which each version counts it: 1st to 99th percentile; share of frames off by over 5 and 20 %
+                                            an even share     upstream 1.3.1                     ours 0.2.0
+   battle in Blood Meridian, full speed     50                37 to 71     50.5 %,  9.3 %        50.6 to 50.7   0.0 %
+   battle in Corinth River, full speed      51 (59 at 205)    37 to 97     76.3 %, 20.8 %        50.6 to 50.8   0.1 %
+   Corinth River, turning, light settings   50                32 to 72     34.4 %, 12.7 %        50.5 to 50.7   0.0 %
+   the same, FRAME RATE 120                 100               98.8 to 101.1  0.0 %               99.8 to 100.1  0.0 %
+   the same, FRAME RATE 60                  200               196 to 203     0.3 %               199.9 to 200.1 0.0 %
+   Measured too, from the angle the game drew while a program sent the counts (mc-*): upstream 30 to 74, 97 to 104, 196 to 204; ours 48.4 to 52.9, 98.3 to 101.7, 198.2 to 201.6. The program was late by over 0.3 ms with 16,703 of 80,000 reports beside upstream at full speed and 17 beside ours (upstream's
+   threads take more of the processor), so the moments of reading are the better measure: a real mouse is not held up by them.
+
+LEVELS (from the saves): route-balcony, route-canisters, route-spikes and heavy-level2 are all in Corinth River, the first mission; route-blood-fight and blood-meridian in Blood Meridian, the second. "Second level" in our older notes is wrong: a later section of the first.
+
+The page made of this: <workspace>/captures/compare-1.3.1 (data.py computes, page.html and words.json are put together to index.html). Not linked from the release (the user, 2027-01-01: "I don't want to post this doc on the release quite yet").
 Not compared: how the picture looks, a processor or card of another kind, AMD and Intel cards on Windows, online play.

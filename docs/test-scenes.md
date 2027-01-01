@@ -14,6 +14,10 @@ this PC only (they hold data of the game). `tools/k2xauto.py` knows the same lis
 
 **`k2xauto.py` measures only the seconds after a route.** For the route itself: `tools/k2xroutelows.py RUN` (PC, needs `KZ_PACE_LOG`), `tools/linux/deck/read/shown.py` and `misswhen.py` (Deck).
 
+**Levels, for anything others read** (the user: "Just use the level names"): `route-canisters`, `route-balcony`, `route-spikes` and `heavy-level2` are in **Corinth River** (the first mission; "second level" in older notes is wrong), `route-blood-fight`, `blood-meridian` and `blood-user` in **Blood Meridian** (the second).
+
+**The Deck stays awake only while tests run**: `deckrun.py` keeps it awake for its own run and lets go. A keep-awake process beside that (`systemd-inhibit`) has to be ended in the last line of the script that started it: on 2027-01-01 one with a 90-minute timer kept the user's Deck from sleeping, and Steam does not seem to try again after a refusal.
+
 **Not for tests:** `canisters.raw`, `canisters.route` (the user's whole recording: more than three times as long as `blast`), `balcony.raw`, `spikes.raw`, `spikes-asplayed.txt`, `blood-fight-full.txt` (recordings as they came), `aim`, `walk`, `selftest` (steps on the way to the others).
 
 ## Saves with fixed views
