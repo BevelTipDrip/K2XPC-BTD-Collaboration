@@ -3,7 +3,7 @@
 The live work items, one record each in `issues/`. Order: the user's (`order`), then priority, then the
 newest update. Change a record, not this page.
 
-31 record(s): 7 in progress, 22 open, 0 queued, 0 parked, 2 done, 0 dropped.
+32 record(s): 7 in progress, 23 open, 0 queued, 0 parked, 2 done, 0 dropped.
 
 ## In progress (7)
 
@@ -15,8 +15,9 @@ newest update. Change a record, not this page.
 - [build-setup](../issues/build-setup.md) [high]: Build and run K2XPC on this PC: toolchain, game files, folder layout, first runs (updated 2026-12-22)
 - [medievil-tooling](../issues/medievil-tooling.md): MediEvil's skills and capture tools working on K2XPC (updated 2026-12-22)
 
-## Open (22)
+## Open (23)
 
+- [deck-black-after-tests](../issues/deck-black-after-tests.md) [high]: Steam Deck: a black picture stays on the screen after our test runs, and it does not go to sleep (updated 2027-01-01)
 - [drawing-thread](../issues/drawing-thread.md) [high]: The drawing thread sets the pace in heavy places: 3,500 draws, one by one (updated 2026-12-31)
 - [spu-work-on-the-gpu](../issues/spu-work-on-the-gpu.md) [high]: Move SPU work whose results only the GPU draws to compute shaders: particles (with their ray casts), skinning (updated 2026-12-31)
 - [input-latency](../issues/input-latency.md) [high]: From the hand to the screen: how late a turn is seen, the author's build against ours, and what of it we can win back (updated 2026-12-29)
