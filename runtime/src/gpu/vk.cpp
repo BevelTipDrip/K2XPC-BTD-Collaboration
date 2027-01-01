@@ -440,10 +440,15 @@ static void early_drop() { // the images are about to go. The display may still 
     VkSemaphoreCreateInfo si{ VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; std::lock_guard g(show_lock); for (auto& f : free_images) if (f.came) spare_fences.push_back(f.came); else for (auto& x : sem_acquire) if (x == f.ready) VKC(vkCreateSemaphore(vk.dev, &si, nullptr, &x)); free_images.clear(); coming.clear(); stalled = false; // the fences still asked with are given up too
 }
 static void idle_wait() { std::lock_guard g(queue_lock); vkDeviceWaitIdle(vk.dev); }
+// TEST, for the comparison with K2XPC BTD: when a picture was on the screen (VK_KHR_present_wait, Linux, with KZ_PACE_LOG), measured as there: record 20, value: when it was handed over
+static PFN_vkWaitForPresentKHR test_shown; static std::mutex test_swap_m, test_ids_m; static std::condition_variable test_ids_cv; static std::deque<std::pair<u64, u64>> test_ids; static u64 test_id;
+static void test_swap_gone(VkSwapchainKHR old) { std::lock_guard g(test_swap_m); vkDestroySwapchainKHR(vk.dev, old, nullptr); }
+static void test_shown_main() { for (;;) { std::pair<u64, u64> w; { std::unique_lock g(test_ids_m); test_ids_cv.wait(g, [] { return !test_ids.empty(); }); w = test_ids.front(); test_ids.pop_front(); }
+    std::lock_guard g(test_swap_m); if (swap && test_shown(vk.dev, swap, w.first, 100000000) == VK_SUCCESS) pace_note(20, w.second); } }
 static void surface_again() {
     show_all();
     if (++surface_lost_in_a_row > 50) kz_fatal(nullptr, "vulkan: the window's surface was lost 50 times in a row; it cannot be shown");
-    if (!failed) idle_wait(); early_drop(); if (swap) { if (failed) left_alone.push_back(swap); else vkDestroySwapchainKHR(vk.dev, swap, nullptr); swap = VK_NULL_HANDLE; swap_images.clear(); swap_count = 0; } swap_w = swap_h = 0;
+    if (!failed) idle_wait(); early_drop(); if (swap) { if (failed) left_alone.push_back(swap); else test_swap_gone(swap); swap = VK_NULL_HANDLE; swap_images.clear(); swap_count = 0; } swap_w = swap_h = 0;
     vkDestroySurfaceKHR(vk.inst, surface, nullptr); surface = VK_NULL_HANDLE;
     surface_make();
     kz_log("vulkan: the window's surface was lost; made again (%d)", surface_lost_in_a_row.load());
@@ -494,7 +499,7 @@ static void swap_create() {
 #endif
     on_screen = ~0u; for (auto& x : replaced) x = 0; test_new(); { const u64 b = gate.banned, w = gate.ban; gate = {}; room = 2; with_display = 0; gate.banned = b; gate.ban = w; pace_new_display = true; }
     VkSwapchainKHR old = swap; const VkResult sr = vkCreateSwapchainKHR(vk.dev, &ci, nullptr, &swap);
-    if (sr == VK_ERROR_SURFACE_LOST_KHR) { swap = old; surface_again(); return; } VKC(sr); if (failed) { if (old) left_alone.push_back(old); sem_render.clear(); /* the display may still hold them */ } else if (old) vkDestroySwapchainKHR(vk.dev, old, nullptr); failed = false;
+    if (sr == VK_ERROR_SURFACE_LOST_KHR) { swap = old; surface_again(); return; } VKC(sr); if (failed) { if (old) left_alone.push_back(old); sem_render.clear(); /* the display may still hold them */ } else if (old) test_swap_gone(old); failed = false;
     vkGetSwapchainImagesKHR(vk.dev, swap, &n, nullptr); swap_images.resize(n); vkGetSwapchainImagesKHR(vk.dev, swap, &n, swap_images.data()); swap_count = n;
     auto pass = [](VkRenderPass& rp, VkFormat f, VkImageLayout end) { if (rp) return; // after the blit to the display (PRESENT_SRC). Its dependencies are those of render_pass(), which the pipelines used in it are made with: they have to be the same
         VkAttachmentDescription a{}; a.format = f; a.samples = VK_SAMPLE_COUNT_1_BIT; a.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD; a.storeOp = VK_ATTACHMENT_STORE_OP_STORE; a.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; a.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE; a.initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL; a.finalLayout = end;
@@ -581,7 +586,8 @@ static void test_new() { for (auto& x : test_back) x = 0; if (test_queue) test_w
 static VkResult present_limited(const VkPresentInfoKHR& p, u64& at) { test_limit('f'); at = gcm_time_ns(); const InDriver guard("showing a picture", 1500); pictures++; if (display_dead(16)) { static bool once; if (!once) { once = true; test_hang(16); } } const VkResult r = vkQueuePresentKHR(vk.queue, &p); test_limit('b'); test_queued(p.pImageIndices[0], at); return r; }
 static void show(u32 image, u64 world, bool theirs, u64 waited = 0, u32 later = 0, u64 starved = 0) { // theirs: from the shower, which leaves what follows from a failure to the recorder
     VkPresentInfoKHR p{ VK_STRUCTURE_TYPE_PRESENT_INFO_KHR }; p.waitSemaphoreCount = 1; p.pWaitSemaphores = &sem_render[image]; p.swapchainCount = 1; p.pSwapchains = &swap; p.pImageIndices = &image;
-    u64 at = 0, t0, t1; VkResult r; { std::lock_guard g(queue_lock); t0 = gcm_time_ns(); r = present_limited(p, at); t1 = gcm_time_ns(); } pace_note(9, world, at); if (on_screen != image && on_screen < 16) replaced[on_screen] = t1; on_screen = image; last_shown = t1; if (theirs) { counter_shown(at); pace_shown(t1, t1 - t0 + waited, later, starved); }
+    VkPresentIdKHR test_p{ VK_STRUCTURE_TYPE_PRESENT_ID_KHR }; if (test_shown) { test_id++; test_p.swapchainCount = 1; test_p.pPresentIds = &test_id; p.pNext = &test_p; }
+    u64 at = 0, t0, t1; VkResult r; { std::lock_guard g(queue_lock); t0 = gcm_time_ns(); r = present_limited(p, at); t1 = gcm_time_ns(); } pace_note(9, world, at); if (test_shown) { { std::lock_guard g(test_ids_m); test_ids.push_back({ test_id, at }); } test_ids_cv.notify_one(); } if (on_screen != image && on_screen < 16) replaced[on_screen] = t1; on_screen = image; last_shown = t1; if (theirs) { counter_shown(at); pace_shown(t1, t1 - t0 + waited, later, starved); }
     if (static const bool lat = getenv("KZ_LATENCY") != nullptr; lat) { LARGE_INTEGER q; QueryPerformanceCounter(&q); kz_log("lat present %lld", q.QuadPart); } // KZ_LATENCY: when each frame went to the screen
     if (r == VK_ERROR_SURFACE_LOST_KHR) { if (theirs) show_result = r; else surface_again(); } else if (r == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) swap_again = true; else if (r < 0 && r != VK_ERROR_OUT_OF_DATE_KHR) VKC(r); else if (r >= 0) surface_lost_in_a_row = 0;
 }
@@ -811,6 +817,7 @@ void vk_init(const InitOptions& o) {
 #endif
     VkPhysicalDeviceExtendedDynamicStateFeaturesEXT ed{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_FEATURES_EXT }; VkPhysicalDeviceFeatures2 f2{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 }; const char* no = getenv("KZ_NO_EDS");
 #ifndef _WIN32
+    const bool test_tells = getenv("KZ_PACE_LOG") && has(VK_KHR_PRESENT_ID_EXTENSION_NAME) && has(VK_KHR_PRESENT_WAIT_EXTENSION_NAME); if (test_tells) { ext.push_back(VK_KHR_PRESENT_ID_EXTENSION_NAME); ext.push_back(VK_KHR_PRESENT_WAIT_EXTENSION_NAME); }
     const bool clocks = has(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME); if (clocks) ext.push_back(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME);
 #endif
     if (has(VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME) && !(no && *no == '1')) { f2.pNext = &ed; vkGetPhysicalDeviceFeatures2(vk.phys, &f2); vk.eds = ed.extendedDynamicState; } if (vk.eds) ext.push_back(VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME);
@@ -829,7 +836,13 @@ void vk_init(const InitOptions& o) {
     vk.depth_direct |= d24; if (const char* e = getenv("KZ_MS_DEPTH")) vk.depth_direct = *e != '0';
     VkDeviceCreateInfo di{ VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO }; di.queueCreateInfoCount = 1; di.pQueueCreateInfos = &qi; di.enabledExtensionCount = (u32)ext.size(); di.ppEnabledExtensionNames = ext.data(); di.pEnabledFeatures = &f; void* chain = nullptr; if (vk.real_half) chain = &f16; if (vk.eds) { ed.pNext = chain; chain = &ed; } if (vk.conditional) { cr.pNext = chain; chain = &cr; } di.pNext = chain;
     VkPhysicalDeviceTimelineSemaphoreFeatures tl{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES }; if (getenv("KZ_GPU_WAITS")) { tl.timelineSemaphore = VK_TRUE; tl.pNext = (void*)di.pNext; di.pNext = &tl; } // tests
+#ifndef _WIN32
+    VkPhysicalDevicePresentIdFeaturesKHR test_i{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR }; VkPhysicalDevicePresentWaitFeaturesKHR test_w{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR }; if (test_tells) { test_i.presentId = test_w.presentWait = VK_TRUE; test_i.pNext = &test_w; test_w.pNext = (void*)di.pNext; di.pNext = &test_i; }
+#endif
     VKC(vkCreateDevice(vk.phys, &di, nullptr, &vk.dev));
+#ifndef _WIN32
+    if (test_tells && (test_shown = (PFN_vkWaitForPresentKHR)vkGetDeviceProcAddr(vk.dev, "vkWaitForPresentKHR"))) std::thread(test_shown_main).detach();
+#endif
 #ifndef _WIN32
     if (clocks) calibrate = (PFN_vkGetCalibratedTimestampsEXT)vkGetDeviceProcAddr(vk.dev, "vkGetCalibratedTimestampsEXT");
 #endif
