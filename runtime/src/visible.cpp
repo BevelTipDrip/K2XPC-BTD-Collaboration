@@ -34,6 +34,10 @@ struct Tally { std::atomic<u64> batches, boxes, in_view, hidden, records, meshes
 
 const __m128i SWAP = _mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12);
 inline __m128 quad(const u8* p) { return _mm_castsi128_ps(_mm_shuffle_epi8(_mm_loadu_si128((const __m128i*)p), SWAP)); }
+inline __m128 corner(const u8* p) { // of an object's box. Some have no end: the SPU knows no infinity, 0 times that is 0 there. Here it would be no number at all, which is in front of every plane: behind anything that hides
+    const __m128i v = _mm_castps_si128(quad(p)), largest = _mm_set1_epi32(0x7F7FFFFF), endless = _mm_cmpgt_epi32(_mm_and_si128(v, _mm_set1_epi32(INT32_MAX)), largest); if (!(_mm_movemask_ps(_mm_castsi128_ps(endless)) & 7)) [[likely]] return _mm_castsi128_ps(v);
+    return _mm_castsi128_ps(_mm_blendv_epi8(v, _mm_or_si128(_mm_and_si128(v, _mm_set1_epi32(INT32_MIN)), largest), _mm_and_si128(endless, _mm_setr_epi32(-1, -1, -1, 0))));
+}
 
 // Up to 16 planes side by side. A box is outside a plane if even the corner that lies furthest along it is behind it, and cut by it if the nearest is.
 // The sums are made in the program's order and with its rounding (the thread's MXCSR), so the answers are the same to the last bit.
@@ -195,13 +199,13 @@ void Work::run() {
     u16 left[4096]; u32 n_left = 0; if (number > 4096) spu_die(t, "KZ_VISIBLE: %u boxes", number);
     const Planes& way_in = planes(way_planes, way + 32, way + 224);
     for (u32 i = 0; i < number; i++) {
-        u8* const p = ls + (boxes + i * 32 & kSpuLsMask); if ((ld32(p + 28) & bits) != bits) continue; const __m128 lo = quad(p), hi = quad(p + 16); if (upside_down(lo, hi)) continue;
+        u8* const p = ls + (boxes + i * 32 & kSpuLsMask); if ((ld32(p + 28) & bits) != bits) continue; const __m128 lo = corner(p), hi = corner(p + 16); if (upside_down(lo, hi)) continue;
         if (!all_in && way_in.n) { Box b; b.set(lo, hi); if (outside(way_in, b)) continue; }
         if (const u32 r = ld32(p + 12)) _mm_prefetch((const char*)g_mem + (r - 4), _MM_HINT_T0); left[n_left++] = (u16)i;
     }
     in_view = n_left; const hzb::Hide* hide = hzb::on && !check && bits == 0x100 && !w(way) ? hzb::find(w(cx + 20)) : nullptr; u32 behind_something = 0, parts_behind = 0; // for the picture only, not for shadow maps
     for (u32 q = 0; q < n_left; q++) {
-        u8* const p = ls + (boxes + left[q] * 32 & kSpuLsMask); const __m128 lo = quad(p), hi = quad(p + 16); Box box; box.set(lo, hi); const u32 kind = ld32(p + 28), record = ld32(p + 12) ? ld32(p + 12) - 4 : 0;
+        u8* const p = ls + (boxes + left[q] * 32 & kSpuLsMask); const __m128 lo = corner(p), hi = corner(p + 16); Box box; box.set(lo, hi); const u32 kind = ld32(p + 28), record = ld32(p + 12) ? ld32(p + 12) - 4 : 0;
 
         if (hide && !(kind >> 28) && hide->hidden(lo, hi)) { behind_something++; hzb::gone(*hide, lo, hi); continue; } // KZ_HZB
 
