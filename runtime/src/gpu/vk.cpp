@@ -697,10 +697,17 @@ static u32 pace_take(VkSemaphore& acquire, u64& held) { // the recorder: an imag
 // ---- recorder
 static struct { u64 draws = 0, calls = 0, say = 100000; } merged; // (the recorder's alone)
 static struct { bool on = false; u64 at = 0, t[8]{}, n[8]{}; void lap(int k) { if (on) { const u64 x = __rdtsc(); t[k] += x - at; n[k]++; at = x; } } } rec_part; // KZ_RECORD_CLOCK=2: by kind of command. 0 a pass begins, 1 ends, 2 other work, 3 pixel counts, 4 a draw's pipeline, 5 its sets, 6 its state, 7 the draw itself
+static size_t sort_draws(Batch& b, size_t at) { // of the draws from here on that may change places: those of one pipeline together, and of one set of textures within. Returns where they end
+    const auto draw = [&](size_t i) -> const DrawCmd& { return b.draws[b.cmds[i].index]; }; const DrawState& s = draw(at).s; size_t end = at + 1; while (end < b.cmds.size() && b.cmds[end].type == Cmd::DRAW && draw(end).any_order && !memcmp(&draw(end).s, &s, sizeof s)) end++;
+    if (end - at < 3) return end; static std::vector<std::pair<u64, u32>> keys; keys.clear(); bool sorted = true;
+    for (size_t i = at; i < end; i++) { const DrawCmd& d = draw(i); const u64 k = (u64)((uintptr_t)d.pipe >> 4) << 32 | (u32)((((u64)(uintptr_t)d.tex >> 4) * 0x9E3779B97F4A7C15ull ^ d.fs_off * 0xC2B2AE3D27D4EB4Full ^ (d.index | d.kept << 4)) >> 20); sorted &= keys.empty() || keys.back().first <= k; keys.push_back({ k, b.cmds[i].index }); }
+    if (!sorted) { std::sort(keys.begin(), keys.end()); for (size_t i = at; i < end; i++) b.cmds[i].index = keys[i - at].second; } return end; // (the index rises with the place: equal ones stay in their order)
+}
 static void record_draws(VkCommandBuffer cb, Batch& b) {
     u32 pass_index = 0, draws_seen = 0, pass_draws = 0; auto mark = [&](u64 what) { if (b.marks.size() < MARKS - 2) { vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, b.times, 2 + (u32)b.marks.size()); b.marks.push_back(what); } }; if (marks_on) mark(0); // uploads and vertices
     VkPipeline pipe = VK_NULL_HANDLE; VkDescriptorSet tex = VK_NULL_HANDLE; u32 vs = ~0u, fs = ~0u; DrawState s; bool fresh = true; u32 ix_kind = 0, pass_w = 0, pass_h = 0; float vz0 = -1, vz1 = -1; bool in_pass = false;
-    for (size_t at = 0; at < b.cmds.size(); at++) { const Cmd& c = b.cmds[at]; switch (c.type) {
+    size_t sorted_to = 0;
+    for (size_t at = 0; at < b.cmds.size(); at++) { if (vk.sorts && at >= sorted_to && b.cmds[at].type == Cmd::DRAW && b.draws[b.cmds[at].index].any_order) sorted_to = sort_draws(b, at); const Cmd& c = b.cmds[at]; switch (c.type) {
     case Cmd::PASS: {
         const PassBegin& p = b.passes[c.index]; VkRenderPassBeginInfo bi{ VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO }; bi.renderPass = p.rp; bi.framebuffer = p.fb; bi.renderArea = { { 0, 0 }, { p.w, p.h } };
         vkCmdBeginRenderPass(cb, &bi, VK_SUBPASS_CONTENTS_INLINE); rec_part.lap(0); in_pass = true; pass_index = c.index; pass_draws = draws_seen; pass_w = p.w; pass_h = p.h; vz0 = -1; break; }
@@ -930,12 +937,13 @@ void vk_init(const InitOptions& o) {
     VkFormatProperties fp; vkGetPhysicalDeviceFormatProperties(vk.phys, VK_FORMAT_D24_UNORM_S8_UINT, &fp); const char* d32 = getenv("KZ_D32"); bool d24 = fp.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT && fp.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT && !(d32 && *d32 == '1'); vk.depth24 = d24 ? VK_FORMAT_D24_UNORM_S8_UINT : VK_FORMAT_D32_SFLOAT_S8_UINT;
 
     // KZ_DRAW_RECORDS=1: a draw's vertex constants are found by a number that comes with the draw, in the ring as one buffer, and no longer by binding the set again at another place. 2: and draws in a row that differ in nothing
-    // else go to the driver as one (VK_EXT_multi_draw): those into the shadow maps, 1,400 of 3,500 at the bridge.
+    // else go to the driver as one (VK_EXT_multi_draw): those into the shadow maps, 1,400 of 3,500 at the bridge. 3: and those of a row that only write depth, whose order does not matter, are sorted by pipeline first. To change the
+    // pipeline is what costs Mesa's driver most: 0.7 us on the Steam Deck, and more in the draw after it, for 44 of 100 draws.
     VkPhysicalDeviceShaderDrawParametersFeatures sd{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_DRAW_PARAMETERS_FEATURES }; VkPhysicalDeviceMultiDrawFeaturesEXT md{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MULTI_DRAW_FEATURES_EXT }; const int draw_records = [] { const char* e = getenv("KZ_DRAW_RECORDS"); return e ? atoi(e) : 0; }();
     if (draw_records && vk.props.limits.maxStorageBufferRange >= RING_SIZE + UBO_SLACK) { f2.pNext = &sd; vkGetPhysicalDeviceFeatures2(vk.phys, &f2); vk.records = sd.shaderDrawParameters; sd.pNext = nullptr; }
     if (vk.records && draw_records > 1 && has(VK_EXT_MULTI_DRAW_EXTENSION_NAME)) { f2.pNext = &md; vkGetPhysicalDeviceFeatures2(vk.phys, &f2); md.pNext = nullptr;
-        if (md.multiDraw) { ext.push_back(VK_EXT_MULTI_DRAW_EXTENSION_NAME); VkPhysicalDeviceMultiDrawPropertiesEXT mp{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MULTI_DRAW_PROPERTIES_EXT }; VkPhysicalDeviceProperties2 q{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2 }; q.pNext = &mp; vkGetPhysicalDeviceProperties2(vk.phys, &q); vk.multi_most = mp.maxMultiDrawCount; } }
-    if (draw_records) kz_log("KZ_DRAW_RECORDS=%d: %s%s", draw_records, vk.records ? "the draws' vertex constants in one buffer" : "not with this driver", vk.multi_most ? ", equal draws in a row as one" : "");
+        if (md.multiDraw) { ext.push_back(VK_EXT_MULTI_DRAW_EXTENSION_NAME); VkPhysicalDeviceMultiDrawPropertiesEXT mp{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MULTI_DRAW_PROPERTIES_EXT }; VkPhysicalDeviceProperties2 q{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2 }; q.pNext = &mp; vkGetPhysicalDeviceProperties2(vk.phys, &q); vk.multi_most = mp.maxMultiDrawCount; vk.sorts = draw_records > 2; } }
+    if (draw_records) kz_log("KZ_DRAW_RECORDS=%d: %s%s", draw_records, vk.records ? "the draws' vertex constants in one buffer" : "not with this driver", vk.multi_most ? vk.sorts ? ", equal draws in a row as one, those of shadow maps sorted" : ", equal draws in a row as one" : "");
 
     float prio = 1; VkDeviceQueueCreateInfo qi{ VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO }; qi.queueFamilyIndex = vk.family; qi.queueCount = 1; qi.pQueuePriorities = &prio;
     const float both[2] = { 1, 1 }; VkDeviceQueueGlobalPriorityCreateInfoEXT below{ VK_STRUCTURE_TYPE_DEVICE_QUEUE_GLOBAL_PRIORITY_CREATE_INFO_EXT }; below.globalPriority = VK_QUEUE_GLOBAL_PRIORITY_LOW_EXT;

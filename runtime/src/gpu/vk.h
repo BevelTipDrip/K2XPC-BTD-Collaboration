@@ -34,7 +34,7 @@ struct Device {
     VkPhysicalDeviceProperties props; VkPhysicalDeviceFeatures feat; VkPhysicalDeviceMemoryProperties mem;
     VkFormat depth24;                                                  // D24S8, or D32F+S8 where the former does not exist
     VkFormat depth16 = VK_FORMAT_D16_UNORM;                            // the engine's 16-bit depth; D32F on cards that read a D16 back wrongly (depth16_choose in depth_test.cpp)
-    bool eds = false, conditional = false, records = false; /* KZ_DRAW_RECORDS */ PFN_vkCmdDrawMultiIndexedEXT DrawMultiIndexed = nullptr; u32 multi_most = 0;
+    bool eds = false, conditional = false, records = false; /* KZ_DRAW_RECORDS */ PFN_vkCmdDrawMultiIndexedEXT DrawMultiIndexed = nullptr; u32 multi_most = 0; bool sorts = false;
     bool depth_general = false;                                        // AMD cards (KZ_DEPTH_GENERAL=0 or 1 decides otherwise): the depth and stencil surfaces stay in VK_IMAGE_LAYOUT_GENERAL. See image_layout
     bool depth_ordered = false;                                        // the copy of the depth is kept in the order the programs read it (surface_ordered); cards that read it wrongly through a view (depth_test.cpp)
     bool view_lists = false;                                           // images that are viewed with a second format name it (VK_KHR_image_format_list). AMD cards; KZ_VIEW_LISTS=0 or 1 decides otherwise. See image_create
@@ -82,7 +82,7 @@ struct DrawState {                                                     // everyt
 };
 struct DrawCmd {
     Pipeline* pipe; VkDescriptorSet tex; u32 vs_off, fs_off, vs_set;   // vs_set: which vertex/uniform descriptor set (always 0 for now)
-    u32 count, first, index_off; u8 index, kept;                       // index: 0 none, 2 or 4 bytes; kept: they lie in kept_indices, not in the ring (indices.h)
+    u32 count, first, index_off; u8 index, kept, any_order;            // index: 0 none, 2 or 4 bytes; kept: they lie in kept_indices, not in the ring (indices.h); any_order: it only leaves the nearer depth, so it may change places with others of the kind (KZ_DRAW_RECORDS=3)
     DrawState s;
 };
 struct PassBegin { VkRenderPass rp; VkFramebuffer fb; u32 w, h; u32 target, depth, formats; }; // the last three: addresses and number of colour targets, for KZ_GPU_PASSES
