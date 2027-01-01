@@ -5,7 +5,7 @@
 //            +A4 where they are, +30 and +50 its box in the world and in its own space, +70 how many it wants next time, +0 to +C what its vertices are made with
 //   effect   3408 bytes, only read: curves over time, how many emitters (+CAC, +CB0) and all that moves the particles (+A40)
 //   object   560 bytes: +20 its matrix, +D0 and +E0 the time before and now, +150 the state of its random numbers
-//   emitter  4128 bytes, only read: curves; and a state of 80 bytes: +0 (1 emits, 2 waits, 3 has ended), +4 until when, +C how many are due, +20 and +30 where it was
+//   emitter  4128 bytes, only read: curves; and a state of 80 bytes: +0 (0 begins, 1 emits, 2 waits, 3 has ended), +4 until when, +C how many are due, +20 and +30 where it was
 //   particle 128 bytes: +0 place, +10 speed, +20 how long it lives, size at the start, size, colour, +30 turn (a quaternion), +40 direction, +50 to +70 place, turn and size before, +74 a number of its own, +76 its age (15 bits of its life; bit 0: new)
 // Time runs in every curve from key to key. Then the vertices' job (wws01) is put on its list, if there is something to draw.
 //
@@ -13,7 +13,7 @@
 // With KZ_PARTICLE_GROUPS a job is up to sixteen of them, with their light and their vertices (particle_groups.h).
 // What it takes from the job manager is only the call that ends its input (+44): it needs no tags for transfers, and nobody misses them (a bit is set and cleared that only those two calls look at; giving one back also carries on with
 // fetching the next job, which the job manager does anyway before it starts it).
-// Left to the program: new objects of their own (particles of 352 bytes), those that go with something in the scene when they end, an emitter's first step, what is told to the sound, and what no tape has shown.
+// Left to the program: new objects of their own (particles of 352 bytes), those that go with something in the scene when they end, what is told to the sound, and what no tape has shown.
 #include "job_tapes.h"
 #include "particle_groups.h"
 #include "probes.h"
@@ -280,9 +280,12 @@ u32 emit(const Spot& s, I& seed, const u8* e, u8* state, const Place& p) { // re
     const float due = num(state + 12); float left = std::fabs(due) < 1048576.f ? due - (float)(int)due : 0.f; auto twice = [&] { seed = next(next(seed)); return first(both_ways(seed)); }; u32 st = word(state); // (only the part of a particle is left of the last time)
     if (s.object[0x121]) { st = 2; st32(state + 4, 0); }
     else if (const float end = num(state + 8); end > 0 && s.now > end) st = 3;
-    else if (st == 1 || st == 2) if (const float until = num(state + 4); s.now > until) {
-        if (st == 2) { const float r = twice(); put(state + 4, fma(num(e + 0x5C), r, until + num(e + 0x58))); st = 0; }
-        else if (num(e + 0x58) + std::fabs(num(e + 0x5C)) > 0) { const float from = s.now + num(e + 0x68), t = fma(num(e + 0x6C), twice(), from); put(state + 4, t); st = t == 0 ? 0 : 2; }
+    else {
+        const float lasts = num(e + 0x58) + std::fabs(num(e + 0x5C)); if (st == 0) st = num(e + 0x38) + std::fabs(num(e + 0x3C)) != 0 || (lasts != 0 && !(lasts > std::bit_cast<float>(0x7EFFFFFEu))) ? 1 : 3; // it begins, or begins again after a wait. One without (+38) whose time is nothing or has no end is over
+        if (const float until = num(state + 4); (st == 1 || st == 2) && s.now > until) {
+            if (st == 2) { const float r = twice(); put(state + 4, fma(num(e + 0x5C), r, until + num(e + 0x58))); st = 0; }
+            else if (lasts > 0) { const float from = s.now + num(e + 0x68), t = fma(num(e + 0x6C), twice(), from); put(state + 4, t); st = t == 0 ? 0 : 2; }
+        }
     }
     st32(state, st); if (length(sub(xyz(p.world), s.eye)) > num(e + 0xFF4)) left = 0;
     else if (st == 0) { const float r = twice(); const int n = (int)word(e + 0xFD8) + (int)fma(r, (float)(int)word(e + 0xFDC), .5f); left = (float)std::max(n, 0); }
@@ -354,7 +357,7 @@ const char* unknown(native::Job& j, Sys& s, u32 before, u32 after, u32 shared) {
     const u8* list = j.in(word(e + 0xCB0)); u32 due = 0; for (u32 i = 0; i < s.emitters; i++) soon(j.in(word(list + i * 4)), { 0, 0x50, 0x120, 0x2B0, 0x440, 0x46F, 0x750, 0x77F, 0xA60, 0xBF0, 0xF00, 0xF60, 0xFD0, 0xFF4, 0x1010 });
     if (s.parts) { soon(e, { 0xA80, 0xAC0, 0xB00, 0xB40, 0xB80, 0xBC0, 0xC00, 0xC40 }); soon(j.in(word(s.was + 0xA4)), { 0, 64, 128, 192 }); soon(j.in(word(s.is + 0xA4)), { 0, 64, 128, 192 }); soon(j.in(word(s.is + 4)), { 8, 0x58, 0x80 }); soon(j.in(word(s.is + 8)), { 0x80, 0xC0 }); }
     soon(j.in(word(s.is + 12)), { 8 }); soon(j.in(word(s.par + 0x70)), { 0 });
-    for (u32 i = 0; i < s.emitters; i++) { const u8 *r = s.emitter[i] = j.in(word(list + i * 4)), *st = s.from + i * 80; if (!word(st)) return "an emitter's first step"; if (word(r + 0xC) & 0x40) return "an emitter with (+C: 40)"; if (word(r + 0x1010) && word(s.par + 8) && st[0x40]) return "an emitter that is heard"; if (s.born && (word(r + 0xC) & 0x22) == 2) return "new ones of an emitter with (+C: 2)"; if (!s.born) continue; if (!e[0xCA8]) due += (u32)std::max((int)num(st + 12), 0); else for (u32 k = 0; k < s.extra; k++) { const u32 n = at_spot(r, s.spots + k * 48); if (!n) return "a spot with none"; due += n; } } if (due < s.born) return "more new ones than are due"; // (+1010: it tells the sound what it does)
+    for (u32 i = 0; i < s.emitters; i++) { const u8 *r = s.emitter[i] = j.in(word(list + i * 4)), *st = s.from + i * 80; if (word(r + 0xC) & 0x40) return "an emitter with (+C: 40)"; if (word(r + 0x1010) && word(s.par + 8) && (st[0x40] || !word(st))) return "an emitter that is heard"; if (s.born && (word(r + 0xC) & 0x22) == 2) return "new ones of an emitter with (+C: 2)"; if (!s.born) continue; if (!e[0xCA8]) due += (u32)std::max((int)num(st + 12), 0); else for (u32 k = 0; k < s.extra; k++) { const u32 n = at_spot(r, s.spots + k * 48); if (!n) return "a spot with none"; due += n; } } if (due < s.born) return "more new ones than are due"; // (+1010: it tells the sound what it does)
     if (!word(s.is + 8) || !word(s.is + 4) || !o[0x124] || !s.parts) { s.vertices = 0; return nullptr; }
     s.vertices = word(e + 0x9E4) == 1 ? 12 : 4; return nullptr;
 }
