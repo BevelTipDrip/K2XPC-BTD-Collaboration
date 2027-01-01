@@ -9,6 +9,7 @@ K2XPC has no server in it. The public ones it offers are in `online/server.txt`.
 
 **To play:** ONLINE in the launcher, a name, then a server: a public one from the list, a link that somebody sent (copy it, OPEN INVITATION), or HOST ON THIS PC where a server lies beside K2XPC.exe.
 After that PLAY, and in the game WARZONE, JOIN GAME. For players the steps are in `online/HOW TO PLAY ONLINE.txt`, which the Windows package has beside K2XPC.exe.
+Voice chat is a part of its own ([VOICE.md](VOICE.md)), and off as well.
 
 ## Settings
 The launcher's ONLINE page (`launcher_online.cpp`) lists the servers the player has added, this PC first if it hosts. PLAY uses the marked one. The other
@@ -333,6 +334,6 @@ These three also apply with online play off:
 `rpcn` checks the sign-in and needs an RPCN server with a test account: `KZ_TEST_RPCN="host user password"`. `KZ_NET_BUSY=1` makes the game find its ports in use.
 
 ## Missing
-- Voice. Messages other than invitations to clans, clan matches, and text chat in a match.
+- Messages other than invitations to clans, clan matches, and text chat in a match.
 - Statistics are there, but each server has its own: points and rank do not go along to another one. Those of the campaign are not sent anywhere.
 - Hosting on Linux: K2XPC there joins servers, it does not run one.

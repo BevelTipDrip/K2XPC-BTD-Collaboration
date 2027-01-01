@@ -27,6 +27,7 @@
 #endif
 #include <windows.h>
 #pragma comment(lib, "ws2_32.lib")
+#include "peers.h"
 #include "services.h"
 #include "sysutil.h"
 #include "net.h"
@@ -233,21 +234,28 @@ static bool route(const Sock& k, sockaddr_in& h) {
 static int flags_of(u32 f) { return (f & 1 ? MSG_OOB : 0) | (f & 2 ? MSG_PEEK : 0) | (f & 0x40 ? MSG_WAITALL : 0); }
 // Windows hands a datagram to a program whoever sent it. One of a stranger is taken away here, before the game sees it or is told that there is something. The game's threads
 // share its sockets, so looking and taking are one step, under a lock, and never wait; waiting is done outside. At most 1000 at once, so that a flood cannot hold a call that must not wait.
-static std::mutex datagrams; constexpr int FLOOD = 1000;
+static std::mutex datagrams; constexpr int FLOOD = 1000; // so many that are not the game's are thrown away in one go; then the time is looked at
 static bool ready(SOCKET s, const timeval* t) { fd_set r; FD_ZERO(&r); FD_SET(s, &r); return ::select(0, &r, nullptr, nullptr, t) != 0; } // also when the socket is gone: the next call says so
 static void stranger(const sockaddr_in& h) { static std::set<u32> told; const u32 ip = ntohl(h.sin_addr.s_addr); if (told.size() < 8 && told.insert(ip).second) kz_log("net: datagrams from %s, which is not the server: dropped", net_ip_text(ip).c_str()); }
+// Messages of our own between the copies in a match (peers.cpp) go the way of the game's own datagrams for it: the server has a port of its own, 50000 and up, for each player of a match
+static std::mutex match_lock; static u32 match_sock; static sockaddr_in match_to; // no time limit: while nobody moves the game itself sends nothing for many seconds
+static void match_way(u32 id, u16 port, const sockaddr_in& h) { if (port < 50000 || port >= 51000) return; tunnel_unkept = peers_own; /* what somebody said must not be sent later */ std::lock_guard g(match_lock); match_sock = id; match_to = h; }
+bool net_match_send(const std::string& d) { u32 id; sockaddr_in to; { std::lock_guard g(match_lock); if (!match_sock) return false; id = match_sock; to = match_to; } std::lock_guard g(lock); auto i = socks.find(id); return i != socks.end() && i->second.type == 2 && ::sendto(i->second.s, d.data(), (int)d.size(), 0, (sockaddr*)&to, sizeof to) == (int)d.size(); }
 static bool datagram_here(SOCKET s) {
     std::lock_guard g(datagrams); const timeval now{};
     for (int i = 0; i < FLOOD; i++) {
         char c; sockaddr_in h{}; int n = sizeof h; if (!ready(s, &now)) return false; if (::recvfrom(s, &c, 1, MSG_PEEK, (sockaddr*)&h, &n) < 0 && WSAGetLastError() != WSAEMSGSIZE) return true;
-        if (heard_from(h)) return true; ::recvfrom(s, &c, 1, 0, nullptr, nullptr); stranger(h); }
+        if (heard_from(h)) { static thread_local char b[2048]; int r = ::recvfrom(s, b, sizeof b, MSG_PEEK, nullptr, nullptr); if (r <= 0 || !peers_took(b, r, true)) return true; ::recvfrom(s, &c, 1, 0, nullptr, nullptr); continue; }
+        ::recvfrom(s, &c, 1, 0, nullptr, nullptr); stranger(h); }
     return false; }
 static int datagram(const Sock& k, char* b, u32 len, u32 flags, sockaddr_in& h) { // as recvfrom
     const bool wait = !k.nb && !(flags & 0x80); DWORD limit = 0; int l = sizeof limit; if (wait) ::getsockopt(k.s, SOL_SOCKET, SO_RCVTIMEO, (char*)&limit, &l); const ULONGLONG until = GetTickCount64() + limit; const timeval now{};
     for (int i = 0;;) {
         { std::lock_guard g(datagrams); if (ready(k.s, &now)) {
             int n = sizeof h, r = ::recvfrom(k.s, b, (int)len, flags_of(flags & ~0x40u), (sockaddr*)&h, &n); if (r < 0 && WSAGetLastError() == WSAEMSGSIZE) r = (int)len; // BSD hands over what fits
-            if (r < 0 || heard_from(h)) return r; char c; if (flags & 2) ::recvfrom(k.s, &c, 1, 0, nullptr, nullptr); stranger(h); if (++i < FLOOD || wait) continue; } }
+            if (r < 0) return r; char c; if (heard_from(h)) { if (!r || !peers_took(b, r, (flags & 2) != 0)) return r; if (flags & 2) ::recvfrom(k.s, &c, 1, 0, nullptr, nullptr); }
+            else { if (flags & 2) ::recvfrom(k.s, &c, 1, 0, nullptr, nullptr); stranger(h); }
+            if (++i < FLOOD) continue; } } // ours count as well
         const ULONGLONG t = GetTickCount64(); if (!wait || (limit && t >= until)) { WSASetLastError(WSAEWOULDBLOCK); return -1; }
         const long ms = limit ? (long)(until - t) : 0; const timeval left{ ms / 1000, ms % 1000 * 1000 }; ready(k.s, limit ? &left : nullptr); }
 }
@@ -337,8 +345,8 @@ static const char* outgoing(u32 a, u32& n) { char* b = own(n); if (n) memcpy(b, 
 NET(send) { Sock k; if (!find(A32(0), k)) return fail(ctx, "send", A32(0), E_BADF); u32 n = A32(2); const char* b = outgoing(A32(1), n); sent(ctx, "send", ::send(k.s, b, (int)n, flags_of(A32(3)))); }
 NET(sendto) {
     Sock k; if (!find(A32(0), k)) return fail(ctx, "sendto", A32(0), E_BADF); u32 len = A32(2); const char* b = outgoing(A32(1), len); if (!A32(4)) return sent(ctx, "sendto", ::send(k.s, b, (int)len, flags_of(A32(3))));
-    sockaddr_in h = host_addr(A32(4));
-    if (!route(k, h)) return fail(ctx, "sendto", A32(0), E_NETUNREACH);
+    sockaddr_in h = host_addr(A32(4)); const u16 port = ntohs(h.sin_port);
+    if (!route(k, h)) return fail(ctx, "sendto", A32(0), E_NETUNREACH); if (k.type == 2) match_way(A32(0), port, h);
     sent(ctx, "sendto", ::sendto(k.s, b, (int)len, flags_of(A32(3)), (sockaddr*)&h, sizeof h));
 }
 static void receive(PPUContext& ctx, const char* f, u32 from, u32 from_len) {

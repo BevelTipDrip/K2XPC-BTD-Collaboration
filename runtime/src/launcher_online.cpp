@@ -9,6 +9,8 @@
 #include "invite.h"
 #include "join.h"
 #include "local_server.h"
+#include "kbm.h"
+#include "mic_check.h"
 #include "net_settings.h"
 #include "ranks.h"
 #include "public_news.h"
@@ -167,7 +169,7 @@ PublicNews news() { static PublicNews n; static int of = -1; if (of != seen_news
 bool is_public(const ServerEntry& e) { const auto all = news().keys; return e.tunnel.size() >= 64 && std::find(all.begin(), all.end(), e.tunnel.substr(0, 64)) != all.end(); } // one of the public servers
 
 // ---- the pages
-enum class Page { none, home, files, invitation, here, who, invite, made, players, friends, more, account, accounts, saved, address, question }; Page page = Page::none; // none: the game's own
+enum class Page { none, home, files, invitation, here, who, invite, made, players, friends, more, account, accounts, saved, address, question, voice, mic }; Page page = Page::none; // none: the game's own
 online::Host host; std::wstring message; bool message_good = false; // message: what came of the last button, until the next one
 struct Line { std::string id; std::wstring text; int kind = 0; }; std::vector<Line> lines; size_t line_at = 0, line_from = 0, line_shown = 0; float line_top = 0; int line_held = -1; // the list on a page; kind: what it is, for the buttons
 constexpr float LINE = 38, LINE_X0 = 544, LINE_X1 = 1194;
@@ -226,8 +228,18 @@ void fill_lines() {
     line_at = 0; for (size_t k = 0; k < lines.size(); k++) if (lines[k].id == keep && lines[k].kind == kind) line_at = k;
 }
 void select(const std::string& id) { for (size_t k = 0; k < lines.size(); k++) if (lines[k].id == id) line_at = k; }
+// Voice chat (voice.cpp). A microphone is open only while CHECK YOUR MIC is shown, and only when the player has switched voice on
+std::unique_ptr<MicCheck> mic; bool mic_before_play = false, mic_done = false, mic_hold = false, mic_free = true; // mic_before_play: PLAY led here
+VoiceSettings voice_now() { return voice_settings_read(launcher_user_folder()); }
+void voice_set(const std::function<void(VoiceSettings&)>& f) { if (!voice_settings_change(launcher_user_folder(), f)) tell("The settings of voice chat cannot be saved in K2XPC's userdata folder."); }
+std::wstring voice_key(int k, const wchar_t* does) { return k ? wide(kbm_key_name(k)) + does : L"no key: yours is on something else. Choose one in the game: PC SETTINGS, MOUSE AND KEYBOARD"; } // as it is printed on this keyboard
+#ifdef _WIN32
+void windows_page(const wchar_t* first, const wchar_t* second) { if (getenv("KZ_LAUNCHER_SHOTS")) { kz_log("launcher: would open %ls", first); return; } if ((INT_PTR)ShellExecuteW(nullptr, L"open", first, nullptr, nullptr, SW_SHOWNORMAL) <= 32 && second) ShellExecuteW(nullptr, L"open", second, nullptr, nullptr, SW_SHOWNORMAL); }
+#endif
+const wchar_t* speak_word() { return host.held ? L"HOLD AND SPEAK" : L"SPEAK"; } // where a held button cannot be told it listens for five seconds
+void speak_now(bool helmet) { if (!mic || !mic_free) return; mic_free = false; mic_hold = true; mic->record(helmet); }
 bool newcomer(); void look_for_server();
-void go(Page p, const wchar_t* choose = L"") { const bool other = p != page; page = p; if (p != Page::accounts) go_on = nullptr; if (other) { lines.clear(); line_at = 0; } if (p != Page::none) { online_load(); fill_lines(); } if (p == Page::home && other) select(where == Where::here ? "here" : where == Where::address ? "address" : added.use.empty() ? "all" : added.use); if (p == Page::home) look_around(); if (p == Page::home && other && !offer && newcomer()) look_for_server(); host.refresh(choose); }
+void go(Page p, const wchar_t* choose = L"") { const bool other = p != page; page = p; if (p != Page::mic) mic.reset(); else if (!mic && voice_now().state == VoiceSettings::ON) mic = std::make_unique<MicCheck>(launcher_user_folder(), mic_before_play); /* a page that PLAY led to opens no microphone by itself */ if (p != Page::accounts) go_on = nullptr; if (other) { lines.clear(); line_at = 0; } if (p != Page::none) { online_load(); fill_lines(); } if (p == Page::home && other) select(where == Where::here ? "here" : where == Where::address ? "address" : added.use.empty() ? "all" : added.use); if (p == Page::home) look_around(); if (p == Page::home && other && !offer && newcomer()) look_for_server(); host.refresh(choose); }
 void ask_first(const std::wstring& text, const std::wstring& yes, std::function<void()> act) { question = { text, yes, std::move(act), page }; page = Page::question; host.refresh(L"NO"); }
 void type(entry::Ask a, bool first_name = false) { asks_account = first_name; if (!a.cancel) a.cancel = [] { host.refresh(L""); }; auto d = std::move(a.done); a.done = [d](const std::string& s) { d(s); if (!entry::on()) host.refresh(L""); }; entry::open(std::move(a)); host.refresh(L""); }
 void name_here(const std::string& name) { // at the servers that know the player already the old name goes on
@@ -244,7 +256,9 @@ void named(std::function<void()> then) { // whoever has an account that can be u
 }
 
 void choose(Where w, bool on = true) { if (where == Where::here && w != Where::here) local_server_stop(); where = w; online_on = on; if (!on) stop_waiting(); server_wrong.clear(); host.save(); }
+bool stays() { if (!getenv("KZ_LAUNCHER_STAY")) return false; kz_log("launcher: would start the game"); return true; } // tests
 void start_game(bool with_online) {
+    if (stays()) return;
     starting = false; if (with_online) if (server_wrong = online_prepare(); !server_wrong.empty()) { host.refresh(L""); return; }
     offline_now = !with_online; host.start();
 }
@@ -526,11 +540,13 @@ void attach(Host h) { host = std::move(h);
     if (launcher_player == 2) SetWindowTextW((HWND)host.window, L"K2XPC - second player"); else
 #endif
     if (me_wrong.empty()) account_keep(me); if (account_is(invite_file)) open_account(std::exchange(invite_file, {})); fill_lines(); if (page == Page::home) look_around(); }
-void detach() { stop_waiting(); work.reset(); entry::close(); }
+void detach() { stop_waiting(); mic.reset(); work.reset(); entry::close(); }
 bool open() { return page != Page::none || entry::on(); }
 void play() {
     if (online_on && !problem().empty()) { if (launcher_player == 1) { if (where != Where::address && where != Where::none && (me.name.empty() || unreadable())) named([] { play(); }); else { const std::string w = problem(); go(Page::home); tell(w); } } return; }
-    server_wrong.clear(); if (online_on && where == Where::here) { local_server_start(root); starting = true; host.refresh(L""); } else start_game(online_on);
+    if (online_on && !mic_done) if (const VoiceSettings s = voice_now(); s.state == VoiceSettings::ON) { // once: never checked on this PC, or it is another microphone now. It never blocks: PLAY is on that page too
+        const auto all = mic_all(); const std::string id = !s.mic.empty() ? s.mic : all.empty() ? "none" : all[0].id; const bool gone = !s.mic.empty() && std::none_of(all.begin(), all.end(), [&](const MicInfo& m) { return m.id == s.mic; }); if ((gone || id != s.checked) && id != s.asked) { kz_log("launcher: the microphone was not checked yet: its page first, with the microphone closed"); mic_before_play = true; go(Page::mic, L"PLAY WITHOUT TESTING"); return; } } // that one is chosen: who presses PLAY twice plays
+    if (stays()) return; server_wrong.clear(); if (online_on && where == Where::here) { local_server_start(root); starting = true; host.refresh(L""); } else start_game(online_on);
 }
 bool trouble() { return !server_wrong.empty(); }
 void main_buttons(const Add& add) { if (!server_wrong.empty()) add(L"PLAY OFFLINE", [] { start_game(false); }); if (launcher_player == 1) add(L"ONLINE", [] { message.clear(); if (BY_SYSTEM(false, true) && unreadable()) choose_account(nullptr); else go(Page::home); }); }
@@ -579,11 +595,21 @@ int buttons(const Add& add, const std::wstring& keep) {
     case Page::saved: if (BY_SYSTEM(true, (bool)host.show)) put(L"SHOW FILE", [] { show_file(saved_to); }); put(L"SAVE ELSEWHERE\x2026", [] { save_account(pick_place(saved_to.filename())); }); leave(); break;
     case Page::more:
         put(L"MY ACCOUNT", [] { if (unreadable()) choose_account(nullptr); else go(Page::account); }); if (where != Where::none) again(online_on ? L"ONLINE PLAY: ON" : L"ONLINE PLAY: OFF", [] { online_on = !online_on; if (!online_on) { local_server_stop(); stop_waiting(); } server_wrong.clear(); host.save(); });
-        if (second_possible()) again(L"SECOND PLAYER", [] { second_player(); }); put(L"ADD BY ADDRESS", [] { type({ .prompt = L"THE SERVER'S ADDRESS", .hint = L"Like 192.168.0.10 or game.example.com. For a server that is open to everybody; the others need an invitation.", .limit = 253, .problem = net_server_problem, .done = find_server }); });
+        put(L"VOICE CHAT", [] { go(Page::voice); }); if (second_possible()) again(L"SECOND PLAYER", [] { second_player(); }); put(L"ADD BY ADDRESS", [] { type({ .prompt = L"THE SERVER'S ADDRESS", .hint = L"Like 192.168.0.10 or game.example.com. For a server that is open to everybody; the others need an invitation.", .limit = 253, .problem = net_server_problem, .done = find_server }); });
         put(L"ADVANCED", [] { go(Page::address); }); leave(); break;
     case Page::address:
         put(L"ADDRESS", [] { if (by_hand.unread) { tell("The online settings (userdata\\online.cfg) cannot be opened: another program uses them. Try again in a moment."); return; } type({ .prompt = L"THE SERVER'S ADDRESS", .hint = L"Like 192.168.0.10 or game.example.com", .value = wide(net_server_text(by_hand)), .limit = 253, .problem = net_server_problem, .done = [](const std::string& s) { net_server_set(by_hand, s); save_by_hand(); if (where == Where::none) choose(Where::address); } }); });
         put(L"CERTIFICATE", [] { pick_certificate(); host.refresh(L""); }); if (static const bool rpcn = getenv("KZ_RPCN") != nullptr; rpcn || !by_hand.rpcn.host.empty()) put(L"RPCN SIGN-IN", [] { sign_in(); }); /* nobody has asked the people of RPCN yet: only for tests, and for who has set it up already */ leave(); break;
+    case Page::voice: { const VoiceSettings s = voice_now(); again(s.state == VoiceSettings::ON ? L"VOICE CHAT: ON" : s.state == VoiceSettings::OFF ? L"VOICE CHAT: OFF" : L"VOICE CHAT: ONLY HEAR", [] { voice_set([](VoiceSettings& v) { v.state = v.state == VoiceSettings::OFF ? VoiceSettings::ON : v.state == VoiceSettings::ON ? VoiceSettings::HEAR : VoiceSettings::OFF; }); }); put(L"CHECK YOUR MIC", [] { go(Page::mic); });
+        again(L"LOUDNESS: " + std::to_wstring(s.volume) + L" %", [] { voice_set([](VoiceSettings& v) { v.volume = v.volume >= 200 ? 50 : v.volume >= 150 ? 200 : v.volume >= 100 ? 150 : v.volume >= 50 ? 100 : 50; }); }); again(s.masks ? L"HELMET SOUND: ON" : L"HELMET SOUND: OFF", [] { voice_set([](VoiceSettings& v) { v.masks = !v.masks; }); }); again(s.radio ? L"RADIO SOUND: ON" : L"RADIO SOUND: OFF", [] { voice_set([](VoiceSettings& v) { v.radio = !v.radio; }); }); leave(); break; }
+    case Page::mic: { const auto s = mic ? mic->state() : MicCheck::State(); const auto go_on_playing = [] { if (mic) { const std::string id = mic->state().id; voice_set([&](VoiceSettings& v) { v.asked = id.empty() ? "none" : id; }); } mic_before_play = false; mic_done = true; go(Page::none, L"PLAY"); online::play(); };
+        if (mic && mic_before_play && s.shut) { put(L"TEST MY MIC", [] { mic = std::make_unique<MicCheck>(launcher_user_folder()); host.refresh(speak_word()); }); put(L"PLAY WITHOUT TESTING", go_on_playing); leave(); break; } // the player did not choose this page: nothing on it opens the microphone but the button that says so
+        if (!mic) put(L"SWITCH VOICE ON", [] { voice_set([](VoiceSettings& v) { v.state = VoiceSettings::ON; }); go(Page::mic, speak_word()); }); else { put(speak_word(), [] { speak_now(false); }); put(host.held ? L"HOLD: AS A HELGHAST" : L"SPEAK AS A HELGHAST", [] { speak_now(true); }); put(L"NEXT MICROPHONE", [] { mic->next(); });
+#ifdef _WIN32
+            put(L"WINDOWS SETTINGS", [no = s.refused] { if (no) windows_page(L"ms-settings:privacy-microphone", nullptr); else windows_page(L"ms-settings:sound-defaultinputproperties", L"ms-settings:sound"); });
+#endif
+            }
+        if (mic_before_play) put(L"PLAY", go_on_playing); leave(); break; }
     default: break;
     }
     return focus >= 0 ? focus : std::min(pressed, n - 1);
@@ -593,19 +619,20 @@ bool back() {
     if (when_made) { when_made = nullptr; if (!made_on) local_server_stop(); go(page); return true; }
     if (starting) { starting = false; local_server_stop(); host.refresh(L""); return true; } // CANCEL while the server starts
     message.clear(); switch (page) { case Page::none: return false; case Page::home: go(Page::none, L"ONLINE"); break; case Page::question: go(question.from); break; case Page::who: go(Page::here, L"WHO CAN JOIN"); break; case Page::invite: go(Page::here, L"INVITE"); break; case Page::made: go(Page::invite); break; case Page::players: go(Page::here, L"PLAYERS"); break;
-    case Page::address: go(Page::more, L"ADVANCED"); break; case Page::account: go(Page::more, L"MY ACCOUNT"); break; case Page::saved: go(Page::account, L"SAVE MY ACCOUNT"); break;
+    case Page::address: go(Page::more, L"ADVANCED"); break; case Page::voice: go(Page::more, L"VOICE CHAT"); break; case Page::mic: if (std::exchange(mic_before_play, false)) go(Page::none, L"PLAY"); else go(Page::voice, L"CHECK YOUR MIC"); break; case Page::account: go(Page::more, L"MY ACCOUNT"); break; case Page::saved: go(Page::account, L"SAVE MY ACCOUNT"); break;
     case Page::accounts: if (std::exchange(go_on, nullptr)) before_accounts(); else if (unreadable()) { if (BY_SYSTEM(false, true)) go(Page::home); else go(Page::more, L"MY ACCOUNT"); } else go(Page::account, me.name.empty() ? L"I HAVE AN ACCOUNT" : L"USE ANOTHER ACCOUNT"); break;
     case Page::invitation: { invitation = {}; const bool first = std::exchange(at_start, false); go(first ? Page::none : Page::home, first ? L"PLAY" : L"OPEN INVITATION"); break; } default: { const Page was = page; invitation = {}; go(Page::home, was == Page::here ? L"HOST ON THIS PC" : was == Page::friends ? L"FRIENDS" : was == Page::more ? L"MORE" : L"OPEN INVITATION"); } } return true;
 }
 bool list() { return !entry::on() && !lines.empty() && page != Page::none && page != Page::question && !starting && !when_made && !work; }
 const wchar_t* title() {
-    if (entry::on() && page == Page::none) return L"ONLINE"; switch (page) { case Page::files: return L"OPEN AN INVITATION"; case Page::invitation: return L"JOIN THIS SERVER?"; case Page::friends: return L"FRIENDS"; case Page::more: return L"MORE"; case Page::account: return L"MY ACCOUNT"; case Page::accounts: return L"CHOOSE YOUR ACCOUNT"; case Page::saved: return L"YOUR ACCOUNT IS SAVED"; case Page::address: return L"ADVANCED"; case Page::question: return L"ARE YOU SURE?"; default: return L"ONLINE"; }
+    if (entry::on() && page == Page::none) return L"ONLINE"; switch (page) { case Page::files: return L"OPEN AN INVITATION"; case Page::invitation: return L"JOIN THIS SERVER?"; case Page::friends: return L"FRIENDS"; case Page::more: return L"MORE"; case Page::account: return L"MY ACCOUNT"; case Page::accounts: return L"CHOOSE YOUR ACCOUNT"; case Page::saved: return L"YOUR ACCOUNT IS SAVED"; case Page::address: return L"ADVANCED"; case Page::voice: return L"VOICE CHAT"; case Page::mic: return L"CHECK YOUR MIC"; case Page::question: return L"ARE YOU SURE?"; default: return L"ONLINE"; }
 }
 const wchar_t* back_word() { return work && work->sure ? L"wait" : starting || when_made || work ? L"cancel" : open() ? L"back" : L"quit"; }
 bool steer(int dx, int dy) {
     if (entry::on()) return entry::steer(dx, dy); if (!dy || lines.empty() || page == Page::none || page == Page::question || starting || when_made || work) return false;
     const size_t to = std::min(lines.size() - 1, dy < 0 ? line_at - (line_at > 0) : line_at + 1); if (to != line_at) { line_at = to; host.refresh(L""); } return true;
 }
+bool press(const std::wstring& l) { if (page != Page::mic || !mic || entry::on() || (l != L"HOLD AND SPEAK" && l != L"HOLD: AS A HELGHAST")) return false; message.clear(); speak_now(l != L"HOLD AND SPEAK"); return true; }
 bool click(float x, float y, bool down) {
     if (entry::on()) return entry::click(x, y, down); if (lines.empty() || page == Page::none || page == Page::question || x < LINE_X0 || x >= LINE_X1 || y < line_top || y >= line_top + line_shown * LINE) { line_held = -1; return false; }
     const int k = (int)(line_from + (size_t)((y - line_top) / LINE)); if (down) line_held = k; else if (std::exchange(line_held, -1) == k && k < (int)lines.size()) { line_at = (size_t)k; host.refresh(L""); } return true;
@@ -617,6 +644,7 @@ bool paste() {
 }
 void focus() { if (page == Page::home && newcomer() && !offer && !work && !starting && !when_made && !entry::on()) if (InviteLink l; invite_link_find(copied(), l) && !(l == link_seen)) look_for_server(); }
 void follow() {
+    if (mic && page != Page::mic) mic.reset(); if (mic) { const bool held = host.held && host.held(); if (!held) mic_free = true; if (mic_hold && !held) { mic_hold = false; if (host.held) mic->release(); } } // where a held button can be told, letting go always ends it
     if (look && look->over) { const auto l = std::exchange(look, nullptr); if (newcomer()) { if (!l->f.wrong.empty()) { if (message.empty()) tell(l->f.wrong); } else if (!l->f.i.entry.id.empty()) offer = l->f.i; } if (!entry::on()) host.refresh(L""); }
     if (offer && where != Where::none) offer.reset();
     std::string why; const ServerState st = local_server_state(&why); static ServerState shown_as = ServerState::off; if (st != shown_as) { shown_as = st; if (open() && !entry::on()) { fill_lines(); host.refresh(L""); } } // START and STOP SERVER
@@ -635,6 +663,7 @@ void follow() {
 std::wstring key_of_page() {
     uint32_t c; std::wstring k = entry::state() + message + work_words + wide(me.name + '|' + server_wrong + '|' + reach.outside + '|' + access.name + '|' + access.rules + '|' + net_server_text(by_hand) + '|' + by_hand.rpcn.host + '|' + by_hand_wrong + '|' + added.use) + L'|';
     for (int v : { (int)page, (int)where, (int)online_on, (int)starting, (int)!!when_made, (int)!!work, (int)reach_late, (int)second_coming(), (int)!!look, (int)players.size(), (int)line_at, (int)by_hand.ca.size(), (int)access.open, reach.tunnel }) k += std::to_wstring(v) + L' ';
+    if (page == Page::voice) k += wide(voice_now().checked); if (mic) { const auto s = mic->state(); k += wide(s.name) + std::to_wstring((int)(s.level * 24)) + L' ' + std::to_wstring((int)(s.seconds * 10)) + L' ' + std::to_wstring((int)s.phase * 100 + (int)s.verdict * 10 + s.any * 4 + s.refused * 2 + s.gone + s.shut * 1000); }
     k += std::to_wstring(seen_news) + L' '; for (auto& l : lines) k += l.text + L'|'; return can_host ? k + server_words(c) + L'|' : k;
 }
 static void draw_lines(const entry::Cell& cell, float& y, size_t most) {
@@ -646,6 +675,16 @@ void texts(const Row& row, const Say& say, const entry::Cell& cell, float& y) {
     if (entry::on()) { entry::draw(say, cell, y); return; } line_shown = 0; auto note = [&] { if (!message.empty()) row(message_good ? L"DONE" : L"NOTE", message, message_good ? GOOD : BAD); else if (work) row(L"WAIT", work_words, WARN); }; auto server = [&] { uint32_t c = WHITE; const std::wstring t = server_words(c); row(L"SERVER", t, c); };
     switch (page) {
     case Page::question: say(question.text, WARN); break;
+    case Page::voice: { const VoiceSettings s = voice_now(); note(); row(L"VOICE CHAT", s.state == VoiceSettings::ON ? L"on: people near you hear you while you hold the key" : s.state == VoiceSettings::OFF ? L"off: you hear nobody and nobody hears you" : L"you hear the others; your microphone is closed", s.state == VoiceSettings::ON ? GOOD : SOFT); const VoiceKeys keys = kbm_kept_voice(launcher_user_folder()); row(L"TALK", voice_key(keys.talk, L", held: everybody near you, enemies too"), WHITE); row(L"RADIO", voice_key(keys.radio, L", held: your own side, wherever it is"), WHITE); BY_SYSTEM((void)0, row(L"STEAM DECK", L"R4, held: talk. L4, held: radio. Both for a second: on or off", WHITE)); row(L"CONTROLLER", L"d-pad up, held: talk. A short press does what it always did", WHITE);
+        say(!keys.f7 ? L"You have F7 on something else, so voice chat is switched on and off only here. The keys can be changed in the game: PC SETTINGS, MOUSE AND KEYBOARD." : BY_SYSTEM(L"In the game F7 switches voice chat on and off. The keys can be changed in the game: PC SETTINGS, MOUSE AND KEYBOARD.", L"With a keyboard F7 switches voice chat on and off in the game. The Steam Deck's back buttons do nothing until it was on once."), SOFT); break; }
+    case Page::mic: {
+        if (!mic) { say(L"Your microphone is closed. Switch voice on to check your microphone and to talk to the players near you.", WHITE); break; } const auto s = mic->state();
+        row(L"MICROPHONE", s.refused ? BY_SYSTEM(L"Windows does not let K2XPC use it. WINDOWS SETTINGS: Let desktop apps access your microphone.", L"This system does not let K2XPC use it, or nothing comes from it. Try NEXT MICROPHONE.") : s.gone ? L"The one you chose is not there, so the microphone is closed. Plug it in, or take NEXT MICROPHONE." : !s.any ? L"No microphone found. You still hear the others." : wide(s.name), s.any ? WHITE : BAD);
+        if (s.any && !s.shut) { y += 6; const int lit = (int)(s.level * 24 + .5f); for (int k = 0; k < 24; k++) cell(L"", LINE_X0 + (float)k * 26, y, LINE_X0 + (float)k * 26 + 20, y + 20, k < lit ? 1 : 0); y += 34; }
+        if (s.phase == MicCheck::RECORDING) row(L"NOW", L"Speak\x2026   " + std::to_wstring((int)(5 - s.seconds + .99f)), WARN); else if (s.phase == MicCheck::PLAYING) row(L"NOW", L"This is how the others hear you.", GOOD);
+        if (s.verdict == MicCheck::GOOD) row(L"RESULT", L"\x2713  We hear you.", GOOD); if (s.verdict == MicCheck::QUIET) row(L"RESULT", BY_SYSTEM(L"Very quiet: turn the microphone up in Windows.", L"Very quiet: turn the microphone up in the settings of the system."), WARN); if (s.verdict == MicCheck::SILENT) row(L"RESULT", L"Nothing arrives from this microphone. Try NEXT MICROPHONE.", BAD); if (s.verdict == MicCheck::NOISE) row(L"RESULT", BY_SYSTEM(L"There is noise, but no voice. Speak while you hold the button.", L"There is noise, but no voice. Press SPEAK and talk."), WARN);
+        if (s.shut) { say(L"Voice chat is on, and this microphone was not tested here yet. TEST MY MIC: speak, and hear yourself as the others do.", WHITE); say(L"The microphone is closed. It opens only when you press TEST MY MIC, and in a match with other players.", SOFT); break; }
+        if (s.any && s.verdict == MicCheck::NOTHING_YET && s.phase == MicCheck::LISTENING) say(BY_SYSTEM(L"Hold the button, speak, and let go: you hear yourself as the others do. The bar should move while you speak.", L"Press SPEAK and talk for five seconds: then you hear yourself as the others do. The bar should move while you speak."), WHITE); say(BY_SYSTEM(L"Wrong microphone? Take the next one here, or change the default input device in Windows. What you say here is not saved.", L"Wrong microphone? Take the next one here, or choose another one in the settings of the system. What you say here is not saved."), SOFT); break; }
     case Page::home:
         note(); if (!added_wrong.empty()) row(L"NOTE", wide(added_wrong), BAD); if (!added.skipped.empty()) row(L"NOTE", wide(added.skipped), WARN); if (starting || !server_wrong.empty()) server(); if (lines.empty()) { say(L"You have no server yet.", WHITE); y += 4; if (look) say(L"Looking for a public server\x2026", SOFT); else if (!offer && !public_there) say(L"No public server was found. Ask for a link where you heard of online play, or let a friend send you one.", SOFT); if (offer) say(L"JOIN: the server " + wide(offer->version == 1 ? offer->server_name : offer->entry.name) + L", which was found for you.", WHITE); say(BY_SYSTEM(L"OPEN INVITATION: copy the link that a friend sent you, then press this. A file (.k2invite) can also be dropped on this window.", L"OPEN INVITATION: for the link that a friend sent you, when you have copied it, or for a file (.k2invite) in Downloads, on the desktop or on an SD card."), SOFT); say_no_host(say); if (can_host) say(L"HOST ON THIS PC: you run the server here, for yourself and for those you let in.", SOFT); break; }
         draw_lines(cell, y, 7); if (const Line* l = line(); l && l->kind == 2) if (const ServerEntry* e = server_list_find(added, l->id)) { const ServerSeen none, * s = seen_at(e->id); const ServerSeen& k = s ? *s : none;

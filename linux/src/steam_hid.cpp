@@ -6,6 +6,7 @@
 #include "../../runtime/src/port_settings.h"
 #include "../../runtime/src/runtime.h"
 #include "../../runtime/src/steam_pad.h"
+#include "../../runtime/src/voice_pad.h"
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -32,16 +33,16 @@ static void steam_main() {
     std::map<std::string, Node> nodes; const char* const file = getenv("KZ_HIDRAW"); double looked = -10; bool asked = false; // what is known of a device stays when it is closed: the sums must not leap back
     auto shut = [&](Node& n) { if (n.fd >= 0) close(n.fd); n.fd = -1; n.heard = false; };
     for (;;) {
-        if (!gfx_now(GFX_GYRO) || (!file && !steam_deck_pad())) { for (auto& [k, n] : nodes) shut(n); looked = -10; usleep(200000); continue; } // Steam was closed, or nobody needs them: the kernel gets its device back
+        if ((!gfx_now(GFX_GYRO) && !pad_back_wanted) || (!file && !steam_deck_pad())) { for (auto& [k, n] : nodes) shut(n); looked = -10; usleep(200000); continue; } // Steam was closed, or nobody needs them: the kernel gets its device back
         const double now = seconds();
         if (now - looked > 2) { looked = now; std::error_code ec; auto take = [&](const std::string& p) { Node& n = nodes[p]; if (n.fd < 0) n.fd = open(p.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC); };
             if (file) take(file); else { const bool deck = !kernel_drives("Steam Deck"), other = !kernel_drives("Steam Controller"); for (auto& e : fs::directory_iterator("/sys/class/hidraw", ec)) if (const int k = kind_of(e.path()); (k == 1 && deck) || (k == 2 && other)) take("/dev/" + e.path().filename().string()); } }
         std::vector<pollfd> all; std::vector<Node*> of; for (auto& [k, n] : nodes) if (n.fd >= 0) { all.push_back({ n.fd, POLLIN, 0 }); of.push_back(&n); } if (all.empty()) { usleep(500000); continue; }
         poll(all.data(), all.size(), 100); const double t = seconds();
         for (size_t i = 0; i < all.size(); i++) { Node& n = *of[i]; bool gone = all[i].revents & (POLLERR | POLLHUP | POLLNVAL) && !(all[i].revents & POLLIN), deck = false; uint8_t b[128];
-            if (all[i].revents & POLLIN) for (;;) { const ssize_t k = read(n.fd, b, sizeof b); if (k < 0 && errno != EAGAIN) gone = true; if (k <= 0) break; if (!n.sense.feed(b, (size_t)k, t, deck)) continue; n.heard = true; last_heard = t;
+            if (all[i].revents & POLLIN) for (;;) { const ssize_t k = read(n.fd, b, sizeof b); if (k < 0 && errno != EAGAIN) gone = true; if (k <= 0) break; if (!n.sense.feed(b, (size_t)k, t, deck)) continue; n.heard = true; last_heard = t; if (deck) pad_back.say(n.sense.back, voice_pad_ms());
                 if (!n.told) { n.told = true; kz_log("steam pad: the %s is read beside Steam", deck ? "Steam Deck" : "Steam Controller"); }
-                if (n.sense.asleep(t)) { uint8_t w[65]; steam_wake(w, sizeof w, deck); if (!file) ioctl(n.fd, HIDIOCSFEATURE(sizeof w), w); if (!asked) { asked = true; kz_log("steam pad: the motion sensors were off; asked for them"); } } }
+                if (gfx_now(GFX_GYRO) && n.sense.asleep(t)) { uint8_t w[65]; steam_wake(w, sizeof w, deck); if (!file) ioctl(n.fd, HIDIOCSFEATURE(sizeof w), w); if (!asked) { asked = true; kz_log("steam pad: the motion sensors were off; asked for them"); } } }
             if (n.heard && t - n.sense.heard > 5) gone = true; if (gone) shut(n); }
     }
 }

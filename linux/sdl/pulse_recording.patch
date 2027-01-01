@@ -1,0 +1,14 @@
+SDL 3.4.22: with PulseAudio the sound of a microphone comes later and later, because a wake-up between two waits is lost. The same change is in SDL's main branch (SDL_pulseaudio.c, PULSEAUDIO_WaitRecordingDevice).
+--- a/src/audio/pulseaudio/SDL_pulseaudio.c
++++ b/src/audio/pulseaudio/SDL_pulseaudio.c
+@@ -494,7 +494,9 @@
+     PULSEAUDIO_pa_threaded_mainloop_lock(pulseaudio_threaded_mainloop);
+ 
+     while (!SDL_GetAtomicInt(&device->shutdown)) {
+-        PULSEAUDIO_pa_threaded_mainloop_wait(pulseaudio_threaded_mainloop);
++        if (PULSEAUDIO_pa_stream_readable_size(h->stream) == 0) {
++            PULSEAUDIO_pa_threaded_mainloop_wait(pulseaudio_threaded_mainloop);
++        }
+         if ((PULSEAUDIO_pa_context_get_state(pulseaudio_context) != PA_CONTEXT_READY) || (PULSEAUDIO_pa_stream_get_state(h->stream) != PA_STREAM_READY)) {
+             //SDL_Log("PULSEAUDIO DEVICE FAILURE IN WAITRECORDINGDEVICE!");
+             result = false;

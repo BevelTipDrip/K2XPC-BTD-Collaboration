@@ -16,3 +16,7 @@ link('build/linux/rsx_tests', [cc(f'tests/rsx/{n}.cpp', T) for n in ('test', 'pr
 p('build all: phony build/linux/K2XPC build/linux/k2xpc_game.so build/linux/services_tests build/linux/spurs_tests build/linux/rsx_tests build/linux/post_tests build/linux/rsxreplay')
 # ppurecomp, the PowerPC recompiler the player's Deck runs
 link('build/linux/ppurecomp', [cc(f'tools/ppurecomp/{n}.cpp', '-O2') for n in ('main', 'emit', 'regs')])
+# voice chat without a game, and the microphone alone (linux/tests/voice.sh)
+SDL = '-l:libSDL3.so.0 --allow-shlib-undefined -rpath $$ORIGIN/lib'; mic = [OB['linux/src/mic_linux.cpp'], OB['runtime/src/mic.cpp']]
+link('build/linux/mic_tests', [cc('linux/tests/mic.cpp')] + mic, SDL); link('build/linux/voice_tests', [cc('tests/voice/test.cpp', '-isystem build/linux/opus-src/include -DKZ_RUNTIME'), OB['runtime/src/mic_check.cpp'], OB['linux/src/winlite.cpp'], OB['opus']] + mic, SDL)
+link('build/linux/back_tests', [cc('linux/tests/back.cpp')], SDL)

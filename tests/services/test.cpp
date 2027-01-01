@@ -32,6 +32,7 @@ namespace fs = std::filesystem;
 void ac3_dct4_256(const float* X, float* out);
 
 static std::atomic<int> checks{ 0 }, failures{ 0 };
+void test_keys(std::atomic<int>& checks, std::atomic<int>& failures, const std::filesystem::path& base); // test_keys.cpp
 #define CHECK(c, ...) do { checks++; if (!(c)) { failures++; printf("FAIL line %d: %s  ", __LINE__, #c); printf("" __VA_ARGS__); printf("\n"); } } while (0)
 static double seconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
@@ -366,7 +367,7 @@ static void test_career() {
 static const char* only;
 #include "test_net.cpp"
 static PPU_FUNC(everything) {
-    struct { const char* name; void (*fn)(); } tests[] = { NET_TESTS { "store", test_store }, { "savedata", test_savedata }, { "cheats", test_cheats }, { "cheats_online", test_cheats_online }, { "career", test_career }, { "mix", test_mix }, { "clock", test_clock }, { "ring", test_ring }, { "ac3", test_ac3 }, { "video", test_video }, { "trophies", test_trophies }, { "system", test_system }, { "fibers", test_fibers } };
+    struct { const char* name; void (*fn)(); } tests[] = { NET_TESTS { "store", test_store }, { "savedata", test_savedata }, { "cheats", test_cheats }, { "cheats_online", test_cheats_online }, { "career", test_career }, { "mix", test_mix }, { "clock", test_clock }, { "ring", test_ring }, { "ac3", test_ac3 }, { "video", test_video }, { "trophies", test_trophies }, { "system", test_system }, { "keys", [] { test_keys(checks, failures, fs_user_root()); } }, { "fibers", test_fibers } };
     for (auto& t : tests) { if (only && strcmp(only, t.name)) continue; int before = failures; double a = seconds(); printf("%s\n", t.name); t.fn(); printf("  %s, %.1f s\n", failures == before ? "ok" : "FAILED", seconds() - a); }
     printf("%d checks, %d failed\n", checks.load(), failures.load()); fflush(stdout); TerminateProcess(GetCurrentProcess(), failures ? 1 : 0); ctx.r[3] = 0;
 }

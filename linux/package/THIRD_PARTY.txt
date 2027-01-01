@@ -21,6 +21,7 @@ Inside the program:
   Brotli          https://github.com/google/brotli  MIT License: licenses/brotli.txt
   bzip2           https://sourceware.org/bzip2    bzip2 License: licenses/bzip2.txt
   Online play     https://github.com/Palamartchuk/K2XPC-MP  MIT License: licenses/K2XPC-MP.txt
+  Opus 1.5.2      https://opus-codec.org          BSD license: licenses/Opus.txt
   Mbed TLS        https://github.com/Mbed-TLS/mbedtls  Apache License 2.0: licenses/MbedTLS.txt
   libstdc++       https://gcc.gnu.org             GPL 3 with the GCC Runtime Library Exception
 

@@ -218,8 +218,9 @@ void Tunnel::ended() { std::lock_guard g(lock); streams--; wanted = GetTickCount
 bool Tunnel::idle() { ULONGLONG last = wanted; for (auto& [p, r] : relays) last = std::max<ULONGLONG>(last, r->used); return streams <= 0 && GetTickCount64() - last >= tunnel_rest_ms; } // under the lock
 void Tunnel::drop(std::map<u16, std::shared_ptr<Relay>>::iterator i) { // under the lock
     const std::shared_ptr<Relay> r = i->second; relays.erase(i); const u16 local = port_of(r->s); local_gone(false, local, r->one); r->gone = true; const sockaddr_in self = here(local); ::sendto(r->s, "", 0, 0, (const sockaddr*)&self, sizeof self); } // wakes its thread, which ends
+std::atomic<bool (*)(const char*, size_t)> tunnel_unkept{ nullptr };
 void Tunnel::send_out(const std::string& plain) {
-    std::shared_ptr<Session> k; { std::lock_guard g(lock); k = session; if (!k) { if (waiting.size() < 64) waiting.push_back(plain); return; } }
+    std::shared_ptr<Session> k; { std::lock_guard g(lock); k = session; if (!k) { if (const auto unkept = tunnel_unkept.load(); waiting.size() < 64 && !(unkept && plain.size() > 4 && unkept(plain.data() + 4, plain.size() - 4))) waiting.push_back(plain); return; } }
     const std::string p = seal(k->out, k->id, k->number++, plain); if (std::lock_guard g(lock); !p.empty() && session == k) ::send(net, p.data(), (int)p.size(), 0); } // under the lock: control() closes the socket only after it took it away here
 void Tunnel::control() {
     std::string resume(24, '\0'); int pause = 1; bool first = true;

@@ -3,6 +3,8 @@
 # Ubuntu 22.04 for that. This one asks for each of them while it runs and does without. Run from port/. A Linux machine with Steam's sniper runtime (deck.sh) runs the old wayland-scanner. Out: build/linux/sdl3/out/libSDL3.so.0
 . ./env.sh; . linux/tc.sh; . build/linux/deck.sh; B=build/linux/sdl3; A=$(cygpath -ms "$PWD"); export SDLR=$A; mkdir -p $B/{src,gen,sys,inc/dbus,wp,out}
 [ -e $B/src/CMakeLists.txt ] || tar xzf build/linux/dl/sdl/SDL3-3.4.22.tar.gz -C $B/src --strip-components=1; [ -e $B/wp/wayland-scanner ] || python linux/sdl/files.py
+for f in linux/sdl/*.patch; do # our changes to SDL: each once, also in a source that was unpacked before
+    if patch -p1 -d $B/src -R -s -f --dry-run < $f > /dev/null 2>&1; then echo "$f: is in"; elif patch -p1 -d $B/src -s -f --dry-run < $f > /dev/null 2>&1; then patch -p1 -d $B/src -s < $f; echo "$f: put in"; else echo "$f does not fit this SDL"; exit 1; fi; done
 [ "$(ls $B/gen | wc -l)" = 48 ] || { cp -r $B/src/wayland-protocols $B/wp/; tar czf $B/wp.tgz -C $B/wp .; ssh $SO $HOST "$(cat linux/sdl/protocols.sh)" < $B/wp.tgz 2> $B/scanner.txt | tar xz -C $B/gen; }
 for n in pc ws; do printf '@python "%s/linux/sdl/%s.py" %%*\r\n' $A $n > $B/$n.bat; done
 sed "s#@A@#$A#g; s#@CI@#$CI#g; s#@SR@#$SR#g; s#@GL@#$GL#g; s#@B@#$B#g" linux/sdl/toolchain.cmake > $B/tc.cmake

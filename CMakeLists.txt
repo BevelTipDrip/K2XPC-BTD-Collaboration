@@ -66,6 +66,18 @@ add_custom_target(k2xpc_game_import DEPENDS ${CMAKE_BINARY_DIR}/k2xpc_game_impor
 # and its sdk/lib/K2XPC.lib belong together.
 option(K2XPC_PACKAGE "build the exe as the package's K2XPC.exe" OFF)
 enable_language(RC)
+# Opus, for voice chat (voice.cpp): fetched once when CMake runs, from its makers, and checked. Without a net: -DFETCHCONTENT_SOURCE_DIR_OPUS=<unpacked folder>
+if(NOT CMAKE_C_COMPILER)
+  set(CMAKE_C_COMPILER ${CMAKE_CXX_COMPILER}) # it is written in C
+endif()
+set(OPUS_STATIC_RUNTIME ON)
+include(FetchContent)
+FetchContent_Declare(opus DOWNLOAD_EXTRACT_TIMESTAMP FALSE
+  URL https://downloads.xiph.org/releases/opus/opus-1.5.2.tar.gz https://github.com/xiph/opus/releases/download/v1.5.2/opus-1.5.2.tar.gz
+  URL_HASH SHA256=65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1)
+FetchContent_MakeAvailable(opus)
+target_compile_options(opus PRIVATE -w)
+
 add_executable(kz2 ${RUNTIME_SRC} runtime/res/k2xpc.rc)
 # Two steps of the first start on a player's PC, inside the exe: the SPU recompiler and the collection of the shaders (tools/setup/setup.h). Not part of the game's own code, so no counts and no inlining across files.
 file(GLOB KZ_SETUP_SRC CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tools/setup/*.cpp ${CMAKE_SOURCE_DIR}/tools/spurecomp/*.cpp)
@@ -79,7 +91,7 @@ if(K2XPC_PACKAGE)
 endif()
 add_dependencies(kz2 k2xpc_game_import)
 set_target_properties(kz2 PROPERTIES ENABLE_EXPORTS ON)
-target_link_libraries(kz2 PRIVATE kz_gpu ${CMAKE_BINARY_DIR}/k2xpc_game_import.lib delayimp.lib)
+target_link_libraries(kz2 PRIVATE kz_gpu ${CMAKE_BINARY_DIR}/k2xpc_game_import.lib delayimp.lib opus)
 target_compile_options(kz2 PRIVATE -O2 -EHsc -W3 -D_CRT_SECURE_NO_WARNINGS)
 option(KZ_SPEED_LOG "lines in the log about how the work of a frame is spread (runtime/src/diag.h)" OFF)
 if(KZ_SPEED_LOG)
@@ -122,7 +134,7 @@ set_target_properties(k2xpc_game PROPERTIES LINK_DEPENDS ${CMAKE_SOURCE_DIR}/run
 set(SPURS_TEST_SRC ${RUNTIME_SRC})
 list(FILTER SPURS_TEST_SRC EXCLUDE REGEX "/main\\.cpp$")
 add_executable(spurs_tests EXCLUDE_FROM_ALL tests/spurs/test.cpp ${SPURS_TEST_SRC})
-target_link_libraries(spurs_tests PRIVATE kz_ppu kz_spu kz_gpu winmm)
+target_link_libraries(spurs_tests PRIVATE kz_ppu kz_spu kz_gpu winmm opus)
 target_compile_options(spurs_tests PRIVATE -O2 -EHsc -W3 -D_CRT_SECURE_NO_WARNINGS)
 target_compile_definitions(spurs_tests PRIVATE KZ_RUNTIME)
 target_link_options(spurs_tests PRIVATE -STACK:16777216)
@@ -138,8 +150,8 @@ foreach(t rsxreplay rsx_tests post_tests)
 endforeach()
 
 # tests/services/run.sh: save data, audio, movie decoders, trophies, system events, offline state
-add_executable(services_tests EXCLUDE_FROM_ALL tests/services/test.cpp tests/services/test_invite.cpp tests/services/test_servers.cpp tests/services/test_browse.cpp tests/services/test_ranks.cpp tests/services/test_tunnel.cpp tests/services/test_sockets.cpp tests/services/test_entry.cpp ${SPURS_TEST_SRC})
-target_link_libraries(services_tests PRIVATE kz_ppu kz_spu kz_gpu winmm)
+add_executable(services_tests EXCLUDE_FROM_ALL tests/services/test.cpp tests/services/test_invite.cpp tests/services/test_servers.cpp tests/services/test_browse.cpp tests/services/test_ranks.cpp tests/services/test_tunnel.cpp tests/services/test_sockets.cpp tests/services/test_entry.cpp tests/services/test_keys.cpp ${SPURS_TEST_SRC})
+target_link_libraries(services_tests PRIVATE kz_ppu kz_spu kz_gpu winmm opus)
 target_compile_options(services_tests PRIVATE -O2 -EHsc -W3 -D_CRT_SECURE_NO_WARNINGS)
 target_compile_definitions(services_tests PRIVATE KZ_RUNTIME)
 target_link_options(services_tests PRIVATE -STACK:16777216)

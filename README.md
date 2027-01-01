@@ -36,7 +36,7 @@ the Steam Deck, so you can play your own copy on modern hardware.
 **What it doesn't do**
 
 - It is not a remaster: no new textures, models or lighting.
-- It has no server for online play. WARZONE works with a server that somebody runs ([Online play](docs/ONLINE.md)), and it's off by default.
+- It has no server for online play. WARZONE works with a server that somebody runs ([Online play](docs/ONLINE.md)), and it's off by default. So is voice chat.
 - It doesn't come with the game, and it can't decrypt your files for you.
 - It can't promise smooth performance on every PC.
 

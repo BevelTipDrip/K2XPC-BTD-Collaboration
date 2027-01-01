@@ -3,6 +3,7 @@
 #include "pads.h"
 #include <windows.h>
 #include "sdl_start.h"
+#include "../../runtime/src/voice_pad.h"
 #include "../../runtime/src/gyro.h"
 #include "../../runtime/src/pad.h"
 #include "../../runtime/src/runtime.h"
@@ -31,6 +32,8 @@ static void read(Pad& p) {
         const float k = -113.0f / SDL_STANDARD_GRAVITY; s.sx = ps3_axis(k * a[0]); s.sy = ps3_axis(k * a[1]); s.sz = ps3_axis(k * a[2]); if (SDL_GetGamepadSensorData(g, SDL_SENSOR_GYRO, w, 3)) s.sg = ps3_axis(-(123.0f / 90.0f) * w[1] * 57.29578f); s.motion = true;
         if (p.turned && SDL_GetGamepadSensorData(g, SDL_SENSOR_GYRO, w, 3)) { for (int i = 0; i < 3; i++) { w[i] *= 57.29578f; a[i] /= SDL_STANDARD_GRAVITY; } timespec t; clock_gettime(CLOCK_MONOTONIC, &t); gyro_add(p.turned, w, a, (double)t.tv_sec + t.tv_nsec * 1e-9); }
     } else if ((s.d2 & 12) == 12) pad_tilt(s, SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTX) / 32768.0f); // no motion sensors: while both shoulder buttons are held (the grip the game asks for at valves) the left stick turns the pad
+    if (pad_back_wanted) { const unsigned was = p.st.d1 | p.st.d2 << 8, now = s.d1 | s.d2 << 8; for (int i = 0; i < 16; i++) pad_rises[i] += (now & ~was) >> i & 1;
+        if (p.deck && p.senses && SDL_GamepadConnected(g)) pad_back.say((unsigned)(b(SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1) | b(SDL_GAMEPAD_BUTTON_LEFT_PADDLE1) << 1), voice_pad_ms()); } // without Steam SDL reads the Deck itself
     p.st = s;
 }
 static void scan() { // they may come and go

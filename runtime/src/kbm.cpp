@@ -8,6 +8,9 @@
 #include "pad.h"
 #include "pad_map.h"
 #include "pad_share.h"
+#include "peers.h"
+#include "voice.h"
+#include "voice_pad.h"
 #include "stick_curve.h"
 #include "stick_use.h"
 #include "port_settings.h"
@@ -37,7 +40,7 @@ const ActInfo kbm_actions[A_COUNT] = {
     { "fire", "FIRE", KEY_MOUSE1 }, { "aim", "AIM / ZOOM", KEY_MOUSE2 }, { "altfire", "SECONDARY FIRE / DETONATE", KEY_MOUSE3 }, { "reload", "RELOAD / PICK UP WEAPON", 0x13 }, { "use", "USE / INTERACT", 0x12 }, { "switch", "SWITCH / HOLD: WEAPON WHEEL", 0x10 },
     { "crouch", "CROUCH / COVER", 0x2E }, { "sprint", "SPRINT", 0x2A }, { "jump", "JUMP", 0x39 }, { "melee", "MELEE", 0x2F }, { "grenade", "THROW GRENADE", 0x22 },
     { "primary", "PRIMARY WEAPON", 0x02 }, { "sidearm", "SIDEARM", 0x03 }, { "heavy", "HEAVY WEAPON", 0x04 }, { "c4", "EXPLOSIVES", 0x05 }, { "knife", "KNIFE", 0x06 }, { "light", "FLASHLIGHT", 0x21 }, { "zoomin", "SNIPER ZOOM IN", KEY_WHEEL_UP }, { "zoomout", "SNIPER ZOOM OUT", KEY_WHEEL_DOWN },
-    { "direction", "SHOW DIRECTION", 0x2D }, { "objectives", "SHOW OBJECTIVES", 0x0F }, { "pause", "PAUSE", 0x01 },
+    { "direction", "SHOW DIRECTION", 0x2D }, { "objectives", "SHOW OBJECTIVES", 0x0F }, { "pause", "PAUSE", 0x01 }, { "talk", "TALK (VOICE CHAT)", 0x14 }, { "radio", "RADIO (VOICE CHAT)", 0x15 },
     { "v_fire", "VEHICLE FIRE", KEY_MOUSE1, true }, { "v_fire2", "VEHICLE SECONDARY FIRE", KEY_MOUSE2, true }, { "v_zoom", "VEHICLE ZOOM", KEY_MOUSE3, true }, { "v_brake", "HANDBRAKE / EXO JUMP", 0x39, true }, { "v_boost", "EXO SPRINT", 0x2A, true },
     { "v_view", "VEHICLE CAMERA", 0x2F, true }, { "v_turretl", "TURRET LEFT", 0x10, true }, { "v_turretr", "TURRET RIGHT", 0x12, true }, { "v_exit", "LEAVE VEHICLE", 0x21, true } };
 constexpr int FN = 55, A_WHEEL = -2; // A_WHEEL: action 53, the d-pad down, which holds the bar with explosives, grenades and knife on the screen and takes a grenade when let go; pressed again the other kind (the last fight). The key of A_SWITCH, held
@@ -64,17 +67,19 @@ static int key_from(const std::string& s) {
     if (s == "none") return 0; for (auto& n : key_names) if (s == n.id) return n.key; if (s.size() == 1) for (int i = 2; i < (int)sizeof us_keys - 1; i++) if (us_keys[i] == s[0]) return i;
     if (s.size() == 6 && !s.compare(0, 3, "key")) { int k = (int)strtol(s.c_str() + 3, nullptr, 16); if (k > 0 && k < KEY_COUNT) return k; } return -1;
 }
-#ifndef _WIN32
-static char letter_of(int k); // kbm_window.inc: what the player's layout has there
+#ifdef _WIN32
+static std::atomic<HKL> layout{ nullptr }; // of the window, where the player can change it while playing; each other thread has one of its own that stays as it was
+#else
+static std::string letter_of(int k); // kbm_window.inc: what the player's layout has there
 #endif
 std::string kbm_key_name(int k) {
     if (!k) return "-"; for (auto& n : key_names) if (n.key == k) { // those a keyboard shows as a word or a sign are named in the game's language
         if (k >= KEY_MOUSE1 && k <= KEY_MOUSE5) return std::string(tr("MOUSE")) + " " + std::to_string(k - KEY_MOUSE1 + 1);
         return k == 0x39 || k == 0x148 || k == 0x14B || k == 0x14D || k == 0x150 || k == KEY_WHEEL_UP || k == KEY_WHEEL_DOWN ? tr(n.shown) : n.shown; }
 #ifdef _WIN32
-    if (k < 0x100) { UINT c = MapVirtualKeyW(MapVirtualKeyW(k, MAPVK_VSC_TO_VK), MAPVK_VK_TO_CHAR) & 0x7FFF; if (c > 32 && c < 127) return std::string(1, (char)c); if (c >= 0xA1 && c < 0x250) { char b[3] = { (char)(0xC0 | c >> 6), (char)(0x80 | (c & 63)) }; return b; } /* the umlauts and accents of other layouts */ if (k < (int)sizeof us_keys - 1 && us_keys[k]) return std::string(1, (char)toupper(us_keys[k])); }
+    if (k < 0x100) { const HKL now = layout, h = now ? now : GetKeyboardLayout(0); UINT c = MapVirtualKeyExW(MapVirtualKeyExW(k, MAPVK_VSC_TO_VK, h), MAPVK_VK_TO_CHAR, h) & 0x7FFF; if (c > 32 && c < 127) return std::string(1, (char)c); if (c >= 0xE0 && c < 0xFF && c != 0xF7) c -= 32; if (c >= 0xA1 && c < 0x250) { char b[3] = { (char)(0xC0 | c >> 6), (char)(0x80 | (c & 63)) }; return b; } /* the umlauts and accents of other layouts */ if (k < (int)sizeof us_keys - 1 && us_keys[k]) return std::string(1, (char)toupper(us_keys[k])); }
 #else
-    if (k < 0x100) if (const char c = letter_of(k)) return std::string(1, c); if (k < (int)sizeof us_keys - 1 && us_keys[k]) return std::string(1, (char)toupper(us_keys[k]));
+    if (k < 0x100) if (const std::string c = letter_of(k); !c.empty()) return c; if (k < (int)sizeof us_keys - 1 && us_keys[k]) return std::string(1, (char)toupper(us_keys[k]));
 #endif
     char b[16]; snprintf(b, 16, "KEY %02X", k); return b;
 }
@@ -106,12 +111,16 @@ static void gyro_until(s64 ticks) { // the stick's lock is held
 }
 static Way hand() { LARGE_INTEGER t; std::lock_guard g(stick.lock); QueryPerformanceCounter(&t); stick_until(t.QuadPart); gyro_until(t.QuadPart); return { moved_x + stick.way.x, moved_y + stick.way.y }; }
 static std::atomic<double> shot_x, shot_y;                             // where the hand was when the fire key went down
+constexpr int F7 = 0x41; static std::atomic<bool> f7_free{ true }; bool kbm_voice_f7() { return f7_free; } // it switches voice chat (keys_settle)
 static std::atomic<int> waiting{ -1 }, swallow{ 0 }; static void key_chosen(int k); // an options row waits for a key; the one it gets does nothing else
 static void key_event(int k, bool down) {
+#ifdef _WIN32
+    layout = GetKeyboardLayout(0);
+#endif
     if (static const bool log = getenv("KZ_RAW_TEST") != nullptr; log) kz_log("raw: key %03X %s", k, down ? "down" : "up");
     if (pad_waiting() && down && k > 0 && k < KEY_COUNT && !held[k]) { pad_wait_cancel(); if (k < KEY_WHEEL_UP) swallow = k; return; } // a row of CONTROLLER waits for a button: a key means no
     if (k > 0 && k < KEY_COUNT && swallow == k) { if (!down) swallow = 0; return; } if (waiting >= 0 && down && k > 0 && k < KEY_COUNT && !held[k]) { if (k < KEY_WHEEL_UP) swallow = k; key_chosen(k); return; }
-    if (k <= 0 || k >= KEY_COUNT) return; if (down) { if (!held[k].exchange(true) || k >= KEY_WHEEL_UP) { if (k == bound[A_FIRE]) { const Way w = hand(); shot_x = w.x; shot_y = w.y; } presses[k]++; } kbm_time = now_ms(); } else held[k] = false; if (k >= KEY_WHEEL_UP) held[k] = false;
+    if (k <= 0 || k >= KEY_COUNT) return; if (down) { if (!held[k].exchange(true) || k >= KEY_WHEEL_UP) { if (k == bound[A_FIRE]) { const Way w = hand(); shot_x = w.x; shot_y = w.y; } presses[k]++; if (k == F7 && f7_free) voice_switch(); } kbm_time = now_ms(); } else held[k] = false; if (k >= KEY_WHEEL_UP) held[k] = false;
 }
 static void release_all() { for (auto& h : held) h = false; swallow = 0; }
 static std::atomic<s64> circled, sided;                                // for valves: thousandths of a radian the mouse went round clockwise, and counts to the right in straight strokes
@@ -127,7 +136,7 @@ static float ldf(u32 a) { u32 v = ld32(P(a)); float f; memcpy(&f, &v, 4); return
 static void stf(u32 a, float f) { u32 v; memcpy(&v, &f, 4); st32(P(a), v); }
 static bool game_listens() { u32 top = ld32(P(MODES + 0x234)) - 4 + ld32(P(MODES + 0x230)) * 4; return mem_ok(top) && ld32(P(top)) == ld32(P(GAME)); } // the engine's own test: is the game, and not a menu, on top
 struct Joy { bool was_on = false, crouch_key = false; int want = -1, tries = 0; u64 again = 0; u64 push = 0; u32 at = 0; u64 used = 0; u32 st[A_COUNT]{}, fn[FN]{}, seen[KEY_COUNT]{}; s64 round = 0, side = 0; u64 wheel_since = 0; int wheel = 0; bool pad_low = false; u32 pad_crouch = 0; /* CUSTOM CONTROLS, CROUCH: TOGGLE */ PadShare share; u64 asked = 0; double mx = 0, my = 0, dx = 0, dy = 0, spin = 0; };
-static u32 wheel_seen[2]; static Joy joys[4]; static std::atomic<u64> last_tick;
+static u32 wheel_seen[2]; static Joy joys[4]; static std::atomic<u64> last_tick; static std::atomic<bool> up_free{ false }; bool pad_up_free() { return up_free; } bool kbm_listening() { return now_ms() - last_tick < 200; } bool kbm_holds(int act) { const int k = bound[act]; return k && held[k] && now_ms() - last_tick < 200; }
 static Joy* joy(u32 at) { for (auto& j : joys) if (j.at == at) return &j; return nullptr; }
 static u32 step(u32 was, bool down) { // as in sub_80578
     u32 n = (down ? 1u : 0u) | ((was & 1) != (u32)down ? 2u : 0u); if (was & 4 && n & 1) n = (n | 4) & ~3u; return n;
@@ -168,7 +177,8 @@ static void pad_tick(Joy* j, u32 at, bool listens) { // after the engine has rea
 }
 
 HOOK(000819E8) { // (joystick, port)
-    const u32 at = (u32)ctx.r[3]; orig_000819E8(ctx, base);
+    const u32 at = (u32)ctx.r[3]; orig_000819E8(ctx, base); if (static const bool online = getenv("KZ_NET") != nullptr; online) { peers_tick(); voice_tick(); if (voice_buttons) if (static u64 next; now_ms() >= next) { next = now_ms() + 1000; PadLayout l; bool free = pad_custom() || pad_game_layout(l); for (int f = 0; f < FN && free; f++) free = f == 3 || f == 19 || f == 22 || f == 46 || (pad_custom() ? pad_button(f) : l.button[f]) != PB_UP; up_free = free; } }
+    // the sniper zoom, the way, a voice function without use, up in lists
     Joy* j = joy(at); if (!j) { j = &joys[0]; for (auto& k : joys) if (k.used < j->used) j = &k; *j = {}; j->at = at; for (int k = 0; k < KEY_COUNT; k++) j->seen[k] = presses[k]; const Way w = hand(); j->mx = w.x; j->my = w.y; }
     const bool on = game_listens(); j->used = now_ms(); pad_tick(j, at, on); if (on) { last_tick = j->used; cheats_play(); }
     auto [x, y] = hand(); if (int k = bound[A_FIRE]; k && on && presses[k] != j->seen[k]) { x = shot_x; y = shot_y; } // a shot goes where the player aimed when pressing; the rest of the way counts for the next tick
@@ -882,6 +892,11 @@ static bool menu_visible() { return now_ms() - menu_seen < 300; }
 
 // ---- the options page (port_menu.cpp) and the file
 static std::atomic<u32> bindings_version{ 1 }; static std::mutex controls_lock;
+// Voice chat came later than most controls.txt: a key the player has on anything else, on foot or in a vehicle, stays there alone, and voice has none then. F7 switches voice as long as the player has it on nothing else; it can be chosen like any other key, and then only the launcher and a Steam Deck's back buttons switch voice.
+static bool keys_settle(int* b) { for (int v : { A_TALK, A_RADIO }) for (int a = 0; a < A_COUNT; a++) if (a != v && b[v] && b[a] == b[v]) b[v] = 0; return std::find(b, b + A_COUNT, F7) == b + A_COUNT; }
+static bool key_line(const std::string& k, const std::string& v, int* b) { int a = 0; while (a < A_COUNT && k != kbm_actions[a].id) a++; const int key = key_from(v); if (a == A_COUNT || key < 0) return false; b[a] = key; return true; }
+VoiceKeys kbm_kept_voice(const std::filesystem::path& user) { int b[A_COUNT]; for (int a = 0; a < A_COUNT; a++) b[a] = kbm_actions[a].key; std::ifstream f(user / "controls.txt"); std::string k, v; while (f >> k >> v) key_line(k, v, b); const bool f7 = keys_settle(b); return { b[A_TALK], b[A_RADIO], f7 }; }
+static void keys_settle() { int b[A_COUNT]; for (int a = 0; a < A_COUNT; a++) b[a] = bound[a]; f7_free = keys_settle(b); for (int v : { A_TALK, A_RADIO }) bound[v] = b[v]; }
 static std::filesystem::path controls_file() { return fs_user_root() / "controls.txt"; }
 static void controls_save() {
     std::lock_guard g(controls_lock); auto f = controls_file(), t = f; t += ".tmp"; { std::ofstream o(t, std::ios::trunc); o << "sensitivity " << mouse_speed << "\naim_scaled_sensitivity " << aim_speed << "\nvehicle_sensitivity " << vehicle_speed << "\nvehicle_vertical " << vehicle_up << "\ninvert " << invert_y << "\naim_assist " << aim_assist << "\naim_toggle " << toggle_aim << "\nsprint_toggle " << toggle_sprint << "\ncrouch_toggle " << toggle_crouch << "\n"; for (int a = 0; a < A_COUNT; a++) o << kbm_actions[a].id << " " << key_id(bound[a]) << "\n"; if (!o.flush()) { kz_log("controls: cannot write %s", t.string().c_str()); return; } }
@@ -889,11 +904,12 @@ static void controls_save() {
 }
 static const struct Slide { const char* label; std::atomic<float>& value; float least, most, step; } slides[SLIDE_COUNT] = { { "MOUSE SENSITIVITY", mouse_speed, .1f, 41, .1f }, { "AIM SENSITIVITY", aim_speed, 10, 200, 1 }, { "VEHICLE SENSITIVITY", vehicle_speed, .1f, 41, .1f }, { "VEHICLE VERTICAL", vehicle_up, 10, 200, 1 } };
 static bool slide_set(int s, float v) { auto& d = slides[s]; if (!(v > 0)) return false; v = std::min(std::max(std::round(v / d.step) * d.step, d.least), d.most); if (std::fabs(v - d.value) < d.step / 2) return false; d.value = v; return true; }
-static void controls_default() { mouse_speed = 10; aim_speed = 100; vehicle_speed = 10; vehicle_up = 70; invert_y = aim_assist = toggle_aim = toggle_sprint = toggle_crouch = false; for (int a = 0; a < A_COUNT; a++) bound[a] = kbm_actions[a].key; bindings_version++; }
+static void controls_default() { mouse_speed = 10; aim_speed = 100; vehicle_speed = 10; vehicle_up = 70; invert_y = aim_assist = toggle_aim = toggle_sprint = toggle_crouch = false; for (int a = 0; a < A_COUNT; a++) bound[a] = kbm_actions[a].key; f7_free = true; bindings_version++; }
 static void controls_load() {
-    controls_default(); std::ifstream f(controls_file()); std::string k, v; while (f >> k >> v) {
+    controls_default(); int b[A_COUNT]; for (int a = 0; a < A_COUNT; a++) b[a] = bound[a]; std::ifstream f(controls_file()); std::string k, v; while (f >> k >> v) {
         if (k == "sensitivity") slide_set(SLIDE_MOUSE, (float)atof(v.c_str())); else if (k == "vehicle_sensitivity") slide_set(SLIDE_VEHICLE, (float)atof(v.c_str())); else if (k == "vehicle_vertical") slide_set(SLIDE_VEHICLE_UP, (float)atof(v.c_str())); else if (k == "invert") invert_y = v == "1"; else if (k == "aim_scaled_sensitivity") slide_set(SLIDE_AIM, (float)atof(v.c_str())); else if (k == "aim_sensitivity" || k == "aim_scaled") {} /* up to 1.1.8 aiming did not go with the zoom: a number chosen then means something else now */ else if (k == "aim_assist") aim_assist = v == "1"; else if (k == "aim_toggle") toggle_aim = v == "1"; else if (k == "sprint_toggle") toggle_sprint = v == "1"; else if (k == "crouch_toggle") toggle_crouch = v == "1"; else if (k == "weapon_sway_reduced" || k == "grenadeswitch") {} /* an option of 1.0.4, and the key that SWITCH WEAPON, held, took the place of; both gone since */
-        else { int a = 0; while (a < A_COUNT && k != kbm_actions[a].id) a++; int key = key_from(v); if (a < A_COUNT && key >= 0) bound[a] = key; else kz_log("controls: \"%s %s\" is ignored", k.c_str(), v.c_str()); } }
+        else if (!key_line(k, v, b)) kz_log("controls: \"%s %s\" is ignored", k.c_str(), v.c_str()); }
+    for (int a = 0; a < A_COUNT; a++) bound[a] = b[a]; keys_settle();
     if (!bound[A_PAUSE]) bound[A_PAUSE] = kbm_actions[A_PAUSE].key;
 }
 const char* kbm_row_label(int r) { return r == ROW_INVERT ? "INVERT MOUSE" : r == ROW_ASSIST ? "AIM ASSIST" : r == ROW_AIM ? "AIM" : r == ROW_SPRINT ? "SPRINT" : r == ROW_CROUCH ? "CROUCH" : r == ROW_RESET ? "SET TO DEFAULT" : kbm_actions[r - ROW_ACTIONS].label; }
@@ -906,7 +922,7 @@ void kbm_row_press(int r) {
 static void key_chosen(int k) { // Esc keeps what it was, Delete leaves the action without a key. A key does one thing on foot and one in vehicles, so another action loses it.
     const int a = waiting.exchange(-1) - ROW_ACTIONS; rows_changed = true; if (a < 0 || (k == 0x01 && a != A_PAUSE) || k == 0x43 || k == 0x57 || k == 0x15B || k == 0x15C) return; // F9, F11 and the Windows keys are taken
     if (k == 0x153 && a != A_PAUSE) k = 0;
-    if (k) for (int b = 0; b < A_COUNT; b++) if (b != a && bound[b] == k && kbm_actions[b].vehicle == kbm_actions[a].vehicle) bound[b] = b == A_PAUSE ? 0x01 : 0; bound[a] = k; bindings_version++; kz_log("controls: %s is now %s", kbm_actions[a].id, key_id(k).c_str()); controls_save();
+    if (k) for (int b = 0; b < A_COUNT; b++) if (b != a && bound[b] == k && (kbm_actions[b].vehicle == kbm_actions[a].vehicle || a == A_TALK || a == A_RADIO || b == A_TALK || b == A_RADIO)) bound[b] = b == A_PAUSE ? 0x01 : 0; bound[a] = k; keys_settle(); bindings_version++; kz_log("controls: %s is now %s", kbm_actions[a].id, key_id(k).c_str()); controls_save();
 }
 bool kbm_rows_changed() { return rows_changed.exchange(false); }
 const char* kbm_slider_label(int s) { return slides[s].label; } float kbm_slider_step(int s) { auto& d = slides[s]; return d.step / (d.most - d.least); }
@@ -1039,7 +1055,8 @@ static bool on_message(void* window, unsigned m, u64 w, s64 l, s64* result) {
     HWND h = (HWND)window;
     switch (m) {
     case WM_CREATE: {
-        const DWORD sink = getenv("KZ_RAW_TEST") ? RIDEV_INPUTSINK : 0; RAWINPUTDEVICE d[2] = { { 1, 2, sink, h }, { 1, 6, sink, h } }; if (!RegisterRawInputDevices(d, 2, sizeof d[0])) kz_log("mouse and keyboard: cannot register (%lu)", GetLastError()); SetTimer(h, 1, 15, nullptr); return false; }
+        const DWORD sink = RIDEV_DEVNOTIFY | (getenv("KZ_RAW_TEST") ? RIDEV_INPUTSINK : 0); RAWINPUTDEVICE d[2] = { { 1, 2, sink, h }, { 1, 6, sink, h } }; if (!RegisterRawInputDevices(d, 2, sizeof d[0])) kz_log("mouse and keyboard: cannot register (%lu)", GetLastError()); SetTimer(h, 1, 15, nullptr); return false; }
+    case WM_INPUT_DEVICE_CHANGE: if (w == GIDC_REMOVAL) release_all(); return false; // a key that was held on it never comes up any more, and the microphone would stay open
     case WM_INPUT: {
         raw_waited(GetMessageTime());
         RAWINPUT r; UINT n = sizeof r; if (GetRawInputData((HRAWINPUT)l, RID_INPUT, &r, &n, sizeof r.header) != (UINT)-1) raw_event(r); // a handle already read by GetRawInputBuffer gives -1
@@ -1056,6 +1073,7 @@ static bool on_message(void* window, unsigned m, u64 w, s64 l, s64* result) {
     return false;
 }
 
+bool kbm_front() { DWORD pid = 0; GetWindowThreadProcessId(GetForegroundWindow(), &pid); return pid == GetCurrentProcessId(); }
 #else
 #include "kbm_window.inc"
 #endif

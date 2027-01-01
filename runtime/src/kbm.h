@@ -2,20 +2,27 @@
 // "how far does the view turn" in a handful of functions (tools/ppurecomp/hooks.txt), and those are answered from the keys and from the raw mouse counts.
 #pragma once
 #include "runtime.h"
+#include <filesystem>
 #include <string>
 #include <vector>
 
 // A key is its place on the keyboard (PC scan code, +0x100 for the extended ones), so WASD stays a block on every layout.
 enum : int { KEY_NONE = 0, KEY_MOUSE1 = 0x200, KEY_MOUSE2, KEY_MOUSE3, KEY_MOUSE4, KEY_MOUSE5, KEY_WHEEL_UP, KEY_WHEEL_DOWN, KEY_COUNT };
-enum Act : int { A_FORWARD, A_BACK, A_LEFT, A_RIGHT, A_FIRE, A_AIM, A_ALTFIRE, A_RELOAD, A_USE, A_SWITCH, A_CROUCH, A_SPRINT, A_JUMP, A_MELEE, A_GRENADE, A_PRIMARY, A_SIDEARM, A_HEAVY, A_C4, A_KNIFE, A_LIGHT, A_ZOOMIN, A_ZOOMOUT, A_DIRECTION, A_OBJECTIVES, A_PAUSE,
+enum Act : int { A_FORWARD, A_BACK, A_LEFT, A_RIGHT, A_FIRE, A_AIM, A_ALTFIRE, A_RELOAD, A_USE, A_SWITCH, A_CROUCH, A_SPRINT, A_JUMP, A_MELEE, A_GRENADE, A_PRIMARY, A_SIDEARM, A_HEAVY, A_C4, A_KNIFE, A_LIGHT, A_ZOOMIN, A_ZOOMOUT, A_DIRECTION, A_OBJECTIVES, A_PAUSE, A_TALK, A_RADIO,
     A_VFIRE, A_VFIRE2, A_VZOOM, A_VBRAKE, A_VBOOST, A_VVIEW, A_VTURRETL, A_VTURRETR, A_VEXIT, A_COUNT };
 struct ActInfo { const char* id, * label; int key; bool vehicle; };
 extern const ActInfo kbm_actions[A_COUNT];
 
 void kbm_init();                                                       // before the window opens
 int kbm_binding(int act);
+bool kbm_holds(int act); u32 kbm_presses(int key);                    // voice.cpp: is its key down while the game, not a menu, takes the keys; how often a key was pressed so far
 std::string kbm_key_name(int key);                                     // as printed on the user's keyboard: "W", "L SHIFT", "MOUSE 1"
+struct VoiceKeys { int talk, radio; bool f7; }; VoiceKeys kbm_kept_voice(const std::filesystem::path& user); // the keys of voice chat by userdata/controls.txt, for the launcher, before the game has read it. 0: none, because the player has that key on something else; f7: it is free for switching voice on and off
+bool kbm_voice_f7();                                                   // the same in the game
 bool kbm_active();                                                     // the keyboard or the mouse was used last, not a controller
+bool kbm_listening();                                                  // the game, not a menu, takes the player's controls now, whatever device is in use. Any thread
+bool kbm_front();                                                      // this window has the keyboard. Any thread
+bool pad_up_free();                                                    // the d-pad's up has nothing in the player's layout that is held (voice_pad.h). Any thread
 bool kbm_cut_scene();                                                  // the game plays a cut scene now (it asks whether its skip button is down, not fire), whatever device is in use; not while the player lies wounded
 bool kbm_in_play();                                                    // a mission is played now: the game reads the player's controls, whatever device is in use. Any thread
 void kbm_pad_used();                                                   // a controller was used just now

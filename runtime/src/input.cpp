@@ -1,5 +1,6 @@
 // cellPad on PS4 controllers (ds4.cpp, with real motion sensors) and XInput pads. PS4 controllers take the first ports.
 // Keyboard and mouse do not pass through here, except that menus take keys as buttons (kbm.cpp). Port 0 always exists, so the game never asks for a controller.
+#include "voice_pad.h"
 #include "hle.h"
 #include "port_settings.h"
 #include "kbm.h"
@@ -132,7 +133,8 @@ HLE(cellPadGetInfo2) { // {max, now, system info, status[7], setting[7], capabil
 HLE(cellPadSetPortSetting) { if (!pad_on) RET(PAD_UNINIT); if (A32(0) > 6) RET(PAD_PARAM); pad_setting[A32(0)] = A32(1); RET(OK); }
 HLE(cellPadGetData) { // (port, {s32 length, u16 button[64]}*)
     if (!pad_on) RET(PAD_UNINIT); u32 port = A32(0), o = A32(1); if (port > 6 || !o) RET(PAD_PARAM);
-    PadState s; if (!port_read((int)port, s)) { st32(P(o), 0); RET(PAD_NODEV); }
+    PadState s; static VoiceUp ups[4]; if (!port_read((int)port, s)) { if (port < 4) ups[port].gone(); st32(P(o), 0); RET(PAD_NODEV); }
+    if (port < 4 && voice_buttons) { const u64 t = voice_pad_ms(); const bool u = ups[port].tick(s.d1 & 0x10, s.d1 & 0xE0, voice_takes_up, t); s.d1 = (u8)((s.d1 & ~0x10) | (u ? 0x10 : 0)); bool talks = false; for (auto& x : ups) talks |= x.talks(t); voice_up_held.say(talks, t); } // held, the d-pad's up talks (voice_pad.h)
     u16 b[24] = { 0, 0, s.d1, s.d2, s.rx, s.ry, s.lx, s.ly }; auto full = [](int v) { return (u16)(v ? 255 : 0); };
     b[8] = full(s.d1 & 0x20); b[9] = full(s.d1 & 0x80); b[10] = full(s.d1 & 0x10); b[11] = full(s.d1 & 0x40);                  // right, left, up, down
     b[12] = full(s.d2 & 0x10); b[13] = full(s.d2 & 0x20); b[14] = full(s.d2 & 0x40); b[15] = full(s.d2 & 0x80);                // triangle, circle, cross, square

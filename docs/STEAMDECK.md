@@ -59,7 +59,7 @@ Things that are different on purpose:
 
 ## Building it (on Windows, from `port/`)
 
-Needs in `build/linux`: a Linux sysroot (Valve's Steam Runtime sniper), clang 19.1.7 for Linux, SDL 3 and FFmpeg 7.1.1 sources, the AppImage type 2 runtime, and Mbed TLS 4.1.2 for online play (`bash linux/sources.sh` fetches and checks it). SDL is built once with `bash linux/sdl.sh`; it runs an old wayland-scanner on a Linux machine with Steam's sniper runtime.
+Needs in `build/linux`: a Linux sysroot (Valve's Steam Runtime sniper), clang 19.1.7 for Linux, SDL 3 and FFmpeg 7.1.1 sources, the AppImage type 2 runtime, and Mbed TLS 4.1.2 and Opus 1.5.2 for online play and voice chat (`bash linux/sources.sh` fetches and checks them). SDL is built once with `bash linux/sdl.sh`; it runs an old wayland-scanner on a Linux machine with Steam's sniper runtime.
 
 ```
 . ./env.sh; . linux/tc.sh
