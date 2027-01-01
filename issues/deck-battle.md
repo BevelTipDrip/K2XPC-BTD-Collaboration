@@ -25,7 +25,7 @@ The user: "The first two fixes make sense [...] I also think the native job mana
 - [[ray-memory]] off: 1.1 ms a frame less in an explosion.
 - [[draw-records]]: 0.3 ms less for the recorder.
 - [[particle-update]]: nothing is given back any more (131,000 in two minutes before). With it all of the above on the way to the bridge (data, 5): jobs 25.0 to 22.6 ms a frame (two runs). No gain in the explosion. Whether more frames are ready in time cannot be told: 202, 850 and 981 of 6,000 were not in three runs of the same version.
-- [[native-manager]] (setup/lean-manager, in the user's app on the Deck since 22:01): the managers 3.4 to 2.1 ms, all jobs 22.6 to 21.4. Of the sound's jobs (elf19 to 22, wws27), a third of all, none goes that way: the next thing to look at there.
+- [[native-manager]] (setup/lean-manager, in the user's app on the Deck since 22:01): the managers 3.4 to 2.1 ms, all jobs 22.6 to 21.4. What is left (data, 7): 1.6 ms for visits with native jobs, 0.3 for visits that find nothing, some 0.6 for all jobs of the old way, nearly all of them the sound's. So a cheaper visit comes before the sound.
 
 ## Before (2026-12-31, 20:00): at 80 Hz the 15 watts are the limit, and the processor takes half of them
 

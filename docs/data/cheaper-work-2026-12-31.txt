@@ -64,3 +64,12 @@ Branches feature/less-spinning and feature/draw-records, on top of feature/ahead
    PC, the way to the bridge at 237, the user's settings (nb-old: 1a65e01, nb-new: 8fe5b4d): both 1 % / 0.1 % low 237.0 / 236.5 on the screen, longest 4.4 and 4.3 ms, none of 11,375 over 5 ms. At the cap: nothing to tell apart. 84 % of 4.2 million jobs without the translated manager.
    On the way there before that view: 0 and 4 frames over 5 ms, longest 4.8 and 6.0 (one run each).
    The explosion on the PC at 237 (nc-blast): none over 5 ms from the start of the level to the end. Second level, 15 s each (nc-level2): smoky, swing, fire 237.0 / 236.7 to 236.8, longest 4.2 to 4.5. Since 22:10 the PC's test version, too (package play-names).
+
+7. WHAT STILL GOES THROUGH THE TRANSLATED JOB MANAGER, AND WHAT IT COSTS (the user: "What other jobs don't use the manager, and what is their share of the time/potential gain?"; Steam Deck, mc-1, seconds 46 to 62; tools/linux/deck/read/oldway.py)
+   The managers' own time, ms a frame (visits a frame):   without the native one (mb-1)     with it (mc-1)
+        visits with native jobs only                            2.62 (120)                      1.56 (137)       11.4 us a visit, 1.5 jobs each
+        visits that find nothing                                0.60 (117)                      0.30 (122)
+        visits with jobs of the old way                         0.17 (5)                        0.24 (5)         wws27 mixer 0.11, elf21 MP3 0.07, wws22 0.04, elf22 MP3 0.02
+   The sound's own worker (elf19 synthesiser, elf20 reverb; not in such a recording; from the samples of pf-1): 1.23 ms a frame in all: 0.74 the sound itself, 0.18 the translated manager, 0.20 transfers and copying.
+   Given back by the native version: wws24 (animation) 6 in 100, about one a frame. What that costs is not measured: if they are the longest ones, 0.3 of its 1.24 ms at most.
+   So: the sound's jobs are many (a third of all) but cost the managers 0.6 ms at the very most. The larger part is what is left of a native visit.
