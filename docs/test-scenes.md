@@ -19,6 +19,7 @@ this PC only (they hold data of the game). `tools/k2xauto.py` knows the same lis
 |---|---|---|
 | **`heavy-level2`** | `smoky` (standing), `swing`, `fire`, `light` | the start of the second level: the usual place. Repeats within 1 to 3 fps; also on the Deck |
 | `corinth-sands` | `smoky`, `light` | the first level, the beach |
+| **`blood-meridian`** | PC: `smoky` (standing), `swing`, `fire`; Deck: `still`, `swing`, `fire` | the start of the second mission, in the street; the scene before it is skipped by both scripts. The only place with volumes that hide what is in them, and with particles and a reverb that are handed back ([data](data/blood-meridian-2026-12-31.txt)). Made with `K2X_MISSION=1/0` (MISSION SELECT, `KZ_TEST_UNLOCK=1`) |
 | `deck-battle` | by hand | the checkpoint before the tank battle, not the battle itself |
 
 The others in the folder (`barrels`, `before-the-drop`, `desk-battle`, `deck-cutscene`, `before-transfer-20261227`) were kept once for one question: nothing is written down about them as a test.

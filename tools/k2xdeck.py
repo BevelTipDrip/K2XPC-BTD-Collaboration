@@ -44,7 +44,7 @@ def shortcut():
 def setup():
     ssh('mkdir -p %s/saves %s/out' % (THERE, THERE))
     subprocess.run(['scp', '-q', os.path.join(HERE, 'kb', 'tools', 'linux', 'deck', 'deckrun.py'), 'deck:%s/deckrun.py' % THERE], check=True)
-    for s in ('heavy-level2', 'corinth-sands'):
+    for s in ('heavy-level2', 'corinth-sands', 'blood-meridian'):
         subprocess.run(['scp', '-q', '-r', os.path.join(SAVES, s), 'deck:%s/saves/' % THERE], check=True)
     print(ssh('ls -la %s %s/saves' % (THERE, THERE)))
 
@@ -63,7 +63,7 @@ def run(a):
         sys.exit('a game runs on the Deck: left alone')
     number = shortcut()
     pairs = lambda t: dict(x.split('=', 1) for x in t.split(',') if x)
-    job = {'name': a.name, 'set': pairs(a.set), 'settings': dict(PACING, **pairs(a.settings)), 'seconds': a.seconds, 'views': a.views.split(','), 'save': a.save, 'gpu': a.gpu, 'player': a.player, 'jobs': a.jobs, 'program': a.program, 'pin': a.pin, 'route': a.route + '.route', 'cores': [int(x) for x in a.cores.split(',') if x], 'nice': a.nice}
+    job = {'skip': 8 if a.save == 'blood-meridian' else 0, 'name': a.name, 'set': pairs(a.set), 'settings': dict(PACING, **pairs(a.settings)), 'seconds': a.seconds, 'views': a.views.split(','), 'save': a.save, 'gpu': a.gpu, 'player': a.player, 'jobs': a.jobs, 'program': a.program, 'pin': a.pin, 'route': a.route + '.route', 'cores': [int(x) for x in a.cores.split(',') if x], 'nice': a.nice}
     ssh('rm -f %s/out/%s.json' % (THERE, a.name))                 # an earlier run of that name is not this one's result
     ssh('cat > %s/next.json' % THERE, data=json.dumps(job))
     ssh(SESSION + 'timeout 15 steam steam://rungameid/%d >/dev/null 2>&1 < /dev/null' % number)

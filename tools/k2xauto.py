@@ -428,6 +428,14 @@ def run(name, env_set, seconds=30, views=('smoky', 'light'), jobs=False, shots=0
                 raise Stuck('the menus: the level never loaded')
         k = 0 if os.environ.get('K2X_MISSION') else wait(r'CHECKPNT\.DAT, [0-9]{6,} bytes', 5, 'loading')[0]
         wait(r'\] me (?!0\.00 0\.00 0\.00)', 120, 'loading the level', k)      # the player stands somewhere
+        for _ in range(8 if os.path.basename(os.environ.get('K2X_SAVE') or '') == 'blood-meridian' else 0):      # the same scene, from the save kept of it
+            tap('enter', 2.0)
+        if os.environ.get('K2X_MISSION'):                      # a mission begins with a scene (Blood Meridian's lasts over a minute): skipped until the frame rate is no longer that of one
+            for _ in range(20):
+                m = last(r'frame rate: .*')
+                if not m or 'for a cut scene' not in m[0]:
+                    break
+                tap('enter', 2.0)
         nap(20, 'settling')
         h = window_of(p.pid)
         if h and not in_front(p.pid):

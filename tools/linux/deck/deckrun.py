@@ -224,6 +224,8 @@ def main(program):
         else:
             raise Stuck('the menus: the level never loaded')
         wait(r'\] me (?!0\.00 0\.00 0\.00)', 180, 'loading the level')
+        for _ in range(int(job.get('skip') or 0)):              # a save that begins with a scene: Enter skips it
+            tap('enter', 2.0)
         nap(25, 'settling')
         for view in job.get('views', ['still']):
             m = last(ME)
