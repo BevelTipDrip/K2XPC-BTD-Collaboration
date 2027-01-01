@@ -23,6 +23,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 using namespace kz;
 
 namespace {
@@ -334,26 +335,33 @@ Place moved_to(const Spot& s, const Place& p, const u8* spot) {
 
 // ---- the job
 struct Sys { u32 before, after, shared, vertices; const u8 *was, *is, *par, *effect, *object, *from; const u8* spots; u32 object_ea, emitters, parts, born, extra; const u8* emitter[16]; };
-bool objects(native::Job& j, const Sys& s) { // those of 352 bytes: is there anything that is not done here?
-    const u8 *e = s.effect, *m = e + 0xA40, *p = j.in(word(s.was + 0xA4)); const bool rays = m[3] & 0x40, sound = rays && m[0x240] && ld16((u8*)m + 0x23C); const float step = (num(s.object + 0xE0) - num(s.object + 0xD0)) * 32767.f; if (word(s.is + 0x90) != 1 || word(s.is + 0x94) != BIG || s.born || e[0xA20] || (rays && word(s.is + 0x150) < s.parts) || (sound && !word(s.was + 0x158))) return false; // (+158: the answers are there)
+const char* objects(native::Job& j, const Sys& s) { // those of 352 bytes: is there anything that is not done here?
+    const u8 *e = s.effect, *m = e + 0xA40, *p = j.in(word(s.was + 0xA4)); const bool rays = m[3] & 0x40, sound = rays && m[0x240] && ld16((u8*)m + 0x23C); const float step = (num(s.object + 0xE0) - num(s.object + 0xD0)) * 32767.f; if (word(s.is + 0x90) != 1 || word(s.is + 0x94) != BIG) return "objects of another kind"; if (s.born) return "new objects"; if (e[0xA20]) return "objects with (+A20)"; if (rays && word(s.is + 0x150) < s.parts) return "objects, more than rays"; if (sound && !word(s.was + 0x158)) return "objects that are heard, without answers"; // (+158: the answers are there)
     const u8 *a = rays ? j.in(word(s.was + 0x164)) : nullptr, *const end = rays ? a + word(s.was + 0x154) * 80 : nullptr;
     for (u32 n = s.parts; n; n--, p += BIG) {
-        if (word(p + 0xC8) || ((word(p + 0xC4) || word(p + 0xD0)) && (aged(ld16((u8*)p + 0x76), num(p + 0x20), step) == 0x7FFF || m[0x229]))) return false; // it gives back what belongs to it
-        if (a != end && p[0x154] & 4) { if (sound && hit(a) && length(quad(p + 0x10)) > num(m + 0x244)) return false; a += 80; }
+        if (word(p + 0xC8) || ((word(p + 0xC4) || word(p + 0xD0)) && (aged(ld16((u8*)p + 0x76), num(p + 0x20), step) == 0x7FFF || m[0x229]))) return word(p + 0xC8) ? "an object that owns (+C8)" : "an object that owns something ends"; // it gives back what belongs to it
+        if (a != end && p[0x154] & 4) { if (sound && hit(a) && length(quad(p + 0x10)) > num(m + 0x244)) return "an object that hits, heard"; a += 80; }
     }
-    return true;
+    return nullptr;
 }
 void soon(const u8* p, std::initializer_list<u32> at) { for (const u32 a : at) _mm_prefetch((const char*)p + a, _MM_HINT_T0); } // all that a job reads lies in some 40 places: asked for together they come together, one after another they take most of its time
-bool known(native::Job& j, Sys& s, u32 before, u32 after, u32 shared) { // is it one that is done here? Nothing is written or asked before that is clear
+const char* unknown(native::Job& j, Sys& s, u32 before, u32 after, u32 shared) { // why it is left to the program, or null. Nothing is written or asked before that is clear
     s.before = before; s.after = after; s.shared = shared; soon(j.in(s.before), { 0x84, 0x158 }); soon(j.in(s.after), { 0, 0x84, 0x158 }); soon(j.in(s.shared), { 0, 0x70 }); s.was = j.in(s.before); s.is = j.in(s.after); s.par = j.in(s.shared); s.effect = j.in(word(s.was + 0x10)); s.object_ea = word(s.was + 0x14); s.object = j.in(s.object_ea);
     const u8 *e = s.effect, *o = s.object; soon(e, { 0xCB0, 0xA20, 0xA40, 0x9E4 }); soon(o, { 0x20, 0x5F, 0xD0, 0x110, 0x15F, 0x220 }); soon(j.in(word(s.was + 0x84)), { 0, 0x4F }); soon(j.in(word(s.is + 0x84)), { 0, 0x4F }); s.emitters = word(e + 0xCAC); s.parts = word(s.is + 0x98) - word(s.is + 0x9C); s.born = word(s.is + 0xA0); s.from = j.in(word(s.was + 0x84)); { const u8* l = o + (word(o + 0x110) ? 0xF8 : 0x104); s.extra = word(l); s.spots = j.in(word(l + 4)); }
-    if (s.emitters - 1 > 15 || (s.born && (int)word(e + 0x7C) > 0) || s.extra > 31 || s.born > s.parts || (s.parts && !(word(s.is + 0x90) ? objects(j, s) : word(s.is + 0x94) == SMALL && !(word(e + 0xA40) & 0x40))) || word(s.is + 0x154) || !(num(o + 0xE0) > num(o + 0xD0)) || (int)s.parts < 0 || word(e + 0x9E4) == 2 || word(s.is + 0x14) != s.object_ea) return false;
+    if (s.emitters - 1 > 15) return "none or too many emitters"; if (s.born && (int)word(e + 0x7C) > 0) return "new ones with (+7C)"; if (s.extra > 31) return "too many spots"; if (s.born > s.parts || (int)s.parts < 0) return "its counts"; if (word(s.is + 0x154)) return "rays already there"; if (!(num(o + 0xE0) > num(o + 0xD0))) return "time stands still"; if (word(e + 0x9E4) == 2) return "vertices of kind 2"; if (word(s.is + 0x14) != s.object_ea) return "another object";
+    if (s.parts) { if (word(s.is + 0x90)) { if (const char* const why = objects(j, s)) return why; } else if (word(s.is + 0x94) != SMALL) return "small ones of another size"; else if (word(e + 0xA40) & 0x40) return "small ones with rays"; }
     const u8* list = j.in(word(e + 0xCB0)); u32 due = 0; for (u32 i = 0; i < s.emitters; i++) soon(j.in(word(list + i * 4)), { 0, 0x50, 0x120, 0x2B0, 0x440, 0x46F, 0x750, 0x77F, 0xA60, 0xBF0, 0xF00, 0xF60, 0xFD0, 0xFF4, 0x1010 });
     if (s.parts) { soon(e, { 0xA80, 0xAC0, 0xB00, 0xB40, 0xB80, 0xBC0, 0xC00, 0xC40 }); soon(j.in(word(s.was + 0xA4)), { 0, 64, 128, 192 }); soon(j.in(word(s.is + 0xA4)), { 0, 64, 128, 192 }); soon(j.in(word(s.is + 4)), { 8, 0x58, 0x80 }); soon(j.in(word(s.is + 8)), { 0x80, 0xC0 }); }
     soon(j.in(word(s.is + 12)), { 8 }); soon(j.in(word(s.par + 0x70)), { 0 });
-    for (u32 i = 0; i < s.emitters; i++) { const u8 *r = s.emitter[i] = j.in(word(list + i * 4)), *st = s.from + i * 80; if (!word(st) || word(r + 0xC) & 0x40 || (word(r + 0x1010) && word(s.par + 8) && st[0x40]) || (s.born && (word(r + 0xC) & 0x22) == 2)) return false; if (!s.born) continue; if (!e[0xCA8]) due += (u32)std::max((int)num(st + 12), 0); else for (u32 k = 0; k < s.extra; k++) { const u32 n = at_spot(r, s.spots + k * 48); if (!n) return false; due += n; } } if (due < s.born) return false; // (+1010: it tells the sound what it does)
-    if (!word(s.is + 8) || !word(s.is + 4) || !o[0x124] || !s.parts) { s.vertices = 0; return true; }
-    s.vertices = word(e + 0x9E4) == 1 ? 12 : 4; return true;
+    for (u32 i = 0; i < s.emitters; i++) { const u8 *r = s.emitter[i] = j.in(word(list + i * 4)), *st = s.from + i * 80; if (!word(st)) return "an emitter's first step"; if (word(r + 0xC) & 0x40) return "an emitter with (+C: 40)"; if (word(r + 0x1010) && word(s.par + 8) && st[0x40]) return "an emitter that is heard"; if (s.born && (word(r + 0xC) & 0x22) == 2) return "new ones of an emitter with (+C: 2)"; if (!s.born) continue; if (!e[0xCA8]) due += (u32)std::max((int)num(st + 12), 0); else for (u32 k = 0; k < s.extra; k++) { const u32 n = at_spot(r, s.spots + k * 48); if (!n) return "a spot with none"; due += n; } } if (due < s.born) return "more new ones than are due"; // (+1010: it tells the sound what it does)
+    if (!word(s.is + 8) || !word(s.is + 4) || !o[0x124] || !s.parts) { s.vertices = 0; return nullptr; }
+    s.vertices = word(e + 0x9E4) == 1 ? 12 : 4; return nullptr;
+}
+bool known(native::Job& j, Sys& s, u32 before, u32 after, u32 shared) {
+    const char* const why = unknown(j, s, before, after, shared); if (!why) return true;
+    static struct { std::atomic<const char*> what; std::atomic<u32> n; } of[32]; static std::atomic<u32> all; for (auto& k : of) { const char* is = nullptr; if (k.what.compare_exchange_strong(is, why) || is == why) { k.n++; break; } } // (by address: one text, one place)
+    if (const u32 n = ++all; n >= 64 && !(n & n - 1)) { std::string t; for (auto& k : of) if (const char* w = k.what.load()) t += std::string(t.empty() ? " " : ", ") + std::to_string(k.n.load()) + " " + w; kz_log("KZ_UPDATE_NATIVE: %u left to the program:%s", n, t.c_str()); }
+    return false;
 }
 void cast(native::Job& j, const Sys& s, u32 n) { // a job for the ray casts (wws04)
     const u32 done = word(s.is + 0x15C), job = s.after + 0xE0; st32(j.out(done, 4), ((n - 1) >> 8) + 1); j.wrote(done, 4); set(j, s.after + 0x158, 0);
