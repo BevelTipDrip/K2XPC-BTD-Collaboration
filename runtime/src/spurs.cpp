@@ -22,6 +22,9 @@
 #include <windows.h>
 #include <process.h>
 #include <timeapi.h>
+#include <bit>
+#include <iterator>
+#include <utility>
 #include <algorithm>
 #include <vector>
 #include <string>
