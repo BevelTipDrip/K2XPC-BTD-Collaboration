@@ -790,7 +790,11 @@ static void record(Batch& b) {
     }
     skin_record(cb, b);
     if (calibrated && !marks_on) vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, b.times, 2); if (b.pre_waits) audit::count(audit::PRE_WAITS); if (audit::on) for (auto& u : b.uploads) if (u.waits) audit::count(audit::UPLOAD_WAITS);
-    VKC(vkEndCommandBuffer(cb)); cb = b.cb; VKC(vkBeginCommandBuffer(cb, &bi)); record_draws(cb, b);
+    VKC(vkEndCommandBuffer(cb)); cb = b.cb; VKC(vkBeginCommandBuffer(cb, &bi));
+    if (static const bool timed = getenv("KZ_RECORD_CLOCK") != nullptr; timed) { // what the draws cost the recorder, with what the driver does in its calls
+        static u64 ns = 0, draws = 0, say = 50000; const u64 t = gcm_time_ns(); record_draws(cb, b); ns += gcm_time_ns() - t; draws += b.draws.size();
+        if (draws >= say) { kz_log("KZ_RECORD_CLOCK: %llu draws, %.3f us each", (unsigned long long)draws, ns / 1e3 / draws); ns = draws = 0; say = std::min<u64>(say * 2, 400000); }
+    } else record_draws(cb, b);
     VkSubmitInfo si{ VK_STRUCTURE_TYPE_SUBMIT_INFO }; VkCommandBuffer cbs[2] = { b.pre_cb, b.cb }; si.commandBufferCount = 2; si.pCommandBuffers = cbs; u32 image = ~0u; VkSemaphore acquire = VK_NULL_HANDLE; static u32 acquire_at, frame; u64 held = 0;
     if (b.present.src && surface) {
         static u32 shown; u32 want = win_size; if (even_pace) { bool stale, gone; { std::lock_guard g(swap_mutex); stale = swap_stale; gone = surface_gone; }
