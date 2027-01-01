@@ -57,7 +57,7 @@ _SPURS and the SPU jobs: how the console's SPU work is scheduled on host threads
 | [mix-native](spurs/mix-native.md) | active | off | no | KZ_MIX_NATIVE: the sound mixer (wws27) with its MP3 module as a whole job in C++ |
 | [mp3-native](spurs/mp3-native.md) | active | off | no | KZ_MP3_NATIVE: the MP3 decoders (elf21 stereo, elf22 surround) as whole jobs in C++ |
 | [native-functions](spurs/native-functions.md) | active | on | submitted | native.h: write a function of an SPU program in C++, and check it against the original in the game |
-| [native-manager](spurs/native-manager.md) | active | off | no | KZ_MANAGER_NATIVE: jobs that are native themselves are taken from the list and run without the translated job manager |
+| [native-manager](spurs/native-manager.md) | active | on | no | KZ_MANAGER_NATIVE: jobs that are native themselves are taken from the list and run without the translated job manager |
 | [particle-feeders](spurs/particle-feeders.md) | active | off | submitted | KZ_PARTICLE_FEEDERS: two programs hand out the particle update's jobs, each from its own part of the list |
 | [particle-groups](spurs/particle-groups.md) | active | off | no | KZ_PARTICLE_GROUPS: up to sixteen particle systems in one job, with their light and their vertices |
 | [particle-rays](spurs/particle-rays.md) | active | off | no | KZ_PARTICLE_RAYS=0: the particles' rays (wws04) hit nothing, without a look: a test of how much the frames wait for them |

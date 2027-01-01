@@ -60,3 +60,7 @@ Branches feature/less-spinning and feature/draw-records, on top of feature/ahead
         job managers 3.38 (242) | 2.10 (264)        all 22.6 | 21.4        the rest 19.2 | 19.3        workers' cores 1.77 (ln-bridge 1.73) | 1.64
       1,048,576 jobs, 653,244 without the translated manager; of the others 286,000 are the sound's (elf19 to 22), which have no native version of the whole job.
    The explosion on the Deck with it (mc-blast): no error, 3 refreshes missed in 37 s. With forced give-backs (=2; md-2, md-blast2): the bridge and the explosion without an error.
+   The version players get (setup/lean-manager 8fe5b4d, the manager on by default): on the Deck the explosion, the bridge and the second level without an error, since 22:01 the user's app there.
+   PC, the way to the bridge at 237, the user's settings (nb-old: 1a65e01, nb-new: 8fe5b4d): both 1 % / 0.1 % low 237.0 / 236.5 on the screen, longest 4.4 and 4.3 ms, none of 11,375 over 5 ms. At the cap: nothing to tell apart. 84 % of 4.2 million jobs without the translated manager.
+   On the way there before that view: 0 and 4 frames over 5 ms, longest 4.8 and 6.0 (one run each).
+   The explosion on the PC at 237 (nc-blast): none over 5 ms from the start of the level to the end. Second level, 15 s each (nc-level2): smoky, swing, fire 237.0 / 236.7 to 236.8, longest 4.2 to 4.5. Since 22:10 the PC's test version, too (package play-names).

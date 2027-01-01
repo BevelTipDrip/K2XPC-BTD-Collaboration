@@ -7,7 +7,7 @@ plain: "The game's job manager copied program and data of every job into a small
 gain: "Steam Deck: the managers 3.4 to 2.1 ms a frame, all jobs 22.6 to 21.4; PC 0.47 to 0.26 ms"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
 upstream: no
 files:
