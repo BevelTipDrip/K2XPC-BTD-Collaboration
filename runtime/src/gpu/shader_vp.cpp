@@ -51,7 +51,8 @@ struct Inst {
 
 struct Vp : spvb::Builder {
     const u8* code; const VpInfo& info; const VpOptions& opt;
-    Id zero, one, half = 0, ubo = 0, data = 0, vindex = 0, attr_member = 0, const_member = 0;
+    Id zero, one, half = 0, ubo = 0, data = 0, vindex = 0, attr_member = 0, const_member = 0, records = 0, record = 0, vnumber = 0; u32 attrs_at = 0, consts_at = 0; // records: the buffer with the blocks of all draws, record: where this draw's begins, in vec4s
+    Id block_f(u32 at, Id more, Id c) { Id n = op(spv::OpIAdd, t_i32, { record, more ? op(spv::OpIAdd, t_i32, { more, i_((int)at) }) : i_((int)at) }); return load(t_f32, chain(spv::StorageClassStorageBuffer, t_f32, records, { u(0), n, c })); }
     Id tmp[64][4]{}, out[16][4]{}, cc[2][4]{}, addr[2][4]{}, in[16][4]{};
     std::set<Id> wild;                                                   // values that may be infinite or NaN
 
@@ -97,8 +98,8 @@ struct Vp : spvb::Builder {
     Id ufield(Id w, u32 lo, u32 n) { return op(spv::OpConvertUToF, t_f32, { op(spv::OpBitFieldUExtract, t_u32, { w, u(lo), u(n) }) }); }
     Id snorm(Id w, u32 lo, u32 n) { return ext(GLSLstd450FMax, t_f32, { op(spv::OpFDiv, t_f32, { sfield(w, lo, n), f((float)((1 << (n - 1)) - 1)) }), f(-1) }); }
     void fetch(u32 n, u32 slot) {
-        const VertexAttrib& a = opt.attr[n]; Id desc = load(v_u[4], chain(spv::StorageClassUniform, v_u[4], ubo, { u(attr_member), u(slot) }));
-        Id idx = op(spv::OpBitcast, t_u32, { load(t_i32, vindex) });
+        const VertexAttrib& a = opt.attr[n]; Id desc = opt.records ? op(spv::OpBitcast, v_u[4], { load(v_f[4], chain(spv::StorageClassStorageBuffer, v_f[4], records, { u(0), op(spv::OpIAdd, t_i32, { record, i_((int)(attrs_at + slot)) }) })) }) : load(v_u[4], chain(spv::StorageClassUniform, v_u[4], ubo, { u(attr_member), u(slot) }));
+        Id idx = op(spv::OpBitcast, t_u32, { opt.records ? vnumber : load(t_i32, vindex) });
         if (a.freq) idx = uop(a.freq == 1 ? spv::OpUDiv : spv::OpUMod, idx, extract(t_u32, desc, 2));
         Id at = uop(spv::OpIAdd, extract(t_u32, desc, 0), uop(spv::OpIMul, idx, extract(t_u32, desc, 1)));
         bool al = a.flags & 1; Id* r = in[n];
@@ -139,9 +140,14 @@ Words Vp::run() {
     Words members{ v_f[4], v_f[4] }, offs{ 0, 16 }; u32 na = (u32)__builtin_popcount(info.in_mask), nc = info.indexed ? 512 : (u32)info.consts.size();
     if (na) { attr_member = (u32)members.size(); members.push_back(array(v_u[4], na, 16)); offs.push_back(32); }
     if (nc) { const_member = (u32)members.size(); members.push_back(array(v_f[4], nc, 16)); offs.push_back(32 + 16 * na); }
-    ubo = block(spv::StorageClassUniform, members, offs, SET_STATE, B_VS);
+    attrs_at = 2; consts_at = 2 + na;
+    if (opt.records) { // where the block lies comes with the draw, as what is added to its indices (gl_BaseVertex); a draw without indices has its first vertex as the first instance instead (vk.cpp, record_draws)
+        records = block(spv::StorageClassStorageBuffer, { rt_array(v_f[4], 16) }, { 0 }, SET_STATE, B_RECORDS, true); cap(spv::CapabilityDrawParameters);
+        const auto given = [&](spv::BuiltIn b) { Id v = global_var(spv::StorageClassInput, t_i32); dec(v, spv::DecorationBuiltIn, { (u32)b }); return v; }; record = load(t_i32, given(spv::BuiltInBaseVertex));
+        if (na) vnumber = op(spv::OpIAdd, t_i32, { op(spv::OpISub, t_i32, { load(t_i32, given(spv::BuiltInVertexIndex)), record }), load(t_i32, given(spv::BuiltInBaseInstance)) });
+    } else ubo = block(spv::StorageClassUniform, members, offs, SET_STATE, B_VS);
     if (na) data = block(spv::StorageClassStorageBuffer, { rt_array(t_u32, 4) }, { 0 }, SET_STATE, B_VERTEX, true);
-    if (na || opt.capture) { vindex = global_var(spv::StorageClassInput, t_i32); dec(vindex, spv::DecorationBuiltIn, { spv::BuiltInVertexIndex }); }
+    if ((na && !opt.records) || opt.capture) { vindex = global_var(spv::StorageClassInput, t_i32); dec(vindex, spv::DecorationBuiltIn, { spv::BuiltInVertexIndex }); }
     for (u32 n = 0, slot = 0; n < 16; n++) if (info.in_mask >> n & 1) fetch(n, slot++);
 
     for (u32 at = 0; at < info.count; at++) {
@@ -156,7 +162,7 @@ Words Vp::run() {
                 Id slot;
                 if (i.index_const()) slot = op(spv::OpBitwiseAnd, t_i32, { op(spv::OpIAdd, t_i32, { addr[i.addr_reg()][i.addr_swz()], i_((int)i.konst()) }), i_(511) });
                 else slot = i_(info.indexed ? (int)(i.konst() & 511) : (int)(std::lower_bound(info.consts.begin(), info.consts.end(), (u16)i.konst()) - info.consts.begin()));
-                v = load(t_f32, chain(spv::StorageClassUniform, t_f32, ubo, { u(const_member), slot, u(z) }));
+                v = opt.records ? block_f(consts_at, slot, u(z)) : load(t_f32, chain(spv::StorageClassUniform, t_f32, ubo, { u(const_member), slot, u(z) }));
             } else fail("source type", s.type, at);
             bool w = wild.count(v);
             if (s.abs) v = ext(GLSLstd450FAbs, t_f32, { v });
@@ -257,7 +263,7 @@ Words Vp::run() {
     for (u32 n = 1; n < 16; n++) if (loc[n] < 14 && opt.reads >> loc[n] & 1) { // only what the fragment program reads
         Id var = global_var(spv::StorageClassOutput, v_f[4]); dec(var, spv::DecorationLocation, { loc[n] }); store(var, vec4(out[n]));
     }
-    auto uni = [&](u32 m, u32 c) { return load(t_f32, chain(spv::StorageClassUniform, t_f32, ubo, { u(m), u(c) })); };
+    auto uni = [&](u32 m, u32 c) { return opt.records ? block_f(m, 0, u(c)) : load(t_f32, chain(spv::StorageClassUniform, t_f32, ubo, { u(m), u(c) })); };
     Id p[4]; for (u32 c = 0; c < 3; c++) p[c] = add(fop(spv::OpFMul, out[0][c], uni(0, c)), fop(spv::OpFMul, out[0][3], uni(1, c)));
     p[3] = out[0][3]; store(chain(spv::StorageClassOutput, v_f[4], gl, { i_(0) }), vec4(p));
     if (opt.points) store(chain(spv::StorageClassOutput, t_f32, gl, { i_(1) }), fop(spv::OpFMul, info.out_mask >> 6 & 1 ? out[6][0] : uni(0, 3), uni(1, 3)));

@@ -239,7 +239,7 @@ struct Stages { // the parts that engine and helper pipelines share
 };
 static std::array<std::vector<u32>, 2> translate(const PipeKey& k) { // throws Unhandled
     VProg* v = vprog_by_id(k.vprog); FProg* p = fprog_by_id(k.fprog);
-    VpOptions vo; memcpy(vo.attr, k.attr, sizeof k.attr); vo.reads = k.reads; vo.points = k.points;
+    VpOptions vo; memcpy(vo.attr, k.attr, sizeof k.attr); vo.reads = k.reads; vo.points = k.points; vo.records = vk.records;
     FpOptions fo; fo.real_half = vk.real_half; fo.depth32 = vk.depth24 == VK_FORMAT_D32_SFLOAT_S8_UINT; fo.control = k.control; memcpy(fo.tex, k.tex, 16); fo.alpha_func = k.alpha_func; fo.srgb = k.srgb; fo.stipple = k.stipple & 1; if (p->sun && k.stipple & KEY_SOFT) { fo.soft = 1; memcpy(fo.sun_m, p->sun->m, 8); memcpy(fo.sun_taps, p->sun->taps, 24); fo.lamp = p->sun->depth; } fo.point_sprite = k.sprite; fo.centroid = k.centroid; fo.samples = k.samples; fo.outputs = 0; for (int i = 0; i < 4; i++) if (k.color[i]) fo.outputs |= 1 << i;
     return { vp_translate(v->code.data(), v->info, vo), fp_translate(p->code.data(), p->info, p->buffered, fo) };
 }

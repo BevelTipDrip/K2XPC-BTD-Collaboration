@@ -695,22 +695,23 @@ static u32 pace_take(VkSemaphore& acquire, u64& held) { // the recorder: an imag
 }
 
 // ---- recorder
+static struct { u64 draws = 0, calls = 0, say = 100000; } merged; // (the recorder's alone)
 static void record_draws(VkCommandBuffer cb, Batch& b) {
     u32 pass_index = 0, draws_seen = 0, pass_draws = 0; auto mark = [&](u64 what) { if (b.marks.size() < MARKS - 2) { vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, b.times, 2 + (u32)b.marks.size()); b.marks.push_back(what); } }; if (marks_on) mark(0); // uploads and vertices
     VkPipeline pipe = VK_NULL_HANDLE; VkDescriptorSet tex = VK_NULL_HANDLE; u32 vs = ~0u, fs = ~0u; DrawState s; bool fresh = true; u32 ix_kind = 0, pass_w = 0, pass_h = 0; float vz0 = -1, vz1 = -1; bool in_pass = false;
-    for (const Cmd& c : b.cmds) switch (c.type) {
+    for (size_t at = 0; at < b.cmds.size(); at++) { const Cmd& c = b.cmds[at]; switch (c.type) {
     case Cmd::PASS: {
         const PassBegin& p = b.passes[c.index]; VkRenderPassBeginInfo bi{ VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO }; bi.renderPass = p.rp; bi.framebuffer = p.fb; bi.renderArea = { { 0, 0 }, { p.w, p.h } };
         vkCmdBeginRenderPass(cb, &bi, VK_SUBPASS_CONTENTS_INLINE); in_pass = true; pass_index = c.index; pass_draws = draws_seen; pass_w = p.w; pass_h = p.h; vz0 = -1; break; }
     case Cmd::END: vkCmdEndRenderPass(cb); in_pass = false; if (marks_on) mark(1ull << 63 | (u64)(draws_seen - pass_draws) << 16 | pass_index); break;
-    case Cmd::FN: b.fns[c.index](cb); if (marks_on && !in_pass) mark(1ull << 62 | c.index); pipe = VK_NULL_HANDLE; tex = VK_NULL_HANDLE; vs = ~0u; fresh = true; vz0 = -1; break; // may have bound its own state
+    case Cmd::FN: b.fns[c.index](cb); if (marks_on && !in_pass) mark(1ull << 62 | c.index); pipe = VK_NULL_HANDLE; tex = VK_NULL_HANDLE; vs = fs = ~0u; fresh = true; vz0 = -1; break; // may have bound its own state
     case Cmd::QUERY: vkCmdBeginQuery(cb, b.queries, c.index, vk.feat.occlusionQueryPrecise ? VK_QUERY_CONTROL_PRECISE_BIT : 0); break;
     case Cmd::QUERY_END: vkCmdEndQuery(cb, b.queries, c.index); break;
     case Cmd::DRAW: {
         const DrawCmd& d = b.draws[c.index]; const DrawState& n = d.s; draws_seen++;
         VkPipeline p = d.pipe->ready.load(std::memory_order_acquire) ? d.pipe->p.load() : pipeline_wait(d.pipe);
         if (p != pipe) { vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p); pipe = p; }
-        if (d.vs_off != vs || d.fs_off != fs) { u32 dyn[2] = { vs = d.vs_off, fs = d.fs_off }; vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe_layout, SET_STATE, 1, &state_set, 2, dyn); }
+        if ((!vk.records && d.vs_off != vs) || d.fs_off != fs) { u32 dyn[2] = { vk.records ? 0 : vs = d.vs_off, fs = d.fs_off }; vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe_layout, SET_STATE, 1, &state_set, 2, dyn); }
         if (d.tex && d.tex != tex) vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe_layout, SET_TEX, 1, &(tex = d.tex), 0, nullptr);
         auto differs = [&](auto& x, auto& y) { return fresh || memcmp(&x, &y, sizeof x); };
         if (n.z_min != vz0 || n.z_max != vz1) { VkViewport v{ 0, 0, (float)pass_w, (float)pass_h, vz0 = n.z_min, vz1 = n.z_max }; vkCmdSetViewport(cb, 0, 1, &v); }
@@ -738,10 +739,19 @@ static void record_draws(VkCommandBuffer cb, Batch& b) {
             if (fresh || n.stencil_test != s.stencil_test) vk.SetStencilTestEnable(cb, n.stencil_test);
         }
         s = n; if (fresh) ix_kind = 0; fresh = false;
-        if (!d.index) vkCmdDraw(cb, d.count, 1, d.first, 0);
-        else { if (const u32 kind = d.index | d.kept << 4; ix_kind != kind) { vkCmdBindIndexBuffer(cb, d.kept ? kept_indices.b : ring.b, 0, d.index == 2 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32); ix_kind = kind; } vkCmdDrawIndexed(cb, d.count, 1, d.index_off / d.index, 0, 0); }
+        const u32 record = vk.records ? d.vs_off / 16 : 0;
+        if (!d.index) { if (vk.records) vkCmdDraw(cb, d.count, 1, record, d.first); else vkCmdDraw(cb, d.count, 1, d.first, 0); }
+        else { if (const u32 kind = d.index | d.kept << 4; ix_kind != kind) { vkCmdBindIndexBuffer(cb, d.kept ? kept_indices.b : ring.b, 0, d.index == 2 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32); ix_kind = kind; }
+            u32 more = 0; if (vk.multi_most) { // those after it that differ only in where their vertices, constants and indices lie
+                const Cmd *const next = &c + 1, *const end = b.cmds.data() + b.cmds.size();
+                for (; next + more < end && more + 1 < vk.multi_most && next[more].type == Cmd::DRAW; more++) { const DrawCmd& e = b.draws[next[more].index]; if (e.pipe != d.pipe || (e.tex && e.tex != tex) || e.fs_off != fs || e.index != d.index || e.kept != d.kept || memcmp(&e.s, &n, sizeof n)) break; }
+                if (more) { static std::vector<VkMultiDrawIndexedInfoEXT> all; all.clear(); for (u32 i = 0; i <= more; i++) { const DrawCmd& e = b.draws[i ? next[i - 1].index : c.index]; all.push_back({ e.index_off / e.index, e.count, (s32)(e.vs_off / 16) }); }
+                    vk.DrawMultiIndexed(cb, more + 1, all.data(), 1, 0, sizeof all[0], nullptr); draws_seen += more; at += more; } }
+            if (!more) vkCmdDrawIndexed(cb, d.count, 1, d.index_off / d.index, (s32)record, 0);
+            merged.draws += more + 1; merged.calls++; }
         break; }
-    }
+    } }
+    if (const u64 n = merged.draws; vk.multi_most && n >= merged.say) { merged.say = n * 4; kz_log("KZ_DRAW_RECORDS: %llu draws with indices in %llu calls", (unsigned long long)n, (unsigned long long)merged.calls); }
     if (in_pass) kz_fatal(nullptr, "gpu: batch ends inside a render pass");
 }
 static void record(Batch& b) {
@@ -912,6 +922,14 @@ void vk_init(const InitOptions& o) {
     const char* dg = getenv("KZ_DEPTH_GENERAL"); vk.depth_general = dg ? *dg == '1' : vk.props.vendorID == 0x1002; // AMD: see image_layout in vk.h
     VkFormatProperties fp; vkGetPhysicalDeviceFormatProperties(vk.phys, VK_FORMAT_D24_UNORM_S8_UINT, &fp); const char* d32 = getenv("KZ_D32"); bool d24 = fp.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT && fp.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT && !(d32 && *d32 == '1'); vk.depth24 = d24 ? VK_FORMAT_D24_UNORM_S8_UINT : VK_FORMAT_D32_SFLOAT_S8_UINT;
 
+    // KZ_DRAW_RECORDS=1: a draw's vertex constants are found by a number that comes with the draw, in the ring as one buffer, and no longer by binding the set again at another place. 2: and draws in a row that differ in nothing
+    // else go to the driver as one (VK_EXT_multi_draw): those into the shadow maps, 1,400 of 3,500 at the bridge.
+    VkPhysicalDeviceShaderDrawParametersFeatures sd{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_DRAW_PARAMETERS_FEATURES }; VkPhysicalDeviceMultiDrawFeaturesEXT md{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MULTI_DRAW_FEATURES_EXT }; const int draw_records = [] { const char* e = getenv("KZ_DRAW_RECORDS"); return e ? atoi(e) : 0; }();
+    if (draw_records && vk.props.limits.maxStorageBufferRange >= RING_SIZE + UBO_SLACK) { f2.pNext = &sd; vkGetPhysicalDeviceFeatures2(vk.phys, &f2); vk.records = sd.shaderDrawParameters; sd.pNext = nullptr; }
+    if (vk.records && draw_records > 1 && has(VK_EXT_MULTI_DRAW_EXTENSION_NAME)) { f2.pNext = &md; vkGetPhysicalDeviceFeatures2(vk.phys, &f2); md.pNext = nullptr;
+        if (md.multiDraw) { ext.push_back(VK_EXT_MULTI_DRAW_EXTENSION_NAME); VkPhysicalDeviceMultiDrawPropertiesEXT mp{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MULTI_DRAW_PROPERTIES_EXT }; VkPhysicalDeviceProperties2 q{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2 }; q.pNext = &mp; vkGetPhysicalDeviceProperties2(vk.phys, &q); vk.multi_most = mp.maxMultiDrawCount; } }
+    if (draw_records) kz_log("KZ_DRAW_RECORDS=%d: %s%s", draw_records, vk.records ? "the draws' vertex constants in one buffer" : "not with this driver", vk.multi_most ? ", equal draws in a row as one" : "");
+
     float prio = 1; VkDeviceQueueCreateInfo qi{ VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO }; qi.queueFamilyIndex = vk.family; qi.queueCount = 1; qi.pQueuePriorities = &prio;
     const float both[2] = { 1, 1 }; VkDeviceQueueGlobalPriorityCreateInfoEXT below{ VK_STRUCTURE_TYPE_DEVICE_QUEUE_GLOBAL_PRIORITY_CREATE_INFO_EXT }; below.globalPriority = VK_QUEUE_GLOBAL_PRIORITY_LOW_EXT;
     if (even_pace) { u32 m = 0; vkGetPhysicalDeviceQueueFamilyProperties(vk.phys, &m, nullptr); std::vector<VkQueueFamilyProperties> q(m); vkGetPhysicalDeviceQueueFamilyProperties(vk.phys, &m, q.data()); if (q[vk.family].queueCount > 1) { present_alone = true; qi.queueCount = 2; qi.pQueuePriorities = both; }
@@ -922,11 +940,11 @@ void vk_init(const InitOptions& o) {
         if (by.driverID == VK_DRIVER_ID_MESA_RADV) { f2.pNext = &f16; vkGetPhysicalDeviceFeatures2(vk.phys, &f2); vk.real_half = f16.shaderFloat16; f16.shaderInt8 = VK_FALSE; f16.pNext = nullptr; vk.depth_direct = true; } }
     // D32S8 as well with Mesa's driver (on a Steam Deck the copies took 2.2 of 20 ms). AMD's own driver keeps the copy: it has read this depth wrongly on several cards (depth_test.cpp).
     vk.depth_direct |= d24; if (const char* e = getenv("KZ_MS_DEPTH")) vk.depth_direct = *e != '0';
-    VkDeviceCreateInfo di{ VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO }; di.queueCreateInfoCount = 1; di.pQueueCreateInfos = &qi; di.enabledExtensionCount = (u32)ext.size(); di.ppEnabledExtensionNames = ext.data(); di.pEnabledFeatures = &f; void* chain = nullptr; if (vk.real_half) chain = &f16; if (vk.eds) { ed.pNext = chain; chain = &ed; } if (vk.conditional) { cr.pNext = chain; chain = &cr; } if (lag_how == 1) { tl.pNext = chain; named.pNext = &tl; chain = &named; } if (lag_how == 2) { al.pNext = chain; chain = &al; } di.pNext = chain;
+    VkDeviceCreateInfo di{ VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO }; di.queueCreateInfoCount = 1; di.pQueueCreateInfos = &qi; di.enabledExtensionCount = (u32)ext.size(); di.ppEnabledExtensionNames = ext.data(); di.pEnabledFeatures = &f; void* chain = nullptr; if (vk.real_half) chain = &f16; if (vk.records) { sd.pNext = chain; chain = &sd; } if (vk.multi_most) { md.pNext = chain; chain = &md; } if (vk.eds) { ed.pNext = chain; chain = &ed; } if (vk.conditional) { cr.pNext = chain; chain = &cr; } if (lag_how == 1) { tl.pNext = chain; named.pNext = &tl; chain = &named; } if (lag_how == 2) { al.pNext = chain; chain = &al; } di.pNext = chain;
 #ifndef _WIN32
     if (tells) { waits_.pNext = chain; di.pNext = &ids; }
 #endif
-    VKC(vkCreateDevice(vk.phys, &di, nullptr, &vk.dev));
+    VKC(vkCreateDevice(vk.phys, &di, nullptr, &vk.dev)); if (vk.multi_most && !(vk.DrawMultiIndexed = (PFN_vkCmdDrawMultiIndexedEXT)vkGetDeviceProcAddr(vk.dev, "vkCmdDrawMultiIndexedEXT"))) vk.multi_most = 0;
     if (lag_how == 1) { lag_mode = (PFN_vkSetLatencySleepModeNV)vkGetDeviceProcAddr(vk.dev, "vkSetLatencySleepModeNV"); lag_sleep = (PFN_vkLatencySleepNV)vkGetDeviceProcAddr(vk.dev, "vkLatencySleepNV"); lag_mark = (PFN_vkSetLatencyMarkerNV)vkGetDeviceProcAddr(vk.dev, "vkSetLatencyMarkerNV"); lag_wait = (PFN_vkWaitSemaphoresKHR)vkGetDeviceProcAddr(vk.dev, "vkWaitSemaphoresKHR");
         VkSemaphoreTypeCreateInfo ty{ VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO }; ty.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE; VkSemaphoreCreateInfo sc{ VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO }; sc.pNext = &ty; if (!lag_mode || !lag_sleep || !lag_mark || !lag_wait || vkCreateSemaphore(vk.dev, &sc, nullptr, &lag_sem) != VK_SUCCESS) { kz_log("gpu: Reflex cannot be used"); lag_how = 0; } }
     if (lag_how == 2 && !(lag_amd = (PFN_vkAntiLagUpdateAMD)vkGetDeviceProcAddr(vk.dev, "vkAntiLagUpdateAMD"))) lag_how = 0;
@@ -959,7 +977,7 @@ void vk_init(const InitOptions& o) {
     // KZ_RING_VRAM=1: the ring (indices and constants the draws read, staging for textures, surfaces and mirror pages) in video memory through the BAR, not in system
     // memory, which the GPU reads over PCIe while it draws. KZ_VERTEX_VRAM=1: all of vertex memory the same way, and the vertex ring written there in place (no copy per batch).
     auto env_on = [](const char* n) { const char* e = getenv(n); return e && *e == '1'; };
-    vmem_ring_base = MIRROR_SIZE; constexpr VkBufferUsageFlags ring_use = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+    vmem_ring_base = MIRROR_SIZE; constexpr VkBufferUsageFlags ring_use = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
     if (!env_on("KZ_RING_VRAM") || !buffer_create_bar(ring, RING_SIZE + UBO_SLACK, ring_use, "the index and constant ring (KZ_RING_VRAM)")) ring = buffer_create(RING_SIZE + UBO_SLACK, ring_use, true);
     constexpr VkBufferUsageFlags vmem_use = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     VkDeviceSize vmem_size = MIRROR_SIZE + VRING_SIZE; if (vertex_keep) {
@@ -971,13 +989,13 @@ void vk_init(const InitOptions& o) {
     indices_init(); skin_start(vmem.b, vmem_size);
 
     auto layout = [](std::vector<VkDescriptorSetLayoutBinding> b) { VkDescriptorSetLayoutCreateInfo ci{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO }; ci.bindingCount = (u32)b.size(); ci.pBindings = b.data(); VkDescriptorSetLayout l; VKC(vkCreateDescriptorSetLayout(vk.dev, &ci, nullptr, &l)); return l; };
-    set_state = layout({ { B_VERTEX, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT }, { B_VS, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT }, { B_FS, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_FRAGMENT_BIT } });
+    set_state = layout({ { B_VERTEX, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT }, { B_VS, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT }, { B_FS, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_FRAGMENT_BIT }, { B_RECORDS, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT } });
     std::vector<VkDescriptorSetLayoutBinding> t; for (u32 i = 0; i < 16; i++) t.push_back({ i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT }); set_tex = layout(t);
     set_capture = layout({ { 0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT } });
     VkDescriptorSetLayout sl[] = { set_state, set_tex, set_capture }; VkPushConstantRange pc{ VK_SHADER_STAGE_FRAGMENT_BIT, 0, 64 }; VkPipelineLayoutCreateInfo pl{ VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO }; pl.setLayoutCount = 3; pl.pSetLayouts = sl; pl.pushConstantRangeCount = 1; pl.pPushConstantRanges = &pc; VKC(vkCreatePipelineLayout(vk.dev, &pl, nullptr, &pipe_layout));
-    VkDescriptorPoolSize ps[] = { { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1 }, { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 2 } }; VkDescriptorPoolCreateInfo dp{ VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; dp.maxSets = 1; dp.poolSizeCount = 2; dp.pPoolSizes = ps; VkDescriptorPool pool; VKC(vkCreateDescriptorPool(vk.dev, &dp, nullptr, &pool));
+    VkDescriptorPoolSize ps[] = { { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2 }, { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 2 } }; VkDescriptorPoolCreateInfo dp{ VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; dp.maxSets = 1; dp.poolSizeCount = 2; dp.pPoolSizes = ps; VkDescriptorPool pool; VKC(vkCreateDescriptorPool(vk.dev, &dp, nullptr, &pool));
     VkDescriptorSetAllocateInfo da{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO }; da.descriptorPool = pool; da.descriptorSetCount = 1; da.pSetLayouts = &set_state; VKC(vkAllocateDescriptorSets(vk.dev, &da, &state_set));
-    VkDescriptorBufferInfo bi[3] = { { vmem.b, 0, vmem_size }, { ring.b, 0, 16384 }, { ring.b, 0, 16384 } }; VkWriteDescriptorSet w[3]; for (u32 i = 0; i < 3; i++) { w[i] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; w[i].dstSet = state_set; w[i].dstBinding = i; w[i].descriptorCount = 1; w[i].descriptorType = i ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC : VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w[i].pBufferInfo = &bi[i]; } vkUpdateDescriptorSets(vk.dev, 3, w, 0, nullptr);
+    const u32 places = vk.records ? 4 : 3; VkDescriptorBufferInfo bi[4] = { { vmem.b, 0, vmem_size }, { ring.b, 0, 16384 }, { ring.b, 0, 16384 }, { ring.b, 0, RING_SIZE + UBO_SLACK } }; VkWriteDescriptorSet w[4]; for (u32 i = 0; i < places; i++) { w[i] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET }; w[i].dstSet = state_set; w[i].dstBinding = i; w[i].descriptorCount = 1; w[i].descriptorType = i == B_VS || i == B_FS ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC : VK_DESCRIPTOR_TYPE_STORAGE_BUFFER; w[i].pBufferInfo = &bi[i]; } vkUpdateDescriptorSets(vk.dev, places, w, 0, nullptr);
     quit = false; recorder = std::thread(recorder_main); batch_open();
 }
 void vk_shutdown() {

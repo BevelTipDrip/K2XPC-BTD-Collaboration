@@ -10,7 +10,7 @@ struct Unhandled : std::runtime_error { using std::runtime_error::runtime_error;
 
 // ---- descriptor layout shared with the renderer
 enum : u32 { SET_STATE = 0, SET_TEX = 1, SET_CAPTURE = 2,               // set numbers
-             B_VERTEX = 0, B_VS = 1, B_FS = 2,                          // set 0 bindings
+             B_VERTEX = 0, B_VS = 1, B_FS = 2, B_RECORDS = 3,           // set 0 bindings
              VTEX_BINDING = 16 };                                       // set 1: fragment units 0..15, vertex units 16..19
 
 // ---- vertex programs
@@ -32,6 +32,7 @@ struct VpOptions {
     VertexAttrib attr[16];                                              // only the entries in VpInfo::in_mask matter
     u32 reads = 0;                                                      // FP inputs (bit = FP input number) that must exist as outputs
     bool points = false;                                                // write the point size
+    bool records = false;                                               // the block VS lies in one buffer with those of all draws, and the draw says where (KZ_DRAW_RECORDS, vk.cpp)
     bool capture = false;                                               // tests: store every o[] to a buffer instead of drawing
 };
 VpInfo vp_scan(const u8* code, u32 max_instructions);                   // big-endian microcode; stops at END

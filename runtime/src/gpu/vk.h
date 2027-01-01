@@ -34,7 +34,7 @@ struct Device {
     VkPhysicalDeviceProperties props; VkPhysicalDeviceFeatures feat; VkPhysicalDeviceMemoryProperties mem;
     VkFormat depth24;                                                  // D24S8, or D32F+S8 where the former does not exist
     VkFormat depth16 = VK_FORMAT_D16_UNORM;                            // the engine's 16-bit depth; D32F on cards that read a D16 back wrongly (depth16_choose in depth_test.cpp)
-    bool eds = false, conditional = false;
+    bool eds = false, conditional = false, records = false; /* KZ_DRAW_RECORDS */ PFN_vkCmdDrawMultiIndexedEXT DrawMultiIndexed = nullptr; u32 multi_most = 0;
     bool depth_general = false;                                        // AMD cards (KZ_DEPTH_GENERAL=0 or 1 decides otherwise): the depth and stencil surfaces stay in VK_IMAGE_LAYOUT_GENERAL. See image_layout
     bool depth_ordered = false;                                        // the copy of the depth is kept in the order the programs read it (surface_ordered); cards that read it wrongly through a view (depth_test.cpp)
     bool view_lists = false;                                           // images that are viewed with a second format name it (VK_KHR_image_format_list). AMD cards; KZ_VIEW_LISTS=0 or 1 decides otherwise. See image_create
