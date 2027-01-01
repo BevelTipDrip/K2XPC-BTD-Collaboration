@@ -3,9 +3,10 @@
 // A job is one system of particles for one step in time. It reads how the update before left the system and writes how this one leaves it, each to a place of its own:
 //   system   384 bytes, before and after: +10 its kind of effect, +14 its object, +84 the emitters' states, +90 the kind of particles, +94 bytes of one, +98 how many there are, +9C how many of those are dead, +A0 how many are new,
 //            +A4 where they are, +30 and +50 its box in the world and in its own space, +70 how many it wants next time, +0 to +C what its vertices are made with
-//   effect   3408 bytes, only read: curves over time, how many emitters (+CAC, +CB0) and all that moves the particles (+A40)
+//   effect   3408 bytes, only read: curves over time, how many emitters (+CAC, +CB0) and all that moves the particles (+A40). Of objects: +7C the main thread is told of new ones, +88 and +8C what they can look like, +C68 they stay where they hit, +C69 they end there,
+//            +C7C and +C80 how a hit sounds
 //   object   560 bytes: +20 its matrix, +D0 and +E0 the time before and now, +150 the state of its random numbers
-//   emitter  4128 bytes, only read: curves; and a state of 80 bytes: +0 (0 begins, 1 emits, 2 waits, 3 has ended), +4 until when, +C how many are due, +20 and +30 where it was
+//   emitter  4128 bytes, only read: +C where new ones begin (bit 20: in a ball, 2: at the corners of a box), +58 how long it emits and +68 how long it waits then (behind each: by how much that differs), +1010 it has a sound, curves; and a state of 80 bytes: +0 (0 begins, 1 emits, 2 waits, 3 has ended), +4 until when, +C how many are due, +20 and +30 where it was
 //   particle 128 bytes: +0 place, +10 speed, +20 how long it lives, size at the start, size, colour, +30 turn (a quaternion), +40 direction, +50 to +70 place, turn and size before, +74 a number of its own, +76 its age (15 bits of its life; bit 0: new)
 // Time runs in every curve from key to key. Then the vertices' job (wws01) is put on its list, if there is something to draw.
 //
@@ -223,7 +224,7 @@ __declspec(noinline) void push_far(const Push& p, F& v, F& at, F& force) { push_
 u32 aged(u32 state, float life, float step) { // 15 bits of its life
     const u32 age = state >> 1; if (state == DEAD || state & 1) return age; const float x = step * over(life); const u32 more = std::fabs(life) < TINY || x >= 4294967296.f ? ~0u : x > 0 ? (u32)x : 0, now = age + std::max(more, 1u); return now > 0x7FFE ? 0x7FFF : now;
 }
-// Particles that are objects of their own have 352 bytes: +C4, +C8, +D0 what belongs to it in the scene, +E0 its matrix, +120 what pushed it last, +130 the wall that it touches, +140 how far its ray looks ahead,
+// Particles that are objects of their own have 352 bytes: +80 its matrix when it began, +C0 what it looks like, +C4, +C8, +D0 what belongs to it in the scene (not set here, but for 0), +E0 its matrix, +120 what pushed it last, +130 the wall that it touches, +140 how far its ray looks ahead,
 // +150 the part of that which it moves itself, +154 1: it touches something, 2: it lies still, 4: it has asked for a ray. Those rays are the next update's answers: 80 bytes each, the wall's direction and how far away (+10)
 struct Rays { native::Job& j; bool ask; u8* ray; u32 answers, n; u32 scene, told; }; // told: the sound's list, if hits are heard
 // What the main thread is asked to do in the scene: 96 bytes each from +160 of it on, counted at +30160. +0 what: 2 and 6: an object has ended, what belongs to it (+C4, +D0) may go; 5: this system has new ones (an effect with +7C); 8: what belongs to it (+D0) moves, +20 its
