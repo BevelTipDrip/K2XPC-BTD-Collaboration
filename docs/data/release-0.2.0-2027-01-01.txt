@@ -32,4 +32,4 @@ RELEASE 0.2.0 AGAINST 0.1.1, 2027-01-01, 01:03 to 01:25
    PC, empty folder: the launcher finds the game, says 0.2.0, BUILD GAME CODE: done after 81 s. Unpacked over the folder of 0.1.1: no new build, second level, no error.
    Frames finished (the players' build does not record hand-overs), smoky: 1 % / 0.1 % low 158 / 147, the build with the recorder 159 / 141.
    Deck: the AppImage plays the fight, no error; it is the user's app there since 01:23 (the one before it: K2XPC-BTD-x86_64.AppImage.before-0.2.0).
-   Not tried: the update from the launcher of 0.1.1 (only possible once the release is out).
+   After it was out (02:05): the launcher of 0.1.1, off screen in a copy, says "version 0.2.0 is there", downloads 73 MB in some 50 s, "2 of 326 files were new", starts as 0.2.0; settings, k2xpc.cfg and the game code the same. Ended once in the middle of the download and started again: no harm.

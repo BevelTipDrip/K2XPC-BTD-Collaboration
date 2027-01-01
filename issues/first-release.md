@@ -2,7 +2,7 @@
 id: first-release
 kind: issue
 title: "A release of our own for people to test, Windows and Linux"
-state: in progress
+state: done
 priority: high
 opened: 2026-12-29
 updated: 2027-01-01
@@ -18,10 +18,12 @@ docs:
 ---
 ## Now (2027-01-01)
 
-**0.2.0 is staged, not published** (the user: "lets stage a new release with all of our performance fixes"). Branch release/btd-0.2 (95ac46e, local) from setup/blood-2026-12-31; zip, AppImage, checksums and text in `<workspace>/captures/release/0.2.0`. Suites without the game passed, both packages tried as they go out, measured against 0.1.1 in the same scenes: [data](../docs/data/release-0.2.0-2027-01-01.txt).
-- To do with the user's go: push release/btd-0.2, tag `btd-0.2.0`, a pre-release "K2XPC BTD Edition 0.2.0" with the three files. Then: the update from 0.1.1's launcher, which only works once it is out.
+**2027-01-01, 02:02: 0.2.0 is OUT**, as a full release, marked Latest (the user: "Yes, publish 0.2.0, but you can post it as a release instead of a pre-release"): https://github.com/BevelTipDrip/K2XPC-BTD-Collaboration/releases/tag/btd-0.2.0. Branch release/btd-0.2 and tag `btd-0.2.0` at 95ac46e, from setup/blood-2026-12-31; zip, AppImage, checksums and text also in `<workspace>/captures/release/0.2.0`. Suites without the game passed, both packages tried as they went out, measured against 0.1.1 in the same scenes: [data](../docs/data/release-0.2.0-2027-01-01.txt).
+- The launcher of 0.1.1 found it, downloaded and installed it (off screen, in a copy): 2 of 326 files new, settings, folder and game code as before; a download that was broken off did no harm.
+- The text, the README and the launcher still say "a version to test".
 - Upstream is at 1.3.0 since 2026-12-31 (its page: "MASSIVE FPS BOOST"). Not compared; the text says so.
-- The Deck still misses 213 of some 6,000 refreshes at the bridge at 90 Hz, and 25 in the fight; next for that: [[deck-battle]].
+- The Deck still misses 213 of some 6,000 refreshes at the bridge at 90 Hz, and 25 in the fight.
+- For the next version: [[physics-lock]] (feature/physics-lock, local).
 
 ## Before (2026-12-31)
 
