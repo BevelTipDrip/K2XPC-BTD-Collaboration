@@ -30,6 +30,10 @@ HOW: upstream's official download as it is (up-*), and the same source (tag v1.3
    So the settings move upstream's average (193 to 231 at the bridge), hardly its lows. Where it falls short the card is 74 to 83 % busy: the processor's side is the limit.
    The monitor at MONITOR: 240.0 refreshes a second, even, while 205 new pictures a second came at the bridge. So G-Sync does not follow the pictures there; at UNCAPPED it does (209 Hz).
 
+   FRAMES SHORTER THAN THE CAP (the user: "How is it that even with an FPS cap they are showing frames that look less than 4.22ms?"): under 3.7 ms are 1.9 % of upstream's frames in the Corinth River battle (10.4 % with light settings, 0.6 in Blood Meridian, 2.1 explosions, 1.6 turning), none of ours (shortest 4.17).
+   Before 69 to 91 % of them the frames just before had lost at least as much time as the short one makes up, mostly in several small steps (4.4, 4.5), not in one late frame (that alone: half). The average keeps to the cap: 239.9 in Blood Meridian, no 24 frames in a row faster than 4.00 ms each. At a fixed refresh a
+   short one is often of no use: with light settings 6.9 % of the refreshes got two or more pictures, of which only the last is seen, and 10.6 % none.
+
 2. STEAM DECK (OLED, 90 Hz, MSAA 2x, LEVEL OF DETAIL 100, all at AUTO). Average of the calls, 1 % / 0.1 % low of them | refreshes without a new picture
                         upstream 1.3.1                  the same, STEADY GRAPHICS CLOCK off      ours 0.2.0
    still                56.6  41 / 38 | 37.1 %          56.1  28 / 25 | 37.6 %                   90.0  90 / 90 | 0

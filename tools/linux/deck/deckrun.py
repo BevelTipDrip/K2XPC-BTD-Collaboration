@@ -142,7 +142,7 @@ def main(program):
     os.replace(spec, os.path.join(AUTO, 'current.json'))        # one start only: the next one is the user's again
     os.makedirs(OUT, exist_ok=True)
     name, seconds = job['name'], float(job.get('seconds', 20))
-    awake = subprocess.Popen(['systemd-inhibit', '--what=idle:sleep', '--who=k2xdeck', '--why=a test runs', 'sleep', '900'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # Nothing here keeps the Deck from sleeping: Steam, refused once by systemd-inhibit, stays half asleep with a black screen until it is switched off (kb issues/deck-black-after-tests, 2027-01-01)
     user, game, live = userdata(job.get('save'), job.get('settings', {})), disc(), os.path.join(AUTO, 'keys.txt')
     open(live, 'w').close()
     env = dict(os.environ, KZ_DISC=game, KZ_PROGRAMS=os.path.join(ROOT, 'game', 'shaders', 'programs.bin'), KZ_GPU_CACHE=os.path.join(ROOT, 'userdata', 'gpu'), KZ_KBM_LIVE=live, KZ_KBM_LOG='1', KZ_LOG_TIME='1',
@@ -284,7 +284,6 @@ def main(program):
                 p.wait(20)
             except subprocess.TimeoutExpired:
                 p.kill()                                        # our own process
-        awake.terminate()
         stop.set()
         if gpu_was:
             gpu_as(gpu_was)

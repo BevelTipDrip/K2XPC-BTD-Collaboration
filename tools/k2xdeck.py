@@ -57,6 +57,8 @@ ROUTES = {'blast': 'route-canisters', 'balcony': 'route-balcony', 'spikes': 'rou
 
 
 def run(a):
+    if os.environ.get('K2X_DECK') != 'agreed':                    # the user had to switch the Deck off by force on 2027-01-01
+        sys.exit('no runs on the Deck without the user\'s word for this series: issues/deck-black-after-tests.md. Its sleep timer has to be off for them (the user does that), then K2X_DECK=agreed')
     if 'route' in a.views.split(',') and ROUTES.get(a.route) != a.save:
         sys.exit('the route %s begins from the save %s, not %s: docs/test-scenes.md' % (a.route, ROUTES.get(a.route, '? (not a known good one)'), a.save))
     if ssh('pgrep -x K2XPC >/dev/null || pgrep -f "[S]teamLaunch AppId" >/dev/null; echo $?') == '0':
