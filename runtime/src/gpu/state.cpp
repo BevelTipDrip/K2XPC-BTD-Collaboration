@@ -691,9 +691,12 @@ static void draw_now() {
     if (same_constants) for (size_t i = 0; i < consts_n; i++) same_constants &= !memcmp(uk.raw[i], fprog_code + fprog->buffered[i] * 16, 16);
     if (same_constants) { fu = uk.r; stat_same[2]++; }
     if (!same_constants || draw_same == 2) {
-    const u32 fu_size = 32 + (u32)fprog->buffered.size() * 16 + un * 16 + 128; fu = ring_alloc(fu_size, (u32)vk.props.limits.minUniformBufferOffsetAlignment); stat_fs_const_bytes += fu_size; audit::count(audit::UP_FS_CONST, fu_size); memcpy(fu.p, fh, 32);
+    const u32 fu_size = 32 + (u32)fprog->buffered.size() * 16 + un * 16 + 128; const auto place = [&] { fu = ring_alloc(fu_size, (u32)vk.props.limits.minUniformBufferOffsetAlignment); stat_fs_const_bytes += fu_size; audit::count(audit::UP_FS_CONST, fu_size); };
+    // KZ_DRAW_RECORDS=2: draws go to the driver as one only if their constants are one copy, too. So these are put together here first, and go into the ring only if they are not those of the draw before. Other textures with the same constants are the common case
+    static struct { u64 batch = 0; u32 size = 0; RingPtr r; alignas(16) u8 d[640]; } last; alignas(16) u8 now_[sizeof last.d]; const bool looks = vk.multi_most && fu_size <= sizeof now_ && !k.stipple; if (looks) fu.p = now_; else place(); memcpy(fu.p, fh, 32);
     const bool soft = fprog_constants(*fprog, fprog_code, fu.p + 32); memcpy(fu.p + 32 + fprog->buffered.size() * 16, tex_scale, un * 16); if (k.stipple) memcpy(fu.p + 32 + (fprog->buffered.size() + un) * 16, &R(0x1480), 128);
     if (soft) k.stipple |= KEY_SOFT;
+    if (looks) { const u32 used = fu_size - 128; if (last.batch == cur->id && last.size == fu_size && !memcmp(last.d, now_, used)) fu = last.r; else { place(); memcpy(fu.p, now_, used); last.batch = cur->id; last.size = fu_size; last.r = fu; memcpy(last.d, now_, used); } }
     if (same_constants && memcmp(fu.p, uk.r.p, fu_size - 128)) same_wrong("fragment constants");
     uk.on = draw_same && consts_n <= FEW && !fprog->sun && !k.stipple; if (uk.on) for (size_t i = 0; i < consts_n; i++) memcpy(uk.raw[i], fprog_code + fprog->buffered[i] * 16, 16); uk.batch = cur->id; memcpy(uk.fh, fh, 32); uk.r = fu; }
 
