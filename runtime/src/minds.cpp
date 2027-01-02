@@ -4,6 +4,8 @@
 // Here the loop runs as ever, so the engine itself says whose turn it is, but what it calls for a soldier is only written down. Then it is done in the same order, a part in each frame until the physics steps (tick.cpp says how many frames
 // there are), and never later than the next tick. What the engine does after the last soldier stays there: it deletes what was put off for the loop's sake (sub_00564450), and serves a queue that the plans fill as well (sub_0062A7A0).
 // The manager works under a lock (sub_005878C0, sub_00587948); each part takes it anew. A soldier who leaves the list meanwhile (sub_00B8A1E4) is struck out; one who joins has his first turn with the next tick, as before.
+// KZ_MIND_START=ms: not in the first frame after the tick, but so long after it. The two frames after a tick are the full ones (Steam Deck: 10.9 and 10.5 of 11.1 ms, those before the next tick 7), and the engine asks for no more than that all
+// soldiers are done before the next tick. KZ_MIND_TURNS=s (a test): for so many seconds as it was, then as many with these switches, and so on; negative: the other way round. Two runs differ by more than this can gain.
 #include "minds.h"
 #include "replace.h"
 #include "runtime.h"
@@ -11,6 +13,7 @@
 #include <kz/game_link.h>
 #include <kz/ppu_context.h>
 #include <algorithm>
+#include <cmath>
 #include <mutex>
 #include <vector>
 
@@ -20,7 +23,7 @@ constexpr u32 AT[ALL] = { 0x579280, 0x57A7B0, 0x57A8C8, 0x57B760, 0xB8A658, 0x32
 constexpr u32 BACK[4] = { 0xB8A7DC, 0xB8A848, 0xB8A870, 0xB8A8F4 }; // where the loop calls them
 constexpr u32 LOOP_BACK = 0x587854, FREE_BACK = 0x58787C, SERVE_BACK = 0x5878A0; // in sub_005877B0
 constexpr u32 TO_FREE = 0x11F4758, LIST = 22640, DUE = 12, ROUND = 112, NOW = 120, FRAME = 192; // the lists of what was put off; the manager's list; a soldier's mark: it is his turn; the loop's own frame on the stack
-PPUFunc* was[ALL]; PPUFunc* door[ALL]; int most, still; bool ready; // (door: as everybody else calls it. still: in how many pieces the rest may be done)
+PPUFunc* was[ALL]; PPUFunc* door[ALL]; int most, still; bool ready, active; float turns; u64 origin, tick_at; struct { u64 sum; u32 n; } after[2]; // (door: as everybody else calls it. still: in how many pieces the rest may be done)
 struct Call { u32 kind, who; }; std::vector<Call> calls; size_t next; std::mutex lock; // (soldiers may go on another thread)
 u32 list, manager; u64 round_, now_; PPUContext served; bool gathers, holds, to_free, to_serve; // what the calls are given: when this round began and how long it is; the tick's time and its step
 float usual[4] = { 1e5f, 1e5f, 3e4f, 3e4f }; // ns, each kind, by the last ones
@@ -28,7 +31,7 @@ struct { u32 ticks, pieces, struck, again; std::vector<float> longest, whole; fl
 
 void at_exit() {
     auto say = [](std::vector<float>& v, const char* what) { if (v.empty()) return; std::sort(v.begin(), v.end()); kz_log("minds: %s: middle %.2f ms, 95 %% %.2f, longest %.2f", what, v[v.size() / 2] / 1e6, v[v.size() * 95 / 100] / 1e6, v.back() / 1e6); };
-    kz_log("minds: %u ticks in %u pieces, %u soldiers went with a part to do, %u planned twice, %u taken out and put back (test)", told.ticks, told.pieces, told.struck, told.again, tested); say(told.whole, "a tick in all"); say(told.longest, "its longest piece"); if (before) before();
+    kz_log("minds: %u ticks in %u pieces, %u soldiers went with a part to do, %u planned twice, %u taken out and put back (test)", told.ticks, told.pieces, told.struck, told.again, tested); for (int i = 0; i < 2; i++) if (after[i].n) kz_log("minds: %s: they start %.1f ms after the tick, %u ticks", i ? "changed" : "as it was", after[i].sum / 1e6 / after[i].n, after[i].n); say(told.whole, "a tick in all"); say(told.longest, "its longest piece"); if (before) before();
 }
 bool full() { return next < calls.size() || to_free || to_serve; }
 void call(Kind k, PPUContext& ctx, u8* base, u32 sp, u32 who, u32 with, u32 lr) { ctx.r[1] = sp; ctx.r[3] = who; ctx.r[4] = with; ctx.lr = lr; was[k](ctx, base); }
@@ -70,19 +73,25 @@ PPU_FUNC(serves) { if (holds && (u32)ctx.lr == SERVE_BACK) { to_serve = true; se
 PPU_FUNC(goes) { { std::lock_guard g(lock); if ((u32)ctx.r[3] == list) { bool any = false; for (size_t i = next ? next - 1 : 0; i < calls.size(); i++) if (calls[i].who == (u32)ctx.r[4]) { any |= i >= next; calls[i].who = 0; } told.struck += any; } } was[GOES](ctx, base); }
 PPU_FUNC(emptied) { { std::lock_guard g(lock); calls.clear(); next = 0; to_free = to_serve = false; } was[EMPTIED](ctx, base); } // the manager ends: it deletes what is left itself
 PPU_FUNC(update) {
-    if (full()) part(ctx, base, 1); const int pieces = std::min(kz_mind_frames, most); if (pieces <= 1) { was[UPDATE](ctx, base); return; }
+    if (full()) part(ctx, base, 1); manager = (u32)ctx.r[3]; const int pieces = active ? std::min(kz_mind_frames, most) : 1;
     if (!asks) { asks = true; before = kz_at_exit; kz_at_exit = at_exit; } // (here and not at the start: others set theirs without calling the one before)
-    told.ticks++; manager = (u32)ctx.r[3]; holds = true; was[UPDATE](ctx, base); holds = false; still = pieces; part(ctx, base, pieces);
+    if (tick_at) { after[active].sum += gcm_time_ns() - tick_at; after[active].n++; } if (pieces <= 1) { was[UPDATE](ctx, base); return; }
+    told.ticks++; holds = true; was[UPDATE](ctx, base); holds = false; still = pieces; part(ctx, base, pieces);
 }
 }
-int kz_mind_frames = 1;
-bool minds_apart() { return ready; }
+int kz_mind_frames = 1; u64 kz_mind_start;
+bool minds_apart() { return active; }
+void minds_tick() {
+    active = ready; if (!ready) return; const u64 t = tick_at = gcm_time_ns(); if (!turns) return; if (!manager) { active = false; return; } // (nobody there yet: the turns begin with the first soldiers)
+    if (!origin) { origin = t; kz_log("KZ_MIND_TURNS: from %llu on, %.1f s each, first %s", (unsigned long long)t, std::abs(turns), turns > 0 ? "as it was" : "changed"); }
+    const bool odd = u64(double(t - origin) / 1e9 / std::abs(turns)) & 1; active = odd == (turns > 0);
+}
 bool minds_left() { return full(); }
 void minds_go(PPUContext& ctx, u8* base, int pieces) { still = std::max(std::min(pieces, still - 1), 1); part(ctx, base, still); } // (one less each time, also while the game's time stands still)
 void minds_start() {
-    const char* e = getenv("KZ_MIND_PIECES"); most = e ? std::clamp(atoi(e), 0, 16) : 0; if (const char* t = getenv("KZ_MIND_TEST")) test = atoi(t); if (most < 2) return;
+    const char* e = getenv("KZ_MIND_PIECES"); most = e ? std::clamp(atoi(e), 0, 16) : 0; if (const char* t = getenv("KZ_MIND_TEST")) test = atoi(t); if (const char* t = getenv("KZ_MIND_TURNS")) turns = (float)atof(t); if (const char* t = getenv("KZ_MIND_START")) kz_mind_start = u64(std::clamp(atoi(t), 0, 50)) * 1000000; if (most < 1) return;
     PPUFunc* const mine[ALL] = { &noted<SEE>, &noted<PLAN>, &noted<ACT>, &noted<MOVE>, &loop, &update, &frees, &serves, &goes, &emptied, nullptr, nullptr, nullptr }; u32 n = 0; calls.reserve(1024);
     for (u32 k = 0; k < ALL; k++) for (u32 i = 0; i < kz_func_count; i++) if (kz_func_entries[i].addr == AT[k]) { door[k] = (PPUFunc*)kz_func_entries[i].fn; was[k] = mine[k] ? (PPUFunc*)kz::replace_function((void*)kz_func_entries[i].fn, (void*)mine[k]) : (PPUFunc*)kz_func_entries[i].fn; n += was[k] != nullptr; }
     if (n < ALL) kz_fatal(nullptr, "KZ_MIND_PIECES: only %u of %u functions of the AI manager could be replaced", n, (u32)ALL); // (half of them would be worse than none)
-    ready = true; kz_log("KZ_MIND_PIECES: the minds of the AI soldiers in up to %d frames a tick%s", most, test ? ", and one of them leaves and joins at every eighth (test)" : "");
+    ready = true; active = !turns; kz_log("KZ_MIND_PIECES: the minds of the AI soldiers in up to %d frames a tick, %.0f ms after it%s", most, kz_mind_start / 1e6, test ? ", and one of them leaves and joins at every eighth (test)" : "");
 }

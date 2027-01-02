@@ -42,14 +42,14 @@ PPU_FUNC(sub_00255028) { // (the scheduler's object): called right before the sc
     const float now = float(double(s64(ld64(o + TIME)))) * 1e-6f, next = std::bit_cast<float>(ld32(o + NEXT)); // (as the scheduler works it out)
     // The second part is for the most the minds of the AI soldiers, and those can be spread over frames (minds.cpp). Then it starts in the first frame after the tick, and the physics steps wait until all soldiers are done: the engine's own order.
     // How many frames there are: those until the next tick, but for two, one for each step. Under three as before (60 frames a second and less): all in one.
-    const bool due = !(now < next), apart = minds_apart(); const int frames = due || !apart ? 1 : int((next - now) * 1e9f / float(std::max<u64>(s.length, 1)) + .25f) - 2; kz_mind_frames = 1;
+    const bool due = !(now < next), apart = minds_apart(); const int frames = due || !apart ? 1 : int((next - now) * 1e9f / float(std::max<u64>(s.length, 1)) + .25f) - (kz_mind_start ? 1 : 2); kz_mind_frames = 1; // (later: the first step may come in the frame of the last soldiers, behind them)
     if (minds_left() && s.piece != s.began) { s.piece = s.began; minds_go(ctx, base, frames); }
     if (due) { if (logic || done < 2) s.caught_up++; return; } // the next tick is due: the scheduler does all that is missing, then the tick
     if (!ld32(g_mem + SNAPSHOT)) return; // a world's first step is never held back: the queries of its first tick would find no snapshot (a crash in sub_00509148)
     const u64 since = s.began - s.tick + s.length / 2; const s64 left = s64((next - now) * 1e9f); const auto waits = [&](u32 piece) { return (since < gap * (piece + 1) || (piece && s.piece == s.began)) && left > s64(s.length * 9 / 8 * (3 - piece)); };
-    if (apart) kz_mind_frames = frames; const bool starts = logic && !(apart && frames > 1 ? s.began == s.tick : waits(0)); if (starts && frames > 1) s.piece = s.began;
+    if (apart) kz_mind_frames = frames; const bool starts = logic && !(apart ? (s.began == s.tick && frames > 1) || (since < kz_mind_start && left > s64(s.length * 9 / 8 * 3)) : waits(0)); if (starts && apart) s.piece = s.began;
     if (logic && !starts) { s.logic = true; s.logic_was = logic; st8(o + LOGIC, 0); }
-    if (done < 2 && (minds_left() || (starts && frames > 1) || waits(1 + done))) { s.steps = true; s.steps_were = done; st32(o + STEPS, 2); }
+    if (done < 2 && (minds_left() || (apart && logic && (!starts || frames > 1)) || waits(1 + done))) { s.steps = true; s.steps_were = done; st32(o + STEPS, 2); }
 }
 // The game's clocks. The scheduler has two (at +160 and +224: one stops with the game), and once a frame each goes on by the time since it was last asked (sub_0066D468: +8 that time in us, +16 its own time, +24 the
 // step, +32 how fast it runs). When frames are shown at an even pace, that step has to be as even, or what moves does so unevenly on an even picture. So the clock goes on by the pace, and by a tenth of what it
@@ -72,7 +72,7 @@ PPU_FUNC(sub_002578D0) { // the scheduler; from the main loop (it is also called
 // The tick itself. It updates every object of the game in a piece of work of its own, five of them in turns (fiber.cpp): one that needs an animation starts the job (wws24, workload jm_anim; some 25 a tick) and
 // lets the next one go on until its job has reported. 1.5 to 1.8 ms at the checkpoint of Corinth Sands.
 PPU_FUNC(orig_00253FB8);
-PPU_FUNC(sub_00253FB8) { if (minds_left()) minds_go(ctx, base, 1); const audit::Span span(audit::TICK); orig_00253FB8(ctx, base); }
+PPU_FUNC(sub_00253FB8) { if (minds_left()) minds_go(ctx, base, 1); minds_tick(); const audit::Span span(audit::TICK); orig_00253FB8(ctx, base); }
 
 // The engine empties a job list once all its jobs are done. It finds out by reading how far each worker has come, again and again, with no system call: a wait that a sampler takes for work (kb, main-thread-waits).
 PPU_FUNC(orig_000622C0);
