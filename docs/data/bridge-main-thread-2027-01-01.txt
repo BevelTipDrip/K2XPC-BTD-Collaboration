@@ -158,3 +158,14 @@ Read with tools/linux/deck/read/mainframe.py, blocks.py and a calculation from t
     The engine spreads part of it over time already: the list at the object (+0 how many, +4 the entries, +12 when this round began, +16 how far it has got) is gone through once in 0.2 s, so at each tick a third of the entries is marked (+12 of
     the entry) and has its methods +64 and +68 called; the methods +72 and +76 are called for every entry at every tick, with the time and a step of 1/15 s. B8A938 is the same for another list, with 0.5 s.
     So the loop can be cut between two entries: each keeps its time, its step and its order, and only comes some frames later in the same tick. Not built.
+
+20. WHAT THAT LOOP IS (the user: "Let's look into what it is exactly."; read in the code, tools/classname.py; no run): THE MINDS OF THE AI SOLDIERS. 5877B0 is AIManager, the entries are AIIndividual (some 15 KB each). Ms a tick on the Deck (dwhole, 4.35 in all):
+      +64  579280  what he perceives and who threatens him; lines of sight through CollisionWorld       1.25   a third of them at each tick: each one 5 times a second
+      +68  57A7B0  he makes a new plan: AIIndividualHookHtnPlanner, a search through nested tasks       1.37   the same third
+      +72  57A8C8  he carries his plan out: tasks such as WalkSegment, FireBurstAtEntity                0.89   every one at every tick
+      +76  57B760  how he walks and sprints: AISkillWalk, AISkillSprint                                 0.72   every one at every tick
+    The makers' slides on the AI of this game say the same: "So, we keep planning @5hz", about 500 plans a second for 14 bots, 10 turrets, 6 drones and the squads (www.slideshare.net/guerrillagames/killzone-2-multiplayer-bots, slides 15 and 21).
+    Around the loop: before it B8A938, the same for another list once in 0.5 s [inferred: the squads]; after it 564450 deletes what was put off (an entry has to be done with by then), 62A7A0 serves a queue that the planning fills too (62A858).
+      So both must stay behind the last entry.
+    The list changes when a soldier is made (583DC0 > B89DCC) or goes (585B50 > B8A1E4, from the objects' own update in the tick, and 585BB8 for all at once at the end of a level).
+    Not known: how many there are at the bridge, and how long the longest single one takes: a cut between entries cannot make a piece shorter than that.
