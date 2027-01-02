@@ -143,3 +143,18 @@ Read with tools/linux/deck/read/mainframe.py, blocks.py and a calculation from t
     PC (ea-pc, the same build, 237 cap, smoky and fire, 10 s each): 1 % low 237.0, 0.1 % 236.2, longest 4.4 ms, no error.
     Tests: spurs 627 checks, 0 failed; manager 19,084,611 checks, 0 wrong. The spurs test links only where generated/ppu was made with our hooks (K2XPC-BTD-Collaboration); in K2XPC-upstream it says "duplicate symbol", and
       build/spurs there keeps an exe of 28 December that runs all the same: look at its date.
+
+18. WHERE THE MISSED REFRESHES COME FROM (missed.py, the runs of 21:10 to 23:01; no new run)
+                     missed   queue thread over 3 ms behind the beat   handed over in time, shown late   main thread busy in the 33 ms before (usually)
+      rd-on            64                    56                                     8                            29.2 (26.1)
+      bo-0             40                    29                                    10                            29.9 (25.3)
+      dp-0              9                     2                                     6                            27.7 (24.9)
+      bo-1             12                     8                                     4                            29.3 (23.7)
+      ea-1             35                    19                                    14                            28.7 (25.6)
+    So mostly the processor's side, and there a main thread with 3 to 6 ms more to do than usual in three frames. A tick is in the 45 ms before in 57 to 75 % of them, by chance it would be 67 %: not the tick alone any more.
+
+19. THE SECOND PART OF THE LOGIC (326920; dwhole again, frametree.py down to 0.012 ms; 0.83 ms a frame on average, 4.9 in the one frame where it runs)
+    0.73 of it is ONE LOOP over a list: B8A658, called from 5877B0 with the time of the tick, 0.2 s and 1/15 s. The four functions in it that take the time: 57A7B0 0.23, 579280 0.21, 57A8C8 0.15, 57B760 0.12. [Inferred from the structure: the soldiers' thinking.]
+    The engine spreads part of it over time already: the list at the object (+0 how many, +4 the entries, +12 when this round began, +16 how far it has got) is gone through once in 0.2 s, so at each tick a third of the entries is marked (+12 of
+    the entry) and has its methods +64 and +68 called; the methods +72 and +76 are called for every entry at every tick, with the time and a step of 1/15 s. B8A938 is the same for another list, with 0.5 s.
+    So the loop can be cut between two entries: each keeps its time, its step and its order, and only comes some frames later in the same tick. Not built.

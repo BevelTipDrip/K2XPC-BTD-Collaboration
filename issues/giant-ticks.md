@@ -22,6 +22,9 @@ AUTO is already 2 frames ahead there. **Ruled out by measuring (data, 7): fetchi
 that cheaper counts 90 times a second. The ordinary frame by parts is measured (data, 8). **Proposed, asked 2027-01-01: the sounds in turns**, each running one every third frame with the time of all three, new ones at once: 1.2 ms in every frame now, 30 times a second on the console ([[sound-rays]] does that for their rays). After it: the second part of the logic, some 5 ms in one frame after each tick. Ways left for the tick: (2) the objects in two halves over two frames, which needs the blend between two states to
 know each object's own time; (3) objects beside each other on two threads: they share the engine's lists and its script engine without locks.
 
+**2027-01-01, night: the second part is one loop over a list** (data, 19): B8A658, 4.3 of its 4.9 ms, entry by entry, each with the tick's time and a step of 1/15 s. Proposed: cut it between entries and do a few in each frame until the next tick is due, which first does what is
+left. Not less work, but 5 ms in one frame become about 1 in each of five. The missed refreshes that are left come mostly from a main thread with 3 to 6 ms more to do than usual in three frames (data, 18).
+
 ## Before (2026-12-27)
 
 - **Found** in three sessions of the user (second level, machine gun against a building with soldiers) and in one replay of that route (`tk-check`, 05:24): about once a minute a logic tick
