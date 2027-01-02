@@ -1,7 +1,7 @@
 ---
 id: sound-rays
 title: "KZ_SOUND_RAYS=ms: the rays that tell what muffles each sound are cast as often as on the console, not in every frame"
-digest: "Only from b9a06c1 on: frames without questions must still call 507B60 and 507FA8, the queue of all rays, or others get no answers and effects pile up."
+digest: "FAULT, not mended yet: a new sound must be asked for in the frame it begins in, or it pops. Frames without questions still call 507B60 and 507FA8."
 chapter: often
 plain: "To know what muffles each sound, the game casts some 145 rays through the level in every frame. Now as often as on the console, 30 times a second."
 gain: "SPU work 38 → 31 ms a frame; six cores, moving the camera: 1 % low 144 → 159 fps"
@@ -62,6 +62,10 @@ With `KZ_SOUND_RAYS=33` they are asked when 33 ms have passed. In the frames bet
 - **Not heard by anybody yet:** whether sounds behind walls are muffled as before is for the user's ear.
 
 ## History and pitfalls
+
+- **2027-01-02: small loud pops, in all our releases since 0.1.0** ([data](../../docs/data/popping-sounds-2027-01-02.txt), [[popping-sounds]]). A new sound waits up to 33 ms for its first answer and is heard until then as if nothing stood in between: 25 pops in 37 s for none.
+  The correction is tried (`test/sound-fresh`): asked at once when a sound begins (sub_0064D0F8 says so, the list alone misses one that lies where another has just ended). None left at 237 and 90 fps. Waits for the user's go.
+  A commit of 2026-12-26 (72f9cf1, "a new sound is asked for at once") had most of it: made against the pile of effects, where it was not the cause, and so never taken over.
 
 - **2026-12-26: the first version made the pile of [[drop-in-long-play]]** ([data](../../docs/data/pile-of-effects-2026-12-26.txt), E): 825 stuck effects on the user's route, 0.1 % low 111 instead of 219 fps. **All rays of the game share one queue**, and only sub_507B60 gives out answers.
   The sounds call it in every frame and so do it for everybody. In the frames left out an object that asks for the ground below had no answer, stopped its effect, and began it anew with the next.

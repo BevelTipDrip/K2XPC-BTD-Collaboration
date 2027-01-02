@@ -45,7 +45,9 @@ Then the one who did the work checks the most harmful findings in the code, has 
 
 ## First time, 2027-01-02
 
-- **Branches:** no change of ours with a proven gain, and no proven fix, was left behind. 436 commits outside the line, nearly all older forms of what is in it.
+- **Branches:** no change of ours with a gain or a fix that was proven by then was left behind. 436 commits outside the line, nearly all older forms of what is in it.
+  **One was missed in a way this review cannot see:** 72f9cf1 ("a new sound is asked for at once") stood on the list of `kb.py left`, as a try that had not helped against another fault. The same night the user heard the fault that it mends
+  ([popping-sounds](../issues/popping-sounds.md)). So when a new fault turns up, look through `kb.py left` for it first.
 - **Cards:** 58 with a wrong `default`; two digests that still asked for a switch that is off; one invariant (queue-drain) that described the faulty way the code had before.
 - **Pages:** START-HERE was a week old and sent a new session to a build of 28 December; PERFORMANCE.md counted 58 changes in use, there were 88; a dozen finished work items stood open.
 - **Saving the notes:** 5 minutes, and three refused saves that nobody saw. Now 7 seconds ([commits-and-branches](commits-and-branches.md)).

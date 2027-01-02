@@ -7,7 +7,7 @@ done or has become an item. The order is a proposal; the user sets what is next 
 
 | # | What | Where |
 |---|---|---|
-| 2 | To listen: four recordings, is the popping the impacts? | [popping-sounds](../issues/popping-sounds.md) |
+| 2 | The correction of the popping sounds: their go | [popping-sounds](../issues/popping-sounds.md) |
 | 2a | To listen: the sounds brought up to date in turns (`KZ_SOUND_TURNS=33`, off until then) | [sounds-in-turns](../changes/runtime/sounds-in-turns.md) |
 | 3 | To listen: how walls muffle sounds since the rays of the sounds are native (on, in our releases; noted 2026-12-29, never answered) | [kdtree-native](../changes/spurs/kdtree-native.md) |
 | 4 | MAILBOX or FIFO on the Deck, its limit off: they compare | [deck-pacing](../issues/deck-pacing.md) |

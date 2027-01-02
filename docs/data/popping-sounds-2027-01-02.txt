@@ -1,0 +1,22 @@
+Small popping sounds: where they come from (PC, second level, heavy-level2 smoky, standing still, 40 s a recording, muted; 2027-01-02, 02:30 to 03:25)
+The user heard them on the Steam Deck ("almost like a bullet impact but more poppy or slightly corrupted", all the time, not muffled), and in the recordings with only the impacts at 3, 7 and 10 s; not at all in the one with the original sound code.
+They took them for impacts that are not sent through the filters, played at full loudness. That is what it is.
+
+Only the impacts begin (KZ_SOUND_ONLY=45F944) and the music; the music taken away against pp-old (sounddiff.py, likeness 0.997 to 1.000, what is left without an impact: -75 to -81 dB, the music -23).
+Loud short pops in 37 s (20 to 55 ms, -33 to -19 dB); the rest are impacts as they should be, -42 to -45 dB and 200 ms long:
+  pp-old      original sound programs, rays for sounds in every frame                 (the one the others are held against)
+  pp-now      as we play it                                                           25
+  pp-synth    KZ_SYNTH_NATIVE=0                                                       34
+  pp-mix      KZ_MIX_NATIVE=0                                                         21
+  pp-rays     KZ_SOUND_RAYS=0 KZ_KDTREE_NATIVE=0                                       0
+  pf-old90    KZ_SOUND_RAYS=0, 90 fps (native kd-tree on)                              0
+  pf-old30    KZ_SOUND_RAYS=0 KZ_KDTREE_NATIVE=0, 30 fps, as on the console            0
+  pf-new      a sound that is new in the list is asked for at once (as 72f9cf1)        1
+  pf-new90    the same, 90 fps                                                         3
+  pg-new      and a sound that begins says so itself (sub_0064D0F8)                    0
+  pg-new90    the same, 90 fps                                                         0
+So it is KZ_SOUND_RAYS=33 alone. The engine asks for a new sound's ways at the end of the frame in which it began and has the answer at the start of the next: it is never heard without. With 33 ms between two askings it is heard for up to 33 ms as if nothing
+stood between it and the ear.
+How often is asked (the whole run with its loading): 237 fps: in 10 % of the frames by time, 8.5 % more for a new sound; 90 fps: 27 % and 15 %. (Without the change in all.) One lies where another has just ended, and the list looks as before: that was the 1 and the 3.
+Sounds that begin, standing still: 33.7 a second at 237 fps, 30.5 at 30; of them some 20 impacts.
+Test branches, only on this PC: test/sound-begins (KZ_SOUND_BEGINS, KZ_SOUND_ONLY, KZ_SOUND_NOT), test/sound-fresh 80ee308 (the correction).
