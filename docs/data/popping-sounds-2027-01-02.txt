@@ -28,3 +28,19 @@ THE CORRECTION ITSELF (feature/sound-rays-new a008f08; test/sound-rays-turns 1b0
   Steam Deck, the bridge at 90, by turns of 3 s (sr-t1, sr-t2, jobs recorded for a quarter of the time): elf04 0.846 ms a frame in 4.9 jobs without, 1.177 in 6.3 with it: 0.33 ms more of worker time (error 0.02). Missed refreshes in a turn 4.8 and 6.1,
   chance gives that in 64 % of the cases; the recorder of the jobs itself makes most of them. Asked in 21 % of the frames by time and 23 % more for a new sound.
   PC, the finished exe: fin-sound smoky 169.9 / 152.9 before the limiter, fire 163.7 / 66.3 with five frames of 13 to 19 ms within 0.3 s; again (fin-sound2, fire, 20 s) 168.3 / 151.4: not seen again.
+
+THE OTHER KINDS OF SOUND AGAINST THE ENGINE'S OWN WAY (PC, muted, 04:04 to 04:49; test/sound-kinds cb6f226, c44adde; "original": KZ_MIX_NATIVE, KZ_MP3_NATIVE, KZ_REVERB_NATIVE, KZ_SYNTH_NATIVE, KZ_SOUND_RAYS, KZ_KDTREE_NATIVE all 0; one run each)
+What begins (in 30, 45 and 12 s): shooting 1,538 sounds, the bridge 3,564: 80 % impacts (45F944), 15 to 21 % from ScriptSound (66201C: weapons, explosions and the like), some 1 to 4 % from three other places.
+By soundkinds.py, the music taken away, ours / original:
+                                         heard     loudness 50, 90, 99 % and most, dB            pops a minute
+  shooting, impacts                     35 / 35 %  -50 -42 -33 -29 / -49 -42 -33 -29              11 / 15
+  shooting, ScriptSound                100 / 100   -17 -11  -8  -4 / -16 -11  -8  -4               0 / 0
+  an explosion, impacts                 36 / 39    -39 -25 -19 -15 / -39 -25 -20 -14               0 / 2
+  an explosion, ScriptSound            100 / 100   -31 -21  -6   0 / -32 -21  -5   1               0 / 0
+  the bridge, ScriptSound              100 / 100   -14 -11  -8  -4 / -14 -10  -7  -4               0 / 0
+  All alike. For comparison the fault itself (pp-now): POPS 44 a minute for 0, found.
+WHAT THIS CANNOT SHOW: ScriptSound is so dense that the tool is blind to short faults in it: 13 and 26 made-up pops were not found. Laid over each other by their beginnings (soundstarts.py, 460 to 500 beginnings in 60 s) ours, the original and the
+  version WITH the fault are all alike (the first 50 ms against what follows: -0.8, -0.9, -0.9 dB): so either the fault was not to be heard in these sounds, or this way does not see it. It proves nothing for them.
+The music is the same as the original's to -75 to -81 dB (the music itself -23) in all recordings: MP3 and mixer do for it what the original does.
+Not compared: speech by itself, steps, the echo in halls, sounds behind walls by ear.
+A false alarm: the sound 329FE8C0 began 3 and 6 times a minute with the correction and 37 and 38 in the original; but 34 in a third run with it, and 8 in one without. It hangs on somebody in the battle.

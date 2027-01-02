@@ -8,7 +8,7 @@ gain: "82 → 9 us a mix (on tape)"
 area: spurs
 status: active
 default: on
-confirm: "listen: music, speech, weapons and explosions as in the original"
+confirm: "listen: speech, weapons and explosions as in the original (the music is, measured 2027-01-02)"
 origin: ours
 upstream: no
 files:
