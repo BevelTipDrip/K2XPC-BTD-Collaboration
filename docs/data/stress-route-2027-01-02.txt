@@ -50,7 +50,13 @@ THE USER'S STRESS ROUTE, 2027-01-02, 11:21 to 11:55. Save route-stress (their ch
       left out   15,164 frames, 3.96 ms, 1 % / 0.1 % low 220 / 213, longest 8.9
    On the PC the card sets the pace here, so most of what the drawing thread saves does not show. Before the presenter; the real thing would have to compare, keep and copy, so it brings less.
    Lamp draws are the cheap ones: 0.22 us each in draw() on the PC, against 0.55 for the average draw.
-   The Deck: not measured yet.
+   THE DECK (lamp-dk1 first as it was, lamp-dk2 first changed; 12:10 to 12:15; 90 Hz, MSAA 2x, AUTO), 21 turns each way, some 52 s each, 2,139 draws a frame left out of some 3,600:
+      refreshes without a new picture      as it was 143 (2.7 a second)   left out 59 (1.1 a second); run by run 70 and 39, 79 and 24. By chance as far apart in 0 % of 5,000 shuffles of the turns
+      frames with under 15 ms in hand      24 %                           13 %            (2 %)
+      in draw(), ms a frame                8.4                            7.4             the card 10.8 and 10.4 (51 pairs: -0.98, -0.36)
+      pictures handed over                 1 % / 0.1 % low 60 / 42        63 / 43         longest 28.6 and 27.3 ms: the longest gaps stay
+      the recording thread's span          9.1                            9.5             not its work: the span holds its waits for more draws
+   The drawing thread saves 0.46 us a draw, a fifth of an average draw there (2.2).
 7. WHAT IS ALREADY DONE FOR THEM (asked by the user the same day): vertices and indices that stay are not uploaded again ([vertex-keep], [index-keep]: some 50 KB of uploads a frame here on the PC); what has not changed since the draw before is not set
    again ([draw-unchanged]: targets 97 %, state 93 %); on the Deck draws in a row that differ in nothing else go as one call ([draw-records]: 25.7 million draws in 8.9 million calls in st-dk1). None of it leaves out a draw because the frame before had it.
 

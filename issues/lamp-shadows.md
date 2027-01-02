@@ -20,11 +20,11 @@ Found while profiling the user's stress route (an area with many lamps). **Each 
 word for word the same as in the frame before: lamps and walls stand still, only bodies move. [Data](../docs/data/stress-route-2027-01-02.txt), 5.
 
 **What it would bring at most, PC** (the user: "Yes, you can start on both"; branch `feature/lamp-maps`, by turns, data part 6): leaving 2,581 repeats a frame out saves 0.57 ms of the drawing thread, but 0.2 ms of the frame, as the card sets the pace there: 1 % / 0.1 % low 204 / 183 to 220 / 213 without
-a limit. **The Deck, where it should count for more, is next** (script ready; it has to be awake). Then decide.
+a limit. **The Deck: 143 missed refreshes as it was, 59 without the repeats**, in the same time and by turns (data, 6); the drawing thread 1.0 ms less a frame, the card 0.4. So it is worth building there.
 
 **Idea:** keep for each lamp a picture of what stands still, and in each frame copy it and draw only what moves. Nothing changes in the picture: the same draws, only not painted twice.
 
-1. First what it can bring at most: a test that leaves these draws out after the first time (shadows wrong, times right), on the Deck and the PC.
+1. Done 2027-01-02, see above. First what it can bring at most: a test that leaves these draws out after the first time (shadows wrong, times right), on the Deck and the PC.
 2. Then in the renderer: recognise the lamp (its matrix), compare each draw with the one of the frame before (state, constants, whether its vertices were written since), keep the map of the ones that stay.
 3. Later perhaps in front of it: the engine's own jobs (elf13, elf06) need not list what is kept.
 
