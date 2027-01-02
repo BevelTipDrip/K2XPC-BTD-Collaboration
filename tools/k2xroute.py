@@ -12,7 +12,7 @@ import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ROUTES = os.path.join(HERE, 'captures', 'routes')
-LEAVE_OUT = {1, 66, 67, 87, 56, 0x138, 15, 0x15B, 0x15C, 91, 92}     # scan codes: Escape, F8, F9, F11, Alt, Tab, Windows
+LEAVE_OUT = {1, 62, 66, 67, 87, 56, 0x138, 15, 0x15B, 0x15C, 91, 92}     # scan codes: Escape, F4 (the user quits with Alt+F4), F8, F9, F11, Alt, Tab, Windows
 
 
 def trim(name, until=None, pause=0.5):

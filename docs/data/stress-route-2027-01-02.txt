@@ -1,0 +1,42 @@
+THE USER'S STRESS ROUTE, 2027-01-02, 11:21 to 11:55. Save route-stress (their checkpoint on the Deck of 01:29), route stress, 62 s, 23 shots, god mode. An area full of lamps, with a fight. Code of 0.3.0 with the recorder (PC play-names a008f08, Deck 5c1535b).
+
+1. DOES IT REPEAT? PC (st-pc1): at most 1.2 m off the way, 0.15 m at its end. 1 % / 0.1 % low over the route 199.9 / 180.7, longest 7.6 ms, 148 frames over 5 ms, 6 over 6. Deck: 211 and 218 missed refreshes in two runs (st-dk1, st-dk2), 0.17 and 0.26 m at its end.
+
+2. THE USER'S OWN SESSION ON THE PC (play-test-20270102-112155; 4K, MSAA 4x, their settings, VRR 237), the 62 s of the route
+   trigger held (4,922 frames): 4.45 ms a frame, 1 % / 0.1 % low 148 / 128, card 4.24 ms (95 %: 5.60). Not held (9,373): 4.28 ms, 154 / 107, card 3.72 (5.00). The limit leaves 4.22: while they shoot the card is what is too slow.
+   (Times between two hand-overs on the queue thread, not at the screen.)
+   Longest frames: 167.8 ms at 2.3 s, 15.8 at 3.9, 15.3 at 4.6, 15.0 at 42.4. In each the recording thread stood in one batch for as long (169.8, 21.8, 17.7, 15.5, 16.2 ms), the card had 0 to 5 ms to do. The log's counter of pipelines made in
+   play: 7 waits, 243.5 ms, at just these times: 4 by flip 1200 (194.7 ms), 2 more by 1800 (32.8), the 7th between 10200 and 10800 (16.0). In the replay 5 waits, 1.4 ms in all: the driver had them by then. So each big single spike was a shader
+   made for the first time. The list that the launcher prepares (pipelines.k2x, 9,105) is upstream's, of their own play (1.0.5).
+   Shorter ones at 5.2 and 15.8 s: a read-back of the depth picture C2D30000 (7 ms, surfaces_flush), 2.9 and 15.8 s; waits for a job.
+
+3. THE DECK (90 Hz, MSAA 2x, AUTO; 15.0 W all the way, chip 1,326 MHz, processor 2,700)
+   st-dk1, the route: shown 1 % / 0.1 % low 43 / 32, missed 211, longest gap 33 ms. With the trigger held 4.6 missed a second, else 2.7. Worst: 33 to 36 s, 29, almost without a shot. Of 207: queue thread over 3 ms late 128, the way from it to the
+   hand-over 24, handed over in time and shown late 55.
+   The card: 10.1 to 11.1 ms a frame (log), 11.1 is the refresh. It is full here, unlike at the bridge (chip 1,209 MHz).
+   st-dk2, with every job, ms a frame                      trigger held    not    the longest tenth
+      main thread's own work                                   7.1         6.8        12.4
+      all SPU programs together                               19.5        16.8        28.3
+         visibility (elf13, three rows)                        4.8         4.4         6.8
+         ray casts of particles (wws04)                        2.5         1.6         3.5
+         kd-tree (elf04)                                       2.6         2.3         4.6
+         draw lists: geometry (elf08)                          2.6         2.3         3.7
+         particle update (wws02)                               1.9         1.5         2.9
+      the recording thread                                     8.1         8.7        11.6
+      (the longest tenth are mostly the frames of a logic tick)
+
+4. THE CARD BY PASS (KZ_GPU_PASSES, 14 windows of 4 s; "+": with the trigger held all the time against never, a line through the windows)
+   Deck 10.81 ms (+1.06, r 0.76)                                            PC 4.00 ms (+0.25, r 0.41)
+      solid scene, 4 targets              2.50   832 draws   -0.03             0.83  1,243 draws  -0.12
+      lights, 1 target                    2.07   205         +0.22             0.98    225        +0.17
+      smoke, sparks: half size            0.77   147         +0.57             0.18    134        +0.12
+      lamps' shadow maps                  0.47 2,353         +0.07             0.17  2,786        +0.01
+      resolves and conversions: util 13 on 1E30000 512x288 0.61, surface_textures 0.56, copies 0.38 (Deck)
+
+5. THE LAMPS' SHADOW MAPS (st-cap, four frames in a row on the PC at route second 35 or so, read with maps.py)
+   Draws a frame 4,043 to 5,114. 30, 30, 31, 30 maps of 256x256 in the game's own numbers (drawn at 512x512 on the PC, 256x285 on the Deck), all in the same place of memory (2D30000), one after the other: 2,503 to 2,562 draws.
+   Word for word as in the frame before: 2,196 of 2,517 draws, 2,132 of 2,562, 2,099 of 2,503: 87, 83, 84 %. No map as a whole: 28 of 30 have some draws that differ (1 to 30), where the place of the vertices changes (method 1680: what the engine
+   writes anew each frame: bodies) or the constants. One lamp moves itself (102 draws, all different), one or two come and go.
+   So some 2,100 to 2,200 draws a frame, half of all draws, paint again what was painted before.
+   Only in such places: the battle on the beach of 2026-12-31 (F9 05:22) has one lamp's map with 24 draws. Its 1,400 other shadow draws are the sun's, whose maps move with the view.
+   Not known: what it costs. The two drawing threads work some 7.6 and 8.5 ms a frame here on the Deck for 3,600 draws; what share the lamps' draws have has to be measured.

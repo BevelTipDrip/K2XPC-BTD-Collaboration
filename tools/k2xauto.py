@@ -52,7 +52,7 @@ def settings(text):
     for item in filter(None, (x.strip() for x in (text or '').split(','))):
         if not re.fullmatch(r'KZ_[A-Z0-9_]+=.*', item):
             sys.exit('not KZ_NAME=value: ' + item)
-        k, v = item.split('=', 1)
+        k, v = item.replace(';', ',').split('=', 1)      # KZ_GPU_PASSES=42;4;FILE: a switch with commas of its own
         out[k] = v
     return out
 
@@ -260,7 +260,7 @@ def stacks(pid, to):
             pass
 
 
-ROUTES = {'blast': 'route-canisters', 'balcony': 'route-balcony', 'spikes': 'route-spikes', 'blood-fight': 'route-blood-fight'}      # the known good ones and the save each begins from: docs/test-scenes.md
+ROUTES = {'blast': 'route-canisters', 'balcony': 'route-balcony', 'spikes': 'route-spikes', 'blood-fight': 'route-blood-fight', 'stress': 'route-stress'}      # the known good ones and the save each begins from: docs/test-scenes.md
 
 
 def right_route(views):  # before the game is started: the others there are recordings as they came, or steps on the way

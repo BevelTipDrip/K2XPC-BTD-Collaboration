@@ -68,7 +68,7 @@ def setup():
 PACING = {'fps': '0', 'frames_ahead': '0', 'input_wait': '0', 'frame_reserve': '0', 'refresh_lead': '0', 'input_delay': '0'}
 
 
-ROUTES = {'blast': 'route-canisters', 'balcony': 'route-balcony', 'spikes': 'route-spikes', 'blood-fight': 'route-blood-fight'}      # the known good ones and the save each begins from: docs/test-scenes.md
+ROUTES = {'blast': 'route-canisters', 'balcony': 'route-balcony', 'spikes': 'route-spikes', 'blood-fight': 'route-blood-fight', 'stress': 'route-stress'}      # the known good ones and the save each begins from: docs/test-scenes.md
 
 
 def run(a):
@@ -80,7 +80,7 @@ def run(a):
     if ssh('pgrep -x K2XPC >/dev/null || pgrep -f "[S]teamLaunch AppId" >/dev/null; echo $?') == '0':
         sys.exit('a game runs on the Deck: left alone')
     number = shortcut()
-    pairs = lambda t: dict(x.split('=', 1) for x in t.split(',') if x)
+    pairs = lambda t: dict(x.replace(';', ',').split('=', 1) for x in t.split(',') if x)      # KZ_GPU_PASSES=50;4;FILE: a switch with commas of its own
     job = {'skip': 8 if a.save in ('blood-meridian', 'route-blood-fight') else 0, 'name': a.name, 'set': pairs(a.set), 'settings': dict(PACING, **pairs(a.settings)), 'seconds': a.seconds, 'views': a.views.split(','), 'save': a.save, 'gpu': a.gpu, 'player': a.player, 'jobs': a.jobs, 'program': a.program, 'pin': a.pin, 'route': a.route + '.route', 'cores': [int(x) for x in a.cores.split(',') if x], 'nice': a.nice}
     ssh('rm -f %s/out/%s.json' % (THERE, a.name))                 # an earlier run of that name is not this one's result
     ssh('cat > %s/next.json' % THERE, data=json.dumps(job))
