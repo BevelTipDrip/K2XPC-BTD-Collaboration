@@ -53,7 +53,7 @@ Python 3.12.10, embeddable package for x64, toolchain/python
 K2XPC contains nothing of the game: no data, no code. You need your own copy.
 EOT
 cat > "$O/README.txt" <<'EOT'
-K2XPC BTD Edition 0.2 - Killzone 2 on PC, from your own copy. A version to test.
+K2XPC BTD Edition 0.3 - Killzone 2 on PC, from your own copy. A version to test.
 
 This is K2XPC by dodoflump (https://github.com/dodoflump/K2XPC) with our changes for higher and steadier frame rates. It is not the
 official K2XPC: please report what goes wrong with it to us, not to dodoflump:
