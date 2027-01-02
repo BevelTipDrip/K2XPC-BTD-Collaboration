@@ -4,7 +4,7 @@ title: "KZ_PARTICLES_BEFORE: the draw lists read the particles of the update bef
 digest: "A request may point at a thing that dies with its system, not at the system (kind 4): carry those out before anything is taken out. Only with KZ_DECALS_FIRST."
 chapter: waits
 plain: "The draw lists waited until this frame's particles were worked out. Now they show the previous state, from a copy of just the bytes that the update overwrites."
-gain: "nothing alone; the same wait was hidden behind the decals' (decals-first)"
+gain: "nothing alone; the same wait was hidden behind the decals' (decals-first). On the Deck it costs 3 ms of processor time a frame (one run)"
 area: runtime
 status: active
 default: off
@@ -73,6 +73,10 @@ In `work` since 2026-12-24, 03:05 (commit e0802d6, with [[decals-first]]). The t
 - With [[frame-ahead]] neither the number at +18 nor the blocks' frame need a change: there the lists show their own frame's particles, and what is kept is of the next update.
 
 ## Evidence
+
+**2027-01-01, on the Deck it costs more than it gives** ([data, part 14](../../docs/data/bridge-main-thread-2027-01-01.txt); the bridge fight at 90, one run each, same build): off 42.3 ms of processor time a frame, on 45.3, of it
+1.3 in `before.cpp`; missed refreshes 9 in a minute, and 39 to 140 in the seven runs of that evening with it on. The main thread waits 3.05 ms a frame, 2.63 with it. On the PC without a limit no difference (the card is the limit there).
+To be repeated once before the default is changed. Off also takes [[particles-half]] away, which needs it and works from 120 fps on only.
 
 **On 1.1.0:** see [[decals-first]]. Lines kept in an update at the second level: middle 2,552, 99 % below 3,343, most 6,370 of 65,536 (22,744 frames, run hv-rec). There a full pool no longer stops the game: what does not fit is seen as it is.
 **With [[decals-first]] (2026-12-24, 03:03):** smoky view 4.5 to 4.2 ms, the main thread waits 2.3 ms a frame for the command side instead of for particles and decals; numbers there. What follows is the switch alone.

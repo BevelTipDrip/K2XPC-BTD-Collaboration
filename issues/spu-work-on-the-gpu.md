@@ -46,6 +46,8 @@ Asked by the user ("let's look into the particles. It might be worth looking int
 At the bridge on the Deck the SPU workers take 19.3 ms a frame (35.7 in 0.1.1), and only 1.65 of it is translated code ([data](../docs/data/bridge-main-thread-2027-01-01.txt), 13). 5.5 ms are not the programs themselves: copying 1.9, the particles kept for the draw lists
 1.3 ([[particles-before]]), handing out jobs 1.2 (0.8 of it a worker that looks 100 times before it sleeps), the translation's transfers 0.55, the kernel 0.54.
 Asked 2027-01-01: two runs with switches that are there, `KZ_SPINS=10` and `KZ_PARTICLES_BEFORE=0`. Upstream found longer looking slower; shorter was not tried.
+**Run the same evening (part 14 of the data):** `KZ_SPINS=10` 18.6 ms of SPU work for 19.3 and nothing lost; `KZ_PARTICLES_BEFORE=0` 17.4, all threads 42.3 for 45.3, and 9 missed refreshes instead of 39 to 140: see [[particles-before]].
+Open: once more with both together and the ordinary setting after it; then the defaults for processors with 8 threads or fewer.
 
 ## Before (2026-12-31, 15:40): skinning is on the card, and the sound is native
 

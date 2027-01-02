@@ -105,3 +105,16 @@ Read with tools/linux/deck/read/mainframe.py, blocks.py and a calculation from t
       work looks 100 times before it sleeps, KZ_SPINS); channels and transfers of the translation 0.55; kernel 0.54.
 
 3. THE PHYSICS in the fight (physeff.py): the main thread waits 1,350 times in 45 s, middle 1.0 and 0.9 ms, longest 2.9 and 2.3; all workers' work in that time 2.3 and 1.9 ms: with four always at work half of the wait.
+
+14. TWO SWITCHES THAT ARE THERE, ON THE DECK AT THE BRIDGE (22:00, one run each, KZ_READER=3, 90 fps asked for; against rd-on, the same build), ms of processor time a frame:
+                                 fps   queue  reader  recorder  presenter   SPU    main    all   card MHz   missed refreshes in 60 s
+      rd-on                     89.0    7.32    2.18      4.28       1.13   19.3     9.1   45.3      1,193       64
+      KZ_SPINS=10               89.1    7.21    2.21      4.27       1.15   18.6     9.0   44.6      1,233       60
+      KZ_PARTICLES_BEFORE=0     89.9    7.02    2.13      4.06       1.12   17.4     8.5   42.3      1,195        9
+    The seven other runs of the evening at this place missed 39 to 140 (bd-on2 39, se-off 72, se-on 140, rd-off 125, rd-on 64, rp-off 114, ds-10 60), so 9 is outside of what chance gives; 3.0 ms less processor time is too (that varies by 0.2).
+      In each 5 s of the route:  rd-on 0 2 6 0 0 10 1 0 4 7 9 21 4 0;  KZ_PARTICLES_BEFORE=0: 0 1 1 0 1 4 2 0 0 0 0 0 0 0
+    The main thread does not wait noticeably more for it: 3.05 ms a frame in all its waits, 2.63 with it on. The same number of particle systems (some 240) and of draws (2,387 and 2,363).
+    KZ_PARTICLES_HALF, which needs it, was not at work in any of these runs: it starts at 120 fps.
+    ON THE PC, no limit, second level (pb-2, pb-0, 22:03): smoky 307.6 and 306.3 fps, 1 % low 301 and 300; turning 320.9 and 323.0, 251 and 269; fire 339.5 and 336.0, 297 and 287: the card is the limit there, no difference that one run shows.
+    PICTURE, on the PC, standing in the smoky view, six pictures a second apart each (pbp-2, pbp-0; k2xflash.py): smoke, fire and an explosion in both, colour changed from one to the next in 0.2 to 1.2 and 0.2 to 1.6 % of the
+      picture: no flashing. Not looked at on the Deck, not played.
