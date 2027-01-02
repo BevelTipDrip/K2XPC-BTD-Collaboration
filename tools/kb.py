@@ -49,11 +49,14 @@ DATE_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 LINK_RE = re.compile(r'(?<!!)\[[^\]]*\]\(([^)\s]+)\)')
 
 
+def clean_env():
+    return {k: v for k, v in os.environ.items() if k not in ('GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE')}
+
+
 def run_git(*args, root=None):
     """(returncode, stdout) of git in the code checkout (or `root`); never raises on a git error."""
-    env = {k: v for k, v in os.environ.items() if k not in ('GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE')}
     out = subprocess.run(['git', '-C', root or kbindex.code_root()] + list(args), capture_output=True, text=True,
-                         encoding='utf-8', errors='replace', env=env)  # git sets GIT_DIR when a hook calls this
+                         encoding='utf-8', errors='replace', env=clean_env())  # git sets GIT_DIR when a hook calls this
     return out.returncode, out.stdout
 
 
@@ -166,8 +169,25 @@ def render_queue():
     return '\n'.join(out).rstrip() + '\n'
 
 
+def code_line():
+    """The branch that is our current line (kb.json), or the checkout's HEAD when it is not set or not there."""
+    line = CFG.get('code_line')
+    return line if line and run_git('rev-parse', '-q', '--verify', line + '^{commit}')[0] == 0 else 'HEAD'
+
+
 def play_set():
-    """{switch: value} of the set we play and measure with: ALL in tools/k2xplay.py, the one place where it is written down."""
+    """{switch: value} of what is on by itself in our builds: the table in runtime/src/defaults.cpp of our current line. Where Windows and
+    Linux differ both are named. Without that file: ALL in tools/k2xplay.py, the set of December 2026."""
+    system, found = None, defaultdict(dict)
+    for x in run_git('show', code_line() + ':runtime/src/defaults.cpp')[1].split('\n') if has_code() else []:
+        mark = x.strip().split(' ')[0]
+        system = ('Windows' if '_WIN32' in x else system) if mark == '#ifdef' else 'Linux' if mark == '#else' and system else None if mark == '#endif' else system
+        for k, v in re.findall(r'\{ "(KZ_\w+)", "([^"]*)" \}', x.split('//')[0]):
+            for s in [system] if system else ['Windows', 'Linux']:
+                found[k][s] = v
+    if found:
+        return {k: next(iter(v.values())) if len(v) == 2 and len(set(v.values())) == 1 else ', '.join('%s on %s' % (x, s) for s, x in v.items())
+                for k, v in found.items()}
     with open(os.path.join(KB, 'tools', 'k2xplay.py'), encoding='utf-8') as f:
         m = re.search(r'^ALL = \((.*?)\)', f.read(), re.S | re.M)
     return dict(x.split('=', 1) for x in ''.join(re.findall(r"'([^']*)'", m[1])).split(',') if x) if m else {}
@@ -231,28 +251,68 @@ def cmd_index():
 # ---------------------------------------------------------------- check
 
 class CodeView:
-    """Files and names in the checkout, and on the other local branches when the checkout lacks them."""
+    """The files and names of our current line (kb.json's code_line, else what the checkout has), and for what is not in it: which
+    other local branch has it. Everything is asked in a few git calls: one process for each name and branch was 5 minutes with 267
+    branches (2027-01-02)."""
 
-    def __init__(self):
-        self.root, self.cache = kbindex.code_root(), {}
-        self.branches = local_branches()
+    def __init__(self, records=()):
+        self.branches, self.line, line = local_branches(), code_line(), CFG.get('code_line')
+        self.lost = line if line and self.line != line else None
+        files = sorted({p for m in records for p in m.get('files') or []})
+        self.texts, self.where = self.read(files), {}
+        gone = [p for p in files if self.texts[p] is None]
+        names = sorted({(p, n) for m in records for s in m.get('symbols') or [] for n in [kbindex.short(s)]
+                        if not self.has(m.get('files') or [], n) for p in m.get('files') or []})
+        if gone:
+            self.look(['-l', '-e', ''], gone, lambda b, rest: (b, rest, None))
+        if names:
+            flags = ['-o', '-w', '-F'] + [x for n in sorted({n for _, n in names}) for x in ('-e', n)]
+            self.look(flags, sorted({p for p, _ in names}), lambda b, rest: (b, *rest.split(':', 1)))
+
+    def read(self, paths):
+        """{path: text or None} in the line, by one process."""
+        if not paths:
+            return {}
+        out = subprocess.run(['git', '-C', kbindex.code_root(), 'cat-file', '--batch'], capture_output=True, env=clean_env(),
+                             input=''.join('%s:%s\n' % (self.line, p) for p in paths).encode('utf-8')).stdout
+        texts, at = {}, 0
+        for p in paths:
+            end = out.find(b'\n', at)
+            head = out[at:end].split(b' ')
+            at = end + 1
+            if len(head) == 3 and head[1] == b'blob':
+                texts[p] = out[at:at + int(head[2])].decode('utf-8', 'replace')
+                at += int(head[2]) + 1
+            else:
+                texts[p] = None
+        return texts
+
+    def look(self, flags, paths, parts):
+        """One `git grep` over all branches; `where` keeps the newest branch for each (path, name)."""
+        order = {b: i for i, b in enumerate(self.branches)}
+        for line in run_git('grep', *flags, *self.branches, '--', *paths)[1].split('\n'):
+            b, _, rest = line.partition(':')
+            if rest and b in order:
+                b, p, n = parts(b, rest)
+                if (p, n) not in self.where or order[b] < order[self.where[p, n]]:
+                    self.where[p, n] = b
 
     def text(self, path):
-        if path not in self.cache:
-            try:
-                with open(os.path.join(self.root, path), encoding='utf-8', errors='replace') as f:
-                    self.cache[path] = f.read()
-            except OSError:
-                self.cache[path] = None
-        return self.cache[path]
+        return self.texts.get(path)
+
+    def has(self, files, name):
+        return any(re.search(r'\b%s\b' % re.escape(name), self.texts.get(p) or '') for p in files)
 
     def branch_with(self, path, name=None):
-        """A local branch that has `path` (and, in it, the word `name`), or None."""
-        for b in self.branches:
-            if (run_git('cat-file', '-e', '%s:%s' % (b, path)) if name is None else
-                    run_git('grep', '-q', '-w', '-F', '-e', name, b, '--', path))[0] == 0:
-                return b
-        return None
+        """The newest local branch that has `path` (and, in it, the word `name`), or None."""
+        return self.where.get((path, name))
+
+    def newer(self):
+        """A branch that goes on from the line, so that kb.json is out of date; not a test."""
+        if self.line == 'HEAD':
+            return None
+        out = run_git('for-each-ref', '--contains', self.line, '--sort=-committerdate', '--format=%(refname:short)', 'refs/heads')[1].split()
+        return next((b for b in out if b not in (self.line, CFG['kb_branch']) and not b.startswith(('test/', 'tmp/'))), None)
 
 
 def check_card(m, body, known, issue_ids, code):
@@ -303,7 +363,7 @@ def check_card(m, body, known, issue_ids, code):
             (notes if b else errs).append('file %s %s' % (p, 'only on branch ' + b if b else 'does not exist'))
     for s in m.get('symbols', []):
         name = kbindex.short(s)
-        if any(re.search(r'\b%s\b' % re.escape(name), code.text(p) or '') for p in files):
+        if code.has(files, name):
             continue
         b = next((x for x in (code.branch_with(p, name) for p in files) if x), None)
         (notes if b else errs).append('symbol %s %s' % (s, 'only on branch ' + b if b else 'is in none of its files'))
@@ -357,7 +417,7 @@ def cmd_check(list_all=False):
     cs, iss = cards(), issues()
     ids = [m.get('id', '') for m, _, _ in cs]
     known, issue_ids = set(ids), {m.get('id', '') for m, _, _ in iss}
-    code = CodeView() if has_code() else None
+    code = CodeView([m for m, _, _ in cs if m['_ok'] and m.get('status') != 'reverted']) if has_code() else None
     if code is None:
         notes.append(('', 'no code checkout at %s: files, symbols and commits not checked' % kbindex.code_root()))
     for m, body, perr in cs + iss:
@@ -384,14 +444,18 @@ def cmd_check(list_all=False):
     lower = {i.lower() for i in known}
     for cid in sorted(set(named) - lower):
         errs.append(('commit ' + named[cid][0][0], 'its Card: line names %s, which is no card' % cid))
-    for rel, x in errs:
-        print('ERROR %s: %s' % (rel, x))
+    if code and code.lost:
+        errs.append(('kb.json', 'code_line %s is no branch here' % code.lost))
+    if code and code.newer():
+        notes.append(('kb.json', 'code_line is %s, and %s goes on from it: set it if that is the line now' % (code.line, code.newer())))
     for rel, x in notes:
         print('NOTE  %s%s' % (rel + ': ' if rel else '', x))
     if loose:
         print('WARN  %d of our commits have no Card: line%s' % (len(loose), ':' if list_all else ' (check --list)'))
         for h, date, subject in loose if list_all else []:
             print('      %s %s %s' % (h, date, subject[:90]))
+    for rel, x in errs:  # last, next to the count: a long list of notes hid them (2027-01-01: three commits refused, unseen)
+        print('ERROR %s: %s' % (rel, x))
     print('check: %d card(s), %d issue record(s), %d error(s)' % (len(cs), len(iss), len(errs)))
     return 1 if errs else 0
 

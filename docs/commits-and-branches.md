@@ -35,6 +35,13 @@ Co-Authored-By: ...
 Order of work: write the code, write or update the card, commit the code, commit the card. The two can be minutes
 apart; `kb.py check` reports a commit that names a card which does not exist.
 
+## Saving the notes
+
+`py -3.14 kb/tools/kb_save.py MESSAGE_FILE` does all of it: lists, check, a scan for private words, commit, push, and a look at the fork. Its last line is `SAVED <hash>` or `NOT SAVED: <why>`: **read that line before saying
+that something is saved** (2027-01-01: three commits were refused by the check and nobody saw it). Some 10 seconds; it took 5 minutes while the check asked git once for every name and branch. Only one save at a time.
+`kb.json`'s `code_line` names the branch that is our current line: the check compares the cards with it, and PERFORMANCE.md takes from its `runtime/src/defaults.cpp` what is on by itself. When the line goes on in another
+branch, set it (the check says so).
+
 Commit at each tested milestone. Ask before every push of code; `kb` is pushed without asking (AGENTS.md).
 
 ## Branches

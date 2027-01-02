@@ -5,6 +5,7 @@ the same layout as the real one, then runs the real scripts as Claude Code and g
 """
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -36,6 +37,9 @@ CARD = '''---
 id: pad-rotation
 title: Pad rotation is read in the footprint's frame
 digest: Rotate after mirroring, never before.
+chapter: renderer
+plain: The pad was mirrored.
+gain: none
 area: %s
 status: active
 default: on
@@ -114,13 +118,15 @@ class Base(unittest.TestCase):
         self.git('branch', 'kb', root)
         self.git('worktree', 'add', '-q', self.kb, 'kb')
         shutil.copytree(TOOLS, os.path.join(self.kb, 'tools'), ignore=shutil.ignore_patterns('__pycache__'))
-        shutil.copy(os.path.join(TOOLS, '..', 'kb.json'), self.kb)
+        with open(os.path.join(TOOLS, '..', 'kb.json'), encoding='utf-8') as f:
+            write(os.path.join(self.kb, 'kb.json'), re.sub(r'"code_line": "[^"]*"', '"code_line": ""', f.read()))
         write(os.path.join(self.kb, '.gitignore'), '__pycache__/\n')
         self.card_path = os.path.join(self.kb, 'changes', AREA, 'pad-rotation.md')
         write(self.card_path, CARD)
         write(os.path.join(self.kb, 'issues', 'importer.md'), ISSUE)
         write(os.path.join(self.kb, 'changes', 'README.md'), '# Cards\n')
         os.makedirs(os.path.join(self.kb, 'docs'))
+        write(os.path.join(self.kb, 'docs', 'PERFORMANCE.md'), '# Changes\n\n<!-- cards: unused -->\n<!-- end -->\n')
         self.cpp = os.path.join(self.code, 'runtime', 'src', 'gpu', 'surface.cpp')
 
     def run_(self, args, cwd, ok=True, **kw):

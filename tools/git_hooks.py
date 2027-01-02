@@ -4,7 +4,7 @@
 
   commit-msg   code branches: WARNS when the message has no `Card: <id>` / `Card: none (<reason>)` line in its last
                paragraph, names an unknown card, or has a subject over 72 characters. Never blocks.
-  pre-commit   the kb branch: rebuilds changes/INDEX.md and docs/queue.md, adds them to the commit, then runs
+  pre-commit   the kb branch: rebuilds changes/INDEX.md, docs/queue.md and docs/PERFORMANCE.md, adds them to the commit, then runs
                `kb.py check` and BLOCKS the commit on errors. Code branches: does nothing.
 
 Off for one commit: KB_GIT_HOOKS_OFF=1 (or git commit --no-verify). Hooks that are not ours are never overwritten.
@@ -113,7 +113,7 @@ def pre_commit():
     if subprocess.run(kb + ['index'], env=env, stdout=subprocess.DEVNULL).returncode:
         sys.stderr.write('pre-commit (knowledge base): kb.py index failed\n')
         return 1
-    git('add', '--', 'changes/INDEX.md', 'docs/queue.md', cwd=top)
+    git('add', '--', 'changes/INDEX.md', 'docs/queue.md', 'docs/PERFORMANCE.md', cwd=top)
     out = subprocess.run(kb + ['check'], env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
     if out.returncode:
         sys.stderr.write(out.stdout + out.stderr + 'pre-commit (knowledge base): commit stopped. Correct the errors '

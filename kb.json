@@ -6,6 +6,9 @@
   "_code_root": "The main checkout of the fork, relative to this folder (or absolute; ~ and %VARS% expand). KB_CODE_ROOT overrides it.",
   "code_root": "../K2XPC-BTD-Collaboration",
 
+  "_code_line": "The branch that is our current line: what kb.py check compares the cards with. Change it when the line goes on in another branch (the check says so).",
+  "code_line": "feature/soldiers-apart",
+
   "_root_marker": "A file that marks the top of a checkout, so extra worktrees are recognised too.",
   "root_marker": "tools/ppurecomp/hooks.txt",
 
