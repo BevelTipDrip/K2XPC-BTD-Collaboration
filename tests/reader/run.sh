@@ -1,0 +1,2 @@
+# bash tests/reader/run.sh [seconds]: the thread that reads the commands: what it hands on, the quick way beside the plain one, and its waiting for the other thread. Nothing of the game is needed.
+cd "$(dirname "$0")/../.." && . ./env.sh && mkdir -p build/tests/reader && clang-cl -nologo -std:c++20 -O2 -EHsc -march=x86-64-v3 -w -D_CRT_SECURE_NO_WARNINGS -Iruntime/src tests/reader/test.cpp -Febuild/tests/reader/test.exe -Fobuild/tests/reader/ && build/tests/reader/test.exe "$@"

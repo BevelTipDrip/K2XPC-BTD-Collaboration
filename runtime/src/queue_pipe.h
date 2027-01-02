@@ -26,7 +26,7 @@ struct QueuePipe {
         return ring + (at & (WORDS - 1));
     }
     void wait_for(uint64_t pos) {                                         // until the reader has read everything before pos
-        if (tail.load(std::memory_order_acquire) < pos) { publish(); waiting.store(true, std::memory_order_release); for (uint32_t k = 0; tail.load(std::memory_order_acquire) < pos; k++) { if (k < 20000) _mm_pause(); else nap(); } waiting.store(false, std::memory_order_release); }
+        if (tail.load(std::memory_order_acquire) < pos) { publish(); waiting.store(true, std::memory_order_release); for (uint32_t k = 0; tail.load(std::memory_order_acquire) < pos; k++) { if (k < looks) _mm_pause(); else nap(); } waiting.store(false, std::memory_order_release); }
         free_to = tail.load(std::memory_order_acquire) + WORDS;
     }
     void done(uint32_t n) { at += n; if (at - shown >= 256) publish(); }
@@ -39,7 +39,7 @@ struct QueuePipe {
         uint32_t* p = room(3); group = at; p[0] = type << 24 | 2; p[1] = a; p[2] = b; at += 3;
     }
     bool drained() const { return tail.load(std::memory_order_acquire) == at; }
-    void (*nap)() = [] { _mm_pause(); };
+    void (*nap)() = [] { _mm_pause(); }; uint32_t looks = 20000;         // so often before the first nap
 
     // ---- reader
     bool any() { if (from != seen) return true; seen = head.load(std::memory_order_acquire); return from != seen; }

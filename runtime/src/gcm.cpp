@@ -271,20 +271,12 @@ static void poll_aside(); static void aside_stats();
 // A label may be used again and again: before the reader waits for one, the renderer has to be past the last command that writes it, or the reader would see the value of the time before.
 // The place up to which commands are read (control +4) is told as before, as nothing here points into them; that all is done only when the renderer has done it too.
 #include "queue_pipe.h"
+#include "register_copy.h"
 enum : u32 { Q_SET = 1, Q_CONSTANTS, Q_METHOD, Q_METHODS, Q_METHODS_SAME, Q_TICK, Q_RELEASE = 0x80, Q_FLIP, Q_USER };
-static bool stages; static QueuePipe* items; static u32 shadow[0x800]; static bool known[0x800]; static u8 plain[0x800]; static struct { u32 ea; u64 at; } written_label[64];
+static bool stages; static QueuePipe* items; static RegisterCopy registers; static struct { u32 ea; u64 at; } written_label[64];
 static void stage_release(u32 ea, u32 v) { items->item(Q_RELEASE, ea, v); auto& w = written_label[ea >> 4 & 63]; w = { ea, items->at }; items->publish(); }
-static void stage_method(u32 m, u32 v) {
-    if (m < 0x2000) { const u32 k = m >> 2; if (const u8 p = plain[k]; p == 1 || p == 2) { if (known[k] && shadow[k] == v) return; const bool first = !known[k]; known[k] = true; shadow[k] = v; if (p == 1 || !first) { items->pair(Q_SET, m, v); return; } } }
-    items->item(Q_METHOD, m, v);
-}
-static void stage_methods(u32 m, const u32* w, u32 n, bool same) {
-    const u8 p = plain[m >> 2];
-    if (p == 3 && !same && plain[(m >> 2) + n - 1] == 3) { items->group = ~0ull; u32* d = items->room(n + 1); d[0] = Q_CONSTANTS << 24 | n; for (u32 i = 0; i < n; i++) d[1 + i] = bs(w[i]); items->done(n + 1); return; }
-    bool registers = p == 1 || p == 2; if (!same) for (u32 i = 1; i < n && !registers; i++) registers = (u8)(plain[(m >> 2) + i] - 1) < 2; // any of those the copy has goes through the copy
-    if (registers) { for (u32 i = 0; i < n; i++) stage_method(same ? m : m + i * 4, bs(w[i])); return; }
-    items->group = ~0ull; u32* d = items->room(n + 2); d[0] = (same ? Q_METHODS_SAME : Q_METHODS) << 24 | (n + 1); d[1] = m; memcpy(d + 2, w, n * 4); items->done(n + 2);
-}
+static void stage_method(u32 m, u32 v) { registers.one(*items, m, v); }
+static void stage_methods(u32 m, const u32* w, u32 n, bool same) { registers.many(*items, m, w, n, same); }
 // KZ_STAGES_CORE=n: the two on the two halves of core n. Windows takes a thread that looks again and again for a busy one and gives it a core of its own, at the cost of those that work.
 #ifdef _WIN32
 static void stage_place(u32 half) { static const int core = [] { const char* e = getenv("KZ_STAGES_CORE"); return e ? atoi(e) : -1; }(); if (core >= 0 && core * 2 + 1 < (int)cpu_count()) SetThreadAffinityMask(GetCurrentThread(), 1ull << (core * 2 + half)); }
@@ -321,8 +313,16 @@ static void stage_main() { // the renderer's thread
 }
 static void stages_start() {
     const char* e = getenv("KZ_QUEUE_STAGES"); if (!e || *e != '1') return; if (!rsx_stages_possible()) { kz_log("KZ_QUEUE_STAGES: not with this renderer, or while commands are recorded"); return; }
-    for (u32 k = 0; k < 0x800; k++) plain[k] = (u8)rsx_plain(k * 4);
-    items = new QueuePipe; items->nap = [] { SwitchToThread(); }; stages = true; SetThreadDescription(GetCurrentThread(), L"gpu reader"); std::thread(stage_main).detach(); stage_place(1); kz_log("KZ_QUEUE_STAGES=1: one thread reads the commands, one draws");
+    for (u32 k = 0; k < RegisterCopy::COUNT; k++) registers.plain[k] = (u8)rsx_plain(k * 4);
+    registers.ready(); items = new QueuePipe; items->nap = [] { SwitchToThread(); };
+    // KZ_READER: 1: before a label that the renderer has still to write, the reader looks a few microseconds and then sleeps, 20 us at a time. It looked for up to half a millisecond without a pause: 1 ms of a frame on the Steam Deck, where
+    // processor and card share the power (Linux only: on Windows a sleep ends up to half a millisecond late). 2: the registers are compared eight at a time (register_copy.h). 3: both.
+    const char* how = getenv("KZ_READER"); const int bits = how ? atoi(how) : 0; registers.eight = bits & 2;
+#ifndef _WIN32
+    if (bits & 1) { items->looks = 200; items->nap = [] { nap(20); }; }
+#endif
+    if (bits) kz_log("KZ_READER=%d: the reader %s%s", bits, items->looks < 20000 ? "sleeps while it waits for the renderer, " : "", registers.eight ? "compares eight registers at a time" : "compares one by one");
+    stages = true; SetThreadDescription(GetCurrentThread(), L"gpu reader"); std::thread(stage_main).detach(); stage_place(1); kz_log("KZ_QUEUE_STAGES=1: one thread reads the commands, one draws");
 }
 static void method(u32 m, u32 v) {
     method_count[m >> 2 & 0x3FFF]++;
