@@ -9,7 +9,7 @@ area: renderer
 status: active
 default: mixed
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/151
+upstream: candidate (withdrawn 2027-01-02: https://github.com/dodoflump/K2XPC/pull/151)
 files:
   - runtime/src/gpu/vk.cpp
 symbols:

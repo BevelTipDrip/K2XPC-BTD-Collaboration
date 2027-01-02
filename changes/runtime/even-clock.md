@@ -9,7 +9,7 @@ area: runtime
 status: active
 default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/150
+upstream: candidate (withdrawn 2027-01-02: https://github.com/dodoflump/K2XPC/pull/150)
 files:
   - runtime/src/tick.cpp
   - runtime/src/gpu/vk.cpp

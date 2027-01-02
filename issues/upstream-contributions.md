@@ -26,10 +26,11 @@ docs:
   - data/ladder-2026-12-24.txt
   - data/series-second-half-2026-12-24.txt
 ---
-## Now (2027-01-02): the open pull requests are to be withdrawn
+## Now (2027-01-02): no pull request of ours is open, none is planned for a while
 
 The user, 2027-01-02: "We should probably withdraw all of our open PRS, because the code has changed significantly. We'd also need to update our code to use their newest release if we wanted to submit another pr, and I don't plan on doing that for awhile".
-#150 to #155 are open, without a comment or review; upstream is at 1.3.3, they are made on 1.1.2. Closing them, with what words, needs the user's go. Until they ask for it, nothing new is made for upstream.
+#150 to #155 were closed the same day with the user's go, each with one comment in their name (the code has changed a lot since; a new one would be made on the then current version); the one on #152 names its two faults.
+They had no comment or review, and were made on 1.1.2; upstream was at 1.3.3. The branches stay on the fork, so they can be opened again. Until the user asks for it, nothing new is made for upstream.
 
 | Pull request | State (read on GitHub 2027-01-02) |
 |---|---|

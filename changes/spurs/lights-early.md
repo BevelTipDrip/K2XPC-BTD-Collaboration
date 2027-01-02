@@ -9,7 +9,7 @@ area: spurs
 status: active
 default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
+upstream: candidate (withdrawn 2027-01-02: https://github.com/dodoflump/K2XPC/pull/152)
 files:
   - runtime/src/spurs.cpp
   - runtime/src/spurs.h

@@ -3,7 +3,7 @@
 The live work items, one record each in `issues/`. Order: the user's (`order`), then priority, then the
 newest update. Change a record, not this page.
 
-36 record(s): 5 in progress, 16 open, 0 queued, 1 parked, 14 done, 0 dropped.
+36 record(s): 5 in progress, 15 open, 0 queued, 1 parked, 15 done, 0 dropped.
 
 ## In progress (5)
 
@@ -13,7 +13,7 @@ newest update. Change a record, not this page.
 - [giant-ticks](../issues/giant-ticks.md) [high]: In a fight, single logic ticks compute for 10 to 17 ms and make one frame of 15 to 20 ms each (updated 2027-01-02)
 - [spu-work-on-the-gpu](../issues/spu-work-on-the-gpu.md) [high]: Move SPU work whose results only the GPU draws to compute shaders: particles (with their ray casts), skinning (updated 2027-01-02)
 
-## Open (16)
+## Open (15)
 
 - [deck-black-after-tests](../issues/deck-black-after-tests.md) [high]: Steam Deck: a black picture stays on the screen after our test runs, and it does not go to sleep (updated 2027-01-02)
 - [gpu-underused](../issues/gpu-underused.md) [high]: The card is busy but under-used: 98 % usage at as little as 350 W (updated 2027-01-02)
@@ -21,7 +21,6 @@ newest update. Change a record, not this page.
 - [checkpoint-stall](../issues/checkpoint-stall.md) [medium]: Each checkpoint save costs one long frame: 33 to 51 ms on the Steam Deck, up to 69 on the PC (updated 2027-01-02)
 - [hidden-objects](../issues/hidden-objects.md) [medium]: Up to 93 % of the solid scene is drawn behind something else: the game hides nothing by what stands in front (updated 2027-01-02)
 - [presenter-holds-back](../issues/presenter-holds-back.md) [medium]: After a hitch or a switch the presenting thread holds pictures back for some seconds (updated 2027-01-02)
-- [pull-request-152-faults](../issues/pull-request-152-faults.md) [medium]: Two faults of ours that we know of are still in the open pull request 152 (updated 2027-01-02)
 - [deck-shared-memory](../issues/deck-shared-memory.md) [medium]: Steam Deck: processor and graphics share one memory: what can we do there that a desktop PC cannot? (updated 2026-12-31)
 - [card-starts-late](../issues/card-starts-late.md) [medium]: Now and then the card begins a frame 1 to 3 ms after it was sent: what does it wait for? (updated 2026-12-30)
 - [upstream-contributions](../issues/upstream-contributions.md): How changes go to upstream K2XPC: licence, rules, form, whose words (updated 2027-01-02)

@@ -9,7 +9,7 @@ area: launcher
 status: active
 default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/155
+upstream: candidate (withdrawn 2027-01-02: https://github.com/dodoflump/K2XPC/pull/155)
 files:
   - runtime/src/game_build.cpp
 symbols:

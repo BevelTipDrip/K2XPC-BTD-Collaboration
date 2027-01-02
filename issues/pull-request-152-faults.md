@@ -2,7 +2,7 @@
 id: pull-request-152-faults
 kind: issue
 title: "Two faults of ours that we know of are still in the open pull request 152"
-state: open
+state: done
 priority: medium
 opened: 2027-01-02
 updated: 2027-01-02
@@ -15,6 +15,8 @@ docs:
   - data/particle-crash-2026-12-31.txt
 ---
 ## Now (2027-01-02)
+
+**Done 2027-01-02:** the pull request is closed, and the closing comment names both faults (the user's go). What stood here before:
 
 Both are mended in our own line and not in the branch of the pull request, `pr/less-waiting` (ff4cdb5; compared on 2027-01-02). Pull requests 153 and 154 lie on top of that branch and have them too.
 **Whether anything is said or changed there is the user's decision.** They decided on 2026-12-29 that no more effort goes into the open pull requests ([[upstream-contributions]]). Nothing in these notes says that the author knows of them.

@@ -9,7 +9,7 @@ area: renderer
 status: active
 default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/153
+upstream: candidate (withdrawn 2027-01-02: https://github.com/dodoflump/K2XPC/pull/153)
 files:
   - runtime/src/hzb.cpp
   - runtime/src/hzb.h

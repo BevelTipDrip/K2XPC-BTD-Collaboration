@@ -12,7 +12,6 @@ done or has become an item. The order is a proposal; the user sets what is next 
 | 3 | To listen: how walls muffle sounds since the rays of the sounds are native (on, in our releases; noted 2026-12-29, never answered) | [kdtree-native](../changes/spurs/kdtree-native.md) |
 | 4 | MAILBOX or FIFO on the Deck, its limit off: they compare | [deck-pacing](../issues/deck-pacing.md) |
 | 5 | Did the black screen come back after the Deck runs of 2027-01-01 and 2027-01-02? If not, the item can be closed | [deck-black-after-tests](../issues/deck-black-after-tests.md) |
-| 6 | The open pull requests are to be withdrawn: the wording of the closing comment, and whether it names the two faults in 152 | [upstream-contributions](../issues/upstream-contributions.md), [pull-request-152-faults](../issues/pull-request-152-faults.md) |
 | 7 | The rest of the physics' queue natively: by the numbers not worth it, not asked yet | [deck-battle](../issues/deck-battle.md) |
 | 8 | Which "easy wins" they had in mind on 2026-12-22, and whether one is still missing | [performance-fixes](../issues/performance-fixes.md) |
 | 9 | Old `feature/` branches that can be deleted | [commits-and-branches](commits-and-branches.md) |

@@ -38,7 +38,7 @@ aid further optimization and features (DLSS, FSR, Frame generation, hooks for gr
 - **On the Deck:** `K2X_DECK=agreed py -3.14 kb/tools/k2xdeck.py run NAME ... --wait 7200`, only for a series the user has agreed to. Saves, routes and **how runs are compared**: [test-scenes](test-scenes.md).
 - **Where the work stands:** [giant-ticks](../issues/giant-ticks.md) (the logic tick and what follows it), [deck-battle](../issues/deck-battle.md) (the processor is the Deck's limit), [drawing-thread](../issues/drawing-thread.md),
   [spu-work-on-the-gpu](../issues/spu-work-on-the-gpu.md), [deck-pacing](../issues/deck-pacing.md). What else is open, most valuable first: [open-threads](open-threads.md). How our work is reviewed: [review](review.md).
-- **Upstream:** pull requests 150 to 155 stay as they are ([upstream-contributions](../issues/upstream-contributions.md)). **For people outside:** [PERFORMANCE.md](PERFORMANCE.md).
+- **Upstream:** no pull request of ours is open (150 to 155 withdrawn 2027-01-02), none is planned for a while ([upstream-contributions](../issues/upstream-contributions.md)). **For people outside:** [PERFORMANCE.md](PERFORMANCE.md).
 
 ## Decisions (the user)
 

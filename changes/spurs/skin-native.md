@@ -10,7 +10,7 @@ status: superseded
 default: off
 superseded_by: "[[skin-groups]]"
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
+upstream: candidate (withdrawn 2027-01-02: https://github.com/dodoflump/K2XPC/pull/152)
 files:
   - runtime/src/skin.cpp
   - runtime/src/skin.h
