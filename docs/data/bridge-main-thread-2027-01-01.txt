@@ -40,4 +40,12 @@ Read with tools/linux/deck/read/mainframe.py, blocks.py and a calculation from t
    The main thread's code is not held up by the translation but by data: 0.56 instructions a clock (main-thread-code-2026-12-28). Not measured for the tick alone.
    Missed refreshes of bd-on2 (39): 34 lie 45 to 82 ms after the start of the last tick, where the frame with the tick, or its neighbour, comes to the screen (by chance 55 %).
 
+7. WHERE THE MAIN THREAD WAITS FOR DATA, AND ITS WORK OUTSIDE THE TICKS (dmem, 19:45; 50 s of the way; the processor's own sampling, one instruction every 160,000 clocks: memmain.sh, memory.py; 563,508 samples, 82,310 in 750 ticks)
+   In the ticks 22 % of the samples are loads: 91.7 % of them from the first cache, 3.2 % the second (14 clocks), 2.0 % the third (47), 3.1 % memory (531 on average, 400 in the middle). Outside the ticks the same: 92.6, 3.0, 1.3, 3.2 (523).
+   Looking up the page costs next to nothing: 0.23 % of the loads in the ticks miss both lists of pages.
+   NO FEW PLACES: the waiting in the ticks is in 535 functions, half of it in 39, 80 % in 119; the largest single instruction has 3.7 % (69BE8+3D). By address: 502 samples from memory on 393 pages of 4 KB, half of them on 142; all accesses of the
+   ticks lie on some 1,800 pages (7 MB, more than the third cache holds). 75 % heap, 25 % the program's own data.
+   THE SHARES: a tick is 17.6 million clocks, the rest of a frame 17.3. With 15 ticks and 89 frames a second the ticks are 15 % of the thread's work, everything else 85 %. The thread works 1.80 of some 2.4 GHz.
+   Everything else: 3,843 functions, half of it in 86, 80 % in 546. The port and the system together 8.0 %, 53860 3.4, 5476D0 3.1, 4508A0 1.7, 63E5D0 1.5, 2A3D78 1.3, the next ones 1 % or less.
+
 3. THE PHYSICS in the fight (physeff.py): the main thread waits 1,350 times in 45 s, middle 1.0 and 0.9 ms, longest 2.9 and 2.3; all workers' work in that time 2.3 and 1.9 ms: with four always at work half of the wait.

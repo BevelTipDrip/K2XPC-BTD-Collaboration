@@ -18,7 +18,8 @@ issues:
 
 At the bridge a tick takes 7.5 ms there (2.2 to 2.6 on the PC), beside 7 ms of ordinary work in the same frame of 11.1: 94 % of the frames over 20 ms have one ([data](../docs/data/bridge-main-thread-2027-01-01.txt), 5 and 6). 5.8 of it is the
 update of all objects, 3.1 of that the soldiers. 94 % is the game's own code, spread over many functions, and what holds this thread up on the Deck is data that is not in the cache (0.56 instructions a clock).
-AUTO is already 2 frames ahead there. Ways, none begun: (1) fetch an object's data before its turn comes, if the misses lie in few places: to be measured first; (2) the objects in two halves over two frames, which needs the blend between two states to
+AUTO is already 2 frames ahead there. **Ruled out by measuring (data, 7): fetching data before an object's turn.** The waiting is in 535 functions and on hundreds of pages, no place has more than 3.7 %. And the ticks are 15 % of the thread's work, the ordinary frame 85 %: what makes
+that cheaper counts 90 times a second. Next, not begun: the ordinary frame by parts (the same sampler over the whole frame), to find a block that another thread could do. Ways left for the tick: (2) the objects in two halves over two frames, which needs the blend between two states to
 know each object's own time; (3) objects beside each other on two threads: they share the engine's lists and its script engine without locks.
 
 ## Before (2026-12-27)
