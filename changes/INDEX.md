@@ -124,7 +124,7 @@ _the RSX command stream to Vulkan: shaders, surfaces, textures, pipelines, MSAA,
 | [probe-homes](renderer/probe-homes.md) | active | off | no | KZ_PROBE_HOMES: a material's light probes keep a few layers of their own |
 | [program-table](renderer/program-table.md) | active | on | submitted | Programs by address in a table of fixed size, not in two maps that only grow (KZ_PROGRAM_TABLE=0: the maps) |
 | [queue-stages](renderer/queue-stages.md) | active | off | submitted | KZ_QUEUE_STAGES=1: one thread reads the commands, another draws |
-| [reader-rests](renderer/reader-rests.md) | active | off | candidate | KZ_READER: the thread that reads the commands sleeps while it waits, and compares eight registers at once |
+| [reader-rests](renderer/reader-rests.md) | active | on | candidate | KZ_READER: the thread that reads the commands sleeps while it waits, and compares eight registers at once |
 | [ring-vram](renderer/ring-vram.md) | active | off | no | KZ_RING_VRAM: the index and constant ring in video memory written through the PCIe BAR, so draws read VRAM, not system memory |
 | [sets-spread](renderer/sets-spread.md) | active | on | submitted | Texture sets are taken back a few at a time, oldest first (KZ_SETS_SPREAD=0: all at once) |
 | [sharp-shadows](renderer/sharp-shadows.md) | active | off | no | SHADOW EDGES: SOFT, and how far it goes (SHADOW SOFTENING DISTANCE) |

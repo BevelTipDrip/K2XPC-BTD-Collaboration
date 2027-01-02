@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**57 changes in use**, 44 built but not used, 9 tried and dropped, 8 for measuring. Last card changed: 2027-01-01.
+**57 changes in use**, 45 built but not used, 9 tried and dropped, 8 for measuring. Last card changed: 2027-01-01.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -251,6 +251,7 @@ These work, but are not in the set we use, because the gain was too small or was
 | [probes-native](../changes/spurs/probes-native.md) | Some 540 tiny jobs a frame work out how light falls on objects; starting them costs about as much as the work. | 1.7 → 0.25 ms a frame, 511 → 112 jobs |
 | [queue-drain](../changes/runtime/queue-drain.md) | At a fixed frame rate one finished frame stayed in the line for good, and every picture came a whole frame late. Now each frame waits for the beat that is really its own. | from the hand to the screen, PC: 51 → 35 ms at 60, 28 → 20 at 120; CUSTOM 237 about 18 → 13 |
 | [raycast-native](../changes/spurs/raycast-native.md) | Every spark asks with a ray what it would hit. The whole job is done on the game's memory, without copies. | 82 → 18 us a job; on the Steam Deck an explosion at 60 fps: 50 missed refreshes → 2 |
+| [reader-rests](../changes/renderer/reader-rests.md) | The thread that reads the game's drawing commands kept a core busy while it waited for the next thread, and looked at each setting one by one to see whether it had changed. Now it rests while it waits and looks at eight at a time. | the Steam Deck at the bridge: this thread 5.09 to 2.18 ms of processor time a frame, all threads 49.0 to 45.3 |
 | [reverb-native](../changes/spurs/reverb-native.md) | The reverb copied a piece of each delay line in and out for every 5 ms of sound. Now it works where the lines lie in memory. | 80 → 7.5 us a job |
 | [ring-vram](../changes/renderer/ring-vram.md) | Index and constant data written straight into video memory. | not measured in the game |
 | [schedule-native](../changes/spurs/schedule-native.md) | A small program looks through everything that is to be seen and says which lists are made next. It copied each thing whole to look at two words of it. | 70 → 8 us a run (on tape) |

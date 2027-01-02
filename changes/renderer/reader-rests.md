@@ -7,7 +7,7 @@ plain: "The thread that reads the game's drawing commands kept a core busy while
 gain: "the Steam Deck at the bridge: this thread 5.09 to 2.18 ms of processor time a frame, all threads 49.0 to 45.3"
 area: renderer
 status: active
-default: off
+default: on
 origin: ours
 upstream: candidate
 files:
@@ -57,4 +57,5 @@ checked: 2027-01-01
 
 ## History and pitfalls
 
+- 2027-01-01: on by default (4d01929; the user: "Yes, you can do all of that"), on GitHub as feature/reader-rests, together with [[sounds-in-turns]] (off).
 - 2027-01-01: two other places had been suspected from reading the code, a counter for each command and the store of the read position. Sampled, they are 0.5 and 2 % of the thread.

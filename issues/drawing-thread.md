@@ -27,7 +27,7 @@ docs:
 ## Now (2027-01-01, night): on the Deck textures are the dearest part, and the reader was never looked at
 
 At the bridge the four threads take 18 ms of processor time a frame (21.4 in 0.1.1), and the Deck is at its limit of power there, so all of it counts ([data](../docs/data/bridge-main-thread-2027-01-01.txt), 10).
-- **A draw costs 2.5 us on this thread, as before the work of the 31st:** targets and state are a third and a quarter cheaper, textures (1.56 to 1.90 ms a frame) and vertices (0.76 to 1.01) dearer. Why is not known yet.
+- **A draw costs 2.5 us on this thread, as before the work of the 31st:** targets and state are a third and a quarter cheaper, textures (1.56 to 1.90 ms a frame) and vertices (0.76 to 1.01) dearer. **Not proven:** [[probe-homes]] has part of it. It uploads a probe once for each material that uses it (known when it was made), and was never tried on the Deck. **Measured the same night: it pays on the Deck too**, 7.89 to 7.32 ms of this thread; the uploads cost it 0.09 ms, the sets it saves were 0.49. So less than half of what textures cost more comes from it; the rest is not known.
 - **The reader (5.0 ms) was made on 24 December ([[queue-stages]]) and nothing was done to it since.** **[[reader-rests]], the same night: 5.09 to 2.18 ms**, all threads 49.0 to 45.3. A fifth of it was looking without a pause, a third comparing registers one by one; what had been suspected before sampling was not it.
 - The recorder (4.4 ms) is the driver for three quarters.
 

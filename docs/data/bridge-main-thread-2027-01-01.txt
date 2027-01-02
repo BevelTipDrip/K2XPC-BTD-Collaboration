@@ -90,4 +90,10 @@ Read with tools/linux/deck/read/mainframe.py, blocks.py and a calculation from t
       without   88.1    7.50    5.09      4.56       1.11     18.26   19.5    9.2   49.0      1,207      125
       with      89.0    7.32    2.18      4.28       1.13     14.92   19.3    9.1   45.3      1,193       64
 
+12. THE LIGHT PROBES' HOMES ON THE DECK (rp-off: KZ_PROBE_HOMES=0, 21:40; against rd-on, the same build with it; one run each at the bridge, where the spikes were that it was made for)
+                 draws   textures   state and pass   draw() in all   uploads a frame   new small textures   queue thread   all threads
+      with       2,363    1.87 ms       1.02 ms          5.84 ms           292                 274            7.32 ms        45.3 ms
+      without    2,451    1.78          1.52             6.36              206                 197            7.89           46.3
+    So it does upload more (a probe once for each material), 0.09 ms, and saves 0.49 ms of new sets of textures. It stays on. Of what textures cost more than in 0.1.1 (1.56 ms at 2,557 draws) it has less than half.
+
 3. THE PHYSICS in the fight (physeff.py): the main thread waits 1,350 times in 45 s, middle 1.0 and 0.9 ms, longest 2.9 and 2.3; all workers' work in that time 2.3 and 1.9 ms: with four always at work half of the wait.

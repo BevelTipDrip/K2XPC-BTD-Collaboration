@@ -4,7 +4,7 @@ title: "KZ_PROBE_HOMES: a material's light probes keep a few layers of their own
 digest: "A set of textures names the layer. Reuse a layer only when the card is done with it (batch_finished), never by content alone: the key holds the home."
 chapter: often
 plain: "Each movement of the view changes the light probe of every object. Each new probe got a new place on the card, and every draw with it a new table of its textures. Now they take turns in fixed places, and the tables stay right."
-gain: "0.17 ms a frame of the drawing thread while the view turns (second level), 0.49 with every probe new"
+gain: "0.17 ms a frame of the drawing thread while the view turns (PC, second level), 0.49 with every probe new; 0.57 on the Steam Deck at the bridge"
 area: renderer
 status: active
 default: off
@@ -33,7 +33,7 @@ depends_on:
 related:
   - "[[sets-spread]]"
   - "[[light-probes]]"
-checked: 2026-12-31
+checked: 2027-01-01
 ---
 ## What it does
 
@@ -61,7 +61,7 @@ are copied.
 - In the game (second level, 4K, MSAA 4x, the view turning, one run each): sets made 173 to 0.3 a frame, state and passes 612 to 439 us. The card is the limit there (95 % busy): 1 % low 212 and 211, no difference.
 - In the user's own session before it: state and passes some 650 us standing still, 940 to 1,060 moving.
 - At the bridge, the place it was made for, with [[card-watch]]: 1 % / 0.1 % low 164.6 / 148.1 to 180.0 / 169.6 ([data](../../docs/data/bridge-2026-12-31.txt)); new sets 0.0 to 0.2 a frame with up to 710 new probes.
-- **Not tried yet:** the Steam Deck.
+- **The Steam Deck, 2027-01-01** ([data](../../docs/data/bridge-main-thread-2027-01-01.txt), 12), one run each at the bridge: state and passes 1.52 to 1.02 ms a frame, textures 1.78 to 1.87, the queue thread 7.89 to 7.32. 206 uploads a frame become 292, and it pays all the same.
 
 ## History and pitfalls
 
