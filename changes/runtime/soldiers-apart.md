@@ -37,7 +37,7 @@ checked: 2027-01-02
 ---
 ## What it does
 
-Built 2027-01-02 on `feature/soldiers-apart` (2a2bb92; later: c227be5). **On by itself in our builds since c0caa59** (`defaults.cpp`: start 28 ms after the tick; in up to 8 pieces on Windows, 2 on Linux), and in the user's versions on PC and Deck since 00:58. The user: "Yes, you can do all of that, the deck is awake." Not played yet.
+Built 2027-01-02 on `feature/soldiers-apart` (2a2bb92; later: c227be5). **On by itself in our builds since c0caa59** (`defaults.cpp`: start 28 ms after the tick; in up to 8 pieces on Windows, 2 on Linux), and in the user's versions on PC and Deck since 00:58. The user: "Yes, you can do all of that, the deck is awake." The user, 2027-01-02, after 10 to 15 minutes on the Deck: "nothing stood out to me."
 
 Once in a tick the AI manager (sub_00326920 > sub_005877B0) goes through the list of soldiers (sub_00B8A658) and calls for each: what he sees (+64), his new plan (+68), both for a third of them at each tick, carrying it out (+72), walking (+76).
 What that is and what it costs: [data, parts 19 to 21](../../docs/data/bridge-main-thread-2027-01-01.txt). With `KZ_MIND_PIECES=8` (the most pieces) the loop runs as ever, so the engine says whose turn it is, but the four functions only write their call down.
