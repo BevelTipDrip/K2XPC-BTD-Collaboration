@@ -26,7 +26,10 @@ docs:
   - data/ladder-2026-12-24.txt
   - data/series-second-half-2026-12-24.txt
 ---
-## Now (2027-01-02): the open pull requests stay as they are; nothing to do unless the user asks
+## Now (2027-01-02): the open pull requests are to be withdrawn
+
+The user, 2027-01-02: "We should probably withdraw all of our open PRS, because the code has changed significantly. We'd also need to update our code to use their newest release if we wanted to submit another pr, and I don't plan on doing that for awhile".
+#150 to #155 are open, without a comment or review; upstream is at 1.3.3, they are made on 1.1.2. Closing them, with what words, needs the user's go. Until they ask for it, nothing new is made for upstream.
 
 | Pull request | State (read on GitHub 2027-01-02) |
 |---|---|

@@ -31,7 +31,7 @@ aid further optimization and features (DLSS, FSR, Frame generation, hooks for gr
 ## Current state (2027-01-02)
 
 - **Code:** our line is branch `feature/soldiers-apart` (c0caa59, on the fork): `release/btd-0.2`, then physics-lock, present-mode, blocks-sooner, sounds-in-turns, reader-rests, particles-each-frame, soldiers-apart. It is made from
-  K2XPC 1.1.2 with parts of 1.1.3 to 1.2.1. `kb.json`'s `code_line` names it. What is on by itself: its `runtime/src/defaults.cpp`. `work` (28 December) is contained in it, `main` is upstream's 1.0.9: both are old.
+  K2XPC 1.1.2 with parts of 1.1.3 to 1.2.1. It is checked out in `<workspace>/K2XPC-line` (since 2027-01-02; before that in a temporary folder); game code, saves and the older builds are in `<workspace>/K2XPC-BTD-Collaboration`. `kb.json`'s `code_line` names it. What is on by itself: its `runtime/src/defaults.cpp`. `work` (28 December) is contained in it, `main` is upstream's 1.0.9: both are old.
 - **The user has this version** since 2027-01-02, 00:58: on the PC package `play-names`, on the Steam Deck the app in `~/Applications`. The last release is 0.2.0 ([first-release](../issues/first-release.md)).
 - **To play it on the PC:** `py -3.14 kb/tools/k2xplay.py` (`--test` is the same; `--work`: the build of 28 December with the switches of that time).
 - **To measure it on the PC:** `py -3.14 kb/tools/k2xauto.py run NAME ...`, which starts the same version; another one with `K2X_EXE=<folder of the package>` (a new build goes to `<workspace>/K2XPC-upstream/build/package/test-skin`).

@@ -272,7 +272,12 @@ class ClaudeHook(Base):
                 'git apply <<EOF\n--- a/runtime/src/gpu/surface.cpp\n+++ b/runtime/src/gpu/surface.cpp\nEOF',
                 "python - <<EOF\np='runtime/src/gpu/surface.cpp'\nopen(p,'w').write('')\nEOF",
                 'Set-Content -Path runtime\\src\\gpu\\surface.cpp -Value x',
-                'cp /tmp/a.cpp runtime/src/gpu/surface.cpp')
+                'cp /tmp/a.cpp runtime/src/gpu/surface.cpp',
+                "sed -i 's/;/,/' runtime/src/gpu/surface.cpp",
+                'for f in runtime/src/gpu/surface.cpp x.cpp; do sed -i s/a/b/ $f; done',
+                'F=runtime/src/gpu/surface.cpp; echo x > "$F"',
+                'rm runtime/src/gpu/surface.cpp',
+                'grep -n x a.txt && mv b.cpp runtime/src/gpu/surface.cpp')
         for i, cmd in enumerate(cmds):
             decision, text = self.hook('PreToolUse', 'Bash', session='e%d' % i, command=cmd)
             self.assertEqual(decision, 'deny', cmd)
@@ -281,7 +286,10 @@ class ClaudeHook(Base):
 
     def test_shell_commands_that_only_read_are_not_declined(self):
         for cmd in ('sed -n 1,5p runtime/src/gpu/surface.cpp', 'grep -i rotate runtime/src/gpu/surface.cpp > out.log',
-                    'git diff runtime/src/gpu/surface.cpp', 'ninja 2>&1 | tail -3', 'git log -- runtime/src/gpu/surface.cpp'):
+                    'git diff runtime/src/gpu/surface.cpp', 'ninja 2>&1 | tail -3', 'git log -- runtime/src/gpu/surface.cpp',
+                    "sed -i 's/a/b/' notes.md; grep -n rotate runtime/src/gpu/surface.cpp", 'cp runtime/src/gpu/surface.cpp /tmp/x.cpp',
+                    "grep -c x runtime/src/gpu/surface.cpp; python - <<'EOF'\nopen('notes.md','w').write('x')\nEOF\necho done",
+                    "python - <<'EOF'\nopen('notes.md','w').write('x')\nEOF\ngrep -n rotate runtime/src/gpu/surface.cpp | head"):
             self.assertEqual(self.hook('PreToolUse', 'Bash', command=cmd), (None, ''), cmd)
 
     def test_a_script_that_edits_a_carded_file_is_caught_afterwards(self):

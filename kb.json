@@ -3,8 +3,8 @@
 
   "project": "K2XPC fork",
 
-  "_code_root": "The main checkout of the fork, relative to this folder (or absolute; ~ and %VARS% expand). KB_CODE_ROOT overrides it.",
-  "code_root": "../K2XPC-BTD-Collaboration",
+  "_code_root": "The checkout that has our current line, relative to this folder (or absolute; ~ and %VARS% expand). KB_CODE_ROOT overrides it.",
+  "code_root": "../K2XPC-line",
 
   "_code_line": "The branch that is our current line: what kb.py check compares the cards with. Change it when the line goes on in another branch (the check says so).",
   "code_line": "feature/soldiers-apart",

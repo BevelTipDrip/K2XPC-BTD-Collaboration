@@ -145,11 +145,48 @@ def shell_targets(command, cwd, idx):
     return out
 
 
+HEREDOC = re.compile(r"""<<-?[ \t]*(['"]?)(\w+)\1([^\n]*)\n(.*?)\n[ \t]*\2(?=\s|$)""", re.S)
+COPIES = re.compile(r'\b(?:cp|copy|Copy-Item)\b', re.I)
+
+
+def pieces(text):
+    """A command line cut at ; | & and line ends, but not inside quotes."""
+    out, start, quote = [], 0, ''
+    for i, c in enumerate(text):
+        if quote:
+            quote = '' if c == quote else quote
+        elif c in '"\'':
+            quote = c
+        elif c in ';|&\n':
+            out.append(text[start:i])
+            start = i + 1
+    return out + [text[start:]]
+
+
 def writes_to(command, name):
-    """Whether the command looks like it changes the file it calls `name`."""
-    if WRITES.search(command) or re.search(r'>>?\s*["\']?' + re.escape(name), command):
+    """Whether the command looks like it changes the file it calls `name`: in the same piece of the command, in a script fed to it
+    (heredoc), or through a variable. Until 2027-01-02 any writing anywhere in the command counted for every file it named: 483 times a
+    command was declined, often for a `grep` beside an edit of something else. What slips through is named after the command."""
+    for m in HEREDOC.finditer(command):
+        taker = pieces(command[:m.start()])[-1]
+        if name in m.group(4) and (WRITES.search(m.group(4)) or WRITES.search(taker)):
+            return True
+    shell = HEREDOC.sub(lambda m: m.group(3), command)
+    if re.search(r'>>?\s*["\']?' + re.escape(name), shell):
         return True
-    return any(name in part and MOVES.search(part) for part in re.split(r'[;&|\n]+', command))
+    parts = pieces(shell)
+    for part in parts:
+        if name not in part:
+            continue
+        if WRITES.search(part):
+            return True
+        if MOVES.search(part) and not (COPIES.search(part) and name not in part.split()[-1]):  # of a copy only the last name is written
+            return True
+        for v in re.findall(r'\bfor\s+(\w+)\s+in\b|(?:^|\s)\$?(\w+)\s*=', part):
+            used = re.compile(r'\$\{?%s\b' % re.escape(v[0] or v[1]))
+            if any(used.search(p) and (WRITES.search(p) or MOVES.search(p)) for p in parts) or re.search(r'>>?\s*["\']?\$\{?%s\b' % re.escape(v[0] or v[1]), shell):
+                return True
+    return False
 
 
 def read_text(path):

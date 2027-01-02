@@ -12,7 +12,7 @@ done or has become an item. The order is a proposal; the user sets what is next 
 | 3 | To listen: how walls muffle sounds since the rays of the sounds are native (on, in our releases; noted 2026-12-29, never answered) | [kdtree-native](../changes/spurs/kdtree-native.md) |
 | 4 | MAILBOX or FIFO on the Deck, its limit off: they compare | [deck-pacing](../issues/deck-pacing.md) |
 | 5 | Did the black screen come back after the Deck runs of 2027-01-01 and 2027-01-02? If not, the item can be closed | [deck-black-after-tests](../issues/deck-black-after-tests.md) |
-| 6 | Two faults of ours in the open pull request 152: leave it, say it, or push the corrections | [pull-request-152-faults](../issues/pull-request-152-faults.md) |
+| 6 | The open pull requests are to be withdrawn: the wording of the closing comment, and whether it names the two faults in 152 | [upstream-contributions](../issues/upstream-contributions.md), [pull-request-152-faults](../issues/pull-request-152-faults.md) |
 | 7 | The rest of the physics' queue natively: by the numbers not worth it, not asked yet | [deck-battle](../issues/deck-battle.md) |
 | 8 | Which "easy wins" they had in mind on 2026-12-22, and whether one is still missing | [performance-fixes](../issues/performance-fixes.md) |
 | 9 | Old `feature/` branches that can be deleted | [commits-and-branches](commits-and-branches.md) |
@@ -55,7 +55,7 @@ done or has become an item. The order is a proposal; the user sets what is next 
 | 31 | Particles in every frame on the Deck: the picture itself | [data](data/bridge-main-thread-2027-01-01.txt), 14 |
 | 32 | SOFT shadow edges: lamps by eye, a level with four maps. SHADOW SOFTENING DISTANCE does nothing without SOFT, and the menu does not say so (the user: wait) | [sharp-shadows](../changes/renderer/sharp-shadows.md) |
 | 33 | Pieces of buildings at Korovis Dam above 100 % detail | [visibility-native](../changes/spurs/visibility-native.md) |
-| 34 | Cards of AMD and Intel on Windows; processors slower than the two machines here | [first-release](../issues/first-release.md) |
+| 34 | Cards of AMD and Intel on Windows (one queue: our own limiter is right for them, RTSS is not; tried on the 4090 only); processors slower than the two machines here | [first-release](../issues/first-release.md) |
 
 ## Tools, tests, release
 

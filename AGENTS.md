@@ -4,7 +4,8 @@
   current state, where the code is, the work queue.
 - **`<workspace>`** is the folder that holds this kb, the code checkout and `Game Files` (`%USERPROFILE%\Killzone II PC`
   on this PC). Run `kb/tools/*.py` from there.
-- **Code:** `<workspace>\K2XPC-BTD-Collaboration` (the user's fork of dodoflump's K2XPC; branch `main`).
+- **Code:** `<workspace>\K2XPC-line` has our current line checked out (the user's fork of dodoflump's K2XPC); which branch that is, and which version
+  the user has: `docs/START-HERE.md`. `<workspace>\K2XPC-BTD-Collaboration` is the main checkout, with the game code, saves and older builds.
   **Docs:** this folder, `kb\` (branch `kb` of the same repo). Code is committed on code branches, docs only here:
   [commits-and-branches](docs/commits-and-branches.md). Upstream's own docs (`docs\*.md` in the code) describe
   upstream's code; read them, and leave them to upstream unless a change meant for upstream needs them.
@@ -17,6 +18,7 @@
   separable: [upstream-contributions](issues/upstream-contributions.md).
   **Since 2026-12-29:** the open pull requests (#150 to #155) stay as they are and are not moved to new releases. The base of further work is our own branch (`setup/all-native-2026-12-29` and what follows it), with single corrections taken over from upstream where they are worth it (asked in these words,
   the user: "Yes, carry on like that"): [upstream-contributions](issues/upstream-contributions.md).
+  **Since 2027-01-02:** nothing is made for upstream until the user asks; the open pull requests are to be withdrawn (the user: "I don't plan on doing that for awhile").
 - **The fork is public** (github.com/BevelTipDrip/K2XPC-BTD-Collaboration), and branch `kb` goes there too (the user,
   2026-12-22: "as long as there's no private information"). Nothing private in git or these docs: no names, e-mail
   addresses or user paths (write `<workspace>`, `%USERPROFILE%`); commits use GitHub's no-reply address (this repo's

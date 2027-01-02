@@ -51,7 +51,8 @@ While the limiter holds (4 calls in a row over 0.5 ms) the game's clocks go by t
 
 ## Invariants
 
-- `present_alone`: with only one queue in the family the call would hold `queue_mutex` while it sleeps. Then this gains nothing [read in the code; NVIDIA has 16].
+- `present_alone`: with only one queue in the family (AMD, Intel; NVIDIA has 16) the call holds `queue_mutex`. **With our own limiter that costs nothing (237.0 / 236.4), as it sleeps outside of the call; with one that sleeps inside of it (RTSS) 1 % low 173, and 203 with
+  `KZ_PRESENT_THREAD=0`** (2027-01-02, one queue forced on the 4090). Do not switch the thread off by itself for such cards: our limiter, the beat at a fixed FRAME RATE and the reserve live in it, and [[post-at-once]] needs it. They are to use the limiter of the game.
 - `to_show` keeps the frame in the call until it returns: the recorder may take an image while no more than the reserve wait behind it. Swapchain of 4 images and one more with a reserve.
 - Not together with `KZ_EVEN_PACE`: that one wins.
 

@@ -39,3 +39,11 @@ WHICH QUEUE PRESENTS (feature/present-compute 9db28a8 on work 7ef59d8, this PC, 
 CORRECTION, 2026-12-29: every "step to refresh" at RTSS's 237 above is 4.2 ms too short (9.7 is 13.9, 11.3 is 15.5, 15.2 is 19.4), and may not be put beside those at 60 and 120. k2xseen.py took the first refresh after the call; a refresh event comes some 5 ms after every call at any rate
 (pb-60 5.3, pb-120 5.0, pc-rtss 5.06, pc-237 5.03 in the middle), and at 237 the one 0.8 to 1.2 ms after the call belongs to the frame before. The differences between the ways of presenting stay: with the author's hand-off the card is done 0.93 ms after the call (5 to 95 %: 0.49 to 1.18; PresentMon, the user's cap-fight-20261227), so
 the refresh 1.1 to 1.2 ms after his call is not his frame's either. The evenness ("seen wrong") compares neighbouring frames and moves with it. Found by the agent that wrote the plan of the delay tests (docs/latency-test-plan.md), checked in the recordings.
+
+ONE QUEUE, ASKED AGAIN (2027-01-02, 01:55 to 01:58; test/one-queue d5b002f, only on this PC: KZ_ONE_QUEUE=1 makes the 4090 a card with one queue that can draw, 2 also lets a limiter of 237 sleep inside of the present call, as RTSS does;
+second level, 12 s a view, one run each, all else as in c0caa59). What is shown, 1 % / 0.1 % low, frames over 5 ms:
+                                                       smoky                    fire
+  oq-1  our own limiter (FRAME RATE: VRR)              237.0 / 236.4,  0        237.0 / 236.9,  0
+  oq-2  a limiter that sleeps in the call, thread on   172.5 / 158.8, 21.6 %    175.7 / 167.7,  6.7 %
+  oq-3  the same, KZ_PRESENT_THREAD=0                  202.8 / 184.9,  0.7 %    200.6 / 180.5,  1.0 %
+So with our own limiter one queue costs nothing, as it sleeps outside of the call. Only a limiter from outside does harm there, and then the thread makes it worse. The limiter here is made up, not RTSS itself, and the card is not one of AMD's or Intel's.
