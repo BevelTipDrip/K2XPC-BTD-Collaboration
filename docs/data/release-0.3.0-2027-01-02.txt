@@ -13,7 +13,7 @@ particles in every frame (particles-before and particles-half off), soldiers-apa
    Zip against 0.2.0's (tools/release_check.py): K2XPC.exe and README.txt changed, 325 other files the same, game code stays. AppImage against 0.2.0's, unpacked: of 940 files only the program differs.
    Nothing private and nothing of the game in them (searched; two files of Python's own library match a pattern, harmless).
    PC: unpacked over the folder of 0.2.0, started once in Corinth River (muted), 26 blocks of 300 frames, no error, no new build: the stamp is the same. Frames finished, smoky: 1 % / 0.1 % low 168 / 154.
-   The AppImage has not been started yet; the launcher's update from 0.2.0 has not been tried (it needs a published release).
+   Deck: the finished AppImage played the fight of Blood Meridian (q3-pkg), 30 blocks of 300 frames, no error. The launcher's update from 0.2.0 has not been tried (it needs a published release).
 
 3. FOUND WHILE PACKING: the first packages would have made everybody who updates build the game code again (81 s here, 6.5 minutes on the Deck), and the text said the opposite. The stamp covers the whole sdk folder, and kz/player.h in it, which
    only the exe uses, had two names of test switches more (soldiers-apart). Put back, the switches are now left out in minds.cpp (#ifndef KZ_PLAYER). release_check.py on the first package: exit 1, names the file; on 0.1.1 against 0.2.0: exit 0.
@@ -31,4 +31,18 @@ particles in every frame (particles-before and particles-half off), soldiers-apa
    The first run to the bridge had 237.0 / 207.3, longest 6.1, 11 frames over 5 ms, all at 28.8 to 29.2 s and 33.2 s: log files were being searched on the PC just then. The second, with nothing else going on, had none.
    No difference on this PC, then: both hold the limit.
 
-5. THE DECK against 0.2.0: not measured with this version yet.
+5. THE DECK (OLED, 90 Hz, MSAA 2x, SHADOW QUALITY 0, LEVEL OF DETAIL 100, everything at AUTO, god mode), 10:13 to 10:45, the two versions by turns (bridge 2 3 3 2 2 3, fight 2 3 3 2). Builds with the recorder: 0.2.0 = new.AppImage of 2027-01-01
+   (a82c21e, says 0.1.1), 0.3.0 = r030.AppImage (5c1535b). Refreshes without a new picture; 1 % / 0.1 % low shown (mean of the worst). read/shown.py; runs q2-*, q3-*
+   scene (length)                                   0.2.0                                       0.3.0
+   Corinth River, the way to the bridge (65 s)      101  96  95    44/39  44/40  41/27          23  34  65    61/44  55/44  43/24
+   Blood Meridian, the fight (47 s)                   2   7        80/61  72/46                  3   3        80/54  80/54
+   Corinth River, the explosion (37 s)                2            78/53                         1            85/64
+   Corinth River, later section: standing (30 s)     18            52/22                         0            85/83
+                                 turning             40            42/30                         2            79/49
+                                 shooting             0            88/87                         0            88/87
+   Calls a second at the bridge: 88.5, 88.5, 88.6 against 89.6, 89.5, 89.0. Pictures handed over, 5 to 95 %: 10.4 to 12.8 ms apart in 0.2.0, 11.1 to 11.1 in 0.3.0.
+   - The bridge: every run of 0.3.0 missed fewer than every run of 0.2.0 (3 against 3: chance alone does that in one case of ten). About 97 against 41 on average. The longest gaps are as long in both (q2-br3 and q3-br3 each have one of some 40 ms).
+   - The fight and the explosion: no difference that could be told from these runs.
+   - Later section, standing and turning: NOT to be read as a gain. The same build of 0.2.0 missed 0 and 5 there on 2027-01-01, so its 18 and 40 of today are one bad run. Left out of the release's text.
+   - 0.2.0 missed 213 at the bridge, 25 in the fight and 43 in the explosion on 2027-01-01, the same build: single runs then, much worse than today's, why is not known. Compare only within one day, by turns.
+

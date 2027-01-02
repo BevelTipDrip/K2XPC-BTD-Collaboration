@@ -20,7 +20,8 @@ docs:
 
 **0.3.0 is ready and not published.** The user: "Yes, you can prepare the release like that", with packages and text, nothing put out. Branch `release/btd-0.3` (5c1535b) on [[sound-rays]]'s a008f08, on this PC only; zip, AppImage, checksums and
 text in `<workspace>/captures/release/0.3.0`. [Data](../docs/data/release-0.3.0-2027-01-02.txt).
-- **Still needed:** the Deck against 0.2.0 in the scenes of its table (a series the user agrees to; the script is ready), their ear on the popping sounds, their reading of the text, `kb.py unconfirmed` shown to them, then their go for branch, tag and release.
+- **Measured on the Deck** the same morning, by turns: at the bridge 101, 96, 95 missed refreshes with 0.2.0, 23, 34, 65 with 0.3.0; the other scenes alike. The table is in the text.
+- **Still needed:** their ear on the popping sounds, their reading of the text, `kb.py unconfirmed` shown to them, then their go for branch, tag and release.
 - **Found while packing:** two names added to `kz/player.h` would have made everybody who updates build the game code again, which the text denies. Put back (5c1535b), and `tools/release_check.py` looks for it from now on.
 
 ## Before (2027-01-01)
