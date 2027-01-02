@@ -15,7 +15,7 @@ constexpr Switch ALL[] = {
     { "KZ_COLLIDE", "1" }, { "KZ_TRIANGLES", "1" },
     // jobs that start sooner, lie better side by side, or are done in parts
     { "KZ_ASIDE", "1" }, { "KZ_TASK_SLOTS", "1" }, { "KZ_LIGHTS_EARLY", "1" }, { "KZ_RAY_SPLIT", "32" }, { "KZ_SOUND_RAYS", "33" }, { "KZ_LIST_HALVES", "4" }, { "KZ_SHADOW_PARTS", "3" },
-    { "KZ_TICK_SPREAD", "16" }, { "KZ_DECALS_FIRST", "1" }, { "KZ_PARTICLE_FEEDERS", "1" }, { "KZ_PARTICLE_GROUPS", "3" }, { "KZ_MANAGER_NATIVE", "1" }, { "KZ_PHYSICS_LOCK", "1" },
+    { "KZ_TICK_SPREAD", "16" }, { "KZ_MIND_START", "28" }, { "KZ_DECALS_FIRST", "1" }, { "KZ_PARTICLE_FEEDERS", "1" }, { "KZ_PARTICLE_GROUPS", "3" }, { "KZ_MANAGER_NATIVE", "1" }, { "KZ_PHYSICS_LOCK", "1" },
     // the renderer
     { "KZ_HZB", "1" }, { "KZ_QUEUE_STAGES", "1" }, { "KZ_INDEX_KEEP", "1" }, { "KZ_VERTEX_KEEP", "2" }, { "KZ_MEMORY_AHEAD", "1" }, { "KZ_PASS_ONCE", "1" }, { "KZ_PIECE", "100000" }, { "KZ_DEPTH_STRAIGHT", "1" }, { "KZ_GRADING_FOUR", "1" }, { "KZ_SCENE_NEW", "1" }, { "KZ_HALVES_FOUR", "1" }, { "KZ_PROBE_HOMES", "1" }, { "KZ_DRAW_SAME", "1" },
     // the mouse: a reader of its own, and one frame's time of its way in each picture
@@ -26,9 +26,9 @@ constexpr Switch ALL[] = {
     // when a frame is handed over
     { "KZ_PRESENT_THREAD", "1" }, { "KZ_POST_AT_ONCE", "1" }, { "KZ_MENU_FPS", "60" }, { "KZ_PRESENT_RESERVE", "auto" }, { "KZ_QUEUE_DRAIN", "1" }, { "KZ_EARLY_BLOCKS", "2" }, { "KZ_READER", "3" },
 #ifdef _WIN32
-    { "KZ_BEAT", "2" }, { "KZ_VERTEX_VRAM", "1" }, { "KZ_FRAMES_AHEAD", "auto" },
+    { "KZ_BEAT", "2" }, { "KZ_MIND_PIECES", "8" }, { "KZ_VERTEX_VRAM", "1" }, { "KZ_FRAMES_AHEAD", "auto" },
 #else
-    { "KZ_BEAT", "3" }, { "KZ_LEAD", "auto" }, { "KZ_ARRIVE", "auto" }, { "KZ_LEAVE_OUT", "2" }, { "KZ_AHEAD_TIGHT", "70" }, { "KZ_DRAW_RECORDS", "3" },
+    { "KZ_BEAT", "3" }, { "KZ_MIND_PIECES", "2" }, { "KZ_LEAD", "auto" }, { "KZ_ARRIVE", "auto" }, { "KZ_LEAVE_OUT", "2" }, { "KZ_AHEAD_TIGHT", "70" }, { "KZ_DRAW_RECORDS", "3" },
 #endif
 };
 constexpr size_t COUNT = sizeof ALL / sizeof *ALL; constinit bool given[COUNT]{}; constinit bool none = false;

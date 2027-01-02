@@ -11,7 +11,7 @@ constexpr bool kz_tools_only(const char* name) {
         "KZ_DRAW_LOG", "KZ_DRAW_LOG_FP", "KZ_DRAW_SEEN", "KZ_CONV_LOG", "KZ_FLAT_LOG", "KZ_FLASH_LOG", "KZ_FS_LOG", "KZ_SPU_LOG", "KZ_CAM_LOG", "KZ_CHEAT_LOG", "KZ_GYRO_LOG", // logs
         "KZ_HINT_LOG", "KZ_JIT_LOG", "KZ_KBM_LOG", "KZ_LUA_LOG", "KZ_MENU_LOG", "KZ_STICK_LOG", "KZ_TRACE_IMPORTS", "KZ_IOWATCH", "KZ_SMALL_WATCH", "KZ_DBG_POST", "KZ_DBG_ZOOM",
         "KZ_NATIVE_CHECK", "KZ_INDEX_CHECK", "KZ_HZB_CHECK", "KZ_VISIBLE_CHECK", "KZ_SKIN_CHECK", "KZ_RAY_CHECK", "KZ_RAY_MEMORY_CHECK", "KZ_CHORE_CHECK", "KZ_POST_CHECK", // checks
-        "KZ_SPV_DUMP", "KZ_AUDIO_DUMP", "KZ_POST_CAPTURE", "KZ_PROBE", "KZ_TEST_KEPT" };
+        "KZ_SPV_DUMP", "KZ_AUDIO_DUMP", "KZ_POST_CAPTURE", "KZ_PROBE", "KZ_TEST_KEPT", "KZ_MIND_TEST", "KZ_MIND_TURNS" };
     for (const char* t : ALL) { const char* n = name; while (*n && *n == *t) n++, t++; if (*n == *t) return true; }
     return false;
 }
