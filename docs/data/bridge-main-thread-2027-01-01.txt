@@ -144,7 +144,7 @@ Read with tools/linux/deck/read/mainframe.py, blocks.py and a calculation from t
     Tests: spurs 627 checks, 0 failed; manager 19,084,611 checks, 0 wrong. The spurs test links only where generated/ppu was made with our hooks (K2XPC-BTD-Collaboration); in K2XPC-upstream it says "duplicate symbol", and
       build/spurs there keeps an exe of 28 December that runs all the same: look at its date.
 
-18. WHERE THE MISSED REFRESHES COME FROM (missed.py, the runs of 21:10 to 23:01; no new run)
+18. WHERE THE MISSED REFRESHES COME FROM (behind.py, the runs of 21:10 to 23:01; no new run)
                      missed   queue thread over 3 ms behind the beat   handed over in time, shown late   main thread busy in the 33 ms before (usually)
       rd-on            64                    56                                     8                            29.2 (26.1)
       bo-0             40                    29                                    10                            29.9 (25.3)
