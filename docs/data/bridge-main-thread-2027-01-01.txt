@@ -118,3 +118,18 @@ Read with tools/linux/deck/read/mainframe.py, blocks.py and a calculation from t
     ON THE PC, no limit, second level (pb-2, pb-0, 22:03): smoky 307.6 and 306.3 fps, 1 % low 301 and 300; turning 320.9 and 323.0, 251 and 269; fire 339.5 and 336.0, 297 and 287: the card is the limit there, no difference that one run shows.
     PICTURE, on the PC, standing in the smoky view, six pictures a second apart each (pbp-2, pbp-0; k2xflash.py): smoke, fire and an explosion in both, colour changed from one to the next in 0.2 to 1.2 and 0.2 to 1.6 % of the
       picture: no flashing. Not looked at on the Deck, not played.
+
+15. AGAIN, AND BOTH TOGETHER (22:23 and 22:25, the same build and place; the ordinary setting run last)
+                                                     fps   queue  reader  recorder  presenter   SPU    main    all   card MHz   missed   longest
+      KZ_PARTICLES_BEFORE=0 and KZ_SPINS=10 (bo-1)   89.8    6.98    2.09      3.97       1.14   16.7     8.5   41.4      1,188       12   22.6 ms
+      as it is (bo-0)                                89.4    7.24    2.20      4.35       1.14   19.1     8.9   44.9      1,216       40   23.0
+    So 3.5 ms less processor time a frame, seen twice for the particles (3.0 alone) and twice for the spinning (0.7); missed 9 and 12 without the older particles, 39 to 140 in the eight runs with them.
+
+16. HALF-RATE PARTICLES ON THE PC, ASKED A THIRD TIME (22:23 to 22:34; second level, 30 s a view, one run each, test-skin of 4d01929, VRR cap 237, 4K, MSAA 4x; the user: "I thought we turned half rate particles off, because it was
+    no longer needed after all of the re-writes?"). a: as it is (older particles, half rate from 111 fps on). f: every frame (KZ_PARTICLES_HALF=0). n: every frame and no older particles (KZ_PARTICLES_BEFORE=0).
+      On the screen: all six runs, both views, 237.0 fps, 1 % low 237.0, 0.1 % low 236.2 to 236.8, longest 4.2 to 4.4 ms, no frame over 5 ms.
+      Before the limiter, 1 % / 0.1 % low:    smoky a        f          n            fire (turning and shooting) a      f          n
+        eight cores                           156 / 142   158 / 149   155 / 142                             157 / 142   161 / 144   159 / 143
+        six cores (KZ_AFFINITY=FFF)           156 / 141   155 / 144   152 / 141                             155 / 141   153 / 138   149 / 134
+      On 28 December six cores standing had 137 with every frame and 224 with half rate (presents). What came between: the particle programs in groups, and the other programs written anew.
+    Not measured: slower processors than this one above 110 fps. By the Deck's numbers half rate could not pay there: the particle programs take some 3.5 ms a frame in all, half of it is 1.7, and the older particles that it needs cost 3.0.
