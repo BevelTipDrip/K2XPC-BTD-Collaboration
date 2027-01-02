@@ -23,6 +23,23 @@ It says so when the line has gone on in another branch. Read its last line: `SAV
 4. What nobody has looked at, played or listened to goes to [open-threads](open-threads.md), not only into the card.
 5. The line: `code_line` in `kb.json`, and the current state in [START-HERE](START-HERE.md).
 
+## Changes that no number shows
+
+How the small pops of [sound-rays](../changes/runtime/sound-rays.md) came through for a week and into three releases (2026-12-26 to 2027-01-02), until the user heard them by chance:
+
+1. **Every automatic run is muted,** and the one check of the sound looked at loudness, tone and jumps between two samples over 45 s. Both recordings that were compared had the faulty switch on, so it could not show.
+2. **The user was asked to listen, eight times from 25 December on,** each time as one line among others. No answer came, and the change was switched on and released all the same. Silence was taken for "fine".
+3. **The reason it was held to be safe was half true:** "30 times a second, as on the console". The console asks for each new sound in the frame it begins in. The rate was the same, the moment was not.
+4. **The correction had been written the same day** for another fault, did not help there, and was dropped without asking what else it might mend.
+
+So, since 2027-01-02:
+
+- A change that can be heard or seen gets the field `confirm` in its card: `listen: ...`, `look: ...`. It goes only when the user has answered, with their words in History. `kb.py check` counts what is on by itself and not confirmed, `kb.py unconfirmed` lists it.
+- **No release while something on that list is new in it,** unless the user says so knowing the list. They are asked for one thing at a time, with a place and what to listen for, or are sent a recording of before and after: that was answered within minutes.
+- A change to the sound is compared with the original's own way, kind of sound by kind: `tools/spu/sounddiff.py` takes the music away and lists what only one of the two plays. It refuses when the two do not play the same music.
+- A switch that makes something rarer is tried with something that begins or ends in between, not only with what goes on.
+- A try that does not help is asked once more what it does mend, before it is dropped; what it is about goes into the card.
+
 ## 3. At the end of a day: three commands (seconds)
 
 | Command | Question |

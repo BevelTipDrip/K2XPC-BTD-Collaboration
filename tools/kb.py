@@ -14,6 +14,7 @@
   py -3.14 tools/kb.py index                    rebuild changes/INDEX.md, docs/queue.md and docs/PERFORMANCE.md (kb_save.py runs it)
   py -3.14 tools/kb.py drift                    cards whose files changed after their `checked:` date, by other commits
   py -3.14 tools/kb.py left                     what is in no commit of our current line (kb.json's code_line), by card
+  py -3.14 tools/kb.py unconfirmed              what is on by itself and waits for the user's eye or ear (the cards' `confirm`)
   py -3.14 tools/kb.py incoming <ref>           cards on files that merging <ref> (an upstream release) would change
 
 Cards never list commit hashes: code commits carry a `Card: <id>` line and the tool reads it from git, so a rebase,
@@ -474,6 +475,8 @@ def cmd_check(list_all=False):
         print('WARN  %d of our commits have no Card: line%s' % (len(loose), ':' if list_all else ' (check --list)'))
         for h, date, subject in loose if list_all else []:
             print('      %s %s %s' % (h, date, subject[:90]))
+    if unconfirmed():
+        print('NOTE  %d changes are on and were never looked at or listened to: kb.py unconfirmed' % len(unconfirmed()))
     for rel, x in errs:  # last, next to the count: a long list of notes hid them (2027-01-01: three commits refused, unseen)
         print('ERROR %s: %s' % (rel, x))
     print('check: %d card(s), %d issue record(s), %d error(s)' % (len(cs), len(iss), len(errs)))
@@ -641,6 +644,17 @@ def cmd_drift():
     print('%d card(s) to look at again' % n)
 
 
+def unconfirmed():
+    """Active cards that are on by themselves and still ask for the user's eye or ear (`confirm`)."""
+    return [m for m, _, _ in cards() if m.get('confirm') and m.get('status') == 'active' and m.get('default') in ('on', 'mixed')]
+
+
+def cmd_unconfirmed():
+    for m in sorted(unconfirmed(), key=lambda m: (m['confirm'].split(':')[0], m['id'])):
+        print('%-20s %s' % (m['id'], m['confirm']))
+    print('%d changes are on by themselves, and nobody has looked at or listened to this. To be answered before a release (docs/review.md)' % len(unconfirmed()))
+
+
 def cmd_left():
     """What is not in our current line: active cards without a commit in it, then the commits that have no twin there (neither the same
     change nor the same subject), by card, newest first. Tests and the series for upstream (test/, tmp/, pr/, next/, series/, v110/,
@@ -716,7 +730,7 @@ def cmd_new(kind, *args):
 
 COMMANDS = {'index': (cmd_index, 0), 'file': (cmd_file, 1), 'at': (cmd_at, 1), 'why': (cmd_why, 1),
             'show': (cmd_show, 1), 'find': (cmd_find, 1), 'log': (cmd_log, 1), 'commit': (cmd_commit, 1),
-            'drift': (cmd_drift, 0), 'left': (cmd_left, 0), 'incoming': (cmd_incoming, 1)}
+            'drift': (cmd_drift, 0), 'left': (cmd_left, 0), 'unconfirmed': (cmd_unconfirmed, 0), 'incoming': (cmd_incoming, 1)}
 
 
 def main(argv):

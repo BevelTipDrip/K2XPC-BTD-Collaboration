@@ -8,6 +8,7 @@ gain: "279 → 9 us a frame of sound, surround 481 → 21 us (on tape)"
 area: spurs
 status: active
 default: on
+confirm: "listen: music and speech without gaps or noise"
 origin: ours
 upstream: no
 files:

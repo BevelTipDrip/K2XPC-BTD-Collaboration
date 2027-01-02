@@ -8,6 +8,7 @@ gain: "60 → 6 us a job"
 area: spurs
 status: active
 default: on
+confirm: "listen: weapons, steps and impacts as in the original"
 origin: ours
 upstream: candidate
 files:

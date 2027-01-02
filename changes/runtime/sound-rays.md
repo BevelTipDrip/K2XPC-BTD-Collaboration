@@ -1,13 +1,14 @@
 ---
 id: sound-rays
 title: "KZ_SOUND_RAYS=ms: the rays that tell what muffles each sound are cast as often as on the console, not in every frame"
-digest: "FAULT, not mended yet: a new sound must be asked for in the frame it begins in, or it pops. Frames without questions still call 507B60 and 507FA8."
+digest: "A new sound is asked for in the frame it begins in, or it is heard unmuffled until asked: a pop. Frames without questions still call 507B60 and 507FA8."
 chapter: often
 plain: "To know what muffles each sound, the game casts some 145 rays through the level in every frame. Now as often as on the console, 30 times a second."
 gain: "SPU work 38 → 31 ms a frame; six cores, moving the camera: 1 % low 144 → 159 fps"
 area: runtime
 status: active
 default: on
+confirm: "listen: the small pops are gone, and nothing else about new sounds is odd"
 origin: ours
 upstream: candidate (withdrawn 2027-01-02: https://github.com/dodoflump/K2XPC/pull/152)
 files:
@@ -20,6 +21,7 @@ symbols:
   - rays_apart
 settings:
   - KZ_SOUND_RAYS
+  - KZ_SOUND_RAYS_NEW
 tests: []
 docs:
   - data/second-level-2026-12-25.txt
@@ -59,12 +61,13 @@ With `KZ_SOUND_RAYS=33` they are asked when 33 ms have passed. In the frames bet
 - **SPU work 38.0 to 31.0 worker-ms a frame** (elf04 5.84 to 0.90); the middle frame 4.65 to 4.19 ms while jobs are recorded.
 - Together with [[task-slots]]: at the monitor's side of the limiter 1 % low 182 and 188 to 194 and 195 fps, frame to frame p99 1.45 and 1.31 to 1.11 and 1.09 ms. **Raw lows and the longest frame: no change beyond the noise.** Swinging: none.
 - Six cores: 1 to 6 % on the 1 % low.
-- **Not heard by anybody yet:** whether sounds behind walls are muffled as before is for the user's ear.
+- Not heard by anybody until 2027-01-02, though it was on since 2026-12-26 and in three releases: see History.
 
 ## History and pitfalls
 
 - **2027-01-02: small loud pops, in all our releases since 0.1.0** ([data](../../docs/data/popping-sounds-2027-01-02.txt), [[popping-sounds]]). A new sound waits up to 33 ms for its first answer and is heard until then as if nothing stood in between: 25 pops in 37 s for none.
-  The correction is tried (`test/sound-fresh`): asked at once when a sound begins (sub_0064D0F8 says so, the list alone misses one that lies where another has just ended). None left at 237 and 90 fps. Waits for the user's go.
+  **Mended since a008f08** (`feature/sound-rays-new`; `KZ_SOUND_RAYS_NEW=0`: as it was): asked at once when a sound begins (sub_0064D0F8 says so; the list alone misses one that lies where another has just ended). None left at 237 and 90 fps; with it on
+  and off by turns of 5 s within one recording all 15 pops lie in the turns without. On the Deck 0.85 to 1.18 ms of worker time a frame for elf04 (two runs by turns of 3 s), no difference in the missed refreshes that chance would not give.
   A commit of 2026-12-26 (72f9cf1, "a new sound is asked for at once") had most of it: made against the pile of effects, where it was not the cause, and so never taken over.
 
 - **2026-12-26: the first version made the pile of [[drop-in-long-play]]** ([data](../../docs/data/pile-of-effects-2026-12-26.txt), E): 825 stuck effects on the user's route, 0.1 % low 111 instead of 219 fps. **All rays of the game share one queue**, and only sub_507B60 gives out answers.

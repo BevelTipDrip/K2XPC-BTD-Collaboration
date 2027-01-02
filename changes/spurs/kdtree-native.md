@@ -8,6 +8,7 @@ gain: "199 â†’ 47 us a run (on tape); PC, just after an explosion: 1 % low 219 â
 area: spurs
 status: active
 default: on
+confirm: "listen: shots and explosions behind walls are muffled and clear up around the corner"
 origin: ours
 upstream: candidate
 files:

@@ -8,6 +8,7 @@ gain: "151 → 62 us a run on tape; Steam Deck: 4.2 → 2.1 ms a frame (one run 
 area: spurs
 status: active
 default: on
+confirm: "look: pieces of buildings at Korovis Dam above 100 % detail"
 origin: ours
 upstream: candidate
 files:

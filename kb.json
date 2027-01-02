@@ -7,7 +7,7 @@
   "code_root": "../K2XPC-line",
 
   "_code_line": "The branch that is our current line: what kb.py check compares the cards with. Change it when the line goes on in another branch (the check says so).",
-  "code_line": "feature/soldiers-apart",
+  "code_line": "feature/sound-rays-new",
 
   "_as_before": "Values in defaults.cpp that mean 'as without the change' and are not 0: the change does not count as on.",
   "as_before": {"KZ_PARTICLE_FEEDERS": "1"},

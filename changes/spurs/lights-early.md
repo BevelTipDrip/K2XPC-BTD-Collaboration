@@ -8,6 +8,7 @@ gain: "frame 6.8 → 6.2 ms"
 area: spurs
 status: active
 default: on
+confirm: "look: lights that come and go"
 origin: ours
 upstream: candidate (withdrawn 2027-01-02: https://github.com/dodoflump/K2XPC/pull/152)
 files:

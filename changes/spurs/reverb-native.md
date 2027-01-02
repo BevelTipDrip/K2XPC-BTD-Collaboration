@@ -8,6 +8,7 @@ gain: "80 → 7.5 us a job"
 area: spurs
 status: active
 default: on
+confirm: "listen: the echo in halls and tunnels"
 origin: ours
 upstream: candidate
 files:

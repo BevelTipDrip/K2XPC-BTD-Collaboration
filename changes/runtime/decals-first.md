@@ -8,6 +8,7 @@ gain: "in December, with particles-before: frame 4.5 → 4.2 ms, 1 % low 170 →
 area: runtime
 status: active
 default: on
+confirm: "look: bullet and scorch marks"
 origin: ours
 upstream: candidate (withdrawn 2027-01-02: https://github.com/dodoflump/K2XPC/pull/152)
 files:

@@ -27,6 +27,7 @@ writes: lists one item per line, links to other records as `"[[id]]"`.
 | `upstream` | `no`, `candidate`, `submitted <url>`, `accepted <version>` (sent to dodoflump/K2XPC) |
 | `files` | the main files it changes, as paths in the fork |
 | `symbols` | the functions, types or variables it adds or changes; each must occur in one of `files` |
+| `confirm` | only while something is open that no measurement shows: `listen: ...`, `look: ...`, `play: ...`. Taken out when the user has answered, with their words in History. A question without an answer is not an answer |
 | `settings` | the `KZ_*` environment variables, settings-file keys or menu options that **this card** adds or gives another default, the main one first. Another card's switch belongs in the text, not here |
 | `tests` | tests that cover it, by name (upstream's suites in `tests\`, our own) |
 | `docs` | pages under `docs/` |

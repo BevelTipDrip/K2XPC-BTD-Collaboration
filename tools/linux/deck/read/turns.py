@@ -6,7 +6,7 @@ import numpy as np
 sys.path.insert(0, 'tools'); import k2xjobs as J
 ROW = np.dtype([('kind', '<u4'), ('frame', '<u4'), ('v', '<u8', 5)]); WAYS = ('as it was', 'changed'); ALL = []
 for n in sys.argv[1:]:
-    p = '../captures/deck/%s' % n; s = json.load(open(p + '.json'))['stretches'][0]; z0, z1 = s['from'] / 1e6, s['to'] / 1e6; L = re.search(r'KZ_MIND_TURNS: from (\d+) on, ([\d.]+) s each, first (as it was|changed)', open(p + '.log', errors='replace').read())
+    p = '../captures/deck/%s' % n; s = json.load(open(p + '.json'))['stretches'][0]; z0, z1 = s['from'] / 1e6, s['to'] / 1e6; L = re.search(r'KZ_\w*TURNS: from (\d+) on, ([\d.]+) s each, first (as it was|changed)', open(p + '.log', errors='replace').read())
     o, T, first = int(L[1]) / 1e6, float(L[2]) * 1e3, L[3] == 'changed'
     turn = lambda t: np.floor((np.asarray(t) - o) / T).astype(int); way = lambda t: (turn(t) % 2 == 1) != first; fresh = lambda t: (np.asarray(t) - o) % T > 400
     raw = open(p + '.pace', 'rb').read(); r = np.frombuffer(raw[:len(raw) // 48 * 48], ROW); k1, k4 = r[r['kind'] == 1], r[r['kind'] == 4]; v = k1['v'].astype('i8') / 1e6; w = (v[:, 3] > z0) & (v[:, 3] < z1)
