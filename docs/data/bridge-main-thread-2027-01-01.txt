@@ -48,4 +48,12 @@ Read with tools/linux/deck/read/mainframe.py, blocks.py and a calculation from t
    THE SHARES: a tick is 17.6 million clocks, the rest of a frame 17.3. With 15 ticks and 89 frames a second the ticks are 15 % of the thread's work, everything else 85 %. The thread works 1.80 of some 2.4 GHz.
    Everything else: 3,843 functions, half of it in 86, 80 % in 546. The port and the system together 8.0 %, 53860 3.4, 5476D0 3.1, 4508A0 1.7, 63E5D0 1.5, 2A3D78 1.3, the next ones 1 % or less.
 
+8. AN ORDINARY FRAME BY PARTS (dwhole, 19:55; test/ticks-linux e78c525 with KZ_TICK_WHOLE: the game's calls every 0.2 ms; frametree.py; 323,819 samples on the way, 5,788 frames). Processor time a frame: 7.61 ms, and 1.36 in the ticks (8.2 ms each).
+     2.67  the world for this picture (27BE80): 6AF3F8 0.95, 42D478 0.53 (particles' own part on this thread), lights (453510) 0.24, sounds (662910) 0.21, 459058 0.18, the rest in small parts
+     2.21  drawing (276AB8): what this thread writes itself (51B7B8 > 556A88) 1.24, starting the draw lists (51BC00) 0.45, the HUD (27FB88) 0.35
+     1.13  the end of the frame (7B068): THE SOUNDS 0.96 (65A9A8: one update of all sounds, it is given the time that has passed, and takes the answers of the sounds' rays, 653988; each sound by 65A870 > 64CE38, 0.71), 4B368 0.16
+     0.83  the second part of the logic (326920), on average: it comes once a tick, some 5 ms in one frame
+     0.29  6AEB18; 0.12 the physics steps (4E6CD0)
+   In all this 1.16 ms in the port or the system. The sounds with both their parts are 1.2 ms in every frame: on the console that was 30 times a second, here 89 times.
+
 3. THE PHYSICS in the fight (physeff.py): the main thread waits 1,350 times in 45 s, middle 1.0 and 0.9 ms, longest 2.9 and 2.3; all workers' work in that time 2.3 and 1.9 ms: with four always at work half of the wait.
