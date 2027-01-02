@@ -78,7 +78,7 @@ In `work` since 2026-12-24, 03:05 (commit e0802d6, with [[decals-first]]). The t
 1.3 in `before.cpp`; missed refreshes 9 in a minute, and 39 to 140 in the seven runs of that evening with it on. The main thread waits 3.05 ms a frame, 2.63 with it. On the PC without a limit no difference (the card is the limit there).
 Repeated the same evening (part 15): with `KZ_SPINS=10` too 41.4 ms and 12 missed, as it is 44.9 and 40. Off also takes [[particles-half]] away, which needs it and works from 111 fps on only; that is no loss any more (part 16).
 **Off in our builds since f495187** (feature/particles-each-frame; the user: "Yes, you can do all of that, the deck is awake."). The code stays behind its switch. With the new defaults 43.4 ms and 35 missed
-(part 17): in processor cycles some 5 % less work, not 3.5 ms; missed 9, 12, 35 without it, 39 to 140 in eight runs with it.
+(part 17): in processor cycles some 5 % less work, not 3.5 ms; missed 9, 12, 35 and 20 without it, 39 to 140 in eight runs with it.
 
 **On 1.1.0:** see [[decals-first]]. Lines kept in an update at the second level: middle 2,552, 99 % below 3,343, most 6,370 of 65,536 (22,744 frames, run hv-rec). There a full pool no longer stops the game: what does not fit is seen as it is.
 **With [[decals-first]] (2026-12-24, 03:03):** smoky view 4.5 to 4.2 ms, the main thread waits 2.3 ms a frame for the command side instead of for particles and decals; numbers there. What follows is the switch alone.

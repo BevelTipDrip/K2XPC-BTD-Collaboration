@@ -169,3 +169,15 @@ Read with tools/linux/deck/read/mainframe.py, blocks.py and a calculation from t
       So both must stay behind the last entry.
     The list changes when a soldier is made (583DC0 > B89DCC) or goes (585B50 > B8A1E4, from the objects' own update in the tick, and 585BB8 for all at once at the end of a level).
     Not known: how many there are at the bridge, and how long the longest single one takes: a cut between entries cannot make a piece shorter than that.
+
+21. EVERY SOLDIER TIMED (mi-1, 23:50, the bridge on the Deck; test/minds 3e46755, only on this PC, from f495187; minds.py; processor time of the main thread; 982 ticks on the way, 89.7 fps, 20 missed)
+    IN THE LIST: 25 soldiers (middle), 29 at most. The whole second part 4.84 ms a tick on average, 95 % 6.9, longest 9.1; the loop 4.64 of it.
+      see    8.5 a tick   one takes 0.137 ms, 95 % 0.30, longest 0.63   1.16 a tick
+      plan   9.1          0.197, 95 % 0.53, longest 2.80                1.80
+      act   25.7          0.035, 95 % 0.11, longest 1.51                0.89
+      move  25.1          0.028, 95 % 0.10, longest 0.33                0.70
+      One soldier's turn (plan, act, move): middle 0.07, 95 % 0.46, longest 2.97; 4 in 100 take over 0.5.
+    CUT BETWEEN SOLDIERS (worked out from these, not built): the longest piece of a tick, ms: middle / 95 % / longest
+      1 piece 4.5 / 6.6 / 9.0     2: 2.3 / 3.5 / 4.5     3: 1.6 / 2.5 / 3.9     4: 1.3 / 2.0 / 3.2     5: 1.1 / 1.7 / 3.0
+    THE MISSED REFRESHES: in 16 of the 20 the second part had begun in the 30 ms before the queue thread got the frame; of the other frames that is so for 50 %. It was longer there too: 5.6 for 4.8 ms. The tick itself: in none of them (37 % of the others).
+      One run with 20 cases: a hint, no proof.
