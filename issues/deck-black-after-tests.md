@@ -23,7 +23,7 @@ From the Deck's log of that session ([[deck-pacing]]; read with the user's go, k
 It is the only refused sleep of that session; two sleeps before it (22:41, 23:12) went well.
 **So Steam stays half asleep once it is refused.** That the black picture is the one it covers the screen with when it goes to sleep is [inferred]: it fits the time and that our runs went on beneath it, and that `gamescopectl screenshot` showed only the game.
 
-Done: `deckrun.py` blocks sleep no more (the Deck's own copy is the old one until `k2xdeck.py setup` before the next series); `k2xdeck.py run` refuses without `K2X_DECK=agreed`. Not tried yet, as it needs the Deck. Next, only with the user's word: they set the sleep timer off for a series of runs, and on again after it.
+Done: `deckrun.py` blocks sleep no more (the Deck's own copy is the old one until `k2xdeck.py setup` before the next series); `k2xdeck.py run` refuses without `K2X_DECK=agreed`. Not tried yet, as it needs the Deck. The user does not want the sleep timer off for it (2027-01-01, evening): they are told when it has to be woken, and `k2xdeck.py run .. --wait 7200` (or `k2xdeck.py wait`) finds it awake. A run is some 2 min: the Deck may fall asleep between two.
 
 ## Ruled out
 

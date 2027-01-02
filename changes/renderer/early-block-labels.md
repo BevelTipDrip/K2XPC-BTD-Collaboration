@@ -4,7 +4,7 @@ title: "KZ_EARLY_BLOCKS: the label that gives a 256 KB block of frame memory bac
 digest: "The main thread waits for this label: 1.4 to 2 ms a frame at the bridge on the Deck. Stored too soon, a draw can lose its program (opcode 35): one block behind."
 chapter: renderer
 plain: "Give frame memory back to the game a little sooner."
-gain: "PC in December: 1 % low moving 205 → 213, shooting 179 → 196 fps; the Deck not measured, where up to 2 ms a frame are at stake"
+gain: "the bridge: the wait for command memory on the PC 1.17 to 0.13 ms a frame; on the Deck 85 missed refreshes to 38, 1 % low shown 45 to 53"
 area: renderer
 status: active
 default: off
@@ -16,6 +16,7 @@ symbols:
   - release
   - backend_report
   - stat_early_blocks
+  - blocks_back
 settings:
   - KZ_EARLY_BLOCKS
 tests: []
@@ -70,7 +71,8 @@ The user: "look into MediEvils lock-free memory frees, as well as other memory r
 ## Evidence
 
 - **2027-01-01, from recordings of 31 December ([data](../../docs/data/bridge-main-thread-2027-01-01.txt)): the wait is on the main thread, not in SPU programs.** When the ring of blocks is full, sub_457B0 naps 30 us at a time until this label comes. On the Deck at the bridge 1.4 and 2.0 ms a frame, over 2 ms in 28 and 42 % of the frames, up to 10 ms; the label is held 14.8 ms, until the card is done. On the PC 1.0 ms a frame, held 6.2 ms (1 ms in December: since then we run further ahead). Not run with the switch on since.
-- Proposed, not built: store the label one block later, when the queue reaches the next one. By then every draw of the block that could use a program in the old one has been read, so the window of opcode 35 should be closed [inferred from upstream's description], and it is still some 14 ms sooner.
+- **`KZ_EARLY_BLOCKS=2`, built the same evening** (2002163, feature/blocks-sooner, local; off): the label is stored when the queue reaches the next one. By then every draw of the block that could use a program in the old one has been read, so the window of opcode 35 should be closed [inferred from upstream's description]. It can never come later than before: it waits in the same line as well.
+- Measured (data, 4; one run each): PC 1.17 to 0.13 ms a frame, both runs at the cap. Deck 85 to 38 missed refreshes, 1 % low shown 45 to 53, 0.1 % the same 43, the change from frame to frame nearly halved. No draw lost, no kept copy needed. Renderer tests 762 checks, none wrong (they have no such label).
 
 - **2026-12-26** ([data](../../docs/data/one-by-one-2026-12-26.txt)): 1 % low standing 204 to 207 and 203 fps, moving 205 to 215 and 211, shooting 179 to 199 and 193 (two runs). On top of [[vertex-vram]] and without [[physics-first]] little is left of it: 221 to 222, 212 to 218, 201. Kept copies used: 0, draws left out: 0. Not in what we play,
   as a program in a block given back too soon can cost a draw: first a long play test of the rest.

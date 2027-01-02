@@ -14,4 +14,12 @@ Read with tools/linux/deck/read/mainframe.py, blocks.py and a calculation from t
    The last columns are worked out, not measured: the frame behind such a wait may then wait for something else.
    mc-1: 4,390 waits, middle 0.43 ms, 99 % 5.2, longest 10.0. E0010480 was stored within 0.09 ms of the end in 2,917 of the 3,438 longer than 0.15 ms; 28.7 times a frame, held back 14.8 ms (middle).
    PC (7800X3D, RTX 4090, limit 237): auto-nb-new (the bridge) 1.00 ms a frame, held 6.2; auto-nc-level2 0.98, held 7.3. Under a limit part of it would only be waiting elsewhere.
+4. KZ_EARLY_BLOCKS=2, MEASURED (feature/blocks-sooner 2002163, 2027-01-01, 18:56 to 19:05; one run each; the way to the bridge, 64 s, all at AUTO)
+   PC (the user's settings, VRR = 237), without -> with: waiting for command memory 1.17 -> 0.13 ms a frame; waits over 1 ms 10,376 -> 57 (the longest, 1.7 s, is loading); 1 % / 0.1 % low 237.0 / 230.1 -> 237.0 / 232.6, longest 5.1 -> 4.4.
+      Both are at the cap. Of the 377 waits over 0.15 ms left, none ends with E0010480: the labels stored once a frame (E0010490, E00104A0, E0000048, E0010010) hold nobody up.
+   Deck (90 Hz, MSAA 2x; bd-off after bd-on), without -> with: refreshes without a new picture 85 -> 38; 1 % / 0.1 % low shown 45 / 43 -> 53 / 43; calls: change from one to the next 0.45 -> 0.25 ms on average, 99 % 8.2 -> 6.0;
+      over 14 ms 2.6 -> 1.2 %; 5 % to 95 % 10.5 to 12.3 -> 10.8 to 11.2 ms; longest 25.9 and 28.6. The card 10.3 and 10.1 ms a frame.
+      0.2.0 had 213 in the same scene the night before (new-bridge-a; without the physics' lock), so runs of different evenings lie far apart. The waits of these two were not recorded (the path was spoilt by Git Bash).
+   Programs whose kept copy was needed: none; draws left out: none, in all four runs (each would be logged the first time).
+
 3. THE PHYSICS in the fight (physeff.py): the main thread waits 1,350 times in 45 s, middle 1.0 and 0.9 ms, longest 2.9 and 2.3; all workers' work in that time 2.3 and 1.9 ms: with four always at work half of the wait.

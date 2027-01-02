@@ -32,6 +32,21 @@ def ssh(command, limit=30, data=None):
     return r.stdout.strip()
 
 
+def awake(limit):
+    """Waits until the Deck answers (seconds; 0: does not wait). Its sleep is the user's: nothing here keeps it awake, and nobody asks for its sleep timer to be off. They are told when it has to be woken, and this finds it."""
+    t0, told = time.time(), False
+    while subprocess.run(SSH + ['true'], capture_output=True).returncode:
+        if time.time() - t0 >= limit:
+            sys.exit('the Deck does not answer' + (' after %d s' % limit if limit else ''))
+        if not told:
+            told = True
+            print('the Deck sleeps: waiting until it is awake', flush=True)
+        time.sleep(4)
+    if told:
+        time.sleep(8)                                             # Steam and the network are up a little after the first answer
+        print('awake at', time.strftime('%H:%M:%S'), flush=True)
+
+
 def shortcut():
     """The number Steam starts the test app by: from its list of games that are not Steam's."""
     raw = subprocess.run(SSH + ['cat ~/.local/share/Steam/userdata/*/config/shortcuts.vdf'], capture_output=True, timeout=30).stdout
@@ -58,7 +73,8 @@ ROUTES = {'blast': 'route-canisters', 'balcony': 'route-balcony', 'spikes': 'rou
 
 def run(a):
     if os.environ.get('K2X_DECK') != 'agreed':                    # the user had to switch the Deck off by force on 2027-01-01
-        sys.exit('no runs on the Deck without the user\'s word for this series: issues/deck-black-after-tests.md. Its sleep timer has to be off for them (the user does that), then K2X_DECK=agreed')
+        sys.exit('no runs on the Deck without the user\'s word for this series: issues/deck-black-after-tests.md. When they have agreed: K2X_DECK=agreed, and --wait 7200 to wait until they have woken it')
+    awake(a.wait)
     if 'route' in a.views.split(',') and ROUTES.get(a.route) != a.save:
         sys.exit('the route %s begins from the save %s, not %s: docs/test-scenes.md' % (a.route, ROUTES.get(a.route, '? (not a known good one)'), a.save))
     if ssh('pgrep -x K2XPC >/dev/null || pgrep -f "[S]teamLaunch AppId" >/dev/null; echo $?') == '0':
@@ -123,6 +139,7 @@ sub = ap.add_subparsers(dest='what', required=True)
 q = sub.add_parser('run')
 q.add_argument('name')
 q.add_argument('--set', default='')
+q.add_argument('--wait', type=int, default=0, help='seconds to wait until the Deck is awake')
 q.add_argument('--settings', default='')
 q.add_argument('--seconds', type=float, default=20)
 q.add_argument('--views', default='still,swing')
@@ -137,11 +154,14 @@ q.add_argument('--jobs', action='store_true', help='every job of the SPUs and ev
 q.add_argument('--gpu', default='', help='the graphics clock of this run: auto or MHz (200 to 1600); else as the user has it. Put back after it')
 sub.add_parser('show').add_argument('names', nargs='+')
 sub.add_parser('setup')
+sub.add_parser('wait', help='until the Deck is awake').add_argument('seconds', type=int, nargs='?', default=7200)
 o = ap.parse_args()
 if o.what == 'run':
     if not re.fullmatch(r'[\w-]+', o.name):
         sys.exit('letters, numbers and - only: ' + o.name)
     run(o)
+elif o.what == 'wait':
+    awake(o.seconds)
 elif o.what == 'show':
     show(o.names)
 else:

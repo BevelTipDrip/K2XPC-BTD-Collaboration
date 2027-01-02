@@ -16,7 +16,7 @@ this PC only (they hold data of the game). `tools/k2xauto.py` knows the same lis
 
 **Levels, for anything others read** (the user: "Just use the level names"): `route-canisters`, `route-balcony`, `route-spikes` and `heavy-level2` are in **Corinth River** (the first mission; "second level" in older notes is wrong), `route-blood-fight`, `blood-meridian` and `blood-user` in **Blood Meridian** (the second).
 
-**Never block the Deck's sleep** (`systemd-inhibit`): Steam, refused once, stays half asleep with a black screen and has to be switched off ([deck-black-after-tests](../issues/deck-black-after-tests.md)). Runs there only with the user's word for that series, with the sleep timer switched off by them.
+**Never block the Deck's sleep** (`systemd-inhibit`): Steam, refused once, stays half asleep with a black screen and has to be switched off ([deck-black-after-tests](../issues/deck-black-after-tests.md)). Nor ask for its sleep timer to be off (the user, 2027-01-01: "I don't want it to end up with the deck left on. Just message me when you want it woken up, and have your tool automatically detect when the deck is awake"): tell the user, and start with `k2xdeck.py run .. --wait 7200`. Runs there only with the user's word for that series.
 
 **Not for tests:** `canisters.raw`, `canisters.route` (the user's whole recording: more than three times as long as `blast`), `balcony.raw`, `spikes.raw`, `spikes-asplayed.txt`, `blood-fight-full.txt` (recordings as they came), `aim`, `walk`, `selftest` (steps on the way to the others).
 
