@@ -19,7 +19,7 @@ newest update. Change a record, not this page.
 
 - [deck-black-after-tests](../issues/deck-black-after-tests.md) [high]: Steam Deck: a black picture stays on the screen after our test runs, and it does not go to sleep (updated 2027-01-01)
 - [drawing-thread](../issues/drawing-thread.md) [high]: The drawing thread sets the pace in heavy places: 3,500 draws, one by one (updated 2027-01-01)
-- [spu-work-on-the-gpu](../issues/spu-work-on-the-gpu.md) [high]: Move SPU work whose results only the GPU draws to compute shaders: particles (with their ray casts), skinning (updated 2026-12-31)
+- [spu-work-on-the-gpu](../issues/spu-work-on-the-gpu.md) [high]: Move SPU work whose results only the GPU draws to compute shaders: particles (with their ray casts), skinning (updated 2027-01-01)
 - [input-latency](../issues/input-latency.md) [high]: From the hand to the screen: how late a turn is seen, the author's build against ours, and what of it we can win back (updated 2026-12-29)
 - [even-pace](../issues/even-pace.md) [high]: Even frames on the screen: when each is shown, what the driver does with it, and the game's own steps of time (updated 2026-12-28)
 - [upstream-1-1-1](../issues/upstream-1-1-1.md) [high]: Upstream 1.1.1 against ours: what both have, what only one has, and the move of our work to it (updated 2026-12-27)

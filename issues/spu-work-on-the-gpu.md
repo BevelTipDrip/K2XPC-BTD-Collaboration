@@ -5,7 +5,7 @@ title: "Move SPU work whose results only the GPU draws to compute shaders: parti
 state: open
 priority: high
 opened: 2026-12-23
-updated: 2026-12-31
+updated: 2027-01-01
 cards:
   - "[[skin-native]]"
   - "[[particles-before]]"
@@ -41,7 +41,13 @@ Asked by the user ("let's look into the particles. It might be worth looking int
 3. **Done: [[light-probes]], with a framework for the next ones, [[native-functions]].** Light probes (wws05, 2.9 worker-ms, 560 runs of 5 us): nine functions, three make half of it: the easiest program to do natively as a whole.
 4. wws02 natively: no single spot; a third of it is transfers, half of those atomic.
 
-## Now (2026-12-31, 15:40): skinning is on the card, and the sound is native
+## Now (2027-01-01, night): hardly anything is translated any more; a quarter is between the programs
+
+At the bridge on the Deck the SPU workers take 19.3 ms a frame (35.7 in 0.1.1), and only 1.65 of it is translated code ([data](../docs/data/bridge-main-thread-2027-01-01.txt), 13). 5.5 ms are not the programs themselves: copying 1.9, the particles kept for the draw lists
+1.3 ([[particles-before]]), handing out jobs 1.2 (0.8 of it a worker that looks 100 times before it sleeps), the translation's transfers 0.55, the kernel 0.54.
+Asked 2027-01-01: two runs with switches that are there, `KZ_SPINS=10` and `KZ_PARTICLES_BEFORE=0`. Upstream found longer looking slower; shorter was not tried.
+
+## Before (2026-12-31, 15:40): skinning is on the card, and the sound is native
 
 **[[skin-card]]**, **[[mix-native]]**, **[[mp3-native]]**, **[[decals-native]]**, **[[list-start]]**: on the Deck all SPU programs together 23.6 to 15.3 ms a frame ([data](../docs/data/skin-card-2026-12-31.txt), 5). Since 15:45 also **[[lights-list-native]]** and **[[schedule-native]]** (elf09, elf11).
 **What is left there** (second level, ms a frame): wws02 particles 2.8, wws04 ray casts 1.5, elf08 1.4, elf13 1.3, elf04 1.1, wws01 0.9, elf15 threats 0.9, wws24 0.7, wws23 0.7, elf09 0.6, wws05 0.6, elf01 0.6.

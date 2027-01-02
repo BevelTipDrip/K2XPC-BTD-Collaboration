@@ -5,7 +5,7 @@ L = re.compile(r'^\s*(.+?)\s+(\d+)\s+(?:[\d.]+:\s+)?([0-9a-f]+)\s+(.*?)\s+\((\S*
 for l in gzip.open('../captures/deck/%s.perf.gz' % n, 'rt', errors='replace'):
     m = L.match(l)
     if not m: continue
-    every += 1; t = m[1]; N[t] += 1; so = m[5].split('/')[-1] or 'kernel'; f = re.sub(r'\(.*', '', re.sub(r'<.*?>', '', m[4])).strip()
+    every += 1; t = m[1]; N[t] += 1; so = m[5].split('/')[-1] or 'kernel'; f = m[4].replace('(anonymous namespace)::', ''); f = re.sub(r'^(?:void|bool|int|unsigned int|unsigned long|float|auto|static) ', '', f); f = re.sub(r'\((?!anon).*', '', re.sub(r'<(?:[^<>]|<[^<>]*>)*>', '', f)).strip() or m[4][:50]
     if f == '[unknown]': f = ('kernel' if m[3].startswith('ffff') else so) + ' (no name)'
     F[t][(f, so)] += 1; D[t][so] += 1
 print('%s: %d samples;' % (n, every), ', '.join('%s %.1f %%' % (t, 100 * v / every) for t, v in N.most_common(12)))
