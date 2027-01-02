@@ -10,7 +10,7 @@ Nearly every change has a switch, so each can be tried alone. The tables of chan
 2026-12-26, looked through on 2027-01-02.
 
 <!-- cards: count -->
-**87 changes in use**, 14 built but not used, 2 replaced by something better, 10 tried and dropped, 8 for measuring. Last card changed: 2027-01-02.
+**87 changes in use**, 15 built but not used, 2 replaced by something better, 10 tried and dropped, 8 for measuring. Last card changed: 2027-01-02.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -265,6 +265,7 @@ These work, but are not on by themselves: an option of the menu, or the gain was
 |---|---|---|
 | [custom-cap](../changes/renderer/custom-cap.md) | Players can type their own frame rate cap in the launcher, such as 59.997. A picture that comes late is shown at once, and the beat catches up in small steps, so it suits screens with and without a variable refresh. | held: as even as a fixed rate (Steam Deck at 60: 60.0, 0.0 % of the pictures off by over 2 ms). Too heavy a cap, in a model: 1 % low 155 → 190 |
 | [input-wait](../changes/runtime/input-wait.md) | At a frame rate cap the game waits as long as it can before it reads the mouse, so that the picture shows a younger movement. That leaves almost no time for anything unforeseen. The player can now choose how much is kept, or have no wait at all. | PC at 60 and 120: no late picture with any of the four settings; Steam Deck, 87 s: 8 missed refreshes with 4 ms to spare, 18 as it was (one run each, to be confirmed) |
+| [more-shaders](../changes/renderer/more-shaders.md) | The first time something is drawn whose shader is not on the prepared list, the game stands still until it is made. 64 that were missing are on the list now. | stress route, fresh cache: 3 shaders made while playing in place of 16; in the user's own session such waits were 243 ms, the longest frame 168 |
 | [occlusion-old-counts](../changes/renderer/occlusion-old-counts.md) | The card stopped about eight times a frame to decide by a pixel count whether a light is drawn. With this it uses the counts of two frames ago, or draws the light anyway. | none shown |
 | [particles-before](../changes/runtime/particles-before.md) | The draw lists waited until this frame's particles were worked out. Now they show the previous state, from a copy of just the bytes that the update overwrites. | nothing alone (the same wait was hidden behind the decals'); on the Deck it costs 5 % of the processor work: off since 2027-01-01 |
 | [particles-half](../changes/spurs/particles-half.md) | The particles were worked out in every frame. Now an update starts in every second one, with the time of both, and has two frames to finish, so the work is spread evenly. | SPU work 27 → 20 ms a frame; on six cores 1 % low 118 → 149 fps; nothing any more after the rewrites: off since 2027-01-01 |

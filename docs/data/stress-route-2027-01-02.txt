@@ -40,3 +40,23 @@ THE USER'S STRESS ROUTE, 2027-01-02, 11:21 to 11:55. Save route-stress (their ch
    So some 2,100 to 2,200 draws a frame, half of all draws, paint again what was painted before.
    Only in such places: the battle on the beach of 2026-12-31 (F9 05:22) has one lamp's map with 24 draws. Its 1,400 other shadow draws are the sun's, whose maps move with the view.
    Not known: what it costs. The two drawing threads work some 7.6 and 8.5 ms a frame here on the Deck for 3,600 draws; what share the lamps' draws have has to be measured.
+
+6. WHAT IT WOULD BRING AT MOST TO LEAVE THE REPEATED LAMP DRAWS OUT (branch feature/lamp-maps, 78f7d5a, KZ_LAMP_TURNS=3 and -3: by turns of 3 s within one run; the shadows are wrong in the changed turns)
+   A draw counts as a repeat when all of it was there in the frame before: mesh, places of its vertices and indices, the constants written for it, the first texture. Not the place of its fragment program: the engine writes those anew in each frame,
+   elsewhere (found when the first try left nothing out).
+   PC, route stress without a limit, two runs (lamp-pc1, lamp-pc2; 11:55 to 12:00), 47 pairs of neighbouring turns, 2,581 draws a frame left out of some 4,800:
+      a frame -0.20 ms, the card -0.12, in draw() -0.57 (of some 2.6)
+      as it was  14,624 frames, 4.10 ms, 1 % / 0.1 % low 204 / 183, longest 7.4
+      left out   15,164 frames, 3.96 ms, 1 % / 0.1 % low 220 / 213, longest 8.9
+   On the PC the card sets the pace here, so most of what the drawing thread saves does not show. Before the presenter; the real thing would have to compare, keep and copy, so it brings less.
+   Lamp draws are the cheap ones: 0.22 us each in draw() on the PC, against 0.55 for the average draw.
+   The Deck: not measured yet.
+7. WHAT IS ALREADY DONE FOR THEM (asked by the user the same day): vertices and indices that stay are not uploaded again ([vertex-keep], [index-keep]: some 50 KB of uploads a frame here on the PC); what has not changed since the draw before is not set
+   again ([draw-unchanged]: targets 97 %, state 93 %); on the Deck draws in a row that differ in nothing else go as one call ([draw-records]: 25.7 million draws in 8.9 million calls in st-dk1). None of it leaves out a draw because the frame before had it.
+
+8. THE LONGER LIST OF SHADERS (branch feature/more-shaders, 354ab00: 4,917 entries of upstream's and 64 of ours: 23 from the PC, 41 from the Deck)
+   Route stress on the PC, VRR 237, one run each, the cache of an installation that had never been here, prepared by the launcher from the one list or the other (ms-old, ms-new; play-names a008f08):
+      upstream's list: 16 made while playing, 3 times a frame waited, 7.9 ms; the route 1 % / 0.1 % low 197.0 / 168.6, longest 14.4, 255 frames over 5 ms
+      ours:             3 made while playing, once a frame waited, 1.1 ms;              206.0 / 172.8, longest  7.0,  58 frames over 5 ms
+   The waits are short here because the driver keeps its own copies on this PC since the user's session, where the same ones took 243 ms. What counts is how many are left. The lows are one run each and go up and down by as much.
+   The update: the package laid over an installed 0.3.0, its launcher (off screen) asked for the shaders once and made them; list.txt 951383; the stamp of the game code unchanged.

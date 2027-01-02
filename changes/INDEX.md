@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-121 card(s).
+122 card(s).
 
 ## runtime
 
@@ -118,6 +118,7 @@ _the RSX command stream to Vulkan: shaders, surfaces, textures, pipelines, MSAA,
 | [index-keep](renderer/index-keep.md) | active | on | candidate | KZ_INDEX_KEEP=1: index lists stay in video memory until the game changes them |
 | [less-converting](renderer/less-converting.md) | active | on | candidate | Less converting: depth to depth in one step, normals and colour grading from four samples, a new scene takes nothing over |
 | [memory-ahead](renderer/memory-ahead.md) | active | on | candidate | KZ_MEMORY_AHEAD: the next block of the card's memory is asked for in good time |
+| [more-shaders](renderer/more-shaders.md) | active | off | no | A longer list of shaders that the launcher prepares: with those we met while playing |
 | [newest-count](renderer/newest-count.md) | active | on | accepted | KZ_NEWEST_COUNT: the main thread takes the newest pixel count of a light that is there, and does not wait |
 | [occlusion-old-counts](renderer/occlusion-old-counts.md) | active | off | candidate | KZ_OCCLUSION: 1 the card does not stop for conditional lights, 2 also no label and no thread waits for a pixel count; the engine reads the one of two frames before |
 | [post-at-once](renderer/post-at-once.md) | active | on | candidate | KZ_POST_AT_ONCE: the post effects are started without waiting for the picture |

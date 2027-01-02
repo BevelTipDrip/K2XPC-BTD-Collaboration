@@ -19,7 +19,10 @@ docs:
 Found while profiling the user's stress route (an area with many lamps). **Each lamp that throws shadows has a map of its own, and the game draws all 30 anew in every frame: about 2,500 of 4,000 to 5,000 draws.** In four frames in a row 83 to 87 % of these draws were
 word for word the same as in the frame before: lamps and walls stand still, only bodies move. [Data](../docs/data/stress-route-2027-01-02.txt), 5.
 
-**Idea, to be proposed to the user:** keep for each lamp a picture of what stands still, and in each frame copy it and draw only what moves. Nothing changes in the picture: the same draws, only not painted twice.
+**What it would bring at most, PC** (the user: "Yes, you can start on both"; branch `feature/lamp-maps`, by turns, data part 6): leaving 2,581 repeats a frame out saves 0.57 ms of the drawing thread, but 0.2 ms of the frame, as the card sets the pace there: 1 % / 0.1 % low 204 / 183 to 220 / 213 without
+a limit. **The Deck, where it should count for more, is next** (script ready; it has to be awake). Then decide.
+
+**Idea:** keep for each lamp a picture of what stands still, and in each frame copy it and draw only what moves. Nothing changes in the picture: the same draws, only not painted twice.
 
 1. First what it can bring at most: a test that leaves these draws out after the first time (shadows wrong, times right), on the Deck and the PC.
 2. Then in the renderer: recognise the lamp (its matrix), compare each draw with the one of the frame before (state, constants, whether its vertices were written since), keep the map of the ones that stay.

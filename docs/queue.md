@@ -3,20 +3,20 @@
 The live work items, one record each in `issues/`. Order: the user's (`order`), then priority, then the
 newest update. Change a record, not this page.
 
-39 record(s): 5 in progress, 17 open, 0 queued, 1 parked, 16 done, 0 dropped.
+39 record(s): 6 in progress, 16 open, 0 queued, 1 parked, 16 done, 0 dropped.
 
-## In progress (5)
+## In progress (6)
 
 - [deck-battle](../issues/deck-battle.md) [high]: Steam Deck: in the tank battle single frames take 30 to 42 ms, and the processor is the limit (updated 2027-01-02)
 - [deck-pacing](../issues/deck-pacing.md) [high]: The Steam Deck at 60: refreshes missed behind the game, its echo in ours, and the drops to 30 in explosions (updated 2027-01-02)
 - [drawing-thread](../issues/drawing-thread.md) [high]: The drawing thread sets the pace in heavy places: 3,500 draws, one by one (updated 2027-01-02)
+- [first-time-shaders](../issues/first-time-shaders.md) [high]: Big single spikes when something is seen for the first time: shaders that the launcher does not prepare (updated 2027-01-02)
 - [giant-ticks](../issues/giant-ticks.md) [high]: In a fight, single logic ticks compute for 10 to 17 ms and make one frame of 15 to 20 ms each (updated 2027-01-02)
 - [spu-work-on-the-gpu](../issues/spu-work-on-the-gpu.md) [high]: Move SPU work whose results only the GPU draws to compute shaders: particles (with their ray casts), skinning (updated 2027-01-02)
 
-## Open (17)
+## Open (16)
 
 - [deck-black-after-tests](../issues/deck-black-after-tests.md) [high]: Steam Deck: a black picture stays on the screen after our test runs, and it does not go to sleep (updated 2027-01-02)
-- [first-time-shaders](../issues/first-time-shaders.md) [high]: Big single spikes when something is seen for the first time: shaders that the launcher does not prepare (updated 2027-01-02)
 - [gpu-underused](../issues/gpu-underused.md) [high]: The card is busy but under-used: 98 % usage at as little as 350 W (updated 2027-01-02)
 - [input-latency](../issues/input-latency.md) [high]: From the hand to the screen: how late a turn is seen, the author's build against ours, and what of it we can win back (updated 2027-01-02)
 - [lamp-shadows](../issues/lamp-shadows.md) [high]: Lamps' shadow maps: 30 a frame in the stress area, half of all draws, and 85 % of them paint the same as in the frame before (updated 2027-01-02)
