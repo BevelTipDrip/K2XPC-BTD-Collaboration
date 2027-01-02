@@ -687,7 +687,7 @@ static unsigned __stdcall worker_main(void* p) {
     if (in.nspus > 1 && me.group != G_TASKS) thread_critical();
     ULONG guard = 0x8000; SetThreadStackGuarantee(&guard); me.tid = GetCurrentThreadId();
     me.fiber = ConvertThreadToFiberEx(nullptr, FIBER_FLAG_FLOAT_SWITCH); spu_bind(me.spu);
-    static const int spins = [] { if (const char* e = getenv("KZ_SPINS")) return atoi(e); u32 n = cpu_count(); return n >= 8 ? 100 : 20; }();
+    static const int spins = [] { if (const char* e = getenv("KZ_SPINS")) return atoi(e); return cpu_count() > 8 ? 100 : 10; }(); // looks before it sleeps: with few processors the others need them more
     while (!in.quit) {
         auto& bell = in.bells[me.group]; u32 epoch = bell.epoch.load(); bool more = false;
         {
