@@ -16,6 +16,8 @@ docs:
 ---
 ## Now (2027-01-02)
 
+**Waits:** the user, 2027-01-02: "I wouldn't worry about the checkpoints for now."
+
 Found in recordings of the user's sessions, never looked into, and until today in no work item. What the main thread does in that frame is open.
 
 ## Known

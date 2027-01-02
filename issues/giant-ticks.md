@@ -77,6 +77,7 @@ In ordinary frames the main thread stands still for 1.5 to 2.9 ms at the end, wa
 
 ## Timeline
 
+- 2027-01-02: the user after 10 to 15 minutes on the Deck with the soldiers thinking later: "nothing stood out to me."
 - 2026-12-27, evening: the user turned RTSS's limit off for a measurement: [[views-shared]] and [[shadow-parts]] together bring 23 to 28 fps in the 1 % low on 8 cores two frames ahead, 2 to 10 on six cores, nothing one frame ahead. Two crashes on the way, cause found and corrected ([[shadow-parts]]). Both wait for the user's go for `work`.
 - 2026-12-27: the user on sending it: "They looked correct to me, but maybe we should submit this script fix and the light fix together in another smaller" pull request. Branch `pr/two-waits` on 1.1.2 (this PC only).
 - 2026-12-27: found in the recording of the user's session at 05:08, after [[newest-count]] had taken the wait for pixel counts away.
