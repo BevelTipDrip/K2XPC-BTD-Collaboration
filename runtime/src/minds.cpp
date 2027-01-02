@@ -89,7 +89,10 @@ void minds_tick() {
 bool minds_left() { return full(); }
 void minds_go(PPUContext& ctx, u8* base, int pieces) { still = std::max(std::min(pieces, still - 1), 1); part(ctx, base, still); } // (one less each time, also while the game's time stands still)
 void minds_start() {
-    const char* e = getenv("KZ_MIND_PIECES"); most = e ? std::clamp(atoi(e), 0, 16) : 0; if (const char* t = getenv("KZ_MIND_TEST")) test = atoi(t); if (const char* t = getenv("KZ_MIND_TURNS")) turns = (float)atof(t); if (const char* t = getenv("KZ_MIND_START")) kz_mind_start = u64(std::clamp(atoi(t), 0, 50)) * 1000000; if (most < 1) return;
+    const char* e = getenv("KZ_MIND_PIECES"); most = e ? std::clamp(atoi(e), 0, 16) : 0; if (const char* t = getenv("KZ_MIND_START")) kz_mind_start = u64(std::clamp(atoi(t), 0, 50)) * 1000000; if (most < 1) return;
+#ifndef KZ_PLAYER // tests; not in the list of player.h: what is in include/kz/ counts for the stamp of the game code, and everybody would have to build that again
+    if (const char* t = getenv("KZ_MIND_TEST")) test = atoi(t); if (const char* t = getenv("KZ_MIND_TURNS")) turns = (float)atof(t);
+#endif
     PPUFunc* const mine[ALL] = { &noted<SEE>, &noted<PLAN>, &noted<ACT>, &noted<MOVE>, &loop, &update, &frees, &serves, &goes, &emptied, nullptr, nullptr, nullptr }; u32 n = 0; calls.reserve(1024);
     for (u32 k = 0; k < ALL; k++) for (u32 i = 0; i < kz_func_count; i++) if (kz_func_entries[i].addr == AT[k]) { door[k] = (PPUFunc*)kz_func_entries[i].fn; was[k] = mine[k] ? (PPUFunc*)kz::replace_function((void*)kz_func_entries[i].fn, (void*)mine[k]) : (PPUFunc*)kz_func_entries[i].fn; n += was[k] != nullptr; }
     if (n < ALL) kz_fatal(nullptr, "KZ_MIND_PIECES: only %u of %u functions of the AI manager could be replaced", n, (u32)ALL); // (half of them would be worse than none)
