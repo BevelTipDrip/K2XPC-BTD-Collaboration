@@ -43,6 +43,7 @@ Always: the build, the settings, the spot, the frame limit; 1 % and 0.1 % low an
 | **`heavy-level2`** | `smoky` (standing), `swing`, `fire`, `light` | a later section of Corinth River, the first mission (older notes call it "the second level"): the usual place. Repeats within 1 to 3 fps; also on the Deck |
 | `corinth-sands` | `smoky`, `light` | the beach at the start |
 | **`blood-meridian`** | PC: `smoky` (standing), `swing`, `fire`; Deck: `still`, `swing`, `fire` | the start of the second mission, in the street; the scene before it is skipped by both scripts. The only place with volumes that hide what is in them, and with particles and a reverb that are handed back ([data](data/blood-meridian-2026-12-31.txt)). Made with `K2X_MISSION=1/0` (MISSION SELECT, `KZ_TEST_UNLOCK=1`) |
+| `deck-user-20270102` | to be recorded | the user's own checkpoint on the Deck of 2027-01-02, 01:29, "a new area that's a good test case": the start of a route they record on the PC (`stress`), to be replayed on both |
 | `deck-battle` | by hand | the checkpoint before the tank battle, not the battle itself |
 
 The others in the folder (`barrels`, `before-the-drop`, `desk-battle`, `deck-cutscene`, `before-transfer-20261227`) were kept once for one question: nothing is written down about them as a test.

@@ -1,4 +1,4 @@
-RELEASE 0.3.0 BEFORE IT GOES OUT, 2027-01-02, 09:20 to 10:20. NOT PUBLISHED.
+RELEASE 0.3.0 BEFORE IT GOES OUT, 2027-01-02, 09:20 to 11:12. Published 11:08.
 
 Branch release/btd-0.3: fbc39b4 (version, README) on feature/sound-rays-new (a008f08), then 5c1535b (see 3). Against 0.2.0 (btd-0.2.0, 95ac46e) the code has: physics-lock, present-mode, early-block-labels, sounds-in-turns (off), reader-rests,
 particles in every frame (particles-before and particles-half off), soldiers-apart, new sounds asked for at once (sound-rays).
@@ -13,7 +13,7 @@ particles in every frame (particles-before and particles-half off), soldiers-apa
    Zip against 0.2.0's (tools/release_check.py): K2XPC.exe and README.txt changed, 325 other files the same, game code stays. AppImage against 0.2.0's, unpacked: of 940 files only the program differs.
    Nothing private and nothing of the game in them (searched; two files of Python's own library match a pattern, harmless).
    PC: unpacked over the folder of 0.2.0, started once in Corinth River (muted), 26 blocks of 300 frames, no error, no new build: the stamp is the same. Frames finished, smoky: 1 % / 0.1 % low 168 / 154.
-   Deck: the finished AppImage played the fight of Blood Meridian (q3-pkg), 30 blocks of 300 frames, no error. The launcher's update from 0.2.0 has not been tried (it needs a published release).
+   Deck: the finished AppImage played the fight of Blood Meridian (q3-pkg), 30 blocks of 300 frames, no error. After it was out: the launcher of 0.2.0, off screen in a copy, offers 0.3.0, installs it, and the stamp of the game code and the settings are as before.
 
 3. FOUND WHILE PACKING: the first packages would have made everybody who updates build the game code again (81 s here, 6.5 minutes on the Deck), and the text said the opposite. The stamp covers the whole sdk folder, and kz/player.h in it, which
    only the exe uses, had two names of test switches more (soldiers-apart). Put back, the switches are now left out in minds.cpp (#ifndef KZ_PLAYER). release_check.py on the first package: exit 1, names the file; on 0.1.1 against 0.2.0: exit 0.

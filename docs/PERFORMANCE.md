@@ -5,7 +5,7 @@ know roughly how K2XPC works. You do not need to know our notes: every row in th
 details, the measurements and what went wrong on the way.
 
 It describes this fork's current branch, [`feature/soldiers-apart`](https://github.com/BevelTipDrip/K2XPC-BTD-Collaboration/tree/feature/soldiers-apart), made from
-upstream 1.1.2 with parts of 1.1.3 to 1.2.1. To just play it there are [releases](https://github.com/BevelTipDrip/K2XPC-BTD-Collaboration/releases) for Windows and Linux (the last is 0.2.0, a little older than this page).
+upstream 1.1.2 with parts of 1.1.3 to 1.2.1. To just play it there are [releases](https://github.com/BevelTipDrip/K2XPC-BTD-Collaboration/releases) for Windows and Linux (the last is 0.3.0, of 2027-01-02).
 Nearly every change has a switch, so each can be tried alone. The tables of changes are made from the change pages, so they are always current. The text around them is written by hand: most of it on
 2026-12-26, looked through on 2027-01-02.
 

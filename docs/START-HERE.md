@@ -30,9 +30,9 @@ aid further optimization and features (DLSS, FSR, Frame generation, hooks for gr
 
 ## Current state (2027-01-02)
 
-- **Code:** our line is branch `release/btd-0.3` (5c1535b, **on this PC only until 0.3.0 goes out**); what it is made on, `feature/sound-rays-new` (a008f08), is on the fork: `release/btd-0.2`, then physics-lock, present-mode, blocks-sooner, sounds-in-turns, reader-rests, particles-each-frame, soldiers-apart, sound-rays-new. It is made from
+- **Code:** our line is branch `release/btd-0.3` (5c1535b, on the fork), made on `feature/sound-rays-new` (a008f08): `release/btd-0.2`, then physics-lock, present-mode, blocks-sooner, sounds-in-turns, reader-rests, particles-each-frame, soldiers-apart, sound-rays-new. It is made from
   K2XPC 1.1.2 with parts of 1.1.3 to 1.2.1. It is checked out in `<workspace>/K2XPC-line` (since 2027-01-02; before that in a temporary folder); game code, saves and the older builds are in `<workspace>/K2XPC-BTD-Collaboration`. `kb.json`'s `code_line` names it. What is on by itself: its `runtime/src/defaults.cpp`. `work` (28 December) is contained in it, `main` is upstream's 1.0.9: both are old.
-- **The user has this version** since 2027-01-02, 03:45: on the PC package `play-names`, on the Steam Deck the app in `~/Applications`. The last release is 0.2.0; **0.3.0 is ready, not published** ([first-release](../issues/first-release.md)).
+- **The user has this version** since 2027-01-02, 03:45: on the PC package `play-names`, on the Steam Deck the app in `~/Applications`. The last release is 0.3.0, the same code ([first-release](../issues/first-release.md)).
 - **To play it on the PC:** `py -3.14 kb/tools/k2xplay.py` (`--test` is the same; `--work`: the build of 28 December with the switches of that time).
 - **To measure it on the PC:** `py -3.14 kb/tools/k2xauto.py run NAME ...`, which starts the same version; another one with `K2X_EXE=<folder of the package>` (a new build goes to `<workspace>/K2XPC-upstream/build/package/test-skin`).
 - **On the Deck:** `K2X_DECK=agreed py -3.14 kb/tools/k2xdeck.py run NAME ... --wait 7200`, only for a series the user has agreed to. Saves, routes and **how runs are compared**: [test-scenes](test-scenes.md).
@@ -64,7 +64,7 @@ aid further optimization and features (DLSS, FSR, Frame generation, hooks for gr
   settings are kept: level of detail 200 % is the harder case and what they play.
 - 2026-12-29: the pull requests stay as they are and are not moved to new releases; our own line is the base, with single corrections from upstream ("Yes, carry on like that"): [upstream-contributions](../issues/upstream-contributions.md).
 - 2027-01-02: the pull requests (150 to 155) are withdrawn, and none is planned for a while ("I don't plan on doing that for awhile").
-- 2026-12-29 to 2027-01-01: releases of our own for people to test, 0.1.0, 0.1.1 and 0.2.0: [first-release](../issues/first-release.md).
+- 2026-12-29 to 2027-01-02: releases of our own for people to test, 0.1.0, 0.1.1, 0.2.0 and 0.3.0: [first-release](../issues/first-release.md).
 - 2027-01-01: the Deck's sleep is never blocked and its sleep timer stays on; the user is told when to wake it: [test-scenes](test-scenes.md).
 
 ## Not decided yet
