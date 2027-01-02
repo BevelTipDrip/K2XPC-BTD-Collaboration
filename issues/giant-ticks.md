@@ -4,7 +4,7 @@ kind: issue
 title: "In a fight, single logic ticks compute for 10 to 17 ms and make one frame of 15 to 20 ms each"
 state: open
 opened: 2026-12-27
-updated: 2026-12-27
+updated: 2027-01-01
 cards:
   - "[[script-refs]]"
   - "[[tick-spread]]"
@@ -14,7 +14,14 @@ issues:
 ---
 # Giant logic ticks
 
-## Now (2026-12-27)
+## Now (2027-01-01): on the Deck every tick is a giant one
+
+At the bridge a tick takes 7.5 ms there (2.2 to 2.6 on the PC), beside 7 ms of ordinary work in the same frame of 11.1: 94 % of the frames over 20 ms have one ([data](../docs/data/bridge-main-thread-2027-01-01.txt), 5 and 6). 5.8 of it is the
+update of all objects, 3.1 of that the soldiers. 94 % is the game's own code, spread over many functions, and what holds this thread up on the Deck is data that is not in the cache (0.56 instructions a clock).
+AUTO is already 2 frames ahead there. Ways, none begun: (1) fetch an object's data before its turn comes, if the misses lie in few places: to be measured first; (2) the objects in two halves over two frames, which needs the blend between two states to
+know each object's own time; (3) objects beside each other on two threads: they share the engine's lists and its script engine without locks.
+
+## Before (2026-12-27)
 
 - **Found** in three sessions of the user (second level, machine gun against a building with soldiers) and in one replay of that route (`tk-check`, 05:24): about once a minute a logic tick
   (`sub_253FB8`, on the main thread) takes 10.5 to 17.3 ms instead of 2.2 to 2.6, without waiting for anything. The frame it falls into takes 14 to 16 ms.

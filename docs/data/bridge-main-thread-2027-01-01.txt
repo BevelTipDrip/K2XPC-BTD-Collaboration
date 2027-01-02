@@ -28,4 +28,16 @@ Read with tools/linux/deck/read/mainframe.py, blocks.py and a calculation from t
 5. THE LONGEST FRAMES LEFT ARE THE LOGIC TICK (bd-on2, tickframes.py; frames of the main thread from 50580 to 50580): 147 of 5,721 take over 20 ms, 94 % of them have a tick in them, 9.0 ms long on average; what it waits for there is the frame
    before (47A68, 48B18), nothing else over 0.15 ms. An ordinary frame is 9.6 ms, 7.2 of it work. Ticks on the Deck: 966 in 64 s, middle 7.3 ms, 95 % 9.7, longest 21.5 (on the PC 2.2 to 2.6). So 7 and 9 ms of work meet in one frame of 11.1.
 
+6. WHAT A TICK IS MADE OF ON THE DECK (dtick, 19:33; test/ticks-linux a56fe61, only on this PC: a timer interrupts the main thread every 0.15 ms inside a tick and notes the game's own chain of calls; ticktree.py; the whole run with the
+   loading, 1,413 ticks in 94 s): middle 7.48 ms, mean 7.62, 95 % 10.1, longest 19.6. 70,985 samples. Outside the game's code (the port, the system) 0.45 ms. Ms a tick, with all that is called from there:
+     the update of all objects, each a coroutine with a stack of its own (67B760)   5.8
+        soldiers (165208)                                                           3.1   spread over the tick from 23 to 83 %; in it animation and movement (6B0FA8) about half
+        other objects (67B3C0 0.56, 14B660 0.38, 67B460 0.38, FE4C8 0.18, others)   2.7
+     the rest of the tick (253FB8)                                                  1.8   scripts (Lua, 3F9E90) 0.34, 085940 0.31, the rest in many small parts
+   The longest tenth (from 9.3 ms) is longer everywhere, most in 69BE8 (objects going: 0.11 -> 0.84), the scripts (0.38 -> 0.95) and 5595D8 (0.08 -> 0.68).
+   On the PC a tick is 2.2 to 2.6 ms: a third. Nothing in it is special to the Deck.
+   Frames show a blend of the last two states of the logic (upstream's docs/INPUT.md), so objects updated a frame later than others would stand still for that frame, unless the blend knows their own time.
+   The main thread's code is not held up by the translation but by data: 0.56 instructions a clock (main-thread-code-2026-12-28). Not measured for the tick alone.
+   Missed refreshes of bd-on2 (39): 34 lie 45 to 82 ms after the start of the last tick, where the frame with the tick, or its neighbour, comes to the screen (by chance 55 %).
+
 3. THE PHYSICS in the fight (physeff.py): the main thread waits 1,350 times in 45 s, middle 1.0 and 0.9 ms, longest 2.9 and 2.3; all workers' work in that time 2.3 and 1.9 ms: with four always at work half of the wait.

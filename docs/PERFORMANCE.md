@@ -9,7 +9,7 @@ stands on upstream 1.1.0. Nearly every change has a switch, so each can be tried
 change pages, so they are always current; the text around them is written by hand (2026-12-26).
 
 <!-- cards: count -->
-**56 changes in use**, 44 built but not used, 9 tried and dropped, 8 for measuring. Last card changed: 2027-01-01.
+**57 changes in use**, 43 built but not used, 9 tried and dropped, 8 for measuring. Last card changed: 2027-01-01.
 <!-- end -->
 
 Contents: [the result](#the-result) · [how a frame is made](#how-a-frame-is-made) · [what was wrong](#what-was-wrong) ·
@@ -162,6 +162,7 @@ translated code still does. C++ can read the game's memory where it is, and use 
 <!-- cards: renderer -->
 | Change | What was wrong, and what we did | Measured | Switch |
 |---|---|---|---|
+| [early-block-labels](../changes/renderer/early-block-labels.md) | Give frame memory back to the game a little sooner. | the bridge on the Deck: 85 and 180 missed refreshes to 38 and 39, 1 % low shown 43 to 53; on the PC the wait 1.17 to 0.13 ms a frame | always on |
 | [index-keep](../changes/renderer/index-keep.md) | The lists that say which corners make which triangle never change, but in every frame all 1.8 million of them were read, converted and sent to the card again. Now the finished lists stay on the card. | with vertex-keep, moving the camera: 1 % low 179 → 205 fps; shooting: 174 → 195 fps; on six cores better while shooting, 5 % worse while moving | `KZ_INDEX_KEEP=1` |
 | [program-table](../changes/renderer/program-table.md) | Two hash maps of shader programs doubled in size in the middle of a draw. Now a table of fixed size. | the longest frame 20 → 8 ms (with sets-spread) | always on |
 | [sets-spread](../changes/renderer/sets-spread.md) | When texture sets ran out, all 16,384 were searched at once. Now a few at a time, oldest first. | no more stalls of 1.1 ms while the camera moves | always on |
@@ -225,7 +226,6 @@ These work, but are not in the set we use, because the gain was too small or was
 | [decals-native](../changes/spurs/decals-native.md) | The marks that shots leave on walls are worked over in every frame; now by code of our own. | 8 to 11 → 2 to 3.5 us a job (on tape) |
 | [draw-records](../changes/renderer/draw-records.md) | For every draw the recorder told the driver anew where that draw's numbers lie. Now they are one big table, and the draw brings its place in it. Draws that differ in nothing else, as most of those into the shadow maps, go to the driver as one. | Steam Deck: recorder 1.01 → 0.88 us a draw, 65 % fewer calls; PC none |
 | [draw-unchanged](../changes/renderer/draw-unchanged.md) | Each of some 3,500 draws a frame worked out its targets, its state and its textures from scratch, though they are mostly those of the draw before. Now what has not changed is used again. | 0.2 to 0.7 of 3.7 to 4.2 ms of the drawing thread at the bridge; 1 % / 0.1 % low on the screen 182 / 161 and 203 / 179 to 212 / 188 and 237 / 198 |
-| [early-block-labels](../changes/renderer/early-block-labels.md) | Give frame memory back to the game a little sooner. | the bridge: the wait for command memory on the PC 1.17 to 0.13 ms a frame; on the Deck 85 missed refreshes to 38, 1 % low shown 45 to 53 |
 | [feeder-native](../changes/spurs/feeder-native.md) | One job hands out the 400 to 600 small jobs of each particle update, and every frame waits for it. It copied 4 MB in 10,000 pieces for that. | 880 → 107 us a run (on tape) |
 | [fewer-batches](../changes/renderer/fewer-batches.md) | The game's commands went to the graphics card in some thirty small parcels a frame, and at each border the card ran empty. Now they go in a few large ones, and the card has something to do all the time. | 4K, MSAA 4x, heavy view, uncapped: 260 to 287 frames a second, 0.1 % low 242 to 255; the card draws 429 W instead of 395 |
 | [forward-native](../changes/spurs/forward-native.md) | The list of transparent things to draw, made on the game's memory instead of copies. | 447 → 67 us a run (on tape) |
