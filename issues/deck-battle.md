@@ -24,7 +24,8 @@ docs:
 
 The user: ".5mS is still worth it, especially if it's coming at an uneven pace, but we should look into those recordings and see what's the most costly, yes." So the rest of the physics' waiting stays on the list (half of 1 ms, 30 times a second), after what costs more.
 At the bridge 6 refreshes are missed at 80 Hz and 213 at 90 (0.2.0): 11.1 ms is the edge. **The main thread does not fit** ([data](../docs/data/bridge-main-thread-2027-01-01.txt)): with the recorder on it needs 11 to 12 ms on average, over 11.1 in 41 and 55 % of the frames. Most is its own work (7.7 middle, 9.8 mean); 1.4 to 2.0 ms is waiting for a free block of command memory ([[early-block-labels]]), very unevenly; the physics 0.9. Without that wait 25 and 31 % of the frames would be over 11.1.
-**[[early-block-labels]] one block behind is built and measured** (the user: "Yes you can build that change"): 85 missed refreshes to 38 there, one run each. To do: a second pair, then on by default if it holds; after that what the main thread itself works on.
+**[[early-block-labels]] one block behind is built and measured** (the user: "Yes you can build that change"): two pairs of runs, 85 and 180 missed refreshes to 38 and 39. On by default, and in the user's version on the Deck since 19:17.
+**What is left there is the logic tick** (data, 5): 94 % of the frames over 20 ms have one in them, 7.3 ms long on the Deck (2.2 to 2.6 on the PC), beside 7 ms of ordinary work. [[giant-ticks]] has what is known about it. Next: what the tick consists of on the Deck.
 
 ## Before (2027-01-01, 00:50): the fight holds 90 Hz with the three rewrites
 

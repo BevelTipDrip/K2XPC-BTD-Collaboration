@@ -20,6 +20,12 @@ Read with tools/linux/deck/read/mainframe.py, blocks.py and a calculation from t
    Deck (90 Hz, MSAA 2x; bd-off after bd-on), without -> with: refreshes without a new picture 85 -> 38; 1 % / 0.1 % low shown 45 / 43 -> 53 / 43; calls: change from one to the next 0.45 -> 0.25 ms on average, 99 % 8.2 -> 6.0;
       over 14 ms 2.6 -> 1.2 %; 5 % to 95 % 10.5 to 12.3 -> 10.8 to 11.2 ms; longest 25.9 and 28.6. The card 10.3 and 10.1 ms a frame.
       0.2.0 had 213 in the same scene the night before (new-bridge-a; without the physics' lock), so runs of different evenings lie far apart. The waits of these two were not recorded (the path was spoilt by Git Bash).
-   Programs whose kept copy was needed: none; draws left out: none, in all four runs (each would be logged the first time).
+   Programs whose kept copy was needed: none; draws left out: none, in all runs (each would be logged the first time).
+   THE SECOND PAIR on the Deck, the other way round and with the waits recorded (bd-off2, then bd-on2; 19:10 to 19:14): refreshes without a new picture 180 -> 39; 1 % / 0.1 % low shown 43 / 32 -> 53 / 44; change from one call to the next
+      0.86 -> 0.25 ms; over 14 ms 5.1 -> 1.2 %; longest 33.4 -> 22.2; waiting for command memory on the way itself 0.45 -> 0.12 ms a frame. So with it 38 and 39 missed, without it 85 and 180.
+   On by default (17363b4): one check on the PC (bl-def, second level, 10 s standing and 10 s shooting): 237.0 / 236.3, longest 4.2, no error.
+
+5. THE LONGEST FRAMES LEFT ARE THE LOGIC TICK (bd-on2, tickframes.py; frames of the main thread from 50580 to 50580): 147 of 5,721 take over 20 ms, 94 % of them have a tick in them, 9.0 ms long on average; what it waits for there is the frame
+   before (47A68, 48B18), nothing else over 0.15 ms. An ordinary frame is 9.6 ms, 7.2 of it work. Ticks on the Deck: 966 in 64 s, middle 7.3 ms, 95 % 9.7, longest 21.5 (on the PC 2.2 to 2.6). So 7 and 9 ms of work meet in one frame of 11.1.
 
 3. THE PHYSICS in the fight (physeff.py): the main thread waits 1,350 times in 45 s, middle 1.0 and 0.9 ms, longest 2.9 and 2.3; all workers' work in that time 2.3 and 1.9 ms: with four always at work half of the wait.
