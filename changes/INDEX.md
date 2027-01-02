@@ -3,7 +3,7 @@
 One line per card. Look up without reading: `kb.py file <path>` / `find <text>` / `show <id>`.
 Format and statuses: [README.md](README.md).
 
-117 card(s).
+118 card(s).
 
 ## runtime
 
@@ -27,6 +27,7 @@ _memory, guest threads, lv2 and the cell* libraries, file system, audio, saves, 
 | [screen-rate](runtime/screen-rate.md) | active | on | candidate | Linux: the game's frame rate follows the screen again after every change of its rate, and at 59 or 62 Hz too |
 | [script-refs](runtime/script-refs.md) | active | on | candidate | KZ_SCRIPT_REFS: script objects that name a deleted game object are found in a table, not by a search |
 | [sound-rays](runtime/sound-rays.md) | active | off | submitted | KZ_SOUND_RAYS=ms: the rays that tell what muffles each sound are cast as often as on the console, not in every frame |
+| [sounds-in-turns](runtime/sounds-in-turns.md) | active | off | candidate | KZ_SOUND_TURNS: each sound is brought up to date every 33 ms in its turn, not every sound in every frame |
 | [tick-spread](runtime/tick-spread.md) | active | off | submitted | KZ_TICK_SPREAD=16: the parts of a logic tick a quarter of a tick apart |
 | [upstream-features](runtime/upstream-features.md) | active | on | no | From upstream 1.1.7 to 1.2.1: input, accessibility, character detail, ranks, launcher |
 

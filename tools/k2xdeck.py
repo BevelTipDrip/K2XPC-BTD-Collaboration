@@ -97,6 +97,13 @@ def run(a):
             sys.exit('Steam did not start the test app')
     else:
         sys.exit('no result after %d s' % limit)
+    for _ in range(8):                                              # the app ends by itself. Once (2027-01-01) its wrapper stayed when the game had long ended, and Steam thought that a game ran
+        if ssh('pgrep -f "[S]teamLaunch AppId" >/dev/null; echo $?') != '0':
+            break
+        time.sleep(2)
+    else:
+        ssh('pgrep -x K2XPC >/dev/null || pkill -TERM -f "^/home/deck/Applications/%s"' % APP)      # ours, and only when no game is left in it
+        print('the test app had to be closed by hand')
     os.makedirs(OUT, exist_ok=True)
     for kind in ('json', 'log', 'pace') + (('waits',) if a.jobs else ()):
         subprocess.run(['scp', '-q', 'deck:%s/out/%s.%s' % (THERE, a.name, kind), OUT], check=False)

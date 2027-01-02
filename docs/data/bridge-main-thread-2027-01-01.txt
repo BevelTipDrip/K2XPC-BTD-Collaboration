@@ -56,4 +56,23 @@ Read with tools/linux/deck/read/mainframe.py, blocks.py and a calculation from t
      0.29  6AEB18; 0.12 the physics steps (4E6CD0)
    In all this 1.16 ms in the port or the system. The sounds with both their parts are 1.2 ms in every frame: on the console that was 30 times a second, here 89 times.
 
+9. THE SOUNDS IN TURNS, MEASURED (feature/sounds-in-turns 13ec940, KZ_SOUND_TURNS=33; a clock around the update of each sound, in both runs; 20:17 to 20:33)
+   PC (second level, standing and shooting, 237): 0.108 -> 0.020 ms a frame in them; 228,884 updates -> 33,022, 176,131 left out. Lows: both at the cap. One run (sn-on) had a burst of 0.3 s in which the card itself was slow; not in the repeat.
+   Deck (the bridge): 0.650 -> 0.305 ms a frame; 392,953 updates -> 151,736, 257,988 left out (63 %). What is left costs more each time, as more has changed since.
+   MISSED REFRESHES DO NOT SHOW IT: without 72 (se-off), and 38 and 39 two hours before (bd-on, bd-on2, the same code); with 60 and 140 (sd-on, se-on). So runs of the same version lie between 38 and 140: 0.35 ms cannot be seen in them,
+   and the 38 and 39 of part 4 were closer together than such runs are. Without the early block labels it was 85 and 180.
+   WHY THE BRIDGE IS SO TIGHT: in all ten runs of the evening the Deck draws 14.3 to 14.7 W, its limit; the card is 87 to 93 % busy at some 1,190 MHz and needs 10.1 to 10.4 ms of 11.1, the processor runs at 2.8 to 2.9 GHz of 3.5.
+   So processor and card share one budget. CORRECTED the same evening by the user: "The graphics time is misleading, because the GPU isn't running anywhere close to its max clock, it consistently consumes less power than the CPU." The 10.3 ms are
+   at 1,190 of 1,600 MHz; at full clock it would be some 7.7 [worked out]. What holds its clock down is the power the processor takes, so the processor's work comes first, and that of all threads, not of the main thread alone.
+
+10. ALL THREADS AT THE BRIDGE, processor time a frame (from the runs' own counts of each thread; bd-on2, se-off, se-on within 0.2 ms of each other), 48 ms in all, 4.3 cores:
+      SPU workers 19.2   main thread 8.9   OUR OWN DRAWING THREADS 17.9: gpu queue 7.4, gpu reader 5.0, gpu recorder 4.4, gpu presenter 1.1   all others 2
+    On 28 December, in the second level at 57 fps: SPU workers 56.5, main 8.4, queue 7.0, recorder 5.1 (one thread fewer then). So the SPU programs fell to a third, and the drawing threads stayed.
+    By function (bf-w3, the fight in Blood Meridian the night before, all threads sampled; threads.py):
+      gpu reader    fifo_main 56 %, method 30 %, the pipe to the next thread 7 %, kernel 4 %: it reads, it does not spin
+      gpu queue     draw_now 28 %, copying (libc) 10, fprog_get 7, backend_method 6, texture_get 6, indices_kept 4, reading the clock 3, the rest in many
+      gpu recorder  the driver (radv) 77 %, libc 9, record_draws 8
+      gpu presenter the clock and libc 26 %, kernel 15, driver 14
+    By line it could not be read: that recording is of another build than the one built again for it (most samples do not lie at the start of an instruction).
+
 3. THE PHYSICS in the fight (physeff.py): the main thread waits 1,350 times in 45 s, middle 1.0 and 0.9 ms, longest 2.9 and 2.3; all workers' work in that time 2.3 and 1.9 ms: with four always at work half of the wait.
