@@ -27,7 +27,7 @@ At the bridge 6 refreshes are missed at 80 Hz and 213 at 90 (0.2.0): 11.1 ms is 
 **[[early-block-labels]] one block behind is built and measured** (the user: "Yes you can build that change"): two pairs of runs, 85 and 180 missed refreshes to 38 and 39. On by default, and in the user's version on the Deck since 19:17.
 **What is left there is the logic tick** (data, 5): 94 % of the frames over 20 ms have one in them, 7.3 ms long on the Deck (2.2 to 2.6 on the PC), beside 7 ms of ordinary work. [[giant-ticks]] has what is known about it. What the tick consists of: [[giant-ticks]].
 **The Deck is at its limit of power there** (data, 9): 14.3 to 14.7 W in every run, the card 10.3 of 11.1 ms, the processor at 2.8 to 2.9 GHz. Runs of the same version miss 38 to 140 refreshes. [[sounds-in-turns]] takes 0.35 ms off the main thread, which cannot be seen in that. **Next (the user: "I think we should keep looking at the items on the CPU side, which will let the GPU clock higher"): all threads count, as they share the power with the card.** 48 ms of processor time a frame: SPU workers 19, our own drawing
-threads 18, main 9 (data, 10). The drawing threads have not become cheaper since 28 December.
+threads 18, main 9 (data, 10). In this scene the drawing threads were 21.4 ms in 0.1.1. [[drawing-thread]] has what is next there.
 
 ## Before (2027-01-01, 00:50): the fight holds 90 Hz with the three rewrites
 

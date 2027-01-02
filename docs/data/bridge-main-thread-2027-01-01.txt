@@ -67,12 +67,27 @@ Read with tools/linux/deck/read/mainframe.py, blocks.py and a calculation from t
 
 10. ALL THREADS AT THE BRIDGE, processor time a frame (from the runs' own counts of each thread; bd-on2, se-off, se-on within 0.2 ms of each other), 48 ms in all, 4.3 cores:
       SPU workers 19.2   main thread 8.9   OUR OWN DRAWING THREADS 17.9: gpu queue 7.4, gpu reader 5.0, gpu recorder 4.4, gpu presenter 1.1   all others 2
-    On 28 December, in the second level at 57 fps: SPU workers 56.5, main 8.4, queue 7.0, recorder 5.1 (one thread fewer then). So the SPU programs fell to a third, and the drawing threads stayed.
-    By function (bf-w3, the fight in Blood Meridian the night before, all threads sampled; threads.py):
+    THE SAME SCENE BEFORE AND AFTER THE WORK OF 31 DECEMBER (corrects what stood here first, from two different scenes: "the drawing threads stayed"; the user: "We spent most of yesterday optimizing the draw recorder, how old is that data?"):
+                        fps    queue  reader  recorder  presenter   drawing   SPU    main   all
+      0.1.1             66.8    9.14    5.92      4.87       1.45     21.4    35.7    9.9   69.7
+      0.2.0             86.7    7.37    4.98      4.65       1.14     18.1    19.9    9.2   49.3
+      tonight           89.4    7.43    5.00      4.39       1.14     18.0    19.2    8.9   48.0
+    The parts of draw() at the bridge, ms a frame, 0.1.1 (2,557 draws) -> tonight (2,357): targets 0.54 -> 0.34, state and pass 1.37 -> 1.01, indices 0.61 -> 0.65, programs 0.99 -> 1.00, TEXTURES 1.56 -> 1.90, VERTICES 0.76 -> 1.01; together
+    5.85 -> 5.92. So what draw-unchanged saves there is taken up by textures and vertices, and a draw costs the same 2.5 us as before. On the PC the same work gave 1.11 -> 0.98 us a draw.
+    By function (bf-w3, the fight in Blood Meridian, 1 January 00:32, so with all that was done to drawing on the 31st; all threads sampled; threads.py):
       gpu reader    fifo_main 56 %, method 30 %, the pipe to the next thread 7 %, kernel 4 %: it reads, it does not spin
       gpu queue     draw_now 28 %, copying (libc) 10, fprog_get 7, backend_method 6, texture_get 6, indices_kept 4, reading the clock 3, the rest in many
       gpu recorder  the driver (radv) 77 %, libc 9, record_draws 8
       gpu presenter the clock and libc 26 %, kernel 15, driver 14
     By line it could not be read: that recording is of another build than the one built again for it (most samples do not lie at the start of an instruction).
+
+11. THE DRAWING THREADS BY SOURCE LINE, AND THE READER MENDED (dgpu, 20:57: 141,646 samples of the four threads in 50 s, at 1,999 a second; feature/sounds-in-turns 13ec940, built again byte for byte for the names; perfgpu.sh, lines.py)
+    gpu reader (29,473 samples): 19.3 % looking without a pause in wait_for (queue_pipe.h 29), before a label that the renderer has still to write; some 30 % comparing registers with the copy, one by one; 10 % single words (gcm.cpp 429).
+       The two places suspected before: the counter of the commands 0.5 %, the store of the read position 2.2 %.
+    gpu queue (63,499): no line has more than 3.4 %. gpu recorder: the driver 77 %. gpu presenter: nearly all in libraries.
+    WITH KZ_READER=3 (feature/reader-rests 574db5b; rd-off 21:06, rd-on 21:08), ms of processor time a frame:
+                 fps   queue  reader  recorder  presenter   drawing    SPU   main    all   card MHz   missed
+      without   88.1    7.50    5.09      4.56       1.11     18.26   19.5    9.2   49.0      1,207      125
+      with      89.0    7.32    2.18      4.28       1.13     14.92   19.3    9.1   45.3      1,193       64
 
 3. THE PHYSICS in the fight (physeff.py): the main thread waits 1,350 times in 45 s, middle 1.0 and 0.9 ms, longest 2.9 and 2.3; all workers' work in that time 2.3 and 1.9 ms: with four always at work half of the wait.

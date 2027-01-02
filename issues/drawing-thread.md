@@ -5,7 +5,7 @@ title: "The drawing thread sets the pace in heavy places: 3,500 draws, one by on
 state: open
 priority: high
 opened: 2026-12-24
-updated: 2026-12-31
+updated: 2027-01-01
 cards:
   - "[[small-textures]]"
   - "[[textures-stay]]"
@@ -24,7 +24,14 @@ docs:
   - data/f9-recorder-2026-12-24.txt
   - data/series-second-half-2026-12-24.txt
 ---
-## Now (2026-12-31, 20:40): the buffer and the merged draws are built, for the Deck
+## Now (2027-01-01, night): on the Deck textures are the dearest part, and the reader was never looked at
+
+At the bridge the four threads take 18 ms of processor time a frame (21.4 in 0.1.1), and the Deck is at its limit of power there, so all of it counts ([data](../docs/data/bridge-main-thread-2027-01-01.txt), 10).
+- **A draw costs 2.5 us on this thread, as before the work of the 31st:** targets and state are a third and a quarter cheaper, textures (1.56 to 1.90 ms a frame) and vertices (0.76 to 1.01) dearer. Why is not known yet.
+- **The reader (5.0 ms) was made on 24 December ([[queue-stages]]) and nothing was done to it since.** **[[reader-rests]], the same night: 5.09 to 2.18 ms**, all threads 49.0 to 45.3. A fifth of it was looking without a pause, a third comparing registers one by one; what had been suspected before sampling was not it.
+- The recorder (4.4 ms) is the driver for three quarters.
+
+## Before (2026-12-31, 20:40): the buffer and the merged draws are built, for the Deck
 
 [[draw-records]]: a draw's constants by a number in one buffer, and draws in a row that differ in nothing else as one call: 100,000 draws in 54,000 calls, the same picture. On the PC nothing gained (0.28 to 0.27 us a draw), as worked out before. To be measured on the Steam Deck, whose driver takes 1.9 us a draw.
 
