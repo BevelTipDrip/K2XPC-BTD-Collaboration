@@ -7,7 +7,7 @@ plain: "The thread that draws asked the card some 200 times a frame whether it w
 gain: "with probe-homes 0.13 of 2.33 ms a frame of the drawing thread (second level); asking was 7.5 % of its time"
 area: renderer
 status: active
-default: off
+default: mixed
 origin: ours
 upstream: no
 files:
@@ -56,5 +56,6 @@ that for Mesa (`may_be_done`), not for Windows. Now "card watch" waits for the f
 
 ## History and pitfalls
 
+- 2027-01-02: in the public release 0.2.0. "This PC only" and "not pushed" below were true on their day.
 - 2026-12-31: found with KZ_GPU_PROFILE (the exe's PDB has to lie beside it), built with the user's go in the test version (feature/card-watch, this PC only).
 - **2026-12-31, 12:06, in the version the user starts** (the user: "Yes, got can put those in the normal version."): `release/btd-0.1` d62aea1 (this PC only, not pushed; package play-release, the exe before it kept as K2XPC.before-probes.exe), without the boxes in pieces. Once at the bridge: 187.7 / 174.5 at the screen (1 % / 0.1 % low), 164.6 / 148.1 before. Not on the Deck.

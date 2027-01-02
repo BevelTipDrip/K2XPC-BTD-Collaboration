@@ -7,7 +7,7 @@ plain: "The mixer that puts music, speech and effects together, now code of our 
 gain: "82 → 9 us a mix (on tape)"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
 upstream: no
 files:
@@ -53,7 +53,7 @@ wws26 and wws25 fade. One run in 4.5 unpacks a frame. Formats: the heads of the 
 ## Evidence
 
 - Tape mixer 2,500 of 2,500 (45 of 45 whole jobs natively), level2 120 of 120, tasks 40 of 40; again in the merged version. 15,303 changed jobs equal, 5,697 given back; five mistakes found on the way.
-- In the game, 116 s on the way to the bridge, sound recorded with and without this and [[mp3-native]] ([data](../../docs/data/native-sound-2026-12-31.txt)): no number that is none, 0 and 1 clicks, no more silence, loudness in ten bands within 2 dB. Not listened to yet.
+- In the game, 116 s on the way to the bridge, sound recorded with and without this and [[mp3-native]] ([data](../../docs/data/native-sound-2026-12-31.txt)): no number that is none, 0 and 1 clicks, no more silence, loudness in ten bands within 2 dB. Not listened to on purpose yet, though it is on in the public releases since 0.2.0.
 
 ## History and pitfalls
 

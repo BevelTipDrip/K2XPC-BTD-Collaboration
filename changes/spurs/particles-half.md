@@ -1,7 +1,7 @@
 ---
 id: particles-half
 title: "KZ_PARTICLES_HALF=1: the particles are worked out in every second frame, spread over two"
-digest: "26 % less SPU work. The vertices need own memory and marks. A system taken out must end the update, or old bytes show through in memory used again."
+digest: "Off since f495187: no gain left after the native rewrites, and it needs particles-before. If on: a system taken out must end the update (half.cut)."
 chapter: often
 plain: "The particles were worked out in every frame. Now an update starts in every second one, with the time of both, and has two frames to finish, so the work is spread evenly."
 gain: "SPU work 27 → 20 ms a frame; on six cores 1 % low 118 → 149 fps; nothing any more after the rewrites: off since 2027-01-01"
@@ -9,7 +9,7 @@ area: spurs
 status: active
 default: off
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/154
 files:
   - runtime/src/particles.cpp
   - runtime/src/before.cpp
@@ -27,7 +27,8 @@ symbols:
 settings:
   - KZ_PARTICLES_HALF
 tests: []
-docs: []
+docs:
+  - data/bridge-main-thread-2027-01-01.txt
 issues:
   - spu-work-on-the-gpu
   - main-thread-waits
@@ -38,9 +39,11 @@ related:
   - particle-feeders
   - ray-memory
   - frames-ahead
-checked: 2026-12-25
+checked: 2027-01-02
 ---
 ## What it does
+
+**Off in our builds since f495187 (2027-01-01).** The public release 0.2.0 still has it on.
 
 The console worked the particles out 30 times a second, this port once a frame: 230 times. With the switch an update starts in every second frame (sub_4E0750), gets the time of both, and may take two frames. Meanwhile the lists show the
 update before, for two frames ([[particles-before]], which it needs). World positions stay right: only the particles' own movement comes at half the rate, some 115 steps a second.
@@ -111,4 +114,4 @@ The most there is to win (no updates at all, but a fifth of the draws missing to
 - **One frame of 298 ms** (run py6-1, six cores): the card did nothing for 295 ms and its own work was normal. Not seen again in 28 runs (longest frame there 9.7 ms). Not explained.
 - With `half.cut`: 22 loads of both levels, standing, walking, shooting, on eight and six cores, none ended early (12 of them before [[list-halves]] had its own blocks).
 - **2026-12-28, still worth it?** (the user: "it might be less critical") Yes ([data](../../docs/data/particles-half-again-2026-12-28.txt), in turns within one run): on six cores standing 1 % low 137 to 224 fps, the average from 219 to the cap, shooting 139 to 158; on eight cores nothing standing, shooting 30 late frames to 4. In an explosion on six cores no difference.
-- **2026-12-28, on the Steam Deck it is what holds 60** ([data](../../docs/data/deck-presenting-2026-12-28.txt), automatic runs, one each): second level at 60, `KZ_PARTICLES_HALF=2` (from about 55 fps on) against full rate: average 54 to 60 fps standing, 57 to 59 turning; frames shown more than 2 ms off 14.6 to 1.8 % and 10.9 to 5.5 %. With 1 it is off there (from 111 fps on). The Deck's app of that day has the older code: half rate at any frame rate.
+- **2026-12-28, on the Steam Deck it is what holds 60** (overturned: before the native particle programs and [[particle-groups]]; not measured at 60 since) ([data](../../docs/data/deck-presenting-2026-12-28.txt), automatic runs, one each): second level at 60, `KZ_PARTICLES_HALF=2` (from about 55 fps on) against full rate: average 54 to 60 fps standing, 57 to 59 turning; frames shown more than 2 ms off 14.6 to 1.8 % and 10.9 to 5.5 %. With 1 it is off there (from 111 fps on). The Deck's app of that day has the older code: half rate at any frame rate.

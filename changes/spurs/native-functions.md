@@ -9,7 +9,7 @@ area: spurs
 status: active
 default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - runtime/src/native.h
   - runtime/src/native.cpp
@@ -42,8 +42,7 @@ SPU work, [[list-transfers]]). The translated code keeps those addresses, and it
 
 **To write one:**
 
-1. Find the program and the address. On `feature/work-on-1.1.1` that is all: when the game code is loaded, the first bytes of the translated function become a jump (upstream's `replace.h`), so **no new build of the game code**.
-   On `work` (1.1.0) it has to be named in `REPLACED` of `tools/spurecomp/spurecomp.py`, and the game code built once.
+1. Find the program and the address. That is all: when the game code is loaded, the first bytes of the translated function become a jump (upstream's `replace.h`), so **no new build of the game code**.
 2. Write `bool f(native::Call& a)`: `a.word(r)`, `a.vec(r)`, `a.at(address)`, `a.quad`, `a.store`, `a.put(from, ea, size, tag)`. Return false for what it does not handle: the original does that call.
 3. Register it: `static const native::Add mine({ "wws05", 0x4C98, "KZ_LIGHT_PROBES", "light picture", f, results });`, with the switch that turns it on. `results` names what the function leaves behind: EXACT, BYTES (off by at most `near`)
    or FLOATS (relative).
@@ -67,6 +66,7 @@ game's memory, `j.manager(slot, {..})` asks the job manager. For a program that 
 
 ## Interactions
 
+- `KZ_NATIVE_CHECK` is read twice: here as a number, and by upstream's own native functions (`spu_native.cpp`, with `KZ_NATIVE=check`) as a list of names.
 - [[skin-native]] replaces a whole job and does not use this.
 
 ## Evidence

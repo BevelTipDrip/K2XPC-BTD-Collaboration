@@ -4,10 +4,10 @@ title: "KZ_COLLIDE_WHOLE, KZ_INTEGRATE_NATIVE: the common part of the physics (e
 digest: "Pairs of bodies, a thing against a mesh or parts, two meshes, two convex shapes; elf00 solver. Queue, locks, waits, new contacts stay translated. Exact."
 chapter: native
 plain: "What falls, flies and collides is worked out by two programs that the main thread waits for. Their common part is done in C++ now; in an explosion the wait is shorter."
-gain: "Steam Deck, an explosion: collisions 3.0 → 1.6 ms a frame; with all rays native, too, no missed refresh"
+gain: "collisions 255 → 131 us a run (on tape); Steam Deck, an explosion: 3.0 → 1.6 ms a frame, 2 → 0 missed refreshes (one pair, to be confirmed)"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
 upstream: candidate
 files:
@@ -36,7 +36,7 @@ checked: 2026-12-29
 ---
 ## What it does
 
-Branch feature/native-physics (05383c8 and a Linux correction, not pushed). `KZ_COLLIDE_WHOLE=1` (with `KZ_COLLIDE=1,KZ_TRIANGLES=1`): in elf01 the job over pairs of bodies, a thing against a mesh or against parts, two meshes, two convex shapes. `KZ_INTEGRATE_NATIVE=1`: in elf00 the solver's rows, and writing its results out.
+In the releases since 0.1.0. `KZ_COLLIDE_WHOLE=1` (with `KZ_COLLIDE=1,KZ_TRIANGLES=1`): in elf01 the job over pairs of bodies, a thing against a mesh or against parts, two meshes, two convex shapes. `KZ_INTEGRATE_NATIVE=1`: in elf00 the solver's rows, and writing its results out.
 
 Left to the program: elf01: shapes inside each other, the moment of touching, a triangle against an edge, numbers of new contacts, refreshing old ones, boxes of shapes, locks, the queue. elf00: row kinds 6, 9, 10, 17, 18, 23, 24 (on no tape; the handover was tried by force), row lists in pieces, building the rows, moving the bodies.
 

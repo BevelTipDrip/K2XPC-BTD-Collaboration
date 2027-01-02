@@ -4,10 +4,10 @@ title: "KZ_KDTREE_NATIVE: the rays of sounds, logic and physics, and the tree ov
 digest: "Two functions inside the translated task: 04A58 (a job of rays, wws04's 049A0) and 041B0 (the tree). The queue, its lock and the waits stay translated."
 chapter: native
 plain: "Sounds, soldiers and falling things ask with rays, too, what is in their way. Answered on the game's memory, without copies; the search tree over the world is built so, too."
-gain: "199 → 47 us a run (on tape); PC, just after an explosion: 1 % low 219 → 256 fps"
+gain: "199 → 47 us a run (on tape); PC, just after an explosion: 1 % low 219 → 256 fps (one run each)"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
 upstream: candidate
 files:
@@ -32,7 +32,7 @@ checked: 2026-12-29
 ---
 ## What it does
 
-Branch feature/native-kdtree (201edeb, 9d3160c, 2b4e0ba, not pushed). elf04 has two kinds of jobs on tape: 109 of rays and 9 that build the tree. The ray job is wws04's with other addresses: cast by [[raycast-native]], which can now give several answers a ray. The tree over some 890 things is built natively.
+In the releases since 0.1.0. elf04 has two kinds of jobs on tape: 109 of rays and 9 that build the tree. The ray job is wws04's with other addresses: cast by [[raycast-native]], which can now give several answers a ray. The tree over some 890 things is built natively.
 Who asks (3,920 rays; names inferred from their shape): sounds 2,382 (long, between ear and sources), ground checks 684, short ones of 0.7 m 820, up to four answers 34 (bullets?).
 
 Given back before anything is written: packets of four, more than 16 answers wanted, rays with hits already, coordinates from 2^20 on, unknown shapes, trees of fewer than 2 or more than 65,536 things. Job kinds 34 to 36 (a tree built by several) and 38 were never on tape and are not touched.
@@ -50,7 +50,7 @@ Given back before anything is written: packets of four, more than 16 answers wan
 
 - Tape kdtree, 120 runs: 540 us as translated, 199 with today's inner functions, **47** now (first run 616, 246, 82). A ray job copied 698 KB in; now 54 KB are read where they lie. Right to the bit in 100 runs, the other 20 with one last bit in a hit's normal, as with today's inner functions: the program's own last bit depends on rubbish in an unused lane.
 - Against the translated program: 1.2 million made-up worlds (9.5 million rays) 0 wrong; 122,653 real jobs with changed rays 0 wrong, 373 with a last bit in the normal; 200,000 made-up trees (86 million boxes) every byte the same. wws04 still right on its tapes. Test tools: `tools/spu/kdtree`.
-- In the game (2026-12-29, PC, the canisters' explosion, all native programs, one run each): no error, nothing given back, pictures as before; the sound was off: **how sounds are muffled by walls has to be heard once**; 1 % / 0.1 % low of the seconds after the explosion 219 / 205 without, 256 / 230 with (kt-on against rx-on). 
+- In the game (2026-12-29, PC, the canisters' explosion, all native programs, one run each): no error, nothing given back, pictures as before; the sound was off: **how sounds are muffled by walls has to be heard once** (not done, though it is on in the public releases since 0.1.0); 1 % / 0.1 % low of the seconds after the explosion 219 / 205 without, 256 / 230 with (kt-on against rx-on). 
 - On the Steam Deck (2026-12-29, one run each): in the explosion 3.85 to 1.14 ms of work a frame, else 2.22 to under 1; missed refreshes in it 3 to 1, too few to tell ([data](../../docs/data/deck-pacing-2026-12-28.txt), "THE COLLISION TREE NATIVE, TOO").
 
 ## History and pitfalls

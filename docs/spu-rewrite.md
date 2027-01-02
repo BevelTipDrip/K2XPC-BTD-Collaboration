@@ -46,7 +46,7 @@ descriptor or its DMA lists.
 - Bytes that a program never sets hold what was there before; a new program differs there and does no harm. Say which.
 - Several agents at once: each a checkout and a scratch folder of its own; files with common names (`b.sh`, `T.py`) have been written over.
 
-Done so far: [animation-native](../changes/spurs/animation-native.md), [reverb-native](../changes/spurs/reverb-native.md), [synth-native](../changes/spurs/synth-native.md), [particle-update](../changes/spurs/particle-update.md). Being written: [geometry-native](../changes/spurs/geometry-native.md), wws03 (feeder-native).
+Done so far (2027-01-02): nearly all; what is still translated takes 1.65 ms a frame on the Steam Deck ([spu-work-on-the-gpu](../issues/spu-work-on-the-gpu.md)). The list with what each brought: [PERFORMANCE.md](PERFORMANCE.md), "SPU code written anew in C++".
 
 ## Order of work
 

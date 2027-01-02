@@ -5,12 +5,15 @@ title: "Steam Deck: in the tank battle single frames take 30 to 42 ms, and the p
 state: in progress
 priority: high
 opened: 2026-12-31
-updated: 2027-01-01
+updated: 2027-01-02
 cards:
   - "[[less-spinning]]"
   - "[[draw-records]]"
   - "[[physics-lock]]"
   - "[[early-block-labels]]"
+  - "[[reader-rests]]"
+  - "[[soldiers-apart]]"
+  - "[[particles-before]]"
 issues:
   - "[[deck-pacing]]"
   - "[[first-release]]"
@@ -19,8 +22,20 @@ docs:
   - data/deck-battle-2026-12-31.txt
   - data/long-ticks-2026-12-31.txt
   - data/particle-crash-2026-12-31.txt
+  - data/bridge-main-thread-2027-01-01.txt
 ---
-## Now (2027-01-01, evening): the bridge is the main thread, and part of it is waiting for command memory
+## Now (2027-01-02): at 90 Hz the bridge is the hard place, and the processor's work decides
+
+- **The Deck is at its limit of power at the bridge** (14.3 to 14.7 W), so the work of all threads counts: what the processor saves, the card gets as clock ([data](../docs/data/bridge-main-thread-2027-01-01.txt), 9).
+  The user: "I think we should keep looking at the items on the CPU side, which will let the GPU clock higher".
+- **Done since 0.2.0, all in the user's version since 2027-01-02, 00:58:** [[physics-lock]], [[early-block-labels]] (waiting for command memory on the Deck 0.45 to 0.12 ms a frame), [[reader-rests]] (that thread 5.1 to 2.2 ms a frame),
+  particles in every frame without older ones (some 5 % less processor work, [[spu-work-on-the-gpu]]), [[soldiers-apart]] (32 missed refreshes to 9, in turns). All threads: 48 ms a frame on the evening of 2027-01-01, 43.4 with the new defaults (data, 10 and 17).
+- **Missed refreshes of single runs do not tell versions apart**, so "85 and 180 to 38 and 39" for the block labels (data, 4) is no proof: later runs with them missed 39 to 140 (data, 9 and 14). How to compare: [test-scenes](../docs/test-scenes.md#comparing-runs).
+- **Next:** [[giant-ticks]] (the main thread), [[drawing-thread]] (textures, the recorder), then the physics: the main thread waits some 1 ms for it, 30 times a second. The user: ".5mS is still worth it, especially if it's coming at an uneven pace".
+- **Not decided:** the rest of the physics' queue natively. By the numbers not worth it (the lock is held for 0.07 ms a frame in all); the user has not been asked yet.
+- **Not tried, by these notes:** the tank battle of the title with the versions since 2026-12-31, 20:00.
+
+## Before (2027-01-01, evening): the bridge is the main thread, and part of it is waiting for command memory
 
 The user: ".5mS is still worth it, especially if it's coming at an uneven pace, but we should look into those recordings and see what's the most costly, yes." So the rest of the physics' waiting stays on the list (half of 1 ms, 30 times a second), after what costs more.
 At the bridge 6 refreshes are missed at 80 Hz and 213 at 90 (0.2.0): 11.1 ms is the edge. **The main thread does not fit** ([data](../docs/data/bridge-main-thread-2027-01-01.txt)): with the recorder on it needs 11 to 12 ms on average, over 11.1 in 41 and 55 % of the frames. Most is its own work (7.7 middle, 9.8 mean); 1.4 to 2.0 ms is waiting for a free block of command memory ([[early-block-labels]]), very unevenly; the physics 0.9. Without that wait 25 and 31 % of the frames would be over 11.1.
@@ -34,7 +49,7 @@ threads 18, main 9 (data, 10). In this scene the drawing threads were 21.4 ms in
 [Data](../docs/data/blood-meridian-2026-12-31.txt), 6: in the user's fight 2 and 2 refreshes missed, not 7 to 37, 1 % / 0.1 % low 80 / 60, not 47 to 73 / 28 to 49; all jobs 13.0 ms a frame, not 17. Most of it is the visibility ([[visibility-native]], the level's hiders), then [[particle-update]] and [[reverb-native]]. Branch setup/blood-2026-12-31.
 
 **The physics** (the user: "start with making the heavy physics steps cheaper, I don't think we want to mess with when the game gets the physics results": so the results stay when they are). It is not heavy: a step is stalled when a worker loses its core while it holds the lock of Havok's queue (data, 7).
-**Decided (the user, 2027-01-01): the queue and its lock natively** ("#2 is the "correct" fix in my opinion, so I'd go for that"). **The lock is done: [[physics-lock]]** (feature/physics-lock, local, on by default there; not in 0.2.0). With four busy programs beside the game the main thread's waits over 4 ms halve (429 and 477 to 211 and 236), the longest from 14 and 23 to 7 and 10 ms; the missed refreshes stay (some 700), because such a load takes the time from everything. Without load: no wait over 4 ms, 9 refreshes missed.
+**Decided (the user, 2027-01-01): the queue and its lock natively** ("#2 is the "correct" fix in my opinion, so I'd go for that"). **The lock is done: [[physics-lock]]** (feature/physics-lock, on the fork since; on by default there; not in 0.2.0). With four busy programs beside the game the main thread's waits over 4 ms halve (429 and 477 to 211 and 236), the longest from 14 and 23 to 7 and 10 ms; the missed refreshes stay (some 700), because such a load takes the time from everything. Without load: no wait over 4 ms, 9 refreshes missed.
 **The rest of the queue is not worth it by these numbers**: the lock is held for 0.07 ms a frame in all. The user has not been asked about that yet.
 Not chosen: the game's threads before other programs on the Deck (rtkit, as [[less-spinning]] does for the pictures).
 Open: most of the workers' waiting (30 % of their time in the physics) is for work that is not there yet, not for the lock.
@@ -87,3 +102,4 @@ The user, 2026-12-31: "The CPU is now the limit in areas where FPS actually drop
 
 - 2026-12-31, 17:00: the particles' jobs in groups; in the test version on the PC and in the Deck's version.
 - 2026-12-31: opened; recorded; the crash after it found and mended; the bad state not reproduced.
+- 2027-01-01 to 2027-01-02: the bridge at 90 Hz by threads and parts; block labels, the reader, particles in every frame, the soldiers later.

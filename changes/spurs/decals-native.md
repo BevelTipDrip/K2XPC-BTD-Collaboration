@@ -7,7 +7,7 @@ plain: "The marks that shots leave on walls are worked over in every frame; now 
 gain: "8 to 11 → 2 to 3.5 us a job (on tape)"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
 upstream: no
 files:

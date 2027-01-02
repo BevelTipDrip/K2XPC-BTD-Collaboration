@@ -7,7 +7,7 @@ plain: "15 times a second the game thinks for all AI soldiers in one frame: what
 gain: "Steam Deck, the bridge at 90: 32 missed refreshes to 9 (two runs, in turns of 3 s)"
 area: runtime
 status: active
-default: off
+default: on
 origin: ours
 upstream: candidate
 files:
@@ -41,7 +41,7 @@ Built 2027-01-02 on `feature/soldiers-apart` (2a2bb92; later: c227be5). **On by 
 
 Once in a tick the AI manager (sub_00326920 > sub_005877B0) goes through the list of soldiers (sub_00B8A658) and calls for each: what he sees (+64), his new plan (+68), both for a third of them at each tick, carrying it out (+72), walking (+76).
 What that is and what it costs: [data, parts 19 to 21](../../docs/data/bridge-main-thread-2027-01-01.txt). With `KZ_MIND_PIECES=8` (the most pieces) the loop runs as ever, so the engine says whose turn it is, but the four functions only write their call down.
-Then the calls are done in the same order, a part in the same frame and in each one after it. [[tick-spread]]'s hook says how many frames there are: those until the next tick, but for two, one for each physics step: three at 90 fps, eight at 237, one at 60 and below (as before).
+Then the calls are done in the same order, a part in the same frame and in each one after it. [[tick-spread]]'s hook says how many frames there are: those until the next tick, but for one (the last physics step; the first may share the last soldiers' frame). With `KZ_MIND_START=0` but for two: three at 90 fps, eight at 237, one at 60 and below.
 
 ## Invariants
 
@@ -53,7 +53,7 @@ Then the calls are done in the same order, a part in the same frame and in each 
 
 ## Interactions
 
-- Only with `KZ_TICK_SPREAD`, whose hook calls it. With the switch the second part starts in the first frame after the tick, not 16 ms after it.
+- Only with `KZ_TICK_SPREAD`, whose hook calls it. The second part starts 28 ms after the tick, not 16, where enough frames are left before the next one; with `KZ_MIND_START=0` in the first frame after the tick.
 
 ## Evidence
 
@@ -65,6 +65,8 @@ Then the calls are done in the same order, a part in the same frame and in each 
 - **In pieces at once, Steam Deck: no gain shown** (one run each): 26 missed with it, 7 without; but runs of one version lie between 7 and 35. Only 2.2 pieces a tick, in the two frames right after it, which are the full ones (data, 22 and 23). Later would be better than in pieces.
 - **Forced** (`KZ_MIND_TEST=1`: at every eighth tick one soldier leaves the list and joins it while it is half done): 250 times, no crash, each struck out. In 2,012 ticks of ordinary play it never happened by itself.
 - Not shown: a soldier who is deleted for good meanwhile; the test keeps him alive.
+- **Not shown: that nobody reads what a soldier has decided before the next tick.** It is inferred from the order of the engine: what he decides is carried out by the objects' update, and that is in the tick (data, 23 and 24).
+- Not run: 60 frames a second with `KZ_MIND_START`. By the code the soldiers then come in the first one or two frames after the tick.
 
 ## History and pitfalls
 

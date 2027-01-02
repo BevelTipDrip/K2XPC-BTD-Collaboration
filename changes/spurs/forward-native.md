@@ -7,7 +7,7 @@ plain: "The list of transparent things to draw, made on the game's memory instea
 gain: "447 → 67 us a run (on tape)"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
 upstream: candidate
 files:

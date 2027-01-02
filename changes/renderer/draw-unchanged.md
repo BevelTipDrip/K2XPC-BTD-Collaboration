@@ -7,7 +7,7 @@ plain: "Each of some 3,500 draws a frame worked out its targets, its state and i
 gain: "0.2 to 0.7 of 3.7 to 4.2 ms of the drawing thread at the bridge; 1 % / 0.1 % low on the screen 182 / 161 and 203 / 179 to 212 / 188 and 237 / 198"
 area: renderer
 status: active
-default: off
+default: on
 origin: ours
 upstream: no
 files:
@@ -75,6 +75,7 @@ A register that gets another value marks the part of a draw it belongs to (`part
 
 ## History and pitfalls
 
+- 2027-01-02: in the public release 0.2.0. "This PC only" and "not pushed" below were true on their day.
 - 2026-12-31: built with the user's go in the test version (feature/draw-unchanged c3948ce, on top of release/btd-0.1 d62aea1; this PC only; package play-names, `k2xplay.py --test`), on by default there.
 - First the constants were kept by a mark ("nothing has been written to the program's page and no new commands came"). The renderer's own check "the engine overwrites inline constants between draws" failed; no capture showed it. Now they are compared.
 - 57 % of the draws change only mesh and constants, yet textures stay in 39 %: the others read pictures that are drawn (the light pass), which are not kept.

@@ -4,10 +4,10 @@ title: "Linux: the presenting thread runs in real time and sleeps until 0.12 ms 
 digest: "No sleep longer than 500 us here, or the processor takes the state it needs 350 us to leave. On Windows a sleep ends up to 0.5 ms late: there it stays awake."
 chapter: port
 plain: "The thread that hands over the pictures looked at the clock without a break for the last 1.2 ms of every frame. On the Steam Deck, where everything shares 15 watts, that was 1.7 ms of processor time a frame for nothing. Now it sleeps nearly to the end."
-gain: "Steam Deck: 0.16 to 0.09 cores; 1 of 6,000 pictures handed over late, 33 before"
+gain: "Steam Deck: 0.16 → 0.09 cores; pictures handed over late 33 → 1 of 6,000 (one run each)"
 area: present
 status: active
-default: on
+default: mixed
 origin: ours
 upstream: no
 files:
@@ -48,6 +48,7 @@ A thread that sleeps waits for its turn when it wakes and every core is busy. So
 
 ## Interactions
 
+- On by itself on Linux only. There is no entry in the table: both switches are on in the source.
 - The log's line `KZ_BEAT` counts pictures handed over more than 0.1 ms after their time though they were ready: if that rises, `KZ_AWAKE_US` is too small.
 - Windows: unchanged.
 

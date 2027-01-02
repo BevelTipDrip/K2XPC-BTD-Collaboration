@@ -7,7 +7,7 @@ plain: "The physics works on four processors because the console had no more to 
 gain: "none: the wait 1.45 → 1.33 ms, but four to five long frames in an explosion instead of none or one"
 area: spurs
 status: rejected
-default: n/a
+default: off
 origin: ours
 upstream: no
 files:

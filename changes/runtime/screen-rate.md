@@ -7,7 +7,7 @@ plain: "On the Steam Deck the screen's rate is a slider. When it is not exactly 
 gain: "on a pretended screen 60.003 a second instead of 59.940 after the fourth change; on the Deck with one change no different from before"
 area: runtime
 status: active
-default: on
+default: mixed
 origin: ours
 upstream: candidate
 files:
@@ -18,7 +18,6 @@ symbols:
   - display_next
   - presenter_for_limiter
 settings:
-  - KZ_CAP
   - KZ_ARRIVE
 tests:
   - tools/linux/screen/run.sh
@@ -37,7 +36,7 @@ With a fixed FRAME RATE the engine's blanks come from a timer that upstream move
 
 1. A changed rate is looked up at once (within 64 blanks, a second), however often it changes. Before: at every eighth look, some 8 s later, and after the fourth time never again.
 2. A rate a twentieth off fits: 60 on a screen of 59 or 62 Hz is 59 or 62 frames a second. And a rate above the screen's becomes the screen's.
-3. `KZ_CAP`, our own limiter, holds only at UNCAPPED. At a fixed rate the engine has a clock, and the two drift.
+3. `KZ_CAP`, our own limiter ([[present-thread]]), holds only at UNCAPPED. At a fixed rate the engine has a clock, and the two drift.
 
 ## Invariants
 
@@ -46,6 +45,7 @@ With a fixed FRAME RATE the engine's blanks come from a timer that upstream move
 
 ## Interactions
 
+- On by itself on Linux only, with `KZ_ARRIVE=auto`.
 - 60 on a screen of 90 Hz still runs on the timer: a frame stands for one refresh or two, which no clock can make even. The Deck's own limit has to be 60 for 60.
 - The engine measures its time step, so 59 or 62 frames a second do not change the game's speed.
 - Windows has its own following (`runtime/src/display_sync.cpp`, gcm.cpp `every`), untouched.
@@ -55,7 +55,7 @@ With a fixed FRAME RATE the engine's blanks come from a timer that upstream move
 - [Data](../../docs/data/deck-pacing-2026-12-28.txt), "THE SAME SESSION AGAINST THE LOG": the user's session. Screen 60 Hz, followed: 1.0 % of the handovers off by over 2 ms. Screen 59 Hz (50 s): 18 %, the game's own frames 40 %. Back at 60: 0.1 %.
 - After the fourth look the game's period was 16.6833 ms (the timer) for the last 21,000 frames; the screen's was 16.666.
 - `tools/linux/screen/run.sh`: a pretended screen of 90, 60, 62, 59, 60, 50, 60, 90, 60 Hz. The old code does as in the session; the new one is on the screen's rate within a second each time.
-- On the Deck (five runs at 60 Hz, one change of the rate at the start): it runs, as even as before the change. A slider moved during play is not tried yet.
+- On the Deck (five runs at 60 Hz, one change of the rate at the start): it runs, as even as before the change. A slider moved during play: tried on 2026-12-30, see the last entry below.
 
 ## History and pitfalls
 

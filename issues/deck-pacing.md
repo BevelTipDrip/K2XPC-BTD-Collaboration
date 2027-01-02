@@ -5,7 +5,7 @@ title: "The Steam Deck at 60: refreshes missed behind the game, its echo in ours
 state: in progress
 priority: high
 opened: 2026-12-29
-updated: 2027-01-01
+updated: 2027-01-02
 cards:
   - "[[present-mode]]"
   - "[[present-thread]]"
@@ -18,7 +18,17 @@ docs:
   - steam-deck.md
   - data/deck-pacing-2026-12-28.txt
 ---
-## Now (2026-12-29)
+## Now (2027-01-02): the pictures are even when the frames are ready; two things are left here
+
+- **What was ours is done** and on by itself in our releases: a frame left out instead of holding the game (`KZ_LEAVE_OUT`), the call tied to the refresh (`KZ_BEAT=3`), frames done in good time (`KZ_ARRIVE`), memory asked for ahead ([[memory-ahead]]),
+  the screen found again after changes of its rate ([[screen-rate]]). In the second level at 90 Hz 0.2.0 missed 0, 5 and 0 refreshes ([data](../docs/data/release-0.2.0-2027-01-01.txt), 1).
+- **Where refreshes are missed now the processor is late:** [[deck-battle]], [[giant-ticks]].
+- **The user compares MAILBOX and FIFO** with the Deck's limit off ("To try", below). First word, 2027-01-01: "They seemed more or less the same, but it's hard to tell, I will have to do some more testing". No runs of ours there without their word.
+- **Left with SteamOS:** some repeated pictures a minute while a done frame waits. Two leads are ruled out, one was found in the trace, 4 to 8 are open. SteamOS 3.9.8 mends lead 1, which is ruled out here; before that update
+  a baseline all the same, as it changes gamescope, kernel and driver together.
+- Never block the Deck's sleep: [[deck-black-after-tests]].
+
+## Before (2026-12-29)
 
 **The user:** "Those all seem like good leads, let's get a short summary of the research noted down in our queue so the potential leads don't get lost." The full report and its five parts lie on this PC only: `<workspace>/captures/research/`
 ("Steam Deck frame pacing"). Short form with links: [steam-deck](../docs/steam-deck.md); measurements: [data](../docs/data/deck-pacing-2026-12-28.txt).

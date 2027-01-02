@@ -4,7 +4,7 @@ kind: issue
 title: "How changes go to upstream K2XPC: licence, rules, form, whose words"
 state: open
 opened: 2026-12-22
-updated: 2026-12-29
+updated: 2027-01-02
 cards:
   - "[[game-stamp-pycache]]"
   - "[[ray-split]]"
@@ -26,7 +26,22 @@ docs:
   - data/ladder-2026-12-24.txt
   - data/series-second-half-2026-12-24.txt
 ---
-## Now (2026-12-28): the author's answer to pull request 133, checked in the code
+## Now (2027-01-02): the open pull requests stay as they are; nothing to do unless the user asks
+
+| Pull request | State (read on GitHub 2027-01-02) |
+|---|---|
+| [#133](https://github.com/dodoflump/K2XPC/pull/133) | closed by the author, as it was split into smaller ones |
+| #146 to #149: [[f9-recorder]], [[main-waits]], [[program-table]] with [[sets-spread]], [[newest-count]] with [[script-refs]] | merged on 2026-12-28 (local time), in upstream since 1.1.3 |
+| [#150](https://github.com/dodoflump/K2XPC/pull/150) to [#155](https://github.com/dodoflump/K2XPC/pull/155) | open, for upstream to take if it wants them |
+
+- **Decided (the user, 2026-12-29):** "They can pull the PRs if they want, but I won't waste further effort on constantly revising them to work with the current version". So no rebases and no answers of ours unless the user asks. Every push to those
+  branches, every comment and every new pull request needs its own go.
+- **Our own line is the base of further work**, with single corrections taken over from upstream ("Yes, carry on like that"). Releases of our own: [[first-release]].
+- **Two faults that we know of are in #152:** [[pull-request-152-faults]].
+- What the author asked for, pull request by pull request: the table of 2026-12-28 below. The rule he wrote: "Anything that changes how the game looks needs to be a menu option that's off by default."
+- Upstream has no licence file: [licence-statement](../docs/licence-statement.md). What upstream added since our base: [upstream-features](../docs/upstream-features-2026-12-31.md).
+
+## Before (2026-12-28): the author's answer to pull request 133, checked in the code
 
 "Thanks, this is really good work [...] I can't merge it as one piece. It changes a lot at once, forces a rebuild of the game code, and hasn't been tried on AMD, Intel, Linux or the Steam Deck. I'd like to take it in smaller parts instead." The user: "I want to check the validity of their comments there."
 All five points hold (branch `pr/performance-1.1.2`; the same code is in `work`):
@@ -42,9 +57,9 @@ All five points hold (branch `pr/performance-1.1.2`; the same code is in `work`)
 
 **Asked for:** separate pull requests for the F9 recorder (484d425) and the input memory (e71750a), "small, need no rebuild": both apply to 1.1.2 by themselves (9 and 12 lines). Then the tables (425e11b), "rebased so it stands alone": conflicts in pipeline.cpp and both test files.
 **Found by us on the way to the Steam Deck (2026-12-28):** pull request 133 does not link with upstream's own Linux scripts: `sub_004E0750` is hooked and still in `k2xpc_game.def` ([steam-deck](../docs/steam-deck.md)). Any part with that hook needs it.
-**The author and the user talk on Discord since 2026-12-28:** the author pauses development for a couple of days for this and thinks of an experimental branch with all of it. The user: still separate pull requests; what is directly related goes together ("if we update the hidden object behavior, or the every-other frame fix it should be one PR, not seperate ones"); the grouping is ours to decide.
+**Decided by the user, 2026-12-28:** still separate pull requests; what is directly related goes together ("if we update the hidden object behavior, or the every-other frame fix it should be one PR, not seperate ones"); the grouping is ours to decide.
 
-**The rule:** "Anything that changes how the game looks needs to be a menu option that's off by default." The author will make a new Discord. Nothing answered or opened yet: each needs the user's go.
+**The rule:** "Anything that changes how the game looks needs to be a menu option that's off by default."
 
 **Prepared on 2026-12-28, on this PC only** (each from `upstream/main` 2d95fd5; all four merge with each other without a conflict; no rebuild of the game code):
 
@@ -87,9 +102,9 @@ Texts and a draft answer to the author: `K2XPC-upstream/build/pr/` (in no repo).
 | 152 to 154 | on the experimental branch first | conflicts with 1.1.3 to be resolved |
 | 155 | waits | |
 
-**All together (the user, 2026-12-28):** "I'd like to submit all the PRs at the same time, Including the neweat performance patches and frame stabilization work." So nothing is opened until the whole set is ready: the two bugs put right, the even pacing, hidden objects and particles with their corrections, the rest of #133.
+**All together (the user, 2026-12-28; done the same day, see "the set is open upstream" above):** "I'd like to submit all the PRs at the same time, Including the neweat performance patches and frame stabilization work." So nothing was opened until the whole set was ready: the two bugs put right, the even pacing, hidden objects and particles with their corrections, the rest of #133.
 **On the rebuild (the user, 2026-12-28):** "I think the rebuild of the game code is a necessary evil, because ultimately, the trade off is much higher frame rates." So: separate pull requests, all that need one in a single release.
-Still to come: the author's review; each time one is taken, the rest moved onto it.
+(Overturned 2026-12-29, see Now: the rest is no longer moved.) Still to come: the author's review; each time one is taken, the rest moved onto it.
 
 ## Before that (2026-12-27)
 
@@ -273,3 +288,4 @@ None yet.
 - 2026-12-29, licence: upstream has none (looked up again). GitHub's terms (D.5, effective 2026-04-27) let others view and fork a public repository on GitHub, no more; D.6 (contributions under the repository's licence) needs a licence notice, so our merged ones are under none either. Nothing in GitHub's pages about a licence added later. Before any release of our own
   outside of the fork: the author's permission or a licence.
 - 2026-12-29: the author's permission from issue 49 kept word for word: [licence-statement](../docs/licence-statement.md).
+- 2027-01-02: the state put in front, in a review of all notes.

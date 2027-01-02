@@ -7,9 +7,9 @@ plain: "The level's geometry never changes but was sent to the card in every fra
 gain: "nothing in light views; in heavy ones, on top of index-keep: 1 % low 196 → 205 fps, the card 3.4 → 3.1 ms a frame"
 area: renderer
 status: active
-default: off
+default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/151
 files:
   - runtime/src/gpu/state.cpp
   - runtime/src/gpu/vk.cpp

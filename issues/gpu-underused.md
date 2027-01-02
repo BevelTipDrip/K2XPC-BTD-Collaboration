@@ -2,11 +2,13 @@
 id: gpu-underused
 kind: issue
 title: "The card is busy but under-used: 98 % usage at as little as 350 W"
-state: in progress
+state: open
 priority: high
 opened: 2026-12-30
-updated: 2026-12-30
-cards: []
+updated: 2027-01-02
+cards:
+  - "[[fewer-batches]]"
+  - "[[less-converting]]"
 issues:
   - "[[gpu-starved]]"
   - "[[graphics-beyond-the-console]]"
@@ -15,7 +17,12 @@ docs:
   - data/gpu-depth-picture-2026-12-30.txt
   - data/gpu-light-picture-2026-12-30.txt
 ---
-## Now (2026-12-30)
+## Now (2027-01-02): two of three places done; what leaves the scene pass empty is open
+
+- Done on 2026-12-30: [[fewer-batches]] (11 % less time for the card) and [[less-converting]]. The heavy view uncapped: 257 frames a second at 393 W before, 306 at 405 to 417 W after. The depth picture for hiding things stays as it is.
+- **Open:** the scene pass (0.58 ms) is only 27 % full with no unit near its limit; the conversion of the lights' alpha is left ([data](../docs/data/gpu-light-picture-2026-12-30.txt)). Nothing is running here.
+
+## Before (2026-12-30)
 
 **Looked into with Nsight the same evening, as the user asked** ("The real solution is to use profiling software to look at what the GPU does in a given frame"): [data](../docs/data/gpu-trace-2026-12-30.txt). The front end waits for a drain 74 % of the frame, 163 drains; the shader units are empty 38 % of it and at 30 % of their instructions. Three places to go for, none built:
 1. **The drains between the steps**: done, [[fewer-batches]] (feature/fewer-batches, 2026-12-30): 11 % less time for the card. Not the number of drains was it but the cuts every 100 draws.

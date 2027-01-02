@@ -2,10 +2,10 @@
 id: explosion-rays
 kind: issue
 title: "An explosion casts ten times the rays: half a second to one and a half of 7 to 10 ms frames"
-state: open
+state: done
 priority: high
 opened: 2026-12-26
-updated: 2026-12-26
+updated: 2027-01-02
 cards:
   - "[[ray-memory]]"
   - "[[ray-split]]"
@@ -19,7 +19,13 @@ docs:
   - data/physics-native-2026-12-26.txt
   - data/native-physics-and-player-build-2026-12-26.txt
 ---
-## Now (2026-12-26)
+## Now (2027-01-02): done
+
+With the ray casts, the collision tree and the physics as native programs ([[raycast-native]], [[kdtree-native]], [[physics-native]]) the canisters' explosion missed 50 refreshes on the Steam Deck at 60 before, then 2, then 0 (one run; [[deck-pacing]]).
+On this PC 0.2.0: 1 % / 0.1 % low 237.0 / 236.1, longest frame 4.4 ms ([release 0.2.0](../docs/data/release-0.2.0-2027-01-01.txt), part 2).
+Left over: the main thread still waits for the physics some 1 ms, 30 times a second: [[deck-battle]]. Collecting a physics step one frame later (below, "Next", 1) was never looked at. Six cores were not measured again.
+
+## Before (2026-12-26)
 
 The user, after 12 minutes with the pile gone: "When blowing the canisters, the explosion still makes massive massive set of spikes." and "they were out of view when it happened, and the spikes still showed up".
 
@@ -51,3 +57,7 @@ The user, after 12 minutes with the pile gone: "When blowing the canisters, the 
 The user: "Where do you get "did not reach the screen" from? RTSS as I have it set up is measuring present". Right: **the present calls are uneven**, 4.9 and 3.5 ms among 4.2. Each still makes its time (called at least 1.7 ms early, released evenly, one refresh a frame, even).
 But the game's own step of time is as uneven as the calls (42 % off by some 0.66 ms), and everything that moves goes by it: up to 0.8 ms wrong in an evenly shown picture. ([Data](../docs/data/explosions-2026-12-26.txt), I.) To find: what makes the main thread begin a frame 0.66 ms early or late
 when there is little to do. [[even-pace]] gives the game an even step, as far as known.
+
+## Timeline
+
+- 2027-01-02: closed, in a review of all notes.

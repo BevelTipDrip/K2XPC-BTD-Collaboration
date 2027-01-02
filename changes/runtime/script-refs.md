@@ -2,14 +2,14 @@
 id: script-refs
 title: "KZ_SCRIPT_REFS: script objects that name a deleted game object are found in a table, not by a search"
 digest: "Noting a new userdata must cost next to nothing: hash lists by pointer made the scripts 2 ms a tick slower. Never build the table by a search (0.6 ms)."
-chapter: hidden
+chapter: often
 plain: "Each time an object disappeared, the game went through all objects of its script engine to clear the references to it. Now a small table leads straight to them."
 gain: "A tick in which something is deleted: 4.3 to 3.6 ms on average; one search 576 us, the table 4 us. Nothing in ticks without a deletion"
 area: runtime
 status: active
 default: on
 origin: ours
-upstream: candidate
+upstream: accepted 1.1.3
 files:
   - runtime/src/ppu_native.cpp
   - runtime/src/replace.cpp

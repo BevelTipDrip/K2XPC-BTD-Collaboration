@@ -1,5 +1,8 @@
 # Test plan: input to screen, and frame pacing, the author's K2XPC 1.1.4 against ours
 
+**Since then (2027-01-02):** the delay was measured with `tools/k2xe2e.py`, not with the `k2xlatency.py` planned below, which was wrong for those runs
+([data](data/upstream-1.3.1-2027-01-01.txt), 3). Where it stands: [input-latency](../issues/input-latency.md).
+
 Written 2026-12-29. Nothing was built or run for it. "Ours" is `test/even-beat` ccbce64, on the author's 1.1.2.
 Every statement about behaviour is marked: **[code]** read in the code (file:line; "his" = `upstream/main`, else ours), **[meas]** measured (source), **[infer]** concluded or assumed, not checked.
 "From old recordings" = worked out for this plan from finished `.pace` files in `captures/auto`; no new run.

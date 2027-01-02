@@ -4,10 +4,10 @@ title: "KZ_SKIN_GROUPS: skinning as whole native jobs that take the next ones fr
 digest: "Job::next takes a neighbour off the job manager's list, before manager(0x44) only. Look at all of a job before it is taken: there is no way back afterwards."
 chapter: native
 plain: "Getting a body's bones ready was 70 small jobs a frame, each with 18 KB copied first and a trip through the job manager. Now one job reads where the data lies and does the next ones on the list as well."
-gain: "skinning jobs 0.26 → 0.09 ms a frame, all SPU work 3.6 → 3.2 (PC at 60)"
+gain: "PC at 60: skinning jobs 0.26 → 0.09 ms a frame, with the job managers 3.6 → 3.1 to 3.3 in all (three runs); Steam Deck 13.4 → 12.8 (one pair, to be confirmed)"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
 upstream: no
 files:
@@ -30,10 +30,13 @@ issues:
   - "[[deck-battle]]"
 depends_on:
   - "[[native-functions]]"
+supersedes:
+  - "[[skin-native]]"
 related:
   - "[[skin-native]]"
   - "[[skin-card]]"
   - "[[particle-groups]]"
+checked: 2027-01-02
 ---
 
 # KZ_SKIN_GROUPS: skinning jobs that take their neighbours

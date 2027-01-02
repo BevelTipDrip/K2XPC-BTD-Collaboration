@@ -47,7 +47,7 @@ checked: 2026-12-31
 
 The user, 2026-12-31, on the list of [upstream's features](../../docs/upstream-features-2026-12-31.md): the mouse in vehicles "seems worth doing", the zoom "it's worth checking if his implementation is correct, and then pulling it in", HEAD BOB, VIBRATION STRENGTH, CHARACTER DETAIL ("investigating how he does it (we don't want to break culling)"), ranks, shortcut and folder: yes. The package without Python: "I'm fine skipping it".
 
-- Merged by lines, and word by word inside the conflicts, from v1.1.6 to v1.2.1 (feature/upstream-1.2.1, ace96be, this PC only). Not taken: its frame pacing, 4096 SOFT, the tidying of Python files, the package without Python.
+- Merged by lines, and word by word inside the conflicts, from v1.1.6 to v1.2.1 (feature/upstream-1.2.1, ace96be; in release 0.2.0). Not taken: its frame pacing, 4096 SOFT, the tidying of Python files, the package without Python.
 - **The zoom is right**: turning times tan(half the angle seen) / tan(half the angle from the hip), the angle being the one that is drawn; so the same way of the hand is the same way on the screen at any zoom. AIM SENSITIVITY comes on top and starts anew at 100 once.
 - **CHARACTER DETAIL does not touch culling**: it scales the distance by which a soldier's parts choose their model (sub_004654A0).
 - `K2XPC Skip Launcher.exe` is gone from the package; the shortcut is called "Killzone 2 (K2XPC BTD)", as an official one may stand beside it.

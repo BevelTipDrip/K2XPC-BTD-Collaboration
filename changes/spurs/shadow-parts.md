@@ -7,9 +7,9 @@ plain: "The commands for the sun's shadows were written by one core and were the
 gain: "With shared visibility, without a limit, 8 cores, two frames ahead: 1 % low 223 to 251 standing, 204 to 227 swinging, 211 to 235 fps shooting. One frame ahead: nothing"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
-upstream: candidate
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - runtime/src/halves.cpp
   - runtime/src/halves.h

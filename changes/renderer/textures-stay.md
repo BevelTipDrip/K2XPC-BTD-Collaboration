@@ -9,7 +9,7 @@ area: renderer
 status: active
 default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/151
 files:
   - runtime/src/gpu/texture.cpp
   - runtime/src/gpu/pipeline.cpp

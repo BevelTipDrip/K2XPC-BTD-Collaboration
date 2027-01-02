@@ -1,15 +1,15 @@
 ---
 id: decals-first
 title: "KZ_DECALS_FIRST=1: while the main thread waits for the decals' jobs, their queue goes first"
-digest: "Only with KZ_PARTICLES_BEFORE: the two waits hide each other, 0.9 ms each. Together smoky 4.5 to 4.2 ms a frame, the main thread has 2 ms to spare."
+digest: "Raises jm_gfx only while the main thread waits in sub_45AA00. On without particles-before since f495187: the native particle update is no longer the long wait."
 chapter: waits
 plain: "The main thread waited 0.9 ms a frame for 0.1 ms of decal work that stood in line behind 500 particle jobs. While it waits, the decals' list goes first."
-gain: "with particles-before: frame 4.5 → 4.2 ms, 1 % low 170 → 182 fps"
+gain: "in December, with particles-before: frame 4.5 → 4.2 ms, 1 % low 170 → 182 fps; not measured alone since the rewrites"
 area: runtime
 status: active
-default: off
+default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - runtime/src/decals.cpp
   - runtime/src/spurs.cpp
@@ -31,7 +31,7 @@ related:
   - "[[particle-feeders]]"
   - "[[queue-stages]]"
   - "[[wait-audit]]"
-checked: 2026-12-24
+checked: 2027-01-02
 ---
 ## What it does
 
@@ -50,9 +50,9 @@ With `KZ_DECALS_FIRST=1` jm_gfx goes before all other workloads for as long as t
 
 ## Interactions
 
-- **On without [[particles-before]] since 2027-01-01** (f495187): with the rewrites the particle update is no longer the long wait behind it. The digest above is of December.
+- **On without [[particles-before]] since 2027-01-01** (f495187): with the rewrites the particle update is no longer the long wait behind it. Not measured by itself since.
 
-- **Alone it wins nothing:** the main thread then waits at the next place, for the particle update (sub_4E0E00), 0.98 ms and not 0.20. [[particles-before]] removes that one. And that one alone won nothing for the same reason.
+- **In December it won nothing alone:** the main thread then waits at the next place, for the particle update (sub_4E0E00), 0.98 ms and not 0.20. [[particles-before]] removes that one. And that one alone won nothing for the same reason.
 - The game's side then has time in hand, and the command thread is the limit: [[queue-stages]] helps now.
 
 ## Evidence
@@ -75,4 +75,4 @@ With `KZ_DECALS_FIRST=1` jm_gfx goes before all other workloads for as long as t
 ## History and pitfalls
 
 - 2026-12-24: found by sampling the main thread: 1.0 ms a frame outside the game's code under sub_51B7B8, in a function known only by its stack frame of 2,016 bytes. The wait recorder had left it out, as each sleep is 1 us ([[wait-audit]]).
-- Seen in one place of one level. Not played by the user yet: look at bullet marks and scorch marks.
+- On in the versions the user has played since 2026-12-26; bullet marks and scorch marks were not looked at by themselves.

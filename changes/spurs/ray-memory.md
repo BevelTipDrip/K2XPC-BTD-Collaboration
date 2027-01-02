@@ -9,7 +9,7 @@ area: spurs
 status: active
 default: off
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - runtime/src/ray_memory.h
   - runtime/src/spurs.cpp
@@ -84,11 +84,11 @@ Every particle casts a ray in every drawn frame, about 1,000 a frame at 10 us ea
 - **35 s a view, 22:14** ([data](../../docs/data/long-runs-2026-12-23.txt)), before the limiter, all else on: smoky 1 % / 0.1 % low 126 / 111 without it, **133 / 121** with it (40 s: 138 / 124), p50 6.26 to 5.7 ms. Light 184 / 156 without,
   174 / 149 with, 3.7 and 5.2 long frames a second: **no gain in the light view**; the 12 second runs above said otherwise, and one run there differs from the next by 10 %.
 - SPU work a frame at the smoky spot 49.3 to 41.7 worker-ms, the ray casts 14.0 to 6.8.
-- SPURS suite off and on: 0 failed (it does not run this program). Pictures of both views: the same. **Not played by the user yet.**
+- SPURS suite off and on: 0 failed (it does not run this program). Pictures of both views: the same. On in the versions the user played from 2026-12-23 to 31; not looked at by itself.
 
 ## History and pitfalls
 
 - 2026-12-23: built, run, merged into `work`.
 - A check mode must not learn from the rays it only casts to compare, or every answer is one frame old and old ones are never tested.
 - `min`, `max`, `far` and `near` are macros of the Windows headers.
-- 2026-12-31: **off by default.** The user: "Is it even necessary with the SPU re-writes? It looks like it's technically cheaper to turn it off now." In an explosion on the PC the ray jobs take 1.58 ms a frame without it, 1.87 with it ([data](../../docs/data/cheaper-work-2026-12-31.txt), 1); on the Deck's way to the bridge no difference. The sounds' rays (`KZ_SOUND_RAYS`) and [[ray-split]] are switches of their own and stay on. On the Deck in the explosion 5.41 ms without it, 6.56 with it (4d).
+- 2026-12-31: **off by default.** The user: "Is it even necessary with the SPU re-writes? It looks like it's technically cheaper to turn it off now." In an explosion on the PC the ray jobs take 1.58 ms a frame without it, 1.87 with it ([data](../../docs/data/cheaper-work-2026-12-31.txt), 1); on the Deck's way to the bridge no difference. The sounds' rays (`KZ_SOUND_RAYS`) and [[ray-split]] are switches of their own and stay on. On the Deck in the explosion 5.41 ms without it, 6.56 with it (4d; one pair, to be confirmed).

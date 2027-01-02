@@ -49,22 +49,24 @@ Commit at each tested milestone. Ask before every push of code; `kb` is pushed w
 | Branch | What | Rewriting it |
 |---|---|---|
 | `main` | upstream's `main`, nothing of ours | never |
-| `work` | everything we try and measure, on top of `main`; the player package is built from it. Not a version for others | never once pushed |
-| `feature/<topic>`, `fix/<topic>` | one piece of work, from `work`, merged back and deleted when it is done | fine until pushed |
+| `work` | everything we tried and measured until 2026-12-28, on upstream 1.1.2; contained in our current line | never once pushed |
+| **our current line** | `code_line` in `kb.json`, since 2027-01-02 `feature/soldiers-apart`: what the user plays and what is measured. Each new piece of work is a `feature/` branch on top of the one before | never once pushed |
+| `release/btd-<version>`, tags `btd-<version>` | our releases: 0.1.0, 0.1.1, 0.2.0 ([first-release](../issues/first-release.md)) | never |
+| `feature/<topic>`, `fix/<topic>` | one piece of work, from our current line | fine until pushed |
 | `to-upstream/<topic>` | one change for upstream, from `upstream/main`, without our other changes | fine until a pull request uses it |
 | `kb` | the knowledge base; no code | never |
 
 Remote `origin` is the fork on GitHub, github.com/BevelTipDrip/K2XPC-BTD-Collaboration, **public** (2026-12-22): it holds
-`main` (upstream's 1.0.7 since 2026-12-22) and `kb`. Pushing a branch there publishes it. `main` and `work` are there
-(2026-12-23). Before each push, check that nothing of the game
+`main` (upstream's 1.0.9), `work`, `kb`, our line with the branches under it, the releases and the branches of the pull requests. Pushing a branch there publishes it. Before each push, check that nothing of the game
 goes up (AGENTS.md).
 
-**Since 2026-12-23** (the user's go): the user wants pull requests upstream, no version of their own ([upstream-contributions](../issues/upstream-contributions.md)). `main`
+**Since 2026-12-29** (the user): our own line is the base of further work, and the open pull requests stay as they are ([upstream-contributions](../issues/upstream-contributions.md)).
+
+Before that, since 2026-12-23 (the user's go): the user wants pull requests upstream, no version of their own ([upstream-contributions](../issues/upstream-contributions.md)). `main`
 and `work` are on the fork. The nine older `feature/` branches lie one on top of the other and are all contained in `work`; they stay on this PC until the user says to
 delete them.
 
-Merge a finished branch into `work` with a merge commit (`--no-ff`) when it has several commits, or fast-forward when it
-has one.
+When the line goes on in another branch, set `code_line` in `kb.json` and the first lines of [START-HERE](START-HERE.md).
 
 ## Taking in an upstream release
 

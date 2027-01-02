@@ -24,6 +24,12 @@ settings:
   - KZ_ROUNDS
   - KZ_TAPE_COLD
   - KZ_TAPE_WHY
+  - KZ_TAPE_RARE
+  - KZ_TAPE_EACH
+  - KZ_TAPE_DIFFERS
+  - KZ_TAPE_UNSET
+  - KZ_TAPE_PROFILE
+  - KZ_TAPE_RVA
 tests: []
 docs:
   - spu-rewrite.md

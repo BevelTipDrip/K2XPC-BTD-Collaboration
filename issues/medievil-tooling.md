@@ -2,14 +2,19 @@
 id: medievil-tooling
 kind: issue
 title: "MediEvil's skills and capture tools working on K2XPC"
-state: in progress
+state: done
 opened: 2026-12-22
-updated: 2026-12-22
+updated: 2027-01-02
 cards: []
 docs:
   - study-medievil-tools.md
 ---
-## Now (2026-12-22)
+## Now (2027-01-02): done
+
+The skills and tools came over on 2026-12-22 and have been used on K2XPC since: WPR and PresentMon ([data](../docs/data/cap-fight-2026-12-27.txt), [[even-pace]]), Nsight Graphics ([data](../docs/data/gpu-trace-2026-12-30.txt)).
+Left over: point 2 below, K2XPC's frames in ETW's time. By these notes it was not built; it stands in [open-threads](../docs/open-threads.md).
+
+## Before (2026-12-22)
 
 The user: "take a look at the MediEvil project and the associated skills/tools that uses, we'll want to be able to
 leverage them here." Inventory and what came over: [study-medievil-tools](../docs/study-medievil-tools.md).
@@ -44,3 +49,4 @@ Next, in order, once K2XPC runs:
 ## Timeline
 
 - 2026-12-22: opened; study written; skills and tools copied and adapted.
+- 2027-01-02: closed, in a review of all notes.

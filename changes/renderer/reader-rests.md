@@ -4,7 +4,7 @@ title: "KZ_READER: the thread that reads the commands sleeps while it waits, and
 digest: "A fifth of its time was looking for the other thread without a pause, a third comparing registers one by one. Measure by the thread's own time, never by misses."
 chapter: often
 plain: "The thread that reads the game's drawing commands kept a core busy while it waited for the next thread, and looked at each setting one by one to see whether it had changed. Now it rests while it waits and looks at eight at a time."
-gain: "the Steam Deck at the bridge: this thread 5.09 to 2.18 ms of processor time a frame, all threads 49.0 to 45.3"
+gain: "the Steam Deck at the bridge: this thread 5.09 → 2.18 ms of processor time a frame (4.93 and 5.00 in two other runs without it); all threads 49.0 → 45.3: one pair, to be confirmed"
 area: renderer
 status: active
 default: on

@@ -7,7 +7,7 @@ plain: "The list of what to draw was made from 4 MB of data that was copied in a
 gain: "3.3 → 0.4 ms a run (on tape)"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
 upstream: candidate
 files:

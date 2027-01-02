@@ -3,11 +3,11 @@ id: visibility-native
 title: "KZ_VISIBILITY_NATIVE: the visibility program (elf13) natively as a whole"
 digest: "Views sorted with the program's own quicksort. Whoever does SPU arithmetic outside spu_run must set its rounding (cut off). =2, =3 compare in the game."
 chapter: native
-plain: "In every frame it is worked out anew which things of the level can be seen. To be done on the game's memory, without copies."
-gain: "Steam Deck: 4.2 → 2.1 ms a frame, in every frame; 151 → 62 us a run on tape"
+plain: "In every frame it is worked out anew which things of the level can be seen. That is done on the game's memory now, without copies."
+gain: "151 → 62 us a run on tape; Steam Deck: 4.2 → 2.1 ms a frame (one run without, two with: to be confirmed in cycles)"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
 upstream: candidate
 files:
@@ -16,6 +16,8 @@ files:
 symbols: []
 settings:
   - KZ_VISIBILITY_NATIVE
+  - KZ_VISIBILITY_PIECES
+  - KZ_VISIBILITY_TAPE
 tests: []
 docs:
   - spu-rewrite.md
@@ -32,7 +34,7 @@ checked: 2027-01-01
 ---
 ## What it does
 
-Branch feature/native-visibility (299597a, not pushed), merged in test/even-beat (4ad0bea). All of elf13: zones, portals, volumes, the boxes of the things, each thing's little program (level of detail, fading), the meshes; for the picture (bits 100: three lists, then elf11), the sun and lamps (bits 300: the mesh list, then elf06). Everything is read
+In the releases since 0.1.0. All of elf13: zones, portals, volumes, the boxes of the things, each thing's little program (level of detail, fading), the meshes; for the picture (bits 100: three lists, then elf11), the sun and lamps (bits 300: the mesh list, then elf06). Everything is read
 where it lies; the task no longer copies its image into the local store (225 KB a run).
 
 Given back before anything is written: volumes with more than six sides or not sorted by level, malformed levels or trees, more than 256 volumes in view. The log names the reason.

@@ -1,7 +1,7 @@
 ---
 id: particles-before
 title: "KZ_PARTICLES_BEFORE: the draw lists read the particles of the update before, so nobody waits for this one"
-digest: "A request may point at a thing that dies with its system, not at the system (kind 4): carry those out before anything is taken out. Only with KZ_DECALS_FIRST."
+digest: "Off since f495187: some 5 % more processor work on the Deck, no gain on the PC. If on: carry requests of kind 4 out before anything is taken out."
 chapter: waits
 plain: "The draw lists waited until this frame's particles were worked out. Now they show the previous state, from a copy of just the bytes that the update overwrites."
 gain: "nothing alone (the same wait was hidden behind the decals'); on the Deck it costs 5 % of the processor work: off since 2027-01-01"
@@ -9,7 +9,7 @@ area: runtime
 status: active
 default: off
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - runtime/src/before.cpp
   - runtime/src/before.h
@@ -24,12 +24,12 @@ symbols:
   - sub_00050580
 settings:
   - KZ_PARTICLES_BEFORE
-  - KZ_FRAME_AHEAD
 tests: []
 docs:
   - data/hzb-2026-12-25.txt
   - data/particles-before-2026-12-24.txt
   - data/particle-crash-2026-12-31.txt
+  - data/bridge-main-thread-2027-01-01.txt
 issues:
   - "[[main-thread-waits]]"
   - "[[cpu-one-frame-ahead]]"
@@ -41,9 +41,12 @@ related:
   - "[[particle-feeders]]"
   - "[[frame-ahead]]"
   - "[[frames-ahead]]"
-checked: 2026-12-25
+  - "[[idle-looks]]"
+checked: 2027-01-02
 ---
 ## What it does
+
+**Off in our builds since f495187 (2027-01-01).** The public release 0.2.0 still has it on.
 
 In `work` since 2026-12-24, 03:05 (commit e0802d6, with [[decals-first]]). The test of the overlap with the next frame is on branch `feature/particles-before` only (0ffe9ae).
 
@@ -68,6 +71,7 @@ In `work` since 2026-12-24, 03:05 (commit e0802d6, with [[decals-first]]). The t
 
 ## Interactions
 
+- [[list-transfers]] and [[particles-half]] do something only with it. If it is on again, [[decals-first]] has to be on, too: the two waits hide each other.
 - [[particle-feeders]] had already taken most of the wait away: that is why nothing is left to win.
 - Every transfer of these programs goes through the runtime (`c.mem` null), which costs them time.
 - With [[frame-ahead]] neither the number at +18 nor the blocks' frame need a change: there the lists show their own frame's particles, and what is kept is of the next update.
@@ -76,7 +80,7 @@ In `work` since 2026-12-24, 03:05 (commit e0802d6, with [[decals-first]]). The t
 
 **2027-01-01, on the Deck it costs more than it gives** ([data, part 14](../../docs/data/bridge-main-thread-2027-01-01.txt); the bridge fight at 90, one run each, same build): off 42.3 ms of processor time a frame, on 45.3, of it
 1.3 in `before.cpp`; missed refreshes 9 in a minute, and 39 to 140 in the seven runs of that evening with it on. The main thread waits 3.05 ms a frame, 2.63 with it. On the PC without a limit no difference (the card is the limit there).
-Repeated the same evening (part 15): with `KZ_SPINS=10` too 41.4 ms and 12 missed, as it is 44.9 and 40. Off also takes [[particles-half]] away, which needs it and works from 111 fps on only; that is no loss any more (part 16).
+Repeated the same evening (part 15): with `KZ_SPINS=10` ([[idle-looks]]) too 41.4 ms and 12 missed, as it is 44.9 and 40. Off also takes [[particles-half]] away, which needs it and works from 111 fps on only; that is no loss any more (part 16).
 **Off in our builds since f495187** (feature/particles-each-frame; the user: "Yes, you can do all of that, the deck is awake."). The code stays behind its switch. With the new defaults 43.4 ms and 35 missed
 (part 17): in processor cycles some 5 % less work, not 3.5 ms; missed 9, 12, 35 and 20 without it, 39 to 140 in eight runs with it.
 
@@ -95,7 +99,7 @@ All in [the data](../../docs/data/particles-before-2026-12-24.txt); 12 seconds a
 
 ## History and pitfalls
 
-- **2026-12-31: a second crash of this switch, found, forced and mended** (e76a28c, in release/btd-0.1, not pushed, and in the user's versions on PC and Deck since 2026-12-31, 02:15; [data](../../docs/data/particle-crash-2026-12-31.txt)). The user on the Deck, in the cut scene after the tank battle. A request of kind 4 is about something that moves a system's particles (class FA9074), not about the system, so strike_out did not know it, and it goes with its system. Now it is carried out as soon as the jobs are done. **Release 0.1.0 has the fault, and so has upstream's pull request 152** (the switch is on by itself there).
+- **2026-12-31: a second crash of this switch, found, forced and mended** (e76a28c, in the releases from 0.1.1 on, and in the user's versions on PC and Deck since 2026-12-31, 02:15; [data](../../docs/data/particle-crash-2026-12-31.txt)). The user on the Deck, in the cut scene after the tank battle. A request of kind 4 is about something that moves a system's particles (class FA9074), not about the system, so strike_out did not know it, and it goes with its system. Now it is carried out as soon as the jobs are done. **Release 0.1.0 has the fault, and so has upstream's pull request 152** (the switch is on by itself there).
 - **2026-12-25: a crash since the first day of this switch, found and closed** (3649cfb). The game ended in sub_4DE7D8 once in 138 runs: a request about a system that was gone. Forced on purpose the game ends after 2 to 8 systems,
   with the fix 150 to 200 go through ([data](../../docs/data/hzb-2026-12-25.txt)). In ordinary play the logic hardly ever does it (0 of 400 while shooting); the log says so when it does ("the game took out particle system").
   **A rare crash is proven by forcing its cause, not by runs without it:** two explanations before this one fitted the stack as well.

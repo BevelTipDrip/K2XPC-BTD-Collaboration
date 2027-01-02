@@ -7,7 +7,7 @@ plain: "Every particle system is moved on by a job that copied up to 9 KB in for
 gain: "5.1 → 0.8 us a job; nothing is given back any more (131,000 in two minutes before)"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
 upstream: candidate
 files:

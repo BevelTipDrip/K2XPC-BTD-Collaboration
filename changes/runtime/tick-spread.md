@@ -1,15 +1,15 @@
 ---
 id: tick-spread
-title: "KZ_TICK_SPREAD=16: the parts of a logic tick a quarter of a tick apart"
-digest: "Holds back the tick's 2nd part and its physics steps, by frames; what is left when the next tick is due makes that frame the longest. Never while F24A48 is 0."
+title: "KZ_TICK_SPREAD=16: the parts of a logic tick spread over the frames to the next"
+digest: "Holds back the tick's 2nd part and physics steps, by frames; with KZ_MIND_START (on) the 2nd part waits 28 ms, not 16. Never while F24A48 is 0."
 chapter: often
-plain: "The game's logic runs 15 times a second, in four pieces that were spread over 67 ms on the console. At 240 fps they fell into frames right after one another. Now they come a quarter of a tick apart."
+plain: "The game's logic runs 15 times a second, in four pieces that were spread over 67 ms on the console. At 240 fps they fell into frames right after one another. Now they are spread over the time until the next tick."
 gain: "long frames 7.2 → 3.9 a second, 1 % low 178 → 188 fps"
 area: runtime
 status: active
-default: off
+default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - runtime/src/tick.cpp
 symbols:
@@ -28,7 +28,8 @@ related:
   - "[[decals-first]]"
   - "[[main-waits]]"
   - "[[queue-stages]]"
-checked: 2026-12-24
+  - "[[soldiers-apart]]"
+checked: 2027-01-02
 ---
 ## What it does
 
@@ -41,6 +42,8 @@ The game's logic runs in ticks, 15 a second, and the scheduler (sub_002578D0, on
 | first physics step, 1/30 s (sub_004E6CD0) | the word +336, steps done since the tick, is 0 | 33 | 4 | 32 |
 | second physics step | +336 is 1 | 67, right before the next tick | 8 | 48 |
 
+**With [[soldiers-apart]] (on by itself since c0caa59) the second part waits for 28 ms, not 16,** comes in pieces, and the physics steps come after the last of them. The table is for this switch alone.
+
 At 240 fps that was 5.9 ms of extra main-thread work in three frames in a row, then ten frames without any. When the next tick is due, the scheduler first does all that is missing, in the same order: a later piece is
 something the engine is made for.
 
@@ -48,6 +51,7 @@ The hook on sub_00255028 (called right before the scheduler looks at the tick) h
 
 ## Invariants
 
+- **While soldiers are left no physics step begins** (`minds_left`, [[soldiers-apart]]), whatever its own time: the order is tick, soldiers, first step, second.
 - **Nothing may be left when the next tick is due**: the scheduler does it in the same frame as the tick. So a piece's place is counted from frame start to frame start with half a frame's grace, and it waits only as long as enough frames are
   left (`left`, `s.length`). Three pieces need three frames: below some 45 frames a second they come together, as without this. Watch "N ticks, M of them after catching up" in the log: M should be next to nothing at any frame rate.
 - **Nothing is held back while the word at F24A48 is 0.** It points to Havok's snapshot of the world that ray queries search. A physics step throws it away at its start (sub_00508098) and the next is made after it, so a new world has none
@@ -57,8 +61,9 @@ The hook on sub_00255028 (called right before the scheduler looks at the tick) h
 
 ## Interactions
 
+- [[soldiers-apart]] hangs in this hook (`minds_go`) and takes the place of the second part's 16 ms.
 - It pays because the main thread has time in hand in ordinary frames ([[decals-first]], [[frames-ahead]]): each piece now meets a rested lead.
-- The second part of the logic runs up to 16 ms after the tick, not 4: later than upstream at high frame rates, earlier than on the console. Input is read in the tick itself, which has not moved.
+- The second part of the logic runs up to 16 ms after the tick (28 with the soldiers' switch), not 4: later than upstream at high frame rates, earlier than on the console. Input is read in the tick itself, which has not moved.
 
 ## Evidence
 
@@ -83,7 +88,7 @@ The hook on sub_00255028 (called right before the scheduler looks at the tick) h
 - 2026-12-24: found by sorting the long frames by their place in the tick. Built, run, merged into `work`.
 - First version: crash in the menu's scene, at the first tick of the first world (read through 0 in sub_00509148). Holding back only the logic part ran; only the steps crashed; all but the first 30 ticks ran. Then the pointer was found.
 - **A listing that drops lines misleads:** `fnr.sh` leaves out lines with xer_ca, and with them the subtraction that makes +336 "steps done" and not "steps to do".
-- Not played by the user yet. To look at: bodies and debris that physics moves, doors, lifts, vehicles.
+- On in the versions the user has played since 2026-12-26; not looked at by itself. To look at: bodies and debris that physics moves, doors, lifts, vehicles.
 - **2026-12-28: at 60 frames a second it did the opposite of what it is for.** Waiting until 16, 32 and 48 ms after the *end* of the tick, each part missed its frame, and the last physics step fell into the frame of the next tick: 896 of 900
   ticks on the Steam Deck at 60, 2,791 of 3,600 in the user's session there; 4 of 900 at 237, which is all that had been looked at. dodoflump said it from reading the code (pull request 133: "At 30 to 60 fps that pushes work into the same frame
   as the next tick"). Corrected on `feature/tick-frames`: on the PC at 60, 887 to 4 of 900,

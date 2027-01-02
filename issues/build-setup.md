@@ -2,15 +2,20 @@
 id: build-setup
 kind: issue
 title: "Build and run K2XPC on this PC: toolchain, game files, folder layout, first runs"
-state: in progress
+state: done
 priority: high
 opened: 2026-12-22
-updated: 2026-12-22
+updated: 2027-01-02
 cards: []
 docs:
   - building-and-tools.md
 ---
-## Now (2026-12-22)
+## Now (2027-01-02): done
+
+K2XPC is built, played and measured on this PC since 2026-12-22; three releases were made here. How: [building-and-tools](../docs/building-and-tools.md); the current version: [START-HERE](../docs/START-HERE.md).
+Left over: upstream's `longjmp` suite fails here (100,000 of 100,000, found 2026-12-22), and whether it does for upstream is not known: [open-threads](../docs/open-threads.md).
+
+## Before (2026-12-22)
 
 **Built, and upstream's suites run** on this PC; the game not yet started. Details and numbers:
 [building-and-tools](../docs/building-and-tools.md#our-build-2026-12-22).
@@ -77,3 +82,5 @@ None yet.
 - 2026-12-22: 1.0.7 taken in; the player build made beside the development build; `kb/tools/build.sh package`.
 - 2026-12-22: the user moved the update into the disc folder ("the files were set up wrong, but the developers instructions are needlessly confusing lol. I just had to drag
 the BCUS98116 folder you made into BCUS98116-[Killzone2]"); junction `BCES00081` repointed to it.
+
+- 2027-01-02: closed, in a review of all notes.

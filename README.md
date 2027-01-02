@@ -1,7 +1,7 @@
 # Notes to this fork of K2XPC
 
 This branch holds our notes and measuring tools, none of K2XPC's code. It is the record of our work on making [K2XPC](https://github.com/dodoflump/K2XPC) faster; the code is on
-the branch [`work`](https://github.com/BevelTipDrip/K2XPC-BTD-Collaboration/tree/work).
+the branch [`feature/soldiers-apart`](https://github.com/BevelTipDrip/K2XPC-BTD-Collaboration/tree/feature/soldiers-apart) (2027-01-02), and there are [releases](https://github.com/BevelTipDrip/K2XPC-BTD-Collaboration/releases) to play.
 
 **Start here: [Making K2XPC faster: what was slow, what we changed, and how to repeat it](docs/PERFORMANCE.md).**
 

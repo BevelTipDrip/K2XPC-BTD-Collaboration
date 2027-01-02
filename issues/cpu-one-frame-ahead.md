@@ -2,10 +2,10 @@
 id: cpu-one-frame-ahead
 kind: issue
 title: "The main thread begins its next frame while the draw-list tasks of this one still run: main thread, tasks and card side by side"
-state: open
-priority: high
+state: parked
+priority: medium
 opened: 2026-12-23
-updated: 2026-12-24
+updated: 2027-01-02
 cards:
   - "[[particles-before]]"
   - "[[frames-ahead]]"
@@ -18,7 +18,12 @@ issues:
   - "[[gpu-half-busy-uneven-frames]]"
   - "[[occlusion-query-latency]]"
 ---
-## Now (2026-12-24, 00:50): a copy that works, and still little to win
+## Now (2027-01-02): parked
+
+It waits since 2026-12-24 for less SPU work. That has come: at the bridge on the Steam Deck 35.7 ms a frame in 0.1.1, 17.6 now ([data](../docs/data/bridge-main-thread-2027-01-01.txt), 10 and 17). Whether the overlap pays now was not measured.
+What to know before taking it up again: it was built on [[particles-before]], which is off since 2027-01-01, and the last try ended in a crash (elf08 reads address 0).
+
+## Before (2026-12-24, 00:50): a copy that works, and still little to win
 
 The copy exists ([[particles-before]], branch `feature/particles-before`): what the next particle update writes is kept byte by byte, and lines that others change can be kept with it. With it the overlap ran about 1,900 frames
 instead of 163. Measured in them: the main thread does 1.61 ms beside the lists and then **still waits 2.52 ms** for them (2.45 without the overlap); about 5.1 ms a frame, not 5.26. The 0.86 ms estimated below were
@@ -38,7 +43,7 @@ in the first frames, by comparing what the tasks have read before and after the 
 
 **Corrected 2026-12-23, 21:00:** "the main thread at work" below holds a wait that the recorder does not see (many sleeps of a few microseconds, for the particle update, over 1 ms in every frame): [[main-thread-waits]].
 
-## Now (2026-12-23, night): step 1 built and run, nothing won; waits for less SPU work
+## Before (2026-12-23, night): step 1 built and run, nothing won; waits for less SPU work
 
 **Measured** (card [[frame-ahead]], [data](../docs/data/ahead-2026-12-23.txt)): with the main thread running ahead and nothing protected, the middle frame at the smoky spot stayed the
 same and the long frames got longer; then the game ended, as expected without a copy. So step 2 (the copy) was not built.
@@ -104,3 +109,4 @@ back or uses again (frame memory, counters).
 
 - 2026-12-23: step 1 run, nothing won: [[frame-ahead]].
 - 2026-12-23: opened, from the footprint and the changes measured from outside the game.
+- 2027-01-02: parked, in a review of all notes.

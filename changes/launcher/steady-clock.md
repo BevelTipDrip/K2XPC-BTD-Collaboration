@@ -1,13 +1,13 @@
 ---
 id: steady-clock
 title: "KZ_STEADY_CLOCK=MHz: upstream's STEADY GRAPHICS CLOCK on the Steam Deck with another clock than 1,000 MHz"
-digest: "Upstream holds 1,000 MHz while a mission is played, on by default, set after the level has begun: what a script or Steam chose before is overridden."
+digest: "Off by itself in our builds since 0.1.0 (upstream: on, 1,000 MHz in play, set after the level has begun, over what a script or Steam chose before)."
 chapter: port
-plain: "On the Steam Deck the port holds the graphics chip at the clock that is right for 30 frames a second. At 60 it needs more now and then; now the clock can be chosen."
-gain: "with ten native programs and a frame in reserve: 60 fps, 0.0 to 0.3 % of the frames off by over 2 ms"
+plain: "On the Steam Deck the port can hold the graphics chip at the clock that is right for 30 frames a second. At 60 it needs more now and then; now the clock can be chosen, and in our version the chip's own control is left alone."
+gain: "Steam Deck at 60 while shooting, frames off by over 2 ms: 16.1 % at 1,000 MHz, 20.9 automatic, 10.7 at 1,300 (one run each, to be confirmed)"
 area: launcher
 status: active
-default: n/a
+default: off
 origin: ours
 upstream: candidate
 files:
@@ -23,11 +23,12 @@ issues:
 depends_on: []
 related:
   - "[[present-thread]]"
-checked: 2026-12-28
+  - "[[release-defaults]]"
+checked: 2027-01-02
 ---
 ## What it does
 
-Upstream's option (setup screen, on by default) sets the graphics clock through SteamOS's service while a mission is played, and gives it back in menus and at the end. `KZ_STEADY_CLOCK=0` or `1` overrides the choice; now a number from 400 to
+Upstream's option (setup screen; on by default there, **off in our builds**: `deck_clock_on`) sets the graphics clock through SteamOS's service while a mission is played, and gives it back in menus and at the end. `KZ_STEADY_CLOCK=0` or `1` overrides the choice; now a number from 400 to
 1600 is the clock to hold.
 
 ## Invariants

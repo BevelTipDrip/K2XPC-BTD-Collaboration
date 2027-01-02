@@ -1,5 +1,8 @@
 # The setup of 2026-12-29: everything of ours, with the SPU programs written anew
 
+**Superseded (2027-01-02):** the current version, its branch and how to start it are in [START-HERE](START-HERE.md), "Current state". What follows is the state of 2026-12-29 and stays as a record;
+`k2xplay.py --native` still starts that old package.
+
 The user: "We have everything performing really well, so make sure this setup exists on a branch."
 
 | | |

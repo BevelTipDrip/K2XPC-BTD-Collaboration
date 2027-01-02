@@ -2,10 +2,10 @@
 id: drop-in-long-play
 kind: issue
 title: "After ten minutes and more of play the frame rate drops, and stays down even with nothing going on"
-state: open
+state: done
 priority: high
 opened: 2026-12-26
-updated: 2026-12-26
+updated: 2027-01-02
 cards:
   - "[[particles-half]]"
   - "[[wait-audit]]"
@@ -16,7 +16,12 @@ issues:
 docs:
   - data/pile-of-effects-2026-12-26.txt
 ---
-## Now (2026-12-26, evening): the cause is [[sound-rays]]
+## Now (2027-01-02): done
+
+The cause was [[sound-rays]]: effects piled up. Mended in b9a06c1, and the user played 12 minutes without a pile (2026-12-26, below). No later session in these notes has it again.
+What was left of it, the explosions themselves: [[explosion-rays]].
+
+## Before (2026-12-26, evening): the cause is [[sound-rays]]
 
 [Data](../docs/data/pile-of-effects-2026-12-26.txt). Found with a route the user played, played again by the script with one switch changed at a time.
 
@@ -82,3 +87,7 @@ During the drop the renderer waited 0 times for the card, made 0 pipelines, had 
 2. Other programs' share of the processor (`captures\frames\*.cpu.csv`).
 3. What the main thread waits for in the slow frames against the ones before (`k2xwaits.py`).
 4. Presents against flips: does the screen get what the game makes?
+
+## Timeline
+
+- 2027-01-02: closed, in a review of all notes.

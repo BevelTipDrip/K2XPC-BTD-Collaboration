@@ -4,12 +4,12 @@ title: "KZ_VIEW_SHARE: idle workers take batches of a long visibility run"
 digest: "All is joined at the first 0DDC0 of a run (its $4 is 64 bits: the address is word 1). What helpers read must not move: batch has all its places from the start."
 chapter: split
 plain: "Finding out what can be seen was done batch by batch on one core while others had nothing to do. Now idle cores take batches, and the results are put together in the old order."
-gain: "The two long visibility runs of a frame 1.0 to 0.63 ms together, the chain of draw lists about 0.3 ms shorter; exact. With [[shadow-parts]] and no frame limit the lows gain 23 to 28 fps on 8 cores"
+gain: "The two long visibility runs of a frame 1.0 to 0.63 ms together, the chain of draw lists about 0.3 ms shorter; exact. With the shadow lists in parts and no frame limit the lows gain 23 to 28 fps on 8 cores"
 area: spurs
 status: active
 default: on
 origin: ours
-upstream: candidate
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - runtime/src/visible.cpp
   - runtime/src/spurs.cpp

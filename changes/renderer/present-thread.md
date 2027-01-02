@@ -2,14 +2,14 @@
 id: present-thread
 title: "KZ_PRESENT_THREAD=1: a thread of its own presents and sleeps in the limiter"
 digest: "The card must be done with a frame before the call: RTSS draws its overlay in it, on the second queue, unsynchronised. It sleeps: never under queue_mutex."
-chapter: hidden
+chapter: waits
 plain: "At a frame limit the thread that sends work to the graphics card slept in the limiter, and the work lay there. Now another thread presents and sleeps, and the next frame is made meanwhile."
 gain: "At RTSS's 237: present calls 1 % / 0.1 % low 212 to 218 / 195 to 214, now 237 / 236 in every view; the game's steps uneven by 0.06 to 0.24 ms, now 0.01"
 area: renderer
 status: active
-default: off
+default: on
 origin: ours
-upstream: candidate
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/150
 files:
   - runtime/src/gpu/vk.cpp
 symbols:
@@ -20,9 +20,15 @@ settings:
   - KZ_PRESENT_RESERVE
   - KZ_CAP
   - KZ_BEAT
+  - KZ_BEAT_AT
+  - KZ_BEAT_MARGIN
   - KZ_LEAVE_OUT
-  - KZ_REFLEX
   - KZ_LEAD
+  - KZ_REFLEX
+  - KZ_QUEUE_LOW
+  - KZ_EVEN_PACE
+  - KZ_LOCK
+  - KZ_PACE_SHOWN
 tests: []
 docs:
   - data/cap-fight-2026-12-27.txt
@@ -33,7 +39,7 @@ depends_on: []
 related:
   - post-at-once
   - frames-ahead
-checked: 2026-12-28
+checked: 2027-01-02
 ---
 ## What it does
 
@@ -54,10 +60,11 @@ While the limiter holds (4 calls in a row over 0.5 ms) the game's clocks go by t
 
 ## Interactions
 
+- What the table sets: `KZ_BEAT` 2 on Windows and 3 on Linux, `KZ_PRESENT_RESERVE=auto` (the menu decides); on Linux also `KZ_LEAD=auto` and `KZ_LEAVE_OUT=2`. `KZ_QUEUE_LOW` (our work at low priority) is on for NVIDIA cards without being asked. `KZ_LOCK` and `KZ_PACE_SHOWN` are for tests.
 - [[post-at-once]]: with it all of a frame but its last batch is done while the limiter sleeps.
 - [[frames-ahead]]: each adds a frame of delay.
 
-## In the menu (854ec61, release/btd-0.1, 2026-12-29; NOT yet tried in the game)
+## In the menu (854ec61, 2026-12-29; in the releases since 0.1.0)
 
 The user: "I think it's worth adding both to the game options. Reserve can be either 25, 50, 75, or 100% of the refresh rate, and fixed time can either be auto, or adjusted in 1ms increments."
 

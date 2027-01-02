@@ -4,10 +4,10 @@ title: "KZ_PARTICLE_GROUPS: up to sixteen particle systems in one job, with thei
 digest: "One wws02 job does light, updates, vertices of 16 parts. It must never wait for a light: all six workers did, the game froze. After the count no shared data."
 chapter: native
 plain: "The particles were moved in some 770 tiny jobs a frame, and going from one job to the next took longer than most of the jobs. Now sixteen of them are done in one go."
-gain: "SPU work with its job managers 22.1 → 17.7 ms a frame (Steam Deck), 5.1 → 3.6 (PC at 60)"
+gain: "PC at 60: 631 → 142 runs, SPU work with its job managers 5.1 → 3.6 ms a frame (one run each); Steam Deck 22.1 → 17.7 (one pair, to be confirmed)"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
 upstream: no
 files:
@@ -38,6 +38,7 @@ related:
   - "[[probes-native]]"
   - "[[particles-half]]"
   - "[[particles-before]]"
+checked: 2027-01-02
 ---
 
 # KZ_PARTICLE_GROUPS: several particle systems in one job

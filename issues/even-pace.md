@@ -2,10 +2,10 @@
 id: even-pace
 kind: issue
 title: "Even frames on the screen: when each is shown, what the driver does with it, and the game's own steps of time"
-state: open
+state: done
 priority: high
 opened: 2026-12-24
-updated: 2026-12-28
+updated: 2027-01-02
 cards:
   - "[[queue-stages]]"
   - "[[frames-ahead]]"
@@ -21,7 +21,12 @@ docs:
   - data/present-thread-2026-12-28.txt
   - study-medievil-performance.md
 ---
-## Now (2026-12-28): verified by the user, in `work` and in what we play
+## Now (2027-01-02): done
+
+Verified by the user on 2026-12-28 (below): [[post-at-once]] and [[present-thread]], on by themselves in our releases. On this PC 0.2.0 holds the cap in all six test scenes ([release 0.2.0](../docs/data/release-0.2.0-2027-01-01.txt), part 2).
+What follows it: the delay that it costs in [[input-latency]], the Steam Deck in [[deck-pacing]], the presenting thread after a hitch in [[presenter-holds-back]]. Not tried: cards of AMD and Intel on Windows.
+
+## Before (2026-12-28): verified by the user, in `work` and in what we play
 
 **The user, 2026-12-28, after playing the build with all of it:** "nothing stood out to me, and the performance was phenomenal. The game stayed nearly locked at the cap in the .1% and 1% lows my entire session." The session's own log (02:07, 3.3 minutes, the present calls): after the loading 1 % / 0.1 % low 236/214, 236/235 and 237/236 fps, minute by minute; no frame of play over 5.5 ms in the last two.
 
@@ -109,3 +114,4 @@ gain from the driver's threads too.
 ## Timeline
 
 - 2026-12-24: proposed after [[queue-stages]] made more frames but less even ones; simulated, built, measured.
+- 2027-01-02: closed, in a review of all notes.

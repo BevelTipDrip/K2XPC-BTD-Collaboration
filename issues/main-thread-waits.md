@@ -2,10 +2,10 @@
 id: main-thread-waits
 kind: issue
 title: "The main thread waits: for the particle update in every frame, and in the 15 Hz logic tick"
-state: open
+state: done
 priority: high
 opened: 2026-12-23
-updated: 2026-12-25
+updated: 2027-01-02
 cards:
   - "[[particles-half]]"
   - "[[coroutine-wait]]"
@@ -29,7 +29,13 @@ issues:
   - "[[gpu-half-busy-uneven-frames]]"
   - "[[spu-work-on-the-gpu]]"
 ---
-## Now (2026-12-25, 18:30): what the object update consists of, and more time in hand
+## Now (2027-01-02): done
+
+The waits found here are gone or small on this PC ([release 0.2.0](../docs/data/release-0.2.0-2027-01-01.txt), part 2). What is left of the main thread is looked at on the Steam Deck, with newer numbers: the logic tick and what follows it in [[giant-ticks]],
+command memory and the physics in [[deck-battle]].
+Changed since: the draw lists wait for the particles of their own frame again. [[particles-before]] and [[particles-half]] cost more than they gave after the SPU programs were written anew, and are off since 2027-01-01 ([[spu-work-on-the-gpu]]).
+
+## Before (2026-12-25, 18:30): what the object update consists of, and more time in hand
 
 [Data](../docs/data/particles-half-2026-12-25.txt), B. Sampled with a build that knows its lines: 86 % of the update of all objects (sub_67B760) is the game's own code, 10 % Windows, 4 % our runtime. A quarter looked like one function and was a wait for the
 soldiers' animations on the SPUs ([[coroutine-wait]]); it is 0.19 ms a tick now, 0.62 the night before. The rest lies in some 880 functions, none with more than 3 %: nothing there to write anew. Upstream has tried a profile-guided build of
@@ -219,3 +225,4 @@ work of the tick meanwhile.
 ## Timeline
 
 - 2026-12-23: opened.
+- 2027-01-02: closed, in a review of all notes.

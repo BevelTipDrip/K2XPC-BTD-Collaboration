@@ -4,20 +4,16 @@ title: "KZ_PARTICLE_VERTEX=1: the vertices of the particles (wws01, function 050
 digest: "One vertex a call, exact but for the colour's last bit (1 in 140,000). Reads fixed places of the local store: only while wws01 sits at its link base 4000."
 chapter: native
 plain: "The function that lights and packs each corner of each particle, written in C++."
-gain: "26 → 17 us a job; 1 % low at the screen 186 → 199 fps, before the limiter unchanged"
+gain: "when it was built: 26 → 17 us a job, 1 % low at the screen 186 → 199 fps, before the limiter unchanged; now only for jobs that vertices-native gives back"
 area: runtime
 status: active
-default: off
+default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - runtime/src/vertex.cpp
-  - runtime/src/visible.cpp
-  - tools/spurecomp/spurecomp.py
 symbols:
-  - particle_vertex
-  - PARTICLE_VERTEX
-  - REPLACED
+  - vertex
 settings:
   - KZ_PARTICLE_VERTEX
 tests: []
@@ -31,9 +27,12 @@ related:
   - "[[skin-native]]"
   - "[[visible-native]]"
   - "[[spu-clear]]"
-checked: 2026-12-25
+  - "[[vertices-native]]"
+checked: 2027-01-02
 ---
 ## What it does
+
+**[[vertices-native]] does this work now, as a whole native job**, and [[particle-groups]] makes the vertices inside the update. This function runs only in jobs of wws01 that are given back (a lamp dimmed by a grid, for one). So `KZ_PARTICLE_VERTEX=0` alone compares nothing.
 
 wws01 builds the vertices of the particles, some 17,000 a frame in the second level. For each it calls 050F8, which lights it, packs what the format asks for and copies it into one of two buffers of 16 KB; a full one goes to memory. With the
 copying function that was 45 % of the program. `vertex.cpp` does the same, through [[native-functions]]; `KZ_NATIVE_CHECK=n` compares.
@@ -51,7 +50,7 @@ copying function that was 45 % of the program. `vertex.cpp` does the same, throu
 
 ## Interactions
 
-- The question costs a call for each vertex also when the switch is off.
+- The function is put in place when the game code is loaded ([[native-functions]]); off, nothing of it is there.
 - The buffer goes out through `spu_mfc_command`, so [[particles-before]] keeps what it overwrites.
 
 ## Evidence

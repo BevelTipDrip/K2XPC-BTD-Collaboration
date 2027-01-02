@@ -6,8 +6,8 @@ description: Find which GPU work is slow, or grows in the slow frames, in K2XPC 
 # GPU profiling
 
 Goal: for the slow frames, whether the GPU did more work (and which), waited for us, or waited on something else.
-From MediEvil's skill (runs of 2026-12-05 to 12-12), rewritten for K2XPC on 2026-12-22. **Not run on K2XPC yet.** For
-what the CPU threads did in a slow frame: the frame-jitter-capture skill.
+From MediEvil's skill (runs of 2026-12-05 to 12-12), rewritten for K2XPC on 2026-12-22. Run on K2XPC since: Nsight
+Systems on 2026-12-22, Nsight Graphics' GPU Trace on 2026-12-30 (kb `docs/data/gpu-trace-2026-12-30.txt`), WPR on 2026-12-27. For what the CPU threads did in a slow frame: the frame-jitter-capture skill.
 
 ## Which tool for which question
 
@@ -53,11 +53,14 @@ hotkey, and `nsys stop --session=<name>`.
 
 ## Nsight Graphics 2026.3.1 GPU Trace (MediEvil's defaults)
 
+**How it was done here (2026-12-30):** `K2X_NGFX="--start-after-ms 100000 --limit-to-frames 5 ..."` before `kb/tools/k2xauto.py` (no key needed), `KZ_LABELS=1` for names of passes (branch test/pass-names), then
+`kb/tools/k2xgputrace.py FOLDER` on the exported tables. The card's counters have to be open to all users (NVIDIA Control Panel, Developer; the user has set it).
+
 `ngfx.exe` options MediEvil used: `--start-after-hotkey --limit-to-frames 5 --max-duration-ms 2000 --architecture Ada
 --metric-set-id 2 --real-time-shader-profiler --auto-export --keep-going`, F11 in the game to trace. **F11 is
 K2XPC's window / fullscreen key**: choose another trigger before using it here. Clocks are locked during a trace, so
 its times are longer than in play. Exports can be huge (MediEvil: a 17 GB sqlite): beside the captures, deleted after.
-Debug labels on K2XPC's own passes would make the trace readable; K2XPC has none yet [not checked in the code].
+Debug labels on K2XPC's own passes make the trace readable: `KZ_LABELS=1`, on branch test/pass-names only.
 
 ## WPR JitterGpu (any build)
 

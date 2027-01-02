@@ -7,7 +7,7 @@ plain: "Whenever something new came into view, the port asked the driver for mor
 gain: "Steam Deck: the missed refresh at every new 64 MB of textures is gone (7 to 10 ms each)"
 area: renderer
 status: active
-default: off
+default: on
 origin: ours
 upstream: candidate
 files:

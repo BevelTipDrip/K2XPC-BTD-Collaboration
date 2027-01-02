@@ -2,10 +2,10 @@
 id: drawing-thread
 kind: issue
 title: "The drawing thread sets the pace in heavy places: 3,500 draws, one by one"
-state: open
+state: in progress
 priority: high
 opened: 2026-12-24
-updated: 2027-01-01
+updated: 2027-01-02
 cards:
   - "[[small-textures]]"
   - "[[textures-stay]]"
@@ -15,6 +15,9 @@ cards:
   - "[[vertex-keep]]"
   - "[[draw-unchanged]]"
   - "[[skin-card]]"
+  - "[[reader-rests]]"
+  - "[[probe-homes]]"
+  - "[[draw-records]]"
 issues:
   - "[[main-thread-waits]]"
   - "[[upstream-contributions]]"
@@ -23,8 +26,19 @@ docs:
   - data/small-textures-2026-12-24.txt
   - data/f9-recorder-2026-12-24.txt
   - data/series-second-half-2026-12-24.txt
+  - data/bridge-main-thread-2027-01-01.txt
 ---
-## Now (2027-01-01, night): on the Deck textures are the dearest part, and the reader was never looked at
+## Now (2027-01-02): on the Deck textures and the recorder are left
+
+- On this PC it is not the limit any more: 0.2.0 holds the cap of 237 at the bridge ([release 0.2.0](../docs/data/release-0.2.0-2027-01-01.txt), part 2).
+- **On the Steam Deck all of it counts**, as processor and card share the power ([[deck-battle]]). Our four drawing threads at the bridge: 21.4 ms a frame in 0.1.1, 18.0 on 2027-01-01, some 15 with [[reader-rests]]
+  ([data](../docs/data/bridge-main-thread-2027-01-01.txt), 10 and 11): this thread 7.3, the reader 2.2 (5.1 before), the recorder 4.3, the presenter 1.1.
+- **Not explained:** a draw costs 2.5 us on this thread, as in 0.1.1. Targets and state are cheaper since, textures (1.56 to 1.90 ms a frame) and vertices (0.76 to 1.01) dearer. [[probe-homes]] has less than half of the textures' part, and it
+  pays: without it this thread needs 7.89 ms, with it 7.32 (data, 12).
+- **The recorder is three quarters the driver.** In the depth-only draws most changes of pipeline come from the vertices' format alone ([data](../docs/data/cheaper-work-2026-12-31.txt), 4a): not followed up.
+- **Next:** where the textures' time goes, by line, on the version of today.
+
+## Before (2027-01-01, night): on the Deck textures are the dearest part, and the reader was never looked at
 
 At the bridge the four threads take 18 ms of processor time a frame (21.4 in 0.1.1), and the Deck is at its limit of power there, so all of it counts ([data](../docs/data/bridge-main-thread-2027-01-01.txt), 10).
 - **A draw costs 2.5 us on this thread, as before the work of the 31st:** targets and state are a third and a quarter cheaper, textures (1.56 to 1.90 ms a frame) and vertices (0.76 to 1.01) dearer. **Not proven:** [[probe-homes]] has part of it. It uploads a probe once for each material that uses it (known when it was made), and was never tried on the Deck. **Measured the same night: it pays on the Deck too**, 7.89 to 7.32 ms of this thread; the uploads cost it 0.09 ms, the sets it saves were 0.49. So less than half of what textures cost more comes from it; the rest is not known.
@@ -153,3 +167,4 @@ potentially drain the render pipeline, or at least reduce the amount of saturati
 - 2026-12-24: opened after the user's play test; the question about rings, locks and small writes came from the user.
 - 2026-12-24, evening: small textures, textures that stay, the F9 recorder; the second round carried over to 1.1.0 and measured: the two threads give frames, not evenness. The user on assets: "We should probably hold onto assets in VRAM
   longer in general".
+- 2027-01-01: the four threads on the Deck by function and line; the reader rests; the probes' homes measured there.

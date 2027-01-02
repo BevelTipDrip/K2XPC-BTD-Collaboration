@@ -7,9 +7,9 @@ plain: "The game waited until the graphics side had finished the frame before. W
 gain: "1 % low 187 → 213 fps in a light view, 143 → 151 in a heavy one"
 area: renderer
 status: active
-default: off
+default: mixed
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - runtime/src/gcm.cpp
   - runtime/src/gcm.h
@@ -32,7 +32,7 @@ related:
   - "[[frame-ahead]]"
   - "[[early-block-labels]]"
   - "[[occlusion-old-counts]]"
-checked: 2026-12-23
+checked: 2027-01-02
 ---
 ## What it does
 
@@ -51,6 +51,7 @@ The user's aim, from MediEvil: "things are set up to let the CPU run ahead, to t
 
 ## Interactions
 
+- On by itself on Windows only (`auto`: 2 at UNCAPPED and VRR, 1 at a rate of the game's own). On Linux AUTO is 1, and 2 while the card is nearly full ([[ahead-auto]]).
 - **Delay:** where the card or RTSS sets the pace, a picture is a frame older (4.2 ms at 237 fps). The user: "+4ms of latency is more than worth the trade off."
 - **Pixel counts:** the engine has a place for even and one for odd frames. `report_wait` waits only for a count the queue has come to; further ahead the main thread can read the older one (as with `KZ_OCCLUSION=2`) [read in
   the code, not measured]. To look for: lights and glows that come or go a frame late.

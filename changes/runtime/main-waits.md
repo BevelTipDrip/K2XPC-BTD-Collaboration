@@ -9,7 +9,7 @@ area: runtime
 status: active
 default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: accepted 1.1.3
 files:
   - runtime/src/runtime.cpp
   - runtime/src/runtime.h

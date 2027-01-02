@@ -4,10 +4,10 @@ title: "KZ_PROBE_HOMES: a material's light probes keep a few layers of their own
 digest: "A set of textures names the layer. Reuse a layer only when the card is done with it (batch_finished), never by content alone: the key holds the home."
 chapter: often
 plain: "Each movement of the view changes the light probe of every object. Each new probe got a new place on the card, and every draw with it a new table of its textures. Now they take turns in fixed places, and the tables stay right."
-gain: "0.17 ms a frame of the drawing thread while the view turns (PC, second level), 0.49 with every probe new; 0.57 on the Steam Deck at the bridge"
+gain: "0.17 ms a frame of the drawing thread while the view turns (PC, second level), 0.49 with every probe new (a replay); Steam Deck at the bridge 0.57: one pair, to be confirmed"
 area: renderer
 status: active
-default: off
+default: on
 origin: ours
 upstream: no
 files:
@@ -65,6 +65,7 @@ are copied.
 
 ## History and pitfalls
 
+- 2027-01-02: in the public release 0.2.0. "This PC only" and "not pushed" below were true on their day.
 - 2026-12-31: built (feature/probe-homes, this PC only). First thought was to take the upload off the drawing thread; the log's times showed that the sets cost twice as much as the upload.
 - A replay of two frames in turn shows many "new" probes with it on where there are none in the game: the two frames take each other's layers.
 - **2026-12-31, 12:06, in the version the user starts** (the user: "Yes, got can put those in the normal version."): `release/btd-0.1` d62aea1 (this PC only, not pushed; package play-release, the exe before it kept as K2XPC.before-probes.exe), without the boxes in pieces. Once at the bridge: 187.7 / 174.5 at the screen (1 % / 0.1 % low), 164.6 / 148.1 before. Not on the Deck.

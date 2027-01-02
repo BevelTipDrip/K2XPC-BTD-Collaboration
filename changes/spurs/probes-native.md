@@ -7,7 +7,7 @@ plain: "Some 540 tiny jobs a frame work out how light falls on objects; starting
 gain: "1.7 → 0.25 ms a frame, 511 → 112 jobs"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
 upstream: candidate
 files:

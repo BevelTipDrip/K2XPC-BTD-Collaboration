@@ -7,7 +7,7 @@ plain: "One job hands out the 400 to 600 small jobs of each particle update, and
 gain: "880 → 107 us a run (on tape)"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
 upstream: candidate
 files:
@@ -22,6 +22,8 @@ issues:
   - "[[spu-work-on-the-gpu]]"
 depends_on:
   - "[[native-functions]]"
+supersedes:
+  - "[[particle-feeders]]"
 related:
   - "[[particle-feeders]]"
   - "[[particle-update]]"
@@ -41,7 +43,7 @@ wws02 job per part into the lists, and sends the engine's requests (box, moved o
 
 ## Interactions
 
-- [[particle-feeders]]: two at once, half of the list each (535 to 43 us each on tape). One native one takes about as long as each of two translated ones, so the second may not be worth its place any more: to be tried.
+- [[particle-feeders]]: two at once, half of the list each (535 to 43 us each on tape). One native one takes about as long as each of two translated ones, so the second is not worth its place: one is enough (Evidence), and the table sets `KZ_PARTICLE_FEEDERS=1`.
 - [[particle-groups]]: sixteen parts to a job, and no jobs for light. [[particle-update]]: the jobs it hands out. [[particles-before]]: what the draw lists see meanwhile. [[particles-half]]: vertex blocks of the port's own; only reads the description it is given; not on any tape.
 - The transfer tags that the program takes and gives back in its loop (1,200 a run) are not asked for.
 

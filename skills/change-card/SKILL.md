@@ -25,8 +25,8 @@ description: Make a code change to the K2XPC fork the project's way - read the c
    the spot and the lows.
 2. Commit the code on its branch: one change, subject at most 72 characters, `Card: <id>` in the last paragraph.
 3. Update the work item (`issues/<id>.md`): Now, Evidence, Timeline, `updated:`, `cards:`.
-4. Commit in `kb`. The commit hook rebuilds the index and the queue, and stops on errors; correct them, do not bypass it.
-5. Ask before pushing: the fork is public.
+4. Save the notes with `kb/tools/kb_save.py MESSAGE_FILE`: it rebuilds the lists, checks, commits and pushes. `SAVED` or `NOT SAVED: <why>` is its last line; correct what it names, do not bypass it.
+5. The notes are pushed without asking (AGENTS.md). **Code: ask before every push**, the fork is public.
 
 ## Rejected or reverted
 

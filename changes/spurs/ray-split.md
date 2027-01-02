@@ -7,9 +7,9 @@ plain: "A job could have hundreds of rays, and one worker cast them all while th
 gain: "the main thread's wait in long frames 2.95 → 1.15 ms"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - runtime/src/spurs.cpp
   - runtime/src/spurs.h

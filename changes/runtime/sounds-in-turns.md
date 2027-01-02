@@ -4,7 +4,7 @@ title: "KZ_SOUND_TURNS: each sound is brought up to date every 33 ms in its turn
 digest: "A sound that begins is updated by 64D0F8, not by the loop: told apart by the return address. Never all in one frame; each gets the time of all frames since."
 chapter: often
 plain: "For every sound that can be heard the game works out volume, muffling and direction anew in every frame, on the console 30 times a second. At 90 frames that is three times the work for nothing one hears. Now each sound has its turn 30 times a second."
-gain: "the update of the sounds: on the Deck 0.65 to 0.31 ms a frame, on the PC 0.11 to 0.02; nothing to see in the missed refreshes"
+gain: "63 % of the sounds' updates left out; their time on the PC 0.11 → 0.02 ms a frame, on the Deck 0.65 → 0.31 (one pair, to be confirmed); nothing to see in the missed refreshes"
 area: runtime
 status: active
 default: off

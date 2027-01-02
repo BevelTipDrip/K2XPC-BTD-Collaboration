@@ -11,8 +11,9 @@
   py -3.14 tools/kb.py new card <area> <id>     a new card from templates/card.md
   py -3.14 tools/kb.py new issue <id>           a new issue record from templates/issue.md
   py -3.14 tools/kb.py check [--list]           validate everything; --list names the commits without a Card: line
-  py -3.14 tools/kb.py index                    rebuild changes/INDEX.md and docs/queue.md (the kb commit hook runs it)
+  py -3.14 tools/kb.py index                    rebuild changes/INDEX.md, docs/queue.md and docs/PERFORMANCE.md (kb_save.py runs it)
   py -3.14 tools/kb.py drift                    cards whose files changed after their `checked:` date, by other commits
+  py -3.14 tools/kb.py left                     what is in no commit of our current line (kb.json's code_line), by card
   py -3.14 tools/kb.py incoming <ref>           cards on files that merging <ref> (an upstream release) would change
 
 Cards never list commit hashes: code commits carry a `Card: <id>` line and the tool reads it from git, so a rebase,
@@ -201,8 +202,8 @@ def render_performance():
     used = play_set()
 
     def switch(m):
-        on = ['`%s=%s`' % (s, used[s]) for s in m.get('settings', []) if used.get(s, '0') != '0']
-        return ', '.join(on) or ('always on' if m.get('default') == 'on' else '')
+        on = ['`%s=%s`' % (s, used[s]) for s in m.get('settings', []) if in_use(s, used)]
+        return ', '.join(on) or {'on': 'always on', 'mixed': 'on one system'}.get(m.get('default'), '')
 
     def table(rows, last=None):
         if not rows:
@@ -213,9 +214,10 @@ def render_performance():
             out.append('| [%s](../%s) | %s |' % (m['id'], m['_rel'], ' | '.join(c.replace('|', '\\|') for c in cells)))
         return '\n'.join(out)
 
-    tried = [m for m in cs if m.get('status') in ('rejected', 'reverted', 'superseded')]
-    tools = [m for m in cs if m not in tried and (m.get('chapter') == 'measure' or m.get('status') == 'diagnostic')]
-    live = [m for m in cs if m not in tried and m not in tools]
+    tried = [m for m in cs if m.get('status') in ('rejected', 'reverted')]
+    replaced = [m for m in cs if m.get('status') == 'superseded']  # most of them worked, until something better came
+    tools = [m for m in cs if m not in tried and m not in replaced and (m.get('chapter') == 'measure' or m.get('status') == 'diagnostic')]
+    live = [m for m in cs if m not in tried and m not in replaced and m not in tools]
     unused = [m for m in live if not switch(m)]
     live = [m for m in live if switch(m)]
 
@@ -223,11 +225,11 @@ def render_performance():
         if name in CFG['chapters']:
             return table([m for m in live if m.get('chapter') == name], switch)
         if name == 'count':
-            return '**%d changes in use**, %d built but not used, %d tried and dropped, %d for measuring. Last card changed: %s.' % (
-                len(live), len(unused), len(tried), len(tools), max((m.get('checked') or '' for m in cs), default='?'))
+            return '**%d changes in use**, %d built but not used, %d replaced by something better, %d tried and dropped, %d for measuring. Last card changed: %s.' % (
+                len(live), len(unused), len(replaced), len(tried), len(tools), max((m.get('checked') or '' for m in cs), default='?'))
         if name == 'switches':
             return '```\n%s\n```' % '\n'.join('%s=%s' % kv for kv in used.items())
-        return {'unused': lambda: table(unused), 'dropped': lambda: table(tried), 'tools': lambda: table(tools)}[name]()
+        return {'unused': lambda: table(unused), 'dropped': lambda: table(tried), 'replaced': lambda: table(replaced, lambda m: '[%s](../%s)' % (m['superseded_by'], next((x['_rel'] for x in cs if x['id'] == m['superseded_by']), ''))).replace(' Switch |', ' Replaced by |'), 'tools': lambda: table(tools)}[name]()
 
     # A block ends at its own end mark: the text may hold no other mark in between, or a missing one would swallow what follows.
     out, n = re.subn(r'(<!-- cards: ([a-z]+) -->\n)((?:(?!<!-- ).)*)(<!-- end -->)', lambda m: m[1] + block(m[2]) + '\n' + m[4], text, flags=re.S)
@@ -412,8 +414,25 @@ def check_links():
     return out
 
 
+def in_use(setting, table):
+    """Its value when it makes a difference, else None: not in the table, 0, or a value that means "as before" (kb.json)."""
+    v = table.get(setting, '0')
+    return None if v in ('0', CFG.get('as_before', {}).get(setting)) else v
+
+
+def default_errors(m, table):
+    """`default` says what our builds do by themselves (changes/README.md): held against the table in defaults.cpp."""
+    here = [table[s] for s in m.get('settings') or [] if in_use(s, table)] if m.get('status') == 'active' else []
+    if not here:
+        return []
+    want = 'mixed' if all(' on ' in v and ', ' not in v for v in here) else 'on'  # "28 on Windows": one system only
+    return [] if m.get('default') == want else ['default is %s, but defaults.cpp has it %s (%s)' % (
+        m.get('default'), want, ', '.join('%s=%s' % (s, table[s]) for s in m['settings'] if in_use(s, table)))]
+
+
 def cmd_check(list_all=False):
     errs, notes = [], []
+    table = play_set() if has_code() and code_line() != 'HEAD' else {}
     cs, iss = cards(), issues()
     ids = [m.get('id', '') for m, _, _ in cs]
     known, issue_ids = set(ids), {m.get('id', '') for m, _, _ in iss}
@@ -428,6 +447,7 @@ def cmd_check(list_all=False):
             errs += [(m['_rel'], x) for x in check_issue(m, known)]
         else:
             e, n = check_card(m, body, known, issue_ids, code)
+            e += default_errors(m, table)
             errs += [(m['_rel'], x) for x in e]
             notes += [(m['_rel'], x) for x in n]
     errs += [('changes/', 'two cards have the id %s' % i) for i in sorted(known) if i and ids.count(i) > 1]
@@ -609,7 +629,7 @@ def cmd_drift():
             continue
         since = m.get('checked') or '1970-01-01'
         _, out = run_git('log', '--no-merges', '--since=%s 23:59:59' % since, '--date=short',
-                         '--format=%x01%h %ad %s%x02%B', 'HEAD', '--', *m['files'])
+                         '--format=%x01%h %ad %s%x02%B', code_line(), '--', *m['files'])
         rows = [r.split('\x02', 1) for r in out.split('\x01')[1:]]
         rows = [h for h, msg in rows if m['id'].lower() not in
                 [i.lower() for v in kbindex.card_lines(msg) for i in kbindex.parse_card_value(v)[0]]]
@@ -621,8 +641,49 @@ def cmd_drift():
     print('%d card(s) to look at again' % n)
 
 
+def cmd_left():
+    """What is not in our current line: active cards without a commit in it, then the commits that have no twin there (neither the same
+    change nor the same subject), by card, newest first. Tests and the series for upstream (test/, tmp/, pr/, next/, series/, v110/,
+    to-upstream/) are only counted, subjects that begin with TEST left out. A commit that is listed need not be missing: it may have been written anew. Read its card."""
+    line, aside = code_line(), ('test/', 'tmp/', 'pr/', 'next/', 'series/', 'v110/', 'to-upstream/')
+    fmt = '--format=%x01%h%x02%S%x02%ad%x02%s%x02%B'
+    inside = run_git('log', '--no-merges', '--format=%x01%s%x02%B', line, '--not', '--remotes=' + CFG['upstream_remote'])[1].split('\x01')[1:]
+    subjects, ids_in = {b.split('\x02', 1)[0] for b in inside}, set()
+    for b in inside:
+        ids_in |= {i.lower() for v in kbindex.card_lines(b.split('\x02', 1)[1]) for i in kbindex.parse_card_value(v)[0]}
+    meta = {m['id'].lower(): m for m, _, _ in cards() if m.get('id')}
+    table = play_set()
+    gone = [i for i, m in meta.items() if m.get('status') == 'active' and i not in ids_in and any(f.startswith('runtime/') for f in m.get('files') or [])
+            and not any(s in table for s in m.get('settings') or [])]
+    gone = [i for i in gone if not meta[i].get('settings') or  # its switch is in the code all the same: it went in under another card
+            run_git('grep', '-q', '-w', '-F', *[x for s in meta[i]['settings'] for x in ('-e', s)], line, '--', 'runtime')[0]]
+    print('our line: %s' % line)
+    for i in gone:
+        print('ACTIVE, BUT NO COMMIT IN THE LINE: %s (default %s)' % (i, meta[i].get('default')))
+    branches = [b for b in local_branches() if not b.startswith(aside)]
+    out = run_git('log', '--no-merges', '--source', '--date=short', fmt, *branches, '--not', line, '--remotes=' + CFG['upstream_remote'])[1]
+    left, n = defaultdict(list), 0
+    for b in out.split('\x01')[1:]:
+        h, src, date, subject, msg = b.split('\x02', 4)
+        if subject in subjects or subject.startswith('TEST'):
+            continue
+        n += 1
+        ids = [i.lower() for v in kbindex.card_lines(msg) for i in kbindex.parse_card_value(v)[0]] or ['(no card)']
+        for i in ids:
+            left[i].append('   %s %s %s  (%s)' % (h, date, subject[:84], src))
+    order = {'active': 0, 'diagnostic': 1}
+    for i in sorted(left, key=lambda i: (order.get(meta.get(i, {}).get('status'), 2), left[i][0].split()[1]), reverse=False):
+        m = meta.get(i, {})
+        print('%s [%s, default %s]: %s' % (i, m.get('status', 'no card'), m.get('default', '-'), (m.get('gain') or '')[:110]))
+        for x in left[i][:4]:
+            print(x)
+        if len(left[i]) > 4:
+            print('   and %d more' % (len(left[i]) - 4))
+    print('%d commits outside the line without a twin in it; %d branches aside (tests and series for upstream)' % (n, len(local_branches()) - len(branches)))
+
+
 def cmd_incoming(ref):
-    rc, out = run_git('diff', '--name-only', 'HEAD...' + ref)
+    rc, out = run_git('diff', '--name-only', code_line() + '...' + ref)
     if rc != 0:
         raise SystemExit('cannot compare HEAD with %s' % ref)
     changed, n = {p.lower() for p in out.splitlines()}, 0
@@ -655,7 +716,7 @@ def cmd_new(kind, *args):
 
 COMMANDS = {'index': (cmd_index, 0), 'file': (cmd_file, 1), 'at': (cmd_at, 1), 'why': (cmd_why, 1),
             'show': (cmd_show, 1), 'find': (cmd_find, 1), 'log': (cmd_log, 1), 'commit': (cmd_commit, 1),
-            'drift': (cmd_drift, 0), 'incoming': (cmd_incoming, 1)}
+            'drift': (cmd_drift, 0), 'left': (cmd_left, 0), 'incoming': (cmd_incoming, 1)}
 
 
 def main(argv):

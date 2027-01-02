@@ -4,7 +4,7 @@ title: "KZ_DRAW_RECORDS: a draw's constants are found by a number that comes wit
 digest: "The number (gl_BaseVertex) counts 16 bytes, Mesa aligns blocks to 4: keep the 16, or the picture breaks on AMD only. Compare pictures on the Deck, not here."
 chapter: renderer
 plain: "For every draw the recorder told the driver anew where that draw's numbers lie. Now they are one big table, and the draw brings its place in it. Draws that differ in nothing else, as most of those into the shadow maps, go to the driver as one."
-gain: "Steam Deck: recorder 1.01 → 0.88 us a draw, 65 % fewer calls; PC none"
+gain: "Steam Deck: 65 % fewer calls; recorder 1.28 → 1.16 us a draw in a replay, by turns; in the game 1.01 → 0.88 (one pair, to be confirmed). PC none"
 area: renderer
 status: active
 default: mixed

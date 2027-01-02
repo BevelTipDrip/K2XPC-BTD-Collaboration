@@ -3,9 +3,9 @@ id: hidden-objects
 kind: issue
 title: "Up to 93 % of the solid scene is drawn behind something else: the game hides nothing by what stands in front"
 state: open
-priority: high
+priority: medium
 opened: 2026-12-25
-updated: 2026-12-25
+updated: 2027-01-02
 cards:
   - "[[hzb]]"
   - "[[draws-seen]]"
@@ -21,9 +21,16 @@ docs:
   - data/second-level-2026-12-25.txt
   - study-medievil-performance.md
 ---
-## Now (2026-12-25, 06:50)
+## Now (2027-01-02): done for what the eye sees; shadows are left
 
-**Built: [[hzb]] (`KZ_HZB=1`), in `work` and in the play command.** At the wall 1 % low 169 to 216 fps, 0.1 % 145 to 208, half of all draws gone; at the start of the second level little, and nothing while swinging. The user has not played it yet.
+- **[[hzb]] is on by itself in our releases.** The user on the result: "Incredible, this was a huge leap in performance." Verified by them on 2026-12-29 at 30 fps, the hardest case (the card has it word for word).
+- **Left: casters whose shadow nobody sees.** Looked at on 2026-12-25 and not built: with no caster at all the wall gained nothing standing and some 19 fps (1 % low) swinging, the second level some 12. How it could be asked: below.
+- **Not looked at:** something large, near and fast ([data](../docs/data/hzb-age-2026-12-28.txt), route `dropship`); the rule for pieces of buildings at Korovis Dam ([[visibility-native]]).
+- Two of the 231 level files do have volumes that hide what is in them, Blood Meridian among them: native since 2027-01-01 ([[visibility-native]]).
+
+## Before (2026-12-25, 06:50)
+
+**Built: [[hzb]] (`KZ_HZB=1`), in `work` and in the play command.** At the wall 1 % low 169 to 216 fps, 0.1 % 145 to 208, half of all draws gone; at the start of the second level little, and nothing while swinging. The user had not played it yet then; their word on it is below.
 
 **Is the engine's own culling broken in the port?** (the user: "it would make more sense if the implementation was broken") No sign of it. The visibility program has the code for hidden volumes ("Occluder"), but the levels hold none: 2 of 231
 level files on the disc name the type (mp_level_06, blood_meridian), and the program is given an empty list in the three levels looked at. **Corrected the same day: portals do work.** At the start of the second level the camera's run has 27 views through openings between 14 volumes; "one zone each, so portals hide nothing" was wrong.
@@ -80,4 +87,4 @@ At most (all hidden ones found): 39 % of all draws in the wall view (791 of 2,01
 - 2026-12-25: asked by the user, measured, confirmed.
 - 2026-12-25, afternoon: the user: "Yes, you can do all that." Shadow maps measured and left; the culling is near the limit of what boxes can do. What holds up the second level: [[task-slots]], [[sound-rays]].
 - 2026-12-25, later: built and measured ([[hzb]]); a crash on the way was older ([[particles-before]]).
-
+- 2026-12-29: verified by the user ([[hzb]]). 2027-01-01: the hiders of Blood Meridian natively.

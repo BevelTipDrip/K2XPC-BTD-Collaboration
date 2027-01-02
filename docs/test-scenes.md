@@ -20,12 +20,28 @@ this PC only (they hold data of the game). `tools/k2xauto.py` knows the same lis
 
 **Not for tests:** `canisters.raw`, `canisters.route` (the user's whole recording: more than three times as long as `blast`), `balcony.raw`, `spikes.raw`, `spikes-asplayed.txt`, `blood-fight-full.txt` (recordings as they came), `aim`, `walk`, `selftest` (steps on the way to the others).
 
+## Comparing runs
+
+Written once, here; the other pages point to it (2027-01-02).
+
+**On the Steam Deck, in turns within one run.** Single runs of one version at the bridge differ by more than most changes bring: 38 to 140 missed refreshes in the version of 2027-01-01, 7 to 35 in the next one
+([data](data/bridge-main-thread-2027-01-01.txt), parts 9, 14, 17 and 22). So:
+- The change is switched on and off every few seconds within one run, and a second run starts the other way round. `tools/linux/deck/read/turns.py` reads it: missed refreshes, time in hand, and how likely chance alone would give such
+  a difference. Example: `KZ_MIND_TURNS` of [soldiers-apart](../changes/runtime/soldiers-apart.md) (part 24). A change that is to be compared so needs such a test switch.
+- **Processor time in cycles a frame, not in ms:** ms depend on the clock, which moves with the power (part 17: "3.5 ms less" was some 5 % less work, about 2 ms).
+- What a single run can show: the time of one thread or one program, when the difference is much larger than between runs of one version.
+
+**On the PC, one run per setup**, a second only where the result is unclear (the user, 2026-12-23: "I don't think you need to do 3 runs each, I believe the repeatability is good here"). At the cap of 237 two versions often show nothing on the screen:
+then the times before the limiter.
+
+Always: the build, the settings, the spot, the frame limit; 1 % and 0.1 % low and the longest frame.
+
 ## Saves with fixed views
 
 | Save | Views | What it is for |
 |---|---|---|
-| **`heavy-level2`** | `smoky` (standing), `swing`, `fire`, `light` | the start of the second level: the usual place. Repeats within 1 to 3 fps; also on the Deck |
-| `corinth-sands` | `smoky`, `light` | the first level, the beach |
+| **`heavy-level2`** | `smoky` (standing), `swing`, `fire`, `light` | a later section of Corinth River, the first mission (older notes call it "the second level"): the usual place. Repeats within 1 to 3 fps; also on the Deck |
+| `corinth-sands` | `smoky`, `light` | the beach at the start |
 | **`blood-meridian`** | PC: `smoky` (standing), `swing`, `fire`; Deck: `still`, `swing`, `fire` | the start of the second mission, in the street; the scene before it is skipped by both scripts. The only place with volumes that hide what is in them, and with particles and a reverb that are handed back ([data](data/blood-meridian-2026-12-31.txt)). Made with `K2X_MISSION=1/0` (MISSION SELECT, `KZ_TEST_UNLOCK=1`) |
 | `deck-battle` | by hand | the checkpoint before the tank battle, not the battle itself |
 

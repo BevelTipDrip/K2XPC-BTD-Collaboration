@@ -7,9 +7,9 @@ plain: "The engine began the lists for lights and shadows only when the geometry
 gain: "frame 6.8 → 6.2 ms"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - runtime/src/spurs.cpp
   - runtime/src/spurs.h
@@ -74,7 +74,7 @@ It learns the arguments by scene (elf11's own 16 bytes of arguments) from normal
   smoky spot. There the lows are the same and the change from frame to frame is larger; in the light view the lows are better, by less than the first run said.**
 - **Corrected 2026-12-23, 20:50** (the user: "I'm not seeing the same .1% lows you say you measured"): the light view's numbers are after RTSS's limiter. Before it: 149 / 136 fps without, 162 / 145 and 159 / 134 with, frame to frame 2.32 against 2.37 and 2.46 ms: a small gain in the lows, none in evenness.
 - Picture: 12 of each view, off and on: ground and shadows the same in brightness and colour. Draws, passes and clears a frame are as steady as without it.
-- SPURS suite on and off: 0 failed (it does not run these tasks). **Not played by the user yet**; one level only.
+- SPURS suite on and off: 0 failed (it does not run these tasks). On in the versions the user has played since 2026-12-26; not looked at by itself. One level only.
 
 ## History and pitfalls
 

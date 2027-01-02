@@ -7,7 +7,7 @@ plain: "Music and speech are MP3. Unpacking them was a tenth of all the work bes
 gain: "279 → 9 us a frame of sound, surround 481 → 21 us (on tape)"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
 upstream: no
 files:

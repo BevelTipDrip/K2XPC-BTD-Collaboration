@@ -5,7 +5,7 @@ title: "Steam Deck: a black picture stays on the screen after our test runs, and
 state: open
 priority: high
 opened: 2027-01-01
-updated: 2027-01-01
+updated: 2027-01-02
 cards: []
 issues:
   - "[[deck-pacing]]"
@@ -23,7 +23,9 @@ From the Deck's log of that session ([[deck-pacing]]; read with the user's go, k
 It is the only refused sleep of that session; two sleeps before it (22:41, 23:12) went well.
 **So Steam stays half asleep once it is refused.** That the black picture is the one it covers the screen with when it goes to sleep is [inferred]: it fits the time and that our runs went on beneath it, and that `gamescopectl screenshot` showed only the game.
 
-Done: `deckrun.py` blocks sleep no more (the Deck's own copy is the old one until `k2xdeck.py setup` before the next series); `k2xdeck.py run` refuses without `K2X_DECK=agreed`. Not tried yet, as it needs the Deck. The user does not want the sleep timer off for it (2027-01-01, evening): they are told when it has to be woken, and `k2xdeck.py run .. --wait 7200` (or `k2xdeck.py wait`) finds it awake. A run is some 2 min: the Deck may fall asleep between two.
+Done: `deckrun.py` blocks sleep no more (the Deck's own copy is the old one until `k2xdeck.py setup` before the next series); `k2xdeck.py run` refuses without `K2X_DECK=agreed`. The user does not want the sleep timer off for it (2027-01-01, evening): they are told when it has to be woken, and `k2xdeck.py run .. --wait 7200` (or `k2xdeck.py wait`) finds it awake. A run is some 2 min: the Deck may fall asleep between two.
+
+**2027-01-02:** some 25 runs were made there between 2027-01-01, 18:56 and 2027-01-02, 00:36 ([data](../docs/data/bridge-main-thread-2027-01-01.txt)). Whether the black picture came back is not written down. **To close this: the user's word that the Deck sleeps and wakes as it should after them.**
 
 ## Ruled out
 

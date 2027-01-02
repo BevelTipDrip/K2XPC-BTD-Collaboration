@@ -7,9 +7,9 @@ plain: "For each piece of debris the physics looks for the triangles of the leve
 gain: "1.9 → 0.4 us a search; with mesh-triangle the collision program 22 % less time, the wait for a physics step in an explosion 1.45 → 1.24 ms"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - tools/spurecomp/spurecomp.py
 symbols: []

@@ -7,7 +7,7 @@ plain: "A build for players in which the tools for development do not exist at a
 gain: "1 to 3 % less time per draw in a replay, about 0.1 ms in a heavy frame; no difference in the game"
 area: tooling
 status: diagnostic
-default: off
+default: on
 origin: ours
 upstream: candidate
 files:
@@ -46,6 +46,7 @@ empty recorder, `state.cpp` no timer (nine readings of the processor's clock in 
 
 ## Interactions
 
+- On in the packages (`make_package.sh`, `linux/ninja.py`). The builds with the recorder (`play-*` on the PC, `KZ_DEV` on Linux) are made without it.
 - [[log-memory]]: the log itself costs players nothing, it is kept in memory already.
 - [[f9-recorder]] stays in: F9 is for players.
 

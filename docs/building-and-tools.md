@@ -1,8 +1,11 @@
 # Building, running and tools
 
-**Built on this PC since 2026-12-22** with `sh kb/tools/build.sh`, and upstream's suites run; the game itself not yet.
+**Built and played on this PC since 2026-12-22.** Which version is the current one and how it is started and measured: [START-HERE](START-HERE.md), "Current state". For the Steam Deck: [steam-deck](steam-deck.md).
 The recipe is upstream's, `docs\BUILD.md` in the code; this page holds what is particular to this PC and what BUILD.md
-leaves out. Open steps: [build-setup](../issues/build-setup.md).
+leaves out. Much of it was written on 2026-12-22: numbers and versions are of that day unless dated.
+
+**The package the user plays (found 2027-01-02):** `K2XPC-upstream\build\package\play-names`. Its `K2XPC.exe` is `K2XPC-upstream\build\pkg\K2XPC.exe` (CMake: `K2XPC_PACKAGE` on, so our switches are on by themselves; `KZ_PLAYER` off, so the
+recorder is in it); only the exe is swapped, the older ones lie beside it as `K2XPC.before-*.exe`. `test-skin` beside it holds the same exe and is for runs by script. `build\package\K2XPC` in `K2XPC-BTD-Collaboration` is of 28 December.
 
 ## Upstream's recipe, in short
 
@@ -119,8 +122,9 @@ Upstream notes that `services`' `ring` (audio) fails 5 checks when every core is
   and `chart.py` for `KZ_TIMELINE`, `pace.py` for `KZ_PRESENT_LOG`), and many single-issue scripts. Line 1 of each says
   what it does: `grep -m1 "^#" tools/bench/*.py`. Also `tools\shaders`, `tools\post`, `tools\versions`,
   `tools\debug`.
-- **`tools/k2xauto.py` runs the game by itself** (2026-12-23): into the level of the save, the smoky view, turned by 180 degrees the light one, out again, in about
-  two minutes; `ab` compares settings in turns, `report` prints. One run of each is enough
+- **`tools/k2xauto.py` runs the game by itself** (2026-12-23), the current version, another one with `K2X_EXE` ([START-HERE](START-HERE.md)); on the Deck `tools/k2xdeck.py` does it ([steam-deck](steam-deck.md)). How runs are compared, on the PC and on the
+  Deck: [test-scenes](test-scenes.md#comparing-runs). Into the level of the save, the smoky view, turned by 180 degrees the light one, out again, in about
+  two minutes; `ab` compares settings in turns, `report` prints. On this PC one run of each is enough
   to begin with (the user, 2026-12-23: "I don't think you need to do 3 runs each, I believe the repeatability is good here"); a second where it is unclear: at the smoky spot three runs lay within
   2 %, in the light view within 10 %. It works on a copy of the save. It wakes the screen first (the screen saver starts after a minute and runs on a desktop
   that input does not reach). Only while the user has said that the PC is free (AGENTS.md).
@@ -144,9 +148,9 @@ Two ways in (`runtime/src/main.cpp`, read 2026-12-22):
   incomplete: ...\build\svc\tools/ppurecomp.exe is missing".
 - **Directly**: `kz2.exe <update>\USRDIR\EBOOT.elf [user folder]`, started in the code folder. No launcher; the game
   module is the one CMake built beside the exe, the shaders `gamedata\shaders\programs.bin`. Upstream's `run.sh` and
-  `tools\bench` start it so; `kb\tools\play-dev.cmd` does it through the junction (not run yet).
-- **The player build**: `build\package\K2XPC\K2XPC.exe` is that launcher with everything beside it (built 2026-12-22,
-  not run yet): CHOOSE FOLDER (the disc folder), BUILD GAME CODE, PLAY.
+  `tools\bench` start it so; `kb\tools\play-dev.cmd` does it through the junction (2026-12-22: not run yet).
+- **The player build**: `build\package\K2XPC\K2XPC.exe` is that launcher with everything beside it (built 2026-12-22):
+  CHOOSE FOLDER (the disc folder), BUILD GAME CODE, PLAY.
 - **Never press the launcher's UPDATE button in a development build**: the updater installs the release zip into the
   running exe's folder (`runtime/src/updater.cpp`).
 
@@ -191,6 +195,8 @@ packs"; listed with `tools/psarc/psarc.py`, 2026-12-22).
 |---|---|
 | `<workspace>\K2XPC-BTD-Collaboration` | the fork (28 MB); `build\`, `generated\`, `gamedata\` are git-ignored |
 | `<workspace>\kb` | this knowledge base (worktree of branch `kb`) |
+| `<workspace>\K2XPC-upstream` | a second checkout of the same repo; the packages that are played and measured: `build\package\` (play-names, test-skin, v131-official and others) |
+| `<workspace>\spu-work\` | four more checkouts, for agents that wrote SPU programs anew |
 | `<workspace>\Game Files` | the user's game files (16 GB): [Game files](#game-files); never in git |
 | `<workspace>\BCES00081`, `<workspace>\Killzone 2  BCES00081` | junctions for upstream's scripts: [Game files](#game-files) |
 | `<workspace>\captures` | captures and traces (`tools/capture`; `K2X_CAPTURES` moves them) |

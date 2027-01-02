@@ -2,9 +2,9 @@
 id: occlusion-query-latency
 kind: issue
 title: "The engine waits for occlusion results (pixel counts) from the GPU: hide the latency, or replace the queries"
-state: open
+state: done
 opened: 2026-12-22
-updated: 2026-12-27
+updated: 2027-01-02
 cards:
   - "[[newest-count]]"
 docs:
@@ -12,7 +12,12 @@ docs:
 issues:
   - "[[gpu-half-busy-uneven-frames]]"
 ---
-## Now (2026-12-27)
+## Now (2027-01-02): done
+
+[[newest-count]] takes the wait away: the main thread takes the newest count that is there. It is on by itself in our builds and releases, and upstream has it since 1.1.3 (pull request 149, merged 2026-12-28).
+The user on this and the script fix, 2026-12-27: "They looked correct to me" ([[giant-ticks]], Timeline). What came after it, the tick itself: [[giant-ticks]].
+
+## Before (2026-12-27)
 
 **It is a real wait, and it goes: 0.1 % low 129 to 171 and 120 to 155 fps** where the user found spikes ("it happens when shooting a machine gun at a building with enemies firing back at you, fire, etc."; "the disparity in framestimes is massive"). [Data](../docs/data/machine-gun-2026-12-27.txt).
 
@@ -89,3 +94,4 @@ the player and the ground).
   is there (gpu-half-busy-uneven-frames). Cost not measured.
 - 2026-12-23: the user: occlusion before uploads. Built: `KZ_OCCLUSION` 1 and 2 ([occlusion-old-counts](../changes/renderer/occlusion-old-counts.md)),
   not run yet. The run with stacks (00:21) ended before the main thread's samples were written: to be repeated.
+- 2027-01-02: closed, in a review of all notes.

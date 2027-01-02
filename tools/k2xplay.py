@@ -54,7 +54,10 @@ ap.add_argument('--program', nargs='+', help='another program in place of the ga
 ap.add_argument('--ticks', action='store_true', help='the test version that notes where the main thread is inside every logic tick over 5 ms (<captures>/stacks/NAME-ticks.txt; read with k2xticks.py)')
 ap.add_argument('--god', action='store_true', help='GOD MODE and endless ammunition, from your own checkpoint, on a copy made anew each time (<captures>/play-god): your settings and your save stay as they are, and what is saved there is thrown away')
 ap.add_argument('--test', action='store_true', help='as --release, but the version that is being tried just now (package play-names)')
+ap.add_argument('--work', action='store_true', help='the build of 2026-12-28 (branch work) with the switches of that time; until 2027-01-02 that was what started without an option')
 a = ap.parse_args()
+if not (a.work or a.release or a.native or a.series or a.plain or a.upstream or a.next or a.ticks or a.package != 'work' or a.set != ALL):
+    a.test = True                               # without an option: the version we play now
 if a.test:
     a.release, a.name = True, 'test' if a.name == 'work' else a.name
 if a.ticks:

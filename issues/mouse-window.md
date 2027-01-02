@@ -2,10 +2,10 @@
 id: mouse-window
 kind: issue
 title: "Pans judder on even pictures: the mouse is read at uneven moments"
-state: in progress
+state: done
 priority: high
 opened: 2026-12-29
-updated: 2026-12-29
+updated: 2027-01-02
 cards:
   - "[[mouse-cut]]"
   - "[[frames-ahead]]"
@@ -16,7 +16,12 @@ issues:
 docs:
   - data/mouse-window-2026-12-29.txt
 ---
-## Now (2026-12-29)
+## Now (2027-01-02): done
+
+Built as [[mouse-cut]] (points 1 and 2 below) and verified by the user on 2026-12-30: "that looks like it worked" (the card has the whole of it). On by itself in our releases.
+Left over: after a disturbance the cut lags up to 9 ms behind and catches up within 5 s ([[input-latency]]); the gyroscope; points 3 and 4 below were not done.
+
+## Before (2026-12-29)
 
 **The user, after 37 minutes with every setting:** "it seems like "frames ahead" can introduce a feeling of judder when panning, the reserve seems to help motion consistency when panning the camera." And: "I thought 100% reserve with 0 frames running ahead was generally the smoothes in pans, though I still saw some judder, and I imagine it's from the frames that tick. [...] For some reason 2 frames ahead is smoother than 1."
 
@@ -64,3 +69,4 @@ How to tell: the sample's time as a mark for k2xlatency.py; and a pan at constan
 ## Timeline
 
 - 2026-12-29: opened.
+- 2027-01-02: closed, in a review of all notes.

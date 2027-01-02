@@ -1,10 +1,10 @@
 ---
 id: early-block-labels
-title: "KZ_EARLY_BLOCKS: the label that gives a 256 KB block of frame memory back (E0010480) is stored when the queue reaches it, not behind pixel counts"
+title: "KZ_EARLY_BLOCKS: the label that gives a 256 KB block of frame memory back (E0010480) is stored when the queue reaches the next block, not behind pixel counts"
 digest: "The main thread waits for this label: 1.4 to 2 ms a frame at the bridge on the Deck. Stored too soon, a draw can lose its program (opcode 35): one block behind."
 chapter: renderer
 plain: "Give frame memory back to the game a little sooner."
-gain: "the bridge on the Deck: 85 and 180 missed refreshes to 38 and 39, 1 % low shown 43 to 53; on the PC the wait 1.17 to 0.13 ms a frame"
+gain: "PC: the wait for a free block 1.17 → 0.13 ms a frame; Steam Deck: two pairs, 85 and 180 missed refreshes to 38 and 39, to be confirmed in turns within one run"
 area: renderer
 status: active
 default: on
@@ -29,9 +29,11 @@ issues:
 depends_on: []
 related:
   - "[[frame-transfers]]"
-checked: 2027-01-01
+checked: 2027-01-02
 ---
 ## What it does
+
+**On by itself with 2 since 17363b4 (2027-01-01):** the label is stored when the queue reaches the next one, one block behind (`early_blocks` in state.cpp). What follows describes 1, the experiment it came from: at once.
 
 The engine builds each frame in 256 KB blocks and gets the old block back when the label E0010480 at the start of the
 next one is stored (upstream's docs\STATUS.md, "opcode 35"). Upstream stores every label except the end of frame
@@ -55,7 +57,7 @@ block. An experiment for the user's point that the CPU side "could easily be wai
 
 - frame-transfers: the label holds show in the timeline (`k2xtimeline.py`, release -> "late label").
 - Upstream's `early_label` (KZ_EARLY_LABEL) does the same for the end of a frame, gated to one frame ahead; this has
-  no such gate: blocks come back as fast as the queue consumes them, as on the console, where the chip had read ahead.
+  no such gate: with 1 blocks come back as fast as the queue consumes them, as on the console, where the chip had read ahead.
 
 ## What MediEvil found (read 2027-01-01, asked for by the user)
 
@@ -72,13 +74,15 @@ The user: "look into MediEvils lock-free memory frees, as well as other memory r
 
 - **2027-01-01, from recordings of 31 December ([data](../../docs/data/bridge-main-thread-2027-01-01.txt)): the wait is on the main thread, not in SPU programs.** When the ring of blocks is full, sub_457B0 naps 30 us at a time until this label comes. On the Deck at the bridge 1.4 and 2.0 ms a frame, over 2 ms in 28 and 42 % of the frames, up to 10 ms; the label is held 14.8 ms, until the card is done. On the PC 1.0 ms a frame, held 6.2 ms (1 ms in December: since then we run further ahead). Not run with the switch on since.
 - **`KZ_EARLY_BLOCKS=2`, built the same evening** (2002163, feature/blocks-sooner; **on by default since 17363b4**, after the second pair: the user, "Yes, you can do all of that"): the label is stored when the queue reaches the next one. By then every draw of the block that could use a program in the old one has been read, so the window of opcode 35 should be closed [inferred from upstream's description]. It can never come later than before: it waits in the same line as well.
+- **Still open:** no test has such a label, and the long play that was asked for on 2026-12-26 is not recorded.
+- The Deck's pairs say less than they seem to: later runs of one version with it on missed 38 to 140 (data, 9), so only the 180 lies outside.
 - Measured (data, 4): PC 1.17 to 0.13 ms a frame, both runs at the cap. Deck, two pairs in opposite order: 85 and 180 missed refreshes to 38 and 39, 1 % low shown 45 and 43 to 53 and 53, the change from frame to frame 0.45 and 0.86 to 0.25 ms. No draw lost, no kept copy needed. Renderer tests 762 checks, none wrong (they have no such label).
 
-- **2026-12-26** ([data](../../docs/data/one-by-one-2026-12-26.txt)): 1 % low standing 204 to 207 and 203 fps, moving 205 to 215 and 211, shooting 179 to 199 and 193 (two runs). On top of [[vertex-vram]] and without [[physics-first]] little is left of it: 221 to 222, 212 to 218, 201. Kept copies used: 0, draws left out: 0. Not in what we play,
+- **2026-12-26** ([data](../../docs/data/one-by-one-2026-12-26.txt)): 1 % low standing 204 to 207 and 203 fps, moving 205 to 215 and 211, shooting 179 to 199 and 193 (two runs). On top of [[vertex-vram]] and without [[physics-first]] little is left of it: 221 to 222, 212 to 218, 201. Kept copies used: 0, draws left out: 0. Not in what we played then,
   as a program in a block given back too soon can cost a draw: first a long play test of the rest.
 
 - Built 2026-12-22 on `feature/gpu-data-paths`; compiles. No test exercises it (the renderer scenes use no such
-  label). Not run in the game yet. What decides: lows, frame-to-frame change, the timeline's label holds and SPU job
+  label). Not run in the game at that time. What decides: lows, frame-to-frame change, the timeline's label holds and SPU job
   times, and the exit line's kept / left-out counts; any wrong shader for a frame is a failure.
 
 ## History and pitfalls

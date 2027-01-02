@@ -1,15 +1,16 @@
 ---
 id: particle-feeders
 title: "KZ_PARTICLE_FEEDERS: two programs hand out the particle update's jobs, each from its own part of the list"
-digest: "Each needs its own parameters, part of the list, place record and an area of full size. Sharing the engine's half ended the game after 10 minutes."
+digest: "Off (1) since feeder-native: one native program is enough. With more, each needs its own parameters, list part, place record and an area of full size."
 chapter: split
-plain: "One program went through all particle systems and handed out their jobs. It became the slowest link, so now two do it, half each."
-gain: "frame 5.9 → 5.3 ms, 1 % low 135 → 142 fps"
+plain: "One program went through all particle systems and handed out their jobs. It became the slowest link, so two did it, half each. Written anew in C++ one is enough, and it is one again."
+gain: "before the native one: frame 5.9 → 5.3 ms, 1 % low 135 → 142 fps; with that one nothing"
 area: spurs
-status: active
+status: superseded
 default: off
+superseded_by: "[[feeder-native]]"
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - runtime/src/particles.cpp
 symbols:
@@ -24,9 +25,11 @@ depends_on: []
 related:
   - "[[particles-late]]"
   - "[[ray-memory]]"
-checked: 2026-12-26
+checked: 2027-01-02
 ---
 ## What it does
+
+**Not at work in our builds:** the table has `KZ_PARTICLE_FEEDERS=1`, the engine's own number ([[feeder-native]] does in 0.1 ms what each of two translated ones did).
 
 Every frame the main thread waits for the particle update before it starts the draw lists. The update's 400 to 600 small jobs are handed out by one program on one SPU, wws03, which took most of the update's time while less than
 half of the workers had something to do. sub_4E0750 raises the count of what still runs (+30164 of the manager) and adds that program once (sub_4DF560, called at 4E0B7C). With `KZ_PARTICLE_FEEDERS=n` it is added n times, each
@@ -62,6 +65,7 @@ for a part of the list of particle systems.
 
 ## History and pitfalls
 
+- 2027-01-02: superseded by [[feeder-native]]. Measured with it: 1 % / 0.1 % low while shooting 158 / 144 with one program, 156 / 140 with two (one run each, 2026-12-28).
 - **2026-12-26: the shared half ended the game** (the user: "the game eventually crashed after maybe 15 minutes of play"; [data](../../docs/data/particle-areas-2026-12-26.txt)). From 385 systems on the list went into three parts, not two; a third of the half was too
   small for the second program, and its blocks lay over the newest system's. sub_4DE1A8 then followed that system's list. The check for "more than half full" had looked at the first program only. Own areas since 884b3d5; also in the clean
   series (its sixth step had the same fault; `cpu-series-16` on the fork is corrected, `cpu-series` and `cpu-series-15` are not).

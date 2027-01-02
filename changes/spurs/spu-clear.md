@@ -9,7 +9,7 @@ area: spurs
 status: active
 default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/155
 files:
   - tools/spurecomp/spurecomp.py
   - runtime/include/kz/spu_ops.h

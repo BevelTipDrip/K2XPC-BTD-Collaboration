@@ -7,9 +7,9 @@ plain: "The lists that say which corners make which triangle never change, but i
 gain: "with vertex-keep, moving the camera: 1 % low 179 → 205 fps; shooting: 174 → 195 fps; on six cores better while shooting, 5 % worse while moving"
 area: renderer
 status: active
-default: off
+default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/151
 files:
   - runtime/src/gpu/indices.h
   - runtime/src/gpu/indices.cpp

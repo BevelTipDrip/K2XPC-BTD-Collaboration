@@ -6,7 +6,8 @@ description: Find where single slow frames, spikes, streaks or uneven frame time
 # Frame jitter capture and analysis
 
 Goal: for each slow frame, what every thread did in it (ran, waited on whom, was starved, was interrupted). Data, not
-toggles. From MediEvil's skill (2026-11-15 to 12-12), rewritten for K2XPC on 2026-12-22. **Not run on K2XPC yet.**
+toggles. From MediEvil's skill (2026-11-15 to 12-12), rewritten for K2XPC on 2026-12-22. Run on K2XPC on 2026-12-27 by the user
+(PresentMon and two WPR traces: kb `docs/data/cap-fight-2026-12-27.txt`).
 Tools: `<workspace>\kb\tools\capture\` and `...\tools\etw\` (kb `docs/study-medievil-tools.md`).
 
 ## Rules that cost MediEvil hours
@@ -20,12 +21,16 @@ Tools: `<workspace>\kb\tools\capture\` and `...\tools\etw\` (kb `docs/study-medi
 - The ring keeps only the last ~75-90 s (MediEvil's event rate; K2XPC's not measured). During a `-stop` (~20-25 s)
   samples go on without switches or stacks.
 - **Every capture has its own name; nothing is ever overwritten** (`<tag>-<yyyyMMdd-HHmmss>.etl`, `wpr-common.ps1`).
-- Hotkeys F8 (WPR) and F6 (PresentMon). Never F9 (K2XPC's bug report) or F11 (window / fullscreen).
+- Hotkeys **F10 for WPR: always start the scripts with `-WprKey F10`** (`wpr-session.ps1`: `-Key F10`), and F6 (PresentMon). The scripts' own default for WPR is F8, and F8 in the game saves K2XPC's recording of the last minute.
+  Never F9 (K2XPC's bug report) or F11 (window / fullscreen).
 - Alt-tab makes large spikes: tab back and wait ~1 min. No heavy work while the game runs.
 - Exports are ~60 MB a second: put them beside the captures (`<captures>\wpr\exports`), never the scratchpad; delete
   them when done. `<captures>` is `K2X_CAPTURES`, else `<workspace>\captures`.
 
 ## K2XPC's own frame data first
+
+**Ours** (kb `tools/`, each explains itself at its top): `KZ_PACE_LOG` with `k2xscreen.py` and `k2xcap.py` (calls and refreshes), `KZ_WAITS` with `k2xjobs.py`, `k2xchain.py`, `k2xpath.py` (who waits for whom), `k2xe2e.py` (hand to screen);
+on the Steam Deck `tools/linux/deck/read/shown.py` and `misswhen.py`. Upstream's own:
 
 Upstream answered most of its pacing questions with these (STATUS.md, `docs\SPURS.md`); each has a cost of its own, so
 read its code before trusting a low measured with it:
@@ -42,9 +47,9 @@ read its code before trusting a low measured with it:
 
 1. K2XPC's frame times on: `KZ_FRAMES=<captures>\frames\<tag>-<date-time>.ft` (a new name each run; make the folder
    first: the runtime only opens the file, `gpu/state.cpp`).
-2. The user runs `tools\capture\capture-session.ps1` (one administrator prompt, before the game): **F6** a PresentMon
-   recording (QPC times, `-PmSeconds`, default 60), **F8** saves the WPR ring; `-Gpu` for JitterGpu, `-NoWpr` for
-   PresentMon only, `-Process kz2.exe` for the development build. WPR alone: `wpr-session.ps1 [-Gpu]`.
+2. The user runs `tools\capture\capture-session.ps1 -WprKey F10` (one administrator prompt, before the game): **F6** a PresentMon
+   recording (QPC times, `-PmSeconds`, default 60), **F10** saves the WPR ring; `-Gpu` for JitterGpu, `-NoWpr` for
+   PresentMon only, `-Process kz2.exe` for the development build. WPR alone: `wpr-session.ps1 -Key F10 [-Gpu]`.
 3. Write down the time of each message of the user's as it arrives
    (`date +%H:%M:%S >> <scratchpad>/run-notes.txt`): their messages carry no times on our side.
 

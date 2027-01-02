@@ -4,7 +4,7 @@ title: "KZ_RING_VRAM: the index and constant ring in video memory written throug
 digest: "With it on the ring is write-combined over PCIe: never read it through r.p (copy_texels un-swizzles aside). Needs resizable BAR, else falls back."
 chapter: renderer
 plain: "Index and constant data written straight into video memory."
-gain: "not measured in the game"
+gain: "none proven: one launch, within what one run differs in itself"
 area: renderer
 status: active
 default: off
@@ -64,7 +64,7 @@ and constant data over PCI-E is another big candidate").
 
 - Built 2026-12-22 on `feature/gpu-data-paths`. rsx_tests scenes, 292 checks, 0 failures, 0 validation errors, with
   it off, with `KZ_RING_VRAM=1`, and with both switches; the log there: memory type 4, heap of 24,138 MB.
-- Not run in the game yet. What decides (one launch each, the same spot): lows and frame-to-frame change
+- What was to decide (one launch each, the same spot): lows and frame-to-frame change
   (`k2xframes.py`), `draw_ms`, and Nsight's PCIe RX while drawing (`k2xnsys.py`).
 
 ## History and pitfalls

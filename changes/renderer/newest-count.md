@@ -2,14 +2,14 @@
 id: newest-count
 title: "KZ_NEWEST_COUNT: the main thread takes the newest pixel count of a light that is there, and does not wait"
 digest: "The wait was the port's, not the game's. A light keeps its number for life, so its other place holds the frame before. Compare by turns within one fight only."
-chapter: hidden
+chapter: waits
 plain: "For each light the processor asks the graphics card how much of it can be seen. After a heavy tick it stood still until the answer came; now it takes the newest answer it has."
 gain: "Firing a machine gun, without the extra frame of delay: 0.1 % low 129 to 174 and 123 to 151 fps, long frames 2.6 to 0.9 a second"
 area: renderer
 status: active
 default: on
 origin: ours
-upstream: candidate
+upstream: accepted 1.1.3
 files:
   - runtime/src/gcm.cpp
   - runtime/src/gcm.h

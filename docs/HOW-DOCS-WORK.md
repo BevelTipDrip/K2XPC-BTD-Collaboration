@@ -16,15 +16,17 @@ Paths below are relative to this folder.
 | Work items, one per feature, bug or question | `issues/<id>.md` (Now, Ruled out, Evidence, Timeline) | where the work stands, and what the user decided |
 | Work queue | [queue.md](queue.md), generated from the work items | what is next; the user sets the order (`order`) |
 | Card index | [changes/INDEX.md](../changes/INDEX.md), generated | finding a card |
-| **For people outside** | [PERFORMANCE.md](PERFORMANCE.md) (the branch's [README](../README.md) points there): text by hand, tables from the cards' `chapter`, `plain` and `gain`, made by `kb.py index`; which switches are in use comes from `ALL` in `tools/k2xplay.py` | showing the work to upstream and others; no jargon of ours |
+| **For people outside** | [PERFORMANCE.md](PERFORMANCE.md) (the branch's [README](../README.md) points there): text by hand, tables from the cards' `chapter`, `plain` and `gain`, made by `kb.py index`; which switches are in use comes from `runtime/src/defaults.cpp` of our current line (`code_line` in `kb.json`) | showing the work to upstream and others; no jargon of ours |
 | Landmines | [changes/LANDMINES.md](../changes/LANDMINES.md) | past results that may be wrong, traps not yet acted on |
 | Plans, studies, designs | `docs/plan-*.md`, `study-*.md`, `design-*.md` | the reasoning and evidence behind a decision |
 | How the delay from input to screen is to be compared | [latency-test-plan.md](latency-test-plan.md) | before measuring or judging delay: the marks, the variants, what makes a figure wrong |
 | The author's word on using his source | [licence-statement.md](licence-statement.md) | upstream has no licence file; what he wrote in public, with link and time |
-| The setup that performs best, as a branch | [setup-all-native.md](setup-all-native.md) | which branch, package and switches; how to start it on the PC and the Deck |
-| **Saves and routes for test runs** | [test-scenes.md](test-scenes.md) | which are known good, and what each is for: look there before a run |
+| The current version: branch, packages, how to start and measure it | [START-HERE.md](START-HERE.md), "Current state" | what the user has; [setup-all-native.md](setup-all-native.md) is the setup of 2026-12-29, kept as a record |
+| How our own work is reviewed: at each save, at the end of a day, before a release | [review.md](review.md) | made 2027-01-02 |
+| What is open, in one list | [open-threads.md](open-threads.md) | threads from cards and data files too; a thread with a work item only points to it |
+| **Saves and routes for test runs**, and how runs are compared | [test-scenes.md](test-scenes.md) | which are known good, and what each is for: look there before a run |
 | Our build on the Steam Deck | [steam-deck.md](steam-deck.md) | building it for Linux, copying it there, its switches |
-| Commits, branches, upstream releases | [commits-and-branches.md](commits-and-branches.md) | how code and docs are committed |
+| Commits, branches, upstream releases | [commits-and-branches.md](commits-and-branches.md) | how code and docs are committed; the notes are saved with `tools/kb_save.py` |
 | Build, run, test, disk layout | [building-and-tools.md](building-and-tools.md) | commands, paths, what this PC has |
 | Upstream's own docs | `docs\*.md` in the code (ARCHITECTURE, BUILD, STATUS, RENDERER, ...) | how upstream's code works and what upstream measured; STATUS.md is upstream's dated log |
 | Run data | `docs/data/` (small logs); large files where [building-and-tools.md](building-and-tools.md#disk-layout) says | raw evidence |

@@ -1,10 +1,10 @@
 ---
 id: input-wait
 title: "INPUT WAIT: how much time the game keeps for a frame after it has waited to read the input"
-digest: "4 ms to spare: as few missed frames as 2 ahead, for 4 ms of delay, not 17. OFF is worst: one more frame stands in the queue (58 ms old at 60, not 43)."
+digest: "4 ms to spare: as few missed refreshes as 2 ahead for 4 ms of delay, not 17 (one run each). OFF is worst: a picture 58 ms old at 60, with AUTO 29."
 chapter: port
 plain: "At a frame rate cap the game waits as long as it can before it reads the mouse, so that the picture shows a younger movement. That leaves almost no time for anything unforeseen. The player can now choose how much is kept, or have no wait at all."
-gain: "Steam Deck, 87 s: 8 missed refreshes with 4 ms to spare, 18 as it was; on the PC at 60 and 120 none either way"
+gain: "PC at 60 and 120: no late picture with any of the four settings; Steam Deck, 87 s: 8 missed refreshes with 4 ms to spare, 18 as it was (one run each, to be confirmed)"
 area: runtime
 status: active
 default: off

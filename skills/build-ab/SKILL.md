@@ -5,8 +5,14 @@ description: Build K2XPC and run A/B comparisons between builds or settings - a 
 
 # Build and A/B runs
 
-From MediEvil's build-ab skill, rewritten for K2XPC on 2026-12-22. The build is run here (2026-12-22); the game and
-`sands.py` are not yet (kb work item `build-setup`). Correct this page after the first real run of each.
+From MediEvil's build-ab skill, rewritten for K2XPC on 2026-12-22, corrected 2027-01-02. **Which build is the current one and how it is started: kb `docs/START-HERE.md`, "Current state".**
+
+## What runs are made with
+
+- **This PC:** `kb/tools/k2xauto.py` (its head comment explains it), which runs the version we play; `K2X_EXE` names another package. It loads a kept save, plays the views or a route, measures, quits.
+- **The Steam Deck:** `kb/tools/k2xdeck.py run NAME ... --wait 7200` with `K2X_DECK=agreed`, only for a series the user has agreed to; kb `docs/steam-deck.md`. Nothing may keep the Deck awake.
+- **Saves, routes and how runs are compared** (the Deck: in turns within one run; the PC: one run per setup): kb `docs/test-scenes.md`. Read it before any run.
+- Upstream's `tools/bench/sands.py` (below) is for a check without a window.
 
 ## Build (never while the game runs)
 
@@ -21,7 +27,7 @@ sh kb/tools/build.sh package              # the player build, build/package/K2XP
 Two builds, each with its own settings, saves and shader cache: the development build (`build\svc\kz2.exe`, started by
 `kb\tools\play-dev.cmd`, user data in the code folder's `userdata\`) and the player build (`build\package\K2XPC\K2XPC.exe`,
 the launcher as players get it; its own `userdata\`, `game\`, `k2xpc.cfg`). Compare like with like: the player build is
-profile-guided, the development build is not. `run.sh` builds and then **boots the game**: not a build command.
+profile-guided, the development build is not, and only a package has our switches on by itself (`runtime/src/defaults.cpp`). `run.sh` builds and then **boots the game**: not a build command.
 
 - Source `env.sh` first: the `ninja` on the PATH belongs to another toolchain.
 - Check the game is closed: `Get-Process K2XPC, kz2 -ErrorAction SilentlyContinue` (PowerShell tool).
@@ -56,7 +62,7 @@ Other drivers (`section.py`, `missions.py`, `skirmish.py`, `menuload.py`, ...): 
 
 ## Launch etiquette
 
-- **Every launch needs the user's explicit go**, windowless ones too (`sands.py` starts the game); one change per
+- **Every launch needs the user's explicit go**, windowless ones too (`sands.py` starts the game; the exception for `k2xauto.py`: AGENTS.md); one change per
   launch; no builds, exports or replays while the game runs: its frames are the measurement.
 - Keep the log quiet in performance runs: no periodic diagnostics (native-diagnostics skill).
 
@@ -64,6 +70,6 @@ Other drivers (`section.py`, `missions.py`, `skirmish.py`, `menuload.py`, ...): 
 
 - Report the lows (1 % / 0.1 %) and the longest frames, not only the average; a still view hides what turning shows
   (`sands.py` has both).
-- Run each side at least twice; the first run after a new shader cache is slower (upstream, 2026-12-22).
+- How often: kb `docs/test-scenes.md`, "Comparing runs" (one rule for the PC, another for the Deck). The first run after a new shader cache is slower (upstream, 2026-12-22).
 - Upstream measures on an RTX 3080 and i7-13700KF; this PC is a 7800X3D and RTX 4090: compare only runs made here.
 - Status words: found / confirmed / built / run / verified (the user's word).

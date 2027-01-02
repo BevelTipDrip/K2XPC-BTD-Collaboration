@@ -4,12 +4,12 @@ title: "KZ_LIGHT_PROBES=1: the light on moving objects (wws05), natively"
 digest: "Two functions, 044B0 and 04C98: 1.0 us a call, not 4.2, exact but for the last bit. Keep the order of the nine terms. The points may lie in main memory."
 chapter: native
 plain: "The light that falls on moving objects, written in C++. The first function made with the framework from the start."
-gain: "2.7 → 1.5 ms of worker time a frame; frames unchanged"
+gain: "when it was built: 2.7 → 1.5 ms of worker time a frame, frames unchanged; now only for jobs that probes-native gives back"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - runtime/src/probes.cpp
 symbols: []
@@ -23,9 +23,12 @@ depends_on:
   - native-functions
 related:
   - particle-vertex
-checked: 2026-12-27
+  - "[[probes-native]]"
+checked: 2027-01-02
 ---
 ## What it does
+
+**[[probes-native]] does this work now, as a whole native job** or inside the draw lists, and [[particle-groups]] for the particles. These two functions run only in jobs of wws05 that are given back. So `KZ_LIGHT_PROBES=0` alone compares nothing.
 
 `wws05` works out the light that falls on some 560 moving objects a frame. 044B0 looks for the four nearest points in a tree (a heap: the children of i are 2i and 2i + 1; 96 bytes a point), weights them by 1 / (distance - inner radius), blends
 their nine coefficients for each colour and turns them with the object. 04C98 makes a picture of 8 x 8 texels of them: 64 directions with nine factors each. With the switch both are done in C++ ([[native-functions]]).

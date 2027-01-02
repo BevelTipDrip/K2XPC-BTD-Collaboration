@@ -7,14 +7,14 @@ How a build of ours gets to the Deck (first done 2026-12-28, the user: "can you 
 
 | | |
 |---|---|
-| `~/Applications/K2XPC-BTD-x86_64.AppImage` | our build |
+| `~/Applications/K2XPC-BTD-x86_64.AppImage` | our build, what the user plays; which version: [START-HERE](START-HERE.md) |
 | `~/K2XPC-BTD` | all it writes: game code, saves, settings, log (`userdata/k2xpc.log`), `k2xpc.cfg`. An official K2XPC would use `~/K2XPC`: the two never meet |
 | `~/K2XPC-BTD/switches.txt` | our switches, one a line. An empty file: as upstream made it. Deleted: written anew |
 | `~/Games/Killzone2` | the game folder, without PS3_UPDATE (18.7 GB; `scan_folder` in k2xpc.cfg points there) |
 
 ## A new build
 
-1. `git archive -o work-src.tar <branch>` in the code. The branch needs `feature/linux-build` (below).
+1. `git archive -o work-src.tar <branch>` in the code: our current line ([START-HERE](START-HERE.md)). The branch needs `feature/linux-build` (below), which our line has.
 2. In Debian under WSL, once: `tools/linux/deck/prepare.sh <folder with the three downloads>`; then for each build `tools/linux/deck/build.sh <work-src.tar> <util_shaders.inc of the Windows build> <Vulkan SDK>`: three minutes.
 3. `scp` the AppImage to `~/Applications`, and compare the sums.
 4. The game code, if `tools/` or `sdk` in the package has changed: BUILD GAME CODE on the setup screen, or over SSH `K2XPC-BTD-x86_64.AppImage --build-game <EBOOT.elf>` with `KZ_DISC=<the disc's folder>`, in a unit of its own
@@ -73,7 +73,7 @@ The user: "The frametime graph on the deck shows that some frames can take as li
 - 393 waits for shaders, 5.9 s, in this first session only.
 - Since then on for the next one: `KZ_POST_AT_ONCE=1`, `KZ_PRESENT_THREAD=1`. To be seen in the log: "none in reserve n times in the last 6000". If the present call does not hold there (gamescope), the thread has nothing to pace it: then `KZ_CAP=60`.
 
-## Not tried yet
+## Not tried yet (2026-12-28; much has been measured since: [deck-pacing](../issues/deck-pacing.md), [deck-battle](../issues/deck-battle.md))
 
 Everything about speed there. The first set of switches is what we play with on the PC, without `KZ_FRAMES_AHEAD=2` and `KZ_PRESENT_THREAD` (each up to 16 ms of delay at 60 fps) and without `KZ_VERTEX_VRAM` (only tried with NVIDIA).
 
@@ -105,7 +105,9 @@ game; `deckrun.py` there goes through the menus to a kept save **on a copy of th
 - The test app is `~/Applications/K2XPC-BTD-test-x86_64.AppImage`, added to Steam's library with SteamOS's own `steamos-add-to-steam`. Started by hand it takes the next of three ways to present each time (`AppRun-test`).
 - A new test version: `deck/build.sh`, then `deck/pack-test.sh <folder>`, `scp`. What the user plays with stays apart. The test app has a start script of its own (AppRun-test): an AppImage straight from `build.sh` in its place opens the launcher and never takes the job ("Steam did not start the test app", 2026-12-31).
 - `steam steam://rungameid/<number>` has to be waited for: sent to the background it never reaches Steam. The number comes from `shortcuts.vdf`: the entry's appid << 32 | 0x02000000.
-- `systemd-inhibit` keeps the Deck awake for the run.
+- **Nothing keeps the Deck awake, and nobody asks for its sleep timer to be off** (the user, 2027-01-01; why: [deck-black-after-tests](../issues/deck-black-after-tests.md)). `k2xdeck.py run` refuses without `K2X_DECK=agreed`, which is set only
+  when the user has agreed to that series. They are told when to wake the Deck, and `--wait 7200` starts the run when it answers. (Until 2027-01-01 `systemd-inhibit` kept it awake: never again.)
+- **How runs are compared**, and why one run each does not tell two versions apart: [test-scenes](test-scenes.md#comparing-runs).
 
 ## The pull requests there, and what the processor does (2026-12-28, evening)
 

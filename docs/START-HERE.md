@@ -9,8 +9,8 @@ native x86-64 Windows code, the PPU code and every SPU program, with a Vulkan re
 Approach, conventions and layout: `docs\ARCHITECTURE.md` in the code; what upstream changed and measured, dated:
 `docs\STATUS.md`.
 
-**Changes for upstream** are made in a checkout of their own, `<workspace>\K2XPC-upstream` (a git worktree of the same repo, branches `to-upstream/*`; `CODE=K2XPC-upstream sh kb/tools/build.sh ...` builds it, `K2X_EXE=<package>` lets
-`tools/k2xauto.py` run it): [upstream-contributions](../issues/upstream-contributions.md).
+**A second checkout**, `<workspace>\K2XPC-upstream` (a git worktree of the same repo), was made for the changes for upstream; `CODE=K2XPC-upstream sh kb/tools/build.sh ...` builds it. The packages that are played and measured lie in its
+`build/package`, and `K2X_EXE=<package>` lets `tools/k2xauto.py` run one: [upstream-contributions](../issues/upstream-contributions.md).
 
 **This fork** (github.com/BevelTipDrip/K2XPC-BTD-Collaboration, public). Its purpose, in the user's words on GitHub:
 "Planning to make contribution to the project. I have some additional performance fixes, and a set of tools that will
@@ -28,13 +28,17 @@ aid further optimization and features (DLSS, FSR, Frame generation, hooks for gr
    (`skills/`: build-ab, frame-jitter-capture, gpu-profiling, hang-crash-capture, native-diagnostics, renderdoc-replay).
 5. Before anything goes to upstream: the skill `send-upstream`.
 
-## Current state (2026-12-26)
+## Current state (2027-01-02)
 
-- **Code:** branch `work` is upstream's 1.1.0 with all our changes, each behind a switch; what is tested and played is built from it (`sh kb/tools/build.sh package`). `main` follows upstream. The series for pull requests is branch
-  `cpu-series-16` on the fork (sixteen steps; `cpu-series` with twelve and `cpu-series-15` are older), made in the checkout `<workspace>\K2XPC-upstream`: [upstream-contributions](../issues/upstream-contributions.md).
-- **To play it:** `py -3.14 kb/tools/k2xplay.py` (all our switches; `--plain`: upstream's own). To measure it: `tools/k2xauto.py` with a save and view from [test-scenes](test-scenes.md), raw frames, 1 % and 0.1 % lows and the longest frame.
-- **For people outside:** [PERFORMANCE.md](PERFORMANCE.md), the whole work in plain words; its tables come from the cards. Plain upstream against ours, second level: 1 % low 86 to 203 fps.
-- **Where the work stands:** [gpu-starved](../issues/gpu-starved.md) (what limits the frame), [drawing-thread](../issues/drawing-thread.md) (the index lists were most of it; now shared between that thread and the draw lists), [main-thread-waits](../issues/main-thread-waits.md) (the logic tick, the limit when standing). elf08 is off the list.
+- **Code:** our line is branch `feature/soldiers-apart` (c0caa59, on the fork): `release/btd-0.2`, then physics-lock, present-mode, blocks-sooner, sounds-in-turns, reader-rests, particles-each-frame, soldiers-apart. It is made from
+  K2XPC 1.1.2 with parts of 1.1.3 to 1.2.1. `kb.json`'s `code_line` names it. What is on by itself: its `runtime/src/defaults.cpp`. `work` (28 December) is contained in it, `main` is upstream's 1.0.9: both are old.
+- **The user has this version** since 2027-01-02, 00:58: on the PC package `play-names`, on the Steam Deck the app in `~/Applications`. The last release is 0.2.0 ([first-release](../issues/first-release.md)).
+- **To play it on the PC:** `py -3.14 kb/tools/k2xplay.py` (`--test` is the same; `--work`: the build of 28 December with the switches of that time).
+- **To measure it on the PC:** `py -3.14 kb/tools/k2xauto.py run NAME ...`, which starts the same version; another one with `K2X_EXE=<folder of the package>` (a new build goes to `<workspace>/K2XPC-upstream/build/package/test-skin`).
+- **On the Deck:** `K2X_DECK=agreed py -3.14 kb/tools/k2xdeck.py run NAME ... --wait 7200`, only for a series the user has agreed to. Saves, routes and **how runs are compared**: [test-scenes](test-scenes.md).
+- **Where the work stands:** [giant-ticks](../issues/giant-ticks.md) (the logic tick and what follows it), [deck-battle](../issues/deck-battle.md) (the processor is the Deck's limit), [drawing-thread](../issues/drawing-thread.md),
+  [spu-work-on-the-gpu](../issues/spu-work-on-the-gpu.md), [deck-pacing](../issues/deck-pacing.md). What else is open, most valuable first: [open-threads](open-threads.md). How our work is reviewed: [review](review.md).
+- **Upstream:** pull requests 150 to 155 stay as they are ([upstream-contributions](../issues/upstream-contributions.md)). **For people outside:** [PERFORMANCE.md](PERFORMANCE.md).
 
 ## Decisions (the user)
 
@@ -56,12 +60,14 @@ aid further optimization and features (DLSS, FSR, Frame generation, hooks for gr
   average, especially in these early stages, is deceptive. We want to look at .1% lows, and general frame stability, not
   averages."): per-frame data first (`KZ_TRANSFERS`, `KZ_FRAMES`, `kb/tools/k2xframes.py`), the slowest frames against
   typical ones; 600-frame log lines are context only ([gpu-half-busy-uneven-frames](../issues/gpu-half-busy-uneven-frames.md)).
-- 2026-12-25: build and test on the newest upstream version, 1.1.0 ("We should be using 1.1.0 for our builds/testing. You can revert my settings if you'd like, but it'd probably be good to use the newest version."). The user's
+- 2026-12-25 (overturned 2026-12-29, next line): build and test on the newest upstream version, 1.1.0 ("We should be using 1.1.0 for our builds/testing. You can revert my settings if you'd like, but it'd probably be good to use the newest version."). The user's
   settings are kept: level of detail 200 % is the harder case and what they play.
+- 2026-12-29: the pull requests stay as they are and are not moved to new releases; our own line is the base, with single corrections from upstream ("Yes, carry on like that"): [upstream-contributions](../issues/upstream-contributions.md).
+- 2026-12-29 to 2027-01-01: releases of our own for people to test, 0.1.0, 0.1.1 and 0.2.0: [first-release](../issues/first-release.md).
+- 2027-01-01: the Deck's sleep is never blocked and its sleep timer stays on; the user is told when to wake it: [test-scenes](test-scenes.md).
 
 ## Not decided yet
 
 - Whether the dev scripts should find the game from one setting instead of fixed names
   ([dev-game-paths](../issues/dev-game-paths.md)).
-- Upstream's licence and rules for contributions, when the first pull request is near
-  ([upstream-contributions](../issues/upstream-contributions.md)).
+- Upstream has no licence file (looked up 2027-01-02). What its author wrote in public on using the source: [licence-statement](licence-statement.md).

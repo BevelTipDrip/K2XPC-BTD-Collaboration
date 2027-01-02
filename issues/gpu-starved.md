@@ -2,10 +2,10 @@
 id: gpu-starved
 kind: issue
 title: "The card is a third idle and the 0.1 % lows are far below the average: what starves it, piece by piece"
-state: open
+state: done
 priority: high
 opened: 2026-12-25
-updated: 2026-12-25
+updated: 2027-01-02
 cards:
   - "[[wait-audit]]"
   - "[[program-table]]"
@@ -26,7 +26,12 @@ docs:
   - data/visible-2026-12-25.txt
   - data/work-1.1.0-2026-12-25.txt
 ---
-## Now (2026-12-25)
+## Now (2027-01-02): done
+
+What starved the card on this PC is done piece by piece: the lists below, and after them skinning on the card, draws that change nothing and the native SPU programs. 0.2.0 holds the cap of 237 in all six test scenes ([release 0.2.0](../docs/data/release-0.2.0-2027-01-01.txt), part 2).
+What follows it: [[gpu-underused]] (busy, but not filled), and on the Steam Deck [[deck-battle]], where the processor is the limit.
+
+## Before (2026-12-25)
 
 **2026-12-26: the drawing thread is the limit while the camera moves** ([data](../docs/data/drawing-thread-2026-12-26.txt)). All of the longest 1 % of the frames have some 2,750 draws; there it is idle for 0.01 to 0.13 of 5.6 ms, 3.8 of them inside draw()
 (1.4 us a draw), the card 3.7. Standing: the logic tick on the main thread. **The geometry program (elf08) is off the critical path** (0.1 to 0.3 ms) since its parts always run side by side, and its time is spread over 26 functions: not worth writing anew now.
@@ -106,3 +111,4 @@ A core of its own for the main thread was tried and rejected ([[main-core]]): th
 
 - 2026-12-25: opened with the user's five questions; runs cp-1, sd-1, sd-2; both faults found. Later: `elf13` reads no occlusion result; both faults corrected; `elf13` native.
 - 2026-12-25, night: `work` on 1.1.0; elf08 in four parts; an own core for the main thread rejected.
+- 2027-01-02: closed, in a review of all notes.

@@ -1,15 +1,15 @@
 ---
 id: list-transfers
 title: "Transfers of the draw-list programs without the long way (KZ_LIST_TRANSFERS=0: as before)"
-digest: "elf08 3 % less: most of its transfer time is data coming from memory. A transfer must still do what transfer() does: add_kept, show_kept, stamp for 64 bytes."
+digest: "Does nothing since particles-before is off (f495187): only its programs come this way. A transfer must still do add_kept, show_kept, stamp for 64 bytes."
 chapter: native
 plain: "A shorter way for the memory transfers of the programs that write the draw lists."
-gain: "3 % of the geometry program"
+gain: "3 % of the geometry program when it was built; nothing since particles-before is off"
 area: spurs
 status: active
 default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - runtime/src/spu.cpp
   - runtime/src/before.h
@@ -30,7 +30,7 @@ depends_on: []
 related:
   - "[[particles-before]]"
   - "[[list-halves]]"
-checked: 2026-12-25
+checked: 2027-01-02
 ---
 ## What it does
 
@@ -45,7 +45,8 @@ plain ones at once (whole quadwords, no list, no recorder, not the labels). `bef
 
 ## Interactions
 
-- Does something only with [[particles-before]] on: without it `spu_transfer` in the game code has a short way of its own.
+- The draw-list programs are native as a whole now ([[geometry-native]], [[forward-native]], [[shadows-native]], [[visibility-native]]) and make no transfers; only what they hand back would come here.
+- **Does something only with [[particles-before]] on, which is off since 2027-01-01** (`BeforeRun` in spurs.cpp): without it `spu_transfer` in the game code has a short way of its own.
 - [[visible-native]] reads its records and meshes by itself and needs few transfers.
 
 ## Evidence

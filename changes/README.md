@@ -22,12 +22,12 @@ writes: lists one item per line, links to other records as `"[[id]]"`.
 | `gain` | for that page: what was measured, in a few words; `none: why` for what did not work, `-` for a tool |
 | `area` | the folder; the areas are listed in `kb.json` |
 | `status` | `active`, `diagnostic`, `rejected` (tried, not kept), `reverted` (code gone), `superseded` (with `superseded_by`), `chore` (no behaviour of its own) |
-| `default` | `on`, `off`, `n/a`, `mixed` (explain under Interactions) |
+| `default` | what **our builds** do by themselves: what the table in `runtime/src/defaults.cpp` of our line sets, or the source where a switch is on there. `on`: on Windows and Linux; `mixed`: on one of them only (say which under Interactions); `off`: only when somebody sets it or chooses it in the menu, and for code that is not in our line. It does not say what a build without that table does. `kb.py check` holds it against the table |
 | `origin` | `ours`, or where the code came from, with its licence: `<repo> <commit> (<licence>)`. Upstream K2XPC publishes no licence (2026-12-22): see [upstream-contributions](../issues/upstream-contributions.md) before taking code in from elsewhere |
 | `upstream` | `no`, `candidate`, `submitted <url>`, `accepted <version>` (sent to dodoflump/K2XPC) |
 | `files` | the main files it changes, as paths in the fork |
 | `symbols` | the functions, types or variables it adds or changes; each must occur in one of `files` |
-| `settings` | `KZ_*` environment variables, settings-file keys or menu options it adds |
+| `settings` | the `KZ_*` environment variables, settings-file keys or menu options that **this card** adds or gives another default, the main one first. Another card's switch belongs in the text, not here |
 | `tests` | tests that cover it, by name (upstream's suites in `tests\`, our own) |
 | `docs` | pages under `docs/` |
 | `issues` | the work items it belongs to |

@@ -7,7 +7,7 @@ plain: "Every sound that plays was unpacked, filtered and mixed by translated SP
 gain: "60 → 6 us a job"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
 upstream: candidate
 files:
@@ -49,7 +49,7 @@ by side. Formats: the head of `synth.cpp`.
 - 10,000 changed jobs (loops, beginnings and ends, envelopes, all filters, both formats, other channels): found three mistakes that the tape had hidden (the end of a short loop, a voice past its end, the last bit of the shelf filters);
   equal since.
 - In the game (branch `feature/native-jobs`, second level, 61 s each, `tools/spu/soundcheck.py`): with both sound programs native the recorded mix has the same level in each channel and in ten bands (within 1 dB) as without, one click each
-  in 45 s, no gaps, no number that is none; also with KZ_AUDIO_CHANNELS=6. Not listened to yet.
+  in 45 s, no gaps, no number that is none; also with KZ_AUDIO_CHANNELS=6. Not listened to on purpose yet, though it is on in the public releases since 0.1.0.
 
 ## History and pitfalls
 

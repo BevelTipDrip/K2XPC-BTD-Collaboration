@@ -1,15 +1,15 @@
 ---
 id: queue-stages
 title: "KZ_QUEUE_STAGES=1: one thread reads the commands, another draws"
-digest: "22 to 25 % less for the renderer's thread (both on one core). Helps only when that thread is the limit: with decals-first and particles-before, not without."
+digest: "One thread reads, one draws: 22 to 25 % less for the drawing thread. On by itself; KZ_STAGES_CORE is not. The reader's own cost: reader-rests."
 chapter: split
 plain: "One thread read the game's graphics commands and also recorded them for Vulkan. Now one reads and one records."
 gain: "that thread's work 4.6 → 3.5 ms a frame; helps only where it is the limit"
 area: renderer
 status: active
-default: off
+default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - runtime/src/gcm.cpp
   - runtime/src/queue_pipe.h
@@ -39,7 +39,8 @@ related:
   - "[[list-halves]]"
   - "[[frames-ahead]]"
   - "[[wait-audit]]"
-checked: 2026-12-24
+  - "[[reader-rests]]"
+checked: 2027-01-02
 ---
 ## What it does
 
@@ -58,6 +59,7 @@ goes in order through a ring (`QueuePipe`) to the renderer's thread ("gpu queue"
 
 ## Interactions
 
+- In December it helped only together with [[decals-first]] and [[particles-before]]. particles-before is off since 2027-01-01; this stays on, as the reader's work was cut ([[reader-rests]]).
 - [[frames-ahead]]: as long as the renderer is the limit, the game gets ahead and its ticks do not show. With the stages the game's side is the limit, and they show again.
 
 ## Evidence

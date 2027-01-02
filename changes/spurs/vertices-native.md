@@ -7,7 +7,7 @@ plain: "The corners of each particle on the screen, worked out where the data li
 gain: "14 → 1.6 us a job (on tape)"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
 upstream: candidate
 files:

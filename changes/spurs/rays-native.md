@@ -4,12 +4,12 @@ title: "KZ_RAYS_NATIVE=1: the two large functions of the particles' ray casts (w
 digest: "The walk (06C58) and the shapes' byte code (0C9C8) read the game's memory directly. Give r0 and r1 back. Same answers; the normal's last bit once in 10,000."
 chapter: native
 plain: "Every spark looks with a ray whether it hits something, ten times as many in an explosion. The search through the level and through each shape is now written in C++."
-gain: "20 → 8 us a ray; an explosion on eight cores: 1 % low 145 to 167 → 219 fps, frames over 5 ms in the 3 s after it 57 → 15; on six cores 101 → 157"
+gain: "when it was built: 20 → 8 us a ray; an explosion on eight cores: 1 % low 145 to 167 → 219 fps, on six cores 101 → 157; now only for jobs that raycast-native gives back"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - runtime/src/raycast.cpp
   - runtime/src/native.cpp
@@ -28,9 +28,12 @@ depends_on:
 related:
   - "[[ray-memory]]"
   - "[[ray-split]]"
-checked: 2026-12-26
+  - "[[raycast-native]]"
+checked: 2027-01-02
 ---
 ## What it does
+
+**[[raycast-native]] does this work now, as a whole native job** with a cast of its own. These two functions run only in jobs of wws04 that are given back (none was in the game so far). So `KZ_RAYS_NATIVE=0` alone compares nothing.
 
 A ray of a particle goes through two trees, and the program (Havok's, for an SPU) spent three quarters of its time on them:
 

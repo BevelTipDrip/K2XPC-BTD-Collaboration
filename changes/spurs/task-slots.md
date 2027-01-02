@@ -7,9 +7,9 @@ plain: "The engine allows five tasks at once, because it had five SPUs for them.
 gain: "draw lists done after 2.64 ms, not 2.85"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - runtime/src/spurs.cpp
 symbols:

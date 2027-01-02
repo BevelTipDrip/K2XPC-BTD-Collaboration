@@ -1,23 +1,21 @@
 ---
 id: visible-native
 title: "KZ_VISIBLE=1: which objects of a zone are to be seen (elf13), eight planes at once, natively"
-digest: "Exact: 820,000 batches equal. elf13 takes half the time. spu_replaced must give c.r[0] back: the interpreter's return address in it sent the caller astray."
+digest: "For runs that visibility-native gives back. Exact: 820,000 batches equal. Give c.r[0] back: the interpreter's return address in it sent the caller astray."
 chapter: native
 plain: "The program that decides what the camera can see tested boxes one at a time. In C++ it tests eight planes at once."
-gain: "1.94 → 0.93 ms a frame; 1 % low with a moving camera 153 → 163 fps"
+gain: "when it was built: 1.94 → 0.93 ms a frame, 1 % low with a moving camera 153 → 163 fps; now only for runs that visibility-native gives back"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - runtime/src/visible.cpp
   - runtime/src/spu.cpp
   - runtime/src/spu.h
   - runtime/include/kz/spu_context.h
-  - tools/spurecomp/spurecomp.py
 symbols:
-  - REPLACED
   - Work
 settings:
   - KZ_VISIBLE
@@ -33,9 +31,12 @@ related:
   - "[[particles-before]]"
   - "[[skin-native]]"
   - "[[main-core]]"
-checked: 2026-12-25
+  - "[[visibility-native]]"
+checked: 2027-01-02
 ---
 ## What it does
+
+**[[visibility-native]] does this work now, the whole program natively.** What is here runs only for runs that it gives back (none in the levels tried so far). So `KZ_VISIBLE=0` alone compares nothing.
 
 elf13 is the engine's PortalZonesSPU. Its function 08FD0 (53 % of the program's time) takes up to 256 boxes of one zone and leaves out, in this order: those without the bits asked for; those outside a plane of the view into the zone
 (from +20 of the zone's record, unless the whole zone is known to be in view); **those wholly inside a hidden volume** (occlusion by geometry: count at +20 of the arguments, list at +24, 208 bytes each; none at the start of the
@@ -46,11 +47,11 @@ the whole object was inside. Three lists come out: objects (LS E820), others suc
 `visible.cpp` does all of this but the interpreter. Planes stand side by side (`Planes`), so a box is tested against eight at once; all boxes go through the first test before any record is read, and the records of those left are
 prefetched; records and meshes are read where they are, not through transfers.
 
-`REPLACED` in spurecomp.py puts the question into the translated function (the game code has to be built again).
+The translated functions (08FD0, 0DDC0) become a jump to ours when the game code is loaded ([[native-functions]]): no new build.
 
 ## Invariants
 
-- `spu_replaced` gives back `c.r[0]` and `c.r[1]`: the translated function returns to the address in `c.r[0]`.
+- `visible` gives back `c.r[0]` and `c.r[1]`: the caller goes on at the address in `c.r[0]` (`door` in native.cpp).
 - Sums in the program's order (x, y, z, then the distance), a multiplication and an addition each, never fused, under the SPU's MXCSR (truncate, flush): then every answer is the same bit for bit.
 - Reads go the way of `transfer()` in spu.cpp: data first, then `before::any`, `show_kept`, and `stamp` for 64 bytes ([[particles-before]]).
 - A word swapped in shared memory: under the line's version word (`line_update`) and `add_kept`; the long way (GETLLAR, PUTLLC) if the line is kept or watched.

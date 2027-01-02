@@ -7,7 +7,7 @@ plain: "The game reads its own pictures in ways a PC card cannot, so they are tu
 gain: "a replay at 4K, MSAA 4x: 0.27 ms less of 5.19, then 0.85 of 6.08; at VRR 237 the card 79 → 71 % busy; the picture the same to the pixel"
 area: renderer
 status: active
-default: off
+default: on
 origin: ours
 upstream: candidate
 files:

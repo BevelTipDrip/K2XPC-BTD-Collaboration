@@ -2,10 +2,10 @@
 id: spu-work-on-the-gpu
 kind: issue
 title: "Move SPU work whose results only the GPU draws to compute shaders: particles (with their ray casts), skinning"
-state: open
+state: in progress
 priority: high
 opened: 2026-12-23
-updated: 2027-01-01
+updated: 2027-01-02
 cards:
   - "[[skin-native]]"
   - "[[particles-before]]"
@@ -17,6 +17,15 @@ issues:
   - "[[gpu-half-busy-uneven-frames]]"
 ---
 
+## Now (2027-01-02): hardly anything is translated any more; a quarter is between the programs
+
+- At the bridge on the Steam Deck the SPU workers took 35.7 ms a frame in 0.1.1, 19.3 on 2027-01-01, 17.6 with the new defaults ([data](../docs/data/bridge-main-thread-2027-01-01.txt), 10, 13 and 17). Only 1.65 ms is still translated code.
+- **On by itself since f495187** (on the fork, in the user's versions): particles in every frame without older ones (`KZ_PARTICLES_BEFORE` and `KZ_PARTICLES_HALF` off), and a worker looks 10 times before it sleeps where there are 8 threads or fewer.
+  Together some 5 % less processor work on the Deck; nothing lost on the PC (parts 14 to 17).
+- **What is left and no program's own work** (part 13, before that change): copying 1.9 ms, the translation's transfers 0.55, the kernel 0.54. Visits of the native job manager 1.56 ms ([data](../docs/data/cheaper-work-2026-12-31.txt), 7).
+- **On the card so far:** skinning ([[skin-card]]). Particles on the card: not begun; on the Deck see also [[deck-shared-memory]].
+- Every program written anew and what it brought: [PERFORMANCE.md](../docs/PERFORMANCE.md), "SPU code written anew". How to write one: [spu-rewrite](../docs/spu-rewrite.md).
+
 ## The aim: all of it written anew (the user, 2026-12-28)
 
 "Long term, I think we truly do want to fully re-write the SPUs, unless we have a breakthrough that makes the overhead negligible, it's "death by 1000 cuts", it all adds up. Your idea to make running then cheaper is probably a good idea, though we
@@ -26,7 +35,7 @@ On the Deck a fifth of all processor time runs the SPU machine itself ([data](..
 the game, the translated one against the native one: so several can work at once, and no launch is needed to check. Recordings hold game data: never in git. (2) The job manager (policy0) natively, handing jobs it knows straight to a function that
 works on the game's memory, as [[skin-native]] does by hand (5.7 to 1.8 ms). (3) Program after program, by what each costs on the Deck.
 
-**Where it stands (2026-12-28, 21:00):** five programs are C++ that works on the game's memory: elf08, wws02, wws24, elf19, elf20. All SPU work at the second level: 22.9 to 13.4 ms a frame ([data](../docs/data/native-jobs-2026-12-28.txt)). Branch `feature/native-jobs`
+**Where it stood on 2026-12-28, 21:00:** five programs are C++ that works on the game's memory: elf08, wws02, wws24, elf19, elf20. All SPU work at the second level: 22.9 to 13.4 ms a frame ([data](../docs/data/native-jobs-2026-12-28.txt)). Branch `feature/native-jobs`
 (local), all switches off unless set. Being written: wws03. Next by cost: wws01, wws05, elf07 and elf06 (nearly the same writer of commands as elf08), wws04, elf13. **On the Deck** ([data](../docs/data/deck-native-2026-12-28.txt)): standing 52.8 fps before today, 56.7 without the needless copies, 60.0 with the five programs, at full particle rate; a
 fifth less processor time. The main thread needs 9.2, 8.8, 7.3 ms a frame though its code is the same: the copies did push its data out of the cache.
 
@@ -41,13 +50,13 @@ Asked by the user ("let's look into the particles. It might be worth looking int
 3. **Done: [[light-probes]], with a framework for the next ones, [[native-functions]].** Light probes (wws05, 2.9 worker-ms, 560 runs of 5 us): nine functions, three make half of it: the easiest program to do natively as a whole.
 4. wws02 natively: no single spot; a third of it is transfers, half of those atomic.
 
-## Now (2027-01-01, night): hardly anything is translated any more; a quarter is between the programs
+## Before (2027-01-01, night): hardly anything is translated any more; a quarter is between the programs
 
 At the bridge on the Deck the SPU workers take 19.3 ms a frame (35.7 in 0.1.1), and only 1.65 of it is translated code ([data](../docs/data/bridge-main-thread-2027-01-01.txt), 13). 5.5 ms are not the programs themselves: copying 1.9, the particles kept for the draw lists
 1.3 ([[particles-before]]), handing out jobs 1.2 (0.8 of it a worker that looks 100 times before it sleeps), the translation's transfers 0.55, the kernel 0.54.
 Asked 2027-01-01: two runs with switches that are there, `KZ_SPINS=10` and `KZ_PARTICLES_BEFORE=0`. Upstream found longer looking slower; shorter was not tried.
 **Run the same evening (part 14 of the data):** `KZ_SPINS=10` 18.6 ms of SPU work for 19.3 and nothing lost; `KZ_PARTICLES_BEFORE=0` 17.4, all threads 42.3 for 45.3, and 9 missed refreshes instead of 39 to 140: see [[particles-before]].
-Once more with both together (part 15): 41.4 ms for 44.9, 12 missed for 40. On the PC half rate brings nothing any more (part 16). **Done (f495187, local): `KZ_PARTICLES_BEFORE` and `KZ_PARTICLES_HALF` off everywhere, a worker looks 10 times with 8 threads or fewer.** On the user's Deck and in the PC's test version since 23:00. Part 17: some 5 % less processor work, 9 to 35 missed refreshes for 39 to 140.
+Once more with both together (part 15): 41.4 ms for 44.9, 12 missed for 40. On the PC half rate brings nothing any more (part 16). **Done (f495187, on the fork): `KZ_PARTICLES_BEFORE` and `KZ_PARTICLES_HALF` off everywhere, a worker looks 10 times with 8 threads or fewer.** On the user's Deck and in the PC's test version since 23:00. Part 17: some 5 % less processor work, 9 to 35 missed refreshes for 39 to 140.
 
 ## Before (2026-12-31, 15:40): skinning is on the card, and the sound is native
 
@@ -173,3 +182,4 @@ is HUGE."
 - 2026-12-29: raycast-native done (the Deck's explosion: 2 missed refreshes instead of 50). Being written: [[physics-native]], [[kdtree-native]]. **What is left on the Deck by the time the runs take** (re-on, 99 s with an explosion, 25.4 ms a frame in all, waits in the runs counted): elf04 5.0 (a third to a half of it waiting), **elf13 visibility 4.4 (and 1.3 more in the workers
   that help it)**, skinning 2.8 (native), elf01 2.4, particle update 1.5 (native), sound elf22 1.2, elf00 1.2. The user: "Is it worth a analyzing visibility too?" Yes: it runs in every frame, not only in explosions, at the head of the chain of the draw lists; it reads 944 KB a run and writes 94, has 24 functions, and 40 runs are on tape (`tasks`): 588 us as translated,
   193 with KZ_VISIBLE (355 the first time: the copying). KZ_VISIBLE, views-shared, quality-keep and hzb hook into it: a whole program would have to take all four along.
+- 2027-01-01: the workers at the bridge by function; older particles and half rate off, idle workers sleep sooner.

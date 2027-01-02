@@ -8,14 +8,16 @@ description: Prepare a change from the K2XPC fork for upstream (dodoflump/K2XPC 
 Upstream is github.com/dodoflump/K2XPC (public). This fork, github.com/BevelTipDrip/K2XPC-BTD-Collaboration, is public
 too. Written 2026-12-22 in place of the original knowledge base's skill for its upstream, which has published rules for
 AI tools; upstream K2XPC has none. What is known and what is not: work item [upstream-contributions](../../issues/upstream-contributions.md).
-Read it first; it wins over this page.
+Read it first; it wins over this page. **Since 2026-12-29 the open pull requests (150 to 155) stay as they are, and nothing new goes upstream unless the user asks for it.**
 
-## Known (2026-12-22)
+## Known (2026-12-22, looked through 2027-01-02)
 
-- No licence file and no licence on GitHub, no CONTRIBUTING, no rules for AI-assisted work. Without a licence, code
+- No licence file and no licence on GitHub (still so on 2027-01-02), no CONTRIBUTING, no rules for AI-assisted work. What the author wrote in public on using his source, and on code written with Claude:
+  kb `docs/licence-statement.md` and the work item. Without a licence, code
   from elsewhere must not go into a change for upstream unless the user and upstream agree on it.
 - Upstream's own commits are whole releases ("K2XPC 1.0.6" with a long body), and every change is written up, dated,
   in `docs\STATUS.md`, with what was measured and what was not tried.
+- The author on contributions (pull request 133): smaller parts, and "Anything that changes how the game looks needs to be a menu option that's off by default." Parts that ask players to build the game code again are unwelcome.
 - Nothing of the game goes up (upstream's rule, `docs\ARCHITECTURE.md`): no recordings (`.kzc` holds game data), no
   F9 bug reports, no pictures of the game unless the user decides otherwise for that one.
 

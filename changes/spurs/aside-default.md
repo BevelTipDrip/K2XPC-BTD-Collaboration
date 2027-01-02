@@ -7,9 +7,9 @@ plain: "Upstream kept skinning away from the post effects by putting it beside t
 gain: "frame-to-frame change 3.55 → 2.16 ms; on six cores 1 % low 77 → 91 fps"
 area: spurs
 status: active
-default: off
+default: on
 origin: upstream's own switch; ours is only the measurement and a branch that changes its default
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - runtime/src/spurs.cpp
 symbols:

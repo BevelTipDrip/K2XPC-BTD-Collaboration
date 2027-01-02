@@ -7,7 +7,7 @@ plain: "Players can type their own frame rate cap in the launcher, such as 59.99
 gain: "held: as even as a fixed rate (Steam Deck at 60: 60.0, 0.0 % of the pictures off by over 2 ms). Too heavy a cap, in a model: 1 % low 155 → 190"
 area: renderer
 status: active
-default: on
+default: off
 origin: ours
 upstream: candidate
 files:

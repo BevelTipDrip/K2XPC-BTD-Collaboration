@@ -1,15 +1,15 @@
 ---
 id: list-halves
-title: "KZ_LIST_HALVES=1: the geometry pass's draw list is written by two tasks, half each"
+title: "KZ_LIST_HALVES=4: the geometry pass's draw list is written by up to four tasks, a part each (1 or 2: two)"
 digest: "Each part needs a block with a gate, a range of marks, one more on both counters. The blocks are its own (16 MB): shared ones ran out, then one task did it all."
 chapter: split
 plain: "One worker wrote the whole draw list of the geometry, the longest step of the frame. Now up to four write a part each. The parts are linked by jumps, so the order of drawing stays the same."
 gain: "frame 5.3 → 4.8 ms, 1 % low 149 → 164 fps"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - runtime/src/halves.cpp
   - runtime/src/halves.h
@@ -87,7 +87,7 @@ The second half gets a block with a gate; the first half's last command jumps to
 - **"No free block" was not only at loading**, as this card said until 2026-12-25: the log stopped after ten lines. The 90 shared blocks hold 60 to 76 in use, and more when the game gets further ahead of the card. Then one task did all, 3.7 to
   4.8 ms instead of 1.8. While shooting: 8 of 1,313 rounds; with [[particles-half]] 67 of 1,280, and standing half of the rounds had fewer than four parts. With blocks of their own: none of 2,168
   ([data](../../docs/data/particles-half-2026-12-25.txt), F). **A fallback has to be counted, not logged a few times.**
-- Seen in one place of one level. Not played by the user yet.
+- On in the versions the user has played since 2026-12-26; not looked at by itself. Measured in one place of one level.
 - spurecomp.py writes a function's entry in two places (emit_function, emit_flow); the second is the one in use.
 - 2026-12-24, 02:08: `KZ_LIST_HALVES=2, 3 or 4` is the number of parts (1 means two, as before). With three the lists end 2.03 ms after the first elf13, not 2.32, but then the shadows' (elf06) are last, at 2.28. The frame did not get
   shorter by it alone (one run: 4.61 and 4.66 ms, the lows equal). Two parts stay the choice.

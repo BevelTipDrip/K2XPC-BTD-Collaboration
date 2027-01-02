@@ -1,15 +1,15 @@
 ---
 id: quality-keep
 title: "KZ_QUALITY_KEEP: an object's level of detail and parts are kept from the last time, while nothing they depend on has changed"
-digest: "Own box if bit 2 of a node's flags is CLEAR (05EB0): the other way round was wrong in 0.15 %. The few big programs are most of the work: entries of any size."
+digest: "Only for runs that visibility-native gives back. Own box if bit 2 of a node's flags is CLEAR (05EB0); entries of any size, the big programs are most of it."
 chapter: often
 plain: "In every frame the game worked out anew how detailed each of some 1,200 objects should be. It nearly always comes to the same, so the answer is kept until something changes."
-gain: "The visibility step 11 to 22 % shorter, its long runs after a logic tick 9 to 17 %; exact in 21 million cases. The frame rate alone shows nothing"
+gain: "when it was built: the visibility step 11 to 22 % shorter, its long runs after a logic tick 9 to 17 %, exact in 21 million cases; the native visibility program has nothing left for it to save"
 area: spurs
 status: active
 default: on
 origin: ours
-upstream: candidate
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - runtime/src/visible.cpp
 symbols:
@@ -27,7 +27,8 @@ depends_on:
   - visible-native
 related:
   - hzb
-checked: 2026-12-27
+  - "[[visibility-native]]"
+checked: 2027-01-02
 ---
 ## What it does
 
@@ -48,6 +49,7 @@ The program is copied straight into the local store, not by a transfer. A part's
 
 ## Interactions
 
+- **[[visibility-native]] does not use it** (on by itself since 2026-12-29): it walks the program where it lies and reads only the nodes it passes. So this is at work only in runs that are given back to [[visible-native]].
 - [[hzb]]: what is hidden is left out before.
 - The recorder of memory (`touch`) and KZ_VISIBLE=0 leave all this to the engine's code.
 

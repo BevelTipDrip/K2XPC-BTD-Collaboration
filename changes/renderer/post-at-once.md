@@ -2,14 +2,14 @@
 id: post-at-once
 title: "KZ_POST_AT_ONCE: the post effects are started without waiting for the picture"
 digest: "Only with present-thread: alone drawing gets uneven (1 % low 222 to 153). Never while the SPUs do the effects: post_on_gpu; post_wait() where they get a frame."
-chapter: hidden
+chapter: waits
 plain: "At the end of every frame the processor waited until the graphics card had finished the picture, for post effects that the card itself now makes. Nothing on the processor's side needs it any more."
-gain: "With present-thread: what moves is shown wrong by over 0.25 ms in 0.2 to 0.4 % of the frames, not in 27 to 39 %. The frame's work is done 6 ms earlier"
+gain: "With present-thread: what moves is shown wrong by over 0.25 ms in 0.2 to 0.4 % of the frames, not in 27 to 39 %. The wait before the flip that is gone was 3.0 to 3.8 ms"
 area: renderer
 status: active
 default: on
 origin: ours
-upstream: candidate
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/150
 files:
   - runtime/src/gpu/state.cpp
   - runtime/src/gpu/post.h
@@ -58,4 +58,5 @@ generating its frame, if the CPU doesn't touch it, there's no reason to make it 
 
 ## History and pitfalls
 
+- 2027-01-02: the gain line said "the frame's work is done 6 ms earlier" until today. No source for that figure was found; 3.0 to 3.8 ms at the gate is what the captures show.
 - 2026-12-28: found with WPR, PresentMon and KZ_WAITS on one clock, at a wall with hardly any load. First thought to be a timer's grid (the engine's blank at 1,000 Hz): measured, not so.

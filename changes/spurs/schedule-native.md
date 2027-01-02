@@ -7,7 +7,7 @@ plain: "A small program looks through everything that is to be seen and says whi
 gain: "70 → 8 us a run (on tape)"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
 upstream: no
 files:

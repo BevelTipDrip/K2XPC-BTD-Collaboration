@@ -3,40 +3,35 @@
 The live work items, one record each in `issues/`. Order: the user's (`order`), then priority, then the
 newest update. Change a record, not this page.
 
-32 record(s): 7 in progress, 23 open, 0 queued, 0 parked, 2 done, 0 dropped.
+36 record(s): 5 in progress, 16 open, 0 queued, 1 parked, 14 done, 0 dropped.
 
-## In progress (7)
+## In progress (5)
 
-- [deck-battle](../issues/deck-battle.md) [high]: Steam Deck: in the tank battle single frames take 30 to 42 ms, and the processor is the limit (updated 2027-01-01)
-- [deck-pacing](../issues/deck-pacing.md) [high]: The Steam Deck at 60: refreshes missed behind the game, its echo in ours, and the drops to 30 in explosions (updated 2027-01-01)
-- [gpu-underused](../issues/gpu-underused.md) [high]: The card is busy but under-used: 98 % usage at as little as 350 W (updated 2026-12-30)
-- [mouse-window](../issues/mouse-window.md) [high]: Pans judder on even pictures: the mouse is read at uneven moments (updated 2026-12-29)
-- [gpu-half-busy-uneven-frames](../issues/gpu-half-busy-uneven-frames.md) [high]: In a level: about 115 fps, 0.1 % lows 66 and highs over 150, with the GPU only about 50 % busy (updated 2026-12-23)
-- [build-setup](../issues/build-setup.md) [high]: Build and run K2XPC on this PC: toolchain, game files, folder layout, first runs (updated 2026-12-22)
-- [medievil-tooling](../issues/medievil-tooling.md): MediEvil's skills and capture tools working on K2XPC (updated 2026-12-22)
+- [deck-battle](../issues/deck-battle.md) [high]: Steam Deck: in the tank battle single frames take 30 to 42 ms, and the processor is the limit (updated 2027-01-02)
+- [deck-pacing](../issues/deck-pacing.md) [high]: The Steam Deck at 60: refreshes missed behind the game, its echo in ours, and the drops to 30 in explosions (updated 2027-01-02)
+- [drawing-thread](../issues/drawing-thread.md) [high]: The drawing thread sets the pace in heavy places: 3,500 draws, one by one (updated 2027-01-02)
+- [giant-ticks](../issues/giant-ticks.md) [high]: In a fight, single logic ticks compute for 10 to 17 ms and make one frame of 15 to 20 ms each (updated 2027-01-02)
+- [spu-work-on-the-gpu](../issues/spu-work-on-the-gpu.md) [high]: Move SPU work whose results only the GPU draws to compute shaders: particles (with their ray casts), skinning (updated 2027-01-02)
 
-## Open (23)
+## Open (16)
 
-- [deck-black-after-tests](../issues/deck-black-after-tests.md) [high]: Steam Deck: a black picture stays on the screen after our test runs, and it does not go to sleep (updated 2027-01-01)
-- [drawing-thread](../issues/drawing-thread.md) [high]: The drawing thread sets the pace in heavy places: 3,500 draws, one by one (updated 2027-01-01)
-- [spu-work-on-the-gpu](../issues/spu-work-on-the-gpu.md) [high]: Move SPU work whose results only the GPU draws to compute shaders: particles (with their ray casts), skinning (updated 2027-01-01)
-- [input-latency](../issues/input-latency.md) [high]: From the hand to the screen: how late a turn is seen, the author's build against ours, and what of it we can win back (updated 2026-12-29)
-- [even-pace](../issues/even-pace.md) [high]: Even frames on the screen: when each is shown, what the driver does with it, and the game's own steps of time (updated 2026-12-28)
-- [upstream-1-1-1](../issues/upstream-1-1-1.md) [high]: Upstream 1.1.1 against ours: what both have, what only one has, and the move of our work to it (updated 2026-12-27)
-- [drop-in-long-play](../issues/drop-in-long-play.md) [high]: After ten minutes and more of play the frame rate drops, and stays down even with nothing going on (updated 2026-12-26)
-- [explosion-rays](../issues/explosion-rays.md) [high]: An explosion casts ten times the rays: half a second to one and a half of 7 to 10 ms frames (updated 2026-12-26)
-- [gpu-starved](../issues/gpu-starved.md) [high]: The card is a third idle and the 0.1 % lows are far below the average: what starves it, piece by piece (updated 2026-12-25)
-- [hidden-objects](../issues/hidden-objects.md) [high]: Up to 93 % of the solid scene is drawn behind something else: the game hides nothing by what stands in front (updated 2026-12-25)
-- [main-thread-waits](../issues/main-thread-waits.md) [high]: The main thread waits: for the particle update in every frame, and in the 15 Hz logic tick (updated 2026-12-25)
-- [cpu-one-frame-ahead](../issues/cpu-one-frame-ahead.md) [high]: The main thread begins its next frame while the draw-list tasks of this one still run: main thread, tasks and card side by side (updated 2026-12-24)
+- [deck-black-after-tests](../issues/deck-black-after-tests.md) [high]: Steam Deck: a black picture stays on the screen after our test runs, and it does not go to sleep (updated 2027-01-02)
+- [gpu-underused](../issues/gpu-underused.md) [high]: The card is busy but under-used: 98 % usage at as little as 350 W (updated 2027-01-02)
+- [input-latency](../issues/input-latency.md) [high]: From the hand to the screen: how late a turn is seen, the author's build against ours, and what of it we can win back (updated 2027-01-02)
+- [checkpoint-stall](../issues/checkpoint-stall.md) [medium]: Each checkpoint save costs one long frame: 33 to 51 ms on the Steam Deck, up to 69 on the PC (updated 2027-01-02)
+- [hidden-objects](../issues/hidden-objects.md) [medium]: Up to 93 % of the solid scene is drawn behind something else: the game hides nothing by what stands in front (updated 2027-01-02)
+- [presenter-holds-back](../issues/presenter-holds-back.md) [medium]: After a hitch or a switch the presenting thread holds pictures back for some seconds (updated 2027-01-02)
+- [pull-request-152-faults](../issues/pull-request-152-faults.md) [medium]: Two faults of ours that we know of are still in the open pull request 152 (updated 2027-01-02)
 - [deck-shared-memory](../issues/deck-shared-memory.md) [medium]: Steam Deck: processor and graphics share one memory: what can we do there that a desktop PC cannot? (updated 2026-12-31)
 - [card-starts-late](../issues/card-starts-late.md) [medium]: Now and then the card begins a frame 1 to 3 ms after it was sent: what does it wait for? (updated 2026-12-30)
-- [giant-ticks](../issues/giant-ticks.md): In a fight, single logic ticks compute for 10 to 17 ms and make one frame of 15 to 20 ms each (updated 2027-01-01)
-- [upstream-contributions](../issues/upstream-contributions.md): How changes go to upstream K2XPC: licence, rules, form, whose words (updated 2026-12-29)
-- [occlusion-query-latency](../issues/occlusion-query-latency.md): The engine waits for occlusion results (pixel counts) from the GPU: hide the latency, or replace the queries (updated 2026-12-27)
+- [upstream-contributions](../issues/upstream-contributions.md): How changes go to upstream K2XPC: licence, rules, form, whose words (updated 2027-01-02)
 - [dev-game-paths](../issues/dev-game-paths.md): Upstream's dev scripts find the game by fixed European names beside the checkout (updated 2026-12-22)
 - [frame-generation](../issues/frame-generation.md): Frame generation for K2XPC (updated 2026-12-22)
 - [graphics-mod-hooks](../issues/graphics-mod-hooks.md): Hooks for graphics mods: ways to change what K2XPC draws (updated 2026-12-22)
-- [performance-fixes](../issues/performance-fixes.md): The user's additional performance fixes, brought to K2XPC (updated 2026-12-22)
 - [upscaling](../issues/upscaling.md): DLSS and FSR upscaling in K2XPC's renderer (updated 2026-12-22)
-- [graphics-beyond-the-console](../issues/graphics-beyond-the-console.md) [low]: Later: shadows, level of detail and culling beyond what the console could draw (updated 2026-12-27)
+- [replay-crash](../issues/replay-crash.md) [low]: One F9 recording crashes the replay after its first pictures (updated 2027-01-02)
+- [graphics-beyond-the-console](../issues/graphics-beyond-the-console.md) [low]: Later: shadows, level of detail and culling beyond what the console could draw (updated 2026-12-29)
+
+## Parked (1)
+
+- [cpu-one-frame-ahead](../issues/cpu-one-frame-ahead.md) [medium]: The main thread begins its next frame while the draw-list tasks of this one still run: main thread, tasks and card side by side (updated 2027-01-02)

@@ -7,7 +7,7 @@ plain: "The lists of what casts shadows, made on the game's memory instead of co
 gain: "162 → 24 us a run (on tape)"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
 upstream: candidate
 files:

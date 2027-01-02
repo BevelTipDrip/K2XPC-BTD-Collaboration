@@ -7,7 +7,7 @@ plain: "The reverb copied a piece of each delay line in and out for every 5 ms o
 gain: "80 → 7.5 us a job"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
 upstream: candidate
 files:
@@ -54,7 +54,7 @@ Rings (260 KB in all) and state (6,400 bytes) are read and written in place. For
 - 2026-12-31: tape `blood-reverb` 400 of 400 natively and right (246 before), 69 to 5.7 us a job; level2 120, tasks 40. Chains, each job's result fed to the next, translated and native side by side: 730,000 steps, no difference in any ring (`tools/spu/reverb`).
 - Tape level2: 120 of 120 done natively, all equal to the last bit, 80 to 5.5 to 7.6 us. 3,800 changed jobs (`tools/spu/fuzz`): equal.
 - In the game (branch `feature/native-jobs`, second level, 61 s each, `tools/spu/soundcheck.py`): with both sound programs native the recorded mix has the same level in each channel and in ten bands (within 1 dB) as without, one click each
-  in 45 s, no gaps, no number that is none; also with KZ_AUDIO_CHANNELS=6. Not listened to yet.
+  in 45 s, no gaps, no number that is none; also with KZ_AUDIO_CHANNELS=6. Not listened to on purpose yet, though it is on in the public releases since 0.1.0.
 
 ## History and pitfalls
 

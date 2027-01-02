@@ -1,5 +1,8 @@
 # What upstream added from 1.1.3 to 1.2.1, against our release/btd-0.1
 
+**Taken over since, the same day** ([upstream-features](../changes/runtime/upstream-features.md)): the mouse in vehicles and at mounted guns, aiming that follows the zoom, HEAD BOB, VIBRATION STRENGTH, CHARACTER DETAIL, ranks, the shortcut and the
+folder; SOFT shadow edges in a way of our own ([sharp-shadows](../changes/renderer/sharp-shadows.md)). Not taken: its frame pacing, the package without Python. So "In ours: no" below is the state of the morning.
+
 Read on 2026-12-31 in upstream's diffs, docs and release texts (v1.2.1 = 86e3b08), by a sub-agent; the settings' names and what is in ours were looked up again in the code. Nothing was built or run. The user: "Upstream has also
 added some worthwhile features that I was considering myself". Costs and tests are upstream's own statements. Effort goes by text conflicts (`diff3`) and by which functions we have changed.
 

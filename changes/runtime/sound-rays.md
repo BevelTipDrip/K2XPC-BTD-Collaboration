@@ -7,9 +7,9 @@ plain: "To know what muffles each sound, the game casts some 145 rays through th
 gain: "SPU work 38 → 31 ms a frame; six cores, moving the camera: 1 % low 144 → 159 fps"
 area: runtime
 status: active
-default: off
+default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - runtime/src/tick.cpp
   - tools/ppurecomp/hooks.txt

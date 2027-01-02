@@ -5,7 +5,7 @@ title: "A release of our own for people to test, Windows and Linux"
 state: done
 priority: high
 opened: 2026-12-29
-updated: 2027-01-01
+updated: 2027-01-02
 cards:
   - "[[release-defaults]]"
 issues:
@@ -23,7 +23,8 @@ docs:
 - The text, the README and the launcher still say "a version to test".
 - Upstream is at 1.3.1 since 2027-01-01. **Compared the same night** in the same scenes on both machines: [data](../docs/data/upstream-1.3.1-2027-01-01.txt). The release's text has the table since then (the user: "Yes, update the release text with the comparison table"), with the delay, where upstream is quicker as delivered. FRAMES AHEAD 0 at VRR was as even as AUTO (2) in these scenes and 4 ms quicker. **Decided: AUTO stays** (the user, 2027-01-01: "Leave frames ahead as it is, people can choose to trade latency for better frame pacing if they choose. [...] the registered inputs are more consistent").
 - The Deck still misses 213 of some 6,000 refreshes at the bridge at 90 Hz, and 25 in the fight.
-- For the next version: [[physics-lock]] (feature/physics-lock, on GitHub) [[present-mode]] and [[early-block-labels]] (both local, feature/blocks-sooner holds all three).
+- **For the next version** (2027-01-02), all on the fork, the last branch holds the others: [[physics-lock]], [[present-mode]], [[early-block-labels]], [[sounds-in-turns]] (off), [[reader-rests]], particles in every frame ([[particles-before]] and
+  [[particles-half]] off), [[soldiers-apart]]: `feature/soldiers-apart` (c0caa59). As before each release: the user's own play; all suites, also spurs and services, which were not run for 0.2.0; the packages anew.
 
 ## Before (2026-12-31)
 
@@ -33,7 +34,7 @@ docs:
 - Before it: suites passed (text, pad, mouse, renderer in nine variants, settings); both packages started once as they went out (rw-final on the PC, rl-final on the Deck through the canisters' explosion), no error; nothing private in the branch, the zip and the text.
 - Measured for the text that day: FULLSCREEN against BORDERLESS ([data](../docs/data/display-mode-2026-12-30.txt)). Upstream is at 1.2.0; the table compares with 1.1.6 and says so.
 - Next version: tag `btd-0.1.1`, the launcher looks for tags that begin with `btd-`.
-- **Since 0.1.0, in the local branch `release/btd-0.1` (491d8bc, not pushed):** [[fewer-batches]], [[less-converting]] (four parts), [[menu-cap]], and the mended crash of [[particles-before]] (e76a28c), which 0.1.0 has. In the user's own versions on the PC and the Deck since 2026-12-30, 23:20 (the Deck's one before it: `K2XPC-BTD-x86_64.before-lighting`). For 0.1.1: the user's play test (desktop done 2026-12-31, [data](../docs/data/user-session-2026-12-31.txt); the Deck is next), both packages anew, all suites, one start each, the text, a go.
+- **Since 0.1.0, in the branch `release/btd-0.1` (491d8bc, on the fork since):** [[fewer-batches]], [[less-converting]] (four parts), [[menu-cap]], and the mended crash of [[particles-before]] (e76a28c), which 0.1.0 has. In the user's own versions on the PC and the Deck since 2026-12-30, 23:20 (the Deck's one before it: `K2XPC-BTD-x86_64.before-lighting`). For 0.1.1: the user's play test (desktop done 2026-12-31, [data](../docs/data/user-session-2026-12-31.txt); the Deck is next), both packages anew, all suites, one start each, the text, a go.
 
 **2026-12-30, 21:20: ON HOLD.** The user: "Hold off on the release, because there's definitely something weird going on with the frame pacing architecture... Can you draw me a diagram of the frame start/present pipeline". Drawn from measured times: [frame-pipeline](../docs/data/frame-pipeline-2026-12-30.txt). Also decided by them:
 - No tip to use 57 or 65 against flicker at 60 ("I wouldn't suggest 57/65"): taken out of README and release text (fac93e8; the packages of 15:08 still have it).

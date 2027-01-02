@@ -4,10 +4,10 @@ title: "The draw lists (elf06, elf07, elf08) start without their whole program i
 digest: "A file that declares an image range was ignored if it was linked before native.cpp: the list of native jobs has to be constinit."
 chapter: often
 plain: "Three programs of ours still had the old program copied into place before they began, though they need only its tables."
-gain: "some 0.45 ms a frame on the Steam Deck [estimate]"
+gain: "not measured; estimate: some 0.45 ms a frame on the Steam Deck"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
 upstream: no
 files:
@@ -33,7 +33,7 @@ related:
   - "[[forward-native]]"
   - "[[shadows-native]]"
   - "[[visibility-native]]"
-checked: 2026-12-31
+checked: 2027-01-02
 ---
 ## What it does
 
@@ -45,6 +45,7 @@ Before a task runs, its ELF is copied into the local store: 21, 34 and 37 us for
 
 ## Interactions
 
+- No switch of its own: it is at work whenever the native lists are ([[forward-native]], [[geometry-native]], [[shadows-native]]; also [[lights-list-native]] and [[schedule-native]]).
 - The list of native jobs is `constinit` since: made at run time, it had lost the ranges of files linked before it, without a word.
 
 ## Evidence

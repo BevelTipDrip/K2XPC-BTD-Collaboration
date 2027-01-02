@@ -7,9 +7,9 @@ plain: "Vertices written straight into video memory."
 gain: "the card 2.8 → 2.4 ms a frame; shooting: 1 % low 179 → 200 fps"
 area: renderer
 status: active
-default: off
+default: mixed
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/151
 files:
   - runtime/src/gpu/vk.cpp
 symbols:
@@ -54,6 +54,7 @@ engine, before the batch's draws.
 
 ## Interactions
 
+- On by itself on Windows only.
 - frame-transfers: `vertex_bytes` counts the bytes written, now into VRAM.
 - ring-vram: shares `buffer_create_bar` (depends on it for that function); either can be on alone.
 - MediEvil's U2 (direct arena writes) is the general form, with per-page use ticks; here the ring's retire rule is
@@ -67,7 +68,7 @@ engine, before the batch's draws.
 
 - Built 2026-12-22 on `feature/gpu-data-paths`. rsx_tests scenes, 292 checks, 0 failures, 0 validation errors, with
   `KZ_VERTEX_VRAM=1` alone and with `KZ_RING_VRAM=1`; the log: memory type 4, heap of 24,138 MB.
-- Not run in the game yet. What decides: lows, frame-to-frame change, Nsight's "compute only" time and PCIe RX.
+- What was to decide then: lows, frame-to-frame change, Nsight's "compute only" time and PCIe RX.
 
 ## History and pitfalls
 

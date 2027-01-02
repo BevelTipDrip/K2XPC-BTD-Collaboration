@@ -5,7 +5,7 @@ title: "Later: shadows, level of detail and culling beyond what the console coul
 state: open
 priority: low
 opened: 2026-12-27
-updated: 2026-12-27
+updated: 2026-12-29
 cards:
   - "[[hzb]]"
   - "[[visible-native]]"

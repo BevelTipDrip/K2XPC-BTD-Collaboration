@@ -209,6 +209,28 @@ class Tool(Base):
         self.git('fetch', '-q', 'upstream')
         self.assertIn('1 card(s) to read before merging', self.tool('incoming', 'upstream/master'))
 
+    def test_default_is_held_against_the_code_and_left_names_what_is_outside(self):
+        write(os.path.join(self.code, 'runtime', 'src', 'defaults.cpp'), 'x ALL[] = {\n    { "KZ_PAD", "1" },\n#ifdef _WIN32\n    { "KZ_WIN", "2" },\n#endif\n};\n')
+        self.git('add', '-A')
+        self.git('commit', '-q', '-m', 'Defaults\n\nCard: none (test)')
+        conf = os.path.join(self.kb, 'kb.json')
+        with open(conf, encoding='utf-8') as f:
+            write(conf, f.read().replace('"code_line": ""', '"code_line": "main"'))
+        check = lambda: (self.tool('index'), self.run_([PY, os.path.join(self.kb, 'tools', 'kb.py'), 'check'], self.tmp, ok=None).stdout)[1]
+        card = lambda name, default: write(self.card_path, re.sub(r'^default:.*$', 'default: ' + default, re.sub(r'^status:', 'settings: [%s]\nstatus:' % name, CARD, flags=re.M), flags=re.M))
+        card('KZ_PAD', 'off')
+        self.assertIn('default is off, but defaults.cpp has it on (KZ_PAD=1)', check())
+        card('KZ_PAD', 'on')
+        self.assertNotIn('default is', check())
+        card('KZ_WIN', 'on')
+        self.assertIn('has it mixed (KZ_WIN=2 on Windows)', check())
+        self.git('switch', '-q', '-c', 'feature/other')
+        write(os.path.join(self.code, 'runtime', 'src', 'plain.cpp'), 'int g();\n')
+        self.git('commit', '-q', '-a', '-m', 'Left behind\n\nCard: pad-rotation')
+        out = self.tool('left')
+        self.assertIn('Left behind  (feature/other)', out)
+        self.assertIn('1 commits outside the line', out)
+
     def test_unknown_card_in_a_commit_is_an_error(self):
         self.commit_code('Typo\n\nCard: pad-rotatoin')
         self.tool('index')

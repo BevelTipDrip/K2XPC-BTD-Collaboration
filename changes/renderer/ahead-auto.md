@@ -4,10 +4,10 @@ title: "FRAMES AHEAD on AUTO: 2 on the Steam Deck while the chip needs most of a
 digest: "Where frames follow the screen, 1 ahead misses refreshes once the card needs over 70 % of a frame. Even frames before delay (the user): 2 at once, back late."
 chapter: ahead
 plain: "On a full Steam Deck at 80 Hz some pictures came a refresh late. AUTO now keeps one more frame in hand while the graphics chip is nearly full, and lets it go when there is room again."
-gain: "133 → 20 to 55 missed refreshes on the way to the bridge (Steam Deck, 80 Hz)"
+gain: "Steam Deck, the way to the bridge at 80 Hz: 133 missed refreshes without it (one run), 23, 55 and 29 with it: to be confirmed"
 area: renderer
 status: active
-default: off
+default: mixed
 origin: ours
 upstream: no
 files:
@@ -30,6 +30,7 @@ depends_on:
 related:
   - "[[screen-rate]]"
   - "[[input-wait]]"
+checked: 2027-01-02
 ---
 
 # FRAMES AHEAD on AUTO, by what the chip has to do
@@ -46,6 +47,7 @@ shows which: AUTO (2). Only where the frames keep to the screen's refreshes (`kz
 
 ## Interactions
 
+- On by itself on Linux only (`KZ_AHEAD_TIGHT=70`).
 - The Deck's own frame limit makes every picture wait its turn, 25 ms, whatever is chosen here: [steam-deck](../../docs/steam-deck.md).
 - [[input-wait]] with 4 ms to spare does not help at 80 Hz: 174 missed on the way to the bridge, 133 without.
 

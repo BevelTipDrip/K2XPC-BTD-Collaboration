@@ -2,10 +2,10 @@
 id: upstream-1-1-1
 kind: issue
 title: "Upstream 1.1.1 against ours: what both have, what only one has, and the move of our work to it"
-state: open
+state: done
 priority: high
 opened: 2026-12-27
-updated: 2026-12-27
+updated: 2027-01-02
 cards:
   - "[[rays-native]]"
   - "[[rays-physics]]"
@@ -22,7 +22,12 @@ issues:
   - "[[upstream-contributions]]"
 docs: []
 ---
-## Now (2026-12-27)
+## Now (2027-01-02): done
+
+`work` was moved to 1.1.1 and 1.1.2 on 2026-12-27, and our current line comes from it. Since 2026-12-29 we do not follow each release of upstream ([[upstream-contributions]]).
+Later versions of upstream: what they added is in [upstream-features](../docs/upstream-features-2026-12-31.md), the comparison with 1.3.1 in [data](../docs/data/upstream-1.3.1-2027-01-01.txt).
+
+## Before (2026-12-27)
 
 **`work` is on 1.1.2** since 2026-12-27 (17f4b26, pushed; the user: "Yes, you can do that."), and so is the play build: 2c3fd4b merge of 1.1.1, 4661ed4, 78e39f7, b4f2709, then 1.1.2 without a conflict. All five suites passed.
 **Played by the user, 2026-12-27:** "the merged build's .1% lows are better than our pre-merge, and close to 100 FPS higher than theirs in this very very light section. I think we're good to start submitting the PR". (Our own frame times there, stretches of 20 s: 0.1 % low 206 merged, 210 and 217 before the merge, 160 and 134 plain 1.1.1: against plain the same, between ours no difference.) All numbers: [data](../docs/data/work-on-1.1.1-2026-12-27.txt).
@@ -84,3 +89,7 @@ remapping and the rest of the menu.
 2. The user plays `--next`. If it holds: into `work`, the play build and [PERFORMANCE.md](../docs/PERFORMANCE.md) (its guide still names `REPLACED`).
 3. The cover fix, loading and explosions in our version.
 4. The pull request: what goes in, in which order, what depends on what; for each function that both have, one version. Its text for the user to edit.
+
+## Timeline
+
+- 2027-01-02: closed, in a review of all notes.

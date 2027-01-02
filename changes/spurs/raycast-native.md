@@ -7,7 +7,7 @@ plain: "Every spark asks with a ray what it would hit. The whole job is done on 
 gain: "82 → 18 us a job; on the Steam Deck an explosion at 60 fps: 50 missed refreshes → 2"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
 upstream: candidate
 files:
@@ -32,7 +32,7 @@ checked: 2026-12-29
 ---
 ## What it does
 
-A whole job of wws04, natively (branch feature/native-raycast, 9b2d92a, not pushed): queries, tree and shapes are read where they lie. All answers are worked out first; then the job manager is asked (+34), the answers are written, it is asked again (+44), and the counter goes up. Eight neighbouring rays go through the trees together,
+A whole job of wws04, natively (in the releases since 0.1.0): queries, tree and shapes are read where they lie. All answers are worked out first; then the job manager is asked (+34), the answers are written, it is asked again (+44), and the counter goes up. Eight neighbouring rays go through the trees together,
 each in its own order (a sixth less time than one by one). Shapes: triangle meshes under their byte code, sphere, cylinder, triangle, box, capsule, both convex solids, lists, moved and turned shapes, both collision filters. Pieces of [[ray-split]] and [[ray-memory]] are cast so, too.
 
 Given back before anything is written or asked: packets of four rays, rays that want several answers or have hits already, coordinates from 2^20 on, shape kind 12 and from 16 on, a byte code tree over anything but a mesh or a list, a composite shape inside a mesh, very deep nesting. None was on tape or in the game. The log names the first four.

@@ -2,10 +2,10 @@
 id: gpu-half-busy-uneven-frames
 kind: issue
 title: "In a level: about 115 fps, 0.1 % lows 66 and highs over 150, with the GPU only about 50 % busy"
-state: in progress
+state: done
 priority: high
 opened: 2026-12-22
-updated: 2026-12-23
+updated: 2027-01-02
 cards:
   - "[[lights-early]]"
   - "[[frame-transfers]]"
@@ -25,7 +25,13 @@ docs:
 issues:
   - "[[performance-fixes]]"
 ---
-## Now (2026-12-23)
+## Now (2027-01-02): done
+
+This was the first question, on upstream 1.0.6 to 1.0.9, and it is answered: frames waited for SPU work and the logic tick, not for the card. Each cause has a card or an item of its own by now.
+On this PC 0.2.0 holds 237.0 fps as 1 % low in all six test scenes, 0.1 % low 229 to 237 (one run each, [release 0.2.0](../docs/data/release-0.2.0-2027-01-01.txt), part 2).
+What follows it: [[gpu-underused]] (the card), [[deck-battle]] and [[giant-ticks]] (the processor, on the Steam Deck).
+
+## Before (2026-12-23)
 
 **The next large step was tried and won nothing yet ([[cpu-one-frame-ahead]]): the SPU workers are full. What fills them, half of it particles, comes first: [[spu-work-on-the-gpu]].**
 
@@ -690,3 +696,4 @@ build since 2026-12-22 21:17, off unless set; `profile-session.ps1` sets it.
   patches were working, it's not the limiting factor". Read: the long frames wait for the physics ray casts.
 - 2026-12-23: next: `profile-session.ps1 -Dev -NoNsys -Stacks wws04` (the development build names its SPU functions; its `userdata`
   got a copy of the save and settings; the script now fetches that build's samples too, not run yet).
+- 2027-01-02: closed, in a review of all notes.

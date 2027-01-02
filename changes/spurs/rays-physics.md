@@ -4,12 +4,12 @@ title: "KZ_PHYSICS_RAYS=1: the ray casts of elf04 (sounds, game logic, physics) 
 digest: "elf04 has rays-native's two functions at 0D5D8 and 15860, code moved by 8E98. elf02 has the second one too (1FDF0), but nothing ever called it: left alone."
 chapter: native
 plain: "The rays of the sounds, of the game's logic and of the physics run through a second copy of the particles' ray cast. That copy is now done in C++ too."
-gain: "25 → 11 us a ray; on six cores the second level's 1 % low 157 → 162 and 154 → 161 fps"
+gain: "when it was built: 25 → 11 us a ray, on six cores the second level's 1 % low 157 → 162 and 154 → 161 fps; now only for jobs that kdtree-native gives back"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - runtime/src/raycast.cpp
   - tools/spurecomp/spurecomp.py
@@ -27,9 +27,12 @@ depends_on:
 related:
   - "[[native-functions]]"
   - "[[sound-rays]]"
-checked: 2026-12-26
+  - "[[kdtree-native]]"
+checked: 2027-01-02
 ---
 ## What it does
+
+**[[kdtree-native]] casts these rays now, a job at a time, with the cast of [[raycast-native]].** These functions run only in jobs of elf04 that are given back. So `KZ_PHYSICS_RAYS=0` alone compares nothing.
 
 Havok's ray cast was linked into several SPU programs. In elf04 the walk through the world and the byte code of a shape are, instruction for instruction, those of wws04; only the addresses of the code, of the room given out and of the
 filter differ. `raycast.cpp` takes them as a set (`Places`) and is compiled once for each program.

@@ -4,7 +4,7 @@ title: "KZ_MANAGER_NATIVE: jobs that are native themselves are taken from the li
 digest: "All doubts before take(): then the job is this worker's. Taken and its number set in one store. List empty: lower the ready count, look again. =2 is a test."
 chapter: native
 plain: "The game's job manager copied program and data of every job into a small memory first. Nearly all jobs are done natively now and need none of that. They are taken straight from the list."
-gain: "Steam Deck: the managers 3.4 to 2.1 ms a frame, all jobs 22.6 to 21.4; PC 0.47 to 0.26 ms"
+gain: "62 of 100 jobs without the translated manager; the managers on the PC 0.47 → 0.26 ms a frame, on the Steam Deck 3.4 → 2.1 (one pair, to be confirmed)"
 area: spurs
 status: active
 default: on

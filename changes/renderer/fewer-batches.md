@@ -7,7 +7,7 @@ plain: "The game's commands went to the graphics card in some thirty small parce
 gain: "4K, MSAA 4x, heavy view, uncapped: 260 to 287 frames a second, 0.1 % low 242 to 255; the card draws 429 W instead of 395"
 area: renderer
 status: active
-default: off
+default: on
 origin: ours
 upstream: candidate
 files:
@@ -17,8 +17,8 @@ files:
 symbols:
   - render_pass
 settings:
-  - KZ_PASS_ONCE
   - KZ_PIECE
+  - KZ_PASS_ONCE
 tests: []
 docs:
   - data/gpu-drains-2026-12-30.txt
@@ -39,6 +39,7 @@ checked: 2026-12-30
 
 ## Invariants
 
+- **`KZ_PIECE=0` does not switch it off: it sends a batch for every draw.** Off is 100, upstream's number.
 - KZ_PIECE large only with KZ_POST_AT_ONCE=1: without it the engine's post effects wait for the first pictures of the frame.
 - KZ_PASS_ONCE: whatever reads what a pass wrote, other than the next pass that writes it, needs a barrier of its own. `image_use` makes one for every change of a layout; with the same attachment layout it makes none and counts on the pass's own dependency in front, which stays.
 
@@ -52,7 +53,7 @@ checked: 2026-12-30
 
 - [Data](../../docs/data/gpu-drains-2026-12-30.txt): Nsight's GPU Trace, eight variants.
 - PC without a profiler (4K, MSAA 4x), before and after, one run each: uncapped in the heavy view 257 to 283 a second, 0.1 % low 240 to 261, turning 182 to 211; at VRR 237 on the way to the burning building and firing there 219 to 237 (1 %) and 210 to 237 (0.1 %), the card busy 92 % and 86 %; at 60 as even as before, the picture as old (27.9 ms).
-- Steam Deck at AUTO, 87 s with the canisters' explosion: pictures off by over half a millisecond on the screen 136 before, 16 after; missed refreshes 5 and 1; 12 to 17 batches a frame, now 6.
+- Steam Deck at AUTO (one pair, to be confirmed), 87 s with the canisters' explosion: pictures off by over half a millisecond on the screen 136 before, 16 after; missed refreshes 5 and 1; 12 to 17 batches a frame, now 6.
 - The renderer's suite with Vulkan's checker and its synchronisation checks, nine variants, with both switches on: no failure, no message.
 
 ## History and pitfalls

@@ -7,7 +7,7 @@ plain: "The jobs that work out every figure's pose copied their data in and out 
 gain: "63 → 11 us a job"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
 upstream: candidate
 files:

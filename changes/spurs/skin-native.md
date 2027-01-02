@@ -1,15 +1,16 @@
 ---
 id: skin-native
 title: "KZ_SKIN=1: the engine's skinning (wws23) done by code of ours on the same worker, three times as fast"
-digest: "Exact within one step of rounding. Saves 3 to 4 worker-ms a frame, but the frame is no shorter: skinning is not on the chain that sets it. Frames are more even."
+digest: "Since skin-groups KZ_SKIN=0/1 no longer decides: the whole job is native. mesh_run and Bones are shared with it. Exact within one step of rounding."
 chapter: native
-plain: "Skinning (bones moving the characters' vertices), written in C++."
-gain: "5.7 → 1.8 ms of worker time a frame; frames evener, not shorter"
+plain: "Skinning (bones moving the characters' vertices), written in C++ inside the old program. A whole job of our own does it now (skin-groups), and the graphics card makes the vertices (skin-card)."
+gain: "it worked: 5.7 → 1.8 ms of worker time a frame, frames evener, not shorter; replaced"
 area: spurs
-status: active
+status: superseded
 default: off
+superseded_by: "[[skin-groups]]"
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - runtime/src/skin.cpp
   - runtime/src/skin.h
@@ -30,9 +31,12 @@ depends_on: []
 related:
   - "[[particle-feeders]]"
   - "[[particles-before]]"
-checked: 2026-12-24
+checked: 2027-01-02
 ---
 ## What it does
+
+**[[skin-groups]] does this work now, as a whole native job** (with [[skin-card]] the card makes the vertices). `SkinJob` is built only while `KZ_SKIN_GROUPS` is 0 or `KZ_SKIN_CHECK` is 1, so `KZ_SKIN=0` alone compares nothing, though `KZ_SKIN=1` still stands in the table.
+What is left of it in every frame is the arithmetic (`bones_of`, `mesh_run`: faces, and everything without skin-card). What follows is how it was.
 
 wws23 (Anim.Skinning) places the vertices of everything that moves with bones: 80,000 to 120,000 a frame. With `KZ_SKIN=1` the job's own program still asks the job manager for its room and reports its end; at its last call before the
 work (+0x44 of the job's context) `SkinJob::work` does the work with the data that is in the local store, writes the vertices straight to main memory, and leaves the program with no bones and no meshes.
@@ -66,6 +70,6 @@ moves, one for every 256 vertices. Out: 32 bytes: position, the way moved since 
 ## History and pitfalls
 
 - 2026-12-24: made as the reference for skinning on the card, and that was not built: this shows that a frame gets no shorter when the workers have less to do. A processor with fewer cores may gain [not tested].
-- Seen in one place of one level only. Not played by the user yet.
+- On in the versions the user has played since 2026-12-26; not looked at by itself.
 - 2026-12-24: at the end of the series for upstream the 1 % low is better in every run with it (two each): eight cores 171 to 175 fps (smoky), 213 to 216 (light); six cores 143 to 147 and 163 to 181
   ([data](../../docs/data/series-1.1.0-2026-12-24.txt)). In the middle of the series the average drops a little.

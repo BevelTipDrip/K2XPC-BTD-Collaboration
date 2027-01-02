@@ -7,9 +7,9 @@ plain: "The game does not skip what stands behind a wall in the same area. Now e
 gain: "facing a wall: 1 % low 169 → 216 fps"
 area: renderer
 status: active
-default: off
+default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/153
 files:
   - runtime/src/hzb.cpp
   - runtime/src/hzb.h
@@ -30,9 +30,11 @@ symbols:
   - detail_view
 settings:
   - KZ_HZB
-  - KZ_HZB_CHECK
+  - KZ_HZB_MOVING
+  - KZ_HZB_WEAPON
   - KZ_HZB_MARGIN
   - KZ_HZB_CELLS
+  - KZ_HZB_CHECK
 tests:
   - "tests/rsx: farthest depths"
 docs:
@@ -69,7 +71,7 @@ What is left out never reaches elf08, the command list, the drawing thread or th
 - The weapon is drawn first with a depth range of 0 to 0.1 of its own, up to 0.28 m: it is no measure for the shift, and its rectangle is handled on its own.
 - A box partly outside the old view on a side to which the view has turned counts as visible. So does everything after a jump of the camera (2 m, 45 degrees, another zoom), and with a map older than five frames.
 - The planes must be a camera (through the eye, symmetric), else nothing is hidden that frame (log: "a view that is no camera").
-- Only with `KZ_VISIBLE=1`: the test sits in the native function.
+- The test sits in our own functions only: in [[visibility-native]], and with `KZ_VISIBLE=1` in [[visible-native]] for the runs it gives back. A run that the translated program does is not tested.
 
 - **How others do it** (read 2026-12-28): Killzone 2 itself has zones, portals and blockers placed by hand; Killzone 3 drew simplified occluders on the SPUs into a depth of the same frame (Guerrilla, SIGGRAPH 2011), so nothing is old. CryEngine reads back the last depth and
   tests on the processor, with reprojection as an option. The test here is made from the old picture's own camera, with the box where it is now: the same as reprojecting, without holes. What was outside the old view counts as visible, so what comes into view while turning is always drawn.
@@ -96,7 +98,7 @@ What is left out never reaches elf08, the command list, the drawing thread or th
 | wall, still, six cores | 113 / 101 | **169 / 148** |
 
 - Solid draws at the wall 847 to 112, second level 1,169 to 800. Of those left, 54 and 322 are still hidden ones.
-- **Wrongly hidden:** 0.1 objects a frame at most, 0.3 with side steps at the wall, each for some 10 ms. Not seen by the user yet: no play test.
+- **Wrongly hidden:** 0.1 objects a frame at most, 0.3 with side steps at the wall, each for some 10 ms. Looked at by the user on 2026-12-29 (below).
 - Pictures of four views alike; all suites pass.
 - **Near the limit of what boxes can do** ([data](../../docs/data/second-level-2026-12-25.txt), 2): with each frame's own depth, the finest cells and no margin only 8 % more of what is left in would go (second level: 82 of 1,067 parts). The
   other hidden draws have boxes that stick out from behind something. So neither a sharper picture nor thinner margins are worth their risk.

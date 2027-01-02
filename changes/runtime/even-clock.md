@@ -16,8 +16,7 @@ files:
 symbols:
   - sub_0066D468
   - kz_pace_us
-settings:
-  - KZ_EVEN_PACE
+settings: []
 tests: []
 docs: []
 issues:
@@ -43,7 +42,7 @@ the clock is further behind the real time than half a frame. Stopped clocks, fix
 
 ## Evidence
 
-- Found by dodoflump, reading the code (2026-12-29, pull request 133): "After a hitch, `clock_even` can put the clock's last time ahead of real time, so the next step comes out negative." By hand: pace 16.7 ms, frames of 3 ms after a hitch: each
+- Found by dodoflump, reading the code (2026-12-28, at night, pull request 133): "After a hitch, `clock_even` can put the clock's last time ahead of real time, so the next step comes out negative." By hand: pace 16.7 ms, frames of 3 ms after a hitch: each
   puts the clock 12 ms ahead, the second one's step is negative. Not forced in the game.
 
 ## History and pitfalls

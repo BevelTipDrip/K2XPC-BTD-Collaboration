@@ -7,7 +7,7 @@ plain: "The physics' workers fall asleep between short jobs. Keeping them awake 
 gain: "none: the wait for a physics step 1.18 and 1.31 ms without it, 1.21 and 1.31 with it"
 area: spurs
 status: rejected
-default: n/a
+default: off
 origin: ours
 upstream: no
 files:

@@ -7,7 +7,7 @@ plain: "Pans juddered on even pictures, because each showed whatever mouse movem
 gain: "a steady pan at 237: pictures off by over 1 ms of movement 22.9 % → 0.1 %, worst 1 % 5.5 → 1.2 pixels; the hand 1.3 ms older, 3.2 where the card is full"
 area: runtime
 status: active
-default: off
+default: on
 origin: ours
 upstream: candidate
 files:

@@ -4,7 +4,7 @@ title: "SPU loads: an input that was put off and that its job has had is dropped
 digest: "The job manager does not order again what is still in a buffer, also after jobs of other programs: a note stays until something else is at its place."
 chapter: often
 plain: "The lighting jobs read their large input where it lies. Afterwards it was copied all the same, 183 KB at a time, only to be written over at once. That copy is gone."
-gain: "copied per frame: 43.9 → 26 MB; Steam Deck 52.8 → 56.7 fps"
+gain: "copied per frame: 43.9 → 26 MB; Steam Deck 52.8 → 56.7 fps (one run each)"
 area: spurs
 status: active
 default: on
@@ -22,6 +22,7 @@ symbols:
 settings:
   - KZ_SETTLE_ALL
   - KZ_LOADS_CHECK
+  - KZ_FORGET_ALL
 tests: []
 docs: []
 issues:

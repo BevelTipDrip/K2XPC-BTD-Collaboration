@@ -7,9 +7,9 @@ plain: "Collisions and all rays ask for the level's triangles one by one, and ea
 gain: "0.41 → 0.02 us a triangle in collisions, 0.30 → 0.02 and 0.53 → 0.04 in the rays; the world's rays 12 % less time"
 area: spurs
 status: active
-default: off
+default: on
 origin: ours
-upstream: submitted https://github.com/dodoflump/K2XPC/pull/133
+upstream: submitted https://github.com/dodoflump/K2XPC/pull/152
 files:
   - tools/spurecomp/spurecomp.py
 symbols: []
