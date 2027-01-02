@@ -4,7 +4,7 @@ title: "KZ_PARTICLES_HALF=1: the particles are worked out in every second frame,
 digest: "26 % less SPU work. The vertices need own memory and marks. A system taken out must end the update, or old bytes show through in memory used again."
 chapter: often
 plain: "The particles were worked out in every frame. Now an update starts in every second one, with the time of both, and has two frames to finish, so the work is spread evenly."
-gain: "SPU work 27 → 20 ms a frame; on six cores 1 % low 118 → 149 fps"
+gain: "SPU work 27 → 20 ms a frame; on six cores 1 % low 118 → 149 fps; nothing any more after the rewrites: off since 2027-01-01"
 area: spurs
 status: active
 default: off
@@ -97,7 +97,7 @@ The most there is to win (no updates at all, but a fifth of the draws missing to
 ## History and pitfalls
 
 - **2027-01-01, no longer worth it** ([data, part 16](../../docs/data/bridge-main-thread-2027-01-01.txt); the user: "I thought we turned half rate particles off, because it was no longer needed after all of the re-writes?"). It was still on. On the PC, second level at the
-  237 cap, standing and shooting, on eight and on six cores: 1 % low 237 with half rate, with every frame, and with every frame without [[particles-before]]. Proposed to the user: both off in our builds.
+  237 cap, standing and shooting, on eight and on six cores: 1 % low 237 with half rate, with every frame, and with every frame without [[particles-before]]. Both off in our builds since f495187.
 - **2026-12-28, open, from the upstream author:** nothing asks for the frame rate: at 30 fps particles are worked out 15 times a second. **Done the same day, in `work` since e66dd85:** `KZ_PARTICLES_HALF=1` halves from about 111 fps on and stops below 100; 2 from about 55, off below 50; at 30 fps always every frame (the user: "I'd say having a limit for 30 FPS, and then allowing the option for half rate at 60 or above would be a good path forward."). Upstream wants it as an option, off.
 - **2026-12-26: another way for systems taken out, built and not merged** (888343c, `feature/particle-put-off`): the engine's own. While the byte at +30175 of the manager is 1, what is put in or taken out goes into two lists (+178, +184) and is done after the queue. No wait, nothing struck out, no
   early end: exactly every second frame starts an update. Forced: 2,500 systems taken out, none ended. **But no faster:** 1 % / 0.1 % low 223 / 202 fps against 222 / 197 with some 60 a second taken out. It was built as the cause of [[drop-in-long-play]], which it is not. To be merged when that is

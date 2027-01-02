@@ -133,3 +133,13 @@ Read with tools/linux/deck/read/mainframe.py, blocks.py and a calculation from t
         six cores (KZ_AFFINITY=FFF)           156 / 141   155 / 144   152 / 141                             155 / 141   153 / 138   149 / 134
       On 28 December six cores standing had 137 with every frame and 224 with half rate (presents). What came between: the particle programs in groups, and the other programs written anew.
     Not measured: slower processors than this one above 110 fps. By the Deck's numbers half rate could not pay there: the particle programs take some 3.5 ms a frame in all, half of it is 1.7, and the older particles that it needs cost 3.0.
+
+17. THE NEW DEFAULTS, NOTHING SET BY HAND (feature/particles-each-frame f495187; ea-1, 23:01, the same place): 89.5 fps, queue 7.30, reader 2.18, recorder 4.25, presenter 1.13, SPU 17.6, main 8.9, ALL 43.4 ms, 35 refreshes missed.
+    LESS THAN THE TWO RUNS BEFORE IT SAID, though the code and the switches are the same as in bo-1. So the milliseconds differ by more than the 0.2 written in part 10: they depend on the processor's clock, which was not the same. In cycles a frame:
+      as it was     rd-on 130.5 million (2,881 MHz)   bo-0 128.2 (2,855)   ds-10, spinning only, 125.5 (2,815)
+      without       dp-0  123.9 (2,928)               bo-1 121.4 (2,932)   ea-1 124.5 (2,869)
+    So it is some 5 % less work (about 6 million cycles, 2 ms at these clocks), not 3.5 ms. Missed refreshes: 9, 12 and 35 without (19 on average), 39 to 140 with it in eight runs (82 on average): all three below all eight.
+    COMPARE RUNS ON THE DECK IN CYCLES, NOT IN MILLISECONDS.
+    PC (ea-pc, the same build, 237 cap, smoky and fire, 10 s each): 1 % low 237.0, 0.1 % 236.2, longest 4.4 ms, no error.
+    Tests: spurs 627 checks, 0 failed; manager 19,084,611 checks, 0 wrong. The spurs test links only where generated/ppu was made with our hooks (K2XPC-BTD-Collaboration); in K2XPC-upstream it says "duplicate symbol", and
+      build/spurs there keeps an exe of 28 December that runs all the same: look at its date.

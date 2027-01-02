@@ -50,6 +50,8 @@ With `KZ_DECALS_FIRST=1` jm_gfx goes before all other workloads for as long as t
 
 ## Interactions
 
+- **On without [[particles-before]] since 2027-01-01** (f495187): with the rewrites the particle update is no longer the long wait behind it. The digest above is of December.
+
 - **Alone it wins nothing:** the main thread then waits at the next place, for the particle update (sub_4E0E00), 0.98 ms and not 0.20. [[particles-before]] removes that one. And that one alone won nothing for the same reason.
 - The game's side then has time in hand, and the command thread is the limit: [[queue-stages]] helps now.
 
