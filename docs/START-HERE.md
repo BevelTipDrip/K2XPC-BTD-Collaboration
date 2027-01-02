@@ -63,6 +63,7 @@ aid further optimization and features (DLSS, FSR, Frame generation, hooks for gr
 - 2026-12-25 (overturned 2026-12-29, next line): build and test on the newest upstream version, 1.1.0 ("We should be using 1.1.0 for our builds/testing. You can revert my settings if you'd like, but it'd probably be good to use the newest version."). The user's
   settings are kept: level of detail 200 % is the harder case and what they play.
 - 2026-12-29: the pull requests stay as they are and are not moved to new releases; our own line is the base, with single corrections from upstream ("Yes, carry on like that"): [upstream-contributions](../issues/upstream-contributions.md).
+- 2027-01-02: the pull requests (150 to 155) are withdrawn, and none is planned for a while ("I don't plan on doing that for awhile").
 - 2026-12-29 to 2027-01-01: releases of our own for people to test, 0.1.0, 0.1.1 and 0.2.0: [first-release](../issues/first-release.md).
 - 2027-01-01: the Deck's sleep is never blocked and its sleep timer stays on; the user is told when to wake it: [test-scenes](test-scenes.md).
 

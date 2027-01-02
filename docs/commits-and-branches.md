@@ -61,6 +61,7 @@ Remote `origin` is the fork on GitHub, github.com/BevelTipDrip/K2XPC-BTD-Collabo
 goes up (AGENTS.md).
 
 **Since 2026-12-29** (the user): our own line is the base of further work, and the open pull requests stay as they are ([upstream-contributions](../issues/upstream-contributions.md)).
+(2027-01-02: those pull requests are withdrawn; nothing is made for upstream until the user asks.)
 
 Before that, since 2026-12-23 (the user's go): the user wants pull requests upstream, no version of their own ([upstream-contributions](../issues/upstream-contributions.md)). `main`
 and `work` are on the fork. The nine older `feature/` branches lie one on top of the other and are all contained in `work`; they stay on this PC until the user says to

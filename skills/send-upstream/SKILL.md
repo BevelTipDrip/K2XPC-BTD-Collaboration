@@ -9,6 +9,7 @@ Upstream is github.com/dodoflump/K2XPC (public). This fork, github.com/BevelTipD
 too. Written 2026-12-22 in place of the original knowledge base's skill for its upstream, which has published rules for
 AI tools; upstream K2XPC has none. What is known and what is not: work item [upstream-contributions](../../issues/upstream-contributions.md).
 Read it first; it wins over this page. **Since 2026-12-29 the open pull requests (150 to 155) stay as they are, and nothing new goes upstream unless the user asks for it.**
+**2027-01-02: they are withdrawn, and the user plans no new one for a while. A new one would first need our line moved to the then newest upstream release.**
 
 ## Known (2026-12-22, looked through 2027-01-02)
 
