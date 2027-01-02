@@ -24,7 +24,7 @@ constexpr Switch ALL[] = {
 #endif
     { "KZ_MOUSE_CUT", "1" },
     // when a frame is handed over
-    { "KZ_PRESENT_THREAD", "1" }, { "KZ_POST_AT_ONCE", "1" }, { "KZ_MENU_FPS", "60" }, { "KZ_PRESENT_RESERVE", "auto" }, { "KZ_QUEUE_DRAIN", "1" },
+    { "KZ_PRESENT_THREAD", "1" }, { "KZ_POST_AT_ONCE", "1" }, { "KZ_MENU_FPS", "60" }, { "KZ_PRESENT_RESERVE", "auto" }, { "KZ_QUEUE_DRAIN", "1" }, { "KZ_EARLY_BLOCKS", "2" },
 #ifdef _WIN32
     { "KZ_BEAT", "2" }, { "KZ_VERTEX_VRAM", "1" }, { "KZ_FRAMES_AHEAD", "auto" },
 #else
