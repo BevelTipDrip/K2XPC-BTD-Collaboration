@@ -1,7 +1,7 @@
 ---
 id: player-build
 title: "KZ_PLAYER (CMake): a build without the recorder, the timing of every draw and the switches that only log, measure or check"
-digest: "Saves 0.1 ms a frame in a replay, nothing measurable in the game. A new switch that only logs or checks goes into the list in player.h, no other."
+digest: "A test switch: #ifndef KZ_PLAYER where it is read. Not into the list in player.h: that file counts for the game code's stamp, so all players would rebuild."
 chapter: measure
 plain: "A build for players in which the tools for development do not exist at all, not even switched off."
 gain: "1 to 3 % less time per draw in a replay, about 0.1 ms in a heavy frame; no difference in the game"
@@ -29,7 +29,7 @@ related:
   - "[[wait-audit]]"
   - "[[log-memory]]"
   - "[[f9-recorder]]"
-checked: 2026-12-26
+checked: 2027-01-02
 ---
 ## What it does
 
@@ -41,6 +41,8 @@ empty recorder, `state.cpp` no timer (nine readings of the processor's clock in 
 ## Invariants
 
 - The list holds only what logs, records, measures or checks. A switch that changes what the game does, or that a player may be asked to set (`KZ_BUGS`, `KZ_FRAMES`, `KZ_LOG_TIME`), stays out of it.
+- **player.h stays byte for byte as in the last release** (2027-01-02). It lies in the package's `sdk/`, and the stamp of the game code covers that whole folder: two names added to the list would have made everybody who updates build
+  the game again, 6.5 minutes on the Deck. A new test switch goes into `#ifndef KZ_PLAYER` where it is read (minds.cpp). Names can be added when the game code is built anew anyway. `tools/release_check.py OLD.zip NEW.zip` tells.
 - `getenv` is a macro there: called by its name with a literal, never as `std::getenv`.
 - What such a build cannot do: F8 and `KZ_WAITS`, `KZ_TRANSFERS`, the samplers, `KZ_NATIVE_CHECK`. Its log says 0.00 us per draw.
 

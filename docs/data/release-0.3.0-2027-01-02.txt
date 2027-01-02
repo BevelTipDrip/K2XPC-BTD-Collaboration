@@ -1,0 +1,34 @@
+RELEASE 0.3.0 BEFORE IT GOES OUT, 2027-01-02, 09:20 to 10:20. NOT PUBLISHED.
+
+Branch release/btd-0.3: fbc39b4 (version, README) on feature/sound-rays-new (a008f08), then 5c1535b (see 3). Against 0.2.0 (btd-0.2.0, 95ac46e) the code has: physics-lock, present-mode, early-block-labels, sounds-in-turns (off), reader-rests,
+particles in every frame (particles-before and particles-half off), soldiers-apart, new sounds asked for at once (sound-rays).
+
+1. SUITES on fbc39b4 (all of them, also those that run the game's code; spurs and services were not run for 0.2.0)
+   text 255,230 cases, 0 wrong; pad 707 checks, 0 wrong; mouse passed; renderer 17 variants, 762 to 778 checks each, 0 failures, 0 validation errors; job manager 19,050,516 checks, 0 wrong; reader passed; lock passed;
+   settings 84 checks, 0 wrong; ppu 303,800 cases, 0 failed; unpack 63,785 checks, 0 wrong; spurs 627 checks, 0 failed; services 23,062 checks, 0 failed.
+   longjmp: FAIL 100,000, as on 2026-12-22 with upstream's own code on this PC (building-and-tools.md): not from us, not looked into.
+   Not repeated on 5c1535b: it only takes two test switches out of the players' build and puts a list of names back.
+
+2. THE PACKAGES AS THEY WOULD GO OUT (from 5c1535b; captures/release/0.3.0)
+   Zip against 0.2.0's (tools/release_check.py): K2XPC.exe and README.txt changed, 325 other files the same, game code stays. AppImage against 0.2.0's, unpacked: of 940 files only the program differs.
+   Nothing private and nothing of the game in them (searched; two files of Python's own library match a pattern, harmless).
+   PC: unpacked over the folder of 0.2.0, started once in Corinth River (muted), 26 blocks of 300 frames, no error, no new build: the stamp is the same. Frames finished, smoky: 1 % / 0.1 % low 168 / 154.
+   The AppImage has not been started yet; the launcher's update from 0.2.0 has not been tried (it needs a published release).
+
+3. FOUND WHILE PACKING: the first packages would have made everybody who updates build the game code again (81 s here, 6.5 minutes on the Deck), and the text said the opposite. The stamp covers the whole sdk folder, and kz/player.h in it, which
+   only the exe uses, had two names of test switches more (soldiers-apart). Put back, the switches are now left out in minds.cpp (#ifndef KZ_PLAYER). release_check.py on the first package: exit 1, names the file; on 0.1.1 against 0.2.0: exit 0.
+   The user's Deck app of this day (a008f08) has the changed header, so its game code was built again there at 01:13 (the date of its stamp), and 0.3.0 will ask once more on that one machine.
+
+4. PC (7800X3D, RTX 4090; 4K, MSAA 4x, LEVEL OF DETAIL 300, SHADOW QUALITY 2048, DISTANCE 150, STEADY on, EDGES ORIGINAL, FRAME RATE VRR = 237, fullscreen), one run each, nobody at the PC. Frames handed over, over the route itself
+   (tools/k2xroutelows.py): 1 % / 0.1 % low, longest ms, frames over 5 ms. 0.2.0: the runs of 2027-01-01; 0.3.0: package play-names (a008f08, the same but for 5c1535b), 10:03 to 10:13
+   scene (length)                                  0.2.0                        0.3.0
+   Corinth River, the way to the bridge (64 s)     237.0 / 228.9   4.8   0      237.0 / 236.7   4.6   0     (second run)
+   Blood Meridian, the fight (45 s)                237.0 / 236.9   4.2   0      237.0 / 236.8   4.7   0
+   Corinth River, the explosion (36 s)             237.0 / 236.1   4.4   0      237.0 / 236.5   5.3   1
+   Corinth River, later section: standing (12 s)   237.0 / 236.9   4.2   0      237.0 / 236.9   4.2   0
+                                 turning           237.0 / 236.7   4.2   0      237.0 / 236.9   4.2   0
+                                 shooting          237.0 / 234.4   4.5   0      237.0 / 236.7   4.2   0
+   The first run to the bridge had 237.0 / 207.3, longest 6.1, 11 frames over 5 ms, all at 28.8 to 29.2 s and 33.2 s: log files were being searched on the PC just then. The second, with nothing else going on, had none.
+   No difference on this PC, then: both hold the limit.
+
+5. THE DECK against 0.2.0: not measured with this version yet.

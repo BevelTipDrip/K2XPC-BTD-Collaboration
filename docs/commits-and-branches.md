@@ -50,7 +50,7 @@ Commit at each tested milestone. Ask before every push of code; `kb` is pushed w
 |---|---|---|
 | `main` | upstream's `main`, nothing of ours | never |
 | `work` | everything we tried and measured until 2026-12-28, on upstream 1.1.2; contained in our current line | never once pushed |
-| **our current line** | `code_line` in `kb.json`, since 2027-01-02 `feature/soldiers-apart`: what the user plays and what is measured. Each new piece of work is a `feature/` branch on top of the one before | never once pushed |
+| **our current line** | `code_line` in `kb.json`, since 2027-01-02 `release/btd-0.3`: what the user plays and what is measured. Each new piece of work is a `feature/` branch on top of the one before | never once pushed |
 | `release/btd-<version>`, tags `btd-<version>` | our releases: 0.1.0, 0.1.1, 0.2.0 ([first-release](../issues/first-release.md)) | never |
 | `feature/<topic>`, `fix/<topic>` | one piece of work, from our current line | fine until pushed |
 | `to-upstream/<topic>` | one change for upstream, from `upstream/main`, without our other changes | fine until a pull request uses it |

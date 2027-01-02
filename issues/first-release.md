@@ -16,7 +16,14 @@ docs:
   - setup-all-native.md
   - licence-statement.md
 ---
-## Now (2027-01-01)
+## Now (2027-01-02)
+
+**0.3.0 is ready and not published.** The user: "Yes, you can prepare the release like that", with packages and text, nothing put out. Branch `release/btd-0.3` (5c1535b) on [[sound-rays]]'s a008f08, on this PC only; zip, AppImage, checksums and
+text in `<workspace>/captures/release/0.3.0`. [Data](../docs/data/release-0.3.0-2027-01-02.txt).
+- **Still needed:** the Deck against 0.2.0 in the scenes of its table (a series the user agrees to; the script is ready), their ear on the popping sounds, their reading of the text, `kb.py unconfirmed` shown to them, then their go for branch, tag and release.
+- **Found while packing:** two names added to `kz/player.h` would have made everybody who updates build the game code again, which the text denies. Put back (5c1535b), and `tools/release_check.py` looks for it from now on.
+
+## Before (2027-01-01)
 
 **2027-01-01, 02:02: 0.2.0 is OUT**, as a full release, marked Latest (the user: "Yes, publish 0.2.0, but you can post it as a release instead of a pre-release"): https://github.com/BevelTipDrip/K2XPC-BTD-Collaboration/releases/tag/btd-0.2.0. Branch release/btd-0.2 and tag `btd-0.2.0` at 95ac46e, from setup/blood-2026-12-31; zip, AppImage, checksums and text also in `<workspace>/captures/release/0.2.0`. Suites without the game passed, both packages tried as they went out, measured against 0.1.1 in the same scenes: [data](../docs/data/release-0.2.0-2027-01-01.txt).
 - The launcher of 0.1.1 found it, downloaded and installed it (off screen, in a copy): 2 of 326 files new, settings, folder and game code as before; a download that was broken off did no harm.
@@ -53,6 +60,7 @@ docs:
 5. A name and a version of its own in the launcher, the log and the window, so that a report tells whose build it is. README: what it is, credit to K2XPC and its author, what to report and where; nothing of the game in it.
 6. Windows: `tools/package/make_package.sh`. Linux: `kb/tools/linux/deck/build.sh` puts our program into upstream's AppImage: look at what of it is upstream's.
 7. Tried as a new player does: an empty folder, the launcher finds the game, builds the game code, a level; on this PC and on the Deck.
+   `tools/release_check.py OLD.zip NEW.zip` (2027-01-02): what changes for somebody who updates, and whether the game code must be built again. The text has to say the same.
 8. Release notes with what was measured, on what, and what is not tried (AMD and Intel cards on Windows, slower processors).
 
 ## Done (2026-12-29)
