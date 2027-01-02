@@ -11,9 +11,12 @@
 #include "gcm.h"
 #include "audit.h"
 #include "minds.h"
+#include "replace.h"
 #include "spurs.h"
+#include <kz/game_link.h>
 #include <algorithm>
 #include <bit>
+#include <vector>
 
 static const u64 gap = [] { const char* e = getenv("KZ_TICK_SPREAD"); const int ms = e ? atoi(e) : 0; return ms > 0 ? u64(std::min(ms, 20)) * 1000000 : 0; }();
 enum : u32 { TIME = 176, TICK = 292, NEXT = 296, LOGIC = 288, STEPS = 336 }; // of the scheduler's object: the game's time (us), the last tick's and the next one's (s), and the two above
@@ -88,17 +91,32 @@ PPU_FUNC(sub_000622C0) { // (which list: 4 jm_gfx, 5 jm_particles, 6 jm_havok)
 //   sub_653988 at the start of the next one waits for the answers, writes them into that list and moves the values of the whole towards them;
 //   sub_9E3780 then goes through the list and opens, closes or ends the ways.
 // With this all three happen when so much time has passed since the last time, and none of them in between. The first and the second get the time of all frames since the last.
+// And at once when there is a new sound (KZ_SOUND_RAYS_NEW=0: not). The engine asks for it at the end of the frame in which it begins and has the answer at the start of the next, so it is never heard without one. If it has to wait, it is
+// heard as if nothing stood between it and the ear: each distant impact of a bullet began as a small loud pop, 25 in 37 s standing still (2027-01-02, heard by the user; in the releases 0.1.0 to 0.2.0).
 // All rays of the game go through one queue: sub_507B60 waits for those under way and gives out their answers, sub_507FA8 sends what has gathered since, but only when the last answers have been given out. Others ask as well, and
 // they rely on the sounds, who do both in every frame: something that hovers looks whether its ray to the ground has an answer, and stops its dust and its sound when it has none. Without the two calls it began anew 25 times a
 // second (2026-12-26: 800 finished effects in two minutes). So they stay, also when the sounds ask nothing.
 static constexpr u32 ASKED = 116; // of their object: the list that was asked for; 0: nothing
 static const u64 rays_apart = [] { const char* e = getenv("KZ_SOUND_RAYS"); return e ? (u64)std::clamp(atoi(e), 0, 200) * 1000000 : 0; }();
-static struct { u64 last; double listing, taking; bool left_out; } sound_rays; // (main thread)
+static const bool new_at_once = [] { const char* e = getenv("KZ_SOUND_RAYS_NEW"); return !e || *e != '0'; }();
+static struct { u64 last; double listing, taking; bool left_out; std::vector<u32> known, now; u32 due, for_new, left; } sound_rays; // (main thread) known: the sounds of the last frame
+static std::atomic<bool> sound_begun; static PPUFunc* begin_sound;
+static PPU_FUNC(begins) { begin_sound(ctx, base); sound_begun.store(true, std::memory_order_relaxed); } // sub_0064D0F8. The list below is not enough: a new sound may lie where another has just ended, and then it looks as before
+static bool new_sound(u32 object) { // in the list of sounds: +44 how many, +48 where, of the object that theirs is a part of (at +444)
+    auto& r = sound_rays; const u32 n = std::min(ld32(P(object - 444 + 44)), 1024u), list = ld32(P(object - 444 + 48)); r.now.clear(); for (u32 i = 0; i < n && list; i++) r.now.push_back(ld32(P(list + i * 4)));
+    std::sort(r.now.begin(), r.now.end()); const bool listed = !std::includes(r.known.begin(), r.known.end(), r.now.begin(), r.now.end()); r.known.swap(r.now); return sound_begun.exchange(false, std::memory_order_relaxed) || listed;
+}
+void sound_rays_start() {
+    if (!rays_apart || !new_at_once) return; for (u32 i = 0; i < kz_func_count; i++) if (kz_func_entries[i].addr == 0x64D0F8) begin_sound = (PPUFunc*)kz::replace_function((void*)kz_func_entries[i].fn, (void*)&begins);
+    if (!begin_sound) kz_log("KZ_SOUND_RAYS: the beginning of a sound could not be hooked; new ones are found by their list alone");
+}
 PPU_FUNC(sub_00507B60); PPU_FUNC(sub_00507FA8); PPU_FUNC(orig_00652B30); PPU_FUNC(orig_00653988); PPU_FUNC(orig_009E3780);
 PPU_FUNC(sub_00652B30) { // (their object, the ear, where it looks; the time since the last frame, in seconds)
     auto& r = sound_rays; if (!rays_apart) return orig_00652B30(ctx, base);
     const u64 now = gcm_time_ns(); if (static bool said; !said) { said = true; kz_log("KZ_SOUND_RAYS: the rays for the sounds every %llu ms", (unsigned long long)(rays_apart / 1000000)); }
-    r.listing += ctx.f[1].d; if ((r.left_out = now - r.last < rays_apart)) { st32(g_mem + A32(0) + ASKED, 0); PPUContext c = ctx; c.r[1] -= 0x200; sub_00507B60(c, base); c = ctx; c.r[1] -= 0x200; c.r[3] = 0; sub_00507FA8(c, base); return; }
+    const bool due = now - r.last >= rays_apart, fresh = new_at_once && new_sound(A32(0)); r.listing += ctx.f[1].d; r.left_out = !due && !fresh; (r.left_out ? r.left : due ? r.due : r.for_new)++;
+    if ((r.due + r.left + r.for_new) % 65536 == 0) kz_log("KZ_SOUND_RAYS: asked in %u frames, in %u more for a new sound, left out in %u", r.due, r.for_new, r.left);
+    if (r.left_out) { st32(g_mem + A32(0) + ASKED, 0); PPUContext c = ctx; c.r[1] -= 0x200; sub_00507B60(c, base); c = ctx; c.r[1] -= 0x200; c.r[3] = 0; sub_00507FA8(c, base); return; }
     r.last = now; ctx.f[1].d = std::min(r.listing, .25); r.listing = 0; orig_00652B30(ctx, base);
 }
 PPU_FUNC(sub_00653988) { // (their object; the time since the last frame)
