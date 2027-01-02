@@ -3,15 +3,14 @@
 The live work items, one record each in `issues/`. Order: the user's (`order`), then priority, then the
 newest update. Change a record, not this page.
 
-37 record(s): 6 in progress, 15 open, 0 queued, 1 parked, 15 done, 0 dropped.
+37 record(s): 5 in progress, 15 open, 0 queued, 1 parked, 16 done, 0 dropped.
 
-## In progress (6)
+## In progress (5)
 
 - [deck-battle](../issues/deck-battle.md) [high]: Steam Deck: in the tank battle single frames take 30 to 42 ms, and the processor is the limit (updated 2027-01-02)
 - [deck-pacing](../issues/deck-pacing.md) [high]: The Steam Deck at 60: refreshes missed behind the game, its echo in ours, and the drops to 30 in explosions (updated 2027-01-02)
 - [drawing-thread](../issues/drawing-thread.md) [high]: The drawing thread sets the pace in heavy places: 3,500 draws, one by one (updated 2027-01-02)
 - [giant-ticks](../issues/giant-ticks.md) [high]: In a fight, single logic ticks compute for 10 to 17 ms and make one frame of 15 to 20 ms each (updated 2027-01-02)
-- [popping-sounds](../issues/popping-sounds.md) [high]: Small popping sounds all the time, like bullet impacts but not right (updated 2027-01-02)
 - [spu-work-on-the-gpu](../issues/spu-work-on-the-gpu.md) [high]: Move SPU work whose results only the GPU draws to compute shaders: particles (with their ray casts), skinning (updated 2027-01-02)
 
 ## Open (15)

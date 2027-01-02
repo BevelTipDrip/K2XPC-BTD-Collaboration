@@ -8,7 +8,6 @@ gain: "SPU work 38 → 31 ms a frame; six cores, moving the camera: 1 % low 144 
 area: runtime
 status: active
 default: on
-confirm: "listen: the small pops are gone, and nothing else about new sounds is odd"
 origin: ours
 upstream: candidate (withdrawn 2027-01-02: https://github.com/dodoflump/K2XPC/pull/152)
 files:
@@ -34,7 +33,7 @@ depends_on: []
 related:
   - "[[ray-memory]]"
   - "[[tick-spread]]"
-checked: 2026-12-26
+checked: 2027-01-02
 ---
 ## What it does
 
@@ -65,6 +64,7 @@ With `KZ_SOUND_RAYS=33` they are asked when 33 ms have passed. In the frames bet
 
 ## History and pitfalls
 
+- **2027-01-02, verified by ear:** asked whether the popping sounds are gone on the Deck, the user: "Confirmed, it is fixed." (a008f08, in their versions since 03:45 that day.)
 - **2027-01-02: small loud pops, in all our releases since 0.1.0** ([data](../../docs/data/popping-sounds-2027-01-02.txt), [[popping-sounds]]). A new sound waits up to 33 ms for its first answer and is heard until then as if nothing stood in between: 25 pops in 37 s for none.
   **Mended since a008f08** (`feature/sound-rays-new`; `KZ_SOUND_RAYS_NEW=0`: as it was): asked at once when a sound begins (sub_0064D0F8 says so; the list alone misses one that lies where another has just ended). None left at 237 and 90 fps; with it on
   and off by turns of 5 s within one recording all 15 pops lie in the turns without. On the Deck 0.85 to 1.18 ms of worker time a frame for elf04 (two runs by turns of 3 s), no difference in the missed refreshes that chance would not give.
